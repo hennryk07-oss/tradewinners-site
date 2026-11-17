@@ -56,7 +56,7 @@ const SevenBot = () => {
                 const t = data.tick;
                 const row: TickRow = {
                     symbol: t.symbol,
-                    display: markets.find(m => m.symbol === t.symbol)?.display_name || t.symbol,
+                    display: t.symbol,
                     quote: Number(t.quote),
                     digit: lastDigit(Number(t.quote), Number(t.pip_size)),
                     epoch: Number(t.epoch),
@@ -104,15 +104,20 @@ const SevenBot = () => {
     };
 
     useEffect(() => {
-        const params = new URLSearchParams(window.location.search);
-        const hasCode = params.has('code');
-        if (hasCode) {
-            setConnectedAccount(true);
-            setShowWelcome(true);
-            const timer = window.setTimeout(() => setShowWelcome(false), 4500);
-            return () => window.clearTimeout(timer);
-        }
-    }, []);
+        // App.tsx completes Deriv OAuth and writes active_loginid only after
+        // account authorization succeeds. Do not treat the callback URL alone as success.
+        const checkAccount = () => {
+            const loginId = window.localStorage.getItem('active_loginid');
+            if (loginId && !connectedAccount) {
+                setConnectedAccount(true);
+                setShowWelcome(true);
+                window.setTimeout(() => setShowWelcome(false), 4500);
+            }
+        };
+        checkAccount();
+        const timer = window.setInterval(checkAccount, 1000);
+        return () => window.clearInterval(timer);
+    }, [connectedAccount]);
 
     return (
         <main className='seven-shell'>
