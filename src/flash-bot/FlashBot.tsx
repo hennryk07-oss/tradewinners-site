@@ -76,6 +76,7 @@ export default function FlashBot() {
         const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
         const tradeDigit=pending.current?.digit ?? 2;
         total.current+=pnl; dailyPL.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
+        try{localStorage.setItem('seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10),String(dailyPL.current));}catch{}
         setProfit(total.current); setDailyProfit(dailyPL.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setRecoveryLevel(won?1:Math.min(3,losses.current+1));
         setOutcome(won?'PREDICTED WIN 🏆':'LOSS 😔');
@@ -88,7 +89,7 @@ export default function FlashBot() {
         else if(total.current>=Math.max(0,Number(target)||0)) halt('Profit target reached. Bot stopped.');
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
         else if(active.current){cooldownUntil.current=Date.now()+(won?0:(losses.current>=2?60000:30000));setEngine(won?'SCANNING':'COOLDOWN');setAnalysis(won);log(won?'Recovery cleared. Returning to Level 1.':('Recovery '+(losses.current+1)+' armed; cooldown '+(losses.current>=2?'60':'30')+' seconds.'));}
-    },[currency,halt,log,maxLoss,maxRuns,target]);
+    },[currency,dailyLoss,halt,log,loginId,maxLoss,maxRuns,target]);
     settleRef.current=settle;
 
     const connectSocket = useCallback((url:string,account:DerivAccount) => {
@@ -100,7 +101,7 @@ export default function FlashBot() {
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
-            if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&data.req_id===pending.current.reqId){pending.current=null;busy.current=false;}return;}
+            if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){pending.current=null;busy.current=false;setEngine('SCANNING');setAnalysis(active.current);}return;}
             if(data.msg_type==='balance'&&data.balance){setBalance(Number(data.balance.balance||0).toFixed(2));setCurrency(data.balance.currency||'USD');}
             if(data.msg_type==='tick'&&data.tick){
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
@@ -163,8 +164,10 @@ export default function FlashBot() {
         const amount=Number(stake),cap=Math.min(10,Number(balance)*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){log('Stake must be positive and no more than 2% of balance (maximum '+cap.toFixed(2)+' '+currency+').');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
-        realConfirmed.current=true;tickMap.current.clear();losses.current=0;count.current=0;total.current=0;dailyPL.current=0;cooldownUntil.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
-        setScores({});setProgress(0);setProfit(0);setDailyProfit(0);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
+        realConfirmed.current=true;tickMap.current.clear();const dayKey='seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10);const savedDaily=Number(localStorage.getItem(dayKey)||'0');dailyPL.current=Number.isFinite(savedDaily)?savedDaily:0;
+        if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)){log('Capital Protection: today’s loss limit has already been reached. Trading remains locked.');return;}
+        losses.current=0;count.current=0;total.current=0;cooldownUntil.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
+        setScores({});setProgress(0);setProfit(0);setDailyProfit(dailyPL.current);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         log('Started 13-market scan. Only entry digits 1 or 2 can trigger a one-tick DIGITOVER barrier 2 trade.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
     },[accountType,balance,connected,currency,log,send,stake]);
