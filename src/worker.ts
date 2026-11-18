@@ -30,7 +30,7 @@ export default {
       const country = (url.searchParams.get('country') || 'ke').toLowerCase();
       const page = Math.max(1, Math.min(100, Number(url.searchParams.get('page') || 1)));
       const perPage = Math.max(1, Math.min(50, Number(url.searchParams.get('per_page') || 50)));
-      if (!/^[A-Z]{3,5}$/.test(currency) || !/^[a-z]{2}$/.test(country)) {
+      if (!/^[A-Z_]{1,18}$/.test(currency) || !/^[a-z]{2}$/.test(country)) {
         return json({ error: 'Invalid currency or country filter.' }, 400);
       }
       endpoint = `/payment-agents/v1/agents?currency=${encodeURIComponent(currency)}&country=${encodeURIComponent(country)}&page=${page}&per_page=${perPage}`;
