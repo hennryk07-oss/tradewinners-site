@@ -30,7 +30,7 @@ export class BulkExecutionEngine {
     const signal=this.detector.push(digit,epoch);
     if(signal) void this.executeSignal(signal);
   }
-  private async executeSignal(signal:RepeatedDigitSignal) {
+  private async executeSignal(signal:SingleDigitSignal) {
     if(this.seen.has(signal.id)) { this.onEvent({type:'duplicate_blocked',signal}); return; }
     this.seen.add(signal.id);
     if(!this.active)return;
