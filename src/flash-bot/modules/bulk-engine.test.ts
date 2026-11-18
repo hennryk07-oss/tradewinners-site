@@ -53,6 +53,10 @@ describe('SEVEN 7 payout and bulk execution',()=>{
     expect(quote?.quote.id).toBe('high');
     expect(selectPayoutCandidate([{id:'low',ask_price:0.35,payout:0.80}],0.35,2)).toBeNull();
   });
+  test('does not choose the highest payout when a lower payout has stronger expected net return',()=>{
+    const selected=selectPayoutCandidate([{id:'high-payout',ask_price:0.35,payout:1.20,duration:1},{id:'better-odds',ask_price:0.35,payout:1.10,duration:2}],0.35,2,{1:0.30,2:0.80});
+    expect(selected?.quote.id).toBe('better-odds');
+  });
   test('rejects expired proposals',()=>{
     expect(evaluatePayoutQuote({id:'expired',ask_price:0.35,payout:1.2,date_expiry:1},0.35)).toBeNull();
   });
