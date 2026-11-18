@@ -1,215 +1,206 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { handleOAuthCallback, cleanupUrl, initiateLogin } from '@/external/deriv-core';
-import { DerivWSAccountsService } from '@/services/derivws-accounts.service';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { handleOAuthCallback, cleanupUrl, initiateLogin, getAuthInfo } from '@/external/deriv-core';
+import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
-
-type AuthData = { access_token: string; [key: string]: unknown };
-type Contract = { profit?: number; is_sold?: boolean; status?: string };
+const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
+type Sample = {digit:number; epoch:number};
+type Pending = {reqId:number; symbol:string; digit:number};
+type Contract = {is_sold?:boolean; status?:string; profit?:number};
 
 export default function FlashBot() {
-    const socket = useRef<WebSocket | null>(null);
-    const tokenRef = useRef<string | null>(null);
-    const [status, setStatus] = useState('Offline');
-    const [engine, setEngine] = useState('IDLE');
-    const [balance, setBalance] = useState('0.00');
-    const [currency, setCurrency] = useState('USD');
-    const [connected, setConnected] = useState(false);
-    const [stake, setStake] = useState('53');
-    const [runs, setRuns] = useState('10');
-    const [target, setTarget] = useState('10');
-    const [martingale, setMartingale] = useState('2');
-    const [maxLoss, setMaxLoss] = useState('2');
-    const [progress, setProgress] = useState(0);
-    const [currentStake, setCurrentStake] = useState(0);
-    const [profit, setProfit] = useState(0);
-    const [symbol, setSymbol] = useState('Volatility 10 (1s)');
-    const [contractType, setContractType] = useState('Digit Over');
-    const [prediction, setPrediction] = useState('2');
-    const [outcome, setOutcome] = useState('Waiting...');
-    const [pl, setPl] = useState('---');
-    const [activeTab, setActiveTab] = useState<'bot'|'history'>('bot');
-    const [logs, setLogs] = useState<string[]>([]);
+    const socket = useRef<WebSocket|null>(null);
+    const active = useRef(false);
+    const busy = useRef(false);
+    const req = useRef(10);
+    const pending = useRef<Pending|null>(null);
+    const tickMap = useRef<Map<string,Sample[]>>(new Map());
+    const lastTrade = useRef(0);
+    const losses = useRef(0);
+    const count = useRef(0);
+    const total = useRef(0);
+    const marketRef = useRef('');
+    const realConfirmed = useRef(false);
+    const [status,setStatus] = useState('Offline');
+    const [engine,setEngine] = useState('IDLE');
+    const [connected,setConnected] = useState(false);
+    const [balance,setBalance] = useState('0.00');
+    const [currency,setCurrency] = useState('USD');
+    const [accounts,setAccounts] = useState<DerivAccount[]>([]);
+    const [accountType,setAccountType] = useState<'demo'|'real'>('demo');
+    const [loginId,setLoginId] = useState('');
+    const [stake,setStake] = useState('1');
+    const [maxRuns,setMaxRuns] = useState('10');
+    const [target,setTarget] = useState('5');
+    const [maxLoss,setMaxLoss] = useState('2');
+    const [progress,setProgress] = useState(0);
+    const [profit,setProfit] = useState(0);
+    const [lastPL,setLastPL] = useState('---');
+    const [market,setMarket] = useState('Waiting for signal');
+    const [entryDigit,setEntryDigit] = useState('—');
+    const [outcome,setOutcome] = useState('Waiting...');
+    const [analysis,setAnalysis] = useState(false);
+    const [scores,setScores] = useState<Record<string,number>>({});
+    const [logs,setLogs] = useState<string[]>([]);
+    const [history,setHistory] = useState<Array<{market:string;won:boolean;pnl:number;digit:number}>>([]);
+    const [tab,setTab] = useState<'bot'|'history'>('bot');
 
-    const addLog = (line: string) => setLogs(old => [`${new Date().toLocaleTimeString()} · ${line}`, ...old].slice(0, 30));
+    const log = useCallback((message:string) => setLogs(old => [new Date().toLocaleTimeString()+' · '+message,...old].slice(0,40)),[]);
+    const send = useCallback((payload:Record<string,unknown>) => {
+        if (!socket.current || socket.current.readyState !== WebSocket.OPEN) return false;
+        socket.current.send(JSON.stringify(payload)); return true;
+    },[]);
+    const halt = useCallback((message:string) => {
+        active.current=false; setAnalysis(false); setEngine('STOPPED'); log(message);
+    },[log]);
 
-    const connectSocket = (websocketUrl: string) => {
+    const settle = useCallback((contract:Contract) => {
+        const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
+        total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
+        setProfit(total.current); setProgress(count.current); setLastPL=(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency;
+        setOutcome(won?'WON 🏆':'LOST');
+        setHistory(old=>[{market:marketRef.current,won,pnl,digit:Number(entryDigit)||2},...old].slice(0,50));
+        log((won?'WIN 🏆 ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
+        pending.current=null; busy.current=false;
+        if(losses.current>=Math.max(1,Number(maxLoss)||2)) halt('Maximum consecutive losses reached. Bot stopped.');
+        else if(total.current>=Math.max(0,Number(target)||0)) halt('Profit target reached. Bot stopped.');
+        else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
+        else if(active.current){setEngine('SCANNING');setAnalysis(true);}
+    },[currency,entryDigit,halt,log,maxLoss,maxRuns,target]);
+
+    const connectSocket = useCallback((url:string,account:DerivAccount) => {
         socket.current?.close();
-        const ws = new WebSocket(websocketUrl);
-        socket.current = ws;
-        ws.onopen = () => {
-            setConnected(true);
-            setStatus('Live Connected');
-            addLog('Authenticated Deriv WebSocket connected');
-            ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
-            ws.send(JSON.stringify({ ticks: 'R_10', subscribe: 1 }));
-        };
-        ws.onmessage = event => {
-            let data: any;
-            try {
-                data = JSON.parse(event.data);
-            } catch {
-                addLog('Received an unreadable response from Deriv.');
-                return;
-            }
-            if (data.error) {
-                setStatus(data.error.message || 'Connection error');
-                setConnected(false);
-                addLog(data.error.message || 'Deriv connection error');
-                return;
-            }
-            if (data.msg_type === 'authorize' && data.authorize) {
-                setBalance(Number(data.authorize.balance || 0).toFixed(2));
-                setCurrency(data.authorize.currency || 'USD');
-            }
-            if (data.msg_type === 'balance' && data.balance) {
-                setBalance(Number(data.balance.balance || 0).toFixed(2));
-                setCurrency(data.balance.currency || currency);
-            }
-            if (data.msg_type === 'tick' && data.tick) {
-                setSymbol(data.tick.symbol || 'Market connected');
-            }
-            if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract?.is_sold) {
-                const c = data.proposal_open_contract as Contract;
-                addLog(`Contract settled: ${c.status || 'closed'} · P/L ${Number(c.profit || 0).toFixed(2)}`);
-            }
-        };
-        ws.onerror = () => {
-            setConnected(false);
-            setStatus('Connection error');
-            addLog('Deriv WebSocket connection failed. Please reconnect.');
-        };
-        ws.onclose = () => {
-            setConnected(false);
-            setStatus('Disconnected');
-        };
-    };
-
-    useEffect(() => {
-        const params = new URLSearchParams(window.location.search);
-        if (params.has('code')) {
-            (async () => {
-                try {
-                    const auth = await handleOAuthCallback(window.location.href, {
-                        clientId: APP_ID,
-                        redirectUri: window.location.origin,
-                        scopes: 'trade',
-                    }) as AuthData;
-                    if (auth?.access_token) {
-                        // OAuth access tokens must first be exchanged for an account-specific
-                        // WebSocket OTP. Do not send the OAuth token to the legacy authorize API.
-                        const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
-                        if (!accounts.length) throw new Error('No Deriv trading accounts were returned.');
-                        DerivWSAccountsService.storeAccounts(accounts);
-                        const activeId = localStorage.getItem('active_loginid');
-                        const account = (activeId && accounts.find(item => item.account_id === activeId)) || accounts[0];
-                        localStorage.setItem('active_loginid', account.account_id);
-                        localStorage.setItem('account_type', account.account_type);
-                        setBalance(Number(account.balance || 0).toFixed(2));
-                        setCurrency(account.currency || 'USD');
-                        addLog(`Deriv account ${account.account_id} authorised. Requesting secure WebSocket session...`);
-                        const websocketUrl = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, account.account_id);
-                        connectSocket(websocketUrl);
-                    }
-                } catch (e) {
-                    setStatus(e instanceof Error ? e.message : 'Authorization failed');
-                } finally {
-                    cleanupUrl(window.location.origin);
+        const ws=new WebSocket(url); socket.current=ws;
+        setAccountType(account.account_type); setLoginId(account.account_id);
+        setBalance(Number(account.balance||0).toFixed(2)); setCurrency(account.currency||'USD');
+        ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setStatus('Connected · '+account.account_type.toUpperCase());log('Secure Deriv '+account.account_type+' session connected.');ws.send(JSON.stringify({balance:1,subscribe:1}));};
+        ws.onmessage=event=>{
+            if(socket.current!==ws)return;
+            let data:any;try{data=JSON.parse(event.data);}catch{return;}
+            if(data.error){log(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&data.req_id===pending.current.reqId){pending.current=null;busy.current=false;}return;}
+            if(data.msg_type==='balance'&&data.balance){setBalance(Number(data.balance.balance||0).toFixed(2));setCurrency(data.balance.currency||'USD');}
+            if(data.msg_type==='tick'&&data.tick){
+                const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
+                const digit=Number(Number(data.tick.quote).toFixed(decimals).replace('.','').slice(-1));
+                const samples=tickMap.current.get(symbol)||[];samples.push({digit,epoch:Number(data.tick.epoch)});if(samples.length>120)samples.shift();tickMap.current.set(symbol,samples);
+                if(samples.length>=40){
+                    const rate=samples.slice(-40).filter(x=>x.digit>=3).length/40;
+                    setScores(old=>({...old,[symbol]:rate}));
+                    if(active.current) checkSignal(symbol,digit,rate);
                 }
-            })();
-        }
-        return () => socket.current?.close();
-    }, []);
+            }
+            if(data.msg_type==='proposal'&&pending.current&&data.req_id===pending.current.reqId){
+                const p=data.proposal, signal=pending.current;
+                if(!p?.id){pending.current=null;busy.current=false;log('No valid Over 2 quote.');return;}
+                const buyId=++req.current;pending.current={...signal,reqId:buyId};
+                if(!send({buy:p.id,price:Number(p.ask_price),req_id:buyId})){pending.current=null;busy.current=false;}
+            }
+            if(data.msg_type==='buy'&&pending.current&&data.req_id===pending.current.reqId&&data.buy?.contract_id){
+                log('Over 2 contract opened on '+(NAMES[pending.current.symbol]||pending.current.symbol)+'.');
+                send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});
+            }
+            if(data.msg_type==='proposal_open_contract'&&data.proposal_open_contract?.is_sold)settle(data.proposal_open_contract);
+        };
+        ws.onerror=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Connection error');halt('WebSocket error. Bot stopped.');};
+        ws.onclose=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Disconnected');halt('Deriv disconnected. Bot stopped.');};
+    },[halt,log,send,settle]);
 
-    const connectAccount = async () => {
-        try {
-            // Use the same Deriv OAuth 2.0 + PKCE flow as the original app.
-            // This creates and stores fresh state/code-verifier values before redirecting.
-            await initiateLogin({
-                clientId: APP_ID,
-                redirectUri: window.location.origin,
-                scopes: 'trade',
-            });
-        } catch (error) {
-            const message = error instanceof Error ? error.message : 'Unable to start Deriv authorization';
-            setStatus(message);
-            addLog(message);
-        }
-    };
+    const checkSignal = useCallback((symbol:string,digit:number,rate:number)=>{
+        if(!active.current||busy.current||Date.now()-lastTrade.current<12000)return;
+        if((digit!==1&&digit!==2)||rate<0.75)return;
+        const ranked=[...tickMap.current.entries()].filter(([,v])=>v.length>=40).map(([key,v])=>({key,rate:v.slice(-40).filter(x=>x.digit>=3).length/40,fresh:Date.now()-v[v.length-1].epoch*1000<15000})).filter(x=>x.fresh).sort((a,b)=>b.rate-a.rate);
+        if(!ranked.length||ranked[0].key!==symbol||ranked[0].rate<0.75)return;
+        if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Strongest qualifying market: '+(NAMES[symbol]||symbol)+'.');}
+        const amount=Number(stake), bal=Number(balance), cap=Math.min(10,bal*0.02);
+        if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Stake exceeds the 2% balance safety cap (maximum '+cap.toFixed(2)+' '+currency+').');return;}
+        if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
+        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing…');
+        const reqId=++req.current;pending.current={reqId,symbol,digit};
+        log('Entry digit '+digit+' qualified. Requesting DIGITOVER barrier 2 quote.');
+        if(!send({proposal:1,amount,basis:'stake',contract_type:'DIGITOVER',currency,duration:1,duration_unit:'t',symbol,barrier:'2',req_id:reqId})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
+    },[accountType,balance,currency,halt,log,send,stake]);
 
-    const start = () => {
-        if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) {
-            addLog('Connect a Deriv account before starting.');
-            setStatus('Please connect your Deriv account');
-            return;
-        }
-        // Monitoring is enabled. The supplied sample's order routine is not safe to run:
-        // it randomly changes contract types and sends buy without a proposal/price workflow.
-        // No live orders are sent from this initial build.
-        setEngine('MONITORING');
-        setCurrentStake(Number(stake) || 0);
-        addLog('Market monitoring started. Automated order execution is disabled.');
-    };
+    const start=useCallback(()=>{
+        if(!connected||!socket.current||socket.current.readyState!==WebSocket.OPEN){setStatus('Connect Deriv first');log('Start blocked: connect a Deriv account first.');return;}
+        const amount=Number(stake),cap=Math.min(10,Number(balance)*0.02);
+        if(!Number.isFinite(amount)||amount<=0||amount>cap){log('Stake must be positive and no more than 2% of balance (maximum '+cap.toFixed(2)+' '+currency+').');return;}
+        if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
+        realConfirmed.current=true;tickMap.current.clear();losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
+        setScores({});setProgress(0);setProfit(0);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
+        log('Started 13-market scan. Only entry digits 1 or 2 can trigger a one-tick DIGITOVER barrier 2 trade.');
+        INDICES.forEach(s=>send({ticks:s,subscribe:1}));
+    },[accountType,balance,connected,currency,log,send,stake]);
 
-    const stop = () => {
-        setEngine('IDLE');
-        addLog('Bot monitoring stopped.');
-    };
+    const stop=useCallback(()=>{realConfirmed.current=false;halt('Stop pressed. No new trades will be opened; any open contract can settle.');},[halt]);
 
+    const switchAccount=useCallback(async(type:'demo'|'real')=>{
+        const account=accounts.find(a=>a.account_type===type);
+        if(!account){log('No '+type+' account was returned by Deriv. Reconnect and authorize it.');return;}
+        if(type==='real'&&!window.confirm('Switch to REAL account? This uses your deposited balance.'))return;
+        halt('Switching account. Bot stopped.');realConfirmed.current=false;
+        localStorage.setItem('active_loginid',account.account_id);localStorage.setItem('account_type',type);
+        const auth=getAuthInfo();
+        if(!auth?.access_token){socket.current?.close();log('Reconnect to Deriv to establish the selected account session.');return;}
+        try{const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,account.account_id);connectSocket(url,account);}
+        catch(e){log(e instanceof Error?e.message:'Account switch failed.');}
+    },[accounts,connectSocket,halt,log]);
+
+    useEffect(()=>{
+        const params=new URLSearchParams(window.location.search);
+        if(params.has('code'))(async()=>{
+            try{
+                const auth=await handleOAuthCallback(window.location.href,{clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});
+                const list=await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+                if(!list.length)throw new Error('No Deriv accounts returned.');
+                DerivWSAccountsService.storeAccounts(list);setAccounts(list);
+                const account=list.find(a=>a.account_type==='demo')||list[0];
+                localStorage.setItem('active_loginid',account.account_id);localStorage.setItem('account_type',account.account_type);
+                const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,account.account_id);connectSocket(url,account);
+            }catch(e){setStatus(e instanceof Error?e.message:'Authorization failed');log(e instanceof Error?e.message:'Authorization failed');}
+            finally{cleanupUrl(window.location.origin);}
+        })();
+        else{const saved=DerivWSAccountsService.getStoredAccounts()||[];setAccounts(saved);const activeId=localStorage.getItem('active_loginid');const selected=saved.find(a=>a.account_id===activeId)||saved.find(a=>a.account_type==='demo');if(selected){setAccountType(selected.account_type);setLoginId(selected.account_id);}}
+        return()=>{active.current=false;socket.current?.close();};
+    },[connectSocket,log]);
+
+    const connectAccount=async()=>{try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){log(e instanceof Error?e.message:'Unable to connect Deriv');}};
+    const scanned=Object.keys(scores).length;
     return <main className="flash-app">
-        <section className="flash-purple">
-            <div className="flash-inner">
-                <header className="flash-header">
-                    <div className="flash-brand"><span className="flash-zap">ϟ</span><div><h1>Flash Bot</h1><p><i className={connected ? 'dot online' : 'dot'} />{status}</p></div></div>
-                    <div className="flash-state"><small>STATUS</small><strong>{engine}</strong></div>
-                </header>
-                <div className="flash-stats">
-                    <div className="glass"><small>COOLDOWN</small><b>0m 0s</b></div>
-                    <div className="glass"><small>RESET</small><b>3h 17m</b></div>
-                </div>
-                <nav className="flash-tabs">
-                    <button className={activeTab === 'bot' ? 'active' : ''} onClick={() => setActiveTab('bot')}>Trading Bot</button>
-                    <button className={activeTab === 'history' ? 'active' : ''} onClick={() => setActiveTab('history')}>Trading History</button>
-                </nav>
-                {activeTab === 'bot' ? <>
-                    <div className="flash-balance"><small>ACCOUNT BALANCE</small><div><strong>${balance}</strong><b>{currency}</b></div><span className="wallet">◈</span></div>
-                    <section className="flash-config">
-                        <h2>CONFIGURATION</h2>
-                        <div className="flash-connect-row"><div><small>DERIV ACCOUNT</small><b>{connected ? 'Account connected' : 'Not connected'}</b></div><button onClick={connectAccount}>{connected ? 'Reconnect' : 'Connect Deriv'}</button></div>
-                        <div className="flash-fields two">
-                            <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e => setStake(e.target.value)} /></label>
-                            <label>RUNS<input type="number" min="1" value={runs} onChange={e => setRuns(e.target.value)} /></label>
-                            <label>TARGET ({currency})<input type="number" min="0" step="0.01" value={target} onChange={e => setTarget(e.target.value)} /></label>
-                            <label>MARTINGALE<select value={martingale} onChange={e => setMartingale(e.target.value)}><option value="2">2x</option><option value="1.5">1.5x</option><option value="2.5">2.5x</option></select></label>
-                        </div>
-                        <label className="flash-single">MAX CONSECUTIVE LOSSES<input type="number" min="1" value={maxLoss} onChange={e => setMaxLoss(e.target.value)} /></label>
-                        <p className="flash-caution">These are saved configuration values only. Martingale can rapidly increase losses; this build does not place trades.</p>
-                    </section>
-                </> : <div className="flash-history"><h2>Trading History</h2><p>No executed trades in this session.</p></div>}
-            </div>
-        </section>
-        <div className="flash-actions"><button className="start" onClick={start}>▶ START BOT</button><button className="stop" onClick={stop}>■ STOP BOT</button></div>
-        <section className="flash-white">
-            <div className="flash-inner">
-                <div className="activity-title"><span>⌁</span><h2>System Activity</h2></div>
-                <div className="activity-cards">
-                    <div><small>SESSION PROGRESS</small><b>{progress} / {runs || '10'}</b></div>
-                    <div><small>CURRENT STAKE</small><b>${currentStake.toFixed(2)}</b></div>
-                    <div><small>TOTAL PROFIT</small><b className="green">${profit.toFixed(2)}</b></div>
-                </div>
-                <section className="execution">
-                    <div className="execution-grid">
-                        <div><small>MARKET</small><b>Continuous</b></div><div><small>VOLATILITY</small><b>{symbol}</b></div>
-                        <div><small>TRADE TYPE</small><b>{contractType}</b></div><div><small>CONTRACT</small><b>Digit Over</b></div>
-                        <div><small>PREDICTION</small><b className="green">{prediction}</b></div><div><small>OUTCOME</small><b>{outcome}</b></div>
+        <section className="flash-purple"><div className="flash-inner">
+            <header className="flash-header"><div className="flash-brand"><span className="flash-zap">ϟ</span><div><h1>Flash Bot</h1><p><i className={connected?'dot online':'dot'}/>{status}</p></div></div><div className="flash-state"><small>STATUS</small><strong>{engine}</strong></div></header>
+            <div className="flash-stats"><div className="glass"><small>MARKETS SCANNED</small><b>{scanned} / 13</b></div><div className="glass"><small>ACCOUNT MODE</small><b>{accountType.toUpperCase()}</b></div></div>
+            <nav className="flash-tabs"><button className={tab==='bot'?'active':''} onClick={()=>setTab('bot')}>Trading Bot</button><button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Trading History</button></nav>
+            {tab==='bot'?<>
+                <div className="flash-balance"><small>{accountType.toUpperCase()} ACCOUNT BALANCE</small><div><strong>{balance}</strong><b>{currency}</b></div><span className="wallet">◈</span></div>
+                <section className="flash-config"><h2>DERIV ACCOUNT</h2>
+                    <div className="flash-account-switch"><button className={accountType==='demo'?'selected':''} onClick={()=>switchAccount('demo')}>DEMO</button><button className={accountType==='real'?'selected real':''} onClick={()=>switchAccount('real')}>REAL</button></div>
+                    <div className="flash-connect-row"><div><small>ACTIVE ACCOUNT</small><b>{loginId||'Not connected'}</b></div><button onClick={connectAccount}>{connected?'Reconnect':'Connect Deriv'}</button></div>
+                    <h2>TRADE CONFIGURATION</h2><div className="flash-fields two">
+                        <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
+                        <label>MAX TRADES<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
+                        <label>PROFIT TARGET ({currency})<input type="number" min="0.01" step="0.01" value={target} onChange={e=>setTarget(e.target.value)}/></label>
+                        <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="10" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                     </div>
-                    <div className="pl-row"><small>PROFIT / LOSS</small><b>{pl}</b></div>
+                    <p className="flash-caution">Over 2 · 1-tick duration · entry digit 1 or 2 · 40-tick frequency filter. Stake capped at 2% of balance (maximum 10 {currency}). No martingale.</p>
                 </section>
-                <section className="flash-log"><h3>System log</h3>{logs.length ? logs.map((line, i) => <p key={i}>{line}</p>) : <p>Connect Deriv to view account and connection activity.</p>}</section>
-                <p className="flash-disclaimer">Account data is read from Deriv after authorization. This initial build is monitoring-only; no contracts are purchased.</p>
-            </div>
-        </section>
+            </>:<div className="flash-history"><h2>Trading History</h2>{history.length?history.map((h,i)=><p className={h.won?'history-win':'history-loss'} key={i}>{h.won?'🏆 WIN':'LOSS'} · {h.market} · entry {h.digit} · {h.pnl>=0?'+':''}{h.pnl.toFixed(2)} {currency}</p>):<p>No trades executed in this session.</p>}</div>}
+        </div></section>
+        <div className="flash-actions"><button className="start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
+        <section className="flash-white"><div className="flash-inner">
+            <div className="activity-title"><span>⌁</span><h2>System Activity</h2></div>
+            {analysis&&<div className="ai-scan"><span className="scan-orbit">✦</span><b>AI DIGIT ANALYSIS</b><small>Scanning all 13 volatility markets</small></div>}
+            <div className="engine-tags"><span>Digit processing</span><span>Digit recognition</span><span>Digit picker</span><span>Pattern analysis</span><span>Data processor</span><span>Metrics</span><span>Edge filter</span></div>
+            <div className="activity-cards"><div><small>SESSION TRADES</small><b>{progress} / {maxRuns}</b></div><div><small>STAKE</small><b>{stake} {currency}</b></div><div><small>SESSION P/L</small><b className={profit>=0?'green':'red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
+            <section className="execution"><div className="execution-grid">
+                <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>MARKETS MONITORED</small><b>13 Volatility Indices</b></div>
+                <div><small>TRADE TYPE</small><b>Digit Over</b></div><div><small>CONTRACT BARRIER</small><b>Over 2</b></div>
+                <div><small>ENTRY DIGIT</small><b className="green">{entryDigit}</b></div><div><small>OUTCOME</small><b className={outcome.includes('WON')?'green':outcome==='LOST'?'red':''}>{outcome}</b></div>
+            </div><div className="pl-row"><small>LAST TRADE P/L</small><b className={lastPL.startsWith('+')?'green':lastPL.startsWith('-')?'red':''}>{lastPL}</b></div></section>
+            <section className="flash-market-list"><h3>Live market analysis</h3>{INDICES.map(s=><div key={s}><span>{NAMES[s]}</span><b>{scores[s]===undefined?'Collecting ticks…':'Over 2 frequency: '+(scores[s]*100).toFixed(0)+'%'}</b></div>)}</section>
+            <section className="flash-log"><h3>System log</h3>{logs.length?logs.map((line,i)=><p key={i}>{line}</p>):<p>Connect Deriv to view market activity.</p>}</section>
+            <p className="flash-disclaimer">Digit outcomes are random; recent frequency does not predict the next tick or guarantee an edge. This is a rules-based scanner, not a guaranteed AI prediction. Real trades can lose deposited funds. Stop prevents new purchases; an open contract settles normally.</p>
+        </div></section>
     </main>;
 }
