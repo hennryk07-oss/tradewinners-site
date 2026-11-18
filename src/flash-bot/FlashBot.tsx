@@ -64,10 +64,11 @@ export default function FlashBot() {
 
     const settle = useCallback((contract:Contract) => {
         const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
+        const tradeDigit=pending.current?.digit ?? 2;
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setOutcome(won?'WON 🏆':'LOST');
-        setHistory(old=>[{market:marketRef.current,won,pnl,digit:pending.current?.digit ?? 2},...old].slice(0,50));
+        setHistory(old=>[{market:marketRef.current,won,pnl,digit:tradeDigit},...old].slice(0,50));
         log((won?'WIN 🏆 ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         pending.current=null; busy.current=false;
         if(losses.current>=Math.max(1,Number(maxLoss)||2)) halt('Maximum consecutive losses reached. Bot stopped.');
@@ -105,7 +106,8 @@ export default function FlashBot() {
                 const buyId=++req.current;pending.current={...signal,reqId:buyId};
                 if(!send({buy:p.id,price:Number(p.ask_price),req_id:buyId})){pending.current=null;busy.current=false;}
             }
-            if(data.msg_type==='buy'&&pending.current&&data.req_id===pending.current.reqId&&data.buy?.contract_id){
+            if(data.msg_type==='buy'&&pending.current&&data.req_id===pending.current.reqId){
+                if(!data.buy?.contract_id){logRef.current('Buy response did not include a contract ID.');pending.current=null;busy.current=false;return;}
                 logRef.current('Over 2 contract opened on '+(NAMES[pending.current.symbol]||pending.current.symbol)+'.');
                 send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});
             }
