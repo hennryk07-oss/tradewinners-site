@@ -13,7 +13,6 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
   const [allowReal,setAllowReal]=useState(false);
   const [market,setMarket]=useState('R_100');
   const [stake,setStake]=useState('0.35');
-  const [threshold,setThreshold]=useState('5');
   const [count,setCount]=useState('3');
   const [target,setTarget]=useState('2');
   const [status,setStatus]=useState('Disabled');
@@ -43,7 +42,8 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
     });
     if(event.type==='stopped')setStatus('Stopped');
     else if(event.type==='ready')setStatus('Scanning');
-    else if(event.type==='signal_detected')setStatus('Signal confirmed');
+    else if(event.type==='signal_detected')setStatus('Digit entry confirmed');
+    else if(event.type==='signal_skipped_busy')setStatus('Tick skipped · previous batch still executing');
     else if(event.type==='purchased')setStatus('Executing batch');
     else if(event.type==='settlement')setStatus('Settlement received');
     else if(event.type==='batch_interrupted')setStatus('Batch interrupted');
@@ -58,7 +58,7 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
       try{ws.send(JSON.stringify({...payload,req_id:id}));}catch(error){window.clearTimeout(timer);waiters.current.delete(id);reject(error instanceof Error?error:new Error('WebSocket send failed.'));}
     });
   },[]);
-  const config=useMemo(()=>({stake:Number(stake),count:Number(count),threshold:Number(threshold),market,currency,balance:Number(balance),payoutTargetMultiple:Number(target),enabled,demoOnly:!allowReal,allowReal}),[stake,count,threshold,market,currency,balance,target,enabled,allowReal]);
+  const config=useMemo(()=>({stake:Number(stake),count:Number(count),threshold:1,market,currency,balance:Number(balance),payoutTargetMultiple:Number(target),enabled,demoOnly:!allowReal,allowReal}),[stake,count,market,currency,balance,target,enabled,allowReal]);
   useEffect(()=>{
     if(!socket)return;
     const handle=(event:MessageEvent)=>{
@@ -102,16 +102,15 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
   useEffect(()=>{engineRef.current?.configure(config);},[config]);
   const money=(value?:number)=>value===undefined?'—':value.toFixed(2)+' '+currency;
   return <section className="bulk-panel">
-    <div className="bulk-head"><div><small>SEPARATE EXECUTION MODULE</small><h3>SEVEN 7 BULK ENGINE</h3><p>Consecutive identical digits · DIGITMATCH only</p></div><span className={accountType==='demo'?'demo':'real'}>{accountType.toUpperCase()}</span></div>
+    <div className="bulk-head"><div><small>SEPARATE EXECUTION MODULE</small><h3>SEVEN 7 BULK ENGINE</h3><p>Single-tick digit entry 3–9 · DIGITMATCH only</p></div><span className={accountType==='demo'?'demo':'real'}>{accountType.toUpperCase()}</span></div>
     <div className="bulk-enable"><label><input type="checkbox" checked={enabled} onChange={e=>{setEnabled(e.target.checked);if(!e.target.checked)stop();}}/> Enable Bulk Engine</label><b>{status}</b></div>
     <div className="bulk-config">
       <label>MARKET<select value={market} onChange={e=>setMarket(e.target.value)}>{['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ25V','1HZ50V','1HZ75V','1HZ100V'].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
       <label>STAKE PER CONTRACT ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
-      <label>CONSECUTIVE DIGITS<input type="number" min="2" max="30" value={threshold} onChange={e=>setThreshold(e.target.value)}/></label>
       <label>BULK PURCHASE COUNT<input type="number" min="1" max="10" value={count} onChange={e=>setCount(e.target.value)}/></label>
       <label>MIN. NET PROFIT / STAKE MULTIPLE<input type="number" min="0" step="0.1" value={target} onChange={e=>setTarget(e.target.value)}/></label>
     </div>
-    <p className="bulk-safety">Default: 5 consecutive digits · 3 separate purchases · fixed stake · 2× net-profit target. No partial batch. The engine starts locked to Demo.</p>
+    <p className="bulk-safety">Entry trigger: each new tick ending in 3–9 · three separate purchases of that exact digit · fixed stake · 2× net-profit target. Digits 0–2 are ignored. No repeated-digit streak is required. No overlapping or replayed batches. Demo-only until verified.</p>
     <label className="bulk-real"><input type="checkbox" disabled={!REAL_BULK_ENABLED} checked={allowReal} onChange={e=>{if(e.target.checked&&!window.confirm('Unlocking this setting permits a future explicit real-account start. Continue?'))return;setAllowReal(e.target.checked);}}/> Allow explicit real-account activation (locked until Demo tests pass)</label>
     <div className="bulk-actions"><button disabled={!enabled||running||!connected} onClick={start}>START BULK ENGINE</button><button disabled={!running} onClick={stop}>STOP</button></div>
     <div className="bulk-stats">
