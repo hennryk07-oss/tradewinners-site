@@ -2,7 +2,6 @@ import { SingleDigitEntryDetector, type SingleDigitSignal } from './single-digit
 import { validateBulkRisk } from './risk-balance-manager';
 import { DerivProposalManager, type DerivRequester } from './deriv-proposal-manager';
 import { TransactionSettlementTracker } from './transaction-settlement-tracker';
-import { selectPayoutCandidate } from './smart-payout-maximizer';
 
 export type BulkEngineConfig = { stake:number; count:number; threshold:number; market:string; currency:string; balance:number; payoutTargetMultiple:number; enabled:boolean; demoOnly:boolean; allowReal?:boolean };
 export type BulkEvent = { type:string; signal?:SingleDigitSignal; signalId?:string; detail?:string; records?:any[]; latencyMs?:number };
@@ -57,13 +56,13 @@ export class BulkExecutionEngine {
         if(!Number.isFinite(currentBalance)||currentBalance<stake) throw new Error('Live balance is unavailable or cannot cover the next purchase.');
         this.config.balance=currentBalance;
         const started=Date.now();
-        const candidate=await this.proposals.requestFresh({amount:stake,currency,symbol:market,contractType:'DIGITMATCH',duration:1,durationUnit:'t',barrier:signal.digit});
+        const candidate=await this.proposals.requestFresh({amount:stake,currency,symbol:market,contractType:'DIGITOVER',duration:1,durationUnit:'t',barrier:2});
         if(!this.active) throw new Error('Engine stopped before purchase confirmation.');
         if(Math.abs(candidate.cost-stake)>0.0000001) throw new Error('Deriv quote does not match the configured individual stake; purchase skipped.');
         if(candidate.netProfitMultiple<payoutTargetMultiple) throw new Error('Net-profit target not met; purchase skipped.');
         if(spent+candidate.cost>risk.required+0.0000001||candidate.cost>currentBalance||spent+candidate.cost>liveBalance) throw new Error('Fresh proposal exceeds the prevalidated batch budget or current balance.');
         this.tracker.update(signal.id,index,{status:'proposal_validated',cost:candidate.cost,latencyMs:Date.now()-started});
-        this.onEvent({type:'proposal_validated',signal,detail:'DIGITMATCH · '+market+' · 1 tick · quoted payout '+candidate.payout.toFixed(2)+' · potential net profit '+candidate.netProfit.toFixed(2),latencyMs:Date.now()-started});
+        this.onEvent({type:'proposal_validated',signal,detail:'DIGITOVER 2 · '+market+' · 1 tick · quoted payout '+candidate.payout.toFixed(2)+' · potential net profit '+candidate.netProfit.toFixed(2),latencyMs:Date.now()-started});
         // No retry after a timeout or ambiguous response: it could duplicate a purchase.
         const buy=await this.request({buy:candidate.quote.id,price:candidate.cost});
         const contractId=buy?.buy?.contract_id;
