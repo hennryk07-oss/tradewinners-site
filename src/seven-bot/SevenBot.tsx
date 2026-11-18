@@ -233,7 +233,7 @@ export default function SevenBot() {
       setConnecting(true);
       setStatus('VERIFYING DERIV LOGIN');
       handleOAuthCallback(window.location.href, { clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' })
-        .then(info => { setShowWelcome(true); openSocket(info.access_token); })
+        .then(info => { openSocket(info.access_token); })
         .catch(e => { setError(e instanceof Error ? e.message : 'Deriv authorization failed.'); setConnecting(false); setStatus('AUTHORIZATION FAILED'); });
     } else {
       const info = getAuthInfo();
@@ -283,11 +283,10 @@ export default function SevenBot() {
       <div className="seven-readout"><span>OUTCOME</span><b className={outcome === 'WON' ? 'green' : outcome === 'LOST' ? 'red' : ''}>{outcome}</b></div>
       <div className="seven-digits"><small>LIVE LAST DIGITS</small><div>{lastDigits.map((d,i)=><span key={i} className={d > 2 ? 'qualify' : 'entry'}>{d}</span>)}</div></div>
       <div className="seven-controls"><button className="start" onClick={start} disabled={runningUI}>START BOT</button><button className="stop" onClick={stop} disabled={!runningUI}>STOP BOT</button></div>
-      <button className="connect-deriv" onClick={()=>{setShowWelcome(true);beginConnection();}} disabled={connecting || authorized}>{authorized ? 'CONNECTED TO DERIV ✓' : connecting ? 'CONNECTING TO DERIV…' : 'CONNECT TO DERIV'}</button>
+      <button className="connect-deriv" onClick={beginConnection} disabled={connecting || authorized}>{authorized ? 'CONNECTED TO DERIV ✓' : connecting ? 'CONNECTING TO DERIV…' : 'CONNECT TO DERIV'}</button>
       <div className="seven-status">{status}{account && <span> · {account} · {accountType}</span>}</div>
       {error && <div className="seven-error">{error}</div>}
     </section>
     <footer className="seven-footer">SEVEN BOT · OVER 2 STRATEGY · TRADING INVOLVES RISK</footer>
-    {showWelcome && <div className="seven-overlay"><div className="seven-connect-card"><div className="satellite">🛰️</div><div className="data-beam">••••••••••••••••••••••••</div><div className="laptop">💻</div><h2>{authorized ? 'WELCOME TO SEVEN BOT' : 'CONNECTING TO DERIV'}</h2><p>{authorized ? 'Your trading connection is ready.' : 'Satellite data is being securely transferred to your terminal…'}</p><div className="loading-line"><i /></div><small>{authorized ? 'CONNECTED' : 'AUTHENTICATING · PLEASE WAIT'}</small></div></div>}
   </main>;
 }
