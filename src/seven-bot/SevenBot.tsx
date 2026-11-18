@@ -199,16 +199,22 @@ export default function SevenBot() {
       }
     };
     ws.onerror = () => {
-      setError('WebSocket connection failed. Please try connecting again.');
+      if (socket.current !== ws) return;
+      setError('Deriv WebSocket could not establish a connection. Check your network and try again.');
       setConnecting(false);
       setStatus('CONNECTION FAILED');
     };
-    ws.onclose = () => {
+    ws.onclose = event => {
+      // Ignore close events from a socket that has already been replaced.
+      if (socket.current !== ws) return;
       setConnected(false);
       authorizedRef.current = false;
       setAuthorized(false);
       setConnecting(false);
-      setStatus('DISCONNECTED');
+      setStatus(event.code === 1000 ? 'DISCONNECTED' : `DISCONNECTED · CODE ${event.code}`);
+      if (event.code !== 1000) {
+        setError(event.reason ? `Deriv closed the connection: ${event.reason}` : `Deriv closed the connection (code ${event.code}). Please reconnect.`);
+      }
     };
   }, [send]);
 
@@ -297,6 +303,10 @@ export default function SevenBot() {
       <div className="seven-readout"><span>PREDICTION</span><b>{prediction}</b></div>
       <div className="seven-readout"><span>OUTCOME</span><b className={outcome === 'WON' ? 'green' : outcome === 'LOST' ? 'red' : ''}>{outcome}</b></div>
       <div className="seven-digits"><small>LIVE LAST DIGITS</small><div>{lastDigits.map((d,i)=><span key={i} className={d > 2 ? 'qualify' : 'entry'}>{d}</span>)}</div></div>
+      <div className="seven-market-list">
+        <div className="seven-market-title"><span>13-MARKET SCANNER</span><span>ENGINE SCORE</span></div>
+        {markets.length ? markets.slice(0, 13).map((m, i) => <div className="seven-market-row" key={m.symbol}><span><i>{String(i + 1).padStart(2, '0')}</i>{m.name}</span><b>{m.score.toFixed(1)}</b></div>) : <div className="seven-market-empty">Waiting for live market symbols…</div>}
+      </div>
       <div className="seven-status">{status}{account && <span> · {account} · {accountType}</span>}</div>
     </section>
     <section className="seven-action-panel">
