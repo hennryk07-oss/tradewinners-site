@@ -88,6 +88,7 @@ function App() {
                     const returnTo = sessionStorage.getItem('seven7_payment_return_to') || '/#payment-agents';
                     sessionStorage.removeItem('seven7_payment_return_to');
                     window.history.replaceState({}, '', returnTo);
+                    window.dispatchEvent(new PopStateEvent('popstate'));
                     return;
                 }
 
