@@ -14,6 +14,8 @@ type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; p
 
 export default function FlashBot() {
     const socket = useRef<WebSocket|null>(null);
+    const winAudioRef = useRef<HTMLAudioElement|null>(null);
+    const soundContextRef = useRef<AudioContext|null>(null);
     const active = useRef(false);
     const busy = useRef(false);
     const req = useRef(10);
@@ -70,9 +72,17 @@ export default function FlashBot() {
     logRef.current=log;
     haltRef.current=halt;
 
+    const unlockOutcomeSounds = useCallback(() => {
+        const audio=winAudioRef.current;
+        if(audio){audio.muted=true;const attempt=audio.play();if(attempt)attempt.then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});}
+        if(typeof window!=='undefined'&&window.AudioContext){const context=soundContextRef.current||new window.AudioContext();soundContextRef.current=context;if(context.state==='suspended')void context.resume();}
+    },[]);
+
     const settle = useCallback((contract:Contract) => {
         const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
         const tradeDigit=pending.current?.digit ?? 2;
+        if(won){const audio=winAudioRef.current;if(audio){audio.currentTime=0;audio.muted=false;void audio.play().catch(()=>logRef.current('WIN sound was blocked by the browser. Tap START BOT to enable sound.'));}}
+        else {const context=soundContextRef.current;if(context){if(context.state==='suspended')void context.resume();const now=context.currentTime;const oscillator=context.createOscillator();const gain=context.createGain();oscillator.type='triangle';oscillator.frequency.setValueAtTime(480,now);oscillator.frequency.exponentialRampToValueAtTime(175,now+0.42);gain.gain.setValueAtTime(0.0001,now);gain.gain.exponentialRampToValueAtTime(0.16,now+0.025);gain.gain.exponentialRampToValueAtTime(0.0001,now+0.48);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+0.5);}}
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setOutcome(won?'WIN':'LOSS');
@@ -168,12 +178,13 @@ export default function FlashBot() {
         const amount=Number(stake),cap=Math.min(10,Number(balance)*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){log('Stake must be positive and no more than 2% of balance (maximum '+cap.toFixed(2)+' '+currency+').');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
+        unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
                 losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
         setStopReason('');setScores({});setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         log('Started 13-market scan. Entry digits 3–8 only; digit 9 never triggers a purchase. The direction engine requires a clear recent UP or DOWN price movement; sideways or insufficient data are skipped. Valid 1-/2-tick Over 2 quotes are checked before purchase. Stake remains fixed; no recovery mode or recovery cooldown.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
-    },[accountType,balance,connected,currency,log,send,stake]);
+    },[accountType,balance,connected,currency,log,send,stake,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;halt('Stop pressed. No new trades will be opened; any open contract can settle.');},[halt]);
 
@@ -212,6 +223,7 @@ export default function FlashBot() {
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
     const scanned=Object.keys(scores).length;
     return <main className="flash-app seven-app">
+        <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
         <header className="seven-topbar"><div className="seven-brand"><div className="seven-logo"><span>7</span><i>✦</i></div><div><h1>SEVEN 7 BOT</h1><p>INTELLIGENT TRADING SYSTEM</p></div></div><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
         <main className="seven-dashboard">
