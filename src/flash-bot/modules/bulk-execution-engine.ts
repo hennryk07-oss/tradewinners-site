@@ -1,28 +1,27 @@
-import { ConsecutiveDigitDetector, type RepeatedDigitSignal } from './consecutive-digit-detector';
+import { SingleDigitEntryDetector, type SingleDigitSignal } from './single-digit-entry-detector';
 import { validateBulkRisk } from './risk-balance-manager';
 import { DerivProposalManager, type DerivRequester } from './deriv-proposal-manager';
 import { TransactionSettlementTracker } from './transaction-settlement-tracker';
 import { selectPayoutCandidate } from './smart-payout-maximizer';
 
 export type BulkEngineConfig = { stake:number; count:number; threshold:number; market:string; currency:string; balance:number; payoutTargetMultiple:number; enabled:boolean; demoOnly:boolean; allowReal?:boolean };
-export type BulkEvent = { type:string; signal?:RepeatedDigitSignal; signalId?:string; detail?:string; records?:any[]; latencyMs?:number };
+export type BulkEvent = { type:string; signal?:SingleDigitSignal; signalId?:string; detail?:string; records?:any[]; latencyMs?:number };
 export class BulkExecutionEngine {
-  readonly detector: ConsecutiveDigitDetector;
+  readonly detector: SingleDigitEntryDetector;
   readonly tracker = new TransactionSettlementTracker();
   private proposals: DerivProposalManager;
   private active = false;
   private processing = false;
-  private lastBatchAt = 0;
   private seen = new Set<string>();
   private config: BulkEngineConfig;
   constructor(private request:DerivRequester, config:BulkEngineConfig, private onEvent:(event:BulkEvent)=>void) {
-    this.config={...config}; this.detector=new ConsecutiveDigitDetector(config.threshold); this.proposals=new DerivProposalManager(request);
+    this.config={...config}; this.detector=new SingleDigitEntryDetector(); this.proposals=new DerivProposalManager(request);
   }
-  configure(patch:Partial<BulkEngineConfig>) { this.config={...this.config,...patch}; if(patch.threshold!==undefined)this.detector.setThreshold(patch.threshold); }
+  configure(patch:Partial<BulkEngineConfig>) { this.config={...this.config,...patch};  }
   start(accountType:'demo'|'real') {
     if(!this.config.enabled) throw new Error('Enable the Bulk Engine before starting it.');
     if(accountType==='real'&&(!this.config.allowReal||this.config.demoOnly)) throw new Error('Bulk Engine is locked to Demo. Explicit real-account activation is required.');
-    this.active=true; this.detector.reset(); this.seen.clear(); this.lastBatchAt=0; this.onEvent({type:'ready',detail:'Bulk Engine listening for consecutive digits 3–9.'});
+    this.active=true; this.detector.reset(); this.seen.clear(); this.onEvent({type:'ready',detail:'Bulk Engine listening for each live tick digit 3–9; digits 0–2 are ignored.'});
   }
   stop() { this.active=false; this.onEvent({type:'stopped',detail:'No new bulk purchases will be started.'}); }
   onTick(digit:number, epoch:number, accountType:'demo'|'real') {
@@ -32,9 +31,11 @@ export class BulkExecutionEngine {
     if(signal) void this.executeSignal(signal);
   }
   private async executeSignal(signal:RepeatedDigitSignal) {
-    if(!this.active||this.processing||this.seen.has(signal.id)) { this.onEvent({type:'duplicate_blocked',signal}); return; }
-    this.seen.add(signal.id); this.processing=true;
-    if(Date.now()-this.lastBatchAt<12000) { this.onEvent({type:'rejected',signal,detail:'Maximum batch frequency limit reached; wait before the next batch.'}); this.processing=false; return; }
+    if(this.seen.has(signal.id)) { this.onEvent({type:'duplicate_blocked',signal}); return; }
+    this.seen.add(signal.id);
+    if(!this.active)return;
+    if(this.processing) { this.onEvent({type:'signal_skipped_busy',signal,detail:'A previous batch is still awaiting Deriv confirmations; this tick was not queued or replayed.'}); return; }
+    this.processing=true;
     const {stake,count,balance,currency,market,payoutTargetMultiple}=this.config;
     let liveBalance=balance;
     try {
@@ -45,7 +46,6 @@ export class BulkExecutionEngine {
     } catch(error) { this.onEvent({type:'rejected',signal,detail:error instanceof Error?error.message:'Unable to refresh live balance.'}); this.processing=false; return; }
     const risk=validateBulkRisk({stake,count,balance:liveBalance});
     if(!risk.allowed) { this.onEvent({type:'rejected',signal,detail:risk.reason}); this.processing=false; return; }
-    this.lastBatchAt=Date.now();
     const records=this.tracker.begin(signal.id,count);
     this.onEvent({type:'signal_detected',signal,records});
     let spent=0;
