@@ -87,7 +87,7 @@ export default function FlashBot() {
         pending.current=null; busy.current=false;
         if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)) halt('Capital Protection: daily loss limit reached. Trading stopped.');
         else if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');
-        else if(total.current>=Math.max(0,Number(target)||0)) halt('Profit target reached. Bot stopped.');
+        else if(dailyPL.current>=Math.max(0.01,Number(target)||5)) halt('Capital Protection: daily profit target reached. Trading stopped to protect gains.');
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
         else if(active.current){cooldownUntil.current=Date.now()+(won?0:(losses.current>=2?60000:30000));setEngine(won?'SCANNING':'COOLDOWN');setAnalysis(won);log(won?'Recovery cleared. Returning to Level 1.':('Recovery '+(losses.current+1)+' armed; cooldown '+(losses.current>=2?'60':'30')+' seconds.'));}
     },[currency,dailyLoss,halt,log,loginId,maxLoss,maxRuns,target]);
@@ -169,6 +169,7 @@ export default function FlashBot() {
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         realConfirmed.current=true;tickMap.current.clear();const dayKey='seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10);const savedDaily=Number(localStorage.getItem(dayKey)||'0');dailyPL.current=Number.isFinite(savedDaily)?savedDaily:0;
         if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)){log('Capital Protection: today’s loss limit has already been reached. Trading remains locked.');return;}
+        if(dailyPL.current>=Math.max(0.01,Number(target)||5)){log('Capital Protection: today’s profit target has already been reached. Trading remains locked.');return;}
         losses.current=0;count.current=0;total.current=0;cooldownUntil.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
         scanStartedAt.current=Date.now();setScores({});setProgress(0);setProfit(0);setDailyProfit(dailyPL.current);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         log('Started 13-market scan. Only entry digits 1 or 2 can trigger a 1- or 2-tick DIGITOVER barrier 2 trade.');
@@ -230,7 +231,7 @@ export default function FlashBot() {
                 <div className="seven-fields">
                     <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
                     <label>MAXIMUM TRADES<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
-                    <label>PROFIT TARGET ({currency})<input type="number" min="0.01" step="0.01" value={target} onChange={e=>setTarget(e.target.value)}/></label>
+                    <label>DAILY PROFIT TARGET ({currency})<input type="number" min="0.01" step="0.01" value={target} onChange={e=>setTarget(e.target.value)}/></label>
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                     <label>DAILY LOSS LIMIT ({currency})<input type="number" min="0.01" step="0.01" value={dailyLoss} onChange={e=>setDailyLoss(e.target.value)}/></label>
                 </div>
