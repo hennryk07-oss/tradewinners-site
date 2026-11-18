@@ -245,7 +245,7 @@ export default function FlashBot() {
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing '+direction+'…');
         const req1=++req.current, req2=++req.current;
-        batchSubmitting.current=true;runsRef.current=runs;
+        batchSubmitting.current=true;
         pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{},phase:'initial-quotes',runsTotal:runs,buysSubmitted:0,costCommitted:0,availableAtSignal:balanceRef.current};
         log('Digit '+digit+' confirmed with '+direction+' direction. Checking 1-/2-tick Over 2 quotes; other markets remain under scan.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
