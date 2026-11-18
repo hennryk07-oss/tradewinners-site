@@ -77,6 +77,7 @@ function App() {
                     } else {
                         sessionStorage.setItem('seven7_payment_access_token', authInfo.access_token);
                         sessionStorage.removeItem('seven7_payment_auth_error');
+                        window.dispatchEvent(new Event('seven7-payment-authorized'));
                     }
                     window.history.replaceState({}, '', '/#payment-agents');
                     return;
