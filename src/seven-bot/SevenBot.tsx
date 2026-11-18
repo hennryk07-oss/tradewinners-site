@@ -32,6 +32,8 @@ export default function SevenBot() {
   const requestId = useRef(1);
   const pending = useRef<Record<number, string>>({});
   const activeTrade = useRef(false);
+  const authorizedRef = useRef(false);
+  const evaluateRef = useRef<(market: Market) => void>(() => {});
   const running = useRef(false);
   const cooldown = useRef(0);
   const [markets, setMarkets] = useState<Market[]>([]);
@@ -102,13 +104,15 @@ export default function SevenBot() {
       if (msg.error) {
         setError(msg.error.message || 'Deriv connection error');
         if (msg.msg_type === 'authorize') {
-          setAuthorized(false);
+          authorizedRef.current = false;
+        setAuthorized(false);
           setConnecting(false);
           setStatus('AUTHORIZATION FAILED');
         }
         return;
       }
       if (msg.msg_type === 'authorize') {
+        authorizedRef.current = true;
         setAuthorized(true);
         setConnecting(false);
         setAccount(msg.authorize?.loginid || '');
@@ -143,7 +147,7 @@ export default function SevenBot() {
         market.tickAt = Date.now();
         setMarkets(Object.values(marketsRef.current).sort((a,b) => b.score-a.score));
         setLastDigits(market.digits.slice(-12));
-        if (running.current && authorized) evaluateSignal(market);
+        if (running.current && authorizedRef.current) evaluateRef.current(market);
       }
       if (msg.msg_type === 'proposal' && msg.proposal) {
         const symbol = pending.current[msg.req_id];
@@ -173,7 +177,7 @@ export default function SevenBot() {
     };
     ws.onerror = () => { setError('WebSocket connection failed. Please try connecting again.'); setConnecting(false); };
     ws.onclose = () => { setConnected(false); setAuthorized(false); setConnecting(false); setStatus('DISCONNECTED'); };
-  }, [authorized, selectedMarket, send]);
+  }, [send]);
 
   const evaluateSignal = useCallback((market: Market) => {
     const now = Date.now();
@@ -192,6 +196,7 @@ export default function SevenBot() {
       if (id) pending.current[id] = market.symbol;
     }
   }, [send, stake]);
+  evaluateRef.current = evaluateSignal;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -199,7 +204,7 @@ export default function SevenBot() {
       setConnecting(true);
       setStatus('VERIFYING DERIV LOGIN');
       handleOAuthCallback(window.location.href, { clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' })
-        .then(info => openSocket(info.access_token))
+        .then(info => { setShowWelcome(true); openSocket(info.access_token); })
         .catch(e => { setError(e instanceof Error ? e.message : 'Deriv authorization failed.'); setConnecting(false); setStatus('AUTHORIZATION FAILED'); });
     } else {
       const info = getAuthInfo();
@@ -210,7 +215,7 @@ export default function SevenBot() {
 
   useEffect(() => {
     if (connected && authorized) {
-      const t = window.setTimeout(() => setShowWelcome(false), 3200);
+      const t = window.setTimeout(() => setShowWelcome(false), 12500);
       return () => window.clearTimeout(t);
     }
   }, [connected, authorized]);
