@@ -80,7 +80,7 @@ export default function FlashBot() {
         try{localStorage.setItem('seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10),String(dailyPL.current));}catch{}
         setProfit(total.current); setDailyProfit(dailyPL.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setRecoveryLevel(won?1:Math.min(3,Math.max(1,losses.current)));
-        setOutcome(won?'PREDICTED WIN':'LOSS');
+        setOutcome(won?'WIN':'LOSS');
         setHistory(old=>[{market:marketRef.current,won,pnl,digit:tradeDigit},...old].slice(0,50));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         pending.current=null; busy.current=false;
