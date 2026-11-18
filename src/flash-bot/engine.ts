@@ -1,9 +1,12 @@
 export type TickSample = {digit:number; epoch:number; quote?:number};
 export type DurationEstimate = {duration:number; observations:number; wins:number; probability:number; lowerBound:number};
 
-// Entry signals are valid only for the Over 2 winning range: digits 3 through 9.
+// Entry triggers are restricted to digits 3 through 8; Over 2 itself still wins on 3 through 9.
 export function isEligibleEntryDigit(digit:number):boolean {
   return Number.isInteger(digit)&&digit>=3&&digit<=8;
+}
+export function isOver2WinningDigit(digit:number):boolean {
+  return Number.isInteger(digit)&&digit>=3&&digit<=9;
 }
 
 // Digit recognition and processing are deterministic helpers, not predictive AI.
@@ -50,9 +53,9 @@ function wilsonLower(wins:number,n:number):number {
 export function estimateDuration(samples:TickSample[], duration:number):DurationEstimate {
   let observations=0,wins=0;
   // Only count observations initiated by a 3–9 entry digit; Over 2 wins on 3–9.
-  for(let i=0;i+duration<samples.length;i++) if(isEligibleEntryDigit(samples[i].digit)){
+  for(let i=0;i+duration<samples.length;i++) if(isOver2WinningDigit(samples[i].digit)){
     observations++;
-    if(isEligibleEntryDigit(samples[i+duration].digit))wins++;
+    if(isOver2WinningDigit(samples[i+duration].digit))wins++;
   }
   return {duration,observations,wins,probability:(wins+1)/(observations+2),lowerBound:wilsonLower(wins,observations)};
 }
