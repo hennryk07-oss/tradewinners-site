@@ -86,7 +86,7 @@ export default function FlashBot() {
         log((won?'WIN 🏆 ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         pending.current=null; busy.current=false;
         if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)) halt('Capital Protection: daily loss limit reached. Trading stopped.');
-        else if(losses.current>=Math.max(1,Number(maxLoss)||3)) halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');
+        else if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');
         else if(total.current>=Math.max(0,Number(target)||0)) halt('Profit target reached. Bot stopped.');
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
         else if(active.current){cooldownUntil.current=Date.now()+(won?0:(losses.current>=2?60000:30000));setEngine(won?'SCANNING':'COOLDOWN');setAnalysis(won);log(won?'Recovery cleared. Returning to Level 1.':('Recovery '+(losses.current+1)+' armed; cooldown '+(losses.current>=2?'60':'30')+' seconds.'));}
@@ -231,7 +231,7 @@ export default function FlashBot() {
                     <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
                     <label>MAXIMUM TRADES<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
                     <label>PROFIT TARGET ({currency})<input type="number" min="0.01" step="0.01" value={target} onChange={e=>setTarget(e.target.value)}/></label>
-                    <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="10" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
+                    <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                     <label>DAILY LOSS LIMIT ({currency})<input type="number" min="0.01" step="0.01" value={dailyLoss} onChange={e=>setDailyLoss(e.target.value)}/></label>
                 </div>
                 <p className="seven-safety">Capital protection active · 2% balance cap · 1.5× recovery capped by risk limits · 30/60s loss cooldown · duplicate-order lock</p>
