@@ -25,6 +25,7 @@ const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
 };
 
 const routerBasename = isPreviewMode() ? PREVIEW_BASE_PATH : undefined;
+const DERIV_APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 
 const router = createBrowserRouter(
     createRoutesFromElements(
@@ -70,7 +71,7 @@ function App() {
                 : null;
             try {
                 const authInfo = await handleOAuthCallback(window.location.href, {
-                    clientId: process.env.NEXT_PUBLIC_DERIV_APP_ID || '',
+                    clientId: DERIV_APP_ID,
                     redirectUri: window.location.origin,
                     scopes: 'trade',
                 });
@@ -97,9 +98,9 @@ function App() {
 
                 if (accounts && accounts.length > 0) {
                     DerivWSAccountsService.storeAccounts(accounts);
-                    const firstAccount = accounts[0];
+                    const firstAccount = accounts.find(account => account.account_type === 'demo') || accounts[0];
                     localStorage.setItem('active_loginid', firstAccount.account_id);
-                    const isDemo = firstAccount.account_id.startsWith('VRT') || firstAccount.account_id.startsWith('VRTC');
+                    const isDemo = firstAccount.account_type === 'demo' || firstAccount.account_id.startsWith('VRT') || firstAccount.account_id.startsWith('VRTC');
                     localStorage.setItem('account_type', isDemo ? 'demo' : 'real');
 
                     const { api_base } = await import('@/external/bot-skeleton');
