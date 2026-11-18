@@ -158,7 +158,7 @@ export default function FlashBot() {
         log('Entry digit '+digit+' qualified. Testing 1-tick and 2-tick Over 2 quotes; recovery stake '+amount.toFixed(2)+' '+currency+'.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         if(!send({proposal:1,...common,duration:1,req_id:req1})||!send({proposal:1,...common,duration:2,req_id:req2})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
-    },[accountType,balance,currency,halt,log,send,stake]);
+    },[accountType,balance,currency,dailyLoss,halt,log,send,stake]);
 
     checkSignalRef.current=checkSignal;
 
