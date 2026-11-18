@@ -40,7 +40,7 @@ export default function FlashBot() {
     const [accounts,setAccounts] = useState<DerivAccount[]>([]);
     const [accountType,setAccountType] = useState<'demo'|'real'>('demo');
     const [loginId,setLoginId] = useState('');
-    const [stake,setStake] = useState('1');
+    const [stake,setStake] = useState('0.35');
     const [maxRuns,setMaxRuns] = useState('10');
     const [maxLoss,setMaxLoss] = useState('3');
     const [progress,setProgress] = useState(0);
@@ -161,8 +161,8 @@ export default function FlashBot() {
         // Entry triggers are strictly digits 3–8. Digit 9 is scan-only.
         // Either clear price direction is accepted as context; digit results remain random.
         if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Eligible digit '+digit+' with '+direction+' market direction on '+(NAMES[symbol]||symbol)+'. Checking live Over 2 quote quality.');}
-        const base=Number(stake), amount=base, bal=Number(balance), cap=Math.min(10,bal*0.02);
-        if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the fixed stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
+        const amount=Number(stake);
+        if(!Number.isFinite(amount)||amount<0.35){halt('Stake must be at least 0.35 '+currency+'.');return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing '+direction+'…');
         const req1=++req.current, req2=++req.current;pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{}};
@@ -175,8 +175,8 @@ export default function FlashBot() {
 
     const start=useCallback(()=>{
         if(!connected||!socket.current||socket.current.readyState!==WebSocket.OPEN){setStatus('Connect Deriv first');log('Start blocked: connect a Deriv account first.');return;}
-        const amount=Number(stake),cap=Math.min(10,Number(balance)*0.02);
-        if(!Number.isFinite(amount)||amount<=0||amount>cap){log('Stake must be positive and no more than 2% of balance (maximum '+cap.toFixed(2)+' '+currency+').');return;}
+        const amount=Number(stake);
+        if(!Number.isFinite(amount)||amount<0.35){log('Enter a valid stake of at least 0.35 '+currency+'.');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
@@ -242,7 +242,7 @@ export default function FlashBot() {
                     <label>MAXIMUM TRADES<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                 </div>
-                <p className="seven-safety">Capital protection active · fixed stake · 2% balance cap · consecutive-loss stop · duplicate-order lock · 12s execution throttle</p>
+                <p className="seven-safety">Deriv account connection · fixed user-selected stake · minimum stake 0.35 · live quote and available-balance validation</p>
                 <div className="seven-actions"><button className="seven-start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
             </section>
             <section className="seven-live">
