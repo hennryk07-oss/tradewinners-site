@@ -113,7 +113,7 @@ export default function FlashBot() {
                 if(data.proposal?.id)signal.quotes[duration]=data.proposal;
                 else {pending.current=null;busy.current=false;logRef.current('A duration quote was unavailable; skipping this entry.');return;}
                 if(signal.quotes[1]&&signal.quotes[2]){
-                    if(signal.digit<3||signal.digit>9){pending.current=null;busy.current=false;logRef.current('Entry rejected: only digits 3–9 are permitted.');return;}
+                    if(signal.digit!==1&&signal.digit!==2){pending.current=null;busy.current=false;logRef.current('Entry rejected: confirmation digit must be 1 or 2.');return;}
                     // Prefer the 1-tick quote, then 2-tick. Only live quote
                     // validity and affordability are required; historical samples
                     // must not veto an otherwise valid entry.
@@ -147,16 +147,16 @@ export default function FlashBot() {
 
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number)=>{
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000||Date.now()<cooldownUntil.current)return;
-        if(digit<3||digit>9)return;
-        // No market-ranking, 55% frequency, repetition, or 60-sample
-        // eligibility gates: the requested latest digit (3–9) is the trigger.
-        if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Eligible entry trigger received on '+(NAMES[symbol]||symbol)+'.');}
+        if(digit!==1&&digit!==2)return;
+        // Digits 1 and 2 are entry confirmations only. The purchased
+        // contract remains Digit Over 2; its expiry digit must be 3–9 to win.
+        if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Entry confirmation digit '+digit+' detected on '+(NAMES[symbol]||symbol)+'. Checking live Over 2 quote quality.');}
         const base=Number(stake), amount=base, bal=Number(balance), cap=Math.min(10,bal*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the fixed stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing…');
         const req1=++req.current, req2=++req.current;pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{}};
-        log('Current digit '+digit+' qualified (3–9). Testing 1-tick and 2-tick Over 2 quotes at the configured fixed stake.');
+        log('Entry confirmation digit '+digit+' detected on '+(NAMES[symbol]||symbol)+'. Checking 1-tick and 2-tick Over 2 quotes; other volatility indices remain under scan if this market has no valid quote.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         if(!send({proposal:1,...common,duration:1,req_id:req1})||!send({proposal:1,...common,duration:2,req_id:req2})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
     },[accountType,balance,currency,halt,log,send,stake]);
@@ -171,7 +171,7 @@ export default function FlashBot() {
         realConfirmed.current=true;tickMap.current.clear();
                 losses.current=0;count.current=0;total.current=0;cooldownUntil.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
         setStopReason('');setScores({});setProgress(0);setProfit(0);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
-        log('Started 13-market scan. Entry trigger is restricted to digits 3–9; digits 0–2 are ignored. Stake remains fixed after losses; no martingale increase.');
+        log('Started 13-market scan. Digits 1 or 2 confirm an entry; the contract remains Over 2 and wins only on expiry digits 3–9. If a market has no valid affordable 1- or 2-tick quote, scanning continues across the other indices. Stake remains fixed after losses; no martingale increase.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
     },[accountType,balance,connected,currency,log,send,stake]);
 
@@ -216,7 +216,7 @@ export default function FlashBot() {
         <header className="seven-topbar"><div className="seven-brand"><div className="seven-logo"><span>7</span><i>✦</i></div><div><h1>SEVEN 7 BOT</h1><p>INTELLIGENT TRADING SYSTEM</p></div></div><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
         <main className="seven-dashboard">
             <section className="seven-overview">
-                <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Entry trigger · Digit 3–9 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
+                <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Entry confirmation · Digit 1 or 2 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
                 <div className="seven-balance"><small>{accountType.toUpperCase()} ACCOUNT BALANCE</small><div><strong>{balance}</strong><b>{currency}</b></div><span>◈</span></div>
                 <div className="seven-account">
                     <div className="seven-account-switch"><button className={accountType==='demo'?'selected':''} onClick={()=>switchAccount('demo')}>DEMO ACCOUNT</button><button className={accountType==='real'?'selected real':''} onClick={()=>switchAccount('real')}>REAL ACCOUNT</button></div>
@@ -235,7 +235,7 @@ export default function FlashBot() {
             </section>
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
-                {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Monitoring live ticks for an eligible digit from 3 to 9 and requesting valid Over 2 quotes.</p></div></div>}
+                {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Monitoring all 13 volatility indices for entry-confirmation digits 1 or 2 and valid 1-/2-tick Over 2 quotes.</p></div></div>}
                 <div className="seven-trade-grid">
                     <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>DIGIT OVER 2</b></div>
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
