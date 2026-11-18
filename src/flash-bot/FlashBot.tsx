@@ -81,7 +81,25 @@ export default function FlashBot() {
     const settle = useCallback((contract:Contract) => {
         const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
         const tradeDigit=pending.current?.digit ?? 2;
-        if(won){const audio=winAudioRef.current;if(audio){audio.currentTime=0;audio.muted=false;void audio.play().catch(()=>logRef.current('WIN sound was blocked by the browser. Tap START BOT to enable sound.'));}}
+        if(won){
+            const playFallbackWinTone=()=>{
+                const context=soundContextRef.current;
+                if(!context)return;
+                if(context.state==='suspended')void context.resume();
+                const now=context.currentTime;
+                [660,880,1046].forEach((frequency,index)=>{
+                    const oscillator=context.createOscillator(),gain=context.createGain(),start=now+index*0.13;
+                    oscillator.type='sine';oscillator.frequency.setValueAtTime(frequency,start);
+                    gain.gain.setValueAtTime(0.0001,start);gain.gain.exponentialRampToValueAtTime(0.13,start+0.025);gain.gain.exponentialRampToValueAtTime(0.0001,start+0.24);
+                    oscillator.connect(gain);gain.connect(context.destination);oscillator.start(start);oscillator.stop(start+0.25);
+                });
+            };
+            const audio=winAudioRef.current;
+            if(audio){
+                audio.volume=1;audio.muted=false;audio.currentTime=0;
+                void audio.play().catch(()=>{logRef.current('WIN audio file could not play; using the built-in win chime instead.');playFallbackWinTone();});
+            }else playFallbackWinTone();
+        }
         else {const context=soundContextRef.current;if(context){if(context.state==='suspended')void context.resume();const now=context.currentTime;const oscillator=context.createOscillator();const gain=context.createGain();oscillator.type='triangle';oscillator.frequency.setValueAtTime(480,now);oscillator.frequency.exponentialRampToValueAtTime(175,now+0.42);gain.gain.setValueAtTime(0.0001,now);gain.gain.exponentialRampToValueAtTime(0.16,now+0.025);gain.gain.exponentialRampToValueAtTime(0.0001,now+0.48);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+0.5);}}
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
