@@ -182,7 +182,7 @@ export default function FlashBot() {
                         const probabilitySamples=tickMap.current.get(signal.symbol)||[];
                         const estimateOne=estimateDuration(probabilitySamples,1),estimateTwo=estimateDuration(probabilitySamples,2);
                         const durationProbabilities={1:estimateOne.observations>=20?estimateOne.lowerBound:undefined,2:estimateTwo.observations>=20?estimateTwo.lowerBound:undefined};
-                        const payoutSelection=selectPayoutCandidate([signal.quotes[1],signal.quotes[2]],signal.stake,Number(netProfitTargetRef.current),durationProbabilities);
+                        const payoutSelection=selectPayoutCandidate([{...signal.quotes[1],duration:1},{...signal.quotes[2],duration:2}],signal.stake,Number(netProfitTargetRef.current),durationProbabilities);
                         if(!payoutSelection){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Smart Payout Maximizer: no fresh 1-/2-tick proposal met the configured net-profit target; entry skipped.');return;}
                         const quote=payoutSelection.quote;
                         const selectedDuration=Number(Object.keys(signal.quotes).find(k=>signal.quotes[Number(k)]?.id===quote.id)||1);
@@ -220,7 +220,7 @@ export default function FlashBot() {
                     const probabilitySamples=tickMap.current.get(signal.symbol)||[];
                     const estimateOne=estimateDuration(probabilitySamples,1),estimateTwo=estimateDuration(probabilitySamples,2);
                     const durationProbabilities={1:estimateOne.observations>=20?estimateOne.lowerBound:undefined,2:estimateTwo.observations>=20?estimateTwo.lowerBound:undefined};
-                    const payoutCandidate=quote?selectPayoutCandidate([quote],signal.stake,Number(netProfitTargetRef.current),durationProbabilities):null;
+                    const payoutCandidate=quote?selectPayoutCandidate([{...quote,duration:signal.selectedDuration}],signal.stake,Number(netProfitTargetRef.current),durationProbabilities):null;
                     const cost=Number(quote?.ask_price);
                     if(!payoutCandidate||!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
                         pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
