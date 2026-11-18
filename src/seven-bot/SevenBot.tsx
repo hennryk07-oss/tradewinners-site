@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { buildAuthorizationUrl, handleOAuthCallback, getAuthInfo, fetchAccounts, getWebSocketOTP } from '@/external/deriv-core';
+import { buildAuthorizationUrl, buildSignUpUrl, handleOAuthCallback, getAuthInfo, fetchAccounts, getWebSocketOTP } from '@/external/deriv-core';
 import './seven-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '';
@@ -47,6 +47,7 @@ export default function SevenBot() {
   const openSocketRef = useRef<(url?: string, authAccount?: { account_id: string; account_type: 'demo' | 'real'; currency: string }) => void>(() => {});
   const marketsRef = useRef<Record<string, Market>>({});
   const requestId = useRef(1);
+  const currencyRef = useRef('USD');
   const pending = useRef<Record<number, string>>({});
   const activeTrade = useRef(false);
   const authorizedRef = useRef(false);
@@ -56,8 +57,6 @@ export default function SevenBot() {
   const [markets, setMarkets] = useState<Market[]>([]);
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const [showWelcome, setShowWelcome] = useState(false);
-  const [welcomeReady, setWelcomeReady] = useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [account, setAccount] = useState('');
   const [accountType, setAccountType] = useState('');
@@ -83,7 +82,7 @@ export default function SevenBot() {
     return null;
   }, []);
 
-  const beginConnection = useCallback(async () => {
+  const beginConnection = useCallback(async (mode: 'login' | 'signup' = 'login') => {
     setError('');
     setConnecting(true);
     setStatus('OPENING DERIV CONNECTION');
@@ -98,11 +97,8 @@ export default function SevenBot() {
         openSocketRef.current(wsUrl, demo);
         return;
       }
-      const url = await buildAuthorizationUrl({
-        clientId: APP_ID,
-        redirectUri: window.location.origin,
-        scopes: 'trade',
-      });
+      const authConfig = { clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' };
+      const url = mode === 'signup' ? await buildSignUpUrl(authConfig) : await buildAuthorizationUrl(authConfig);
       window.location.assign(url);
     } catch (e) {
       setConnecting(false);
@@ -123,6 +119,7 @@ export default function SevenBot() {
         setAuthorized(true);
         setAccount(authAccount.account_id);
         setAccountType(authAccount.account_type === 'demo' ? 'DEMO ACCOUNT' : 'REAL ACCOUNT');
+        currencyRef.current = authAccount.currency || 'USD';
         setStatus('CONNECTED TO DERIV');
       } else {
         setStatus('LIVE PUBLIC MARKET FEED');
@@ -133,6 +130,7 @@ export default function SevenBot() {
       const msg = JSON.parse(event.data);
       if (msg.error) {
         setError(msg.error.message || 'Deriv connection error');
+        if (msg.msg_type === 'buy' || msg.msg_type === 'proposal') activeTrade.current = false;
         if (msg.msg_type === 'authorize') {
           authorizedRef.current = false;
         setAuthorized(false);
@@ -148,16 +146,14 @@ export default function SevenBot() {
         setConnecting(false);
       }
       if (msg.msg_type === 'active_symbols') {
-        const all = (msg.active_symbols || []).filter((x: any) => /volatility/i.test(x.display_name || '') || /^(R_|1HZ|JD)/.test(x.symbol || ''));
-        const chosen = all.slice(0, 13);
+        // Keep the scan universe to the 13 requested Volatility Index symbols; do not mix in Jump indices.
+        const allowed = new Set(FALLBACK_MARKETS);
+        const all = (msg.active_symbols || []).filter((x: any) => allowed.has(x.symbol));
+        const chosen = all.length ? all : FALLBACK_MARKETS.map(symbol => ({ symbol, display_name: symbol }));
         const map: Record<string, Market> = {};
         chosen.forEach((x: any) => {
           map[x.symbol] = { symbol: x.symbol, name: x.display_name || x.symbol, digits: [], score: 0, previous: null, last: null, tickAt: 0 };
           send({ ticks: x.symbol, subscribe: 1 });
-        });
-        if (Object.keys(map).length === 0) FALLBACK_MARKETS.forEach(symbol => {
-          map[symbol] = { symbol, name: symbol, digits: [], score: 0, previous: null, last: null, tickAt: 0 };
-          send({ ticks: symbol, subscribe: 1 });
         });
         marketsRef.current = map;
         setMarkets(Object.values(map));
@@ -205,7 +201,6 @@ export default function SevenBot() {
     ws.onerror = () => {
       setError('WebSocket connection failed. Please try connecting again.');
       setConnecting(false);
-      setShowWelcome(false);
       setStatus('CONNECTION FAILED');
     };
     ws.onclose = () => {
@@ -213,7 +208,6 @@ export default function SevenBot() {
       authorizedRef.current = false;
       setAuthorized(false);
       setConnecting(false);
-      setShowWelcome(false);
       setStatus('DISCONNECTED');
     };
   }, [send]);
@@ -233,7 +227,7 @@ export default function SevenBot() {
       setSelectedMarket(market.name);
       setOutcome('PRICING CONTRACT');
       cooldown.current = now + 12000;
-      const id = send({ proposal: 1, amount, basis: 'stake', contract_type: 'DIGITOVER', currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol: market.symbol, barrier: '2' });
+      const id = send({ proposal: 1, amount, basis: 'stake', contract_type: 'DIGITOVER', currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: market.symbol, barrier: '2' });
       if (id) pending.current[id] = market.symbol;
     }
   }, [send, stake]);
@@ -271,14 +265,6 @@ export default function SevenBot() {
     return () => { socket.current?.close(); };
   }, [openSocket]);
 
-  // Never allow the connection animation to cover the dashboard for more than 5 seconds.
-  // The dashboard itself remains mounted and visible immediately underneath.
-  useEffect(() => {
-    if (!showWelcome) return;
-    const dismiss = window.setTimeout(() => setShowWelcome(false), 5000);
-    return () => window.clearTimeout(dismiss);
-  }, [showWelcome]);
-
   const start = () => {
     if (!authorized) { setError('Connect your Deriv account before starting the bot.'); return; }
     if (accountType === 'REAL ACCOUNT') { setError('Live-account trading is locked until the strategy has been verified in demo mode.'); return; }
@@ -312,7 +298,8 @@ export default function SevenBot() {
       <div className="seven-readout"><span>OUTCOME</span><b className={outcome === 'WON' ? 'green' : outcome === 'LOST' ? 'red' : ''}>{outcome}</b></div>
       <div className="seven-digits"><small>LIVE LAST DIGITS</small><div>{lastDigits.map((d,i)=><span key={i} className={d > 2 ? 'qualify' : 'entry'}>{d}</span>)}</div></div>
       <div className="seven-controls"><button className="start" onClick={start} disabled={runningUI}>START BOT</button><button className="stop" onClick={stop} disabled={!runningUI}>STOP BOT</button></div>
-      <button className="connect-deriv" onClick={beginConnection} disabled={connecting || authorized}>{authorized ? 'CONNECTED TO DERIV ✓' : connecting ? 'CONNECTING TO DERIV…' : 'CONNECT TO DERIV'}</button>
+      <div className="seven-auth-actions"><button onClick={() => beginConnection('login')} disabled={connecting || authorized}>LOGIN TO DERIV</button><button onClick={() => beginConnection('signup')} disabled={connecting || authorized}>SIGN UP ON DERIV</button></div>
+      <button className="connect-deriv" onClick={() => beginConnection('login')} disabled={connecting || authorized}>{authorized ? 'CONNECTED TO DERIV ✓' : connecting ? 'CONNECTING TO DERIV…' : 'CONNECT / RECONNECT'}</button>
       <div className="seven-status">{status}{account && <span> · {account} · {accountType}</span>}</div>
       {error && <div className="seven-error">{error}</div>}
     </section>
