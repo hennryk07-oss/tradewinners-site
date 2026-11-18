@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { handleOAuthCallback, cleanupUrl, initiateLogin } from '@/external/deriv-core';
+import { DerivWSAccountsService } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
-const WS_URL = `wss://ws.derivws.com/websockets/v3?app_id=${encodeURIComponent(APP_ID)}`;
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 
 type AuthData = { access_token: string; [key: string]: unknown };
@@ -35,26 +35,34 @@ export default function FlashBot() {
 
     const addLog = (line: string) => setLogs(old => [`${new Date().toLocaleTimeString()} · ${line}`, ...old].slice(0, 30));
 
-    const connectSocket = (accessToken: string) => {
+    const connectSocket = (websocketUrl: string) => {
         socket.current?.close();
-        const ws = new WebSocket(WS_URL);
+        const ws = new WebSocket(websocketUrl);
         socket.current = ws;
-        ws.onopen = () => ws.send(JSON.stringify({ authorize: accessToken }));
+        ws.onopen = () => {
+            setConnected(true);
+            setStatus('Live Connected');
+            addLog('Authenticated Deriv WebSocket connected');
+            ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
+            ws.send(JSON.stringify({ ticks: 'R_10', subscribe: 1 }));
+        };
         ws.onmessage = event => {
-            const data = JSON.parse(event.data);
+            let data: any;
+            try {
+                data = JSON.parse(event.data);
+            } catch {
+                addLog('Received an unreadable response from Deriv.');
+                return;
+            }
             if (data.error) {
                 setStatus(data.error.message || 'Connection error');
+                setConnected(false);
                 addLog(data.error.message || 'Deriv connection error');
                 return;
             }
             if (data.msg_type === 'authorize' && data.authorize) {
-                setConnected(true);
-                setStatus('Live Connected');
                 setBalance(Number(data.authorize.balance || 0).toFixed(2));
                 setCurrency(data.authorize.currency || 'USD');
-                addLog('Deriv account connected successfully');
-                ws.send(JSON.stringify({ balance: 1, subscribe: 1 }));
-                ws.send(JSON.stringify({ ticks: 'R_10', subscribe: 1 }));
             }
             if (data.msg_type === 'balance' && data.balance) {
                 setBalance(Number(data.balance.balance || 0).toFixed(2));
@@ -68,10 +76,14 @@ export default function FlashBot() {
                 addLog(`Contract settled: ${c.status || 'closed'} · P/L ${Number(c.profit || 0).toFixed(2)}`);
             }
         };
-        ws.onerror = () => setStatus('Connection error');
+        ws.onerror = () => {
+            setConnected(false);
+            setStatus('Connection error');
+            addLog('Deriv WebSocket connection failed. Please reconnect.');
+        };
         ws.onclose = () => {
             setConnected(false);
-            if (tokenRef.current) setStatus('Disconnected');
+            setStatus('Disconnected');
         };
     };
 
@@ -86,8 +98,20 @@ export default function FlashBot() {
                         scopes: 'trade',
                     }) as AuthData;
                     if (auth?.access_token) {
-                        tokenRef.current = auth.access_token;
-                        connectSocket(auth.access_token);
+                        // OAuth access tokens must first be exchanged for an account-specific
+                        // WebSocket OTP. Do not send the OAuth token to the legacy authorize API.
+                        const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+                        if (!accounts.length) throw new Error('No Deriv trading accounts were returned.');
+                        DerivWSAccountsService.storeAccounts(accounts);
+                        const activeId = localStorage.getItem('active_loginid');
+                        const account = (activeId && accounts.find(item => item.account_id === activeId)) || accounts[0];
+                        localStorage.setItem('active_loginid', account.account_id);
+                        localStorage.setItem('account_type', account.account_type);
+                        setBalance(Number(account.balance || 0).toFixed(2));
+                        setCurrency(account.currency || 'USD');
+                        addLog(`Deriv account ${account.account_id} authorised. Requesting secure WebSocket session...`);
+                        const websocketUrl = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, account.account_id);
+                        connectSocket(websocketUrl);
                     }
                 } catch (e) {
                     setStatus(e instanceof Error ? e.message : 'Authorization failed');
