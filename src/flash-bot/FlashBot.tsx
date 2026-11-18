@@ -32,6 +32,7 @@ export default function FlashBot() {
     const batchOpen = useRef(0);
     const batchSubmitting = useRef(false);
     const balanceRef = useRef(0);
+    const currencyRef = useRef('USD');
     const takeProfitRef = useRef(1);
     const runsRef = useRef(1);
     const restoreInProgress = useRef(false);
@@ -133,13 +134,13 @@ export default function FlashBot() {
         socket.current?.close();
         const ws=new WebSocket(url); socket.current=ws;
         setAccountType(account.account_type); setLoginId(account.account_id);
-        balanceRef.current=Number(account.balance||0); setBalance(balanceRef.current.toFixed(2)); setCurrency(account.currency||'USD');
+        balanceRef.current=Number(account.balance||0); currencyRef.current=account.currency||'USD'; setBalance(balanceRef.current.toFixed(2)); setCurrency(currencyRef.current);
         ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Connected · '+account.account_type.toUpperCase());setConnectionStage('Data synchronized');setWelcomeVisible(true);logRef.current('Secure Deriv '+account.account_type+' session connected.');ws.send(JSON.stringify({balance:1,subscribe:1}));};
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
-            if(data.msg_type==='balance'&&data.balance){balanceRef.current=Number(data.balance.balance||0);setBalance(balanceRef.current.toFixed(2));setCurrency(data.balance.currency||'USD');}
+            if(data.msg_type==='balance'&&data.balance){balanceRef.current=Number(data.balance.balance||0);currencyRef.current=data.balance.currency||'USD';setBalance(balanceRef.current.toFixed(2));setCurrency(currencyRef.current);}
             if(data.msg_type==='tick'&&data.tick){
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
                 const digit=recognizeDigit(Number(data.tick.quote),decimals);
@@ -171,6 +172,7 @@ export default function FlashBot() {
                             return;
                         }
                         signal.selectedDuration=selectedDuration;
+                        signal.costCommitted=Number(quote.ask_price);
                         signal.phase='buy';
                         const buyId=++req.current;signal.reqId=buyId;
                         setEngine('EXECUTING');setAnalysis(false);
@@ -190,6 +192,7 @@ export default function FlashBot() {
                         logRef.current('Second purchase skipped: its fresh quote failed stake or remaining-balance validation.');
                         return;
                     }
+                    signal.costCommitted+=cost;
                     signal.phase='buy';
                     const buyId=++req.current;signal.reqId=buyId;
                     logRef.current('Fresh independent quote received for purchase 2 of '+signal.runsTotal+'.');
@@ -206,12 +209,11 @@ export default function FlashBot() {
                 activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit});
                 batchOpen.current+=1;
                 signal.buysSubmitted+=1;
-                signal.costCommitted+=Number(data.buy.buy_price||0);
                 logRef.current('Purchase '+signal.buysSubmitted+'/'+signal.runsTotal+' opened on '+(NAMES[signal.symbol]||signal.symbol)+'; contract '+contractId+'.');
                 send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});
                 if(signal.buysSubmitted<signal.runsTotal&&active.current&&!(takeProfitRef.current>0&&total.current>=takeProfitRef.current)){
                     const proposalId=++req.current;signal.reqId=proposalId;signal.phase='second-proposal';
-                    send({proposal:1,amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency,duration:signal.selectedDuration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2',subscribe:1,req_id:proposalId});
+                    send({proposal:1,amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:signal.selectedDuration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2',subscribe:1,req_id:proposalId});
                 }else{
                     if(signal.buysSubmitted<signal.runsTotal)logRef.current('Remaining purchase cancelled because the bot was stopped or take-profit was reached.');
                     pending.current=null;batchSubmitting.current=false;
@@ -340,7 +342,7 @@ export default function FlashBot() {
                 <div className="seven-fields">
                     <label>STAKE PER PURCHASE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
                     <label>PURCHASES PER SIGNAL<select value={runsPerSignal} onChange={e=>setRunsPerSignal(e.target.value)}><option value="1">1 purchase</option><option value="2">2 purchases (double run)</option></select></label>
-                    <label>TAKE-PROFIT TARGET ({currency})<input type="number" min="0" step="0.01" value={takeProfitTarget} onChange={e=>setTakeProfitTarget(e.target.value)}/></label>
+                    <label>TAKE-PROFIT TARGET ({currency})<input type="number" min="0" step="0.01" value={takeProfitTarget} onChange={e=>{setTakeProfitTarget(e.target.value);takeProfitRef.current=Number(e.target.value);}}/></label>
                     <label>MAXIMUM CONTRACTS<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                 </div>
