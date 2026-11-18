@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import './platform.scss';
 
-const DEPOSIT_URL = 'https://app.deriv.com/cashier/deposit';
-const WITHDRAW_URL = 'https://app.deriv.com/cashier/withdraw';
+const DEPOSIT_URL = 'https://app.deriv.com/';
+const WITHDRAW_URL = 'https://app.deriv.com/';
 
 const Platform = () => {
     const [menuOpen, setMenuOpen] = useState(false);
@@ -79,7 +79,7 @@ const Platform = () => {
                 </div>
                 <div className='seven-platform__cards'>
                     <article className='seven-platform__card seven-platform__card--funds'>
-                        <div className='seven-platform__card-icon'>₿</div>
+                        <div className='seven-platform__card-icon'>M</div>
                         <div className='seven-platform__card-tag'>FUNDS MANAGEMENT</div>
                         <h3>Move funds using M-Pesa.</h3>
                         <p>Start a deposit or withdrawal through Deriv's official cashier. Available payment methods and limits are confirmed by Deriv for your account.</p>
