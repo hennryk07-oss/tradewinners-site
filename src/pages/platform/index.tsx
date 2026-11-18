@@ -11,7 +11,7 @@ const Platform = () => {
     return (
         <main className='seven-platform'>
             <header className='seven-platform__nav'>
-                <Link to='/' className='seven-platform__brand' aria-label='SEVEN 7 home' onClick={closeMenu}>
+                <Link to='/' className='seven-platform__brand' aria-label='TradeWinners home' onClick={closeMenu}>
                     <img src='/seven7-logo.svg' alt='SEVEN 7' />
                 </Link>
                 <nav className='seven-platform__desktop-links' aria-label='Main navigation'>
@@ -47,7 +47,7 @@ const Platform = () => {
                 <div className='seven-platform__hero-copy'>
                     <div className='seven-platform__eyebrow'><i /> YOUR TRADING WORKSPACE</div>
                     <h1>One platform.<br /><em>More control.</em></h1>
-                    <p>Welcome to SEVEN 7 — a focused home for your Deriv trading tools. Manage your payment-agent journey separately, then open your automated bot dashboard whenever you are ready.</p>
+                    <p>Welcome to TradeWinners — your home for Deriv account access, M-Pesa payment-agent guidance and the SEVEN 7 automated trading workspace. Your Deriv funds stay in your own Deriv account; TradeWinners does not receive or hold customer funds.</p>
                     <div className='seven-platform__hero-actions'>
                         <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Explore SEVEN 7 BOT <span>↗</span></Link>
                         <Link to='/funds' className='seven-platform__button seven-platform__button--light'>Deposit / Withdraw</Link>
@@ -79,7 +79,7 @@ const Platform = () => {
 
             <section className='seven-platform__services' id='services'>
                 <div className='seven-platform__section-heading'>
-                    <div><div className='seven-platform__eyebrow'>THE SEVEN 7 EXPERIENCE</div><h2>Everything has its place.</h2></div>
+                    <div><div className='seven-platform__eyebrow'>THE TRADEWINNERS EXPERIENCE</div><h2>Everything has its place.</h2></div>
                     <p>Choose the service you need. Your cashier journey and bot workspace are designed as separate experiences.</p>
                 </div>
                 <div className='seven-platform__cards'>
@@ -87,7 +87,7 @@ const Platform = () => {
                         <div className='seven-platform__card-top'><span className='seven-platform__card-icon'>M</span><span className='seven-platform__card-number'>01 / FUNDS</span></div>
                         <div className='seven-platform__card-tag'>DERIV PAYMENT AGENTS</div>
                         <h3>Deposit and withdraw with M-Pesa.</h3>
-                        <p>Connect the separate Deriv payment permission to browse Kenya agent profiles that explicitly mention M-Pesa. Confirm current terms directly with your chosen agent.</p>
+                        <p>Browse Deriv payment-agent options that mention M-Pesa. You complete payments directly through the selected Deriv-supported agent; money is never paid into or stored by TradeWinners.</p>
                         <Link to='/funds' className='seven-platform__card-cta'>Open funds dashboard <span>↗</span></Link>
                         <div className='seven-platform__card-foot'><span /> Agent listings are subject to availability</div>
                     </article>
@@ -95,7 +95,7 @@ const Platform = () => {
                         <div className='seven-platform__card-top'><span className='seven-platform__card-icon'>⌁</span><span className='seven-platform__card-number'>02 / AUTOMATION</span></div>
                         <div className='seven-platform__card-tag'>SEVEN 7 BOT DASHBOARD</div>
                         <h3>Your bot. Your session. Your decisions.</h3>
-                        <p>Connect your Deriv trading account, choose Demo or Real, configure your bot and monitor its activity from a dedicated trading workspace.</p>
+                        <p>Connect your own Deriv trading account, choose Demo or Real, configure SEVEN 7 and monitor bot activity from a dedicated trading workspace.</p>
                         <Link to='/bot' className='seven-platform__card-cta'>Explore bot dashboard <span>↗</span></Link>
                         <div className='seven-platform__card-foot'><span /> Existing bot experience preserved</div>
                     </article>
@@ -123,7 +123,7 @@ const Platform = () => {
 
             <footer className='seven-platform__footer'>
                 <Link to='/' className='seven-platform__brand'><img src='/seven7-logo.svg' alt='SEVEN 7' /></Link>
-                <p>SEVEN 7 is an independent platform and is not affiliated with Deriv. Trading involves risk and losses are possible. Payment-agent availability and settlement are determined by the agent and Deriv.</p>
+                <p>TradeWinners is an independent platform and is not affiliated with Deriv. TradeWinners does not hold customer funds. Deposits and withdrawals are completed through Deriv-supported payment channels and agents; availability and settlement are determined by Deriv and the payment provider. Trading involves risk and losses are possible.</p>
                 <div><a href='#platform'>Back to top ↑</a><a href='https://deriv.com/payment-methods' target='_blank' rel='noreferrer'>Deriv payment methods ↗</a></div>
             </footer>
         </main>
