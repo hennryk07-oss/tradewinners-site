@@ -21,6 +21,7 @@ export default function FlashBot() {
     const lastTrade = useRef(0);
     const cooldownUntil = useRef(0);
     const dailyPL = useRef(0);
+    const scanStartedAt = useRef(0);
     const losses = useRef(0);
     const count = useRef(0);
     const total = useRef(0);
@@ -143,12 +144,14 @@ export default function FlashBot() {
 
     const checkSignal = useCallback((symbol:string,digit:number,rate:number)=>{
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000||Date.now()<cooldownUntil.current)return;
+        if(scanStartedAt.current&&Date.now()-scanStartedAt.current>15*60*1000){halt('Capital Protection: 15-minute scan window ended without a qualifying trade. Restart only when ready.');return;}
         if((digit!==1&&digit!==2)||rate<0.75)return;
         const ranked=[...tickMap.current.entries()].filter(([,v])=>v.length>=40).map(([key,v])=>({key,rate:v.slice(-40).filter(x=>x.digit>=3).length/40,fresh:Date.now()-v[v.length-1].epoch*1000<15000})).filter(x=>x.fresh).sort((a,b)=>b.rate-a.rate);
         if(!ranked.length||ranked[0].key!==symbol||ranked[0].rate<0.75)return;
         if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Strongest qualifying market: '+(NAMES[symbol]||symbol)+'.');}
         const base=Number(stake), amount=recoveryStake(base,losses.current), bal=Number(balance), cap=Math.min(10,bal*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the '+(losses.current?'1.5× recovery ':'')+'stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
+        if(dailyPL.current-amount<=-Math.max(0.01,Number(dailyLoss)||5)){halt('Capital Protection blocked this entry because its full stake could breach the remaining daily-loss allowance.');return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing…');
         const req1=++req.current, req2=++req.current;pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{}};
@@ -167,8 +170,8 @@ export default function FlashBot() {
         realConfirmed.current=true;tickMap.current.clear();const dayKey='seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10);const savedDaily=Number(localStorage.getItem(dayKey)||'0');dailyPL.current=Number.isFinite(savedDaily)?savedDaily:0;
         if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)){log('Capital Protection: today’s loss limit has already been reached. Trading remains locked.');return;}
         losses.current=0;count.current=0;total.current=0;cooldownUntil.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
-        setScores({});setProgress(0);setProfit(0);setDailyProfit(dailyPL.current);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
-        log('Started 13-market scan. Only entry digits 1 or 2 can trigger a one-tick DIGITOVER barrier 2 trade.');
+        scanStartedAt.current=Date.now();setScores({});setProgress(0);setProfit(0);setDailyProfit(dailyPL.current);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
+        log('Started 13-market scan. Only entry digits 1 or 2 can trigger a 1- or 2-tick DIGITOVER barrier 2 trade.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
     },[accountType,balance,connected,currency,dailyLoss,loginId,log,send,stake]);
 
