@@ -50,6 +50,10 @@ export default function FlashBot() {
     const [logs,setLogs] = useState<string[]>([]);
     const [history,setHistory] = useState<Array<{market:string;won:boolean;pnl:number;digit:number}>>([]);
     const [tab,setTab] = useState<'bot'|'history'>('bot');
+    const [connecting,setConnecting] = useState(false);
+    const [welcomeVisible,setWelcomeVisible] = useState(false);
+    const [connectionStage,setConnectionStage] = useState('');
+    const [celebration,setCelebration] = useState<'win'|'loss'|null>(null);
 
     const log = useCallback((message:string) => setLogs(old => [new Date().toLocaleTimeString()+' · '+message,...old].slice(0,40)),[]);
     const send = useCallback((payload:Record<string,unknown>) => {
@@ -67,7 +71,8 @@ export default function FlashBot() {
         const tradeDigit=pending.current?.digit ?? 2;
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
-        setOutcome(won?'WON 🏆':'LOST');
+        setOutcome(won?'PREDICTED WIN 🏆':'LOSS 😔');
+        setCelebration(won?'win':'loss');
         setHistory(old=>[{market:marketRef.current,won,pnl,digit:tradeDigit},...old].slice(0,50));
         log((won?'WIN 🏆 ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         pending.current=null; busy.current=false;
@@ -83,7 +88,7 @@ export default function FlashBot() {
         const ws=new WebSocket(url); socket.current=ws;
         setAccountType(account.account_type); setLoginId(account.account_id);
         setBalance(Number(account.balance||0).toFixed(2)); setCurrency(account.currency||'USD');
-        ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setStatus('Connected · '+account.account_type.toUpperCase());logRef.current('Secure Deriv '+account.account_type+' session connected.');ws.send(JSON.stringify({balance:1,subscribe:1}));};
+        ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Connected · '+account.account_type.toUpperCase());setConnectionStage('Data synchronized');setWelcomeVisible(true);logRef.current('Secure Deriv '+account.account_type+' session connected.');ws.send(JSON.stringify({balance:1,subscribe:1}));};
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
@@ -147,6 +152,9 @@ export default function FlashBot() {
 
     const stop=useCallback(()=>{realConfirmed.current=false;halt('Stop pressed. No new trades will be opened; any open contract can settle.');},[halt]);
 
+    useEffect(()=>{if(!welcomeVisible)return;const timer=window.setTimeout(()=>setWelcomeVisible(false),7000);return()=>window.clearTimeout(timer);},[welcomeVisible]);
+    useEffect(()=>{if(!celebration)return;const timer=window.setTimeout(()=>setCelebration(null),2600);return()=>window.clearTimeout(timer);},[celebration]);
+
     const switchAccount=useCallback(async(type:'demo'|'real')=>{
         const account=accounts.find(a=>a.account_type===type);
         if(!account){log('No '+type+' account was returned by Deriv. Reconnect and authorize it.');return;}
@@ -177,42 +185,48 @@ export default function FlashBot() {
         return()=>{active.current=false;socket.current?.close();};
     },[connectSocket]);
 
-    const connectAccount=async()=>{try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){log(e instanceof Error?e.message:'Unable to connect Deriv');}};
+    const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
     const scanned=Object.keys(scores).length;
-    return <main className="flash-app">
-        <section className="flash-purple"><div className="flash-inner">
-            <header className="flash-header"><div className="flash-brand"><span className="flash-zap">ϟ</span><div><h1>Flash Bot</h1><p><i className={connected?'dot online':'dot'}/>{status}</p></div></div><div className="flash-state"><small>STATUS</small><strong>{engine}</strong></div></header>
-            <div className="flash-stats"><div className="glass"><small>MARKETS SCANNED</small><b>{scanned} / 13</b></div><div className="glass"><small>ACCOUNT MODE</small><b>{accountType.toUpperCase()}</b></div></div>
-            <nav className="flash-tabs"><button className={tab==='bot'?'active':''} onClick={()=>setTab('bot')}>Trading Bot</button><button className={tab==='history'?'active':''} onClick={()=>setTab('history')}>Trading History</button></nav>
-            {tab==='bot'?<>
-                <div className="flash-balance"><small>{accountType.toUpperCase()} ACCOUNT BALANCE</small><div><strong>{balance}</strong><b>{currency}</b></div><span className="wallet">◈</span></div>
-                <section className="flash-config"><h2>DERIV ACCOUNT</h2>
-                    <div className="flash-account-switch"><button className={accountType==='demo'?'selected':''} onClick={()=>switchAccount('demo')}>DEMO</button><button className={accountType==='real'?'selected real':''} onClick={()=>switchAccount('real')}>REAL</button></div>
-                    <div className="flash-connect-row"><div><small>ACTIVE ACCOUNT</small><b>{loginId||'Not connected'}</b></div><button onClick={connectAccount}>{connected?'Reconnect':'Connect Deriv'}</button></div>
-                    <h2>TRADE CONFIGURATION</h2><div className="flash-fields two">
-                        <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
-                        <label>MAX TRADES<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
-                        <label>PROFIT TARGET ({currency})<input type="number" min="0.01" step="0.01" value={target} onChange={e=>setTarget(e.target.value)}/></label>
-                        <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="10" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
-                    </div>
-                    <p className="flash-caution">Over 2 · 1-tick duration · entry digit 1 or 2 · 40-tick frequency filter. Stake capped at 2% of balance (maximum 10 {currency}). No martingale.</p>
-                </section>
-            </>:<div className="flash-history"><h2>Trading History</h2>{history.length?history.map((h,i)=><p className={h.won?'history-win':'history-loss'} key={i}>{h.won?'🏆 WIN':'LOSS'} · {h.market} · entry {h.digit} · {h.pnl>=0?'+':''}{h.pnl.toFixed(2)} {currency}</p>):<p>No trades executed in this session.</p>}</div>}
-        </div></section>
-        <div className="flash-actions"><button className="start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
-        <section className="flash-white"><div className="flash-inner">
-            <div className="activity-title"><span>⌁</span><h2>System Activity</h2></div>
-            {analysis&&<div className="ai-scan"><span className="scan-orbit">✦</span><b>AI DIGIT ANALYSIS</b><small>Scanning all 13 volatility markets</small></div>}
-            <div className="engine-tags"><span>Digit processing</span><span>Digit recognition</span><span>Digit picker</span><span>Pattern analysis</span><span>Data processor</span><span>Metrics</span><span>Edge filter</span></div>
-            <div className="activity-cards"><div><small>SESSION TRADES</small><b>{progress} / {maxRuns}</b></div><div><small>STAKE</small><b>{stake} {currency}</b></div><div><small>SESSION P/L</small><b className={profit>=0?'green':'red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
-            <section className="execution"><div className="execution-grid">
-                <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>MARKETS MONITORED</small><b>13 Volatility Indices</b></div>
-                <div><small>TRADE TYPE</small><b>Digit Over</b></div><div><small>CONTRACT BARRIER</small><b>Over 2</b></div>
-                <div><small>ENTRY DIGIT</small><b className="green">{entryDigit}</b></div><div><small>OUTCOME</small><b className={outcome.includes('WON')?'green':outcome==='LOST'?'red':''}>{outcome}</b></div>
-            </div><div className="pl-row"><small>LAST TRADE P/L</small><b className={lastPL.startsWith('+')?'green':lastPL.startsWith('-')?'red':''}>{lastPL}</b></div></section>
-            <section className="flash-market-list"><h3>Live market analysis</h3>{INDICES.map(s=><div key={s}><span>{NAMES[s]}</span><b>{scores[s]===undefined?'Collecting ticks…':'Over 2 frequency: '+(scores[s]*100).toFixed(0)+'%'}</b></div>)}</section>
-            <section className="flash-log"><h3>System log</h3>{logs.length?logs.map((line,i)=><p key={i}>{line}</p>):<p>Connect Deriv to view market activity.</p>}</section>
-            <p className="flash-disclaimer">Digit outcomes are random; recent frequency does not predict the next tick or guarantee an edge. This is a rules-based scanner, not a guaranteed AI prediction. Real trades can lose deposited funds. Stop prevents new purchases; an open contract settles normally.</p>
-        </div></section>
+    return <main className="flash-app seven-app">
+        {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">🛰️ <span className="seven-data-line">················</span> 💻</div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
+        {celebration&&<div className={celebration==='win'?'seven-celebration win':'seven-celebration loss'}><span>{celebration==='win'?'🏆':'💔'}</span><b>{celebration==='win'?'WIN':'LOSS'}</b><small>{celebration==='win'?'Excellent execution!':'Trade closed'}</small></div>}
+        <header className="seven-topbar"><div className="seven-brand"><div className="seven-logo"><span>7</span><i>✦</i></div><div><h1>SEVEN 7 BOT</h1><p>INTELLIGENT TRADING SYSTEM</p></div></div><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
+        <main className="seven-dashboard">
+            <section className="seven-overview">
+                <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Precision entry · Digit 1 / 2 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
+                <div className="seven-balance"><small>{accountType.toUpperCase()} ACCOUNT BALANCE</small><div><strong>{balance}</strong><b>{currency}</b></div><span>◈</span></div>
+                <div className="seven-account">
+                    <div className="seven-account-switch"><button className={accountType==='demo'?'selected':''} onClick={()=>switchAccount('demo')}>DEMO ACCOUNT</button><button className={accountType==='real'?'selected real':''} onClick={()=>switchAccount('real')}>REAL ACCOUNT</button></div>
+                    <div className="seven-account-bottom"><div><small>ACTIVE LOGIN</small><b>{loginId||'Not connected'}</b></div><button onClick={connectAccount}>{connected?'RECONNECT':'CONNECT TO DERIV'}</button></div>
+                </div>
+            </section>
+            <section className="seven-controls">
+                <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
+                <div className="seven-fields">
+                    <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
+                    <label>MAXIMUM TRADES<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
+                    <label>PROFIT TARGET ({currency})<input type="number" min="0.01" step="0.01" value={target} onChange={e=>setTarget(e.target.value)}/></label>
+                    <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="10" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
+                </div>
+                <p className="seven-safety">Risk controls active · 2% balance stake cap · No martingale · One-tick contracts</p>
+                <div className="seven-actions"><button className="seven-start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
+            </section>
+            <section className="seven-live">
+                <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
+                {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Evaluating 13 volatility indices for a qualifying entry. No trade without a strong filter match.</p></div></div>}
+                <div className="seven-trade-grid">
+                    <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>DIGIT OVER 2</b></div>
+                    <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOST')?'seven-red':''}>{outcome}</b></div>
+                </div>
+                <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL.startsWith('-')?'😔':'🏆'}</span></div>
+                <div className="seven-market-footer"><span>13 VOLATILITY MARKETS</span><b>{scanned} / 13 DATA STREAMS READY</b></div>
+            </section>
+            <section className="seven-history">
+                <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><button onClick={()=>setTab(tab==='history'?'bot':'history')}>{tab==='history'?'HIDE HISTORY':'VIEW HISTORY'}</button></div>
+                {tab==='history'?(history.length?history.map((h,i)=><div className="seven-history-row" key={i}><span>{h.won?'🏆 WIN':'😔 LOSS'} · {h.market} · entry {h.digit}</span><b className={h.pnl>=0?'seven-green':'seven-red'}>{h.pnl>=0?'+':''}{h.pnl.toFixed(2)} {currency}</b></div>):<p className="seven-empty">No completed trades yet.</p>):<div className="seven-empty">Trade outcomes will appear here after each contract settles.</div>}
+            </section>
+            <footer className="seven-footer">SEVEN 7 BOT <span>·</span> SMART SCAN · DISCIPLINED EXECUTION</footer>
+        </main>
+        <p className="seven-disclaimer">Digit outcomes are random. Recent digit frequency does not predict the next tick or guarantee an edge. This is a rules-based market scanner, not a guaranteed AI prediction. Real trades can lose deposited funds. Stop prevents new purchases; an open contract settles normally.</p>
     </main>;
 }
