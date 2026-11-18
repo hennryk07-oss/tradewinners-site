@@ -9,36 +9,34 @@ const tick = (engine:BulkExecutionEngine,digit:number,base=1000) => {
 const flush = () => new Promise(resolve=>setTimeout(resolve,0));
 const config = (overrides:any={}) => ({stake:0.35,count:3,threshold:5,market:'R_100',currency:'USD',balance:100,payoutTargetMultiple:2,enabled:true,demoOnly:true,...overrides});
 
-describe('SEVEN 7 consecutive digit detector',()=>{
-  test.each([3,4,5,6,7,8,9])('detects five consecutive %s digits',digit=>{
-    const detector=new ConsecutiveDigitDetector(5);
-    let signal:any=null;
-    for(let i=0;i<5;i++) signal=detector.push(digit,100+i);
+describe('SEVEN 7 single-tick digit detector',()=>{
+  test.each([3,4,5,6,7,8,9])('accepts one tick containing digit %s without a streak',digit=>{
+    const detector=new ConsecutiveDigitDetector();
+    const signal=detector.push(digit,100);
     expect(signal?.digit).toBe(digit);
-    expect(signal?.sequence).toEqual(Array(5).fill(digit));
+    expect(signal?.sequence.at(-1)).toBe(digit);
   });
-  test.each([{digits:[0,4,1,3,0,2]},{digits:[1,4,3,0,2,2]},{digits:[3,0,4,1,2,3]},{digits:[0,1,2,3,4,5]},{digits:[3,4,5,6,7,8]}])('rejects mixed sequence %s',({digits})=>{
-    const detector=new ConsecutiveDigitDetector(5);
+  test.each([0,1,2])('rejects excluded digit %s',digit=>{
+    const detector=new ConsecutiveDigitDetector();
+    expect(detector.push(digit,100)).toBeNull();
+  });
+  test('does not require repeated digits or a confirmation threshold',()=>{
+    const detector=new ConsecutiveDigitDetector();
+    expect(detector.push(3,100)?.digit).toBe(3);
+    expect(detector.push(8,101)?.digit).toBe(8);
+    expect(detector.push(4,102)?.digit).toBe(4);
+  });
+  test('blocks duplicate processing of the same tick but accepts the next tick',()=>{
+    const detector=new ConsecutiveDigitDetector();
+    expect(detector.push(7,100)?.digit).toBe(7);
+    expect(detector.push(7,100)).toBeNull();
+    expect(detector.push(7,101)?.digit).toBe(7);
+  });
+  test.each([[0,4,1,3,0,2],[1,4,3,0,2,2],[3,0,4,1,2,3],[0,1,2,3,4,5],[3,4,5,6,7,8]])('does not trigger on excluded/mixed stream %s',digits=>{
+    const detector=new ConsecutiveDigitDetector();
     const signals=digits.map((d,i)=>detector.push(d,i)).filter(Boolean);
-    expect(signals).toHaveLength(0);
-  });
-  test.each([0,1,2])('rejects repeated digit %s',digit=>{
-    const detector=new ConsecutiveDigitDetector(5);
-    let signal=null;
-    for(let i=0;i<8;i++) signal=detector.push(digit,i);
-    expect(signal).toBeNull();
-  });
-  test('does not trigger incomplete repeated sequences',()=>{
-    const detector=new ConsecutiveDigitDetector(5);
-    expect([3,3,3,3].map((d,i)=>detector.push(d,i)).filter(Boolean)).toHaveLength(0);
-  });
-  test('locks a qualifying streak and allows a new independent streak',()=>{
-    const detector=new ConsecutiveDigitDetector(5);
-    const first=[7,7,7,7,7,7,7].map((d,i)=>detector.push(d,i)).filter(Boolean);
-    expect(first).toHaveLength(1);
-    detector.push(4,20);
-    const second=[8,8,8,8,8].map((d,i)=>detector.push(d,21+i)).filter(Boolean);
-    expect(second).toHaveLength(1);
+    expect(signals.every(x=>x!.digit>=3&&x!.digit<=9)).toBe(true);
+    expect(signals.map(x=>x!.digit)).toEqual(digits.filter(d=>d>=3&&d<=9));
   });
 });
 
@@ -81,7 +79,7 @@ describe('SEVEN 7 payout and bulk execution',()=>{
     expect(engine.getHistory().filter(x=>x.status==='purchased')).toHaveLength(3);
     expect(engine.getHistory().map(x=>x.transactionId)).toEqual(['tx-1','tx-2','tx-3']);
   });
-  test('does not create repeated batches from one uninterrupted streak',async()=>{
+  test('accepts only one signal for a duplicated tick event',async()=>{
     const request=jest.fn(async(payload:any)=>{
       if(payload.balance)return {balance:{balance:100}};
       if(payload.proposal)return {proposal:{id:'p'+String(payload.barrier),ask_price:0.35,payout:1.2}};
@@ -90,7 +88,7 @@ describe('SEVEN 7 payout and bulk execution',()=>{
     });
     const engine=new BulkExecutionEngine(request,config({count:1}),jest.fn());
     engine.start('demo');
-    for(let i=0;i<12;i++)engine.onTick(7,2000+i,'demo');
+    for(let i=0;i<12;i++)engine.onTick(7,2000,'demo');
     await flush();
     expect(request.mock.calls.filter(([x])=>x.buy)).toHaveLength(1);
   });
