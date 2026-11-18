@@ -4,7 +4,7 @@ import { recognizeDigit } from './engine';
 import './bulk-engine.scss';
 
 type Props = { socket: WebSocket|null; connected: boolean; accountType: 'demo'|'real'; balance: string; currency: string };
-type Row = { signalId:string; index:number; status:string; contractId?:string; transactionId?:string; cost?:number; payout?:number; netProfit?:number; error?:string };
+const REAL_BULK_ENABLED = false; // Unlock only after a verified end-to-end Demo test pass.\ntype Row = { signalId:string; index:number; status:string; contractId?:string; transactionId?:string; cost?:number; payout?:number; netProfit?:number; error?:string };
 
 export default function BulkEnginePanel({socket,connected,accountType,balance,currency}:Props) {
   const [enabled,setEnabled]=useState(false);
@@ -89,7 +89,7 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
   const start=()=>{
     if(!enabled){setStatus('Enable the engine first');return;}
     if(!connected||!socket||socket.readyState!==WebSocket.OPEN){setStatus('Connect Deriv first');return;}
-    if(accountType==='real'&&!allowReal){setStatus('Real account is locked');return;}
+    if(accountType==='real'&&(!REAL_BULK_ENABLED||!allowReal)){setStatus('Real Bulk Engine is locked until Demo verification passes.');return;}
     if(accountType==='real'&&!window.confirm('REAL ACCOUNT: this can lose deposited funds. Activate the Bulk Engine on the real account?'))return;
     if(!engineRef.current)engineRef.current=new BulkExecutionEngine(request,config,addEvent);
     else engineRef.current.configure(config);
@@ -110,7 +110,7 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
       <label>MIN. NET PROFIT / STAKE MULTIPLE<input type="number" min="0" step="0.1" value={target} onChange={e=>setTarget(e.target.value)}/></label>
     </div>
     <p className="bulk-safety">Default: 5 consecutive digits · 3 separate purchases · fixed stake · 2× net-profit target. No partial batch. The engine starts locked to Demo.</p>
-    <label className="bulk-real"><input type="checkbox" checked={allowReal} onChange={e=>{if(e.target.checked&&!window.confirm('Unlocking this setting permits a future explicit real-account start. Continue?'))return;setAllowReal(e.target.checked);}}/> Allow explicit real-account activation (off by default)</label>
+    <label className="bulk-real"><input type="checkbox" disabled={!REAL_BULK_ENABLED} checked={allowReal} onChange={e=>{if(e.target.checked&&!window.confirm('Unlocking this setting permits a future explicit real-account start. Continue?'))return;setAllowReal(e.target.checked);}}/> Allow explicit real-account activation (locked until Demo tests pass)</label>
     <div className="bulk-actions"><button disabled={!enabled||running||!connected} onClick={start}>START BULK ENGINE</button><button disabled={!running} onClick={stop}>STOP</button></div>
     <div className="bulk-stats">
       <div><small>DETECTED DIGIT</small><b>{detected}</b></div><div><small>TOTAL BULK STAKE</small><b>{(Math.max(0,Number(stake)||0)*Math.max(0,Number(count)||0)).toFixed(2)} {currency}</b></div><div><small>API LATENCY</small><b>{latency===null?'—':latency+' ms'}</b></div><div><small>REJECTED SIGNALS</small><b>{rejected}</b></div><div><small>DUPLICATES BLOCKED</small><b>{duplicates}</b></div><div><small>AVAILABLE BALANCE</small><b>{balance} {currency}</b></div>
