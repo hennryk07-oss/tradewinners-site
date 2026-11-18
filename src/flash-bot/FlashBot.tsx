@@ -99,6 +99,7 @@ export default function FlashBot() {
                 }
             }
             if(data.msg_type==='proposal'&&pending.current&&data.req_id===pending.current.reqId){
+                if(!active.current){pending.current=null;busy.current=false;logRef.current('Stop received before quote returned; order cancelled.');return;}
                 const p=data.proposal, signal=pending.current;
                 if(!p?.id){pending.current=null;busy.current=false;logRef.current('No valid Over 2 quote.');return;}
                 const buyId=++req.current;pending.current={...signal,reqId:buyId};
