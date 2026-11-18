@@ -23,6 +23,10 @@ export default function FlashBot() {
     const total = useRef(0);
     const marketRef = useRef('');
     const realConfirmed = useRef(false);
+    const checkSignalRef = useRef<(symbol:string,digit:number,rate:number)=>void>(()=>{});
+    const settleRef = useRef<(contract:Contract)=>void>(()=>{});
+    const logRef = useRef<(message:string)=>void>(()=>{});
+    const haltRef = useRef<(message:string)=>void>(()=>{});
     const [status,setStatus] = useState('Offline');
     const [engine,setEngine] = useState('IDLE');
     const [connected,setConnected] = useState(false);
@@ -55,31 +59,34 @@ export default function FlashBot() {
     const halt = useCallback((message:string) => {
         active.current=false; setAnalysis(false); setEngine('STOPPED'); log(message);
     },[log]);
+    logRef.current=log;
+    haltRef.current=halt;
 
     const settle = useCallback((contract:Contract) => {
         const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
-        setProfit(total.current); setProgress(count.current); setLastPL=(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency;
+        setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setOutcome(won?'WON 🏆':'LOST');
-        setHistory(old=>[{market:marketRef.current,won,pnl,digit:Number(entryDigit)||2},...old].slice(0,50));
+        setHistory(old=>[{market:marketRef.current,won,pnl,digit:pending.current?.digit ?? 2},...old].slice(0,50));
         log((won?'WIN 🏆 ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         pending.current=null; busy.current=false;
         if(losses.current>=Math.max(1,Number(maxLoss)||2)) halt('Maximum consecutive losses reached. Bot stopped.');
         else if(total.current>=Math.max(0,Number(target)||0)) halt('Profit target reached. Bot stopped.');
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
         else if(active.current){setEngine('SCANNING');setAnalysis(true);}
-    },[currency,entryDigit,halt,log,maxLoss,maxRuns,target]);
+    },[currency,halt,log,maxLoss,maxRuns,target]);
+    settleRef.current=settle;
 
     const connectSocket = useCallback((url:string,account:DerivAccount) => {
         socket.current?.close();
         const ws=new WebSocket(url); socket.current=ws;
         setAccountType(account.account_type); setLoginId(account.account_id);
         setBalance(Number(account.balance||0).toFixed(2)); setCurrency(account.currency||'USD');
-        ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setStatus('Connected · '+account.account_type.toUpperCase());log('Secure Deriv '+account.account_type+' session connected.');ws.send(JSON.stringify({balance:1,subscribe:1}));};
+        ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setStatus('Connected · '+account.account_type.toUpperCase());logRef.current('Secure Deriv '+account.account_type+' session connected.');ws.send(JSON.stringify({balance:1,subscribe:1}));};
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
-            if(data.error){log(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&data.req_id===pending.current.reqId){pending.current=null;busy.current=false;}return;}
+            if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&data.req_id===pending.current.reqId){pending.current=null;busy.current=false;}return;}
             if(data.msg_type==='balance'&&data.balance){setBalance(Number(data.balance.balance||0).toFixed(2));setCurrency(data.balance.currency||'USD');}
             if(data.msg_type==='tick'&&data.tick){
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
@@ -88,24 +95,24 @@ export default function FlashBot() {
                 if(samples.length>=40){
                     const rate=samples.slice(-40).filter(x=>x.digit>=3).length/40;
                     setScores(old=>({...old,[symbol]:rate}));
-                    if(active.current) checkSignal(symbol,digit,rate);
+                    if(active.current) checkSignalRef.current(symbol,digit,rate);
                 }
             }
             if(data.msg_type==='proposal'&&pending.current&&data.req_id===pending.current.reqId){
                 const p=data.proposal, signal=pending.current;
-                if(!p?.id){pending.current=null;busy.current=false;log('No valid Over 2 quote.');return;}
+                if(!p?.id){pending.current=null;busy.current=false;logRef.current('No valid Over 2 quote.');return;}
                 const buyId=++req.current;pending.current={...signal,reqId:buyId};
                 if(!send({buy:p.id,price:Number(p.ask_price),req_id:buyId})){pending.current=null;busy.current=false;}
             }
             if(data.msg_type==='buy'&&pending.current&&data.req_id===pending.current.reqId&&data.buy?.contract_id){
-                log('Over 2 contract opened on '+(NAMES[pending.current.symbol]||pending.current.symbol)+'.');
+                logRef.current('Over 2 contract opened on '+(NAMES[pending.current.symbol]||pending.current.symbol)+'.');
                 send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});
             }
-            if(data.msg_type==='proposal_open_contract'&&data.proposal_open_contract?.is_sold)settle(data.proposal_open_contract);
+            if(data.msg_type==='proposal_open_contract'&&data.proposal_open_contract?.is_sold)settleRef.current(data.proposal_open_contract);
         };
-        ws.onerror=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Connection error');halt('WebSocket error. Bot stopped.');};
-        ws.onclose=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Disconnected');halt('Deriv disconnected. Bot stopped.');};
-    },[halt,log,send,settle]);
+        ws.onerror=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Connection error');haltRef.current('WebSocket error. Bot stopped.');};
+        ws.onclose=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
+    },[send]);
 
     const checkSignal = useCallback((symbol:string,digit:number,rate:number)=>{
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000)return;
@@ -121,6 +128,8 @@ export default function FlashBot() {
         log('Entry digit '+digit+' qualified. Requesting DIGITOVER barrier 2 quote.');
         if(!send({proposal:1,amount,basis:'stake',contract_type:'DIGITOVER',currency,duration:1,duration_unit:'t',symbol,barrier:'2',req_id:reqId})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
     },[accountType,balance,currency,halt,log,send,stake]);
+
+    checkSignalRef.current=checkSignal;
 
     const start=useCallback(()=>{
         if(!connected||!socket.current||socket.current.readyState!==WebSocket.OPEN){setStatus('Connect Deriv first');log('Start blocked: connect a Deriv account first.');return;}
@@ -163,7 +172,7 @@ export default function FlashBot() {
         })();
         else{const saved=DerivWSAccountsService.getStoredAccounts()||[];setAccounts(saved);const activeId=localStorage.getItem('active_loginid');const selected=saved.find(a=>a.account_id===activeId)||saved.find(a=>a.account_type==='demo');if(selected){setAccountType(selected.account_type);setLoginId(selected.account_id);}}
         return()=>{active.current=false;socket.current?.close();};
-    },[connectSocket,log]);
+    },[connectSocket]);
 
     const connectAccount=async()=>{try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){log(e instanceof Error?e.message:'Unable to connect Deriv');}};
     const scanned=Object.keys(scores).length;
