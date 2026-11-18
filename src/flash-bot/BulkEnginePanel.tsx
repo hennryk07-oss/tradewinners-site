@@ -4,7 +4,8 @@ import { recognizeDigit } from './engine';
 import './bulk-engine.scss';
 
 type Props = { socket: WebSocket|null; connected: boolean; accountType: 'demo'|'real'; balance: string; currency: string };
-const REAL_BULK_ENABLED = false; // Unlock only after a verified end-to-end Demo test pass.\ntype Row = { signalId:string; index:number; status:string; contractId?:string; transactionId?:string; cost?:number; payout?:number; netProfit?:number; error?:string };
+const REAL_BULK_ENABLED = false; // Unlock only after a verified end-to-end Demo test pass.
+type Row = { signalId:string; index:number; status:string; contractId?:string; transactionId?:string; cost?:number; payout?:number; netProfit?:number; error?:string };
 
 export default function BulkEnginePanel({socket,connected,accountType,balance,currency}:Props) {
   const [enabled,setEnabled]=useState(false);
