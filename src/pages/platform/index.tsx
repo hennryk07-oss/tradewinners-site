@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import PaymentAgentDirectory from './payment-agent-directory';
 import './platform.scss';
 
-const DEPOSIT_URL = 'https://app.deriv.com/';
-const WITHDRAW_URL = 'https://app.deriv.com/';
+const PAYMENT_AGENTS_URL = '#payment-agents';
 
 const Platform = () => {
     const [menuOpen, setMenuOpen] = useState(false);
@@ -31,11 +31,11 @@ const Platform = () => {
                 </div>
                 {menuOpen && (
                     <nav className='seven-platform__menu' aria-label='Account and funds menu'>
-                        <a href={DEPOSIT_URL} target='_blank' rel='noreferrer' onClick={() => setMenuOpen(false)}>
+                        <a href={PAYMENT_AGENTS_URL} target='_blank' rel='noreferrer' onClick={() => setMenuOpen(false)}>
                             <span className='seven-platform__menu-icon'>＋</span>
-                            <span><b>Deposit with M-Pesa</b><small>Open Deriv cashier</small></span>
+                            <span><b>Deposit with M-Pesa</b><small>Browse Deriv agents</small></span>
                         </a>
-                        <a href={WITHDRAW_URL} target='_blank' rel='noreferrer' onClick={() => setMenuOpen(false)}>
+                        <a href={PAYMENT_AGENTS_URL} target='_blank' rel='noreferrer' onClick={() => setMenuOpen(false)}>
                             <span className='seven-platform__menu-icon'>↗</span>
                             <span><b>Withdraw to M-Pesa</b><small>Open Deriv cashier</small></span>
                         </a>
@@ -60,7 +60,7 @@ const Platform = () => {
                         <Link to='/bot' className='seven-platform__button seven-platform__button--gold'>Explore SEVEN 7 BOT <span>↗</span></Link>
                         <a href={DEPOSIT_URL} target='_blank' rel='noreferrer' className='seven-platform__button seven-platform__button--outline'>Deposit with M-Pesa</a>
                     </div>
-                    <div className='seven-platform__trust-line'><span>●</span> Payments are completed in Deriv's official cashier</div>
+                    <div className='seven-platform__trust-line'><span>●</span> Payments are handled by Deriv-approved agents</div>
                 </div>
                 <div className='seven-platform__visual' aria-label='SEVEN 7 trading platform illustration'>
                     <div className='seven-platform__visual-glow' />
@@ -82,12 +82,12 @@ const Platform = () => {
                         <div className='seven-platform__card-icon'>M</div>
                         <div className='seven-platform__card-tag'>FUNDS MANAGEMENT</div>
                         <h3>Move funds using M-Pesa.</h3>
-                        <p>Start a deposit or withdrawal through Deriv's official cashier. Available payment methods and limits are confirmed by Deriv for your account.</p>
+                        <p>Connect your Deriv payment access to browse approved agents that list M-Pesa for Kenya. Confirm rates and terms directly with the agent.</p>
                         <div className='seven-platform__card-actions'>
                             <a href={DEPOSIT_URL} target='_blank' rel='noreferrer'>Deposit <span>↗</span></a>
                             <a href={WITHDRAW_URL} target='_blank' rel='noreferrer'>Withdraw <span>↗</span></a>
                         </div>
-                        <div className='seven-platform__card-foot'>M-Pesa only · Kenya</div>
+                        <div className='seven-platform__card-foot'>Deriv-listed agents · Kenya</div>
                     </article>
                     <article className='seven-platform__card seven-platform__card--bot'>
                         <div className='seven-platform__card-icon'>⌁</div>
@@ -100,11 +100,13 @@ const Platform = () => {
                 </div>
             </section>
 
+            <PaymentAgentDirectory />
+
             <section className='seven-platform__steps'>
                 <div><div className='seven-platform__eyebrow'>SIMPLE BY DESIGN</div><h2>Your account. Your decisions.</h2></div>
                 <div className='seven-platform__step-grid'>
                     <article><b>01</b><h3>Connect with Deriv</h3><p>Sign in directly with Deriv when accessing the trading dashboard. Never share your password with SEVEN 7.</p></article>
-                    <article><b>02</b><h3>Choose M-Pesa</h3><p>Use the official Deriv cashier and select M-Pesa when it is available for your account.</p></article>
+                    <article><b>02</b><h3>Choose M-Pesa</h3><p>Choose a Deriv-listed agent that explicitly advertises M-Pesa, when available for your currency.</p></article>
                     <article><b>03</b><h3>Trade separately</h3><p>Open the bot dashboard when you are ready. Deposits and withdrawals do not trigger trades.</p></article>
                 </div>
             </section>
