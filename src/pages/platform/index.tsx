@@ -3,118 +3,126 @@ import { Link } from 'react-router';
 import PaymentAgentDirectory from './payment-agent-directory';
 import './platform.scss';
 
-const PAYMENT_AGENTS_URL = '#payment-agents';
-
 const Platform = () => {
     const [menuOpen, setMenuOpen] = useState(false);
+
+    const closeMenu = () => setMenuOpen(false);
 
     return (
         <main className='seven-platform'>
             <header className='seven-platform__nav'>
-                <Link to='/' className='seven-platform__brand' aria-label='SEVEN 7 home'>
-                    <span className='seven-platform__brand-mark'>7</span>
-                    <span>SEVEN <b>7</b></span>
+                <Link to='/' className='seven-platform__brand' aria-label='SEVEN 7 home' onClick={closeMenu}>
+                    <img src='/seven7-logo.svg' alt='SEVEN 7' />
                 </Link>
+                <nav className='seven-platform__desktop-links' aria-label='Main navigation'>
+                    <a href='#platform'>Platform</a>
+                    <a href='#how-it-works'>How it works</a>
+                    <a href='#payment-agents'>M-Pesa</a>
+                </nav>
                 <div className='seven-platform__nav-actions'>
-                    <Link className='seven-platform__nav-link' to='/bot'>Trading bot</Link>
+                    <Link className='seven-platform__nav-login' to='/bot'>Open dashboard <span>↗</span></Link>
                     <button
-                        className='seven-platform__menu-button'
+                        className={menuOpen ? 'seven-platform__menu-button is-open' : 'seven-platform__menu-button'}
                         type='button'
                         aria-label={menuOpen ? 'Close menu' : 'Open menu'}
                         aria-expanded={menuOpen}
                         onClick={() => setMenuOpen(open => !open)}
                     >
-                        <span />
-                        <span />
-                        <span />
+                        <span /><span /><span />
                     </button>
                 </div>
                 {menuOpen && (
                     <nav className='seven-platform__menu' aria-label='Account and funds menu'>
-                        <a href={PAYMENT_AGENTS_URL} onClick={() => setMenuOpen(false)}>
-                            <span className='seven-platform__menu-icon'>＋</span>
-                            <span><b>Find M-Pesa agent</b><small>Browse Deriv agents</small></span>
-                        </a>
-                        <a href={PAYMENT_AGENTS_URL} onClick={() => setMenuOpen(false)}>
-                            <span className='seven-platform__menu-icon'>↗</span>
-                            <span><b>Withdraw via M-Pesa agent</b><small>Open Deriv cashier</small></span>
-                        </a>
-                        <Link to='/bot' onClick={() => setMenuOpen(false)}>
-                            <span className='seven-platform__menu-icon'>⌘</span>
-                            <span><b>Deriv account & bot</b><small>Open trading dashboard</small></span>
-                        </Link>
-                        <a href='https://deriv.com/payment-methods' target='_blank' rel='noreferrer' onClick={() => setMenuOpen(false)}>
-                            <span className='seven-platform__menu-icon'>ⓘ</span>
-                            <span><b>Payment information</b><small>Check supported methods</small></span>
-                        </a>
+                        <a href='#payment-agents' onClick={closeMenu}><span className='seven-platform__menu-icon'>＋</span><span><b>Deposit with M-Pesa</b><small>Find a Deriv-listed agent</small></span></a>
+                        <a href='#payment-agents' onClick={closeMenu}><span className='seven-platform__menu-icon'>↗</span><span><b>Withdraw with M-Pesa</b><small>Review agent options</small></span></a>
+                        <Link to='/bot' onClick={closeMenu}><span className='seven-platform__menu-icon'>⌁</span><span><b>Deriv account & bot</b><small>Open trading dashboard</small></span></Link>
+                        <a href='https://deriv.com/payment-methods' target='_blank' rel='noreferrer' onClick={closeMenu}><span className='seven-platform__menu-icon'>ⓘ</span><span><b>Payment information</b><small>Deriv supported methods</small></span></a>
                     </nav>
                 )}
             </header>
 
-            <section className='seven-platform__hero'>
+            <section className='seven-platform__hero' id='platform'>
                 <div className='seven-platform__hero-copy'>
-                    <div className='seven-platform__eyebrow'><i /> DERIV CONNECTED TRADING EXPERIENCE</div>
-                    <h1>Trade with clarity.<br /><em>Stay in control.</em></h1>
-                    <p>Manage your Deriv account through its official cashier and access the SEVEN 7 automated trading dashboard in one place.</p>
+                    <div className='seven-platform__eyebrow'><i /> YOUR TRADING WORKSPACE</div>
+                    <h1>One platform.<br /><em>More control.</em></h1>
+                    <p>Welcome to SEVEN 7 — a focused home for your Deriv trading tools. Manage your payment-agent journey separately, then open your automated bot dashboard whenever you are ready.</p>
                     <div className='seven-platform__hero-actions'>
-                        <Link to='/bot' className='seven-platform__button seven-platform__button--gold'>Explore SEVEN 7 BOT <span>↗</span></Link>
-                        <a href={PAYMENT_AGENTS_URL} className='seven-platform__button seven-platform__button--outline'>Find M-Pesa agent</a>
+                        <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Explore SEVEN 7 BOT <span>↗</span></Link>
+                        <a href='#payment-agents' className='seven-platform__button seven-platform__button--light'>Deposit / Withdraw</a>
                     </div>
-                    <div className='seven-platform__trust-line'><span>●</span> Payments are handled by Deriv-approved agents</div>
+                    <div className='seven-platform__trust-line'><span>✓</span> Your funds area and trading bot stay separate</div>
                 </div>
-                <div className='seven-platform__visual' aria-label='SEVEN 7 trading platform illustration'>
+                <div className='seven-platform__visual' aria-label='SEVEN 7 platform dashboard preview'>
                     <div className='seven-platform__visual-glow' />
-                    <div className='seven-platform__orbit seven-platform__orbit--one' />
-                    <div className='seven-platform__orbit seven-platform__orbit--two' />
-                    <div className='seven-platform__visual-core'><b>7</b><small>SEVEN 7</small></div>
-                    <div className='seven-platform__float-card seven-platform__float-card--top'><span className='seven-platform__pulse' /> MARKET SCANNER <b>ACTIVE</b></div>
-                    <div className='seven-platform__float-card seven-platform__float-card--bottom'><span>M-PESA</span><b>FUNDS CONTROL</b><small>Deriv agent network</small></div>
+                    <div className='seven-platform__preview'>
+                        <div className='seven-platform__preview-top'><img src='/seven7-logo.svg' alt='' /><span><i /> WORKSPACE PREVIEW</span></div>
+                        <div className='seven-platform__preview-title'>Trading overview <small>SEVEN 7 BOT</small></div>
+                        <div className='seven-platform__preview-chart'>
+                            <div className='seven-platform__chart-label'><b>Market activity</b><span>Live when connected</span></div>
+                            <svg viewBox='0 0 520 150' role='img' aria-label='Illustrative market trend line'><defs><linearGradient id='sevenChartFill' x1='0' x2='0' y1='0' y2='1'><stop offset='0%' stopColor='#16a879' stopOpacity='.25' /><stop offset='100%' stopColor='#16a879' stopOpacity='0' /></linearGradient></defs><path d='M0 118 C32 112 38 82 76 91 S124 120 155 82 S204 67 230 80 S274 45 310 60 S350 86 378 52 S426 43 450 25 S492 35 520 8 L520 150 L0 150Z' fill='url(#sevenChartFill)' /><path d='M0 118 C32 112 38 82 76 91 S124 120 155 82 S204 67 230 80 S274 45 310 60 S350 86 378 52 S426 43 450 25 S492 35 520 8' fill='none' stroke='#12a879' strokeWidth='3' strokeLinecap='round' /></svg>
+                        </div>
+                        <div className='seven-platform__preview-stats'><div><small>BOT ACCESS</small><b>Ready to connect</b></div><div><small>ACCOUNT MODE</small><b>Demo / Real</b></div></div>
+                        <div className='seven-platform__preview-bottom'><span><i /> Secure Deriv connection</span><b>SEVEN 7</b></div>
+                    </div>
+                    <div className='seven-platform__float-pill seven-platform__float-pill--top'>01 <b>TRADING TOOLS</b></div>
+                    <div className='seven-platform__float-pill seven-platform__float-pill--bottom'>02 <b>PAYMENT AGENTS</b></div>
                 </div>
             </section>
 
-            <section className='seven-platform__section'>
+            <section className='seven-platform__trust-strip' aria-label='Platform principles'>
+                <div><span>01</span><b>One clear home</b><small>Tools in one place</small></div>
+                <div><span>02</span><b>Separate workflows</b><small>Payments never trigger trades</small></div>
+                <div><span>03</span><b>You stay in control</b><small>Connect directly with Deriv</small></div>
+            </section>
+
+            <section className='seven-platform__services' id='services'>
                 <div className='seven-platform__section-heading'>
-                    <div><div className='seven-platform__eyebrow'>ONE PLATFORM · TWO SERVICES</div><h2>Everything in its place.</h2></div>
-                    <p>Funds management stays separate from automated trading, so payment actions never run through the bot.</p>
+                    <div><div className='seven-platform__eyebrow'>THE SEVEN 7 EXPERIENCE</div><h2>Everything has its place.</h2></div>
+                    <p>Choose the service you need. Your cashier journey and bot workspace are designed as separate experiences.</p>
                 </div>
                 <div className='seven-platform__cards'>
-                    <article className='seven-platform__card seven-platform__card--funds'>
-                        <div className='seven-platform__card-icon'>M</div>
-                        <div className='seven-platform__card-tag'>FUNDS MANAGEMENT</div>
-                        <h3>Move funds using M-Pesa.</h3>
-                        <p>Connect your Deriv payment access to browse Deriv-listed mobile-money agents in Kenya and confirm M-Pesa support, rates and terms directly with the agent.</p>
-                        <div className='seven-platform__card-actions'>
-                            <a href={PAYMENT_AGENTS_URL}>Deposit <span>↗</span></a>
-                            <a href={PAYMENT_AGENTS_URL}>Withdraw <span>↗</span></a>
-                        </div>
-                        <div className='seven-platform__card-foot'>Deriv-listed agents · Kenya</div>
+                    <article className='seven-platform__card seven-platform__card--payments'>
+                        <div className='seven-platform__card-top'><span className='seven-platform__card-icon'>M</span><span className='seven-platform__card-number'>01 / FUNDS</span></div>
+                        <div className='seven-platform__card-tag'>DERIV PAYMENT AGENTS</div>
+                        <h3>Deposit and withdraw with M-Pesa.</h3>
+                        <p>Connect the separate Deriv payment permission to browse Kenya agent profiles that explicitly mention M-Pesa. Confirm current terms directly with your chosen agent.</p>
+                        <a href='#payment-agents' className='seven-platform__card-cta'>Explore payment agents <span>↗</span></a>
+                        <div className='seven-platform__card-foot'><span /> Agent listings are subject to availability</div>
                     </article>
                     <article className='seven-platform__card seven-platform__card--bot'>
-                        <div className='seven-platform__card-icon'>⌁</div>
-                        <div className='seven-platform__card-tag'>AUTOMATED TRADING</div>
-                        <h3>Meet SEVEN 7 BOT.</h3>
-                        <p>Open the dedicated bot dashboard, connect your Deriv account, choose Demo or Real, and control your trading session independently.</p>
+                        <div className='seven-platform__card-top'><span className='seven-platform__card-icon'>⌁</span><span className='seven-platform__card-number'>02 / AUTOMATION</span></div>
+                        <div className='seven-platform__card-tag'>SEVEN 7 BOT DASHBOARD</div>
+                        <h3>Your bot. Your session. Your decisions.</h3>
+                        <p>Connect your Deriv trading account, choose Demo or Real, configure your bot and monitor its activity from a dedicated trading workspace.</p>
                         <Link to='/bot' className='seven-platform__card-cta'>Explore bot dashboard <span>↗</span></Link>
-                        <div className='seven-platform__card-foot'>Separate trading workspace</div>
+                        <div className='seven-platform__card-foot'><span /> Existing bot experience preserved</div>
                     </article>
                 </div>
             </section>
 
             <PaymentAgentDirectory />
 
-            <section className='seven-platform__steps'>
-                <div><div className='seven-platform__eyebrow'>SIMPLE BY DESIGN</div><h2>Your account. Your decisions.</h2></div>
+            <section className='seven-platform__steps' id='how-it-works'>
+                <div className='seven-platform__section-heading'>
+                    <div><div className='seven-platform__eyebrow'>GETTING STARTED</div><h2>A simple path forward.</h2></div>
+                    <p>Use the platform at your own pace. You choose when to connect, fund and trade.</p>
+                </div>
                 <div className='seven-platform__step-grid'>
-                    <article><b>01</b><h3>Connect with Deriv</h3><p>Sign in directly with Deriv when accessing the trading dashboard. Never share your password with SEVEN 7.</p></article>
-                    <article><b>02</b><h3>Choose M-Pesa</h3><p>Choose a Deriv-listed agent that explicitly advertises M-Pesa, when available for your currency.</p></article>
-                    <article><b>03</b><h3>Trade separately</h3><p>Open the bot dashboard when you are ready. Deposits and withdrawals do not trigger trades.</p></article>
+                    <article><b>01</b><div className='seven-platform__step-line' /><h3>Connect your Deriv account</h3><p>Sign in through Deriv's official authorization flow. SEVEN 7 does not ask for your Deriv password.</p></article>
+                    <article><b>02</b><div className='seven-platform__step-line' /><h3>Choose your workflow</h3><p>Use the payment-agent directory for M-Pesa options, or enter the separate bot dashboard to trade.</p></article>
+                    <article><b>03</b><div className='seven-platform__step-line' /><h3>Stay in control</h3><p>Review agent terms and bot settings carefully. Real-money trading carries risk and can result in losses.</p></article>
                 </div>
             </section>
 
+            <section className='seven-platform__final-cta'>
+                <div><div className='seven-platform__eyebrow'>READY WHEN YOU ARE</div><h2>Step into your SEVEN 7 workspace.</h2><p>Your trading dashboard is one click away.</p></div>
+                <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Open SEVEN 7 BOT <span>↗</span></Link>
+            </section>
+
             <footer className='seven-platform__footer'>
-                <Link to='/' className='seven-platform__brand'><span className='seven-platform__brand-mark'>7</span><span>SEVEN <b>7</b></span></Link>
-                <p>SEVEN 7 is an independent platform and is not affiliated with Deriv. Trading involves risk and losses are possible.</p>
-                <a href='https://deriv.com/payment-methods' target='_blank' rel='noreferrer'>Deriv payment methods ↗</a>
+                <Link to='/' className='seven-platform__brand'><img src='/seven7-logo.svg' alt='SEVEN 7' /></Link>
+                <p>SEVEN 7 is an independent platform and is not affiliated with Deriv. Trading involves risk and losses are possible. Payment-agent availability and settlement are determined by the agent and Deriv.</p>
+                <div><a href='#platform'>Back to top ↑</a><a href='https://deriv.com/payment-methods' target='_blank' rel='noreferrer'>Deriv payment methods ↗</a></div>
             </footer>
         </main>
     );
