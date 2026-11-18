@@ -138,7 +138,7 @@ export default function FlashBot() {
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
-            if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
+            if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
             if(data.msg_type==='balance'&&data.balance){balanceRef.current=Number(data.balance.balance||0);currencyRef.current=data.balance.currency||'USD';setBalance(balanceRef.current.toFixed(2));setCurrency(currencyRef.current);}
             if(data.msg_type==='tick'&&data.tick){
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
@@ -154,19 +154,19 @@ export default function FlashBot() {
             if(data.msg_type==='proposal'&&pending.current){
                 const signal=pending.current;
                 if(signal.phase==='initial-quotes'&&Object.values(signal.quoteReqIds).includes(Number(data.req_id))){
-                    if(!active.current){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;logRef.current('Stop received before quotes returned; order cancelled.');return;}
+                    if(!active.current){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Stop received before quotes returned; order cancelled.');return;}
                     const duration=Number(Object.keys(signal.quoteReqIds).find(k=>signal.quoteReqIds[Number(k)]===Number(data.req_id)));
                     if(data.proposal?.id)signal.quotes[duration]=data.proposal;
-                    else{pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;logRef.current('A duration quote was unavailable; skipping this entry.');return;}
+                    else{pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('A duration quote was unavailable; skipping this entry.');return;}
                     if(signal.quotes[1]&&signal.quotes[2]){
-                        if(!isSniperEntryDigit(signal.digit)){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;logRef.current('Entry rejected: only last digits 3–8 are eligible.');return;}
+                        if(!isSniperEntryDigit(signal.digit)){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only last digits 3–8 are eligible.');return;}
                         const timingSelection=selectTimingQuote(signal.quotes,signal.stake);
-                        if(!timingSelection){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;setEngine('SCANNING');setAnalysis(true);logRef.current('Timing engine found no valid affordable 1-/2-tick quote; entry skipped.');return;}
+                        if(!timingSelection){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine('SCANNING');setAnalysis(true);logRef.current('Timing engine found no valid affordable 1-/2-tick quote; entry skipped.');return;}
                         const selectedDuration=timingSelection.duration;
                         const quote=timingSelection.quote;
                         const estimatedTotal=Number(quote.ask_price)*signal.runsTotal;
                         if(!Number.isFinite(estimatedTotal)||estimatedTotal>balanceRef.current){
-                            pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;
+                            pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
                             logRef.current('Entry skipped: balance is insufficient for '+signal.runsTotal+' separate purchase(s) at the quoted price.');
                             return;
                         }
@@ -176,18 +176,18 @@ export default function FlashBot() {
                         const buyId=++req.current;signal.reqId=buyId;
                         setEngine('EXECUTING');setAnalysis(false);
                         logRef.current('Signal confirmed. '+signal.runsTotal+' independent purchase(s) requested; checking combined quote cost against available balance.');
-                        if(!send({buy:quote.id,price:Number(quote.ask_price),req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;}
+                        if(!send({buy:quote.id,price:Number(quote.ask_price),req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
                     }
                 }else if(signal.phase==='second-proposal'&&Number(data.req_id)===signal.reqId){
                     if(!active.current||(takeProfitRef.current>0&&total.current>=takeProfitRef.current)){
-                        pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;
+                        pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
                         logRef.current('Second purchase skipped because the bot was stopped or take-profit was reached.');
                         return;
                     }
                     const quote=data.proposal;
                     const cost=Number(quote?.ask_price);
                     if(!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
-                        pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;
+                        pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
                         logRef.current('Second purchase skipped: its fresh quote failed stake or remaining-balance validation.');
                         return;
                     }
@@ -195,14 +195,14 @@ export default function FlashBot() {
                     signal.phase='buy';
                     const buyId=++req.current;signal.reqId=buyId;
                     logRef.current('Fresh independent quote received for purchase 2 of '+signal.runsTotal+'.');
-                    if(!send({buy:quote.id,price:cost,req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;}
+                    if(!send({buy:quote.id,price:cost,req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
                 }
             }
             if(data.msg_type==='buy'&&pending.current&&data.req_id===pending.current.reqId){
                 const signal=pending.current;
                 if(!data.buy?.contract_id){
                     logRef.current('Buy response did not include a contract ID.');
-                    pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;return;
+                    pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}return;
                 }
                 const contractId=String(data.buy.contract_id);
                 activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit});
@@ -212,7 +212,7 @@ export default function FlashBot() {
                 send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});
                 if(signal.buysSubmitted<signal.runsTotal&&active.current&&!(takeProfitRef.current>0&&total.current>=takeProfitRef.current)){
                     const proposalId=++req.current;signal.reqId=proposalId;signal.phase='second-proposal';
-                    if(!send({proposal:1,amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:signal.selectedDuration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2',subscribe:1,req_id:proposalId})) { pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;logRef.current('Second purchase quote could not be requested; first contract will settle normally.'); }
+                    if(!send({proposal:1,amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:signal.selectedDuration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2',subscribe:1,req_id:proposalId})) { pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Second purchase quote could not be requested; first contract will settle normally.'); }
                 }else{
                     if(signal.buysSubmitted<signal.runsTotal)logRef.current('Remaining purchase cancelled because the bot was stopped or take-profit was reached.');
                     pending.current=null;batchSubmitting.current=false;
