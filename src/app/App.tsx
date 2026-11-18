@@ -63,11 +63,26 @@ function App() {
 
         const handleCallback = async () => {
             try {
+                const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1';
                 const authInfo = await handleOAuthCallback(window.location.href, {
                     clientId: process.env.NEXT_PUBLIC_DERIV_APP_ID || '',
                     redirectUri: window.location.origin,
                     scopes: 'trade',
                 });
+
+                if (paymentAuthorizationPending) {
+                    sessionStorage.removeItem('seven7_payment_auth_pending');
+                    if (!authInfo.scope?.split(/[ ,]+/).includes('payment')) {
+                        sessionStorage.setItem('seven7_payment_auth_error', 'Deriv did not grant the payment permission. Ask the Deriv application owner to enable the payment OAuth scope, then reconnect.');
+                        window.dispatchEvent(new Event('seven7-payment-auth-failed'));
+                    } else {
+                        sessionStorage.setItem('seven7_payment_access_token', authInfo.access_token);
+                        sessionStorage.removeItem('seven7_payment_auth_error');
+                        window.dispatchEvent(new Event('seven7-payment-authorized'));
+                    }
+                    window.history.replaceState({}, '', '/#payment-agents');
+                    return;
+                }
 
                 const { DerivWSAccountsService } = await import('@/services/derivws-accounts.service');
                 const accounts = await DerivWSAccountsService.fetchAccountsList(authInfo.access_token);
@@ -86,6 +101,11 @@ function App() {
                     console.error('No accounts returned after authentication');
                 }
             } catch (error) {
+                if (sessionStorage.getItem('seven7_payment_auth_pending') === '1') {
+                    sessionStorage.removeItem('seven7_payment_auth_pending');
+                    sessionStorage.setItem('seven7_payment_auth_error', error instanceof Error ? error.message : 'Deriv payment authorization failed.');
+                    window.dispatchEvent(new Event('seven7-payment-auth-failed'));
+                }
                 console.error('OAuth callback error:', error);
             } finally {
                 cleanupUrl(window.location.origin);
