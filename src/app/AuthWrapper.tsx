@@ -1,6 +1,3 @@
-// Removed unused React import - React 17+ JSX transform doesn't require it
-import App from './App';
+import SevenBot from '../seven-bot/SevenBot';
 
-export const AuthWrapper = () => {
-    return <App />;
-};
+export const AuthWrapper = () => <SevenBot />;
