@@ -63,11 +63,24 @@ function App() {
 
         const handleCallback = async () => {
             try {
+                const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1';
                 const authInfo = await handleOAuthCallback(window.location.href, {
                     clientId: process.env.NEXT_PUBLIC_DERIV_APP_ID || '',
                     redirectUri: window.location.origin,
                     scopes: 'trade',
                 });
+
+                if (paymentAuthorizationPending) {
+                    sessionStorage.removeItem('seven7_payment_auth_pending');
+                    if (!authInfo.scope?.split(/[ ,]+/).includes('payment')) {
+                        sessionStorage.setItem('seven7_payment_auth_error', 'Deriv did not grant the payment permission. Ask the Deriv application owner to enable the payment OAuth scope, then reconnect.');
+                    } else {
+                        sessionStorage.setItem('seven7_payment_access_token', authInfo.access_token);
+                        sessionStorage.removeItem('seven7_payment_auth_error');
+                    }
+                    window.history.replaceState({}, '', '/#payment-agents');
+                    return;
+                }
 
                 const { DerivWSAccountsService } = await import('@/services/derivws-accounts.service');
                 const accounts = await DerivWSAccountsService.fetchAccountsList(authInfo.access_token);
