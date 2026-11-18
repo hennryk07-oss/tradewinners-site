@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
-import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
+import { recognizeDigit, processSamples, analyzeMarketDirection, estimateDuration } from './engine';
 import { isSniperEntryDigit } from './sniper-engine';
 import { selectPayoutCandidate } from './modules/smart-payout-maximizer';
 import BulkEnginePanel from './BulkEnginePanel';
@@ -179,7 +179,9 @@ export default function FlashBot() {
                     else{pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('A duration quote was unavailable; skipping this entry.');return;}
                     if(signal.quotes[1]&&signal.quotes[2]){
                         if(!isSniperEntryDigit(signal.digit)){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only last digits 3–8 are eligible.');return;}
-                        const payoutSelection=selectPayoutCandidate([signal.quotes[1],signal.quotes[2]],signal.stake,Number(netProfitTargetRef.current));
+                        const probabilitySamples=tickMap.current.get(signal.symbol)||[];
+                        const durationProbabilities={1:estimateDuration(probabilitySamples,1).probability,2:estimateDuration(probabilitySamples,2).probability};
+                        const payoutSelection=selectPayoutCandidate([signal.quotes[1],signal.quotes[2]],signal.stake,Number(netProfitTargetRef.current),durationProbabilities);
                         if(!payoutSelection){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Smart Payout Maximizer: no fresh 1-/2-tick proposal met the configured net-profit target; entry skipped.');return;}
                         const quote=payoutSelection.quote;
                         const selectedDuration=Number(Object.keys(signal.quotes).find(k=>signal.quotes[Number(k)]?.id===quote.id)||1);
@@ -214,7 +216,9 @@ export default function FlashBot() {
                         return;
                     }
                     const quote=data.proposal;
-                    const payoutCandidate=quote?selectPayoutCandidate([quote],signal.stake,Number(netProfitTargetRef.current)):null;
+                    const probabilitySamples=tickMap.current.get(signal.symbol)||[];
+                    const durationProbabilities={1:estimateDuration(probabilitySamples,1).probability,2:estimateDuration(probabilitySamples,2).probability};
+                    const payoutCandidate=quote?selectPayoutCandidate([quote],signal.stake,Number(netProfitTargetRef.current),durationProbabilities):null;
                     const cost=Number(quote?.ask_price);
                     if(!payoutCandidate||!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
                         pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
