@@ -20,7 +20,6 @@ export default function FlashBot() {
     const tickMap = useRef<Map<string,Sample[]>>(new Map());
     const lastTrade = useRef(0);
     const cooldownUntil = useRef(0);
-    const dailyPL = useRef(0);
     const losses = useRef(0);
     const count = useRef(0);
     const total = useRef(0);
@@ -42,7 +41,6 @@ export default function FlashBot() {
     const [stake,setStake] = useState('1');
     const [maxRuns,setMaxRuns] = useState('10');
     const [maxLoss,setMaxLoss] = useState('3');
-    const [dailyLoss,setDailyLoss] = useState('5');
     const [recoveryLevel,setRecoveryLevel] = useState(1);
     const [progress,setProgress] = useState(0);
     const [profit,setProfit] = useState(0);
@@ -75,19 +73,17 @@ export default function FlashBot() {
     const settle = useCallback((contract:Contract) => {
         const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
         const tradeDigit=pending.current?.digit ?? 2;
-        total.current+=pnl; dailyPL.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
-        try{localStorage.setItem('seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10),String(dailyPL.current));}catch{}
+        total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setRecoveryLevel(won?1:Math.min(3,losses.current+1));
         setOutcome(won?'WIN':'LOSS');
         setHistory(old=>[{market:marketRef.current,won,pnl,digit:tradeDigit},...old].slice(0,50));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         pending.current=null; busy.current=false; activeContractId.current=null;
-        if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)) halt('Capital Protection: daily loss limit reached. Trading stopped.');
-        else if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');
+        if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
         else if(active.current){cooldownUntil.current=Date.now()+(won?0:(losses.current>=2?120000:60000));setEngine(won?'SCANNING':'COOLDOWN');setAnalysis(won);log(won?'Recovery cleared. Returning to Level 1.':('Loss protection cooldown '+(losses.current>=2?'120':'60')+' seconds.'));}
-    },[currency,dailyLoss,halt,log,loginId,maxLoss,maxRuns]);
+    },[currency,halt,log,maxLoss,maxRuns]);
     settleRef.current=settle;
 
     const connectSocket = useCallback((url:string,account:DerivAccount) => {
@@ -157,14 +153,13 @@ export default function FlashBot() {
         if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Eligible entry trigger received on '+(NAMES[symbol]||symbol)+'.');}
         const base=Number(stake), amount=base, bal=Number(balance), cap=Math.min(10,bal*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the fixed stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
-        if(dailyPL.current-amount<=-Math.max(0.01,Number(dailyLoss)||5)){halt('Capital Protection blocked this entry because its full stake could breach the remaining daily-loss allowance.');return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing…');
         const req1=++req.current, req2=++req.current;pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{}};
         log('Current digit '+digit+' qualified (3–9). Testing 1-tick and 2-tick Over 2 quotes at the configured fixed stake.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         if(!send({proposal:1,...common,duration:1,req_id:req1})||!send({proposal:1,...common,duration:2,req_id:req2})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
-    },[accountType,balance,currency,dailyLoss,halt,log,send,stake]);
+    },[accountType,balance,currency,halt,log,send,stake]);
 
     checkSignalRef.current=checkSignal;
 
@@ -173,13 +168,12 @@ export default function FlashBot() {
         const amount=Number(stake),cap=Math.min(10,Number(balance)*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){log('Stake must be positive and no more than 2% of balance (maximum '+cap.toFixed(2)+' '+currency+').');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
-        realConfirmed.current=true;tickMap.current.clear();const dayKey='seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10);const savedDaily=Number(localStorage.getItem(dayKey)||'0');dailyPL.current=Number.isFinite(savedDaily)?savedDaily:0;
-        if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)){const reason='Daily loss limit has already been reached. No new trades can be opened today.';setStopReason(reason);log('Capital Protection: '+reason);return;}
+        realConfirmed.current=true;tickMap.current.clear();
                 losses.current=0;count.current=0;total.current=0;cooldownUntil.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
         setStopReason('');setScores({});setProgress(0);setProfit(0);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         log('Started 13-market scan. Entry trigger is restricted to digits 3–9; digits 0–2 are ignored. Stake remains fixed after losses; no martingale increase.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
-    },[accountType,balance,connected,currency,dailyLoss,loginId,log,send,stake]);
+    },[accountType,balance,connected,currency,log,send,stake]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;halt('Stop pressed. No new trades will be opened; any open contract can settle.');},[halt]);
 
@@ -235,14 +229,13 @@ export default function FlashBot() {
                     <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
                     <label>MAXIMUM TRADES<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
-                    <label>DAILY LOSS LIMIT ({currency})<input type="number" min="0.01" step="0.01" value={dailyLoss} onChange={e=>setDailyLoss(e.target.value)}/></label>
                 </div>
-                <p className="seven-safety">Capital protection active · fixed stake · 2% balance cap · 60/120s loss cooldown · duplicate-order lock</p>
+                <p className="seven-safety">Capital protection active · fixed stake · 2% balance cap · consecutive-loss limit · 60/120s loss cooldown · duplicate-order lock</p>
                 <div className="seven-actions"><button className="seven-start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
             </section>
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
-                {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Evaluating 13 volatility indices for a qualifying entry. No trade without a strong filter match.</p></div></div>}
+                {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Monitoring live ticks for an eligible digit from 3 to 9 and requesting valid Over 2 quotes.</p></div></div>}
                 <div className="seven-trade-grid">
                     <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>DIGIT OVER 2</b></div>
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
