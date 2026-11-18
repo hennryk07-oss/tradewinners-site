@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { handleOAuthCallback, cleanupUrl, initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
-import { estimateDuration, chooseBestDuration, recoveryStake } from './engine';
+import { estimateDuration, chooseBestDuration, recognizeDigit, processSamples, detectRepetition, analyzeMetrics } from './engine';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -60,7 +60,7 @@ export default function FlashBot() {
     const [connecting,setConnecting] = useState(false);
     const [welcomeVisible,setWelcomeVisible] = useState(false);
     const [connectionStage,setConnectionStage] = useState('');
-    const [celebration,setCelebration] = useState<'win'|'loss'|null>(null);
+
 
     const log = useCallback((message:string) => setLogs(old => [new Date().toLocaleTimeString()+' · '+message,...old].slice(0,40)),[]);
     const send = useCallback((payload:Record<string,unknown>) => {
@@ -79,17 +79,16 @@ export default function FlashBot() {
         total.current+=pnl; dailyPL.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         try{localStorage.setItem('seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10),String(dailyPL.current));}catch{}
         setProfit(total.current); setDailyProfit(dailyPL.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
-        setRecoveryLevel(won?1:Math.min(3,losses.current+1));
-        setOutcome(won?'PREDICTED WIN 🏆':'LOSS 😔');
-        setCelebration(won?'win':'loss');
+        setRecoveryLevel(won?1:Math.min(3,Math.max(1,losses.current)));
+        setOutcome(won?'PREDICTED WIN':'LOSS');
         setHistory(old=>[{market:marketRef.current,won,pnl,digit:tradeDigit},...old].slice(0,50));
-        log((won?'WIN 🏆 ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
+        log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         pending.current=null; busy.current=false;
         if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)) halt('Capital Protection: daily loss limit reached. Trading stopped.');
         else if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');
         else if(dailyPL.current>=Math.max(0.01,Number(target)||5)) halt('Capital Protection: daily profit target reached. Trading stopped to protect gains.');
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
-        else if(active.current){cooldownUntil.current=Date.now()+(won?0:(losses.current>=2?60000:30000));setEngine(won?'SCANNING':'COOLDOWN');setAnalysis(won);log(won?'Recovery cleared. Returning to Level 1.':('Recovery '+(losses.current+1)+' armed; cooldown '+(losses.current>=2?'60':'30')+' seconds.'));}
+        else if(active.current){cooldownUntil.current=Date.now()+(won?0:(losses.current>=2?120000:60000));setEngine(won?'SCANNING':'COOLDOWN');setAnalysis(won);log(won?'Recovery cleared. Returning to Level 1.':('Loss protection cooldown '+(losses.current>=2?'120':'60')+' seconds.'));}
     },[currency,dailyLoss,halt,log,loginId,maxLoss,maxRuns,target]);
     settleRef.current=settle;
 
@@ -106,8 +105,8 @@ export default function FlashBot() {
             if(data.msg_type==='balance'&&data.balance){setBalance(Number(data.balance.balance||0).toFixed(2));setCurrency(data.balance.currency||'USD');}
             if(data.msg_type==='tick'&&data.tick){
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
-                const digit=Number(Number(data.tick.quote).toFixed(decimals).replace('.','').slice(-1));
-                const samples=tickMap.current.get(symbol)||[];samples.push({digit,epoch:Number(data.tick.epoch)});if(samples.length>120)samples.shift();tickMap.current.set(symbol,samples);
+                const digit=recognizeDigit(Number(data.tick.quote),decimals);
+                const samples=processSamples([...(tickMap.current.get(symbol)||[]),{digit,epoch:Number(data.tick.epoch)}]);tickMap.current.set(symbol,samples);
                 if(samples.length>=40){
                     const rate=samples.slice(-40).filter(x=>x.digit>=3).length/40;
                     setScores(old=>({...old,[symbol]:rate}));
@@ -145,17 +144,17 @@ export default function FlashBot() {
     const checkSignal = useCallback((symbol:string,digit:number,rate:number)=>{
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000||Date.now()<cooldownUntil.current)return;
         if(scanStartedAt.current&&Date.now()-scanStartedAt.current>15*60*1000){halt('Capital Protection: 15-minute scan window ended without a qualifying trade. Restart only when ready.');return;}
-        if((digit!==1&&digit!==2)||rate<0.75)return;
-        const ranked=[...tickMap.current.entries()].filter(([,v])=>v.length>=40).map(([key,v])=>({key,rate:v.slice(-40).filter(x=>x.digit>=3).length/40,fresh:Date.now()-v[v.length-1].epoch*1000<15000})).filter(x=>x.fresh).sort((a,b)=>b.rate-a.rate);
-        if(!ranked.length||ranked[0].key!==symbol||ranked[0].rate<0.75)return;
+        if(digit<3||digit>9)return;
+        const ranked=[...tickMap.current.entries()].filter(([,v])=>v.length>=60).map(([key,v])=>({key,metrics:analyzeMetrics(v),fresh:Date.now()-v[v.length-1].epoch*1000<15000,trap:detectRepetition(v)})).filter(x=>x.fresh&&!x.trap).sort((a,b)=>b.metrics.eligibleRate-a.metrics.eligibleRate);
+        if(!ranked.length||ranked[0].key!==symbol||ranked[0].metrics.eligibleRate<0.55)return;
         if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Strongest qualifying market: '+(NAMES[symbol]||symbol)+'.');}
-        const base=Number(stake), amount=recoveryStake(base,losses.current), bal=Number(balance), cap=Math.min(10,bal*0.02);
+        const base=Number(stake), amount=base, bal=Number(balance), cap=Math.min(10,bal*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the '+(losses.current?'1.5× recovery ':'')+'stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
         if(dailyPL.current-amount<=-Math.max(0.01,Number(dailyLoss)||5)){halt('Capital Protection blocked this entry because its full stake could breach the remaining daily-loss allowance.');return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing…');
         const req1=++req.current, req2=++req.current;pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{}};
-        log('Entry digit '+digit+' qualified. Testing 1-tick and 2-tick Over 2 quotes; recovery stake '+amount.toFixed(2)+' '+currency+'.');
+        log('Current digit '+digit+' qualified (3–9). Testing 1-tick and 2-tick Over 2 quotes at the configured fixed stake.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         if(!send({proposal:1,...common,duration:1,req_id:req1})||!send({proposal:1,...common,duration:2,req_id:req2})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
     },[accountType,balance,currency,dailyLoss,halt,log,send,stake]);
@@ -172,14 +171,13 @@ export default function FlashBot() {
         if(dailyPL.current>=Math.max(0.01,Number(target)||5)){log('Capital Protection: today’s profit target has already been reached. Trading remains locked.');return;}
         losses.current=0;count.current=0;total.current=0;cooldownUntil.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
         scanStartedAt.current=Date.now();setScores({});setProgress(0);setProfit(0);setDailyProfit(dailyPL.current);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
-        log('Started 13-market scan. Only entry digits 1 or 2 can trigger a 1- or 2-tick DIGITOVER barrier 2 trade.');
+        log('Started 13-market scan. Entry trigger is now restricted to current digits 3–9; digits 0–2 are ignored. Fixed stake is used after losses; no martingale increase.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
     },[accountType,balance,connected,currency,dailyLoss,loginId,log,send,stake]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;halt('Stop pressed. No new trades will be opened; any open contract can settle.');},[halt]);
 
     useEffect(()=>{if(!welcomeVisible)return;const timer=window.setTimeout(()=>setWelcomeVisible(false),7000);return()=>window.clearTimeout(timer);},[welcomeVisible]);
-    useEffect(()=>{if(!celebration)return;const timer=window.setTimeout(()=>setCelebration(null),2600);return()=>window.clearTimeout(timer);},[celebration]);
 
     const switchAccount=useCallback(async(type:'demo'|'real')=>{
         const account=accounts.find(a=>a.account_type===type);
@@ -215,11 +213,10 @@ export default function FlashBot() {
     const scanned=Object.keys(scores).length;
     return <main className="flash-app seven-app">
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">🛰️ <span className="seven-data-line">················</span> 💻</div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
-        {celebration&&<div className={celebration==='win'?'seven-celebration win':'seven-celebration loss'}><span>{celebration==='win'?'🏆':'💔'}</span><b>{celebration==='win'?'WIN':'LOSS'}</b><small>{celebration==='win'?'Excellent execution!':'Trade closed'}</small></div>}
         <header className="seven-topbar"><div className="seven-brand"><div className="seven-logo"><span>7</span><i>✦</i></div><div><h1>SEVEN 7 BOT</h1><p>INTELLIGENT TRADING SYSTEM</p></div></div><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
         <main className="seven-dashboard">
             <section className="seven-overview">
-                <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Precision entry · Digit 1 / 2 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
+                <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Entry trigger · Digit 3–9 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
                 <div className="seven-balance"><small>{accountType.toUpperCase()} ACCOUNT BALANCE</small><div><strong>{balance}</strong><b>{currency}</b></div><span>◈</span></div>
                 <div className="seven-account">
                     <div className="seven-account-switch"><button className={accountType==='demo'?'selected':''} onClick={()=>switchAccount('demo')}>DEMO ACCOUNT</button><button className={accountType==='real'?'selected real':''} onClick={()=>switchAccount('real')}>REAL ACCOUNT</button></div>
@@ -235,7 +232,7 @@ export default function FlashBot() {
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                     <label>DAILY LOSS LIMIT ({currency})<input type="number" min="0.01" step="0.01" value={dailyLoss} onChange={e=>setDailyLoss(e.target.value)}/></label>
                 </div>
-                <p className="seven-safety">Capital protection active · 2% balance cap · 1.5× recovery capped by risk limits · 30/60s loss cooldown · duplicate-order lock</p>
+                <p className="seven-safety">Capital protection active · fixed stake · 2% balance cap · 60/120s loss cooldown · duplicate-order lock</p>
                 <div className="seven-actions"><button className="seven-start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
             </section>
             <section className="seven-live">
@@ -245,17 +242,17 @@ export default function FlashBot() {
                     <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>DIGIT OVER 2</b></div>
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
                 </div>
-                <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL.startsWith('-')?'😔':'🏆'}</span></div>
+                <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL.startsWith('-')?'LOSS':'WIN'}</span></div>
                 <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div><div><small>DAILY P/L</small><b className={dailyProfit>=0?'seven-green':'seven-red'}>{dailyProfit>=0?'+':''}{dailyProfit.toFixed(2)} {currency}</b></div></div>
                 <div className="seven-recovery-grid"><div className={recoveryLevel===1?'active':''}><b>LEVEL 1</b><small>{recoveryLevel===1?'ACTIVE':'BASE MODE'}</small></div><div className={recoveryLevel===2?'active recovery-two':''}><b>RECOVERY 2</b><small>{recoveryLevel===2?'ACTIVE':'STANDBY'}</small></div><div className={recoveryLevel===3?'active recovery-three':''}><b>RECOVERY 3</b><small>{recoveryLevel===3?'ACTIVE':'STANDBY'}</small></div></div>
                 <div className="seven-market-footer"><span>13 VOLATILITY MARKETS</span><b>{scanned} / 13 DATA STREAMS READY</b></div>
             </section>
             <section className="seven-history">
                 <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><button onClick={()=>setTab(tab==='history'?'bot':'history')}>{tab==='history'?'HIDE HISTORY':'VIEW HISTORY'}</button></div>
-                {tab==='history'?(history.length?history.map((h,i)=><div className="seven-history-row" key={i}><span>{h.won?'🏆 WIN':'😔 LOSS'} · {h.market} · entry {h.digit}</span><b className={h.pnl>=0?'seven-green':'seven-red'}>{h.pnl>=0?'+':''}{h.pnl.toFixed(2)} {currency}</b></div>):<p className="seven-empty">No completed trades yet.</p>):<div className="seven-empty">Trade outcomes will appear here after each contract settles.</div>}
+                {tab==='history'?(history.length?history.map((h,i)=><div className="seven-history-row" key={i}><span>{h.won?'WIN':'LOSS'} · {h.market} · entry {h.digit}</span><b className={h.pnl>=0?'seven-green':'seven-red'}>{h.pnl>=0?'+':''}{h.pnl.toFixed(2)} {currency}</b></div>):<p className="seven-empty">No completed trades yet.</p>):<div className="seven-empty">Trade outcomes will appear here after each contract settles.</div>}
             </section>
             <footer className="seven-footer">SEVEN 7 BOT <span>·</span> SMART SCAN · DISCIPLINED EXECUTION</footer>
         </main>
-        <p className="seven-disclaimer">Digit outcomes are random. Recent digit frequency does not predict the next tick or guarantee an edge. This is a rules-based market scanner, not a guaranteed AI prediction. Real trades can lose deposited funds. Stop prevents new purchases; an open contract settles normally.</p>
+        <p className="seven-disclaimer">Digit outcomes are random. Historical digit frequency and pattern filters do not predict the next tick or guarantee an edge. This is a rules-based scanner, not guaranteed AI. Real trades can lose deposited funds. Stop prevents new purchases; an open contract settles normally.</p>
     </main>;
 }
