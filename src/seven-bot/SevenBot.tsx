@@ -311,7 +311,7 @@ export default function SevenBot() {
     </section>
     <section className="seven-action-panel">
       <div className="seven-controls"><button className="start" onClick={start} disabled={runningUI || !authorized}>START BOT</button><button className="stop" onClick={stop} disabled={!runningUI}>STOP BOT</button></div>
-      <button className="connect-deriv" onClick={() => beginConnection('login')} disabled={connecting || authorized}>{authorized ? 'CONNECTED TO DERIV ✓' : connecting ? 'CONNECTING TO DERIV…' : 'CONNECT / RECONNECT'}</button>
+      <button className="connect-deriv" onClick={() => beginConnection('login')} disabled={connecting}>{connecting ? 'CONNECTING TO DERIV…' : authorized ? 'RECONNECT TO DERIV' : 'CONNECT / RECONNECT'}</button>
       <div className="seven-auth-actions"><button onClick={() => beginConnection('login')} disabled={connecting || authorized}>LOGIN TO DERIV</button><button onClick={() => beginConnection('signup')} disabled={connecting || authorized}>SIGN UP ON DERIV</button></div>
       {error && <div className="seven-error">{error}</div>}
     </section>
