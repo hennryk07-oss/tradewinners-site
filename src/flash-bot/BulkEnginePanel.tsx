@@ -62,7 +62,7 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
     const handle=(event:MessageEvent)=>{
       let data:any;try{data=JSON.parse(String(event.data));}catch{return;}
       const id=Number(data.req_id),waiter=waiters.current.get(id);
-      if(waiter&&(data.msg_type==='proposal'||data.msg_type==='buy'||data.msg_type==='proposal_open_contract'||data.error)){
+      if(waiter&&(data.msg_type==='proposal'||data.msg_type==='buy'||data.msg_type==='balance'||data.msg_type==='proposal_open_contract'||data.error)){
         window.clearTimeout(waiter.timer);waiters.current.delete(id);
         if(data.error)waiter.reject(new Error(data.error.message||'Deriv API request failed.'));
         else waiter.resolve(data);
