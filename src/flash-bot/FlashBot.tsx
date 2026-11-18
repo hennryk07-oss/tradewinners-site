@@ -21,7 +21,6 @@ export default function FlashBot() {
     const lastTrade = useRef(0);
     const cooldownUntil = useRef(0);
     const dailyPL = useRef(0);
-    const scanStartedAt = useRef(0);
     const losses = useRef(0);
     const count = useRef(0);
     const total = useRef(0);
@@ -47,12 +46,12 @@ export default function FlashBot() {
     const [recoveryLevel,setRecoveryLevel] = useState(1);
     const [progress,setProgress] = useState(0);
     const [profit,setProfit] = useState(0);
-    const [dailyProfit,setDailyProfit] = useState(0);
     const [lastPL,setLastPL] = useState('---');
     const [market,setMarket] = useState('Waiting for signal');
     const [entryDigit,setEntryDigit] = useState('—');
     const [outcome,setOutcome] = useState('Waiting...');
     const [analysis,setAnalysis] = useState(false);
+    const [stopReason,setStopReason] = useState('');
     const [scores,setScores] = useState<Record<string,number>>({});
     const [logs,setLogs] = useState<string[]>([]);
     const [history,setHistory] = useState<Array<{market:string;won:boolean;pnl:number;digit:number}>>([]);
@@ -68,7 +67,7 @@ export default function FlashBot() {
         socket.current.send(JSON.stringify(payload)); return true;
     },[]);
     const halt = useCallback((message:string) => {
-        active.current=false; setAnalysis(false); setEngine('STOPPED'); log(message);
+        active.current=false; setAnalysis(false); setEngine('STOPPED'); setStopReason(message); log(message);
     },[log]);
     logRef.current=log;
     haltRef.current=halt;
@@ -78,7 +77,7 @@ export default function FlashBot() {
         const tradeDigit=pending.current?.digit ?? 2;
         total.current+=pnl; dailyPL.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         try{localStorage.setItem('seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10),String(dailyPL.current));}catch{}
-        setProfit(total.current); setDailyProfit(dailyPL.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
+        setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setRecoveryLevel(won?1:Math.min(3,losses.current+1));
         setOutcome(won?'WIN':'LOSS');
         setHistory(old=>[{market:marketRef.current,won,pnl,digit:tradeDigit},...old].slice(0,50));
@@ -147,7 +146,6 @@ export default function FlashBot() {
 
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number)=>{
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000||Date.now()<cooldownUntil.current)return;
-        if(scanStartedAt.current&&Date.now()-scanStartedAt.current>15*60*1000){halt('Capital Protection: 15-minute scan window ended without a qualifying trade. Restart only when ready.');return;}
         if(digit<3||digit>9)return;
         const ranked=[...tickMap.current.entries()].map(([key,v])=>({key,analysis:analyzeMarket(v),fresh:Date.now()-v[v.length-1].epoch*1000<15000})).filter(x=>x.fresh&&x.analysis.eligible).sort((a,b)=>b.analysis.eligibleRate-a.analysis.eligibleRate);
         if(!ranked.length||ranked[0].key!==symbol)return;
@@ -171,9 +169,9 @@ export default function FlashBot() {
         if(!Number.isFinite(amount)||amount<=0||amount>cap){log('Stake must be positive and no more than 2% of balance (maximum '+cap.toFixed(2)+' '+currency+').');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         realConfirmed.current=true;tickMap.current.clear();const dayKey='seven_daily_'+loginId+'_'+new Date().toISOString().slice(0,10);const savedDaily=Number(localStorage.getItem(dayKey)||'0');dailyPL.current=Number.isFinite(savedDaily)?savedDaily:0;
-        if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)){log('Capital Protection: today’s loss limit has already been reached. Trading remains locked.');return;}
+        if(dailyPL.current<=-Math.max(0.01,Number(dailyLoss)||5)){const reason='Daily loss limit has already been reached. No new trades can be opened today.';setStopReason(reason);log('Capital Protection: '+reason);return;}
                 losses.current=0;count.current=0;total.current=0;cooldownUntil.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
-        scanStartedAt.current=Date.now();setScores({});setProgress(0);setProfit(0);setDailyProfit(dailyPL.current);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
+        setStopReason('');setScores({});setProgress(0);setProfit(0);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         log('Started 13-market scan. Entry trigger is restricted to digits 3–9; digits 0–2 are ignored. Stake remains fixed after losses; no martingale increase.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
     },[accountType,balance,connected,currency,dailyLoss,loginId,log,send,stake]);
@@ -245,9 +243,11 @@ export default function FlashBot() {
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
                 </div>
                 <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL==='---'?'—':lastPL.startsWith('-')?'LOSS':'WIN'}</span></div>
-                <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div><div><small>DAILY P/L</small><b className={dailyProfit>=0?'seven-green':'seven-red'}>{dailyProfit>=0?'+':''}{dailyProfit.toFixed(2)} {currency}</b></div></div>
+                <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
                 <div className="seven-recovery-grid"><div className={recoveryLevel===1?'active':''}><b>LEVEL 1</b><small>{recoveryLevel===1?'ACTIVE':'BASE MODE'}</small></div><div className={recoveryLevel===2?'active recovery-two':''}><b>RECOVERY 2</b><small>{recoveryLevel===2?'ACTIVE':'STANDBY'}</small></div><div className={recoveryLevel===3?'active recovery-three':''}><b>RECOVERY 3</b><small>{recoveryLevel===3?'ACTIVE':'STANDBY'}</small></div></div>
                 <div className="seven-market-footer"><span>13 VOLATILITY MARKETS</span><b>{scanned} / 13 DATA STREAMS READY</b></div>
+                {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
+                <div className="seven-engine-log"><b>ENGINE ACTIVITY</b>{logs.length?logs.slice(0,4).map((item,i)=><p key={i}>{item}</p>):<p>Waiting for engine activity.</p>}</div>
             </section>
             <section className="seven-history">
                 <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><button onClick={()=>setTab(tab==='history'?'bot':'history')}>{tab==='history'?'HIDE HISTORY':'VIEW HISTORY'}</button></div>
