@@ -1,13 +1,45 @@
 export type TickSample = {digit:number; epoch:number};
-export type DurationEstimate = {duration:number; observations:number; wins:number; probability:number};
+export type DurationEstimate = {duration:number; observations:number; wins:number; probability:number; lowerBound:number};
+
+// Digit recognition and processing are deterministic helpers, not predictive AI.
+export function recognizeDigit(quote:number, decimals:number):number {
+  return Number(Number(quote).toFixed(decimals).replace('.','').slice(-1));
+}
+export function processSamples(samples:TickSample[]):TickSample[] {
+  return samples.filter(x=>Number.isInteger(x.digit)&&x.digit>=0&&x.digit<=9&&Number.isFinite(x.epoch)).slice(-120);
+}
+export function detectRepetition(samples:TickSample[]):boolean {
+  const recent=samples.slice(-12);
+  let run=1;
+  for(let i=recent.length-1;i>0;i--){if(recent[i].digit===recent[i-1].digit)run++;else break;}
+  return run>=4;
+}
+export function analyzeMetrics(samples:TickSample[]) {
+  const recent=samples.slice(-40), eligible=recent.filter(x=>x.digit>=3).length;
+  return {sampleCount:samples.length,eligibleRate:recent.length?eligible/recent.length:0,latestDigit:recent.at(-1)?.digit??null};
+}
+function wilsonLower(wins:number,n:number):number {
+  if(!n)return 0;
+  const z=1.645,p=wins/n,z2=z*z;
+  return (p+z2/(2*n)-z*Math.sqrt((p*(1-p)+z2/(4*n))/n))/(1+z2/n);
+}
 export function estimateDuration(samples:TickSample[], duration:number):DurationEstimate {
   let observations=0,wins=0;
-  for(let i=0;i+duration<samples.length;i++) if(samples[i].digit===1||samples[i].digit===2){observations++;if(samples[i+duration].digit>=3)wins++;}
-  return {duration,observations,wins,probability:(wins+1)/(observations+2)};
+  // New rule: only evaluate trades initiated after a current digit of 3–9.
+  for(let i=0;i+duration<samples.length;i++) if(samples[i].digit>=3){observations++;if(samples[i+duration].digit>=3)wins++;}
+  return {duration,observations,wins,probability:(wins+1)/(observations+2),lowerBound:wilsonLower(wins,observations)};
 }
-// Rolling historical estimate only; it is not a validated predictive edge.
 export function chooseBestDuration(estimates:Record<number,DurationEstimate>,quotes:Record<number,any>,stake:number):{duration:number;probability:number;expectedNet:number}|null {
-  const candidates=[1,2].map(duration=>{const e=estimates[duration],q=quotes[duration];if(!e||e.observations<8||!q?.id)return null;const payout=Number(q.payout),cost=Number(q.ask_price);if(!Number.isFinite(payout)||!Number.isFinite(cost)||cost<=0||cost>stake)return null;return {duration,probability:e.probability,expectedNet:e.probability*payout-cost};}).filter((x):x is {duration:number;probability:number;expectedNet:number}=>Boolean(x));
-  candidates.sort((a,b)=>b.expectedNet-a.expectedNet);return candidates.length&&candidates[0].expectedNet>0?candidates[0]:null;
+  const candidates=[1,2].map(duration=>{
+    const e=estimates[duration],q=quotes[duration];
+    if(!e||e.observations<20||!q?.id)return null;
+    const payout=Number(q.payout),cost=Number(q.ask_price);
+    if(!Number.isFinite(payout)||!Number.isFinite(cost)||cost<=0||cost>stake||payout<=cost)return null;
+    const breakEven=cost/payout;
+    // Demand a 6 percentage-point safety margin using the conservative confidence bound.
+    if(e.lowerBound<Math.min(0.95,breakEven+0.06))return null;
+    return {duration,probability:e.probability,expectedNet:e.lowerBound*payout-cost};
+  }).filter((x):x is {duration:number;probability:number;expectedNet:number}=>Boolean(x));
+  candidates.sort((a,b)=>b.expectedNet-a.expectedNet);
+  return candidates.length&&candidates[0].expectedNet>0?candidates[0]:null;
 }
-export function recoveryStake(base:number,consecutiveLosses:number):number{return Number((base*Math.pow(1.5,Math.max(0,Math.min(2,consecutiveLosses)))).toFixed(2));}
