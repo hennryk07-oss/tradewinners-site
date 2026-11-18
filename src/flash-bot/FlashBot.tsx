@@ -75,14 +75,14 @@ export default function FlashBot() {
         const tradeDigit=pending.current?.digit ?? 2;
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
-        setRecoveryLevel(won?1:Math.min(3,losses.current+1));
+        setRecoveryLevel(won?1:Math.min(3,losses.current+1)); // 1=Base, 2=Recovery 1, 3=Recovery 2
         setOutcome(won?'WIN':'LOSS');
         setHistory(old=>[{market:marketRef.current,won,pnl,digit:tradeDigit},...old].slice(0,50));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         pending.current=null; busy.current=false; activeContractId.current=null;
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
-        else if(active.current){cooldownUntil.current=Date.now()+(won?0:(losses.current>=2?120000:60000));setEngine(won?'SCANNING':'COOLDOWN');setAnalysis(won);log(won?'Recovery cleared. Returning to Level 1.':('Loss protection cooldown '+(losses.current>=2?'120':'60')+' seconds.'));}
+        else if(active.current){cooldownUntil.current=Date.now()+(won?0:(losses.current>=2?120000:60000));setEngine(won?'SCANNING':'COOLDOWN');setAnalysis(won);log(won?'Win recorded. Returning to Base mode.':(losses.current===1?'Recovery 1 activated after first consecutive loss. Fixed stake retained. Loss protection cooldown 60 seconds.':'Recovery 2 activated after second consecutive loss. Fixed stake retained. Loss protection cooldown 120 seconds.'));}
     },[currency,halt,log,maxLoss,maxRuns]);
     settleRef.current=settle;
 
@@ -242,7 +242,7 @@ export default function FlashBot() {
                 </div>
                 <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL==='---'?'—':lastPL.startsWith('-')?'LOSS':'WIN'}</span></div>
                 <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
-                <div className="seven-recovery-grid"><div className={recoveryLevel===1?'active':''}><b>LEVEL 1</b><small>{recoveryLevel===1?'ACTIVE':'BASE MODE'}</small></div><div className={recoveryLevel===2?'active recovery-two':''}><b>RECOVERY 2</b><small>{recoveryLevel===2?'ACTIVE':'STANDBY'}</small></div><div className={recoveryLevel===3?'active recovery-three':''}><b>RECOVERY 3</b><small>{recoveryLevel===3?'ACTIVE':'STANDBY'}</small></div></div>
+                <div className="seven-recovery-grid"><div className={recoveryLevel===1?'active':''}><b>LEVEL 1</b><small>{recoveryLevel===1?'ACTIVE':'BASE MODE'}</small></div><div className={recoveryLevel===2?'active recovery-two':''}><b>RECOVERY 1</b><small>{recoveryLevel===2?'ACTIVE':'STANDBY'}</small></div><div className={recoveryLevel===3?'active recovery-three':''}><b>RECOVERY 2</b><small>{recoveryLevel===3?'ACTIVE':'STANDBY'}</small></div></div>
                 <div className="seven-market-footer"><span>13 VOLATILITY MARKETS</span><b>{scanned} / 13 DATA STREAMS READY</b></div>
                 {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
                 <div className="seven-engine-log"><b>ENGINE ACTIVITY</b>{logs.length?logs.slice(0,4).map((item,i)=><p key={i}>{item}</p>):<p>Waiting for engine activity.</p>}</div>
