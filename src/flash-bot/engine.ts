@@ -1,9 +1,9 @@
-export type TickSample = {digit:number; epoch:number};
+export type TickSample = {digit:number; epoch:number; quote?:number};
 export type DurationEstimate = {duration:number; observations:number; wins:number; probability:number; lowerBound:number};
 
 // Entry signals are valid only for the Over 2 winning range: digits 3 through 9.
 export function isEligibleEntryDigit(digit:number):boolean {
-  return Number.isInteger(digit)&&digit>=3&&digit<=9;
+  return Number.isInteger(digit)&&digit>=3&&digit<=8;
 }
 
 // Digit recognition and processing are deterministic helpers, not predictive AI.
@@ -26,6 +26,17 @@ export function analyzeMetrics(samples:TickSample[]) {
 export function pickDigitCandidate(samples:TickSample[]):boolean {
   const metrics=analyzeMetrics(samples);
   return samples.length>=60&&metrics.eligibleRate>=0.55&&metrics.latestDigit!==null&&isEligibleEntryDigit(metrics.latestDigit)&&!detectRepetition(samples);
+}
+export type MarketDirection = 'UP'|'DOWN'|'SIDEWAYS'|'INSUFFICIENT';
+export function analyzeMarketDirection(samples:TickSample[]):MarketDirection {
+  const prices=samples.slice(-8).map(sample=>sample.quote).filter((value):value is number=>Number.isFinite(value));
+  if(prices.length<5)return 'INSUFFICIENT';
+  const first=prices[0],last=prices[prices.length-1];
+  if(first<=0)return 'INSUFFICIENT';
+  const change=(last-first)/first;
+  if(change>=0.00002)return 'UP';
+  if(change<=-0.00002)return 'DOWN';
+  return 'SIDEWAYS';
 }
 export function analyzeMarket(samples:TickSample[]) {
   const metrics=analyzeMetrics(samples);
