@@ -9,7 +9,8 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
 type Sample = {digit:number; epoch:number; quote?:number};
-type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>};
+type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>; phase:'initial-quotes'|'second-proposal'|'buy'; selectedDuration?:number; runsTotal:number; buysSubmitted:number; costCommitted:number; availableAtSignal:number};
+type ContractMeta = {symbol:string; digit:number};
 type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; profit?:number};
 
 export default function FlashBot() {
@@ -27,7 +28,12 @@ export default function FlashBot() {
     const total = useRef(0);
     const marketRef = useRef('');
     const realConfirmed = useRef(false);
-    const activeContractId = useRef<number|null>(null);
+    const activeContracts = useRef<Map<string,ContractMeta>>(new Map());
+    const batchOpen = useRef(0);
+    const batchSubmitting = useRef(false);
+    const balanceRef = useRef(0);
+    const currencyRef = useRef('USD');
+    const takeProfitRef = useRef(1);
     const restoreInProgress = useRef(false);
     const checkSignalRef = useRef<(symbol:string,digit:number,rate:number)=>void>(()=>{});
     const settleRef = useRef<(contract:Contract)=>void>(()=>{});
@@ -42,6 +48,8 @@ export default function FlashBot() {
     const [accountType,setAccountType] = useState<'demo'|'real'>('demo');
     const [loginId,setLoginId] = useState('');
     const [stake,setStake] = useState('0.35');
+    const [runsPerSignal,setRunsPerSignal] = useState('1');
+    const [takeProfitTarget,setTakeProfitTarget] = useState('1.00');
     const [maxRuns,setMaxRuns] = useState('10');
     const [maxLoss,setMaxLoss] = useState('3');
     const [progress,setProgress] = useState(0);
@@ -81,7 +89,11 @@ export default function FlashBot() {
 
     const settle = useCallback((contract:Contract) => {
         const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
-        const tradeDigit=pending.current?.digit ?? 2;
+        const meta=activeContracts.current.get(String(contract.contract_id));
+        const tradeDigit=meta?.digit ?? 2;
+        const tradeMarket=meta?.symbol ?? marketRef.current;
+        activeContracts.current.delete(String(contract.contract_id));
+        batchOpen.current=Math.max(0,batchOpen.current-1);
         if(won){
             const playFallbackWinTone=()=>{
                 const context=soundContextRef.current;
@@ -105,12 +117,15 @@ export default function FlashBot() {
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setOutcome(won?'WIN':'LOSS');
-        setHistory(old=>[{market:marketRef.current,won,pnl,digit:tradeDigit},...old].slice(0,50));
+        setHistory(old=>[{market:NAMES[tradeMarket]||tradeMarket,won,pnl,digit:tradeDigit},...old].slice(0,50));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
-        pending.current=null; busy.current=false; activeContractId.current=null;
-        if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');
-        else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
-        else if(active.current){setEngine('SCANNING');setAnalysis(true);log(won?'Win settled. Continuing automated market scan.':'Loss settled. Fixed stake retained; no recovery mode or timed recovery cooldown.');}
+        if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) { pending.current=null; batchSubmitting.current=false; halt('Capital Protection: consecutive-loss limit reached. Trading stopped.'); }
+        else if(takeProfitRef.current>0&&total.current>=takeProfitRef.current) { pending.current=null; batchSubmitting.current=false; halt('Take-profit target reached. No new purchases will be opened; any other open contract will settle.'); }
+        else if(count.current>=Math.max(1,Number(maxRuns)||1)) { pending.current=null; batchSubmitting.current=false; halt('Trade limit reached. Bot stopped.'); }
+        else if(batchOpen.current===0&&!batchSubmitting.current) {
+            busy.current=false;
+            if(active.current){setEngine('SCANNING');setAnalysis(true);log(won?'Win settled. Continuing automated market scan.':'Loss settled. Fixed stake retained; no recovery mode or timed recovery cooldown.');}
+        }
     },[currency,halt,log,maxLoss,maxRuns]);
     settleRef.current=settle;
 
@@ -118,13 +133,13 @@ export default function FlashBot() {
         socket.current?.close();
         const ws=new WebSocket(url); socket.current=ws;
         setAccountType(account.account_type); setLoginId(account.account_id);
-        setBalance(Number(account.balance||0).toFixed(2)); setCurrency(account.currency||'USD');
+        balanceRef.current=Number(account.balance||0); currencyRef.current=account.currency||'USD'; setBalance(balanceRef.current.toFixed(2)); setCurrency(currencyRef.current);
         ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Connected · '+account.account_type.toUpperCase());setConnectionStage('Data synchronized');setWelcomeVisible(true);logRef.current('Secure Deriv '+account.account_type+' session connected.');ws.send(JSON.stringify({balance:1,subscribe:1}));};
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
-            if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){pending.current=null;busy.current=false;setEngine('SCANNING');setAnalysis(active.current);}return;}
-            if(data.msg_type==='balance'&&data.balance){setBalance(Number(data.balance.balance||0).toFixed(2));setCurrency(data.balance.currency||'USD');}
+            if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
+            if(data.msg_type==='balance'&&data.balance){balanceRef.current=Number(data.balance.balance||0);currencyRef.current=data.balance.currency||'USD';setBalance(balanceRef.current.toFixed(2));setCurrency(currencyRef.current);}
             if(data.msg_type==='tick'&&data.tick){
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
                 const digit=recognizeDigit(Number(data.tick.quote),decimals);
@@ -136,34 +151,75 @@ export default function FlashBot() {
                 setMarketDirection(analyzeMarketDirection(samples));
                 if(active.current) checkSignalRef.current(symbol,digit,Number(data.tick.quote));
             }
-            if(data.msg_type==='proposal'&&pending.current&&Object.values(pending.current.quoteReqIds).includes(Number(data.req_id))){
-                if(!active.current){pending.current=null;busy.current=false;logRef.current('Stop received before quotes returned; order cancelled.');return;}
-                const signal=pending.current, duration=Number(Object.keys(signal.quoteReqIds).find(k=>signal.quoteReqIds[Number(k)]===Number(data.req_id)));
-                if(data.proposal?.id)signal.quotes[duration]=data.proposal;
-                else {pending.current=null;busy.current=false;logRef.current('A duration quote was unavailable; skipping this entry.');return;}
-                if(signal.quotes[1]&&signal.quotes[2]){
-                    if(!isSniperEntryDigit(signal.digit)){pending.current=null;busy.current=false;logRef.current('Entry rejected: only last digits 3–8 are eligible; digit 9 is scan-only.');return;}
-                    // Timing engine selects a currently valid, affordable quote:
-                    // prefer 1 tick, then fall back to 2 ticks. No historical
-                    // frequency is treated as a prediction or entry veto.
-                    const timingSelection=selectTimingQuote(signal.quotes,signal.stake);
-                    if(!timingSelection){pending.current=null;busy.current=false;setEngine('SCANNING');setAnalysis(true);logRef.current('Timing engine found no valid affordable 1-/2-tick quote; entry skipped.');return;}
-                    const selectedDuration=timingSelection.duration;
-                    const quote=timingSelection.quote;
-                    const buyId=++req.current;pending.current={...signal,reqId:buyId};
-                    setEngine('EXECUTING');setAnalysis(false);
-                    logRef.current('Valid '+selectedDuration+'-tick Over 2 quote selected at '+Number(quote.ask_price).toFixed(2)+' '+currency+'.');
-                    if(!send({buy:quote.id,price:Number(quote.ask_price),req_id:buyId})){pending.current=null;busy.current=false;}
+            if(data.msg_type==='proposal'&&pending.current){
+                const signal=pending.current;
+                if(signal.phase==='initial-quotes'&&Object.values(signal.quoteReqIds).includes(Number(data.req_id))){
+                    if(!active.current){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Stop received before quotes returned; order cancelled.');return;}
+                    const duration=Number(Object.keys(signal.quoteReqIds).find(k=>signal.quoteReqIds[Number(k)]===Number(data.req_id)));
+                    if(data.proposal?.id)signal.quotes[duration]=data.proposal;
+                    else{pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('A duration quote was unavailable; skipping this entry.');return;}
+                    if(signal.quotes[1]&&signal.quotes[2]){
+                        if(!isSniperEntryDigit(signal.digit)){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only last digits 3–8 are eligible.');return;}
+                        const timingSelection=selectTimingQuote(signal.quotes,signal.stake);
+                        if(!timingSelection){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine('SCANNING');setAnalysis(true);logRef.current('Timing engine found no valid affordable 1-/2-tick quote; entry skipped.');return;}
+                        const selectedDuration=timingSelection.duration;
+                        const quote=timingSelection.quote;
+                        const estimatedTotal=Number(quote.ask_price)*signal.runsTotal;
+                        if(!Number.isFinite(estimatedTotal)||estimatedTotal>balanceRef.current){
+                            pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                            logRef.current('Entry skipped: balance is insufficient for '+signal.runsTotal+' separate purchase(s) at the quoted price.');
+                            return;
+                        }
+                        signal.selectedDuration=selectedDuration;
+                        signal.costCommitted=Number(quote.ask_price);
+                        signal.phase='buy';
+                        const buyId=++req.current;signal.reqId=buyId;
+                        setEngine('EXECUTING');setAnalysis(false);
+                        logRef.current('Signal confirmed. '+signal.runsTotal+' independent purchase(s) requested; checking combined quote cost against available balance.');
+                        if(!send({buy:quote.id,price:Number(quote.ask_price),req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
+                    }
+                }else if(signal.phase==='second-proposal'&&Number(data.req_id)===signal.reqId){
+                    if(!active.current||(takeProfitRef.current>0&&total.current>=takeProfitRef.current)){
+                        pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                        logRef.current('Second purchase skipped because the bot was stopped or take-profit was reached.');
+                        return;
+                    }
+                    const quote=data.proposal;
+                    const cost=Number(quote?.ask_price);
+                    if(!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
+                        pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                        logRef.current('Second purchase skipped: its fresh quote failed stake or remaining-balance validation.');
+                        return;
+                    }
+                    signal.costCommitted+=cost;
+                    signal.phase='buy';
+                    const buyId=++req.current;signal.reqId=buyId;
+                    logRef.current('Fresh independent quote received for purchase 2 of '+signal.runsTotal+'.');
+                    if(!send({buy:quote.id,price:cost,req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
                 }
             }
             if(data.msg_type==='buy'&&pending.current&&data.req_id===pending.current.reqId){
-                if(!data.buy?.contract_id){logRef.current('Buy response did not include a contract ID.');pending.current=null;busy.current=false;return;}
-                activeContractId.current=Number(data.buy.contract_id);
-                logRef.current('Over 2 contract opened on '+(NAMES[pending.current.symbol]||pending.current.symbol)+'.');
+                const signal=pending.current;
+                if(!data.buy?.contract_id){
+                    logRef.current('Buy response did not include a contract ID.');
+                    pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}return;
+                }
+                const contractId=String(data.buy.contract_id);
+                activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit});
+                batchOpen.current+=1;
+                signal.buysSubmitted+=1;
+                logRef.current('Purchase '+signal.buysSubmitted+'/'+signal.runsTotal+' opened on '+(NAMES[signal.symbol]||signal.symbol)+'; contract '+contractId+'.');
                 send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});
+                if(signal.buysSubmitted<signal.runsTotal&&active.current&&!(takeProfitRef.current>0&&total.current>=takeProfitRef.current)){
+                    const proposalId=++req.current;signal.reqId=proposalId;signal.phase='second-proposal';
+                    if(!send({proposal:1,amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:signal.selectedDuration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2',subscribe:1,req_id:proposalId})) { pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Second purchase quote could not be requested; first contract will settle normally.'); }
+                }else{
+                    if(signal.buysSubmitted<signal.runsTotal)logRef.current('Remaining purchase cancelled because the bot was stopped or take-profit was reached.');
+                    pending.current=null;batchSubmitting.current=false;
+                    if(batchOpen.current===0){busy.current=false;if(active.current){setEngine('SCANNING');setAnalysis(true);}}
+                }
             }
-            if(data.msg_type==='proposal_open_contract'&&data.proposal_open_contract?.is_sold&&pending.current&&activeContractId.current!==null&&String(data.proposal_open_contract.contract_id)===String(activeContractId.current)){
-                activeContractId.current=null;
+            if(data.msg_type==='proposal_open_contract'&&data.proposal_open_contract?.is_sold&&activeContracts.current.has(String(data.proposal_open_contract.contract_id))){
                 settleRef.current(data.proposal_open_contract);
             }
         };
@@ -181,29 +237,40 @@ export default function FlashBot() {
         // Either clear price direction is accepted as context; digit results remain random.
         if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Eligible digit '+digit+' with '+direction+' market direction on '+(NAMES[symbol]||symbol)+'. Checking live Over 2 quote quality.');}
         const amount=Number(stake);
+        const runs=Math.max(1,Math.min(2,Number(runsPerSignal)||1));
+        const tradeLimit=Math.max(1,Number(maxRuns)||1);
         if(!Number.isFinite(amount)||amount<0.35){halt('Stake must be at least 0.35 '+currency+'.');return;}
+        if(count.current+runs>tradeLimit){halt('Maximum trade count would be exceeded by this '+runs+'-purchase signal.');return;}
+        if(amount*runs>balanceRef.current){halt('Insufficient available balance for '+runs+' purchases at the selected stake.');return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing '+direction+'…');
-        const req1=++req.current, req2=++req.current;pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{}};
+        const req1=++req.current, req2=++req.current;
+        batchSubmitting.current=true;
+        pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{},phase:'initial-quotes',runsTotal:runs,buysSubmitted:0,costCommitted:0,availableAtSignal:balanceRef.current};
         log('Digit '+digit+' confirmed with '+direction+' direction. Checking 1-/2-tick Over 2 quotes; other markets remain under scan.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         if(!send({proposal:1,...common,duration:1,req_id:req1})||!send({proposal:1,...common,duration:2,req_id:req2})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
-    },[accountType,balance,currency,halt,log,send,stake]);
+    },[accountType,currency,halt,log,maxRuns,runsPerSignal,send,stake]);
 
     checkSignalRef.current=checkSignal;
 
     const start=useCallback(()=>{
         if(!connected||!socket.current||socket.current.readyState!==WebSocket.OPEN){setStatus('Connect Deriv first');log('Start blocked: connect a Deriv account first.');return;}
         const amount=Number(stake);
+        const runs=Math.max(1,Math.min(2,Number(runsPerSignal)||1));
+        const takeProfit=Number(takeProfitTarget);
         if(!Number.isFinite(amount)||amount<0.35){log('Enter a valid stake of at least 0.35 '+currency+'.');return;}
+        if(!Number.isFinite(takeProfit)||takeProfit<0){log('Take-profit must be zero (disabled) or a positive amount.');return;}
+        if(amount*runs>balanceRef.current){log('Insufficient available balance for the combined '+(amount*runs).toFixed(2)+' '+currency+' stake.');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
-                losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
+        losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
+        takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         log('Started 13-market scan. Entry digits 3–8 only; digit 9 never triggers a purchase. The direction engine requires a clear recent UP or DOWN price movement; sideways or insufficient data are skipped. Valid 1-/2-tick Over 2 quotes are checked before purchase. Stake remains fixed; no recovery mode or recovery cooldown.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
-    },[accountType,balance,connected,currency,log,send,stake,unlockOutcomeSounds]);
+    },[accountType,balance,connected,currency,log,runsPerSignal,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;halt('Stop pressed. No new trades will be opened; any open contract can settle.');},[halt]);
 
@@ -272,11 +339,13 @@ export default function FlashBot() {
             <section className="seven-controls">
                 <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
                 <div className="seven-fields">
-                    <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
-                    <label>MAXIMUM TRADES<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
+                    <label>STAKE PER PURCHASE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
+                    <label>PURCHASES PER SIGNAL<select value={runsPerSignal} onChange={e=>setRunsPerSignal(e.target.value)}><option value="1">1 purchase</option><option value="2">2 purchases (double run)</option></select></label>
+                    <label>TAKE-PROFIT TARGET ({currency})<input type="number" min="0" step="0.01" value={takeProfitTarget} onChange={e=>{setTakeProfitTarget(e.target.value);takeProfitRef.current=Number(e.target.value);}}/></label>
+                    <label>MAXIMUM CONTRACTS<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                 </div>
-                <p className="seven-safety">Deriv account connection · fixed user-selected stake · minimum stake 0.35 · live quote and available-balance validation</p>
+                <p className="seven-safety">Minimum stake 0.35 · 2-run mode buys two separate contracts · combined live quote cost must fit available balance · take-profit stops new entries (0 disables it)</p>
                 <div className="seven-actions"><button className="seven-start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
             </section>
             <section className="seven-live">
