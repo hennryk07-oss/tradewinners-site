@@ -18,6 +18,7 @@ const Platform = () => {
                     <a href='#platform'>Platform</a>
                     <a href='#how-it-works'>How it works</a>
                     <a href='#payment-agents'>M-Pesa</a>
+                    <Link to='/funds'>Account &amp; funds</Link>
                 </nav>
                 <div className='seven-platform__nav-actions'>
                     <Link className='seven-platform__nav-login' to='/bot'>Open dashboard <span>↗</span></Link>
@@ -33,9 +34,10 @@ const Platform = () => {
                 </div>
                 {menuOpen && (
                     <nav className='seven-platform__menu' aria-label='Account and funds menu'>
-                        <a href='#payment-agents' onClick={closeMenu}><span className='seven-platform__menu-icon'>＋</span><span><b>Deposit with M-Pesa</b><small>Find a Deriv-listed agent</small></span></a>
-                        <a href='#payment-agents' onClick={closeMenu}><span className='seven-platform__menu-icon'>↗</span><span><b>Withdraw with M-Pesa</b><small>Review agent options</small></span></a>
-                        <Link to='/bot' onClick={closeMenu}><span className='seven-platform__menu-icon'>⌁</span><span><b>Deriv account & bot</b><small>Open trading dashboard</small></span></Link>
+                        <Link to='/funds' onClick={closeMenu}><span className='seven-platform__menu-icon'>＋</span><span><b>Deposit with M-Pesa</b><small>Open your Deriv funds area</small></span></Link>
+                        <Link to='/funds#withdraw' onClick={closeMenu}><span className='seven-platform__menu-icon'>↗</span><span><b>Withdraw with M-Pesa</b><small>Use Deriv's secure verification</small></span></Link>
+                        <Link to='/funds' onClick={closeMenu}><span className='seven-platform__menu-icon'>◫</span><span><b>Account & wallet</b><small>Balances and transaction history</small></span></Link>
+                        <Link to='/bot' onClick={closeMenu}><span className='seven-platform__menu-icon'>⌁</span><span><b>Deriv trading bot</b><small>Open trading dashboard</small></span></Link>
                         <a href='https://deriv.com/payment-methods' target='_blank' rel='noreferrer' onClick={closeMenu}><span className='seven-platform__menu-icon'>ⓘ</span><span><b>Payment information</b><small>Deriv supported methods</small></span></a>
                     </nav>
                 )}
@@ -48,7 +50,7 @@ const Platform = () => {
                     <p>Welcome to SEVEN 7 — a focused home for your Deriv trading tools. Manage your payment-agent journey separately, then open your automated bot dashboard whenever you are ready.</p>
                     <div className='seven-platform__hero-actions'>
                         <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Explore SEVEN 7 BOT <span>↗</span></Link>
-                        <a href='#payment-agents' className='seven-platform__button seven-platform__button--light'>Deposit / Withdraw</a>
+                        <Link to='/funds' className='seven-platform__button seven-platform__button--light'>Deposit / Withdraw</Link>
                     </div>
                     <div className='seven-platform__trust-line'><span>✓</span> Your funds area and trading bot stay separate</div>
                 </div>
@@ -86,7 +88,7 @@ const Platform = () => {
                         <div className='seven-platform__card-tag'>DERIV PAYMENT AGENTS</div>
                         <h3>Deposit and withdraw with M-Pesa.</h3>
                         <p>Connect the separate Deriv payment permission to browse Kenya agent profiles that explicitly mention M-Pesa. Confirm current terms directly with your chosen agent.</p>
-                        <a href='#payment-agents' className='seven-platform__card-cta'>Explore payment agents <span>↗</span></a>
+                        <Link to='/funds' className='seven-platform__card-cta'>Open funds dashboard <span>↗</span></Link>
                         <div className='seven-platform__card-foot'><span /> Agent listings are subject to availability</div>
                     </article>
                     <article className='seven-platform__card seven-platform__card--bot'>
