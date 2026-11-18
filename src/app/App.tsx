@@ -17,6 +17,7 @@ import './app-root.scss';
 const Layout = lazy(() => import('../components/layout'));
 const AppRoot = lazy(() => import('./app-root'));
 const Platform = lazy(() => import('../pages/platform'));
+const FundsDashboard = lazy(() => import('../pages/platform/funds-dashboard'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -47,6 +48,7 @@ const router = createBrowserRouter(
             }
         >
             <Route index element={<Platform />} />
+            <Route path='funds' element={<FundsDashboard />} />
             <Route path='bot' element={<AppRoot />} />
             <Route path='preview' element={<AppRoot />} />
         </Route>
@@ -83,7 +85,10 @@ function App() {
                         sessionStorage.removeItem('seven7_payment_auth_error');
                         window.dispatchEvent(new Event('seven7-payment-authorized'));
                     }
-                    window.history.replaceState({}, '', '/#payment-agents');
+                    const returnTo = sessionStorage.getItem('seven7_payment_return_to') || '/#payment-agents';
+                    sessionStorage.removeItem('seven7_payment_return_to');
+                    window.history.replaceState({}, '', returnTo);
+                    window.dispatchEvent(new PopStateEvent('popstate'));
                     return;
                 }
 
