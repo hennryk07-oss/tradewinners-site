@@ -28,6 +28,7 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
   const reqId=useRef(700000);
   const engineRef=useRef<BulkExecutionEngine|null>(null);
   const engineRunning=useRef(false);
+  useEffect(()=>{if(accountType==='real'&&!REAL_BULK_ENABLED&&engineRunning.current){engineRef.current?.stop();engineRunning.current=false;setRunning(false);setStatus('Real Bulk Engine is locked until Demo verification passes.');}},[accountType]);
   const addEvent=useCallback((event:BulkEvent)=>{
     const line=new Date().toLocaleTimeString()+' · '+event.type.replace(/_/g,' ').toUpperCase()+(event.detail?' · '+event.detail:'');
     setEvents(old=>[line,...old].slice(0,30));
