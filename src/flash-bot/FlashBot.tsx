@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { handleOAuthCallback, cleanupUrl, initiateLogin, getAuthInfo } from '@/external/deriv-core';
+import { initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
 import { recognizeDigit, processSamples, selectTimingQuote, analyzeMarketDirection } from './engine';
@@ -28,6 +28,7 @@ export default function FlashBot() {
     const marketRef = useRef('');
     const realConfirmed = useRef(false);
     const activeContractId = useRef<number|null>(null);
+    const restoreInProgress = useRef(false);
     const checkSignalRef = useRef<(symbol:string,digit:number,rate:number)=>void>(()=>{});
     const settleRef = useRef<(contract:Contract)=>void>(()=>{});
     const logRef = useRef<(message:string)=>void>(()=>{});
@@ -221,21 +222,36 @@ export default function FlashBot() {
     },[accounts,connectSocket,halt,log]);
 
     useEffect(()=>{
-        const params=new URLSearchParams(window.location.search);
-        if(params.has('code'))(async()=>{
+        let cancelled=false;
+        const restoreSession=async()=>{
+            if(restoreInProgress.current)return;
+            restoreInProgress.current=true;
+            const auth=getAuthInfo();
             try{
-                const auth=await handleOAuthCallback(window.location.href,{clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});
-                const list=await DerivWSAccountsService.fetchAccountsList(auth.access_token);
-                if(!list.length)throw new Error('No Deriv accounts returned.');
-                DerivWSAccountsService.storeAccounts(list);setAccounts(list);
-                const account=list.find(a=>a.account_type==='demo')||list[0];
-                localStorage.setItem('active_loginid',account.account_id);localStorage.setItem('account_type',account.account_type);
-                const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,account.account_id);connectSocket(url,account);
-            }catch(e){setStatus(e instanceof Error?e.message:'Authorization failed');log(e instanceof Error?e.message:'Authorization failed');}
-            finally{cleanupUrl(window.location.origin);}
-        })();
-        else{const saved=DerivWSAccountsService.getStoredAccounts()||[];setAccounts(saved);const activeId=localStorage.getItem('active_loginid');const selected=saved.find(a=>a.account_id===activeId)||saved.find(a=>a.account_type==='demo');if(selected){setAccountType(selected.account_type);setLoginId(selected.account_id);}}
-        return()=>{active.current=false;socket.current?.close();};
+                let saved=DerivWSAccountsService.getStoredAccounts()||[];
+                if(!saved.length&&auth?.access_token){
+                    saved=await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+                }
+                if(cancelled)return;
+                setAccounts(saved);
+                const activeId=localStorage.getItem('active_loginid');
+                const selected=saved.find(a=>a.account_id===activeId)||saved.find(a=>a.account_type==='demo')||saved[0];
+                if(!selected)return;
+                setAccountType(selected.account_type);setLoginId(selected.account_id);
+                if(!auth?.access_token)return;
+                setConnecting(true);setConnectionStage('Restoring secure Deriv session');
+                const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,selected.account_id);
+                if(!cancelled)connectSocket(url,selected);
+            }catch(e){
+                if(!cancelled){setStatus(e instanceof Error?e.message:'Unable to restore Deriv session');log(e instanceof Error?e.message:'Unable to restore Deriv session');}
+            }finally{
+                restoreInProgress.current=false;
+                if(!cancelled)setConnecting(false);
+            }
+        };
+        void restoreSession();
+        window.addEventListener('seven7-deriv-authorized',restoreSession);
+        return()=>{cancelled=true;window.removeEventListener('seven7-deriv-authorized',restoreSession);active.current=false;socket.current?.close();};
     },[connectSocket]);
 
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
@@ -243,7 +259,7 @@ export default function FlashBot() {
     return <main className="flash-app seven-app">
         <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
-        <header className="seven-topbar"><div className="seven-brand"><div className="seven-logo"><span>7</span><i>✦</i></div><div><h1>SEVEN 7 BOT</h1><p>INTELLIGENT TRADING SYSTEM</p></div></div><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
+        <header className="seven-topbar"><div className="seven-brand"><div className="seven-logo"><span>7</span><i>✦</i></div><div><h1>SEVEN 7 BOT</h1><p>SEVEN 7 PLATFORM WORKSPACE</p></div></div><nav className="seven-topbar-links" aria-label="Platform navigation"><a href="/">Platform Home</a><a href="/funds">Account &amp; Funds</a></nav><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
         <main className="seven-dashboard">
             <section className="seven-overview">
                 <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Entry trigger · Last digit 3–8 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
