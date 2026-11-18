@@ -77,6 +77,19 @@ describe('SEVEN 7 payout and bulk execution',()=>{
     expect(engine.getHistory().filter(x=>x.status==='purchased')).toHaveLength(3);
     expect(engine.getHistory().map(x=>x.transactionId)).toEqual(['tx-1','tx-2','tx-3']);
   });
+  test('does not create repeated batches from one uninterrupted streak',async()=>{
+    const request=jest.fn(async(payload:any)=>{
+      if(payload.balance)return {balance:{balance:100}};
+      if(payload.proposal)return {proposal:{id:'p'+String(payload.barrier),ask_price:0.35,payout:1.2}};
+      if(payload.buy)return {buy:{contract_id:'c'+String(request.mock.calls.filter(([x])=>x.buy).length),transaction_id:'t'+String(request.mock.calls.filter(([x])=>x.buy).length)}};
+      return {};
+    });
+    const engine=new BulkExecutionEngine(request,config({count:1}),jest.fn());
+    engine.start('demo');
+    for(let i=0;i<12;i++)engine.onTick(7,2000+i,'demo');
+    await flush();
+    expect(request.mock.calls.filter(([x])=>x.buy)).toHaveLength(1);
+  });
   test('does not buy when live balance cannot fund the complete batch',async()=>{
     const request=jest.fn(async(payload:any)=>payload.balance?{balance:{balance:0.5}}:{});
     const events:any[]=[];
