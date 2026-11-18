@@ -44,6 +44,7 @@ const scoreMarket = (digits: number[]) => {
 
 export default function SevenBot() {
   const socket = useRef<WebSocket | null>(null);
+  const openSocketRef = useRef<(url?: string, authAccount?: { account_id: string; account_type: 'demo' | 'real'; currency: string }) => void>(() => {});
   const marketsRef = useRef<Record<string, Market>>({});
   const requestId = useRef(1);
   const pending = useRef<Record<number, string>>({});
@@ -94,7 +95,7 @@ export default function SevenBot() {
         const demo = accounts.find(a => a.account_type === 'demo' && a.status === 'active') || accounts.find(a => a.account_type === 'demo');
         if (!demo) throw new Error('No demo Options account was found for this Deriv login.');
         const wsUrl = await getWebSocketOTP(demo.account_id, info, APP_ID);
-        openSocket(wsUrl, demo);
+        openSocketRef.current(wsUrl, demo);
         return;
       }
       const url = await buildAuthorizationUrl({
@@ -108,7 +109,7 @@ export default function SevenBot() {
       setStatus('CONNECTION ERROR');
       setError(e instanceof Error ? e.message : 'Could not start Deriv connection.');
     }
-  }, [openSocket]);
+  }, []);
 
   const openSocket = useCallback((url: string = PUBLIC_WS_URL, authAccount?: { account_id: string; account_type: 'demo' | 'real'; currency: string }) => {
     if (socket.current) socket.current.close();
@@ -215,6 +216,8 @@ export default function SevenBot() {
       setStatus('DISCONNECTED');
     };
   }, [send]);
+
+  openSocketRef.current = openSocket;
 
   const evaluateSignal = useCallback((market: Market) => {
     const now = Date.now();
