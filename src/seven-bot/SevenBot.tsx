@@ -192,8 +192,20 @@ export default function SevenBot() {
         }
       }
     };
-    ws.onerror = () => { setError('WebSocket connection failed. Please try connecting again.'); setConnecting(false); };
-    ws.onclose = () => { setConnected(false); setAuthorized(false); setConnecting(false); setStatus('DISCONNECTED'); };
+    ws.onerror = () => {
+      setError('WebSocket connection failed. Please try connecting again.');
+      setConnecting(false);
+      setShowWelcome(false);
+      setStatus('CONNECTION FAILED');
+    };
+    ws.onclose = () => {
+      setConnected(false);
+      authorizedRef.current = false;
+      setAuthorized(false);
+      setConnecting(false);
+      setShowWelcome(false);
+      setStatus('DISCONNECTED');
+    };
   }, [send]);
 
   const evaluateSignal = useCallback((market: Market) => {
@@ -230,14 +242,13 @@ export default function SevenBot() {
     return () => { socket.current?.close(); };
   }, [openSocket]);
 
+  // Never allow the connection animation to cover the dashboard for more than 5 seconds.
+  // The dashboard itself remains mounted and visible immediately underneath.
   useEffect(() => {
-    if (connected && authorized) {
-      setWelcomeReady(false);
-      const loading = window.setTimeout(() => setWelcomeReady(true), 10000);
-      const dismiss = window.setTimeout(() => setShowWelcome(false), 12600);
-      return () => { window.clearTimeout(loading); window.clearTimeout(dismiss); };
-    }
-  }, [connected, authorized]);
+    if (!showWelcome) return;
+    const dismiss = window.setTimeout(() => setShowWelcome(false), 5000);
+    return () => window.clearTimeout(dismiss);
+  }, [showWelcome]);
 
   const start = () => {
     if (!authorized) { setError('Connect your Deriv account before starting the bot.'); return; }
@@ -277,6 +288,6 @@ export default function SevenBot() {
       {error && <div className="seven-error">{error}</div>}
     </section>
     <footer className="seven-footer">SEVEN BOT · OVER 2 STRATEGY · TRADING INVOLVES RISK</footer>
-    {showWelcome && <div className="seven-overlay"><div className="seven-connect-card"><div className="satellite">🛰️</div><div className="data-beam">••••••••••••••••••••••••</div><div className="laptop">💻</div><h2>{welcomeReady ? 'WELCOME TO SEVEN BOT' : 'CONNECTING TO DERIV'}</h2><p>{welcomeReady ? 'Your trading connection is ready.' : 'Satellite data is being securely transferred to your terminal…'}</p><div className="loading-line"><i /></div><small>{welcomeReady ? 'CONNECTED' : 'AUTHENTICATING · PLEASE WAIT'}</small></div></div>}
+    {showWelcome && <div className="seven-overlay"><div className="seven-connect-card"><div className="satellite">🛰️</div><div className="data-beam">••••••••••••••••••••••••</div><div className="laptop">💻</div><h2>{authorized ? 'WELCOME TO SEVEN BOT' : 'CONNECTING TO DERIV'}</h2><p>{authorized ? 'Your trading connection is ready.' : 'Satellite data is being securely transferred to your terminal…'}</p><div className="loading-line"><i /></div><small>{authorized ? 'CONNECTED' : 'AUTHENTICATING · PLEASE WAIT'}</small></div></div>}
   </main>;
 }
