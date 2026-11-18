@@ -105,6 +105,7 @@ function App() {
                     const { api_base } = await import('@/external/bot-skeleton');
                     await api_base.init(true);
                     window.history.replaceState({}, '', '/bot');
+                    window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
                     console.error('No accounts returned after authentication');
                 }
