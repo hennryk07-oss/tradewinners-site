@@ -88,10 +88,19 @@ const PaymentAgentDirectory = () => {
 
     useEffect(() => {
         const token = sessionStorage.getItem(PAYMENT_TOKEN_KEY);
+        const storedError = sessionStorage.getItem('seven7_payment_auth_error');
+        if (storedError) setError(storedError);
         if (token) {
             setConnected(true);
             void loadAgents(currency);
         }
+        const handleAuthorization = () => {
+            setConnected(true);
+            setError('');
+            void loadAgents(currency);
+        };
+        window.addEventListener('seven7-payment-authorized', handleAuthorization);
+        return () => window.removeEventListener('seven7-payment-authorized', handleAuthorization);
     }, []);
 
     const changeCurrency = (next: string) => {
