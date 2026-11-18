@@ -133,13 +133,13 @@ export default function FlashBot() {
         socket.current?.close();
         const ws=new WebSocket(url); socket.current=ws;
         setAccountType(account.account_type); setLoginId(account.account_id);
-        balanceRef.current=Number(account.balance||0); currencyRef.current=account.currency||'USD'; setBalance(balanceRef.current.toFixed(2)); setCurrency(currencyRef.current);
-        ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Connected · '+account.account_type.toUpperCase());setConnectionStage('Data synchronized');setWelcomeVisible(true);logRef.current('Secure Deriv '+account.account_type+' session connected.');ws.send(JSON.stringify({balance:1,subscribe:1}));};
+        const initialBalance=Number(account.balance);\n        if(Number.isFinite(initialBalance)){balanceRef.current=initialBalance;setBalance(initialBalance.toFixed(2));}\n        currencyRef.current=account.currency||'USD';setCurrency(currencyRef.current);
+        ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Connected · '+account.account_type.toUpperCase());setConnectionStage('Synchronizing account balance');setWelcomeVisible(true);logRef.current('Secure Deriv '+account.account_type+' session connected. Requesting live account balance.');ws.send(JSON.stringify({balance:1,subscribe:1,req_id:1}));};
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
-            if(data.msg_type==='balance'&&data.balance){balanceRef.current=Number(data.balance.balance||0);currencyRef.current=data.balance.currency||'USD';setBalance(balanceRef.current.toFixed(2));setCurrency(currencyRef.current);}
+            if(data.msg_type==='balance'){\n                const balancePayload=data.balance;\n                const liveBalance=Number(balancePayload?.balance ?? balancePayload?.amount);\n                const liveCurrency=balancePayload?.currency;\n                if(Number.isFinite(liveBalance)&&balancePayload!==undefined){\n                    balanceRef.current=liveBalance;\n                    if(typeof liveCurrency==='string'&&liveCurrency)currencyRef.current=liveCurrency;\n                    setBalance(liveBalance.toFixed(2));setCurrency(currencyRef.current);\n                    setStatus('Connected · '+account.account_type.toUpperCase()+' · balance synced');\n                    setConnectionStage('Account balance synchronized');\n                    logRef.current('Live Deriv balance synchronized: '+liveBalance.toFixed(2)+' '+currencyRef.current+'.');\n                }else{logRef.current('Deriv returned a balance message without a readable amount.');}\n            }
             if(data.msg_type==='tick'&&data.tick){
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
                 const digit=recognizeDigit(Number(data.tick.quote),decimals);
@@ -223,7 +223,7 @@ export default function FlashBot() {
                 settleRef.current(data.proposal_open_contract);
             }
         };
-        ws.onerror=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Connection error');haltRef.current('WebSocket error. Bot stopped.');};
+        ws.onerror=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Connection error');logRef.current('Deriv WebSocket encountered a connection error while synchronizing account data.');haltRef.current('WebSocket error. Bot stopped.');};
         ws.onclose=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
     },[send]);
 
