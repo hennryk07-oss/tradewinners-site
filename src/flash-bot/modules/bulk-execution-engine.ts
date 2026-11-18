@@ -12,6 +12,7 @@ export class BulkExecutionEngine {
   private proposals: DerivProposalManager;
   private active = false;
   private processing = false;
+  private lastBatchAt = 0;
   private seen = new Set<string>();
   private config: BulkEngineConfig;
   constructor(private request:DerivRequester, config:BulkEngineConfig, private onEvent:(event:BulkEvent)=>void) {
@@ -21,7 +22,7 @@ export class BulkExecutionEngine {
   start(accountType:'demo'|'real') {
     if(!this.config.enabled) throw new Error('Enable the Bulk Engine before starting it.');
     if(accountType==='real'&&(!this.config.allowReal||this.config.demoOnly)) throw new Error('Bulk Engine is locked to Demo. Explicit real-account activation is required.');
-    this.active=true; this.detector.reset(); this.seen.clear(); this.onEvent({type:'ready',detail:'Bulk Engine listening for consecutive digits 3–9.'});
+    this.active=true; this.detector.reset(); this.seen.clear(); this.lastBatchAt=0; this.onEvent({type:'ready',detail:'Bulk Engine listening for consecutive digits 3–9.'});
   }
   stop() { this.active=false; this.onEvent({type:'stopped',detail:'No new bulk purchases will be started.'}); }
   onTick(digit:number, epoch:number, accountType:'demo'|'real') {
@@ -33,6 +34,7 @@ export class BulkExecutionEngine {
   private async executeSignal(signal:RepeatedDigitSignal) {
     if(!this.active||this.processing||this.seen.has(signal.id)) { this.onEvent({type:'duplicate_blocked',signal}); return; }
     this.seen.add(signal.id); this.processing=true;
+    if(Date.now()-this.lastBatchAt<12000) { this.onEvent({type:'rejected',signal,detail:'Maximum batch frequency limit reached; wait before the next batch.'}); this.processing=false; return; }
     const {stake,count,balance,currency,market,payoutTargetMultiple}=this.config;
     let liveBalance=balance;
     try {
@@ -43,6 +45,7 @@ export class BulkExecutionEngine {
     } catch(error) { this.onEvent({type:'rejected',signal,detail:error instanceof Error?error.message:'Unable to refresh live balance.'}); this.processing=false; return; }
     const risk=validateBulkRisk({stake,count,balance:liveBalance});
     if(!risk.allowed) { this.onEvent({type:'rejected',signal,detail:risk.reason}); this.processing=false; return; }
+    this.lastBatchAt=Date.now();
     const records=this.tracker.begin(signal.id,count);
     this.onEvent({type:'signal_detected',signal,records});
     let spent=0;
