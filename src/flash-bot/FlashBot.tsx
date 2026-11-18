@@ -102,8 +102,9 @@ export default function FlashBot() {
                 const samples=processSamples([...(tickMap.current.get(symbol)||[]),{digit,epoch:Number(data.tick.epoch),quote:Number(data.tick.quote)}]);tickMap.current.set(symbol,samples);
                 // Show stream readiness as soon as a tick arrives. Do not wait for
                 // a historical sample window or frequency score before checking
-                // the requested 3–9 entry trigger.
+                // the requested 3–8 entry trigger.
                 setScores(old=>old[symbol]===undefined?({...old,[symbol]:0}):old);
+                setMarketDirection(analyzeMarketDirection(samples));
                 if(active.current) checkSignalRef.current(symbol,digit,Number(data.tick.quote));
             }
             if(data.msg_type==='proposal'&&pending.current&&Object.values(pending.current.quoteReqIds).includes(Number(data.req_id))){
