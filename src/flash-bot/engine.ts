@@ -16,7 +16,15 @@ export function detectRepetition(samples:TickSample[]):boolean {
 }
 export function analyzeMetrics(samples:TickSample[]) {
   const recent=samples.slice(-40), eligible=recent.filter(x=>x.digit>=3).length;
-  return {sampleCount:samples.length,eligibleRate:recent.length?eligible/recent.length:0,latestDigit:recent.at(-1)?.digit??null};
+  return {sampleCount:samples.length,eligibleRate:recent.length?eligible/recent.length:0,latestDigit:recent.length?recent[recent.length-1].digit:null};
+}
+export function pickDigitCandidate(samples:TickSample[]):boolean {
+  const metrics=analyzeMetrics(samples);
+  return samples.length>=60&&metrics.eligibleRate>=0.55&&metrics.latestDigit!==null&&metrics.latestDigit>=3&&!detectRepetition(samples);
+}
+export function analyzeMarket(samples:TickSample[]) {
+  const metrics=analyzeMetrics(samples);
+  return {...metrics,repetitionTrap:detectRepetition(samples),eligible:pickDigitCandidate(samples)};
 }
 function wilsonLower(wins:number,n:number):number {
   if(!n)return 0;
