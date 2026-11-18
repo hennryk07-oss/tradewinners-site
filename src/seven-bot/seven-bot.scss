@@ -13,3 +13,12 @@
 .seven-auth-actions button{background:#38264f;color:#e9ddf8;border:1px solid #8064a4;border-radius:9px;padding:12px 8px;font:700 10px Manrope;letter-spacing:.7px;cursor:pointer}
 .seven-auth-actions button:disabled{opacity:.45;cursor:not-allowed}
 .seven-action-panel .seven-error{background:#fff0f1;color:#bd3345}
+
+.seven-market-list{border-top:1px solid #eeeaf2;margin-top:14px;padding-top:13px}
+.seven-market-title,.seven-market-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.seven-market-title{font:9px 'DM Mono',monospace;letter-spacing:.7px;color:#81798b;margin-bottom:7px}
+.seven-market-row{padding:7px 0;border-bottom:1px solid #f4f1f6;font-size:10px;color:#4b4354}
+.seven-market-row>span{display:flex;align-items:center;gap:9px;min-width:0}
+.seven-market-row i{font:9px 'DM Mono',monospace;color:#a69caf}
+.seven-market-row b{font:700 10px 'DM Mono',monospace;color:#7752a6}
+.seven-market-empty{font-size:10px;color:#91899b;padding:9px 0}
