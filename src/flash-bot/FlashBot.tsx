@@ -133,13 +133,27 @@ export default function FlashBot() {
         socket.current?.close();
         const ws=new WebSocket(url); socket.current=ws;
         setAccountType(account.account_type); setLoginId(account.account_id);
-        const initialBalance=Number(account.balance);\n        if(Number.isFinite(initialBalance)){balanceRef.current=initialBalance;setBalance(initialBalance.toFixed(2));}else{balanceRef.current=0;setBalance('--');}\n        currencyRef.current=account.currency||'USD';setCurrency(currencyRef.current);
+        const initialBalance=Number(account.balance);
+        if(Number.isFinite(initialBalance)){balanceRef.current=initialBalance;setBalance(initialBalance.toFixed(2));}else{balanceRef.current=0;setBalance('--');}
+        currencyRef.current=account.currency||'USD';setCurrency(currencyRef.current);
         ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Connected · '+account.account_type.toUpperCase());setConnectionStage('Synchronizing account balance');setWelcomeVisible(true);logRef.current('Secure Deriv '+account.account_type+' session connected. Requesting live account balance.');ws.send(JSON.stringify({balance:1,subscribe:1,req_id:1}));};
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
-            if(data.msg_type==='balance'){\n                const balancePayload=data.balance;\n                const liveBalance=Number(balancePayload?.balance ?? balancePayload?.amount);\n                const liveCurrency=balancePayload?.currency;\n                if(Number.isFinite(liveBalance)&&balancePayload!==undefined){\n                    balanceRef.current=liveBalance;\n                    if(typeof liveCurrency==='string'&&liveCurrency)currencyRef.current=liveCurrency;\n                    setBalance(liveBalance.toFixed(2));setCurrency(currencyRef.current);\n                    setStatus('Connected · '+account.account_type.toUpperCase()+' · balance synced');\n                    setConnectionStage('Account balance synchronized');\n                    logRef.current('Live Deriv balance synchronized: '+liveBalance.toFixed(2)+' '+currencyRef.current+'.');\n                }else{logRef.current('Deriv returned a balance message without a readable amount.');}\n            }
+            if(data.msg_type==='balance'){
+                const balancePayload=data.balance;
+                const liveBalance=Number(balancePayload?.balance ?? balancePayload?.amount);
+                const liveCurrency=balancePayload?.currency;
+                if(Number.isFinite(liveBalance)&&balancePayload!==undefined){
+                    balanceRef.current=liveBalance;
+                    if(typeof liveCurrency==='string'&&liveCurrency)currencyRef.current=liveCurrency;
+                    setBalance(liveBalance.toFixed(2));setCurrency(currencyRef.current);
+                    setStatus('Connected · '+account.account_type.toUpperCase()+' · balance synced');
+                    setConnectionStage('Account balance synchronized');
+                    logRef.current('Live Deriv balance synchronized: '+liveBalance.toFixed(2)+' '+currencyRef.current+'.');
+                }else{logRef.current('Deriv returned a balance message without a readable amount.');}
+            }
             if(data.msg_type==='tick'&&data.tick){
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
                 const digit=recognizeDigit(Number(data.tick.quote),decimals);
@@ -296,8 +310,10 @@ export default function FlashBot() {
             const auth=getAuthInfo();
             try{
                 let saved=DerivWSAccountsService.getStoredAccounts()||[];
-                if(!saved.length&&auth?.access_token){
-                    saved=await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+                if(auth?.access_token){
+                    try{saved=await DerivWSAccountsService.fetchAccountsList(auth.access_token);}
+                    catch(error){logRef.current('Could not refresh Deriv account details; trying the last saved account list.');}
+                    saved=saved.length?saved:(DerivWSAccountsService.getStoredAccounts()||[]);
                 }
                 if(cancelled)return;
                 setAccounts(saved);
