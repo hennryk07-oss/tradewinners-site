@@ -40,6 +40,7 @@ export default function SevenBot() {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [showWelcome, setShowWelcome] = useState(false);
+  const [welcomeReady, setWelcomeReady] = useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [account, setAccount] = useState('');
   const [accountType, setAccountType] = useState('');
@@ -208,15 +209,17 @@ export default function SevenBot() {
         .catch(e => { setError(e instanceof Error ? e.message : 'Deriv authorization failed.'); setConnecting(false); setStatus('AUTHORIZATION FAILED'); });
     } else {
       const info = getAuthInfo();
-      if (info?.access_token) openSocket(info.access_token);
+      if (info?.access_token) { setShowWelcome(true); openSocket(info.access_token); }
     }
     return () => { socket.current?.close(); };
   }, [openSocket]);
 
   useEffect(() => {
     if (connected && authorized) {
-      const t = window.setTimeout(() => setShowWelcome(false), 12500);
-      return () => window.clearTimeout(t);
+      setWelcomeReady(false);
+      const loading = window.setTimeout(() => setWelcomeReady(true), 10000);
+      const dismiss = window.setTimeout(() => setShowWelcome(false), 12600);
+      return () => { window.clearTimeout(loading); window.clearTimeout(dismiss); };
     }
   }, [connected, authorized]);
 
@@ -258,6 +261,6 @@ export default function SevenBot() {
       {error && <div className="seven-error">{error}</div>}
     </section>
     <footer className="seven-footer">SEVEN BOT · OVER 2 STRATEGY · TRADING INVOLVES RISK</footer>
-    {showWelcome && <div className="seven-overlay"><div className="seven-connect-card"><div className="satellite">🛰️</div><div className="data-beam">••••••••••••••••••••••••</div><div className="laptop">💻</div><h2>{authorized ? 'WELCOME TO SEVEN BOT' : 'CONNECTING TO DERIV'}</h2><p>{authorized ? 'Your trading connection is ready.' : 'Satellite data is being securely transferred to your terminal…'}</p><div className="loading-line"><i /></div><small>{authorized ? 'CONNECTED' : 'AUTHENTICATING · PLEASE WAIT'}</small></div></div>}
+    {showWelcome && <div className="seven-overlay"><div className="seven-connect-card"><div className="satellite">🛰️</div><div className="data-beam">••••••••••••••••••••••••</div><div className="laptop">💻</div><h2>{welcomeReady ? 'WELCOME TO SEVEN BOT' : 'CONNECTING TO DERIV'}</h2><p>{welcomeReady ? 'Your trading connection is ready.' : 'Satellite data is being securely transferred to your terminal…'}</p><div className="loading-line"><i /></div><small>{welcomeReady ? 'CONNECTED' : 'AUTHENTICATING · PLEASE WAIT'}</small></div></div>}
   </main>;
 }
