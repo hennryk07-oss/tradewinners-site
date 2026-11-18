@@ -15,6 +15,7 @@ export function selectPayoutCandidate(quotes: PayoutQuote[], stake: number, targ
     const probability=probabilities?.[duration];
     return Number.isFinite(probability) ? {...candidate,probability,expectedNet:(probability as number)*candidate.payout-candidate.cost} : candidate;
   });
-  eligible.sort((a,b) => probabilities ? (b.expectedNet??-Infinity)-(a.expectedNet??-Infinity) : b.netProfit-a.netProfit);
+  const hasProbability=Boolean(probabilities&&Object.values(probabilities).some(value=>Number.isFinite(value)));
+  eligible.sort((a,b) => hasProbability ? (b.expectedNet??-Infinity)-(a.expectedNet??-Infinity) : b.netProfit-a.netProfit);
   return eligible[0] || null;
 }
