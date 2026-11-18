@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { handleOAuthCallback, cleanupUrl, initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
-import { recognizeDigit, processSamples, selectTimingQuote } from './engine';
+import { recognizeDigit, processSamples, selectTimingQuote, analyzeMarketDirection } from './engine';
 import { isSniperEntryDigit } from './sniper-engine';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
-type Sample = {digit:number; epoch:number};
+type Sample = {digit:number; epoch:number; quote:number};
 type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>};
 type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; profit?:number};
 
@@ -20,7 +20,6 @@ export default function FlashBot() {
     const pending = useRef<Pending|null>(null);
     const tickMap = useRef<Map<string,Sample[]>>(new Map());
     const lastTrade = useRef(0);
-    const cooldownUntil = useRef(0);
     const losses = useRef(0);
     const count = useRef(0);
     const total = useRef(0);
@@ -42,12 +41,12 @@ export default function FlashBot() {
     const [stake,setStake] = useState('1');
     const [maxRuns,setMaxRuns] = useState('10');
     const [maxLoss,setMaxLoss] = useState('3');
-    const [recoveryLevel,setRecoveryLevel] = useState(1);
     const [progress,setProgress] = useState(0);
     const [profit,setProfit] = useState(0);
     const [lastPL,setLastPL] = useState('---');
     const [market,setMarket] = useState('Waiting for signal');
     const [entryDigit,setEntryDigit] = useState('—');
+    const [marketDirection,setMarketDirection] = useState('ANALYZING');
     const [outcome,setOutcome] = useState('Waiting...');
     const [analysis,setAnalysis] = useState(false);
     const [stopReason,setStopReason] = useState('');
@@ -76,14 +75,13 @@ export default function FlashBot() {
         const tradeDigit=pending.current?.digit ?? 2;
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
-        setRecoveryLevel(won?1:Math.min(3,losses.current+1)); // 1=Base, 2=Recovery 1, 3=Recovery 2
         setOutcome(won?'WIN':'LOSS');
         setHistory(old=>[{market:marketRef.current,won,pnl,digit:tradeDigit},...old].slice(0,50));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         pending.current=null; busy.current=false; activeContractId.current=null;
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) halt('Trade limit reached. Bot stopped.');
-        else if(active.current){cooldownUntil.current=Date.now()+(won?0:(losses.current>=2?120000:60000));setEngine(won?'SCANNING':'COOLDOWN');setAnalysis(won);log(won?'Win recorded. Returning to Base mode.':(losses.current===1?'Recovery 1 activated after first consecutive loss. Fixed stake retained. Loss protection cooldown 60 seconds.':'Recovery 2 activated after second consecutive loss. Fixed stake retained. Loss protection cooldown 120 seconds.'));}
+        else if(active.current){setEngine('SCANNING');setAnalysis(true);log(won?'Win settled. Continuing automated market scan.':'Loss settled. Fixed stake retained; no recovery mode or timed recovery cooldown.');}
     },[currency,halt,log,maxLoss,maxRuns]);
     settleRef.current=settle;
 
@@ -101,12 +99,13 @@ export default function FlashBot() {
             if(data.msg_type==='tick'&&data.tick){
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
                 const digit=recognizeDigit(Number(data.tick.quote),decimals);
-                const samples=processSamples([...(tickMap.current.get(symbol)||[]),{digit,epoch:Number(data.tick.epoch)}]);tickMap.current.set(symbol,samples);
+                const samples=processSamples([...(tickMap.current.get(symbol)||[]),{digit,epoch:Number(data.tick.epoch),quote:Number(data.tick.quote)}]);tickMap.current.set(symbol,samples);
                 // Show stream readiness as soon as a tick arrives. Do not wait for
                 // a historical sample window or frequency score before checking
-                // the requested 3–9 entry trigger.
+                // the requested 3–8 entry trigger.
                 setScores(old=>old[symbol]===undefined?({...old,[symbol]:0}):old);
-                if(active.current) checkSignalRef.current(symbol,digit,0);
+                setMarketDirection(analyzeMarketDirection(samples));
+                if(active.current) checkSignalRef.current(symbol,digit,Number(data.tick.quote));
             }
             if(data.msg_type==='proposal'&&pending.current&&Object.values(pending.current.quoteReqIds).includes(Number(data.req_id))){
                 if(!active.current){pending.current=null;busy.current=false;logRef.current('Stop received before quotes returned; order cancelled.');return;}
@@ -114,7 +113,7 @@ export default function FlashBot() {
                 if(data.proposal?.id)signal.quotes[duration]=data.proposal;
                 else {pending.current=null;busy.current=false;logRef.current('A duration quote was unavailable; skipping this entry.');return;}
                 if(signal.quotes[1]&&signal.quotes[2]){
-                    if(!isSniperEntryDigit(signal.digit)){pending.current=null;busy.current=false;logRef.current('Sniper engine rejected entry: only last digits 3–9 are eligible.');return;}
+                    if(!isSniperEntryDigit(signal.digit)){pending.current=null;busy.current=false;logRef.current('Entry rejected: only last digits 3–8 are eligible; digit 9 is scan-only.');return;}
                     // Timing engine selects a currently valid, affordable quote:
                     // prefer 1 tick, then fall back to 2 ticks. No historical
                     // frequency is treated as a prediction or entry veto.
@@ -144,17 +143,20 @@ export default function FlashBot() {
     },[send]);
 
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number)=>{
-        if(!active.current||busy.current||Date.now()-lastTrade.current<12000||Date.now()<cooldownUntil.current)return;
-        if(!isSniperEntryDigit(digit))return;
-        // Digits 1 and 2 are entry confirmations only. The purchased
-        // contract remains Digit Over 2; its expiry digit must be 3–9 to win.
-        if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Sniper entry digit '+digit+' detected on '+(NAMES[symbol]||symbol)+'. Checking live Over 2 quote quality.');}
+        if(!active.current||busy.current||Date.now()-lastTrade.current<12000)return;
+        if(!isSniperEntryDigit(digit)){if(digit===9)setMarketDirection('DIGIT 9 · WAITING');return;}
+        const direction=analyzeMarketDirection(tickMap.current.get(symbol)||[]);
+        setMarketDirection(direction);
+        if(direction==='INSUFFICIENT'||direction==='SIDEWAYS')return;
+        // Entry triggers are strictly digits 3–8. Digit 9 is scan-only.
+        // Either clear price direction is accepted as context; digit results remain random.
+        if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Eligible digit '+digit+' with '+direction+' market direction on '+(NAMES[symbol]||symbol)+'. Checking live Over 2 quote quality.');}
         const base=Number(stake), amount=base, bal=Number(balance), cap=Math.min(10,bal*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the fixed stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
-        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing…');
+        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing '+direction+'…');
         const req1=++req.current, req2=++req.current;pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{}};
-        log('Sniper entry digit '+digit+' detected on '+(NAMES[symbol]||symbol)+'. Checking 1-tick and 2-tick Over 2 quotes; other volatility indices remain under scan if this market has no valid quote.');
+        log('Digit '+digit+' confirmed with '+direction+' direction. Checking 1-/2-tick Over 2 quotes; other markets remain under scan.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         if(!send({proposal:1,...common,duration:1,req_id:req1})||!send({proposal:1,...common,duration:2,req_id:req2})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
     },[accountType,balance,currency,halt,log,send,stake]);
@@ -167,9 +169,9 @@ export default function FlashBot() {
         if(!Number.isFinite(amount)||amount<=0||amount>cap){log('Stake must be positive and no more than 2% of balance (maximum '+cap.toFixed(2)+' '+currency+').');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         realConfirmed.current=true;tickMap.current.clear();
-                losses.current=0;count.current=0;total.current=0;cooldownUntil.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
-        setStopReason('');setScores({});setProgress(0);setProfit(0);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
-        log('Started 13-market scan. Only last digits 3–9 trigger entries; the timing engine selects a valid 1-/2-tick Over 2 quote. The contract wins on expiry digits 3–9. If a market has no valid affordable 1- or 2-tick quote, scanning continues across the other indices. Stake remains fixed after losses; no martingale increase.');
+                losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;marketRef.current='';lastTrade.current=0;
+        setStopReason('');setScores({});setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
+        log('Started 13-market scan. Entry digits 3–8 only; digit 9 never triggers a purchase. The direction engine requires a clear recent UP or DOWN price movement; sideways or insufficient data are skipped. Valid 1-/2-tick Over 2 quotes are checked before purchase. Stake remains fixed; no recovery mode or recovery cooldown.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
     },[accountType,balance,connected,currency,log,send,stake]);
 
@@ -214,7 +216,7 @@ export default function FlashBot() {
         <header className="seven-topbar"><div className="seven-brand"><div className="seven-logo"><span>7</span><i>✦</i></div><div><h1>SEVEN 7 BOT</h1><p>INTELLIGENT TRADING SYSTEM</p></div></div><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
         <main className="seven-dashboard">
             <section className="seven-overview">
-                <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Entry trigger · Last digit 3–9 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
+                <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Entry trigger · Last digit 3–8 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
                 <div className="seven-balance"><small>{accountType.toUpperCase()} ACCOUNT BALANCE</small><div><strong>{balance}</strong><b>{currency}</b></div><span>◈</span></div>
                 <div className="seven-account">
                     <div className="seven-account-switch"><button className={accountType==='demo'?'selected':''} onClick={()=>switchAccount('demo')}>DEMO ACCOUNT</button><button className={accountType==='real'?'selected real':''} onClick={()=>switchAccount('real')}>REAL ACCOUNT</button></div>
@@ -228,19 +230,19 @@ export default function FlashBot() {
                     <label>MAXIMUM TRADES<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                 </div>
-                <p className="seven-safety">Capital protection active · fixed stake · 2% balance cap · consecutive-loss limit · 60/120s loss cooldown · duplicate-order lock</p>
+                <p className="seven-safety">Capital protection active · fixed stake · 2% balance cap · consecutive-loss stop · duplicate-order lock · 12s execution throttle</p>
                 <div className="seven-actions"><button className="seven-start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
             </section>
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
-                {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Monitoring all 13 volatility indices for eligible last digits 3–9, with timing-engine selection of valid 1-/2-tick Over 2 quotes.</p></div></div>}
+                {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Monitoring all 13 volatility indices. Entry digits 3–8 only; digit 9 is scan-only. Direction filter requires a clear UP or DOWN move.</p></div></div>}
                 <div className="seven-trade-grid">
                     <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>DIGIT OVER 2</b></div>
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
                 </div>
                 <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL==='---'?'—':lastPL.startsWith('-')?'LOSS':'WIN'}</span></div>
                 <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
-                <div className="seven-recovery-grid"><div className={recoveryLevel===1?'active':''}><b>LEVEL 1</b><small>{recoveryLevel===1?'ACTIVE':'BASE MODE'}</small></div><div className={recoveryLevel===2?'active recovery-two':''}><b>RECOVERY 1</b><small>{recoveryLevel===2?'ACTIVE':'STANDBY'}</small></div><div className={recoveryLevel===3?'active recovery-three':''}><b>RECOVERY 2</b><small>{recoveryLevel===3?'ACTIVE':'STANDBY'}</small></div></div>
+                <div className="seven-trade-grid"><div><small>MARKET DIRECTION</small><b>{marketDirection}</b></div><div><small>ENTRY FILTER</small><b>DIGITS 3–8 ONLY</b></div></div>
                 <div className="seven-market-footer"><span>13 VOLATILITY MARKETS</span><b>{scanned} / 13 DATA STREAMS READY</b></div>
                 {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
                 <div className="seven-engine-log"><b>ENGINE ACTIVITY</b>{logs.length?logs.slice(0,4).map((item,i)=><p key={i}>{item}</p>):<p>Waiting for engine activity.</p>}</div>
@@ -251,6 +253,6 @@ export default function FlashBot() {
             </section>
             <footer className="seven-footer">SEVEN 7 BOT <span>·</span> SMART SCAN · DISCIPLINED EXECUTION</footer>
         </main>
-        <p className="seven-disclaimer">Digit outcomes are random. Historical digit frequency and pattern filters do not predict the next tick or guarantee an edge. This is a rules-based scanner, not guaranteed AI. Real trades can lose deposited funds. Stop prevents new purchases; an open contract settles normally.</p>
+        <p className="seven-disclaimer">Digit outcomes are random. Price direction is a market-context filter, not a reliable prediction of digit outcomes or proof of an edge. Real trades can lose deposited funds. Stop prevents new purchases; an open contract settles normally.</p>
     </main>;
 }

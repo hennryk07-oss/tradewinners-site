@@ -1,8 +1,11 @@
-export type TickSample = {digit:number; epoch:number};
+export type TickSample = {digit:number; epoch:number; quote?:number};
 export type DurationEstimate = {duration:number; observations:number; wins:number; probability:number; lowerBound:number};
 
-// Entry signals are valid only for the Over 2 winning range: digits 3 through 9.
+// Entry triggers are restricted to digits 3 through 8; Over 2 itself still wins on 3 through 9.
 export function isEligibleEntryDigit(digit:number):boolean {
+  return Number.isInteger(digit)&&digit>=3&&digit<=8;
+}
+export function isOver2WinningDigit(digit:number):boolean {
   return Number.isInteger(digit)&&digit>=3&&digit<=9;
 }
 
@@ -27,6 +30,17 @@ export function pickDigitCandidate(samples:TickSample[]):boolean {
   const metrics=analyzeMetrics(samples);
   return samples.length>=60&&metrics.eligibleRate>=0.55&&metrics.latestDigit!==null&&isEligibleEntryDigit(metrics.latestDigit)&&!detectRepetition(samples);
 }
+export type MarketDirection = 'UP'|'DOWN'|'SIDEWAYS'|'INSUFFICIENT';
+export function analyzeMarketDirection(samples:TickSample[]):MarketDirection {
+  const prices=samples.slice(-8).map(sample=>sample.quote).filter((value):value is number=>Number.isFinite(value));
+  if(prices.length<5)return 'INSUFFICIENT';
+  const first=prices[0],last=prices[prices.length-1];
+  if(first<=0)return 'INSUFFICIENT';
+  const change=(last-first)/first;
+  if(change>=0.00002)return 'UP';
+  if(change<=-0.00002)return 'DOWN';
+  return 'SIDEWAYS';
+}
 export function analyzeMarket(samples:TickSample[]) {
   const metrics=analyzeMetrics(samples);
   return {...metrics,repetitionTrap:detectRepetition(samples),eligible:pickDigitCandidate(samples)};
@@ -39,9 +53,9 @@ function wilsonLower(wins:number,n:number):number {
 export function estimateDuration(samples:TickSample[], duration:number):DurationEstimate {
   let observations=0,wins=0;
   // Only count observations initiated by a 3–9 entry digit; Over 2 wins on 3–9.
-  for(let i=0;i+duration<samples.length;i++) if(isEligibleEntryDigit(samples[i].digit)){
+  for(let i=0;i+duration<samples.length;i++) if(isOver2WinningDigit(samples[i].digit)){
     observations++;
-    if(isEligibleEntryDigit(samples[i+duration].digit))wins++;
+    if(isOver2WinningDigit(samples[i+duration].digit))wins++;
   }
   return {duration,observations,wins,probability:(wins+1)/(observations+2),lowerBound:wilsonLower(wins,observations)};
 }
