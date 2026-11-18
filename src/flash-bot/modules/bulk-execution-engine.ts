@@ -5,7 +5,7 @@ import { TransactionSettlementTracker } from './transaction-settlement-tracker';
 import { selectPayoutCandidate } from './smart-payout-maximizer';
 
 export type BulkEngineConfig = { stake:number; count:number; threshold:number; market:string; currency:string; balance:number; payoutTargetMultiple:number; enabled:boolean; demoOnly:boolean; allowReal?:boolean };
-export type BulkEvent = { type:string; signal?:RepeatedDigitSignal; detail?:string; records?:any[]; latencyMs?:number };
+export type BulkEvent = { type:string; signal?:RepeatedDigitSignal; signalId?:string; detail?:string; records?:any[]; latencyMs?:number };
 export class BulkExecutionEngine {
   readonly detector: ConsecutiveDigitDetector;
   readonly tracker = new TransactionSettlementTracker();
@@ -86,7 +86,7 @@ export class BulkExecutionEngine {
       const payout=Number(contract.sell_price??contract.payout??0);
       const profit=Number(contract.profit??(payout-Number(item.cost??0)));
       this.tracker.settle(item.signalId,item.index,payout,profit);
-      this.onEvent({type:'settlement',detail:'Contract '+contractId+' settled.',records:this.tracker.get(item.signalId)});
+      this.onEvent({type:'settlement',signalId:item.signalId,detail:'Contract '+contractId+' settled.',records:this.tracker.get(item.signalId)});
       return;
     }
   }
