@@ -31,11 +31,11 @@ const Platform = () => {
                 </div>
                 {menuOpen && (
                     <nav className='seven-platform__menu' aria-label='Account and funds menu'>
-                        <a href={PAYMENT_AGENTS_URL} target='_blank' rel='noreferrer' onClick={() => setMenuOpen(false)}>
+                        <a href={PAYMENT_AGENTS_URL} onClick={() => setMenuOpen(false)}>
                             <span className='seven-platform__menu-icon'>＋</span>
                             <span><b>Find M-Pesa agent</b><small>Browse Deriv agents</small></span>
                         </a>
-                        <a href={PAYMENT_AGENTS_URL} target='_blank' rel='noreferrer' onClick={() => setMenuOpen(false)}>
+                        <a href={PAYMENT_AGENTS_URL} onClick={() => setMenuOpen(false)}>
                             <span className='seven-platform__menu-icon'>↗</span>
                             <span><b>Withdraw via M-Pesa agent</b><small>Open Deriv cashier</small></span>
                         </a>
@@ -58,7 +58,7 @@ const Platform = () => {
                     <p>Manage your Deriv account through its official cashier and access the SEVEN 7 automated trading dashboard in one place.</p>
                     <div className='seven-platform__hero-actions'>
                         <Link to='/bot' className='seven-platform__button seven-platform__button--gold'>Explore SEVEN 7 BOT <span>↗</span></Link>
-                        <a href={PAYMENT_AGENTS_URL} target='_blank' rel='noreferrer' className='seven-platform__button seven-platform__button--outline'>Find M-Pesa agent</a>
+                        <a href={PAYMENT_AGENTS_URL} className='seven-platform__button seven-platform__button--outline'>Find M-Pesa agent</a>
                     </div>
                     <div className='seven-platform__trust-line'><span>●</span> Payments are handled by Deriv-approved agents</div>
                 </div>
@@ -84,8 +84,8 @@ const Platform = () => {
                         <h3>Move funds using M-Pesa.</h3>
                         <p>Connect your Deriv payment access to browse Deriv-listed mobile-money agents in Kenya and confirm M-Pesa support, rates and terms directly with the agent.</p>
                         <div className='seven-platform__card-actions'>
-                            <a href={PAYMENT_AGENTS_URL} target='_blank' rel='noreferrer'>Deposit <span>↗</span></a>
-                            <a href={PAYMENT_AGENTS_URL} target='_blank' rel='noreferrer'>Withdraw <span>↗</span></a>
+                            <a href={PAYMENT_AGENTS_URL}>Deposit <span>↗</span></a>
+                            <a href={PAYMENT_AGENTS_URL}>Withdraw <span>↗</span></a>
                         </div>
                         <div className='seven-platform__card-foot'>Deriv-listed agents · Kenya</div>
                     </article>
