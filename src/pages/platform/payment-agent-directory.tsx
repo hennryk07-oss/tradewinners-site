@@ -10,7 +10,10 @@ type Agent = {
     phone_numbers?: string[];
     supported_payment_methods?: unknown[];
     payment_methods?: unknown[];
-    currencies?: Array<{ code?: string; currency?: string; deposit_commission?: number; withdrawal_commission?: number; min_withdrawal?: number; max_withdrawal?: number }>;
+    deposit_commission?: number | null;
+    withdrawal_commission?: number | null;
+    withdrawal_minimum?: string | null;
+    withdrawal_maximum?: string | null;
 };
 
 const PAYMENT_TOKEN_KEY = 'seven7_payment_access_token';
@@ -24,10 +27,14 @@ const readAgents = (payload: any): Agent[] => {
     return [];
 };
 
-const isMpesaAgent = (agent: Agent) => {
-    const methods = agent.supported_payment_methods ?? agent.payment_methods ?? [];
-    return JSON.stringify(methods).toLowerCase().includes('m-pesa') ||
-        JSON.stringify(methods).toLowerCase().includes('mpesa');
+const getPaymentMethods = (agent: Agent) => JSON.stringify(agent.payment_methods ?? agent.supported_payment_methods ?? []).toLowerCase();
+const isMpesaCandidate = (agent: Agent) => {
+    const methods = getPaymentMethods(agent);
+    return methods.includes('m-pesa') || methods.includes('mpesa') || methods.includes('mobile_money');
+};
+const hasExplicitMpesa = (agent: Agent) => {
+    const methods = getPaymentMethods(agent);
+    return methods.includes('m-pesa') || methods.includes('mpesa');
 };
 
 const PaymentAgentDirectory = () => {
@@ -75,7 +82,7 @@ const PaymentAgentDirectory = () => {
                 throw new Error('Deriv did not grant payment access. The Deriv application must have the payment OAuth scope enabled.');
             }
             if (!response.ok) throw new Error(payload?.error || payload?.errors?.[0]?.detail?.message || 'Could not load Deriv payment agents.');
-            setAgents(readAgents(payload).filter(isMpesaAgent));
+            setAgents(readAgents(payload).filter(isMpesaCandidate));
             setConnected(true);
             setLoaded(true);
         } catch (cause) {
@@ -124,7 +131,7 @@ const PaymentAgentDirectory = () => {
                 <div>
                     <div className='seven-platform__eyebrow'>DERIV PAYMENT AGENTS</div>
                     <h2>M-Pesa agent directory.</h2>
-                    <p>Find active Deriv-listed payment agents serving Kenya. Agent availability, payment methods and terms come from Deriv.</p>
+                    <p>Find active Deriv-listed agents serving Kenya. Deriv categorises some agents as mobile-money providers but does not always name M-Pesa specifically; confirm M-Pesa with the agent before paying.</p>
                 </div>
                 <span className='seven-pa__status'>{connected ? 'DERIV CONNECTED' : 'AUTHORIZATION REQUIRED'}</span>
             </div>
@@ -146,25 +153,27 @@ const PaymentAgentDirectory = () => {
             {error && <div className='seven-pa__message seven-pa__message--error' role='alert'>{error}</div>}
             {loading && <div className='seven-pa__message'>Loading current agent listings from Deriv…</div>}
             {!loading && loaded && agents.length === 0 && (
-                <div className='seven-pa__message'>Deriv returned no agents advertising M-Pesa for Kenya in {currency}. Try another wallet currency or refresh later. We will not show agents whose M-Pesa support cannot be verified.</div>
+                <div className='seven-pa__message'>Deriv returned no Kenya agents listing mobile money for {currency}. Try another wallet currency or refresh later.</div>
             )}
             {!connected && !error && <div className='seven-pa__message'>Connect your Deriv account using the payment permission to view verified agents. Your existing bot trading login remains separate.</div>}
             <div className='seven-pa__grid'>
                 {agents.map(agent => (
                     <article className='seven-pa__agent' key={agent.id}>
                         <div className='seven-pa__agent-top'>
-                            <span className='seven-pa__mpesa'>M-PESA</span>
+                            <span className='seven-pa__mpesa'>{hasExplicitMpesa(agent) ? 'M-PESA LISTED' : 'MOBILE MONEY · VERIFY M-PESA'}</span>
                             <span className='seven-pa__agent-id'>AGENT #{agent.id}</span>
                         </div>
                         <h3>{agent.name || agent.nickname || 'Deriv Payment Agent'}</h3>
                         {agent.nickname && <p className='seven-pa__nickname'>Deriv nickname: <b>{agent.nickname}</b></p>}
                         <p>{agent.information || 'Deriv-listed payment agent.'}</p>
                         {agent.phone_numbers?.length ? <p className='seven-pa__phone'>Contact: {agent.phone_numbers.join(' · ')}</p> : null}
+                        <p className='seven-pa__terms'>Deposit fee: {agent.deposit_commission == null ? 'Ask agent' : `${agent.deposit_commission}%`} · Withdrawal fee: {agent.withdrawal_commission == null ? 'Ask agent' : `${agent.withdrawal_commission}%`}</p>
+                        <p className='seven-pa__terms'>Withdrawal limits: {agent.withdrawal_minimum || 'Not listed'} – {agent.withdrawal_maximum || 'Not listed'} {currency}</p>
                         <div className='seven-pa__agent-foot'>Confirm the exchange rate, fees, limits and settlement time with the agent before proceeding.</div>
                     </article>
                 ))}
             </div>
-            <p className='seven-pa__disclaimer'>SEVEN 7 does not hold customer funds or guarantee an agent’s settlement. Deriv controls eligibility and transaction approval. M-Pesa settlement is arranged directly with the selected approved agent.</p>
+            <p className='seven-pa__disclaimer'>SEVEN 7 does not hold customer funds or guarantee an agent’s settlement. Deriv controls eligibility and transaction approval. M-Pesa settlement is arranged directly with the selected approved agent. A mobile-money label alone does not prove M-Pesa support.</p>
         </section>
     );
 };
