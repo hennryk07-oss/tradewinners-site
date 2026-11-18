@@ -297,10 +297,12 @@ export default function SevenBot() {
       <div className="seven-readout"><span>PREDICTION</span><b>{prediction}</b></div>
       <div className="seven-readout"><span>OUTCOME</span><b className={outcome === 'WON' ? 'green' : outcome === 'LOST' ? 'red' : ''}>{outcome}</b></div>
       <div className="seven-digits"><small>LIVE LAST DIGITS</small><div>{lastDigits.map((d,i)=><span key={i} className={d > 2 ? 'qualify' : 'entry'}>{d}</span>)}</div></div>
-      <div className="seven-controls"><button className="start" onClick={start} disabled={runningUI}>START BOT</button><button className="stop" onClick={stop} disabled={!runningUI}>STOP BOT</button></div>
-      <div className="seven-auth-actions"><button onClick={() => beginConnection('login')} disabled={connecting || authorized}>LOGIN TO DERIV</button><button onClick={() => beginConnection('signup')} disabled={connecting || authorized}>SIGN UP ON DERIV</button></div>
-      <button className="connect-deriv" onClick={() => beginConnection('login')} disabled={connecting || authorized}>{authorized ? 'CONNECTED TO DERIV ✓' : connecting ? 'CONNECTING TO DERIV…' : 'CONNECT / RECONNECT'}</button>
       <div className="seven-status">{status}{account && <span> · {account} · {accountType}</span>}</div>
+    </section>
+    <section className="seven-action-panel">
+      <div className="seven-controls"><button className="start" onClick={start} disabled={runningUI || !authorized}>START BOT</button><button className="stop" onClick={stop} disabled={!runningUI}>STOP BOT</button></div>
+      <button className="connect-deriv" onClick={() => beginConnection('login')} disabled={connecting || authorized}>{authorized ? 'CONNECTED TO DERIV ✓' : connecting ? 'CONNECTING TO DERIV…' : 'CONNECT / RECONNECT'}</button>
+      <div className="seven-auth-actions"><button onClick={() => beginConnection('login')} disabled={connecting || authorized}>LOGIN TO DERIV</button><button onClick={() => beginConnection('signup')} disabled={connecting || authorized}>SIGN UP ON DERIV</button></div>
       {error && <div className="seven-error">{error}</div>}
     </section>
     <footer className="seven-footer">SEVEN BOT · OVER 2 STRATEGY · TRADING INVOLVES RISK</footer>
