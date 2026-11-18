@@ -61,3 +61,18 @@ export function chooseBestDuration(estimates:Record<number,DurationEstimate>,quo
   // execution selection, not a claim that the historical sample predicts the next digit.
   return candidates[0]||null;
 }
+
+
+// Timing engine: choose from live quotes only. Prefer the shorter 1-tick
+// contract when valid; use 2 ticks as a fallback. This is execution timing,
+// not a prediction of the next random digit.
+export function selectTimingQuote(quotes:Record<number,any>,stake:number):{duration:number;quote:any}|null {
+  for(const duration of [1,2]) {
+    const quote=quotes[duration];
+    const cost=Number(quote?.ask_price),payout=Number(quote?.payout);
+    if(quote?.id&&Number.isFinite(cost)&&Number.isFinite(payout)&&cost>0&&cost<=stake&&payout>cost) {
+      return {duration,quote};
+    }
+  }
+  return null;
+}
