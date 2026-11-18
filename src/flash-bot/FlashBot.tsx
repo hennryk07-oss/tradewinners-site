@@ -11,7 +11,7 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
 type Sample = {digit:number; epoch:number; quote?:number};
-type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>; phase:'initial-quotes'|'second-proposal'|'buy'; selectedDuration?:number; runsTotal:number; buysSubmitted:number; costCommitted:number; availableAtSignal:number};
+type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>; phase:'initial-quotes'|'revalidate-first'|'second-proposal'|'buy'; selectedDuration?:number; runsTotal:number; buysSubmitted:number; costCommitted:number; availableAtSignal:number};
 type ContractMeta = {symbol:string; digit:number};
 type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; profit?:number};
 
@@ -184,20 +184,29 @@ export default function FlashBot() {
                         const quote=payoutSelection.quote;
                         const selectedDuration=Number(Object.keys(signal.quotes).find(k=>signal.quotes[Number(k)]?.id===quote.id)||1);
                         logRef.current('Smart Payout Maximizer selected '+selectedDuration+'-tick quote: payout '+payoutSelection.payout.toFixed(2)+', potential net profit '+payoutSelection.netProfit.toFixed(2)+' '+currencyRef.current+'.');
-                        const estimatedTotal=Number(quote.ask_price)*signal.runsTotal;
-                        if(!Number.isFinite(estimatedTotal)||estimatedTotal>balanceRef.current){
-                            pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
-                            logRef.current('Entry skipped: balance is insufficient for '+signal.runsTotal+' separate purchase(s) at the quoted price.');
-                            return;
-                        }
                         signal.selectedDuration=selectedDuration;
-                        signal.costCommitted=Number(quote.ask_price);
-                        signal.phase='buy';
-                        const buyId=++req.current;signal.reqId=buyId;
-                        setEngine('EXECUTING');setAnalysis(false);
-                        logRef.current('Signal confirmed. '+signal.runsTotal+' independent purchase(s) requested; checking combined quote cost against available balance.');
-                        if(!send({buy:quote.id,price:Number(quote.ask_price),req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
+                        signal.phase='revalidate-first';
+                        const freshReqId=++req.current;signal.reqId=freshReqId;
+                        setEngine('VALIDATING');setAnalysis(false);
+                        logRef.current('Revalidating the selected '+selectedDuration+'-tick DIGITOVER proposal immediately before purchase.');
+                        if(!send({proposal:1,amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:selectedDuration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2',subscribe:1,req_id:freshReqId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
                     }
+                }else if(signal.phase==='revalidate-first'&&Number(data.req_id)===signal.reqId){
+                    if(!active.current){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;logRef.current('Stop received before final proposal validation; first purchase cancelled.');return;}
+                    const freshQuote=data.proposal;
+                    const freshCandidate=freshQuote?selectPayoutCandidate([freshQuote],signal.stake,Number(netProfitTargetRef.current)):null;
+                    const freshCost=Number(freshQuote?.ask_price);
+                    if(!freshCandidate||!freshQuote?.id||!Number.isFinite(freshCost)||freshCost<=0||freshCost>signal.stake||freshCost*signal.runsTotal>balanceRef.current){
+                        pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;
+                        if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                        logRef.current('Final proposal revalidation failed the net-profit, expiry, stake or combined-balance check. Entry skipped.');
+                        return;
+                    }
+                    signal.costCommitted=freshCost;
+                    signal.phase='buy';
+                    const buyId=++req.current;signal.reqId=buyId;
+                    logRef.current('Final live quote validated · DIGITOVER · '+(NAMES[signal.symbol]||signal.symbol)+' · '+signal.selectedDuration+' tick(s) · payout '+freshCandidate.payout.toFixed(2)+' · potential net profit '+freshCandidate.netProfit.toFixed(2)+' '+currencyRef.current+'.');
+                    if(!send({buy:freshQuote.id,price:freshCost,req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
                 }else if(signal.phase==='second-proposal'&&Number(data.req_id)===signal.reqId){
                     if(!active.current||(takeProfitRef.current>0&&total.current>=takeProfitRef.current)){
                         pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
@@ -215,7 +224,7 @@ export default function FlashBot() {
                     signal.costCommitted+=cost;
                     signal.phase='buy';
                     const buyId=++req.current;signal.reqId=buyId;
-                    logRef.current('Fresh independent quote received for purchase 2 of '+signal.runsTotal+'.');
+                    logRef.current('Fresh independent quote received for purchase 2 · DIGITOVER · '+(NAMES[signal.symbol]||signal.symbol)+' · '+signal.selectedDuration+' tick(s) · payout '+payoutCandidate!.payout.toFixed(2)+' · potential net profit '+payoutCandidate!.netProfit.toFixed(2)+' '+currencyRef.current+'.');
                     if(!send({buy:quote.id,price:cost,req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
                 }
             }
