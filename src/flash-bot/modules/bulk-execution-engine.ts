@@ -34,7 +34,14 @@ export class BulkExecutionEngine {
     if(!this.active||this.processing||this.seen.has(signal.id)) { this.onEvent({type:'duplicate_blocked',signal}); return; }
     this.seen.add(signal.id); this.processing=true;
     const {stake,count,balance,currency,market,payoutTargetMultiple}=this.config;
-    const risk=validateBulkRisk({stake,count,balance});
+    let liveBalance=balance;
+    try {
+      const balanceResponse=await this.request({balance:1});
+      const refreshed=Number(balanceResponse?.balance?.balance??balanceResponse?.balance?.amount);
+      if(!Number.isFinite(refreshed)) throw new Error('Deriv did not return a readable live balance.');
+      liveBalance=refreshed; this.config.balance=refreshed;
+    } catch(error) { this.onEvent({type:'rejected',signal,detail:error instanceof Error?error.message:'Unable to refresh live balance.'}); this.processing=false; return; }
+    const risk=validateBulkRisk({stake,count,balance:liveBalance});
     if(!risk.allowed) { this.onEvent({type:'rejected',signal,detail:risk.reason}); this.processing=false; return; }
     const records=this.tracker.begin(signal.id,count);
     this.onEvent({type:'signal_detected',signal,records});
@@ -42,26 +49,30 @@ export class BulkExecutionEngine {
     try {
       for(let index=1;index<=count;index++) {
         if(!this.active) throw new Error('Engine stopped before the next purchase.');
+        const balanceCheck=await this.request({balance:1});
+        const currentBalance=Number(balanceCheck?.balance?.balance??balanceCheck?.balance?.amount);
+        if(!Number.isFinite(currentBalance)||currentBalance<stake) throw new Error('Live balance is unavailable or cannot cover the next purchase.');
+        this.config.balance=currentBalance;
         const started=Date.now();
         const candidate=await this.proposals.requestFresh({amount:stake,currency,symbol:market,contractType:'DIGITMATCH',duration:1,durationUnit:'t',barrier:signal.digit});
         if(candidate.netProfitMultiple<payoutTargetMultiple) throw new Error('Net-profit target not met; purchase skipped.');
-        if(spent+candidate.cost>risk.required+0.0000001||spent+candidate.cost>this.config.balance) throw new Error('Fresh proposal exceeds the prevalidated batch budget.');
+        if(spent+candidate.cost>risk.required+0.0000001||candidate.cost>currentBalance||spent+candidate.cost>liveBalance) throw new Error('Fresh proposal exceeds the prevalidated batch budget or current balance.');
         this.tracker.update(signal.id,index,{status:'proposal_validated',cost:candidate.cost,latencyMs:Date.now()-started});
-        this.onEvent({type:'proposal_validated',signal,detail:'Purchase '+index+' quote validated.',latencyMs:Date.now()-started});
+        this.onEvent({type:'proposal_validated',signal,detail:'DIGITMATCH · '+market+' · 1 tick · quoted payout '+candidate.payout.toFixed(2)+' · potential net profit '+candidate.netProfit.toFixed(2),latencyMs:Date.now()-started});
         // No retry after a timeout or ambiguous response: it could duplicate a purchase.
         const buy=await this.request({buy:candidate.quote.id,price:candidate.cost});
         const contractId=buy?.buy?.contract_id;
         if(!contractId) throw new Error(buy?.error?.message||'Deriv did not confirm a contract ID; remaining batch cancelled.');
         spent+=candidate.cost;
-        this.tracker.update(signal.id,index,{status:'purchased',contractId:String(contractId),transactionId:buy?.buy?.transaction_id?String(buy.buy.transaction_id):undefined});
-        this.onEvent({type:'purchased',signal,detail:'Purchase '+index+' confirmed · contract '+contractId,records:this.tracker.get(signal.id)});
+        const transactionId=buy?.buy?.transaction_id;
+        this.tracker.update(signal.id,index,{status:'purchased',contractId:String(contractId),transactionId:transactionId?String(transactionId):undefined});
+        this.onEvent({type:'purchased',signal,detail:'Purchase '+index+' confirmed · DIGITMATCH barrier '+signal.digit+' · contract '+contractId+(transactionId?' · transaction '+transactionId:' · transaction ID not supplied by API'),records:this.tracker.get(signal.id)});
         await this.request({proposal_open_contract:1,contract_id:contractId,subscribe:1});
       }
     } catch(error) {
       const detail=error instanceof Error?error.message:'Bulk execution failed.';
       const rows=this.tracker.get(signal.id);
-      const next=rows.find(x=>x.status==='pending'||x.status==='proposal_validated');
-      if(next)this.tracker.update(signal.id,next.index,{status:'failed',error:detail});
+      rows.filter(x=>x.status==='pending'||x.status==='proposal_validated').forEach(row=>this.tracker.update(signal.id,row.index,{status:'failed',error:detail}));
       this.onEvent({type:'batch_interrupted',signal,detail,records:this.tracker.get(signal.id)});
     } finally { this.processing=false; }
   }
