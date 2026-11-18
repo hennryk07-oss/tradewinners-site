@@ -28,6 +28,7 @@ export default function FlashBot() {
     const marketRef = useRef('');
     const realConfirmed = useRef(false);
     const activeContractId = useRef<number|null>(null);
+    const restoreInProgress = useRef(false);
     const checkSignalRef = useRef<(symbol:string,digit:number,rate:number)=>void>(()=>{});
     const settleRef = useRef<(contract:Contract)=>void>(()=>{});
     const logRef = useRef<(message:string)=>void>(()=>{});
@@ -223,6 +224,8 @@ export default function FlashBot() {
     useEffect(()=>{
         let cancelled=false;
         const restoreSession=async()=>{
+            if(restoreInProgress.current)return;
+            restoreInProgress.current=true;
             const auth=getAuthInfo();
             try{
                 let saved=DerivWSAccountsService.getStoredAccounts()||[];
@@ -242,11 +245,13 @@ export default function FlashBot() {
             }catch(e){
                 if(!cancelled){setStatus(e instanceof Error?e.message:'Unable to restore Deriv session');log(e instanceof Error?e.message:'Unable to restore Deriv session');}
             }finally{
+                restoreInProgress.current=false;
                 if(!cancelled)setConnecting(false);
             }
         };
         void restoreSession();
-        return()=>{cancelled=true;active.current=false;socket.current?.close();};
+        window.addEventListener('seven7-deriv-authorized',restoreSession);
+        return()=>{cancelled=true;window.removeEventListener('seven7-deriv-authorized',restoreSession);active.current=false;socket.current?.close();};
     },[connectSocket]);
 
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
