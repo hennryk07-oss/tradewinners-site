@@ -9,7 +9,7 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
 type Sample = {digit:number; epoch:number; quote?:number};
-type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>; phase:'initial-quotes'|'second-proposal'|'buy'; selectedDuration?:number; runsTotal:number; buysSubmitted:number; costCommitted:number};
+type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>; phase:'initial-quotes'|'second-proposal'|'buy'; selectedDuration?:number; runsTotal:number; buysSubmitted:number; costCommitted:number; availableAtSignal:number};
 type ContractMeta = {symbol:string; digit:number};
 type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; profit?:number};
 
@@ -34,7 +34,6 @@ export default function FlashBot() {
     const balanceRef = useRef(0);
     const currencyRef = useRef('USD');
     const takeProfitRef = useRef(1);
-    const runsRef = useRef(1);
     const restoreInProgress = useRef(false);
     const checkSignalRef = useRef<(symbol:string,digit:number,rate:number)=>void>(()=>{});
     const settleRef = useRef<(contract:Contract)=>void>(()=>{});
@@ -187,7 +186,7 @@ export default function FlashBot() {
                     }
                     const quote=data.proposal;
                     const cost=Number(quote?.ask_price);
-                    if(!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>balanceRef.current){
+                    if(!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
                         pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;
                         logRef.current('Second purchase skipped: its fresh quote failed stake or remaining-balance validation.');
                         return;
@@ -213,7 +212,7 @@ export default function FlashBot() {
                 send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});
                 if(signal.buysSubmitted<signal.runsTotal&&active.current&&!(takeProfitRef.current>0&&total.current>=takeProfitRef.current)){
                     const proposalId=++req.current;signal.reqId=proposalId;signal.phase='second-proposal';
-                    send({proposal:1,amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:signal.selectedDuration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2',subscribe:1,req_id:proposalId});
+                    if(!send({proposal:1,amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:signal.selectedDuration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2',subscribe:1,req_id:proposalId})) { pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;logRef.current('Second purchase quote could not be requested; first contract will settle normally.'); }
                 }else{
                     if(signal.buysSubmitted<signal.runsTotal)logRef.current('Remaining purchase cancelled because the bot was stopped or take-profit was reached.');
                     pending.current=null;batchSubmitting.current=false;
@@ -247,7 +246,7 @@ export default function FlashBot() {
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing '+direction+'…');
         const req1=++req.current, req2=++req.current;
         batchSubmitting.current=true;runsRef.current=runs;
-        pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{},phase:'initial-quotes',runsTotal:runs,buysSubmitted:0,costCommitted:0};
+        pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{},phase:'initial-quotes',runsTotal:runs,buysSubmitted:0,costCommitted:0,availableAtSignal:balanceRef.current};
         log('Digit '+digit+' confirmed with '+direction+' direction. Checking 1-/2-tick Over 2 quotes; other markets remain under scan.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         if(!send({proposal:1,...common,duration:1,req_id:req1})||!send({proposal:1,...common,duration:2,req_id:req2})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
@@ -267,7 +266,7 @@ export default function FlashBot() {
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
         losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
-        takeProfitRef.current=takeProfit;runsRef.current=runs;
+        takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         log('Started 13-market scan. Entry digits 3–8 only; digit 9 never triggers a purchase. The direction engine requires a clear recent UP or DOWN price movement; sideways or insufficient data are skipped. Valid 1-/2-tick Over 2 quotes are checked before purchase. Stake remains fixed; no recovery mode or recovery cooldown.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
