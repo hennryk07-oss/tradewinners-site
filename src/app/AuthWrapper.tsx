@@ -1,6 +1,3 @@
-// Restored the original Deriv App Builder application shell.
-import App from './App';
+import FlashBot from '../flash-bot/FlashBot';
 
-export const AuthWrapper = () => {
-    return <App />;
-};
+export const AuthWrapper = () => <FlashBot />;
