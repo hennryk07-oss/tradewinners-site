@@ -50,7 +50,7 @@ describe('SEVEN 7 payout and bulk execution',()=>{
   test('rejects a batch when the full three-contract stake is unaffordable',()=>{
     expect(validateBulkRisk({stake:0.35,count:3,balance:0.99}).allowed).toBe(false);
   });
-  test.each([3,4,5,6,7,8,9])('executes three separate DIGITMATCH purchases for exact barrier %s',async digit=>{
+  test.each([3,4,5,6,7,8,9])('executes three separate DIGITOVER 2 purchases when trigger digit is %s',async digit=>{
     const {calls,request}=mockDeriv();
     const engine=new BulkExecutionEngine(request,config(),jest.fn());
     engine.start('demo');
@@ -58,7 +58,7 @@ describe('SEVEN 7 payout and bulk execution',()=>{
     await flush();
     const proposals=calls.filter(x=>x.proposal),buys=calls.filter(x=>x.buy);
     expect(proposals).toHaveLength(3);
-    expect(proposals.every(x=>x.contract_type==='DIGITMATCH'&&x.barrier===String(digit)&&x.amount===0.35)).toBe(true);
+    expect(proposals.every(x=>x.contract_type==='DIGITOVER'&&Number(x.barrier)===2&&x.amount===0.35)).toBe(true);
     expect(buys).toHaveLength(3);
     expect(engine.getHistory().filter(x=>x.status==='purchased')).toHaveLength(3);
     expect(engine.getHistory().map(x=>x.transactionId)).toEqual(['transaction-1','transaction-2','transaction-3']);
