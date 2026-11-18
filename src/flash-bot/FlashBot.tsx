@@ -4,6 +4,8 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import './flash-bot.scss';
 import { recognizeDigit, processSamples, selectTimingQuote, analyzeMarketDirection } from './engine';
 import { isSniperEntryDigit } from './sniper-engine';
+import { selectPayoutCandidate } from './modules/smart-payout-maximizer';
+import BulkEnginePanel from './BulkEnginePanel';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -50,6 +52,7 @@ export default function FlashBot() {
     const [stake,setStake] = useState('0.35');
     const [runsPerSignal,setRunsPerSignal] = useState('1');
     const [takeProfitTarget,setTakeProfitTarget] = useState('1.00');
+    const [netProfitTarget,setNetProfitTarget] = useState('2');
     const [maxRuns,setMaxRuns] = useState('10');
     const [maxLoss,setMaxLoss] = useState('3');
     const [progress,setProgress] = useState(0);
@@ -174,10 +177,11 @@ export default function FlashBot() {
                     else{pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('A duration quote was unavailable; skipping this entry.');return;}
                     if(signal.quotes[1]&&signal.quotes[2]){
                         if(!isSniperEntryDigit(signal.digit)){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only last digits 3–8 are eligible.');return;}
-                        const timingSelection=selectTimingQuote(signal.quotes,signal.stake);
-                        if(!timingSelection){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine('SCANNING');setAnalysis(true);logRef.current('Timing engine found no valid affordable 1-/2-tick quote; entry skipped.');return;}
-                        const selectedDuration=timingSelection.duration;
-                        const quote=timingSelection.quote;
+                        const payoutSelection=selectPayoutCandidate([signal.quotes[1],signal.quotes[2]],signal.stake,Number(netProfitTarget));
+                        if(!payoutSelection){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Smart Payout Maximizer: no fresh 1-/2-tick proposal met the configured net-profit target; entry skipped.');return;}
+                        const quote=payoutSelection.quote;
+                        const selectedDuration=Number(Object.keys(signal.quotes).find(k=>signal.quotes[Number(k)]?.id===quote.id)||1);
+                        logRef.current('Smart Payout Maximizer selected '+selectedDuration+'-tick quote: payout '+payoutSelection.payout.toFixed(2)+', potential net profit '+payoutSelection.netProfit.toFixed(2)+' '+currencyRef.current+'.');
                         const estimatedTotal=Number(quote.ask_price)*signal.runsTotal;
                         if(!Number.isFinite(estimatedTotal)||estimatedTotal>balanceRef.current){
                             pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
@@ -199,8 +203,9 @@ export default function FlashBot() {
                         return;
                     }
                     const quote=data.proposal;
+                    const payoutCandidate=quote?selectPayoutCandidate([quote],signal.stake,Number(netProfitTarget)):null;
                     const cost=Number(quote?.ask_price);
-                    if(!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
+                    if(!payoutCandidate||!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
                         pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
                         logRef.current('Second purchase skipped: its fresh quote failed stake or remaining-balance validation.');
                         return;
@@ -239,7 +244,7 @@ export default function FlashBot() {
         };
         ws.onerror=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Connection error');logRef.current('Deriv WebSocket encountered a connection error while synchronizing account data.');haltRef.current('WebSocket error. Bot stopped.');};
         ws.onclose=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
-    },[send]);
+    },[send,netProfitTarget]);
 
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number)=>{
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000)return;
@@ -358,12 +363,14 @@ export default function FlashBot() {
                     <label>STAKE PER PURCHASE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
                     <label>PURCHASES PER SIGNAL<select value={runsPerSignal} onChange={e=>setRunsPerSignal(e.target.value)}><option value="1">1 purchase</option><option value="2">2 purchases (double run)</option></select></label>
                     <label>TAKE-PROFIT TARGET ({currency})<input type="number" min="0" step="0.01" value={takeProfitTarget} onChange={e=>{setTakeProfitTarget(e.target.value);takeProfitRef.current=Number(e.target.value);}}/></label>
+                    <label>MIN. NET PROFIT / STAKE MULTIPLE<input type="number" min="0" step="0.1" value={netProfitTarget} onChange={e=>setNetProfitTarget(e.target.value)}/></label>
                     <label>MAXIMUM CONTRACTS<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                 </div>
                 <p className="seven-safety">Minimum stake 0.35 · 2-run mode buys two separate contracts · combined live quote cost must fit available balance · take-profit stops new entries (0 disables it)</p>
                 <div className="seven-actions"><button className="seven-start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
             </section>
+            <BulkEnginePanel socket={socket.current} connected={connected} accountType={accountType} balance={balance==='--'?'0':balance} currency={currency}/>
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
                 {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Monitoring all 13 volatility indices. Entry digits 3–8 only; digit 9 is scan-only. Direction filter requires a clear UP or DOWN move.</p></div></div>}
