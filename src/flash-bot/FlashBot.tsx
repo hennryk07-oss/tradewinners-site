@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { handleOAuthCallback, cleanupUrl, initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
-import { estimateDuration, chooseBestDuration, recognizeDigit, processSamples, detectRepetition, analyzeMetrics } from './engine';
+import { estimateDuration, chooseBestDuration, recognizeDigit, processSamples, analyzeMarket } from './engine';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -145,8 +145,8 @@ export default function FlashBot() {
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000||Date.now()<cooldownUntil.current)return;
         if(scanStartedAt.current&&Date.now()-scanStartedAt.current>15*60*1000){halt('Capital Protection: 15-minute scan window ended without a qualifying trade. Restart only when ready.');return;}
         if(digit<3||digit>9)return;
-        const ranked=[...tickMap.current.entries()].filter(([,v])=>v.length>=60).map(([key,v])=>({key,metrics:analyzeMetrics(v),fresh:Date.now()-v[v.length-1].epoch*1000<15000,trap:detectRepetition(v)})).filter(x=>x.fresh&&!x.trap).sort((a,b)=>b.metrics.eligibleRate-a.metrics.eligibleRate);
-        if(!ranked.length||ranked[0].key!==symbol||ranked[0].metrics.eligibleRate<0.55)return;
+        const ranked=[...tickMap.current.entries()].map(([key,v])=>({key,analysis:analyzeMarket(v),fresh:Date.now()-v[v.length-1].epoch*1000<15000})).filter(x=>x.fresh&&x.analysis.eligible).sort((a,b)=>b.analysis.eligibleRate-a.analysis.eligibleRate);
+        if(!ranked.length||ranked[0].key!==symbol)return;
         if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Strongest qualifying market: '+(NAMES[symbol]||symbol)+'.');}
         const base=Number(stake), amount=base, bal=Number(balance), cap=Math.min(10,bal*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the '+(losses.current?'1.5× recovery ':'')+'stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
