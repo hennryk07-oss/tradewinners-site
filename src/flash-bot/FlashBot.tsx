@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { handleOAuthCallback, cleanupUrl, initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
-import { estimateDuration, chooseBestDuration, recognizeDigit, processSamples, analyzeMarket } from './engine';
+import { recognizeDigit, processSamples } from './engine';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const INDICES = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -105,11 +105,11 @@ export default function FlashBot() {
                 const symbol=data.tick.symbol, decimals=Number(data.tick.pip_size||2);
                 const digit=recognizeDigit(Number(data.tick.quote),decimals);
                 const samples=processSamples([...(tickMap.current.get(symbol)||[]),{digit,epoch:Number(data.tick.epoch)}]);tickMap.current.set(symbol,samples);
-                if(samples.length>=40){
-                    const rate=samples.slice(-40).filter(x=>x.digit>=3).length/40;
-                    setScores(old=>({...old,[symbol]:rate}));
-                    if(active.current) checkSignalRef.current(symbol,digit,rate);
-                }
+                // Show stream readiness as soon as a tick arrives. Do not wait for
+                // a historical sample window or frequency score before checking
+                // the requested 3–9 entry trigger.
+                setScores(old=>old[symbol]===undefined?({...old,[symbol]:0}):old);
+                if(active.current) checkSignalRef.current(symbol,digit,0);
             }
             if(data.msg_type==='proposal'&&pending.current&&Object.values(pending.current.quoteReqIds).includes(Number(data.req_id))){
                 if(!active.current){pending.current=null;busy.current=false;logRef.current('Stop received before quotes returned; order cancelled.');return;}
@@ -118,14 +118,19 @@ export default function FlashBot() {
                 else {pending.current=null;busy.current=false;logRef.current('A duration quote was unavailable; skipping this entry.');return;}
                 if(signal.quotes[1]&&signal.quotes[2]){
                     if(signal.digit<3||signal.digit>9){pending.current=null;busy.current=false;logRef.current('Entry rejected: only digits 3–9 are permitted.');return;}
-                    const samples=tickMap.current.get(signal.symbol)||[];
-                    const estimates={1:estimateDuration(samples,1),2:estimateDuration(samples,2)};
-                    const selected=chooseBestDuration(estimates,signal.quotes,signal.stake);
-                    if(!selected){pending.current=null;busy.current=false;setEngine('SCANNING');setAnalysis(true);logRef.current('No duration passed the historical-sample and payout filter. Entry skipped.');return;}
-                    const quote=signal.quotes[selected.duration];
+                    // Prefer the 1-tick quote, then 2-tick. Only live quote
+                    // validity and affordability are required; historical samples
+                    // must not veto an otherwise valid entry.
+                    const selectedDuration=[1,2].find(duration=>{
+                        const quote=signal.quotes[duration];
+                        const cost=Number(quote?.ask_price),payout=Number(quote?.payout);
+                        return Boolean(quote?.id)&&Number.isFinite(cost)&&Number.isFinite(payout)&&cost>0&&cost<=signal.stake&&payout>cost;
+                    });
+                    if(!selectedDuration){pending.current=null;busy.current=false;setEngine('SCANNING');setAnalysis(true);logRef.current('Both live quotes were invalid or exceeded the configured stake; entry skipped.');return;}
+                    const quote=signal.quotes[selectedDuration];
                     const buyId=++req.current;pending.current={...signal,reqId:buyId};
                     setEngine('EXECUTING');setAnalysis(false);
-                    logRef.current('Sniper timing selected '+selected.duration+' tick(s); estimated hit rate '+Math.round(selected.probability*100)+'%.');
+                    logRef.current('Valid '+selectedDuration+'-tick Over 2 quote selected at '+Number(quote.ask_price).toFixed(2)+' '+currency+'.');
                     if(!send({buy:quote.id,price:Number(quote.ask_price),req_id:buyId})){pending.current=null;busy.current=false;}
                 }
             }
@@ -147,9 +152,9 @@ export default function FlashBot() {
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number)=>{
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000||Date.now()<cooldownUntil.current)return;
         if(digit<3||digit>9)return;
-        const ranked=[...tickMap.current.entries()].map(([key,v])=>({key,analysis:analyzeMarket(v),fresh:Date.now()-v[v.length-1].epoch*1000<15000})).filter(x=>x.fresh&&x.analysis.eligible).sort((a,b)=>b.analysis.eligibleRate-a.analysis.eligibleRate);
-        if(!ranked.length||ranked[0].key!==symbol)return;
-        if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Strongest qualifying market: '+(NAMES[symbol]||symbol)+'.');}
+        // No market-ranking, 55% frequency, repetition, or 60-sample
+        // eligibility gates: the requested latest digit (3–9) is the trigger.
+        if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Eligible entry trigger received on '+(NAMES[symbol]||symbol)+'.');}
         const base=Number(stake), amount=base, bal=Number(balance), cap=Math.min(10,bal*0.02);
         if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the fixed stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
         if(dailyPL.current-amount<=-Math.max(0.01,Number(dailyLoss)||5)){halt('Capital Protection blocked this entry because its full stake could breach the remaining daily-loss allowance.');return;}
