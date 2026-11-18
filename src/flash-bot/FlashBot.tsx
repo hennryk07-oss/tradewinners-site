@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { handleOAuthCallback, cleanupUrl } from '@/external/deriv-core';
+import { handleOAuthCallback, cleanupUrl, initiateLogin } from '@/external/deriv-core';
 import './flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -99,14 +99,20 @@ export default function FlashBot() {
         return () => socket.current?.close();
     }, []);
 
-    const connectAccount = () => {
-        const url = new URL('https://oauth.deriv.com/oauth2/authorize');
-        url.searchParams.set('app_id', APP_ID);
-        url.searchParams.set('l', 'EN');
-        url.searchParams.set('brand', 'deriv');
-        url.searchParams.set('redirect_uri', window.location.origin);
-        url.searchParams.set('scope', 'trade');
-        window.location.assign(url.toString());
+    const connectAccount = async () => {
+        try {
+            // Use the same Deriv OAuth 2.0 + PKCE flow as the original app.
+            // This creates and stores fresh state/code-verifier values before redirecting.
+            await initiateLogin({
+                clientId: APP_ID,
+                redirectUri: window.location.origin,
+                scopes: 'trade',
+            });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Unable to start Deriv authorization';
+            setStatus(message);
+            addLog(message);
+        }
     };
 
     const start = () => {
