@@ -99,15 +99,23 @@ const PaymentAgentDirectory = () => {
             setError('');
             void loadAgents(currency);
         };
+        const handleAuthorizationFailure = () => {
+            setConnected(false);
+            setError(sessionStorage.getItem('seven7_payment_auth_error') || 'Deriv payment authorization failed.');
+        };
         window.addEventListener('seven7-payment-authorized', handleAuthorization);
-        return () => window.removeEventListener('seven7-payment-authorized', handleAuthorization);
-    }, []);
+        window.addEventListener('seven7-payment-auth-failed', handleAuthorizationFailure);
+        return () => {
+            window.removeEventListener('seven7-payment-authorized', handleAuthorization);
+            window.removeEventListener('seven7-payment-auth-failed', handleAuthorizationFailure);
+        };
+    }, [currency, loadAgents]);
 
     const changeCurrency = (next: string) => {
         setCurrency(next);
         setLoaded(false);
         setAgents([]);
-        if (sessionStorage.getItem(PAYMENT_TOKEN_KEY)) void loadAgents(next);
+
     };
 
     return (
