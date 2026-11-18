@@ -1,3 +1,6 @@
-import SevenBot from '../seven-bot/SevenBot';
+// Restored the original Deriv App Builder application shell.
+import App from './App';
 
-export const AuthWrapper = () => <SevenBot />;
+export const AuthWrapper = () => {
+    return <App />;
+};
