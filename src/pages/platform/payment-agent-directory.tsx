@@ -30,12 +30,10 @@ const readAgents = (payload: any): Agent[] => {
 const getPaymentMethods = (agent: Agent) => JSON.stringify(agent.payment_methods ?? agent.supported_payment_methods ?? []).toLowerCase();
 const isMpesaCandidate = (agent: Agent) => {
     const methods = getPaymentMethods(agent);
-    return methods.includes('m-pesa') || methods.includes('mpesa') || methods.includes('mobile_money');
+    const information = (agent.information || '').toLowerCase();
+    return methods.includes('m-pesa') || methods.includes('mpesa') || information.includes('m-pesa') || information.includes('mpesa');
 };
-const hasExplicitMpesa = (agent: Agent) => {
-    const methods = getPaymentMethods(agent);
-    return methods.includes('m-pesa') || methods.includes('mpesa');
-};
+const hasExplicitMpesa = isMpesaCandidate;
 
 const PaymentAgentDirectory = () => {
     const [currency, setCurrency] = useState('USD');
@@ -131,7 +129,7 @@ const PaymentAgentDirectory = () => {
                 <div>
                     <div className='seven-platform__eyebrow'>DERIV PAYMENT AGENTS</div>
                     <h2>M-Pesa agent directory.</h2>
-                    <p>Find active Deriv-listed agents serving Kenya. Deriv categorises some agents as mobile-money providers but does not always name M-Pesa specifically; confirm M-Pesa with the agent before paying.</p>
+                    <p>Find active Deriv-listed agents in Kenya whose payment method or profile explicitly mentions M-Pesa. Other mobile-money-only listings are excluded.</p>
                 </div>
                 <span className='seven-pa__status'>{connected ? 'DERIV CONNECTED' : 'AUTHORIZATION REQUIRED'}</span>
             </div>
@@ -153,14 +151,14 @@ const PaymentAgentDirectory = () => {
             {error && <div className='seven-pa__message seven-pa__message--error' role='alert'>{error}</div>}
             {loading && <div className='seven-pa__message'>Loading current agent listings from Deriv…</div>}
             {!loading && loaded && agents.length === 0 && (
-                <div className='seven-pa__message'>Deriv returned no Kenya agents listing mobile money for {currency}. Try another wallet currency or refresh later.</div>
+                <div className='seven-pa__message'>Deriv returned no Kenya agents explicitly listing M-Pesa for {currency}. Other generic mobile-money listings are intentionally excluded.</div>
             )}
             {!connected && !error && <div className='seven-pa__message'>Connect your Deriv account using the payment permission to view verified agents. Your existing bot trading login remains separate.</div>}
             <div className='seven-pa__grid'>
                 {agents.map(agent => (
                     <article className='seven-pa__agent' key={agent.id}>
                         <div className='seven-pa__agent-top'>
-                            <span className='seven-pa__mpesa'>{hasExplicitMpesa(agent) ? 'M-PESA LISTED' : 'MOBILE MONEY · VERIFY M-PESA'}</span>
+                            <span className='seven-pa__mpesa'>M-PESA LISTED</span>
                             <span className='seven-pa__agent-id'>AGENT #{agent.id}</span>
                         </div>
                         <h3>{agent.name || agent.nickname || 'Deriv Payment Agent'}</h3>
@@ -173,7 +171,7 @@ const PaymentAgentDirectory = () => {
                     </article>
                 ))}
             </div>
-            <p className='seven-pa__disclaimer'>SEVEN 7 does not hold customer funds or guarantee an agent’s settlement. Deriv controls eligibility and transaction approval. M-Pesa settlement is arranged directly with the selected approved agent. A mobile-money label alone does not prove M-Pesa support.</p>
+            <p className='seven-pa__disclaimer'>SEVEN 7 does not hold customer funds or guarantee an agent’s settlement. Deriv controls eligibility and transaction approval. M-Pesa settlement is arranged directly with the selected approved agent. Generic mobile-money listings are not shown unless the agent profile also explicitly mentions M-Pesa.</p>
         </section>
     );
 };
