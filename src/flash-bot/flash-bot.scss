@@ -64,3 +64,25 @@
 .seven-stop-reason p,.seven-engine-log p{font-size:10px;line-height:1.5;color:#536176;margin:7px 0 0;overflow-wrap:anywhere}
 .seven-engine-log p+p{border-top:1px solid #e9edf3;padding-top:7px}
 .seven-profit-strip{grid-template-columns:1fr}
+
+ 
+/* SEVEN 7 PLATFORM visual integration */
+.seven-topbar{background:#064e3b;box-shadow:0 5px 22px #064e3b24}
+.seven-logo{background:linear-gradient(145deg,#16a34a,#065f46);box-shadow:0 6px 18px #087f5b44}
+.seven-logo span{text-shadow:1px 2px 0 #064e3b}
+.seven-brand p{color:#b9e7d3}
+.seven-topbar-links{display:flex;align-items:center;gap:10px}
+.seven-topbar-links a{color:#e5fff3;text-decoration:none;font-size:10px;font-weight:800;letter-spacing:.5px;padding:9px 11px;border:1px solid #ffffff30;border-radius:9px}
+.seven-topbar-links a:hover{background:#ffffff18}
+.seven-overview{background:linear-gradient(125deg,#064e3b,#087f5b)}
+.seven-balance{background:linear-gradient(105deg,#0f9f6e,#064e3b)}
+.seven-account-bottom button{background:#16a34a}
+.seven-fields input:focus{border-color:#16a34a;box-shadow:0 0 0 3px #16a34a1c}
+.seven-section-heading>span.scanning{background:#dcfce7;color:#087f5b}
+.seven-ai-scan{background:linear-gradient(135deg,#ecfdf5,#f0fdf4);border-color:#bbf7d0}
+.seven-ai-scan b{color:#087f5b}
+.seven-radar{border-color:#34d399;color:#087f5b;box-shadow:0 0 0 5px #16a34a10}
+.seven-history .seven-section-heading button{background:#dcfce7;color:#087f5b}
+.seven-footer span{color:#16a34a}
+.seven-welcome{background:radial-gradient(circle at 50% 40%,#087f5b,#052e24 75%)}
+@media(max-width:700px){.seven-topbar-links{gap:5px}.seven-topbar-links a{font-size:8px;padding:8px 7px}.seven-status{font-size:8px;letter-spacing:.7px}}
