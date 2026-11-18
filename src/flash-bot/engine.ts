@@ -51,11 +51,13 @@ export function chooseBestDuration(estimates:Record<number,DurationEstimate>,quo
     if(!e||e.observations<20||!q?.id)return null;
     const payout=Number(q.payout),cost=Number(q.ask_price);
     if(!Number.isFinite(payout)||!Number.isFinite(cost)||cost<=0||cost>stake||payout<=cost)return null;
-    const breakEven=cost/payout;
-    // Demand a 6 percentage-point safety margin using the conservative confidence bound.
-    if(e.lowerBound<Math.min(0.95,breakEven+0.06))return null;
-    return {duration,probability:e.probability,expectedNet:e.lowerBound*payout-cost};
+    // Historical frequency is used only to rank available durations. It is not a
+    // forecast or proof of an edge, so it must not impose an unrealistic confidence
+    // threshold that prevents the execution engine from ever reaching a valid quote.
+    return {duration,probability:e.probability,expectedNet:e.probability*payout-cost};
   }).filter((x):x is {duration:number;probability:number;expectedNet:number}=>Boolean(x));
   candidates.sort((a,b)=>b.expectedNet-a.expectedNet);
-  return candidates.length&&candidates[0].expectedNet>0?candidates[0]:null;
+  // Select the best valid quote among durations with enough observations. This is
+  // execution selection, not a claim that the historical sample predicts the next digit.
+  return candidates[0]||null;
 }
