@@ -17,7 +17,7 @@ describe('SEVEN 7 consecutive digit detector',()=>{
     expect(signal?.digit).toBe(digit);
     expect(signal?.sequence).toEqual(Array(5).fill(digit));
   });
-  test.each([[0,4,1,3,0,2],[1,4,3,0,2,2],[3,0,4,1,2,3],[0,1,2,3,4,5],[3,4,5,6,7,8]])('rejects mixed sequence %s',digits=>{
+  test.each([{digits:[0,4,1,3,0,2]},{digits:[1,4,3,0,2,2]},{digits:[3,0,4,1,2,3]},{digits:[0,1,2,3,4,5]},{digits:[3,4,5,6,7,8]}])('rejects mixed sequence %s',({digits})=>{
     const detector=new ConsecutiveDigitDetector(5);
     const signals=digits.map((d,i)=>detector.push(d,i)).filter(Boolean);
     expect(signals).toHaveLength(0);
