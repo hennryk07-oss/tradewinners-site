@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
-import { recognizeDigit, processSamples, selectTimingQuote, analyzeMarketDirection } from './engine';
+import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
 import { isSniperEntryDigit } from './sniper-engine';
 import { selectPayoutCandidate } from './modules/smart-payout-maximizer';
 import BulkEnginePanel from './BulkEnginePanel';
@@ -36,6 +36,7 @@ export default function FlashBot() {
     const balanceRef = useRef(0);
     const currencyRef = useRef('USD');
     const takeProfitRef = useRef(1);
+    const netProfitTargetRef = useRef(2);
     const restoreInProgress = useRef(false);
     const checkSignalRef = useRef<(symbol:string,digit:number,rate:number)=>void>(()=>{});
     const settleRef = useRef<(contract:Contract)=>void>(()=>{});
@@ -53,6 +54,7 @@ export default function FlashBot() {
     const [runsPerSignal,setRunsPerSignal] = useState('1');
     const [takeProfitTarget,setTakeProfitTarget] = useState('1.00');
     const [netProfitTarget,setNetProfitTarget] = useState('2');
+    netProfitTargetRef.current=Number(netProfitTarget);
     const [maxRuns,setMaxRuns] = useState('10');
     const [maxLoss,setMaxLoss] = useState('3');
     const [progress,setProgress] = useState(0);
@@ -177,7 +179,7 @@ export default function FlashBot() {
                     else{pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('A duration quote was unavailable; skipping this entry.');return;}
                     if(signal.quotes[1]&&signal.quotes[2]){
                         if(!isSniperEntryDigit(signal.digit)){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only last digits 3–8 are eligible.');return;}
-                        const payoutSelection=selectPayoutCandidate([signal.quotes[1],signal.quotes[2]],signal.stake,Number(netProfitTarget));
+                        const payoutSelection=selectPayoutCandidate([signal.quotes[1],signal.quotes[2]],signal.stake,Number(netProfitTargetRef.current));
                         if(!payoutSelection){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Smart Payout Maximizer: no fresh 1-/2-tick proposal met the configured net-profit target; entry skipped.');return;}
                         const quote=payoutSelection.quote;
                         const selectedDuration=Number(Object.keys(signal.quotes).find(k=>signal.quotes[Number(k)]?.id===quote.id)||1);
@@ -203,7 +205,7 @@ export default function FlashBot() {
                         return;
                     }
                     const quote=data.proposal;
-                    const payoutCandidate=quote?selectPayoutCandidate([quote],signal.stake,Number(netProfitTarget)):null;
+                    const payoutCandidate=quote?selectPayoutCandidate([quote],signal.stake,Number(netProfitTargetRef.current)):null;
                     const cost=Number(quote?.ask_price);
                     if(!payoutCandidate||!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
                         pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
@@ -244,7 +246,7 @@ export default function FlashBot() {
         };
         ws.onerror=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Connection error');logRef.current('Deriv WebSocket encountered a connection error while synchronizing account data.');haltRef.current('WebSocket error. Bot stopped.');};
         ws.onclose=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
-    },[send,netProfitTarget]);
+    },[send]);
 
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number)=>{
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000)return;
