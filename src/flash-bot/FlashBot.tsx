@@ -42,7 +42,7 @@ export default function FlashBot() {
     const [status,setStatus] = useState('Offline');
     const [engine,setEngine] = useState('IDLE');
     const [connected,setConnected] = useState(false);
-    const [balance,setBalance] = useState('0.00');
+    const [balance,setBalance] = useState('--');
     const [currency,setCurrency] = useState('USD');
     const [accounts,setAccounts] = useState<DerivAccount[]>([]);
     const [accountType,setAccountType] = useState<'demo'|'real'>('demo');
@@ -133,7 +133,7 @@ export default function FlashBot() {
         socket.current?.close();
         const ws=new WebSocket(url); socket.current=ws;
         setAccountType(account.account_type); setLoginId(account.account_id);
-        const initialBalance=Number(account.balance);\n        if(Number.isFinite(initialBalance)){balanceRef.current=initialBalance;setBalance(initialBalance.toFixed(2));}\n        currencyRef.current=account.currency||'USD';setCurrency(currencyRef.current);
+        const initialBalance=Number(account.balance);\n        if(Number.isFinite(initialBalance)){balanceRef.current=initialBalance;setBalance(initialBalance.toFixed(2));}else{balanceRef.current=0;setBalance('--');}\n        currencyRef.current=account.currency||'USD';setCurrency(currencyRef.current);
         ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Connected · '+account.account_type.toUpperCase());setConnectionStage('Synchronizing account balance');setWelcomeVisible(true);logRef.current('Secure Deriv '+account.account_type+' session connected. Requesting live account balance.');ws.send(JSON.stringify({balance:1,subscribe:1,req_id:1}));};
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
