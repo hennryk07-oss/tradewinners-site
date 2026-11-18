@@ -180,7 +180,8 @@ export default function FlashBot() {
                     if(signal.quotes[1]&&signal.quotes[2]){
                         if(!isSniperEntryDigit(signal.digit)){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only last digits 3–8 are eligible.');return;}
                         const probabilitySamples=tickMap.current.get(signal.symbol)||[];
-                        const durationProbabilities={1:estimateDuration(probabilitySamples,1).probability,2:estimateDuration(probabilitySamples,2).probability};
+                        const estimateOne=estimateDuration(probabilitySamples,1),estimateTwo=estimateDuration(probabilitySamples,2);
+                        const durationProbabilities={1:estimateOne.observations>=20?estimateOne.lowerBound:undefined,2:estimateTwo.observations>=20?estimateTwo.lowerBound:undefined};
                         const payoutSelection=selectPayoutCandidate([signal.quotes[1],signal.quotes[2]],signal.stake,Number(netProfitTargetRef.current),durationProbabilities);
                         if(!payoutSelection){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Smart Payout Maximizer: no fresh 1-/2-tick proposal met the configured net-profit target; entry skipped.');return;}
                         const quote=payoutSelection.quote;
@@ -217,7 +218,8 @@ export default function FlashBot() {
                     }
                     const quote=data.proposal;
                     const probabilitySamples=tickMap.current.get(signal.symbol)||[];
-                    const durationProbabilities={1:estimateDuration(probabilitySamples,1).probability,2:estimateDuration(probabilitySamples,2).probability};
+                    const estimateOne=estimateDuration(probabilitySamples,1),estimateTwo=estimateDuration(probabilitySamples,2);
+                    const durationProbabilities={1:estimateOne.observations>=20?estimateOne.lowerBound:undefined,2:estimateTwo.observations>=20?estimateTwo.lowerBound:undefined};
                     const payoutCandidate=quote?selectPayoutCandidate([quote],signal.stake,Number(netProfitTargetRef.current),durationProbabilities):null;
                     const cost=Number(quote?.ask_price);
                     if(!payoutCandidate||!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
