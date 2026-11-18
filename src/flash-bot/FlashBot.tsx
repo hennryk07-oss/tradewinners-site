@@ -141,7 +141,7 @@ export default function FlashBot() {
         ws.onclose=()=>{if(socket.current!==ws)return;setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
     },[send]);
 
-    const checkSignal = useCallback((symbol:string,digit:number,rate:number)=>{
+    const checkSignal = useCallback((symbol:string,digit:number,_rate:number)=>{
         if(!active.current||busy.current||Date.now()-lastTrade.current<12000||Date.now()<cooldownUntil.current)return;
         if(scanStartedAt.current&&Date.now()-scanStartedAt.current>15*60*1000){halt('Capital Protection: 15-minute scan window ended without a qualifying trade. Restart only when ready.');return;}
         if(digit<3||digit>9)return;
