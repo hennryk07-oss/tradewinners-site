@@ -129,7 +129,7 @@ export default function FlashBot() {
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing…');
         const reqId=++req.current;pending.current={reqId,symbol,digit};
         log('Entry digit '+digit+' qualified. Requesting DIGITOVER barrier 2 quote.');
-        if(!send({proposal:1,amount,basis:'stake',contract_type:'DIGITOVER',currency,duration:1,duration_unit:'t',symbol,barrier:'2',req_id:reqId})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
+        if(!send({proposal:1,amount,basis:'stake',contract_type:'DIGITOVER',currency,duration:1,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1,req_id:reqId})){pending.current=null;busy.current=false;halt('Socket unavailable. Bot stopped.');}
     },[accountType,balance,currency,halt,log,send,stake]);
 
     checkSignalRef.current=checkSignal;
