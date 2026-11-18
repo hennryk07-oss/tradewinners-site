@@ -24,6 +24,7 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
   const [rejected,setRejected]=useState(0);
   const [duplicates,setDuplicates]=useState(0);
   const waiters=useRef(new Map<number,{resolve:(value:any)=>void;reject:(error:Error)=>void;timer:number}>());
+  const socketRef=useRef<WebSocket|null>(socket); socketRef.current=socket;
   const reqId=useRef(700000);
   const engineRef=useRef<BulkExecutionEngine|null>(null);
   const engineRunning=useRef(false);
@@ -47,7 +48,7 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
     else if(event.type==='batch_interrupted')setStatus('Batch interrupted');
   },[]);
   const request=useCallback((payload:Record<string,unknown>)=>{
-    const ws=socket;
+    const ws=socketRef.current;
     if(!ws||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Deriv WebSocket is not connected.'));
     const id=++reqId.current;
     return new Promise<any>((resolve,reject)=>{
@@ -55,9 +56,8 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
       waiters.current.set(id,{resolve,reject,timer});
       try{ws.send(JSON.stringify({...payload,req_id:id}));}catch(error){window.clearTimeout(timer);waiters.current.delete(id);reject(error instanceof Error?error:new Error('WebSocket send failed.'));}
     });
-  },[socket]);
+  },[]);
   const config=useMemo(()=>({stake:Number(stake),count:Number(count),threshold:Number(threshold),market,currency,balance:Number(balance),payoutTargetMultiple:Number(target),enabled,demoOnly:!allowReal,allowReal}),[stake,count,threshold,market,currency,balance,target,enabled,allowReal]);
-  const engine=engineRef.current;
   useEffect(()=>{
     if(!socket)return;
     const handle=(event:MessageEvent)=>{
