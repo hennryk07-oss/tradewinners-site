@@ -117,6 +117,7 @@ export default function SevenBot() {
     socket.current = ws;
     ws.onopen = () => {
       setConnected(true);
+      setConnecting(false);
       if (authAccount) {
         authorizedRef.current = true;
         setAuthorized(true);
