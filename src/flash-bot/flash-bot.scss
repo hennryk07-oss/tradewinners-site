@@ -55,3 +55,12 @@
 @media(max-width:700px){.seven-topbar{padding:0 17px}.seven-dashboard{margin:16px auto;padding:0 12px;gap:12px}.seven-overview,.seven-controls,.seven-live,.seven-history{padding:17px;border-radius:14px}.seven-fields{grid-template-columns:1fr 1fr}.seven-trade-grid{grid-template-columns:1fr 1fr}.seven-overview-heading h2{font-size:20px}.seven-balance strong{font-size:27px}.seven-account-bottom button{padding:11px 10px}.seven-market-footer{font-size:7px}}
 
 .seven-profit-strip{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.seven-profit-strip>div{padding:12px 14px;border:1px solid #e8edf3;border-radius:10px;background:#fbfcfe}.seven-profit-strip small{display:block;font-size:8px;letter-spacing:1px;color:#8994a6;font-weight:900}.seven-profit-strip b{display:block;font-size:17px;margin-top:5px}.seven-recovery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}.seven-recovery-grid>div{border:1px solid #e6eaf0;background:#f7f8fb;border-radius:10px;padding:11px 8px;text-align:center;color:#7b8799}.seven-recovery-grid b{display:block;font-size:9px;letter-spacing:.7px}.seven-recovery-grid small{display:block;font-size:8px;margin-top:5px}.seven-recovery-grid>div:first-child.active{background:#e7f8ef;border-color:#9edcba;color:#08784d}.seven-recovery-grid>div.recovery-two.active{background:#fff3d9;border-color:#f2d18a;color:#a46600}.seven-recovery-grid>div.recovery-three.active{background:#fde9ed;border-color:#f2b5c1;color:#b52e4c}@media(max-width:700px){.seven-recovery-grid{gap:6px}.seven-recovery-grid>div{padding:10px 4px}.seven-recovery-grid b{font-size:8px}}
+
+
+/* Clear engine diagnostics and stop-reason visibility */
+.seven-stop-reason,.seven-engine-log{margin-top:12px;padding:12px 14px;border-radius:10px;background:#f7f8fb;border:1px solid #e6eaf0}
+.seven-stop-reason{background:#fff8e9;border-color:#f0d9a8}
+.seven-stop-reason>b,.seven-engine-log>b{display:block;font-size:8px;letter-spacing:1px;font-weight:900;color:#7b8799}
+.seven-stop-reason p,.seven-engine-log p{font-size:10px;line-height:1.5;color:#536176;margin:7px 0 0;overflow-wrap:anywhere}
+.seven-engine-log p+p{border-top:1px solid #e9edf3;padding-top:7px}
+.seven-profit-strip{grid-template-columns:1fr}
