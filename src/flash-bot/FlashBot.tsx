@@ -153,7 +153,7 @@ export default function FlashBot() {
         if(!ranked.length||ranked[0].key!==symbol)return;
         if(marketRef.current!==symbol){marketRef.current=symbol;setMarket(NAMES[symbol]||symbol);log('Strongest qualifying market: '+(NAMES[symbol]||symbol)+'.');}
         const base=Number(stake), amount=base, bal=Number(balance), cap=Math.min(10,bal*0.02);
-        if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the '+(losses.current?'1.5× recovery ':'')+'stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
+        if(!Number.isFinite(amount)||amount<=0||amount>cap){halt('Capital Protection blocked the fixed stake: '+amount.toFixed(2)+' exceeds the 2% balance cap of '+cap.toFixed(2)+' '+currency+'.');return;}
         if(dailyPL.current-amount<=-Math.max(0.01,Number(dailyLoss)||5)){halt('Capital Protection blocked this entry because its full stake could breach the remaining daily-loss allowance.');return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setOutcome('Analyzing…');
@@ -215,7 +215,7 @@ export default function FlashBot() {
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
     const scanned=Object.keys(scores).length;
     return <main className="flash-app seven-app">
-        {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">🛰️ <span className="seven-data-line">················</span> 💻</div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
+        {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
         <header className="seven-topbar"><div className="seven-brand"><div className="seven-logo"><span>7</span><i>✦</i></div><div><h1>SEVEN 7 BOT</h1><p>INTELLIGENT TRADING SYSTEM</p></div></div><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
         <main className="seven-dashboard">
             <section className="seven-overview">
