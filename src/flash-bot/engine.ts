@@ -1,6 +1,11 @@
 export type TickSample = {digit:number; epoch:number};
 export type DurationEstimate = {duration:number; observations:number; wins:number; probability:number; lowerBound:number};
 
+// Entry signals are valid only for the Over 2 winning range: digits 3 through 9.
+export function isEligibleEntryDigit(digit:number):boolean {
+  return Number.isInteger(digit)&&digit>=3&&digit<=9;
+}
+
 // Digit recognition and processing are deterministic helpers, not predictive AI.
 export function recognizeDigit(quote:number, decimals:number):number {
   return Number(Number(quote).toFixed(decimals).replace('.','').slice(-1));
@@ -15,12 +20,12 @@ export function detectRepetition(samples:TickSample[]):boolean {
   return run>=4;
 }
 export function analyzeMetrics(samples:TickSample[]) {
-  const recent=samples.slice(-40), eligible=recent.filter(x=>x.digit>=3).length;
+  const recent=samples.slice(-40), eligible=recent.filter(x=>isEligibleEntryDigit(x.digit)).length;
   return {sampleCount:samples.length,eligibleRate:recent.length?eligible/recent.length:0,latestDigit:recent.length?recent[recent.length-1].digit:null};
 }
 export function pickDigitCandidate(samples:TickSample[]):boolean {
   const metrics=analyzeMetrics(samples);
-  return samples.length>=60&&metrics.eligibleRate>=0.55&&metrics.latestDigit!==null&&metrics.latestDigit>=3&&!detectRepetition(samples);
+  return samples.length>=60&&metrics.eligibleRate>=0.55&&metrics.latestDigit!==null&&isEligibleEntryDigit(metrics.latestDigit)&&!detectRepetition(samples);
 }
 export function analyzeMarket(samples:TickSample[]) {
   const metrics=analyzeMetrics(samples);
@@ -33,8 +38,11 @@ function wilsonLower(wins:number,n:number):number {
 }
 export function estimateDuration(samples:TickSample[], duration:number):DurationEstimate {
   let observations=0,wins=0;
-  // New rule: only evaluate trades initiated after a current digit of 3–9.
-  for(let i=0;i+duration<samples.length;i++) if(samples[i].digit>=3){observations++;if(samples[i+duration].digit>=3)wins++;}
+  // Only count observations initiated by a 3–9 entry digit; Over 2 wins on 3–9.
+  for(let i=0;i+duration<samples.length;i++) if(isEligibleEntryDigit(samples[i].digit)){
+    observations++;
+    if(isEligibleEntryDigit(samples[i+duration].digit))wins++;
+  }
   return {duration,observations,wins,probability:(wins+1)/(observations+2),lowerBound:wilsonLower(wins,observations)};
 }
 export function chooseBestDuration(estimates:Record<number,DurationEstimate>,quotes:Record<number,any>,stake:number):{duration:number;probability:number;expectedNet:number}|null {
