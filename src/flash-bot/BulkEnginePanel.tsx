@@ -37,7 +37,7 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
     if(event.type==='duplicate_blocked')setDuplicates(v=>v+1);
     if(event.latencyMs!==undefined)setLatency(event.latencyMs);
     if(event.records)setRows(old=>{
-      const signalId=event.signal?.id||old[0]?.signalId;
+      const signalId=event.signal?.id||event.signalId||old[0]?.signalId;
       const next=(event.records||[]).map((r:any)=>({signalId,index:r.index,status:r.status,contractId:r.contractId,transactionId:r.transactionId,cost:r.cost,payout:r.payout,netProfit:r.netProfit,error:r.error}));
       return [...next,...old.filter(x=>x.signalId!==signalId)].slice(0,18);
     });
@@ -118,7 +118,7 @@ export default function BulkEnginePanel({socket,connected,accountType,balance,cu
       <div><small>DETECTED DIGIT</small><b>{detected}</b></div><div><small>TOTAL BULK STAKE</small><b>{(Math.max(0,Number(stake)||0)*Math.max(0,Number(count)||0)).toFixed(2)} {currency}</b></div><div><small>API LATENCY</small><b>{latency===null?'—':latency+' ms'}</b></div><div><small>REJECTED SIGNALS</small><b>{rejected}</b></div><div><small>DUPLICATES BLOCKED</small><b>{duplicates}</b></div><div><small>AVAILABLE BALANCE</small><b>{balance} {currency}</b></div>
     </div>
     <div className="bulk-subheading">PURCHASE / SETTLEMENT STATUS</div>
-    {rows.length?rows.slice(0,3).map(row=><div className="bulk-row" key={row.signalId+'-'+row.index}><b>Purchase {row.index}</b><span>{row.status.toUpperCase()}</span><small>{row.contractId?'Contract '+row.contractId:row.error||money(row.cost)}</small>{row.transactionId&&<small>Transaction {row.transactionId}</small>}{row.netProfit!==undefined&&<strong className={row.netProfit>=0?'positive':'negative'}>{money(row.netProfit)}</strong>}</div>):<p className="bulk-empty">No confirmed purchases yet.</p>}
+    {rows.length?rows.slice(0,3).map(row=><div className="bulk-row" key={row.signalId+'-'+row.index}><b>Purchase {row.index}</b><span>{row.status.toUpperCase()}</span><small>{row.contractId?'Contract '+row.contractId:row.error||money(row.cost)}</small>{row.transactionId&&<small>Transaction {row.transactionId}</small>}{row.payout!==undefined&&<small>Actual payout {money(row.payout)}</small>}{row.netProfit!==undefined&&<strong className={row.netProfit>=0?'positive':'negative'}>{money(row.netProfit)}</strong>}</div>):<p className="bulk-empty">No confirmed purchases yet.</p>}
     <div className="bulk-subheading">LIVE ACTIVITY FEED</div>
     <div className="bulk-feed">{events.length?events.map((event,i)=><p key={i}>{event}</p>):<p>Signal detected → digit confirmed → proposal validated → bulk execution → settlement confirmed.</p>}</div>
   </section>;
