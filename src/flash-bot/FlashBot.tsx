@@ -170,7 +170,7 @@ export default function FlashBot() {
         setScores({});setProgress(0);setProfit(0);setDailyProfit(dailyPL.current);setRecoveryLevel(1);setLastPL('---');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         log('Started 13-market scan. Only entry digits 1 or 2 can trigger a one-tick DIGITOVER barrier 2 trade.');
         INDICES.forEach(s=>send({ticks:s,subscribe:1}));
-    },[accountType,balance,connected,currency,log,send,stake]);
+    },[accountType,balance,connected,currency,dailyLoss,loginId,log,send,stake]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;halt('Stop pressed. No new trades will be opened; any open contract can settle.');},[halt]);
 
