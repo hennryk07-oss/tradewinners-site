@@ -58,6 +58,7 @@ export class BulkExecutionEngine {
         this.config.balance=currentBalance;
         const started=Date.now();
         const candidate=await this.proposals.requestFresh({amount:stake,currency,symbol:market,contractType:'DIGITMATCH',duration:1,durationUnit:'t',barrier:signal.digit});
+        if(!this.active) throw new Error('Engine stopped before purchase confirmation.');
         if(candidate.netProfitMultiple<payoutTargetMultiple) throw new Error('Net-profit target not met; purchase skipped.');
         if(spent+candidate.cost>risk.required+0.0000001||candidate.cost>currentBalance||spent+candidate.cost>liveBalance) throw new Error('Fresh proposal exceeds the prevalidated batch budget or current balance.');
         this.tracker.update(signal.id,index,{status:'proposal_validated',cost:candidate.cost,latencyMs:Date.now()-started});
