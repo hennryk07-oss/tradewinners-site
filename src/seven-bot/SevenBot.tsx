@@ -7,7 +7,7 @@ const WS_URL = `wss://ws.derivws.com/websockets/v3?app_id=${APP_ID}`;
 const FALLBACK_MARKETS = [
   'R_10','R_25','R_50','R_75','R_100',
   '1HZ10V','1HZ25V','1HZ50V','1HZ75V','1HZ100V',
-  'JD10','JD25','JD50'
+  '1HZ15V','1HZ30V','1HZ90V'
 ];
 
 type Market = { symbol: string; name: string; digits: number[]; score: number; previous: number | null; last: number | null; tickAt: number };
@@ -17,13 +17,29 @@ const digitsOf = (quote: number) => {
   const decimals = s.includes('.') ? s.split('.')[1].length : 0;
   return Number(s.replace('.', '').slice(-1));
 };
+// Five independent background heuristics. These are transparent statistical
+// filters, not a trained AI model and they do not predict or guarantee outcomes.
+const digitPickerEngine = (d: number[]) => d.length ? d.filter(x => x >= 3 && x <= 9).length / d.length : 0;
+const repetitionPatternsEngine = (d: number[]) => d.length > 1 ? d.slice(1).filter((x, i) => x === d[i]).length / (d.length - 1) : 0;
+const digitProcessorEngine = (d: number[]) => d.length > 1 ? d.slice(1).filter((x, i) => (d[i] === 1 || d[i] === 2) && x >= 3 && x <= 9).length / (d.length - 1) : 0;
+const digitRecognitionEngine = (d: number[]) => {
+  const tail = d.slice(-20);
+  const counts = Array.from({length:10}, (_, n) => tail.filter(x => x === n).length);
+  return tail.length ? Math.max(...counts) / tail.length : 0;
+};
+const sniperTimingEngine = (d: number[]) => {
+  const tail = d.slice(-8);
+  const entries = tail.slice(1).filter((x, i) => (tail[i] === 1 || tail[i] === 2) && x >= 3 && x <= 9).length;
+  return Math.min(1, entries / 3);
+};
 const scoreMarket = (digits: number[]) => {
   if (digits.length < 6) return 0;
-  const tail = digits.slice(-20);
-  const freq = tail.filter(d => d > 2).length / tail.length;
-  const repeats = tail.slice(1).filter((d, i) => d === tail[i]).length;
-  const transitions = tail.slice(1).filter((d, i) => (tail[i] === 1 || tail[i] === 2) && d >= 3 && d <= 9).length;
-  return Math.round((freq * 45 + (transitions / Math.max(1, tail.length - 1)) * 35 + (repeats / Math.max(1, tail.length - 1)) * 20) * 100) / 100;
+  const score = digitPickerEngine(digits) * 30
+    + repetitionPatternsEngine(digits) * 10
+    + digitProcessorEngine(digits) * 35
+    + digitRecognitionEngine(digits) * 10
+    + sniperTimingEngine(digits) * 15;
+  return Math.round(score * 100) / 100;
 };
 
 export default function SevenBot() {
