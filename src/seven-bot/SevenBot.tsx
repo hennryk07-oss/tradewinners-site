@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { buildAuthorizationUrl, handleOAuthCallback, getAuthInfo } from '@/external/deriv-core';
+import { buildAuthorizationUrl, handleOAuthCallback, getAuthInfo, fetchAccounts, getWebSocketOTP } from '@/external/deriv-core';
 import './seven-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '';
-const WS_URL = `wss://ws.derivws.com/websockets/v3?app_id=${APP_ID}`;
+const PUBLIC_WS_URL = 'wss://api.derivws.com/trading/v1/options/ws/public';
 const FALLBACK_MARKETS = [
   'R_10','R_25','R_50','R_75','R_100',
   '1HZ10V','1HZ25V','1HZ50V','1HZ75V','1HZ100V',
@@ -90,7 +90,11 @@ export default function SevenBot() {
       if (!APP_ID) throw new Error('Deriv App ID is missing from the build configuration.');
       const info = await getAuthInfo();
       if (info?.access_token) {
-        openSocket(info.access_token);
+        const accounts = await fetchAccounts(info, APP_ID);
+        const demo = accounts.find(a => a.account_type === 'demo' && a.status === 'active') || accounts.find(a => a.account_type === 'demo');
+        if (!demo) throw new Error('No demo Options account was found for this Deriv login.');
+        const wsUrl = await getWebSocketOTP(demo.account_id, info, APP_ID);
+        openSocket(wsUrl, demo);
         return;
       }
       const url = await buildAuthorizationUrl({
@@ -104,17 +108,24 @@ export default function SevenBot() {
       setStatus('CONNECTION ERROR');
       setError(e instanceof Error ? e.message : 'Could not start Deriv connection.');
     }
-  }, []);
+  }, [openSocket]);
 
-  const openSocket = useCallback((token?: string) => {
+  const openSocket = useCallback((url: string = PUBLIC_WS_URL, authAccount?: { account_id: string; account_type: 'demo' | 'real'; currency: string }) => {
     if (socket.current) socket.current.close();
-    const ws = new WebSocket(WS_URL);
+    const ws = new WebSocket(url);
     socket.current = ws;
     ws.onopen = () => {
       setConnected(true);
-      setStatus(token ? 'AUTHORIZING ACCOUNT' : 'LIVE MARKET FEED');
-      if (token) send({ authorize: token });
-      else send({ active_symbols: 'brief', product_type: 'basic' });
+      if (authAccount) {
+        authorizedRef.current = true;
+        setAuthorized(true);
+        setAccount(authAccount.account_id);
+        setAccountType(authAccount.account_type === 'demo' ? 'DEMO ACCOUNT' : 'REAL ACCOUNT');
+        setStatus('CONNECTED TO DERIV');
+      } else {
+        setStatus('LIVE PUBLIC MARKET FEED');
+      }
+      send({ active_symbols: 'brief', product_type: 'basic' });
     };
     ws.onmessage = event => {
       const msg = JSON.parse(event.data);
@@ -129,13 +140,10 @@ export default function SevenBot() {
         return;
       }
       if (msg.msg_type === 'authorize') {
+        // Legacy authorize responses are not expected on the OTP-authenticated API.
         authorizedRef.current = true;
         setAuthorized(true);
         setConnecting(false);
-        setAccount(msg.authorize?.loginid || '');
-        setAccountType(msg.authorize?.is_virtual ? 'DEMO ACCOUNT' : 'REAL ACCOUNT');
-        setStatus('CONNECTED TO DERIV');
-        send({ active_symbols: 'brief', product_type: 'basic' });
       }
       if (msg.msg_type === 'active_symbols') {
         const all = (msg.active_symbols || []).filter((x: any) => /volatility/i.test(x.display_name || '') || /^(R_|1HZ|JD)/.test(x.symbol || ''));
@@ -221,7 +229,7 @@ export default function SevenBot() {
       setSelectedMarket(market.name);
       setOutcome('PRICING CONTRACT');
       cooldown.current = now + 12000;
-      const id = send({ proposal: 1, amount, basis: 'stake', contract_type: 'DIGITOVER', currency: 'USD', duration: 1, duration_unit: 't', symbol: market.symbol, barrier: '2' });
+      const id = send({ proposal: 1, amount, basis: 'stake', contract_type: 'DIGITOVER', currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol: market.symbol, barrier: '2' });
       if (id) pending.current[id] = market.symbol;
     }
   }, [send, stake]);
@@ -233,11 +241,28 @@ export default function SevenBot() {
       setConnecting(true);
       setStatus('VERIFYING DERIV LOGIN');
       handleOAuthCallback(window.location.href, { clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' })
-        .then(info => { openSocket(info.access_token); })
+        .then(async info => {
+          const accounts = await fetchAccounts(info, APP_ID);
+          const demo = accounts.find(a => a.account_type === 'demo' && a.status === 'active') || accounts.find(a => a.account_type === 'demo');
+          if (!demo) throw new Error('No demo Options account was found for this Deriv login.');
+          const wsUrl = await getWebSocketOTP(demo.account_id, info, APP_ID);
+          openSocket(wsUrl, demo);
+        })
         .catch(e => { setError(e instanceof Error ? e.message : 'Deriv authorization failed.'); setConnecting(false); setStatus('AUTHORIZATION FAILED'); });
     } else {
       const info = getAuthInfo();
-      if (info?.access_token) { setShowWelcome(true); openSocket(info.access_token); }
+      if (info?.access_token) {
+        fetchAccounts(info, APP_ID)
+          .then(async accounts => {
+            const demo = accounts.find(a => a.account_type === 'demo' && a.status === 'active') || accounts.find(a => a.account_type === 'demo');
+            if (!demo) throw new Error('No demo Options account was found for this Deriv login.');
+            const wsUrl = await getWebSocketOTP(demo.account_id, info, APP_ID);
+            openSocket(wsUrl, demo);
+          })
+          .catch(e => { setError(e instanceof Error ? e.message : 'Could not restore Deriv connection.'); setStatus('CONNECTION ERROR'); });
+      } else {
+        openSocket(PUBLIC_WS_URL);
+      }
     }
     return () => { socket.current?.close(); };
   }, [openSocket]);
