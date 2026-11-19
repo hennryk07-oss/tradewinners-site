@@ -1,0 +1,188 @@
+import type { TickSample } from '../engine';
+import { evaluateStrategyEvidence, type StrategyEvidence, type StrategyContractType } from './strategy-signal-evidence';
+import { buildDerivProposal, type DerivProposalInput } from './deriv-strategy-adapters';
+import type { StrategyId } from './strategy-registry';
+
+export type NewStrategyId = Exclude<StrategyId, 'over2'>;
+export type StrategyQuote = {
+    id?: string;
+    streamed?: boolean;
+    ask_price?: number | string;
+    payout?: number | string;
+    spot_time?: number | string;
+    valid_to?: number | string;
+    contract_type?: string;
+    underlying_symbol?: string;
+    barrier?: string | number;
+    barrier2?: string | number;
+};
+export type InOutBarrierConfig = { lowerBarrier: number; upperBarrier: number };
+export type StrategyEngineConfig = {
+    symbol: string;
+    stake: number;
+    currency: string;
+    durationTicks?: number;
+    nowEpoch?: number;
+    minimumExpectedNet?: number;
+    barriers?: InOutBarrierConfig;
+};
+export type StrategyTradeCandidate = {
+    strategyId: NewStrategyId;
+    contractType: StrategyContractType;
+    symbol: string;
+    stake: number;
+    durationTicks: number;
+    proposalId: string;
+    askPrice: number;
+    payout: number;
+    breakEvenProbability: number;
+    conservativeExpectedNet: number;
+    evidence: StrategyEvidence;
+    barriers?: InOutBarrierConfig;
+};
+export type StrategyEngineEvaluation = {
+    strategyId: NewStrategyId;
+    proposalRequests: Record<string, unknown>[];
+    candidate: StrategyTradeCandidate | null;
+    rejected: { contractType: string; reason: string }[];
+    status: 'READY_FOR_PROPOSAL' | 'STAND_ASIDE' | 'PROPOSAL_REQUIRED';
+    reason: string;
+};
+
+const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
+    parity: ['DIGITEVEN', 'DIGITODD'],
+    'rise-fall': ['CALL', 'PUT'],
+    asian: ['ASIANU', 'ASIAND'],
+    'in-out': ['EXPIRYRANGE', 'EXPIRYMISS'],
+};
+
+export const DEFAULT_STRATEGY_DURATION: Record<NewStrategyId, number> = {
+    parity: 1,
+    'rise-fall': 1,
+    asian: 5,
+    'in-out': 5,
+};
+
+function isInOut(type: StrategyContractType): boolean {
+    return type === 'EXPIRYRANGE' || type === 'EXPIRYMISS';
+}
+
+export function buildStrategyProposalRequests(
+    strategyId: NewStrategyId,
+    config: StrategyEngineConfig,
+): Record<string, unknown>[] {
+    if (!config.symbol || !/^[A-Z0-9_]+$/.test(config.symbol)) throw new Error('A valid Deriv market symbol is required.');
+    if (!Number.isFinite(config.stake) || config.stake <= 0) throw new Error('A positive fixed stake is required.');
+    if (!/^[A-Z]{3}$/.test(config.currency)) throw new Error('A valid account currency is required.');
+    const durationTicks = config.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId];
+    if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Duration must be a positive whole number of ticks.');
+    if (strategyId === 'asian' && durationTicks !== 5) throw new Error('Asian Up / Down is configured for exactly five ticks.');
+    if (strategyId === 'in-out' && (!config.barriers ||
+        !Number.isFinite(config.barriers.lowerBarrier) ||
+        !Number.isFinite(config.barriers.upperBarrier) ||
+        config.barriers.lowerBarrier >= config.barriers.upperBarrier)) {
+        throw new Error('In / Out requires explicit ascending lower and upper barrier offsets.');
+    }
+    return CONTRACTS[strategyId].map(contractType => {
+        const input: DerivProposalInput = {
+            symbol: config.symbol, contractType, stake: config.stake, currency: config.currency, durationTicks,
+            ...(isInOut(contractType) ? {
+                barrier: config.barriers!.lowerBarrier,
+                barrier2: config.barriers!.upperBarrier,
+            } : {}),
+        };
+        return buildDerivProposal(input);
+    });
+}
+
+export function validateStrategyQuote(
+    strategyId: NewStrategyId,
+    contractType: StrategyContractType,
+    quote: StrategyQuote,
+    expected: StrategyEngineConfig,
+): { valid: boolean; reason?: string; cost?: number; payout?: number } {
+    if (!CONTRACTS[strategyId].includes(contractType)) return { valid: false, reason: 'Contract type does not belong to this strategy.' };
+    if (!quote?.id || quote.streamed !== true) return { valid: false, reason: 'A fresh streamed Deriv proposal ID is required.' };
+    const cost = Number(quote.ask_price), payout = Number(quote.payout);
+    if (!Number.isFinite(cost) || cost <= 0 || Math.abs(cost - expected.stake) > 0.000001) {
+        return { valid: false, reason: 'Proposal does not match the configured fixed stake.' };
+    }
+    if (!Number.isFinite(payout) || payout <= cost) return { valid: false, reason: 'Proposal payout does not exceed its cost.' };
+    if (quote.contract_type !== contractType) return { valid: false, reason: 'Proposal contract type does not match the selected strategy signal.' };
+    if (quote.underlying_symbol !== expected.symbol) return { valid: false, reason: 'Proposal market does not match the verified market.' };
+    const now = expected.nowEpoch ?? Math.floor(Date.now() / 1000);
+    const spotTime = Number(quote.spot_time), validTo = Number(quote.valid_to);
+    if (!Number.isFinite(spotTime) || spotTime > now + 2 || now - spotTime > 5) return { valid: false, reason: 'Proposal is missing a fresh server timestamp.' };
+    if (!Number.isFinite(validTo) || validTo <= now) return { valid: false, reason: 'Proposal has expired or has no valid-to timestamp.' };
+    if (isInOut(contractType)) {
+        if (!expected.barriers ||
+            Number(quote.barrier) !== expected.barriers.lowerBarrier ||
+            Number(quote.barrier2) !== expected.barriers.upperBarrier) {
+            return { valid: false, reason: 'Proposal barriers do not match the configured In / Out offsets.' };
+        }
+    } else if (quote.barrier !== undefined || quote.barrier2 !== undefined) {
+        return { valid: false, reason: 'Unexpected barriers were attached to a non-range contract.' };
+    }
+    return { valid: true, cost, payout };
+}
+
+export function buildStrategyBuyRequest(candidate: StrategyTradeCandidate, reqId: number): Record<string, unknown> {
+    if (!candidate.proposalId || !Number.isInteger(reqId) || reqId < 1) throw new Error('A streamed proposal ID and valid request ID are required.');
+    return { buy: candidate.proposalId, price: candidate.askPrice, req_id: reqId };
+}
+
+export function evaluateStrategyEngine(
+    strategyId: NewStrategyId,
+    samples: TickSample[],
+    proposals: Partial<Record<StrategyContractType, StrategyQuote>>,
+    config: StrategyEngineConfig,
+): StrategyEngineEvaluation {
+    const durationTicks = config.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId];
+    const proposalRequests = buildStrategyProposalRequests(strategyId, { ...config, durationTicks });
+    const rejected: { contractType: string; reason: string }[] = [];
+    const candidates: StrategyTradeCandidate[] = [];
+    for (const contractType of CONTRACTS[strategyId]) {
+        const quote = proposals[contractType];
+        if (!quote) {
+            rejected.push({ contractType, reason: 'Waiting for a fresh Deriv proposal.' });
+            continue;
+        }
+        const validation = validateStrategyQuote(strategyId, contractType, quote, { ...config, durationTicks });
+        if (!validation.valid || validation.cost === undefined || validation.payout === undefined) {
+            rejected.push({ contractType, reason: validation.reason || 'Proposal validation failed.' });
+            continue;
+        }
+        const breakEvenProbability = validation.cost / validation.payout;
+        const evidence = evaluateStrategyEvidence({
+            strategyId, contractType, samples, durationTicks, breakEvenProbability,
+            ...(strategyId === 'in-out' && config.barriers ? {
+                lowerBarrier: config.barriers.lowerBarrier,
+                upperBarrier: config.barriers.upperBarrier,
+            } : {}),
+        });
+        if (!evidence.eligibleForProposal) {
+            rejected.push({ contractType, reason: evidence.reason });
+            continue;
+        }
+        const conservativeExpectedNet = evidence.lowerConfidenceBound * validation.payout - validation.cost;
+        if (conservativeExpectedNet <= (config.minimumExpectedNet ?? 0)) {
+            rejected.push({ contractType, reason: 'Conservative out-of-sample expected net is not positive.' });
+            continue;
+        }
+        candidates.push({
+            strategyId, contractType, symbol: config.symbol, stake: config.stake, durationTicks,
+            proposalId: quote.id!, askPrice: validation.cost, payout: validation.payout,
+            breakEvenProbability, conservativeExpectedNet, evidence,
+            ...(strategyId === 'in-out' && config.barriers ? { barriers: config.barriers } : {}),
+        });
+    }
+    candidates.sort((a, b) => b.conservativeExpectedNet - a.conservativeExpectedNet);
+    const candidate = candidates[0] ?? null;
+    return {
+        strategyId, proposalRequests, candidate, rejected,
+        status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
+        reason: candidate
+            ? 'Evidence and proposal gates passed. A separate demo execution gate is still required before any purchase.'
+            : rejected.length ? 'No contract passed all evidence and proposal checks; stand aside.' : 'Waiting for fresh strategy-specific proposals.',
+    };
+}
