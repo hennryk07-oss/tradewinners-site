@@ -25,8 +25,11 @@ describe('volatility intelligence analytics', () => {
     expect(evidence.testObservations).toBeGreaterThan(100);
     expect(evidence.validated).toBe(true);
   });
-  test('does not validate insufficient evidence', () => {
-    expect(evaluateDurationOutOfSample(stableSamples(100), 1).validated).toBe(false);
+  test('requires 500 ticks and at least 100 combined validation plus holdout observations', () => {
+    expect(evaluateDurationOutOfSample(stableSamples(499), 1).validated).toBe(false);
+    const evidence = evaluateDurationOutOfSample(stableSamples(500), 1);
+    expect(evidence.validationObservations + evidence.testObservations).toBeGreaterThanOrEqual(100);
+    expect(evidence.validated).toBe(true);
   });
   test('classifies stable, sufficiently sampled markets without predicting a digit', () => {
     expect(analyzeRegime(stableSamples(500)).regime).toBe('FAVOURABLE');

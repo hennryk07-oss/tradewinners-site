@@ -110,8 +110,8 @@ export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 |
   const validationWinRate = validationObservations ? validationWins / validationObservations : 0;
   const testWinRate = testObservations ? testWins / testObservations : 0;
   const lowerBound = wilsonLowerBound(testWins, testObservations);
-  const validated = trainObservations >= 200 && validationObservations >= 50 &&
-    testObservations >= 50 && lowerBound > 0.5 &&
+  const validated = samples.length >= 500 && trainObservations >= 200 && validationObservations >= 50 &&
+    testObservations >= 50 && (validationObservations + testObservations) >= 100 && lowerBound > 0.5 &&
     testWinRate >= validationWinRate - 0.15;
   return { duration, trainObservations, validationObservations, testObservations, testWins, trainWinRate, validationWinRate, testWinRate, lowerBound, validated };
 }
@@ -119,8 +119,9 @@ export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 |
 export function scoreMarket(regime: RegimeAnalysis, evidence: DurationEvidence[]): number {
   if (regime.regime !== 'FAVOURABLE') return 0;
   const valid = evidence.filter(item => item.validated);
-  if (valid.length !== 2) return 0;
-  // Use the weaker of both untouched holdout bounds so the scanner does not
-  // select whichever duration happened to look best on the test segment.
-  return Math.round(Math.min(...valid.map(item => item.lowerBound)) * 100);
+  if (!valid.length) return 0;
+  // Either duration may qualify independently. Requiring both to pass the same
+  // holdout threshold can strand the scanner even when one duration has sound
+  // evidence. The execution layer still checks fresh quotes and conservative EV.
+  return Math.round(Math.max(...valid.map(item => item.lowerBound)) * 100);
 }

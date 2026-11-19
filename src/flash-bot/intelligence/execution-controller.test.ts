@@ -27,6 +27,15 @@ describe('fixed stake execution controls', () => {
     expect(quote?.conservativeExpectedNet).toBeGreaterThan(0);
     expect(selectPositiveExpectedValueQuote({ 1: validProposal }, { 1: evidence(0.2), 2: evidence(0.2) }, { symbol: 'R_10', stake: 0.35, balance: 1 })).toBeNull();
   });
+  test('allows one independently validated duration while rejecting the unvalidated duration', () => {
+    const quote = selectPositiveExpectedValueQuote(
+      { 1: validProposal, 2: { ...validProposal, id: 'proposal-2' } },
+      { 1: evidence(0.6), 2: { ...evidence(0.4, false), duration: 2 } },
+      { symbol: 'R_10', stake: 0.35, balance: 1 }
+    );
+    expect(quote?.duration).toBe(1);
+    expect(quote?.conservativeExpectedNet).toBeGreaterThan(0);
+  });
   test('uses proposal IDs only for streamed quotes and direct parameters for unary quotes', () => {
     const streamed = buildDerivBuyRequest({ proposal: { id: 'stream-id', streamed: true }, cost: 0.35, reqId: 10, stake: 0.35, symbol: '1HZ10V', currency: 'USD', duration: 1 });
     expect(streamed).toMatchObject({ buy: 'stream-id', price: 0.35, req_id: 10 });

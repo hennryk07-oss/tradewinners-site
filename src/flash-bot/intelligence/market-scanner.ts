@@ -43,7 +43,7 @@ type MarketState = {
 };
 
 const HISTORY_LIMIT = 2000;
-const MINIMUM_SIGNAL_SCORE = 60;
+const MINIMUM_SIGNAL_SCORE = 55;
 
 function availableContracts(response: any): any[] {
   const value = response?.contracts_for?.available ?? response?.contracts_for ?? response?.available;

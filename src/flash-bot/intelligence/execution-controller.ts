@@ -78,10 +78,13 @@ export function selectPositiveExpectedValueQuote(
   expected: { symbol: string; stake: number; balance: number; minimumExpectedNet?: number; nowEpoch?: number }
 ): ValidatedQuote | null {
   const candidates: ValidatedQuote[] = [];
-  if (!evidence[1]?.validated || !evidence[2]?.validated) return null;
-  // Both durations must pass validation; use the weaker holdout bound for
-  // payout comparison to avoid choosing the apparent winner of the test set.
-  const conservativeProbability = Math.min(evidence[1].lowerBound, evidence[2].lowerBound);
+  const validatedBounds = ([1, 2] as const)
+    .filter(duration => evidence[duration]?.validated)
+    .map(duration => evidence[duration].lowerBound);
+  if (!validatedBounds.length) return null;
+  // Use only independently validated durations. If one duration passes, it
+  // can be considered on its own; an unvalidated duration cannot veto it.
+  const conservativeProbability = Math.min(...validatedBounds);
   ([1, 2] as const).forEach(duration => {
     const proposal = quotes[duration], estimate = evidence[duration];
     if (!proposal || !estimate?.validated) return;
