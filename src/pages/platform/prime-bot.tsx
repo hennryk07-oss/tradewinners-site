@@ -45,7 +45,8 @@ export default function PrimeBot() {
     const [history, setHistory] = useState<SmartTraderTick[]>([]);
     const [payout, setPayout] = useState<number | null>(null);
     const [lastTrade, setLastTrade] = useState('No trades this session');
-    const [net, setNet] = useState(0);\n    const [digitScan, setDigitScan] = useState<ReturnType<typeof analyzeDigitCandidates> | null>(null);
+    const [net, setNet] = useState(0);
+    const [digitScan, setDigitScan] = useState<ReturnType<typeof analyzeDigitCandidates> | null>(null);
 
     const optionsRef = useRef({ symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets });
     optionsRef.current = { symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets };
