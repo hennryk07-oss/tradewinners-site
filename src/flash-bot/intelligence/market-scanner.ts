@@ -42,7 +42,8 @@ type MarketState = {
   pipSize?: number | null;
 };
 
-const HISTORY_LIMIT = 2000;
+const HISTORY_LIMIT = 1000;
+const HISTORICAL_TICK_WINDOW = 1000;
 const MINIMUM_SIGNAL_SCORE = 55;
 
 function availableContracts(response: any): any[] {
@@ -59,6 +60,7 @@ export class VolatilityMarketScanner {
   private registry: MarketDefinition[];
   private markets = new Map<string, MarketState>();
   private contractsRequests = new Map<number, string>();
+  private historyRequests = new Map<number, string>();
   private activeSymbolsRequest = 50000;
   private active = false;
   private selectedSymbol: string | null = null;
@@ -92,6 +94,7 @@ export class VolatilityMarketScanner {
   stop(send?: Send): void {
     this.active = false;
     this.contractsRequests.clear();
+    this.historyRequests.clear();
     if (send) this.markets.forEach(market => {
       if (market.subscriptionId) send({ forget: market.subscriptionId });
     });
@@ -104,9 +107,61 @@ export class VolatilityMarketScanner {
     this.selectedSymbol = null;
   }
 
+  private ingestSamples(market: MarketState, incoming: TickSample[]): void {
+    const byEpoch = new Map<number, TickSample>();
+    market.samples.forEach(sample => byEpoch.set(sample.epoch, sample));
+    incoming.forEach(sample => byEpoch.set(sample.epoch, sample));
+    market.samples = [...byEpoch.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_LIMIT);
+    const latest = market.samples[market.samples.length - 1];
+    if (!latest) return;
+    market.latestQuote = Number(latest.quote);
+    market.lastDigit = latest.digit;
+    market.latestEpoch = latest.epoch;
+    const regime = analyzeRegime(market.samples);
+    const evidence = {
+      1: evaluateDurationOutOfSample(market.samples, 1),
+      2: evaluateDurationOutOfSample(market.samples, 2),
+    };
+    market.regime = regime.regime;
+    market.evidence = evidence;
+    market.score = scoreMarket(regime, [evidence[1], evidence[2]]);
+  }
+
+  private buildUpdate(): ScannerUpdate {
+    const candidates = [...this.markets.values()]
+      .filter(item => item.connection === 'SUBSCRIBED' && item.lastDigit !== null &&
+        isEligibleDigit(item.lastDigit) && item.regime === 'FAVOURABLE' &&
+        item.score >= MINIMUM_SIGNAL_SCORE && item.evidence &&
+        (item.evidence[1].validated || item.evidence[2].validated))
+      .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
+    const best = candidates[0];
+    let opportunity: ApprovedOpportunity | undefined;
+    if (best) this.selectedSymbol = best.definition.symbol;
+    if (best && best.emittedEpoch !== best.latestEpoch) {
+      best.emittedEpoch = best.latestEpoch;
+      opportunity = {
+        symbol: best.definition.symbol,
+        digit: Number(best.lastDigit),
+        quote: Number(best.latestQuote),
+        epoch: best.latestEpoch,
+        score: best.score,
+        evidence: best.evidence as Record<1 | 2, DurationEvidence>,
+      };
+    } else if (!best) {
+      this.selectedSymbol = null;
+    }
+    return { markets: this.snapshot(), opportunity };
+  }
+
   handleMessage(data: any, send: Send): ScannerUpdate | null {
     if (!this.active || !data) return null;
     if (data.error) {
+      const failedHistorySymbol = this.historyRequests.get(Number(data.req_id));
+      if (failedHistorySymbol) {
+        this.historyRequests.delete(Number(data.req_id));
+        // Historical warm-up is an enhancement, not a dependency: continue
+        // collecting live ticks if Deriv cannot return history for a symbol.
+      }
       const failedSymbol = this.contractsRequests.get(Number(data.req_id));
       if (failedSymbol) {
         this.contractsRequests.delete(Number(data.req_id));
@@ -137,6 +192,20 @@ export class VolatilityMarketScanner {
       return { markets: this.snapshot() };
     }
 
+    const historySymbol = this.historyRequests.get(Number(data.req_id));
+    if (data.msg_type === 'history' && historySymbol) {
+      this.historyRequests.delete(Number(data.req_id));
+      const market = this.markets.get(historySymbol);
+      if (!market || market.pipSize === null || !data.history?.prices || !data.history?.times) return { markets: this.snapshot() };
+      const historical: TickSample[] = data.history.prices.map((rawQuote: unknown, index: number) => {
+        const quote = Number(rawQuote), epoch = Number(data.history.times[index]);
+        const digits = Number.isFinite(quote) ? quote.toFixed(Number(market.pipSize)).replace(/\\D/g, '') : '';
+        return { quote, epoch, digit: digits.length ? Number(digits[digits.length - 1]) : -1 };
+      }).filter((sample: TickSample) => Number.isFinite(sample.quote) && Number.isFinite(sample.epoch) && sample.digit >= 0 && sample.digit <= 9);
+      this.ingestSamples(market, historical);
+      return this.buildUpdate();
+    }
+
     const contractSymbol = this.contractsRequests.get(Number(data.req_id));
     if (data.msg_type === 'contracts_for' && contractSymbol) {
       this.contractsRequests.delete(Number(data.req_id));
@@ -152,6 +221,9 @@ export class VolatilityMarketScanner {
       if (!supported) {
         market.connection = 'UNAVAILABLE';
       } else if (!market.subscriptionId) {
+        const historyReqId = ++this.activeSymbolsRequest;
+        this.historyRequests.set(historyReqId, contractSymbol);
+        send({ ticks_history: contractSymbol, count: HISTORICAL_TICK_WINDOW, end: 'latest', style: 'ticks', req_id: historyReqId });
         const subscribed = send({ ticks: contractSymbol, subscribe: 1 });
         market.connection = subscribed ? 'VERIFYING' : 'UNAVAILABLE';
       }
@@ -173,42 +245,8 @@ export class VolatilityMarketScanner {
     const digit = digits.length ? Number(digits[digits.length - 1]) : -1;
     if (!Number.isInteger(digit) || digit < 0 || digit > 9) return null;
 
-    market.samples = [...market.samples, { digit, epoch, quote }].slice(-HISTORY_LIMIT);
-    market.latestQuote = quote;
-    market.lastDigit = digit;
-    market.latestEpoch = epoch;
-    const regime = analyzeRegime(market.samples);
-    const evidence = {
-      1: evaluateDurationOutOfSample(market.samples, 1),
-      2: evaluateDurationOutOfSample(market.samples, 2),
-    };
-    market.regime = regime.regime;
-    market.evidence = evidence;
-    market.score = scoreMarket(regime, [evidence[1], evidence[2]]);
-
-    const candidates = [...this.markets.values()]
-      .filter(item => item.connection === 'SUBSCRIBED' && item.lastDigit !== null &&
-        isEligibleDigit(item.lastDigit) && item.regime === 'FAVOURABLE' &&
-        item.score >= MINIMUM_SIGNAL_SCORE && item.evidence &&
-        (item.evidence[1].validated || item.evidence[2].validated))
-      .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
-    const best = candidates[0];
-    let opportunity: ApprovedOpportunity | undefined;
-    if (best) this.selectedSymbol = best.definition.symbol;
-    if (best && best.emittedEpoch !== best.latestEpoch) {
-      best.emittedEpoch = best.latestEpoch;
-      opportunity = {
-        symbol: best.definition.symbol,
-        digit: Number(best.lastDigit),
-        quote: Number(best.latestQuote),
-        epoch: best.latestEpoch,
-        score: best.score,
-        evidence: best.evidence as Record<1 | 2, DurationEvidence>,
-      };
-    } else if (!best) {
-      this.selectedSymbol = null;
-    }
-    return { markets: this.snapshot(), opportunity };
+    this.ingestSamples(market, [{ digit, epoch, quote }]);
+    return this.buildUpdate();
   }
 
   getEvidence(symbol: string): Record<1 | 2, DurationEvidence> | null {
