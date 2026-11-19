@@ -86,8 +86,32 @@ describe('Deriv volatility market scanner', () => {
     }, send);
     const market = scanner.snapshot().find(item => item.symbol === 'R_10');
     expect(market?.historicalCount).toBe(1000);
+    expect(market?.historyStatus).toBe('LOADED');
     expect(market?.sampleCount).toBe(1000);
     expect(market?.connection).toBe('VERIFYING');
   });
 
+});
+
+
+describe('historical warm-up fallback', () => {
+  test('marks rejected history requests as failed while retaining live tick collection', () => {
+    const scanner = new VolatilityMarketScanner();
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }] }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [{ contract_type: 'DIGITOVER' }] } }, send);
+    const historyRequest = sent.find(item => item.ticks_history);
+    scanner.handleMessage({ msg_type: 'error', req_id: historyRequest?.req_id,
+      error: { message: 'Historical data unavailable' } }, send);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.historyStatus).toBe('FAILED');
+    scanner.handleMessage({ msg_type: 'tick',
+      tick: { symbol: 'R_10', quote: 100.03, epoch: 1, pip_size: 2 } }, send);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1);
+  });
 });

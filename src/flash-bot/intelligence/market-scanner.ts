@@ -3,6 +3,7 @@ import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarke
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 
 export type MarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
+export type HistoryStatus = 'NOT_REQUESTED' | 'PENDING' | 'LOADED' | 'FAILED' | 'TIMED_OUT';
 export type MarketSnapshot = {
   symbol: string;
   label: string;
@@ -14,6 +15,8 @@ export type MarketSnapshot = {
   selected: boolean;
   sampleCount: number;
   historicalCount: number;
+  historyStatus: HistoryStatus;
+  historyError: string | null;
   contractSupported: boolean;
 };
 export type ApprovedOpportunity = {
@@ -32,6 +35,9 @@ type MarketState = {
   connection: MarketConnection;
   samples: TickSample[];
   historicalCount: number;
+  historyStatus: HistoryStatus;
+  historyError: string | null;
+  historyRequestedAt: number | null;
   latestQuote: number | null;
   lastDigit: number | null;
   latestEpoch: number;
@@ -75,7 +81,7 @@ export class VolatilityMarketScanner {
   private resetMarkets(): void {
     this.markets.clear();
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
-      definition, connection: 'OFFLINE', samples: [], historicalCount: 0, latestQuote: null, lastDigit: null,
+      definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null,
       contractSupported: false, emittedEpoch: 0, pipSize: null,
     }));
@@ -159,10 +165,24 @@ export class VolatilityMarketScanner {
 
   handleMessage(data: any, send: Send): ScannerUpdate | null {
     if (!this.active || !data) return null;
+    // A missing ticks_history response must not leave warm-up pending forever.
+    // Live ticks continue to fill the rolling evidence window in fallback mode.
+    this.markets.forEach(market => {
+      if (market.historyStatus === 'PENDING' && market.historyRequestedAt !== null && Date.now() - market.historyRequestedAt >= 15000) {
+        market.historyStatus = 'TIMED_OUT';
+        market.historyError = 'No historical response received within 15 seconds; continuing with live ticks.';
+      }
+    });
     if (data.error) {
       const failedHistorySymbol = this.historyRequests.get(Number(data.req_id));
       if (failedHistorySymbol) {
         this.historyRequests.delete(Number(data.req_id));
+        const historyMarket = this.markets.get(failedHistorySymbol);
+        if (historyMarket) {
+          historyMarket.historyStatus = 'FAILED';
+          historyMarket.historyRequestedAt = null;
+          historyMarket.historyError = String(data.error.message || 'Deriv rejected the historical tick request.');
+        }
         // Historical warm-up is an enhancement, not a dependency: continue
         // collecting live ticks if Deriv cannot return history for a symbol.
       }
@@ -200,13 +220,21 @@ export class VolatilityMarketScanner {
     if (data.msg_type === 'history' && historySymbol) {
       this.historyRequests.delete(Number(data.req_id));
       const market = this.markets.get(historySymbol);
-      if (!market || market.pipSize === null || !data.history?.prices || !data.history?.times) return { markets: this.snapshot() };
+      if (!market) return { markets: this.snapshot() };
+      market.historyRequestedAt = null;
+      if (market.pipSize === null || !Array.isArray(data.history?.prices) || !Array.isArray(data.history?.times)) {
+        market.historyStatus = 'FAILED';
+        market.historyError = 'Historical response did not contain matching prices and times arrays.';
+        return { markets: this.snapshot() };
+      }
       const historical: TickSample[] = data.history.prices.map((rawQuote: unknown, index: number) => {
         const quote = Number(rawQuote), epoch = Number(data.history.times[index]);
         const digits = Number.isFinite(quote) ? quote.toFixed(Number(market.pipSize)).replace(/\D/g, '') : '';
         return { quote, epoch, digit: digits.length ? Number(digits[digits.length - 1]) : -1 };
       }).filter((sample: TickSample) => Number.isFinite(sample.quote) && Number.isFinite(sample.epoch) && sample.digit >= 0 && sample.digit <= 9);
       market.historicalCount = historical.length;
+      market.historyStatus = historical.length ? 'LOADED' : 'FAILED';
+      market.historyError = historical.length ? null : 'Deriv returned an empty historical tick window.';
       this.ingestSamples(market, historical);
       return this.buildUpdate();
     }
@@ -228,7 +256,15 @@ export class VolatilityMarketScanner {
       } else if (!market.subscriptionId) {
         const historyReqId = ++this.activeSymbolsRequest;
         this.historyRequests.set(historyReqId, contractSymbol);
-        send({ ticks_history: contractSymbol, count: HISTORICAL_TICK_WINDOW, end: 'latest', style: 'ticks', req_id: historyReqId });
+        market.historyStatus = 'PENDING';
+        market.historyError = null;
+        market.historyRequestedAt = Date.now();
+        if (!send({ ticks_history: contractSymbol, count: HISTORICAL_TICK_WINDOW, end: 'latest', style: 'ticks', req_id: historyReqId })) {
+          this.historyRequests.delete(historyReqId);
+          market.historyStatus = 'FAILED';
+          market.historyRequestedAt = null;
+          market.historyError = 'Could not send historical request; continuing with live ticks.';
+        }
         const subscribed = send({ ticks: contractSymbol, subscribe: 1 });
         market.connection = subscribed ? 'VERIFYING' : 'UNAVAILABLE';
       }
@@ -270,6 +306,8 @@ export class VolatilityMarketScanner {
       selected: market.definition.symbol === this.selectedSymbol,
       sampleCount: market.samples.length,
       historicalCount: market.historicalCount,
+      historyStatus: market.historyStatus,
+      historyError: market.historyError,
       contractSupported: market.contractSupported,
     }));
   }
