@@ -21,7 +21,7 @@ const BotHub = () => (
         <section className='seven-bot-hub__grid' aria-label='Trading strategies'>
             {strategies.map(strategy => (
                 <article className={`seven-bot-hub__card seven-bot-hub__card--${strategy.accent}`} key={strategy.id}>
-                    <div className='seven-bot-hub__card-top'><span>{strategy.number} / STRATEGY</span><b>'READY TO OPEN'</b></div>
+                    <div className='seven-bot-hub__card-top'><span>{strategy.number} / STRATEGY</span><b>READY TO OPEN</b></div>
                     <div className='seven-bot-hub__symbol'>{strategy.number}</div>
                     <h2>{strategy.name}</h2>
                     <div className='seven-bot-hub__subtitle'>{strategy.subtitle}</div>
