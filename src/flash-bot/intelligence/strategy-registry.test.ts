@@ -1,0 +1,44 @@
+import { STRATEGY_REGISTRY, StrategyAdapterRegistry } from './strategy-registry';
+
+describe('SEVEN 7 strategy adapter registry', () => {
+    it('lists all five independent strategies with bounded default risk', () => {
+        expect(Object.keys(STRATEGY_REGISTRY)).toHaveLength(5);
+        Object.values(STRATEGY_REGISTRY).forEach(strategy => {
+            expect(strategy.maxConsecutiveLosses).toBe(3);
+            expect(strategy.maxOpenContracts).toBe(1);
+            expect(strategy.maxDailyLoss).toBe(5);
+        });
+    });
+
+    it('does not allow strategies without a tested adapter to submit proposals', () => {
+        const registry = new StrategyAdapterRegistry();
+        expect(registry.isExecutable('parity')).toBe(false);
+        expect(() => registry.buildProposal('parity', {
+            symbol: 'R_100', contractType: 'DIGITEVEN', stake: 0.35, currency: 'USD', durationTicks: 1,
+        })).toThrow(/not enabled/);
+    });
+
+    it('rejects unsupported contract types and invalid stakes', () => {
+        const registry = new StrategyAdapterRegistry();
+        registry.register({
+            strategyId: 'parity',
+            supportedContractTypes: ['DIGITEVEN'],
+            buildProposal: input => ({ proposal: 1, ...input }),
+        });
+        expect(() => registry.buildProposal('parity', {
+            symbol: 'R_100', contractType: 'DIGITODD', stake: 0.35, currency: 'USD', durationTicks: 1,
+        })).toThrow(/not supported/);
+        expect(() => registry.buildProposal('parity', {
+            symbol: 'R_100', contractType: 'DIGITEVEN', stake: 0.01, currency: 'USD', durationTicks: 1,
+        })).toThrow(/minimum/);
+    });
+
+    it('only registers contract types assigned to the strategy', () => {
+        const registry = new StrategyAdapterRegistry();
+        expect(() => registry.register({
+            strategyId: 'parity',
+            supportedContractTypes: ['CALL'],
+            buildProposal: () => ({}),
+        })).toThrow(/not allowed/);
+    });
+});
