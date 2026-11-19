@@ -161,7 +161,7 @@ export function analyzeDigitCandidates(
         return { contractType, candidates: [], best: null, reason: 'At least 200 tick observations are required before the scanner can rank digit barriers.' };
     }
     const test = ticks.slice(Math.floor(ticks.length * 0.7));
-    const outcomes = test.slice(0, Math.max(0, test.length - duration));
+    const outcomes = test.slice(duration);
     if (outcomes.length < 40) {
         return { contractType, candidates: [], best: null, reason: 'Fewer than 40 out-of-sample outcomes are available. Collect more ticks.' };
     }
