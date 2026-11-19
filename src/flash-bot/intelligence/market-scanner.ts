@@ -117,7 +117,7 @@ export class VolatilityMarketScanner {
       return { markets: this.snapshot() };
     }
     if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.activeSymbolsRequest) {
-      const actual = new Map<string, any>((data.active_symbols || []).map((item: any) => [String(item.symbol), item]));
+      const actual = new Map<string, any>((data.active_symbols || []).map((item: any) => [String(item.symbol), item] as [string, any]));
       this.markets.forEach((market, symbol) => {
         const activeSymbol = actual.get(symbol);
         if (!activeSymbol) {
@@ -162,7 +162,7 @@ export class VolatilityMarketScanner {
     const epoch = Number(data.tick.epoch);
     const tickPipSize = Number(data.tick.pip_size);
     const pipSize = Number.isInteger(tickPipSize) && tickPipSize >= 0 ? tickPipSize : market.pipSize;
-    if (!Number.isFinite(quote) || !Number.isFinite(epoch) || !Number.isInteger(pipSize)) return null;
+    if (!Number.isFinite(quote) || !Number.isFinite(epoch) || pipSize === null || !Number.isInteger(pipSize)) return null;
     market.connection = 'SUBSCRIBED';
     const digits = quote.toFixed(pipSize).replace(/\D/g, '');
     const digit = digits.length ? Number(digits[digits.length - 1]) : -1;
