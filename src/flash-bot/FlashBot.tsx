@@ -71,7 +71,7 @@ export default function FlashBot() {
     const [analysis,setAnalysis] = useState(false);
     const [stopReason,setStopReason] = useState('');
     const [scores,setScores] = useState<Record<string,number>>({});
-    const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
+    const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
     const [logs,setLogs] = useState<string[]>([]);
     const log = useCallback((message:string) => setLogs(old => [new Date().toLocaleTimeString()+' · '+message,...old].slice(0,40)),[]);
@@ -256,7 +256,7 @@ export default function FlashBot() {
                             return;
                         }
                         const quote=quoteSelection.proposal;
-                        setQuoteMetrics({payout:quoteSelection.grossPayout,netProfit:quoteSelection.netProfitIfWon,expectedNet:quoteSelection.conservativeExpectedNet});
+                        setQuoteMetrics({payout:quoteSelection.grossPayout,netProfit:quoteSelection.netProfitIfWon});
                         if(!Number.isFinite(quoteSelection.cost)||quoteSelection.cost>balanceRef.current){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
@@ -441,7 +441,7 @@ export default function FlashBot() {
                 <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL==='---'?'—':lastPL.startsWith('-')?'LOSS':'WIN'}</span></div>
                 <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
                 <div className="seven-trade-grid"><div><small>MARKET DIRECTION</small><b>{marketDirection}</b></div><div><small>ENTRY FILTER</small><b>DIGITS 3–9 ONLY</b></div></div>
-                {quoteMetrics&&<div className="seven-profit-strip"><div><small>LIVE PROPOSAL · GROSS PAYOUT / NET IF WON</small><b>{quoteMetrics.payout.toFixed(2)} / {quoteMetrics.netProfit.toFixed(2)} / {quoteMetrics.expectedNet.toFixed(4)} {currency}</b></div></div>}
+                {quoteMetrics&&<div className="seven-profit-strip"><div><small>LIVE PROPOSAL · GROSS PAYOUT / NET IF WON</small><b>{quoteMetrics.payout.toFixed(2)} / {quoteMetrics.netProfit.toFixed(2)} {currency}</b></div></div>}
                 {strategyStats&&<div className="seven-profit-strip"><div><small>SETTLED STRATEGY · {strategyStats.validated?'OUT-OF-SAMPLE VALIDATED':'EVIDENCE INSUFFICIENT'} · {strategyStats.observations} CONTRACTS</small><b>Win rate {(strategyStats.winRate*100).toFixed(1)}% · Net {strategyStats.netPnl.toFixed(2)} · Return/stake {(strategyStats.netReturnPerStake*100).toFixed(1)}% · Drawdown {strategyStats.maxDrawdown.toFixed(2)}</b></div></div>}
                 {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
                 
