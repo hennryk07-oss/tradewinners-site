@@ -88,14 +88,20 @@ export class StrategyBotSession {
     private risk = new CapitalEfficiencyGuardian();
     private config: StrategyBotConfig | null = null;
     private selectedMarket: string | null = null;
+    private readonly accountId: string;
+    private riskDayKey = new Date().toISOString().slice(0, 10);
+    private dailyResults: number[] = [];
 
     constructor(
         strategyId: NewStrategyId,
         socket: WebSocket,
         onUpdate: (snapshot: StrategyBotSnapshot) => void,
+        accountId: string,
     ) {
         this.strategyId = strategyId;
+        this.accountId = accountId;
         this.onUpdate = onUpdate;
+        this.restoreDailyResults();
         this.send = payload => {
             if (socket.readyState !== WebSocket.OPEN) return false;
             socket.send(JSON.stringify(payload));
@@ -144,16 +150,16 @@ export class StrategyBotSession {
             return this.reject('Enter valid ascending In / Out barrier offsets before starting.');
         }
         this.config = { ...config };
+        this.rollRiskDay();
         this.risk = new CapitalEfficiencyGuardian({
             maxDailyLoss: config.maxDailyLoss,
             maxConsecutiveLosses: config.maxConsecutiveLosses,
             maxSimultaneousExposure: 1,
             minimumBalance: 0.35,
         });
-        this.completedTrades = 0;
-        this.consecutiveLosses = 0;
-        this.dailyNet = 0;
-        this.history = [];
+        this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
+        this.consecutiveLosses = this.trailingLosses();
+        this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
         this.lastProposalAt = 0;
         this.selectedMarket = null;
         this.active = true;
@@ -363,6 +369,7 @@ export class StrategyBotSession {
         if (!candidate) {
             const reasons = evaluation.rejected.map(item => item.contractType + ': ' + item.reason).join(' · ');
             this.lastReason = reasons || evaluation.reason;
+            this.forgetProposalSubscriptions(pending);
             this.pending = null;
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
             return;
@@ -370,12 +377,14 @@ export class StrategyBotSession {
         const risk = this.risk.canOpen(candidate.stake, this.balance ?? 0);
         if (!risk.allowed) {
             this.lastReason = 'Capital protection blocked entry: ' + risk.reason;
+            this.forgetProposalSubscriptions(pending);
             this.pending = null;
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
             return;
         }
         if (candidate.askPrice > (this.balance ?? 0)) {
             this.lastReason = 'Demo balance is insufficient for the validated fixed-stake proposal.';
+            this.forgetProposalSubscriptions(pending);
             this.pending = null;
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
             return;
@@ -408,8 +417,11 @@ export class StrategyBotSession {
             return;
         }
         const status = String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')).toLowerCase();
+        this.rollRiskDay();
         this.risk.settled(pnl);
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
+        this.dailyResults.push(pnl);
+        this.persistDailyResults();
         this.dailyNet += pnl;
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
         this.completedTrades += 1;
@@ -430,6 +442,46 @@ export class StrategyBotSession {
         this.publish();
     }
 
+    private dayKey(): string { return new Date().toISOString().slice(0, 10); }
+
+    private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.strategyId; }
+
+    private restoreDailyResults(): void {
+        this.riskDayKey = this.dayKey();
+        try {
+            if (typeof sessionStorage === 'undefined') return;
+            const raw = sessionStorage.getItem(this.storageKey());
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (parsed?.day === this.riskDayKey && Array.isArray(parsed.results)) {
+                this.dailyResults = parsed.results.map(Number).filter(Number.isFinite);
+                this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
+                this.consecutiveLosses = this.trailingLosses();
+            }
+        } catch { this.dailyResults = []; }
+    }
+
+    private persistDailyResults(): void {
+        try {
+            if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(this.storageKey(), JSON.stringify({ day: this.riskDayKey, results: this.dailyResults }));
+        } catch { this.lastReason = 'Session storage unavailable; risk counters remain active until this tab closes.'; }
+    }
+
+    private rollRiskDay(): void {
+        const today = this.dayKey();
+        if (today === this.riskDayKey) return;
+        this.riskDayKey = today;
+        this.dailyResults = [];
+        this.dailyNet = 0;
+        this.consecutiveLosses = 0;
+        this.persistDailyResults();
+    }
+
+    private trailingLosses(): number {
+        let count = 0;
+        for (let i = this.dailyResults.length - 1; i >= 0 && this.dailyResults[i] < 0; i--) count++;
+        return count;
+    }
     private publish(): void {
         const snapshots = this.scanner.snapshot();
         this.onUpdate({
