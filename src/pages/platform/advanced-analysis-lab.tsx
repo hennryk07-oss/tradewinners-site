@@ -29,7 +29,7 @@ const digitOf = (quote: number, pipSize = 2) => {
     return Number(fixed.replace('.', '').slice(-1));
 };
 
-type ToolCard = { name: string; category: string; description: string; status: 'LIVE' | 'AVAILABLE' | 'IN DEVELOPMENT'; href?: string; action?: string; workspace?: 'scanner' | 'digits' | 'bulk' | 'matches' | 'parity' | 'overunder' | 'direction'; external?: boolean };
+type ToolCard = { name: string; category: string; description: string; status: 'LIVE' | 'AVAILABLE' | 'IN DEVELOPMENT'; href?: string; action?: string; workspace?: 'scanner' | 'digits' | 'bulk' | 'matches' | 'parity' | 'overunder' | 'direction' | 'matrix'; external?: boolean };
 const toolCards: ToolCard[] = [
     { name: 'SEVEN 7 Live Digit Scanner', category: 'Market Scanners', description: 'Stream live Deriv ticks, inspect last-digit frequency, repetition and 3–9 share. Statistics are descriptive, not forecasts.', status: 'LIVE', action: 'Open live scanner' },
     { name: 'Digit Distribution Lab', category: 'AI & Analysis', description: 'Analyze a supplied digit sample, compare all ten digits and export the results as CSV.', status: 'LIVE', action: 'Open digit lab' },
@@ -44,16 +44,16 @@ const toolCards: ToolCard[] = [
     { name: 'Entry Scanner', category: 'Market Scanners', description: 'Monitor live Deriv ticks across the permitted Over 3–9 digit range and apply Market Regime checks. Analysis-only; no trade execution.', status: 'AVAILABLE', href: '/tools/entry-scanner', action: 'Open entry scanner' },
     { name: 'EVEN Radar & EO Analysis', category: 'Market Scanners', description: 'Inspect rolling even/odd counts, percentages and recent parity imbalance from live market data.', status: 'LIVE', action: 'Open parity radar', workspace: 'parity' },
     { name: 'Over/Under Pro', category: 'Market Scanners', description: 'Set a digit barrier and inspect the observed Over, Under and equals distribution in the current sample.', status: 'LIVE', action: 'Open Over/Under Pro', workspace: 'overunder' },
-    { name: 'Matrix Trader & Only Ups/Downs', category: 'Bots & Automation', description: 'Dedicated matrix and directional-contract workspaces are not implemented yet.', status: 'IN DEVELOPMENT' },
+    { name: 'SEVEN 7 Strategy Matrix', category: 'AI & Analysis', description: 'Compare observed parity, digit-over barriers, match frequency and quote direction side by side from the same live sample. Analysis only.', status: 'LIVE', action: 'Open strategy matrix', workspace: 'matrix' },
     { name: 'Manual Deriv Trading Terminal', category: 'Manual Trading', description: 'Open Deriv’s official DTrader for manual contract selection and order placement. Deriv handles your account session and execution.', status: 'AVAILABLE', href: 'https://app.deriv.com/dtrader', external: true, action: 'Open Deriv DTrader' },
     { name: 'Deriv Chart Workspace', category: 'Manual Trading', description: 'Open the existing Deriv chart tab inside the SEVEN 7 bot builder. This is a charting workspace, not a trade signal.', status: 'AVAILABLE', href: '/bot#chart', action: 'Open Deriv charts' },
     { name: 'Rise / Fall Monitor', category: 'Market Scanners', description: 'Review upward, downward and unchanged quote movement from the selected live Deriv market.', status: 'LIVE', action: 'Open Rise / Fall monitor', workspace: 'direction' },
 ];
 
 export default function AdvancedAnalysisLab() {
-    const [activeTab, setActiveTab] = useState<'overview' | 'scanner' | 'digits' | 'bulk' | 'matches' | 'parity' | 'overunder' | 'direction'>(() => {
+    const [activeTab, setActiveTab] = useState<'overview' | 'scanner' | 'digits' | 'bulk' | 'matches' | 'parity' | 'overunder' | 'direction' | 'matrix'>(() => {
         const workspace = new URLSearchParams(window.location.search).get('workspace');
-        return workspace === 'scanner' || workspace === 'digits' || workspace === 'bulk' || workspace === 'matches' || workspace === 'parity' || workspace === 'overunder' || workspace === 'direction' ? workspace : 'overview';
+        return workspace === 'scanner' || workspace === 'digits' || workspace === 'bulk' || workspace === 'matches' || workspace === 'parity' || workspace === 'overunder' || workspace === 'direction' || workspace === 'matrix' ? workspace : 'overview';
     });
     const [category, setCategory] = useState('All tools');
     const [market, setMarket] = useState('R_100');
@@ -188,6 +188,7 @@ export default function AdvancedAnalysisLab() {
             <button className={activeTab === 'parity' ? 'active' : ''} onClick={() => setActiveTab('parity')}>Even / Odd Radar</button>
             <button className={activeTab === 'overunder' ? 'active' : ''} onClick={() => setActiveTab('overunder')}>Over / Under</button>
             <button className={activeTab === 'direction' ? 'active' : ''} onClick={() => setActiveTab('direction')}>Rise / Fall</button>
+            <button className={activeTab === 'matrix' ? 'active' : ''} onClick={() => setActiveTab('matrix')}>Strategy Matrix</button>
         </nav>
 
         {activeTab === 'overview' && <>
@@ -261,6 +262,22 @@ export default function AdvancedAnalysisLab() {
             <div className='seven-tools__bars'>{liveQuotes.slice(-80).map((quote, index, values) => <div key={index}><b>{quote.toFixed(2)}</b><i><span style={{ height: Math.max(3, quote / Math.max(...values, 1) * 100) + '%' }} /></i><small>{index + 1}</small></div>)}</div>
             <p className='seven-tools__note'>This monitor records quote direction only. It does not calculate or emit an executable Rise/Fall signal.</p>
             {connection !== 'connected' && <p className='seven-tools__unsafe'>Connect live data in the Live Digit Scanner tab to populate this workspace.</p>}
+        </section>}
+
+        {activeTab === 'matrix' && <section className='seven-tools__panel'>
+            <div className='seven-tools__heading'><div><small>SEVEN 7 · MULTI-MODE ANALYSIS</small><h2>Strategy Matrix</h2><p>Compare several descriptive contract observations from one synchronized live sample.</p></div><b className='seven-tools__tag'>{liveDigits.length} SAMPLES</b></div>
+            ${control}
+            <div className='seven-tools__matrix'>
+                <div><span>MODE</span><b>OBSERVED COUNT</b><b>HISTORICAL SHARE</b><small>INTERPRETATION</small></div>
+                <div><span>EVEN</span><b>{liveStats.even}</b><b>{liveDigits.length ? (liveStats.even / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b><small>Parity sample</small></div>
+                <div><span>ODD</span><b>{parityOdd}</b><b>{liveDigits.length ? (parityOdd / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b><small>Parity sample</small></div>
+                <div><span>OVER 2</span><b>{liveDigits.filter(value => value > 2).length}</b><b>{liveDigits.length ? (liveDigits.filter(value => value > 2).length / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b><small>Digits 3–9</small></div>
+                <div><span>OVER 4</span><b>{liveDigits.filter(value => value > 4).length}</b><b>{liveDigits.length ? (liveDigits.filter(value => value > 4).length / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b><small>Digits 5–9</small></div>
+                <div><span>TOP MATCH DIGIT</span><b>{liveStats.frequency.indexOf(Math.max(...liveStats.frequency))}</b><b>{liveDigits.length ? (Math.max(...liveStats.frequency) / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b><small>Most frequent in sample</small></div>
+                <div><span>RISE / FALL</span><b>{directionStats.up} / {directionStats.down}</b><b>{directionStats.up + directionStats.down ? (directionStats.up / (directionStats.up + directionStats.down) * 100).toFixed(1) + '% UP' : '—'}</b><small>Quote movement</small></div>
+            </div>
+            <p className='seven-tools__note'>This matrix compares historical observations only. It does not rank a winning strategy, forecast the next tick, request a proposal or place a trade.</p>
+            {connection !== 'connected' && <p className='seven-tools__unsafe'>Connect live data above to populate this workspace.</p>}
         </section>}
 
         {activeTab === 'bulk' && <section className='seven-tools__panel'>
