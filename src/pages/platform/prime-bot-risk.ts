@@ -18,6 +18,7 @@ export const DEFAULT_PRIME_BOT_RISK_LIMITS: PrimeBotRiskLimits = {
 const emptyState = (day: string): PrimeBotRiskState => ({
     day, dailyNet: 0, consecutiveLosses: 0, halted: false,
 });
+const haltedState = (day: string): PrimeBotRiskState => ({ ...emptyState(day), halted: true });
 
 export function primeBotRiskKey(accountId: string): string {
     return `seven7:prime-risk:${encodeURIComponent(accountId)}`;
@@ -34,10 +35,10 @@ export function loadPrimeBotRisk(
         if (!raw) return emptyState(day);
         const parsed = JSON.parse(raw) as Partial<PrimeBotRiskState>;
         if (parsed.day !== day) return emptyState(day);
-        if (!Number.isFinite(parsed.dailyNet) || !Number.isInteger(parsed.consecutiveLosses) || (parsed.consecutiveLosses ?? -1) < 0) return emptyState(day);
+        if (!Number.isFinite(parsed.dailyNet) || !Number.isInteger(parsed.consecutiveLosses) || (parsed.consecutiveLosses ?? -1) < 0) return haltedState(day);
         return { day, dailyNet: Number(parsed.dailyNet), consecutiveLosses: Number(parsed.consecutiveLosses), halted: parsed.halted === true };
     } catch {
-        return emptyState(day);
+        return haltedState(day);
     }
 }
 
@@ -72,10 +73,11 @@ export function persistPrimeBotRisk(
     storage: Pick<Storage, 'setItem'>,
     accountId: string,
     state: PrimeBotRiskState,
-): void {
+): boolean {
     try {
         storage.setItem(primeBotRiskKey(accountId), JSON.stringify(state));
+        return true;
     } catch {
-        // If browser storage is unavailable, caller must fail closed separately.
+        return false;
     }
 }
