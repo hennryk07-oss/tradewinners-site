@@ -4,7 +4,7 @@ import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
-import './strategy-terminal.scss';
+import '@/flash-bot/flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 
@@ -151,63 +151,50 @@ export default function StrategyTerminal() {
     }
 
     return (
-        <main className='seven-strategy-terminal'>
-            <header className='seven-strategy-terminal__header'>
-                <Link to='/bots' className='seven-strategy-terminal__brand'><img src='/seven7-logo.svg' alt='SEVEN 7' /></Link>
-                <nav><Link to='/'>Platform Home</Link><Link to='/funds'>Account &amp; Funds</Link><Link to='/bots'>All strategies</Link></nav>
+        <main className="flash-app seven-app">
+            <header className="seven-topbar">
+                <div className="seven-brand"><img className="seven-topbar-logo" src="/seven7-logo.svg" alt="SEVEN 7" /><div><h1>SEVEN 7 BOT</h1><p>SEVEN 7 PLATFORM WORKSPACE</p></div></div>
+                <nav className="seven-topbar-links" aria-label="Platform navigation"><Link to="/">Platform Home</Link><Link to="/funds">Account &amp; Funds</Link><Link to="/bots">All bots</Link></nav>
+                <div className="seven-status"><i className={snapshot.connected ? 'online' : ''}/>{snapshot.connected ? 'CONNECTED' : 'OFFLINE'}</div>
             </header>
-            <section className='seven-strategy-terminal__intro'>
-                <div className='seven-strategy-terminal__eyebrow'>SEVEN 7 · INDEPENDENT ENGINE · {engine.number}</div>
-                <h1>{engine.name}</h1>
-                <p>{engine.subtitle} · {engine.contracts}</p>
-                <p>{engine.detail}</p>
-            </section>
-            <section className='seven-strategy-terminal__status' role='status'>
-                <span>DEMO ACCOUNT ONLY · {status}</span>
-                <h2>{snapshot.phase === 'SCANNING' ? 'Market intelligence is running.' : snapshot.phase === 'OPEN_CONTRACT' ? 'Demo contract is open.' : 'Connect and verify your Deriv demo account.'}</h2>
-                <p>{snapshot.lastReason}</p>
-                <div className='seven-strategy-terminal__connection'>
-                    <span>{account ? 'Demo account connected' : 'No demo account connected'}</span>
-                    <b>{account ? account.account_id : '—'}</b>
-                    <span>Balance</span>
-                    <b>{snapshot.balance === null ? '--' : snapshot.balance.toFixed(2) + ' ' + snapshot.currency}</b>
-                    <button onClick={authorizeDemo} disabled={connecting}>{connecting ? 'CONNECTING…' : account ? 'RECONNECT DEMO' : 'CONNECT DERIV DEMO'}</button>
-                </div>
-            </section>
-            <section className='seven-strategy-terminal__grid'>
-                <article><small>CONTRACT DURATION</small><b>{engine.duration}</b></article>
-                <article><small>MARKETS WITH VERIFIED DATA</small><b>{snapshot.eligibleMarkets}</b></article>
-                <article><small>MAXIMUM OBSERVED HISTORY</small><b>{snapshot.sampleCount} ticks</b></article>
-                <article><small>COMPLETED DEMO CONTRACTS</small><b>{snapshot.completedTrades}</b></article>
-                <article><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></article>
-                <article><small>SESSION NET P/L</small><b>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
-            </section>
-            <section className='seven-strategy-terminal__safeguards'>
-                <h2>Fixed-stake demo controls</h2>
-                <div className='seven-strategy-terminal__fields'>
-                    <label>STAKE ({snapshot.currency})<input type='number' min='0.35' step='0.01' value={stake} onChange={event => setStake(event.target.value)} /></label>
-                    <label>MAX DAILY LOSS ({snapshot.currency})<input type='number' min='0.35' step='0.01' value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} /></label>
-                    <label>MAX CONSECUTIVE LOSSES (1–3)<input type='number' min='1' max='3' step='1' value={maxLosses} onChange={event => setMaxLosses(event.target.value)} /></label>
-                    {validId === 'in-out' && <>
-                        <label>LOWER BARRIER OFFSET<input type='number' step='any' value={lowerBarrier} onChange={event => setLowerBarrier(event.target.value)} placeholder='Required offset' /></label>
-                        <label>UPPER BARRIER OFFSET<input type='number' step='any' value={upperBarrier} onChange={event => setUpperBarrier(event.target.value)} placeholder='Required offset' /></label>
-                    </>}
-                </div>
-                <div className='seven-strategy-terminal__actions'>
-                    <button onClick={startBot} disabled={!snapshot.connected || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>START DEMO BOT</button>
-                    <button onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>EMERGENCY STOP</button>
-                </div>
-            </section>
-            <section className='seven-strategy-terminal__safeguards'>
-                <h2>Trade activity</h2>
-                {snapshot.history.length ? snapshot.history.map(item => (
-                    <div className='seven-strategy-terminal__history' key={item.contractId}>
-                        <span>{item.status.toUpperCase()} · {item.contractType} · contract {item.contractId}</span>
-                        <b>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</b>
+            <main className="seven-dashboard">
+                <section className="seven-overview">
+                    <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Rise / Fall Strategy</h2><p>Completed five-tick candle · CALL / PUT</p></div><div className="seven-mode">DEMO</div></div>
+                    <div className="seven-balance"><small>DEMO ACCOUNT BALANCE</small><div><strong>{snapshot.balance === null ? '--' : snapshot.balance.toFixed(2)}</strong><b>{snapshot.currency}</b></div><span>◈</span></div>
+                    <div className="seven-account">
+                        <div className="seven-account-bottom"><div><small>ACTIVE LOGIN</small><b>{account?.account_id || 'Not connected'}</b></div><button onClick={authorizeDemo} disabled={connecting}>{connecting ? 'CONNECTING…' : account ? 'RECONNECT DEMO' : 'CONNECT DERIV DEMO'}</button></div>
                     </div>
-                )) : null}
-            </section>
-            <footer><Link to='/bots'>← Return to SEVEN 7 bots</Link><span>SEVEN 7 · No guaranteed returns</span></footer>
+                </section>
+                <section className="seven-controls">
+                    <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>FIXED STAKE · DEMO</span></div>
+                    <div className="seven-fields">
+                        <label>STAKE PER PURCHASE ({snapshot.currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={event => setStake(event.target.value)} /></label>
+                        <label>MAX DAILY LOSS ({snapshot.currency})<input type="number" min="0.35" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} /></label>
+                        <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} /></label>
+                    </div>
+                    <div className="seven-actions"><button className="seven-start" onClick={startBot} disabled={!snapshot.connected || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▶ START BOT</button><button className="seven-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button></div>
+                </section>
+                <section className="seven-live">
+                    <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={snapshot.phase === 'SCANNING' ? 'scanning' : ''}>{snapshot.phase}</span></div>
+                    <div className="seven-trade-grid">
+                        <div><small>SELECTED MARKET</small><b>{snapshot.selectedMarket ? 'AI-selected market' : 'Scanning markets'}</b></div>
+                        <div><small>STRATEGY</small><b>RISE / FALL</b></div>
+                        <div><small>CONTRACT DURATION</small><b>1 TICK</b></div>
+                        <div><small>MARKET DATA</small><b>{snapshot.sampleCount} ticks</b></div>
+                        <div><small>ELIGIBLE MARKETS</small><b>{snapshot.eligibleMarkets}</b></div>
+                        <div><small>COMPLETED TRADES</small><b>{snapshot.completedTrades}</b></div>
+                        <div><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></div>
+                        <div><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'seven-green' : 'seven-red'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></div>
+                    </div>
+                    <div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>BACKGROUND CANDLE INTELLIGENCE</b><p>Five-tick candle direction selects Rise or Fall. MACD (12,26,9), RSI (14) and Balance of Power are analyzed in the background. The bot waits for a completed candle and indicator agreement.</p></div></div>
+                    <div className="seven-stop-reason"><b>BOT STATUS</b><p>{snapshot.lastReason}</p></div>
+                </section>
+                <section className="seven-history">
+                    <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><span>{snapshot.history.length} SETTLED</span></div>
+                    {snapshot.history.length ? snapshot.history.map(item => <div className="seven-history-row" key={item.contractId}><span>{item.status.toUpperCase()} · {item.contractType} · {item.symbol === snapshot.selectedMarket ? 'AI-selected market' : 'market'}</span><b className={item.pnl >= 0 ? 'seven-green' : 'seven-red'}>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</b></div>) : <p className="seven-empty">No completed trades yet.</p>}
+                </section>
+                <footer className="seven-footer">SEVEN 7 BOT <span>·</span> CANDLE DIRECTION · FIXED-STAKE EXECUTION</footer>
+            </main>
         </main>
     );
 }
