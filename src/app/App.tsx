@@ -44,6 +44,7 @@ const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/s
 const PrimeBot = lazyWithChunkRecovery(() => import('../pages/platform/prime-bot'));
 const AdvancedAnalysisLab = lazyWithChunkRecovery(() => import('../pages/platform/advanced-analysis-lab'));
 const MarketRegimeIntelligence = lazyWithChunkRecovery(() => import('../pages/platform/market-regime-intelligence'));
+const EntryScanner = lazyWithChunkRecovery(() => import('../pages/platform/entry-scanner'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -78,6 +79,7 @@ const router = createBrowserRouter(
             <Route path='funds' element={<FundsDashboard />} />
             <Route path='tools' element={<AdvancedAnalysisLab />} />
             <Route path='tools/market-regime' element={<MarketRegimeIntelligence />} />
+            <Route path='tools/entry-scanner' element={<EntryScanner />} />
             <Route path='bots' element={<BotHub />} />
             <Route path='smart-trader' element={<PrimeBot />} />
             <Route path='prime-bot' element={<PrimeBot />} />
