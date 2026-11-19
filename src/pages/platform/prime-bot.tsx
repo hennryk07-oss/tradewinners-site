@@ -192,7 +192,7 @@ export default function PrimeBot() {
                         const settled = recordPrimeBotSettlement(riskRef.current, profit);
                         riskRef.current = settled;
                         setRiskState(settled);
-                        if (account?.account_id) persistPrimeBotRisk(window.localStorage, account.account_id, settled);
+                        if (account?.account_id) persistPrimeBotRisk(window.localStorage, selected.account_id, settled);
                         setNet(value => value + profit);
                         setLastTrade((profit >= 0 ? 'WIN ' : 'LOSS ') + (profit >= 0 ? '+' : '') + profit.toFixed(2) + ' ' + currency);
                         openContract.current = null;
