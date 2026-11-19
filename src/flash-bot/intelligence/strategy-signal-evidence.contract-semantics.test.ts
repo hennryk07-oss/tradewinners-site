@@ -9,7 +9,7 @@ const makeSamples = (count: number, quoteAt: (index: number) => number) =>
 
 describe('Deriv contract settlement semantics in historical evidence', () => {
     it('includes the entry spot in the Asian average', () => {
-        const samples = makeSamples(210, index => [10, 0, 5][index % 3]);
+        const samples = makeSamples(210, index => index === 168 ? 10 : index === 169 ? 0 : index === 170 ? 5 : 0);
         const result = evaluateStrategyEvidence({
             strategyId: 'asian', contractType: 'ASIANU', samples,
             durationTicks: 2, breakEvenProbability: 0.5,
