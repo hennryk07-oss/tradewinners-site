@@ -11,7 +11,7 @@ import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
 type Sample = {digit:number; epoch:number; quote?:number};
-type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>; phase:'initial-quotes'|'buy'; signalKey:string; evidence:Record<1|2,DurationEvidence>};
+type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; receivedQuoteReqIds:number[]; quotes:Record<number,any>; phase:'initial-quotes'|'buy'; signalKey:string; evidence:Record<1|2,DurationEvidence>};
 type ContractMeta = {symbol:string; digit:number; signalKey:string; stake:number; accountType:'demo'|'real'};
 type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; profit?:number};
 
@@ -154,7 +154,23 @@ export default function FlashBot() {
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
             if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
-            if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){signalGate.current.finish(pending.current.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
+            if(data.error){
+                logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');
+                const signal=pending.current;
+                if(signal&&signal.phase==='initial-quotes'&&Object.values(signal.quoteReqIds).includes(Number(data.req_id))){
+                    if(!signal.receivedQuoteReqIds.includes(Number(data.req_id)))signal.receivedQuoteReqIds.push(Number(data.req_id));
+                    logRef.current('One validated duration quote was rejected by Deriv; checking the remaining validated quote.');
+                    if(Object.values(signal.quoteReqIds).every(id=>signal.receivedQuoteReqIds.includes(id))){
+                        signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;
+                        if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                    }
+                }else if(signal&&(data.req_id===signal.reqId||Object.values(signal.quoteReqIds).includes(Number(data.req_id)))){
+                    signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;
+                    if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                    setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);
+                }
+                return;
+            }
             if(data.msg_type==='portfolio'){
                 const openContracts=data.portfolio?.contracts;
                 if(!Array.isArray(openContracts)){
@@ -201,16 +217,13 @@ export default function FlashBot() {
                         return;
                     }
                     const duration=Number(Object.keys(signal.quoteReqIds).find(k=>signal.quoteReqIds[Number(k)]===Number(data.req_id)));
+                    if(!signal.receivedQuoteReqIds.includes(Number(data.req_id)))signal.receivedQuoteReqIds.push(Number(data.req_id));
                     if(data.proposal?.id){
                         signal.quotes[duration]={...data.proposal,streamed:Boolean(data.subscription?.id),contract_type:data.echo_req?.contract_type,barrier:data.echo_req?.barrier,underlying_symbol:data.echo_req?.underlying_symbol};
                     }else{
-                        signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
-                        busy.current=batchOpen.current>0;
-                        if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
-                        logRef.current('A duration quote was unavailable; no purchase made.');
-                        return;
+                        logRef.current('A validated duration quote was unavailable; checking the other validated duration if present.');
                     }
-                    if(signal.quotes[1]&&signal.quotes[2]){
+                    if(Object.values(signal.quoteReqIds).every(id=>signal.receivedQuoteReqIds.includes(id))){
                         if(!isEligibleDigit(signal.digit)){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
@@ -288,13 +301,17 @@ export default function FlashBot() {
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         if(!signalGate.current.begin(signalKey))return;
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket(NAMES[symbol]||symbol);setMarketDirection('FAVOURABLE · OOS VALIDATED');setOutcome('Checking live proposal…');
-        const req1=++req.current, req2=++req.current;
+        const validatedDurations=([1,2] as const).filter(duration=>evidence[duration].validated);
+        const quoteReqIds:Record<number,number>={};
+        validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
+        const firstReqId=quoteReqIds[validatedDurations[0]];
         batchSubmitting.current=true;
-        pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{},phase:'initial-quotes',signalKey,evidence};
-        log('Best verified market selected: '+(NAMES[symbol]||symbol)+'. Eligible digit '+digit+'. Comparing fresh DIGITOVER barrier 2 proposals with out-of-sample evidence.');
+        pending.current={reqId:firstReqId,symbol,digit,stake:amount,quoteReqIds,receivedQuoteReqIds:[],quotes:{},phase:'initial-quotes',signalKey,evidence};
+        log('Best verified market selected: '+(NAMES[symbol]||symbol)+'. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes only for independently validated durations.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
-        if(!send({proposal:1,...common,duration:1,req_id:req1})||!send({proposal:1,...common,duration:2,req_id:req2})){
-            signalGate.current.finish(signalKey);pending.current=null;busy.current=false;batchSubmitting.current=false;halt('Socket unavailable while requesting the live proposal. No purchase submitted.');
+        const sentAll=validatedDurations.every(duration=>send({proposal:1,...common,duration,req_id:quoteReqIds[duration]}));
+        if(!sentAll){
+            signalGate.current.finish(signalKey);pending.current=null;busy.current=false;batchSubmitting.current=false;halt('Socket unavailable while requesting the validated duration proposal. No purchase submitted.');
         }
     },[accountType,currency,halt,log,maxRuns,send,stake]);
 
