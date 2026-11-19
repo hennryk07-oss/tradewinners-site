@@ -50,7 +50,10 @@ const toolCards: ToolCard[] = [
 ];
 
 export default function AdvancedAnalysisLab() {
-    const [activeTab, setActiveTab] = useState<'overview' | 'scanner' | 'digits' | 'bulk'>('overview');
+    const [activeTab, setActiveTab] = useState<'overview' | 'scanner' | 'digits' | 'bulk'>(() => {
+        const workspace = new URLSearchParams(window.location.search).get('workspace');
+        return workspace === 'scanner' || workspace === 'digits' || workspace === 'bulk' ? workspace : 'overview';
+    });
     const [category, setCategory] = useState('All tools');
     const [market, setMarket] = useState('R_100');
     const [connection, setConnection] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
