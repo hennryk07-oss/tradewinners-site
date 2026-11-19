@@ -1,3 +1,3 @@
-import FlashBot from '../flash-bot/FlashBot';
+import Main from '../pages/main';
 
-export const AuthWrapper = () => <FlashBot />;
+export const AuthWrapper = () => <Main />;
