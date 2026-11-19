@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import './bot-hub.scss';
 
 const strategies = [
-    { id: 'prime-bot', number: '01', name: 'Prime Bot', subtitle: 'Unified SmartTrader terminal', contract: 'DERIV CONTRACTS · AI ANALYSIS', description: 'Choose a Deriv market and contract type. Prime Bot analyses the selected setup and automatically trades qualifying demo signals.', accent: 'violet' },
+    { id: 'smarttrader', number: '01', name: 'Deriv SmartTrader', subtitle: 'Official Deriv trading platform', contract: 'OFFICIAL DERIV APPLICATION', description: 'Launch the genuine SmartTrader application published by Deriv. Trading, account authentication and contract handling remain on Deriv’s official service.', accent: 'violet', href: 'https://smarttrader.deriv.com/' },
     { id: 'over2', number: '02', name: 'Over 2', subtitle: 'Last digit 3–9', contract: 'DIGITOVER · BARRIER 2', description: 'The dedicated Over 2 digit strategy with regime intelligence and fixed-stake controls.', accent: 'mint' },
 ];
 
@@ -16,7 +16,7 @@ const BotHub = () => (
         <section className='seven-bot-hub__intro'>
             <div className='seven-bot-hub__eyebrow'>SEVEN 7 · TRADING WORKSPACE</div>
             <h1>Choose your<br /><em>trading engine.</em></h1>
-            <p>Prime Bot brings market selection, Deriv contract selection and AI-assisted demo execution into one SmartTrader-style terminal. Over 2 remains available as a separate strategy.</p>
+            <p>Open the original Deriv SmartTrader directly from SEVEN 7. The Over 2 strategy remains available separately.</p>
         </section>
         <section className='seven-bot-hub__grid' aria-label='Trading strategies'>
             {strategies.map(strategy => (
@@ -27,7 +27,7 @@ const BotHub = () => (
                     <div className='seven-bot-hub__subtitle'>{strategy.subtitle}</div>
                     <div className='seven-bot-hub__contract'>{strategy.contract}</div>
                     <p>{strategy.description}</p>
-                    <Link className='seven-bot-hub__action' to={strategy.id === 'prime-bot' ? '/prime-bot' : '/bot'}>Open {strategy.name} <span>↗</span></Link>
+                    {strategy.href ? <a className='seven-bot-hub__action' href={strategy.href} target='_blank' rel='noopener noreferrer'>Launch official SmartTrader <span>↗</span></a> : <Link className='seven-bot-hub__action' to='/bot'>Open {strategy.name} <span>↗</span></Link>}
                 </article>
             ))}
         </section>
