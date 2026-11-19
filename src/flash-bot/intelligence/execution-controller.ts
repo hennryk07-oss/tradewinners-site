@@ -13,6 +13,34 @@ export type DerivProposal = {
   underlying_symbol?: string;
 };
 
+
+export function buildDerivBuyRequest(args: {
+  proposal: DerivProposal;
+  cost: number;
+  reqId: number;
+  stake: number;
+  symbol: string;
+  currency: string;
+  duration: 1 | 2;
+}): Record<string, unknown> {
+  if (args.proposal.streamed) return { buy: args.proposal.id, price: args.cost, req_id: args.reqId };
+  return {
+    buy: '1',
+    parameters: {
+      amount: args.stake,
+      basis: 'stake',
+      contract_type: 'DIGITOVER',
+      currency: args.currency,
+      duration: args.duration,
+      duration_unit: 't',
+      underlying_symbol: args.symbol,
+      barrier: '2',
+    },
+    price: args.cost,
+    req_id: args.reqId,
+  };
+}
+
 export type ValidatedQuote = {
   duration: 1 | 2;
   proposal: DerivProposal;
