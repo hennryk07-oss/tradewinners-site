@@ -202,7 +202,7 @@ export default function FlashBot() {
                     }
                     const duration=Number(Object.keys(signal.quoteReqIds).find(k=>signal.quoteReqIds[Number(k)]===Number(data.req_id)));
                     if(data.proposal?.id){
-                        signal.quotes[duration]={...data.proposal,contract_type:data.echo_req?.contract_type,barrier:data.echo_req?.barrier,underlying_symbol:data.echo_req?.underlying_symbol};
+                        signal.quotes[duration]={...data.proposal,streamed:Boolean(data.subscription?.id),contract_type:data.echo_req?.contract_type,barrier:data.echo_req?.barrier,underlying_symbol:data.echo_req?.underlying_symbol};
                     }else{
                         signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                         busy.current=batchOpen.current>0;
@@ -239,7 +239,8 @@ export default function FlashBot() {
                         const buyId=++req.current;signal.reqId=buyId;
                         setEngine('EXECUTING');setAnalysis(false);
                         logRef.current('Validated signal. One fixed-stake purchase only. Conservative out-of-sample expected net: '+quoteSelection.conservativeExpectedNet.toFixed(4)+' '+currencyRef.current+'.');
-                        if(!send({buy:quote.id,price:quoteSelection.cost,req_id:buyId})){
+                        const buyPayload=quote.streamed?{buy:quote.id,price:quoteSelection.cost,req_id:buyId}:{buy:'1',parameters:{amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:quoteSelection.duration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2'},price:quoteSelection.cost,req_id:buyId};
+                        if(!send(buyPayload)){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
                             if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
