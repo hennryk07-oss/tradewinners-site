@@ -1,4 +1,5 @@
 import type { TickSample } from '../engine';
+import { detectRepetition, pickDigitCandidate } from '../engine';
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 
@@ -140,7 +141,7 @@ export class VolatilityMarketScanner {
   private buildUpdate(): ScannerUpdate {
     const candidates = [...this.markets.values()]
       .filter(item => item.connection === 'SUBSCRIBED' && item.lastDigit !== null &&
-        isEligibleDigit(item.lastDigit) && item.regime === 'FAVOURABLE' &&
+        isEligibleDigit(item.lastDigit) && pickDigitCandidate(item.samples) && !detectRepetition(item.samples) && item.regime === 'FAVOURABLE' &&
         item.score >= MINIMUM_SIGNAL_SCORE && item.evidence &&
         (item.evidence[1].validated || item.evidence[2].validated))
       .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
@@ -309,6 +310,11 @@ export class VolatilityMarketScanner {
 
   getEvidence(symbol: string): Record<1 | 2, DurationEvidence> | null {
     return this.markets.get(symbol)?.evidence ?? null;
+  }
+
+  /** Defensive copy for the hidden even/odd recovery analyser. */
+  getSamples(symbol: string): TickSample[] {
+    return (this.markets.get(symbol)?.samples ?? []).map(sample => ({ ...sample }));
   }
 
   snapshot(): MarketSnapshot[] {
