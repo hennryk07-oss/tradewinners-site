@@ -140,7 +140,7 @@ export class StrategyBotSession {
             return this.reject('Waiting for a fresh Deriv portfolio response. Start again after it confirms zero open contracts.');
         }
         if (this.activeContract || this.pending) return this.reject('An order or open contract is already being processed.');
-        if (!Number.isFinite(config.stake) || config.stake < 0.35) return this.reject('Fixed stake must be at least 0.35 in the account currency.');
+        if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Demo balance is insufficient for the fixed stake.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
@@ -158,7 +158,7 @@ export class StrategyBotSession {
             maxDailyLoss: config.maxDailyLoss,
             maxConsecutiveLosses: config.maxConsecutiveLosses,
             maxSimultaneousExposure: 1,
-            minimumBalance: 0.35,
+            minimumBalance: 0.01,
         });
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.consecutiveLosses = this.trailingLosses();
@@ -488,7 +488,7 @@ export class StrategyBotSession {
         this.dailyNet = 0;
         this.consecutiveLosses = 0;
         if (this.config) {
-            this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.35 });
+            this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
             if (this.activeContract) this.risk.opened();
         }
         this.persistDailyResults();
