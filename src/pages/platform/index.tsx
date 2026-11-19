@@ -93,8 +93,11 @@ const Platform = () => {
                     <article><span>13 / MANUAL TRADING</span><div className='tool-mark'>DT</div><h3>Deriv DTrader</h3><p>Open Deriv’s official manual trading terminal. Account access and order execution remain with Deriv.</p><a href='https://app.deriv.com/dtrader' target='_blank' rel='noopener noreferrer'>Open official DTrader <b>↗</b></a></article>
                     <article><span>14 / CHARTING</span><div className='tool-mark'>CH</div><h3>Deriv Chart Workspace</h3><p>Open the existing chart tab inside the SEVEN 7 visual bot builder.</p><Link to='/bot#chart'>Open Deriv charts <b>↗</b></Link></article>
                     <article><span>15 / MULTI-MODE ANALYSIS</span><div className='tool-mark'>MX</div><h3>SEVEN 7 Strategy Matrix</h3><p>Compare parity, Over barriers, match frequency and quote direction from one synchronized sample.</p><Link to='/tools?workspace=matrix'>Open strategy matrix <b>↗</b></Link></article>
+                    <article><span>16 / MATCH WORKFLOW</span><div className='tool-mark'>MT</div><h3>Match Assisted Workflow</h3><p>Open Smart Trader with Digit Match selected, fixed-stake controls and demo-only proposal validation.</p><Link to='/smart-trader?contract=DIGITMATCH&amp;barrier=7'>Open Match workflow <b>↗</b></Link></article>
+                    <article><span>17 / OVER WORKFLOW</span><div className='tool-mark'>OV</div><h3>Over Assisted Workflow</h3><p>Open Smart Trader with Digit Over selected and a barrier preset for review before demo execution.</p><Link to='/smart-trader?contract=DIGITOVER&amp;barrier=2'>Open Over workflow <b>↗</b></Link></article>
+                    <article><span>18 / UNDER WORKFLOW</span><div className='tool-mark'>UN</div><h3>Under Assisted Workflow</h3><p>Open Smart Trader with Digit Under selected and a barrier preset for review before demo execution.</p><Link to='/smart-trader?contract=DIGITUNDER&amp;barrier=7'>Open Under workflow <b>↗</b></Link></article>
                 </div>
-                <div className='seven-platform__tool-directory-foot'><span>15 WORKSPACES &amp; TOOLS</span><Link to='/tools'>Browse the complete tools directory ↗</Link></div>
+                <div className='seven-platform__tool-directory-foot'><span>18 WORKSPACES &amp; TOOLS</span><Link to='/tools'>Browse the complete tools directory ↗</Link></div>
             </section>
 
             <section className='seven-platform__services' id='services'>
