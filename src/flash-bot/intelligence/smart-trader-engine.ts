@@ -60,8 +60,8 @@ export const DERIV_PROPOSAL_CONTRACT_TYPES = [
 
 const DIGIT_TYPES = new Set(['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF']);
 const EVEN_ODD_TYPES = new Set(['DIGITEVEN', 'DIGITODD']);
-const UP_TYPES = new Set(['CALL', 'CALLE', 'HIGHER', 'ASIANU', 'RESETCALL', 'RUNHIGH', 'VANILLALONGCALL', 'TURBOSLONG']);
-const DOWN_TYPES = new Set(['PUT', 'PUTE', 'LOWER', 'ASIAND', 'RESETPUT', 'RUNLOW', 'VANILLALONGPUT', 'TURBOSSHORT']);
+const UP_TYPES = new Set(['CALL', 'HIGHER']);
+const DOWN_TYPES = new Set(['PUT', 'LOWER']);
 
 export function buildSmartTraderProposal(options: SmartTraderOptions): Record<string, unknown> {
     if (!options.symbol || !options.currency || !options.contractType) throw new Error('Market, currency and contract type are required.');
@@ -85,6 +85,10 @@ export function buildSmartTraderProposal(options: SmartTraderOptions): Record<st
 
     if (DIGIT_TYPES.has(options.contractType)) {
         if (!/^[0-9]$/.test(options.barrier ?? '')) throw new Error('This digit contract requires a prediction digit from 0 to 9.');
+        request.barrier = options.barrier;
+    }
+    if (options.contractType === 'HIGHER' || options.contractType === 'LOWER') {
+        if (!options.barrier || !Number.isFinite(Number(options.barrier))) throw new Error('This barrier contract requires a valid barrier.');
         request.barrier = options.barrier;
     }
     if (options.contractType === 'EXPIRYRANGE' || options.contractType === 'EXPIRYRANGEE' || options.contractType === 'RANGE') {
@@ -169,7 +173,8 @@ export function analyzeSmartTrader(
     } else if (UP_TYPES.has(options.contractType) || DOWN_TYPES.has(options.contractType)) {
         for (let i = testStart; i + horizon < ticks.length; i++) {
             const change = ticks[i + horizon].quote - ticks[i].quote;
-            const won = UP_TYPES.has(options.contractType) ? change > 0 : change < 0;
+            const barrier = options.contractType === 'HIGHER' || options.contractType === 'LOWER' ? Number(options.barrier) : 0;
+            const won = UP_TYPES.has(options.contractType) ? change > barrier : change < -barrier;
             if (won) wins++;
             total++;
         }
