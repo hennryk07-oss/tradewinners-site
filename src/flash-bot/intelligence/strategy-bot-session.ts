@@ -178,8 +178,11 @@ export class StrategyBotSession {
         this.active = false;
         this.scanner.stop(this.send);
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
-        else if (this.pending) { this.forgetProposalSubscriptions(this.pending); this.phase = 'REQUESTING_QUOTES'; }
-        else if (!this.activeContract) this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
+        else if (this.pending) {
+            this.forgetProposalSubscriptions(this.pending);
+            this.pending = null;
+            this.phase = this.activeContract ? 'OPEN_CONTRACT' : (this.connected ? 'STOPPED' : 'OFFLINE');
+        } else if (!this.activeContract) this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
         else this.phase = 'OPEN_CONTRACT';
         this.lastReason = reason;
         this.publish();
@@ -483,7 +486,10 @@ export class StrategyBotSession {
         this.dailyResults = [];
         this.dailyNet = 0;
         this.consecutiveLosses = 0;
-        if (this.config) this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.35 });
+        if (this.config) {
+            this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.35 });
+            if (this.activeContract) this.risk.opened();
+        }
         this.persistDailyResults();
     }
 
