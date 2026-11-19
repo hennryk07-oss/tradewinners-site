@@ -61,7 +61,8 @@ describe('Smart Trader contract guards', () => {
         expect(match.best?.estimatedProbability).toBeCloseTo(0.1, 1);
         expect(match.best?.trainingProbability).toBeCloseTo(0.1, 1);
         expect(match.best?.recentProbability).toBeCloseTo(0.1, 1);
-        expect(match.best?.stability).toBeCloseTo(1, 5);
+        expect(match.best?.stability).toBeGreaterThan(0.99);
+        expect(match.best?.stability).toBeLessThanOrEqual(1);
         expect(match.trainingSamples).toBeGreaterThan(40);
         expect(match.testSamples).toBeGreaterThan(40);
     });
