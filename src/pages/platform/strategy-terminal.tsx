@@ -197,7 +197,6 @@ export default function StrategyTerminal() {
                     <button onClick={startBot} disabled={!snapshot.connected || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>START DEMO BOT</button>
                     <button onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>EMERGENCY STOP</button>
                 </div>
-                <p>One open contract maximum. Same stake after wins and losses. No martingale, no automatic loss chasing, no real-account purchases. The daily and consecutive-loss counters persist for this browser tab's session.</p>
             </section>
             <section className='seven-strategy-terminal__safeguards'>
                 <h2>Trade activity</h2>
