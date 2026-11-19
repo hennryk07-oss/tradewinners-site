@@ -18,7 +18,7 @@ const Platform = () => {
                     <a href='#how-it-works'>How it works</a>
                 </nav>
                 <div className='seven-platform__nav-actions'>
-                    <Link className='seven-platform__nav-login' to='/bot'>Explore Bot <span>↗</span></Link>
+                    <Link className='seven-platform__nav-login' to='/bots'>Explore Bot <span>↗</span></Link>
                     <button
                         className={menuOpen ? 'seven-platform__menu-button is-open' : 'seven-platform__menu-button'}
                         type='button'
@@ -31,7 +31,7 @@ const Platform = () => {
                 </div>
                 {menuOpen && (
                     <nav className='seven-platform__menu' aria-label='Main menu'>
-                        <Link to='/bot' onClick={closeMenu}><span className='seven-platform__menu-icon'>⌁</span><span><b>Deriv trading bot</b><small>Open trading dashboard</small></span></Link>
+                        <Link to='/bots' onClick={closeMenu}><span className='seven-platform__menu-icon'>⌁</span><span><b>SEVEN 7 strategy selector</b><small>Choose one of five trading strategies</small></span></Link>
                     </nav>
                 )}
             </header>
@@ -42,7 +42,7 @@ const Platform = () => {
                     <h1>SEVEN 7<br /><em>PLATFORM.</em></h1>
                     <p>Your dedicated workspace for connecting your Deriv account, choosing Demo or Real, and managing your SEVEN 7 trading session.</p>
                     <div className='seven-platform__hero-actions'>
-                        <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Explore Bot <span>↗</span></Link>
+                        <Link to='/bots' className='seven-platform__button seven-platform__button--primary'>Explore Bot <span>↗</span></Link>
                     </div>
                     <div className='seven-platform__trust-line'><span>✓</span> Connect directly to your Deriv account</div>
                 </div>
@@ -79,7 +79,7 @@ const Platform = () => {
                         <div className='seven-platform__card-tag'>DERIV BOT DASHBOARD</div>
                         <h3>Your bot. Your session. Your decisions.</h3>
                         <p>Connect your own Deriv trading account, choose Demo or Real, configure your Deriv Bot and monitor trading activity from a dedicated trading workspace.</p>
-                        <Link to='/bot' className='seven-platform__card-cta'>Explore bot dashboard <span>↗</span></Link>
+                        <Link to='/bots' className='seven-platform__card-cta'>Explore bot dashboard <span>↗</span></Link>
                         <div className='seven-platform__card-foot'><span /> Existing bot experience preserved</div>
                     </article>
                 </div>
@@ -100,7 +100,7 @@ const Platform = () => {
 
             <section className='seven-platform__final-cta'>
                 <div><div className='seven-platform__eyebrow'>READY WHEN YOU ARE</div><h2>Your Deriv Bot workspace starts here.</h2><p>Your trading dashboard is one click away.</p></div>
-                <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Open Deriv Bot <span>↗</span></Link>
+                <Link to='/bots' className='seven-platform__button seven-platform__button--primary'>Open Deriv Bot <span>↗</span></Link>
             </section>
 
             <footer className='seven-platform__footer'>
