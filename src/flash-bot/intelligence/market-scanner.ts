@@ -56,6 +56,18 @@ const HISTORY_LIMIT = 300;
 const HISTORICAL_TICK_WINDOW = 100;
 const MINIMUM_SIGNAL_SCORE = 55;
 
+// active_symbols.pip_size is a quote increment (for example 0.01), not
+// necessarily a decimal-place count. Convert it before formatting quotes.
+function decimalPlacesFromStep(step: unknown): number | null {
+  const value = Number(step);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const [coefficient, exponentText] = value.toString().toLowerCase().split('e');
+  const fractionLength = (coefficient.split('.')[1] || '').length;
+  const exponent = exponentText ? Number(exponentText) : 0;
+  const places = Math.max(0, fractionLength - exponent);
+  return Number.isInteger(places) && places <= 10 ? places : null;
+}
+
 function availableContracts(response: any): any[] {
   const value = response?.contracts_for?.available ?? response?.contracts_for ?? response?.available;
   return Array.isArray(value) ? value : [];
@@ -233,9 +245,7 @@ export class VolatilityMarketScanner {
           market.connection = 'UNAVAILABLE';
           return;
         }
-        const tickPipSize = Number(activeSymbol.pip_size);
-        const pipText = activeSymbol.pip === undefined ? '' : String(activeSymbol.pip);
-        market.pipSize = Number.isInteger(tickPipSize) && tickPipSize >= 0 ? tickPipSize : (pipText.includes('.') ? pipText.split('.')[1].length : null);
+        market.pipSize = decimalPlacesFromStep(activeSymbol.pip_size) ?? decimalPlacesFromStep(activeSymbol.pip);
         market.connection = 'VERIFYING';
         const reqId = ++this.requestSequence;
         this.contractsRequests.set(reqId, symbol);
