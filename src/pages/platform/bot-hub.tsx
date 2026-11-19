@@ -24,7 +24,7 @@ const BotHub = () => (
         <section className='seven-bot-hub__grid' aria-label='Trading strategies'>
             {strategies.map(strategy => (
                 <article className={`seven-bot-hub__card seven-bot-hub__card--${strategy.accent}`} key={strategy.id}>
-                    <div className='seven-bot-hub__card-top'><span>{strategy.number} / STRATEGY</span><b>{strategy.state === 'available' ? 'AVAILABLE' : 'ENGINE INTEGRATION'}</b></div>
+                    <div className='seven-bot-hub__card-top'><span>{strategy.number} / STRATEGY</span><b>{strategy.state === 'available' ? 'AVAILABLE' : 'ENGINE BUILT · DEMO GATE'}</b></div>
                     <div className='seven-bot-hub__symbol'>{strategy.number}</div>
                     <h2>{strategy.name}</h2>
                     <div className='seven-bot-hub__subtitle'>{strategy.subtitle}</div>
@@ -33,7 +33,7 @@ const BotHub = () => (
                     {strategy.state === 'available' ? (
                         <Link className='seven-bot-hub__action' to='/bot'>Open Over 2 terminal <span>↗</span></Link>
                     ) : (
-                        <div className='seven-bot-hub__pending' aria-disabled='true'>Not yet enabled — do not trade <span>⌁</span></div>
+                        <Link className='seven-bot-hub__action' to={`/bots/${strategy.id}`}>Open engine workspace <span>↗</span></Link>
                     )}
                 </article>
             ))}

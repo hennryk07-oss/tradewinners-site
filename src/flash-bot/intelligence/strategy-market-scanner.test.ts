@@ -9,7 +9,7 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         const discovery = sent.find(item => item.active_symbols);
         scanner.handleMessage({
             msg_type: 'active_symbols', req_id: discovery?.req_id,
-            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }, { underlying_symbol: 'R_25', pip_size: 2 }],
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }, { underlying_symbol: 'R_25', pip_size: 0.01 }],
         }, send);
         return { scanner, sent, send };
     };
@@ -38,7 +38,7 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         scanner.start(send);
         const discovery = sent.find(item => item.active_symbols);
         scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
-            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }] }, send);
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] }, send);
         const request = sent.find(item => item.contracts_for);
         scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
             contracts_for: { available: [{ contract_type: 'ASIANU', min_contract_duration: '1t', max_contract_duration: '3t' }] } }, send);
@@ -47,13 +47,24 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         expect(scanner.snapshot()[0].rejectedContracts[0].reason).toMatch(/outside/);
     });
 
+    it('converts active-symbol quote increments into decimal places before digit extraction', () => {
+        const { scanner, sent, send } = setup('parity', 1);
+        const request = sent.find(item => item.contracts_for);
+        scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
+            contracts_for: { available: [{ contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
+        const history = sent.find(item => item.ticks_history);
+        scanner.handleMessage({ msg_type: 'history', req_id: history?.req_id,
+            history: { prices: [100.01, 100.02], times: [1, 2] } }, send);
+        expect(scanner.getSamples('R_10').map(item => item.digit)).toEqual([1, 2]);
+    });
+
     it('loads bounded history and keeps market samples isolated', () => {
         const { scanner, sent, send } = setup('rise-fall', 1);
         const request = sent.find(item => item.contracts_for);
         scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
             contracts_for: { available: [{ contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
         const history = sent.find(item => item.ticks_history);
-        expect(history).toMatchObject({ ticks_history: 'R_10', count: 100, end: 'latest', style: 'ticks' });
+        expect(history).toMatchObject({ ticks_history: 'R_10', count: 200, end: 'latest', style: 'ticks' });
         scanner.handleMessage({ msg_type: 'history', req_id: history?.req_id,
             pip_size: 2, history: { prices: [100.01, 100.02, 100.03], times: [1, 2, 3] } }, send);
         scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'sub-1' },

@@ -19,6 +19,7 @@ const AppRoot = lazy(() => import('./app-root'));
 const Platform = lazy(() => import('../pages/platform'));
 const FundsDashboard = lazy(() => import('../pages/platform/funds-dashboard'));
 const BotHub = lazy(() => import('../pages/platform/bot-hub'));
+const StrategyTerminal = lazy(() => import('../pages/platform/strategy-terminal'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -52,6 +53,7 @@ const router = createBrowserRouter(
             <Route index element={<Platform />} />
             <Route path='funds' element={<FundsDashboard />} />
             <Route path='bots' element={<BotHub />} />
+            <Route path='bots/:strategyId' element={<StrategyTerminal />} />
             <Route path='bot' element={<AppRoot />} />
             <Route path='preview' element={<AppRoot />} />
         </Route>
@@ -105,9 +107,14 @@ function App() {
                     const isDemo = firstAccount.account_type === 'demo' || firstAccount.account_id.startsWith('VRT') || firstAccount.account_id.startsWith('VRTC');
                     localStorage.setItem('account_type', isDemo ? 'demo' : 'real');
 
-                    const { api_base } = await import('@/external/bot-skeleton');
-                    await api_base.init(true);
-                    window.history.replaceState({}, '', '/bot');
+                    const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
+                    sessionStorage.removeItem('seven7_strategy_return_to');
+                    if (!strategyReturnTo) {
+                        const { api_base } = await import('@/external/bot-skeleton');
+                        await api_base.init(true);
+                    }
+                    window.history.replaceState({}, '', strategyReturnTo || '/bot');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
                     console.error('No accounts returned after authentication');
