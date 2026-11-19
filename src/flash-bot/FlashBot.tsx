@@ -453,10 +453,6 @@ export default function FlashBot() {
                     <div className="seven-radar"><i>✦</i></div>
                     <div><b>MARKET SELECTION RUNS IN THE BACKGROUND</b><p>SEVEN 7 evaluates eligible markets privately and displays only the strategy status. Market names and symbol lists are intentionally hidden from this dashboard.</p></div>
                 </div>
-                <div className="seven-diagnostic-logs">
-                    <b>Execution and API messages</b>
-                    {logs.length ? logs.slice(0,12).map((entry,index)=><p key={index}>{hideMarketIdentity(entry)}</p>) : <p>No execution messages yet.</p>}
-                </div>
             </section>
             <section className="seven-history">
                 <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><button onClick={()=>setTab(tab==='history'?'bot':'history')}>{tab==='history'?'HIDE HISTORY':'VIEW HISTORY'}</button></div>
