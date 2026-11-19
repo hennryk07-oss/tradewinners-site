@@ -80,14 +80,14 @@ describe('Deriv volatility market scanner', () => {
     const historyRequest = sent.find(item => item.ticks_history);
     expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 30, end: 'latest', style: 'ticks' });
     const prices = Array.from({ length: 30 }, (_, index) => 100 + (3 + (index % 7)) / 100);
-    const times = Array.from({ length: 1000 }, (_, index) => index + 1);
+    const times = Array.from({ length: 30 }, (_, index) => index + 1);
     scanner.handleMessage({
       msg_type: 'history', req_id: historyRequest?.req_id, history: { prices, times },
     }, send);
     const market = scanner.snapshot().find(item => item.symbol === 'R_10');
-    expect(market?.historicalCount).toBe(1000);
+    expect(market?.historicalCount).toBe(30);
     expect(market?.historyStatus).toBe('LOADED');
-    expect(market?.sampleCount).toBe(1000);
+    expect(market?.sampleCount).toBe(30);
     expect(market?.connection).toBe('VERIFYING');
   });
 
@@ -130,7 +130,7 @@ describe('historical precision fallback', () => {
     scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id,
       contracts_for: { available: [{ contract_type: 'DIGITOVER' }] } }, send);
     const historyRequest = sent.find(item => item.ticks_history);
-    const prices = Array.from({ length: 1000 }, (_, index) => 100 + (3 + (index % 7)) / 100);
+    const prices = Array.from({ length: 30 }, (_, index) => 100 + (3 + (index % 7)) / 100);
     const times = Array.from({ length: 1000 }, (_, index) => index + 1);
     scanner.handleMessage({ msg_type: 'history', req_id: historyRequest?.req_id,
       pip_size: 2, history: { prices, times } }, send);
