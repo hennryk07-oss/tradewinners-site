@@ -1,0 +1,333 @@
+import type { TickSample } from '../engine';
+import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
+import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
+
+export type MarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
+export type HistoryStatus = 'NOT_REQUESTED' | 'PENDING' | 'LOADED' | 'FAILED' | 'TIMED_OUT';
+export type MarketSnapshot = {
+  symbol: string;
+  label: string;
+  connection: MarketConnection;
+  latestQuote: number | null;
+  lastDigit: number | null;
+  score: number;
+  regime: MarketRegime;
+  selected: boolean;
+  sampleCount: number;
+  historicalCount: number;
+  historyStatus: HistoryStatus;
+  historyError: string | null;
+  contractSupported: boolean;
+};
+export type ApprovedOpportunity = {
+  symbol: string;
+  digit: number;
+  quote: number;
+  epoch: number;
+  score: number;
+  evidence: Record<1 | 2, DurationEvidence>;
+};
+export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
+
+type Send = (payload: Record<string, unknown>) => boolean;
+type MarketState = {
+  definition: MarketDefinition;
+  connection: MarketConnection;
+  samples: TickSample[];
+  historicalCount: number;
+  historyStatus: HistoryStatus;
+  historyError: string | null;
+  historyRequestedAt: number | null;
+  latestQuote: number | null;
+  lastDigit: number | null;
+  latestEpoch: number;
+  score: number;
+  regime: MarketRegime;
+  evidence: Record<1 | 2, DurationEvidence> | null;
+  contractSupported: boolean;
+  emittedEpoch: number;
+  subscriptionId?: string;
+  pipSize?: number | null;
+};
+
+const HISTORY_LIMIT = 1000;
+const HISTORICAL_TICK_WINDOW = 1000;
+const MINIMUM_SIGNAL_SCORE = 55;
+
+function availableContracts(response: any): any[] {
+  const value = response?.contracts_for?.available ?? response?.contracts_for ?? response?.available;
+  return Array.isArray(value) ? value : [];
+}
+
+/**
+ * Deriv-backed market scanner. Registry symbols are candidates, never trusted:
+ * active_symbols and contracts_for must both confirm a market before ticks are
+ * subscribed. Each market owns an independent history and signal state.
+ */
+export class VolatilityMarketScanner {
+  private registry: MarketDefinition[];
+  private markets = new Map<string, MarketState>();
+  private contractsRequests = new Map<number, string>();
+  private historyRequests = new Map<number, string>();
+  private activeSymbolsRequest = 50000;
+  private active = false;
+  private selectedSymbol: string | null = null;
+
+  constructor(registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY) {
+    this.registry = normalizeMarketRegistry(registry);
+    this.resetMarkets();
+  }
+
+  private resetMarkets(): void {
+    this.markets.clear();
+    this.registry.forEach(definition => this.markets.set(definition.symbol, {
+      definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
+      latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null,
+      contractSupported: false, emittedEpoch: 0, pipSize: null,
+    }));
+  }
+
+  start(send: Send): void {
+    this.stop(send);
+    this.resetMarkets();
+    this.active = true;
+    this.activeSymbolsRequest += 1;
+    this.markets.forEach(market => { market.connection = 'DISCOVERING'; });
+    if (!send({ active_symbols: 'full', contract_type: ['DIGITOVER'], req_id: this.activeSymbolsRequest })) {
+      this.active = false;
+      this.markets.forEach(market => { market.connection = 'OFFLINE'; });
+    }
+  }
+
+  stop(send?: Send): void {
+    this.active = false;
+    this.contractsRequests.clear();
+    this.historyRequests.clear();
+    if (send) this.markets.forEach(market => {
+      if (market.subscriptionId) send({ forget: market.subscriptionId });
+    });
+    this.markets.forEach(market => {
+      market.subscriptionId = undefined;
+      if (market.connection !== 'UNAVAILABLE') market.connection = 'OFFLINE';
+      market.score = 0;
+      market.regime = 'INSUFFICIENT';
+    });
+    this.selectedSymbol = null;
+  }
+
+  private ingestSamples(market: MarketState, incoming: TickSample[]): void {
+    // Epochs are second-granularity on Deriv; include quote in the key so
+    // distinct ticks sharing one timestamp are not accidentally discarded.
+    const byTick = new Map<string, TickSample>();
+    market.samples.forEach(sample => byTick.set(`${sample.epoch}:${sample.quote}`, sample));
+    incoming.forEach(sample => byTick.set(`${sample.epoch}:${sample.quote}`, sample));
+    market.samples = [...byTick.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_LIMIT);
+    const latest = market.samples[market.samples.length - 1];
+    if (!latest) return;
+    market.latestQuote = Number(latest.quote);
+    market.lastDigit = latest.digit;
+    market.latestEpoch = latest.epoch;
+    const regime = analyzeRegime(market.samples);
+    const evidence = {
+      1: evaluateDurationOutOfSample(market.samples, 1),
+      2: evaluateDurationOutOfSample(market.samples, 2),
+    };
+    market.regime = regime.regime;
+    market.evidence = evidence;
+    market.score = scoreMarket(regime, [evidence[1], evidence[2]]);
+  }
+
+  private buildUpdate(): ScannerUpdate {
+    const candidates = [...this.markets.values()]
+      .filter(item => item.connection === 'SUBSCRIBED' && item.lastDigit !== null &&
+        isEligibleDigit(item.lastDigit) && item.regime === 'FAVOURABLE' &&
+        item.score >= MINIMUM_SIGNAL_SCORE && item.evidence &&
+        (item.evidence[1].validated || item.evidence[2].validated))
+      .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
+    const best = candidates[0];
+    let opportunity: ApprovedOpportunity | undefined;
+    if (best) this.selectedSymbol = best.definition.symbol;
+    if (best && best.emittedEpoch !== best.latestEpoch) {
+      best.emittedEpoch = best.latestEpoch;
+      opportunity = {
+        symbol: best.definition.symbol,
+        digit: Number(best.lastDigit),
+        quote: Number(best.latestQuote),
+        epoch: best.latestEpoch,
+        score: best.score,
+        evidence: best.evidence as Record<1 | 2, DurationEvidence>,
+      };
+    } else if (!best) {
+      this.selectedSymbol = null;
+    }
+    return { markets: this.snapshot(), opportunity };
+  }
+
+  handleMessage(data: any, send: Send): ScannerUpdate | null {
+    if (!this.active || !data) return null;
+    // A missing ticks_history response must not leave warm-up pending forever.
+    // Live ticks continue to fill the rolling evidence window in fallback mode.
+    this.markets.forEach(market => {
+      if (market.historyStatus === 'PENDING' && market.historyRequestedAt !== null && Date.now() - market.historyRequestedAt >= 15000) {
+        market.historyStatus = 'TIMED_OUT';
+        market.historyError = 'No historical response received within 15 seconds; continuing with live ticks.';
+      }
+    });
+    if (data.error) {
+      const failedHistorySymbol = this.historyRequests.get(Number(data.req_id));
+      if (failedHistorySymbol) {
+        this.historyRequests.delete(Number(data.req_id));
+        const historyMarket = this.markets.get(failedHistorySymbol);
+        if (historyMarket) {
+          historyMarket.historyStatus = 'FAILED';
+          historyMarket.historyRequestedAt = null;
+          historyMarket.historyError = String(data.error.message || 'Deriv rejected the historical tick request.');
+        }
+        // Historical warm-up is an enhancement, not a dependency: continue
+        // collecting live ticks if Deriv cannot return history for a symbol.
+      }
+      // Request IDs share one counter, so a history request can also equal
+      // activeSymbolsRequest. Route by the matched request map first; do not
+      // misclassify a history error as an active-symbol discovery failure.
+      const failedSymbol = this.contractsRequests.get(Number(data.req_id));
+      if (failedSymbol) {
+        this.contractsRequests.delete(Number(data.req_id));
+        const failedMarket = this.markets.get(failedSymbol);
+        if (failedMarket) failedMarket.connection = 'UNAVAILABLE';
+      } else if (!failedHistorySymbol && Number(data.req_id) === this.activeSymbolsRequest) {
+        this.markets.forEach(market => { market.connection = 'UNAVAILABLE'; });
+      }
+      return { markets: this.snapshot() };
+    }
+    if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.activeSymbolsRequest) {
+      // Deriv's current API uses underlying_symbol; retain symbol for legacy responses.
+      const actual = new Map<string, any>((data.active_symbols || []).map((item: any) => [String(item.underlying_symbol ?? item.symbol ?? ''), item] as [string, any]));
+      this.markets.forEach((market, symbol) => {
+        const activeSymbol = actual.get(symbol);
+        if (!activeSymbol) {
+          market.connection = 'UNAVAILABLE';
+          return;
+        }
+        const tickPipSize = Number(activeSymbol.pip_size);
+        const pipText = activeSymbol.pip === undefined ? '' : String(activeSymbol.pip);
+        market.pipSize = Number.isInteger(tickPipSize) && tickPipSize >= 0 ? tickPipSize : (pipText.includes('.') ? pipText.split('.')[1].length : null);
+        market.connection = 'VERIFYING';
+        const reqId = ++this.activeSymbolsRequest;
+        this.contractsRequests.set(reqId, symbol);
+        send({ contracts_for: symbol, req_id: reqId });
+      });
+      return { markets: this.snapshot() };
+    }
+
+    const historySymbol = this.historyRequests.get(Number(data.req_id));
+    if (data.msg_type === 'history' && historySymbol) {
+      this.historyRequests.delete(Number(data.req_id));
+      const market = this.markets.get(historySymbol);
+      if (!market) return { markets: this.snapshot() };
+      market.historyRequestedAt = null;
+      // Deriv supplies pip_size on the ticks_history response. Prefer the
+      // verified market metadata, but fall back to the authoritative response
+      // field when active_symbols did not include precision for this symbol.
+      const responsePipSize = Number(data.pip_size);
+      const historyPipSize = market.pipSize ?? (
+        Number.isInteger(responsePipSize) && responsePipSize >= 0 ? responsePipSize : null
+      );
+      const prices = data.history?.prices;
+      const times = data.history?.times;
+      if (historyPipSize === null || !Array.isArray(prices) || !Array.isArray(times) || prices.length !== times.length) {
+        market.historyStatus = 'FAILED';
+        market.historyError = !Array.isArray(prices) || !Array.isArray(times)
+          ? 'Deriv historical response is missing its prices or times array.'
+          : prices.length !== times.length
+            ? 'Deriv historical prices and times arrays have different lengths.'
+            : 'Deriv did not provide a valid pip_size for historical digit extraction.';
+        return { markets: this.snapshot() };
+      }
+      market.pipSize = historyPipSize;
+      const historical: TickSample[] = prices.map((rawQuote: unknown, index: number) => {
+        const quote = Number(rawQuote), epoch = Number(times[index]);
+        const digits = Number.isFinite(quote) ? quote.toFixed(historyPipSize).replace(/\D/g, '') : '';
+        return { quote, epoch, digit: digits.length ? Number(digits[digits.length - 1]) : -1 };
+      }).filter((sample: TickSample) => Number.isFinite(sample.quote) && Number.isFinite(sample.epoch) && sample.digit >= 0 && sample.digit <= 9);
+      market.historicalCount = historical.length;
+      market.historyStatus = historical.length ? 'LOADED' : 'FAILED';
+      market.historyError = historical.length ? null : 'Deriv returned an empty historical tick window.';
+      this.ingestSamples(market, historical);
+      return this.buildUpdate();
+    }
+
+    const contractSymbol = this.contractsRequests.get(Number(data.req_id));
+    if (data.msg_type === 'contracts_for' && contractSymbol) {
+      this.contractsRequests.delete(Number(data.req_id));
+      const market = this.markets.get(contractSymbol);
+      if (!market) return null;
+      // contracts_for.barriers is a numeric barrier-count, not a list of
+      // barrier values. Verify contract type here; the exact barrier=2 is
+      // checked against the echoed proposal request before purchase.
+      const supported = availableContracts(data).some(item =>
+        item?.contract_type === 'DIGITOVER' && (!item.underlying_symbol || item.underlying_symbol === contractSymbol)
+      );
+      market.contractSupported = supported;
+      if (!supported) {
+        market.connection = 'UNAVAILABLE';
+      } else if (!market.subscriptionId) {
+        const historyReqId = ++this.activeSymbolsRequest;
+        this.historyRequests.set(historyReqId, contractSymbol);
+        market.historyStatus = 'PENDING';
+        market.historyError = null;
+        market.historyRequestedAt = Date.now();
+        if (!send({ ticks_history: contractSymbol, count: HISTORICAL_TICK_WINDOW, end: 'latest', style: 'ticks', req_id: historyReqId })) {
+          this.historyRequests.delete(historyReqId);
+          market.historyStatus = 'FAILED';
+          market.historyRequestedAt = null;
+          market.historyError = 'Could not send historical request; continuing with live ticks.';
+        }
+        const subscribed = send({ ticks: contractSymbol, subscribe: 1 });
+        market.connection = subscribed ? 'VERIFYING' : 'UNAVAILABLE';
+      }
+      return { markets: this.snapshot() };
+    }
+
+    if (data.msg_type !== 'tick' || !data.tick?.symbol) return null;
+    const symbol = String(data.tick.symbol);
+    const market = this.markets.get(symbol);
+    if (!market || (market.connection !== 'SUBSCRIBED' && market.connection !== 'VERIFYING')) return null;
+    if (data.subscription?.id) market.subscriptionId = String(data.subscription.id);
+    const quote = Number(data.tick.quote);
+    const epoch = Number(data.tick.epoch);
+    const tickPipSize = Number(data.tick.pip_size);
+    const pipSize = Number.isInteger(tickPipSize) && tickPipSize >= 0 ? tickPipSize : market.pipSize;
+    if (!Number.isFinite(quote) || !Number.isFinite(epoch) || pipSize === null || !Number.isInteger(pipSize)) return null;
+    market.connection = 'SUBSCRIBED';
+    const digits = quote.toFixed(pipSize).replace(/\D/g, '');
+    const digit = digits.length ? Number(digits[digits.length - 1]) : -1;
+    if (!Number.isInteger(digit) || digit < 0 || digit > 9) return null;
+
+    this.ingestSamples(market, [{ digit, epoch, quote }]);
+    return this.buildUpdate();
+  }
+
+  getEvidence(symbol: string): Record<1 | 2, DurationEvidence> | null {
+    return this.markets.get(symbol)?.evidence ?? null;
+  }
+
+  snapshot(): MarketSnapshot[] {
+    return [...this.markets.values()].map(market => ({
+      symbol: market.definition.symbol,
+      label: market.definition.label,
+      connection: market.connection,
+      latestQuote: market.latestQuote,
+      lastDigit: market.lastDigit,
+      score: market.score,
+      regime: market.regime,
+      selected: market.definition.symbol === this.selectedSymbol,
+      sampleCount: market.samples.length,
+      historicalCount: market.historicalCount,
+      historyStatus: market.historyStatus,
+      historyError: market.historyError,
+      contractSupported: market.contractSupported,
+    }));
+  }
+
+  get isActive(): boolean { return this.active; }
+}
