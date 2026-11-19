@@ -144,7 +144,7 @@ export function evaluateStrategyEngine(
     const candidates: StrategyTradeCandidate[] = [];
     const candleAnalysis = strategyId === 'rise-fall' ? analyzeCandlestickIntelligence(samples) : null;
     for (const contractType of CONTRACTS[strategyId]) {
-        if (candleAnalysis && (!candleAnalysis.ready || !candleAnalysis.aligned || candleAnalysis.direction !== contractType)) {
+        if (candleAnalysis && (!candleAnalysis.ready || candleAnalysis.direction !== contractType)) {
             rejected.push({ contractType, reason: candleAnalysis.reason });
             continue;
         }
@@ -191,7 +191,7 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? 'Completed candle and background MACD, RSI and Balance of Power agree; fresh proposal and fixed-stake checks passed.'
+            ? 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.'
             : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };
 }
