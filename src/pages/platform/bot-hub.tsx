@@ -2,8 +2,8 @@ import { Link } from 'react-router';
 import './bot-hub.scss';
 
 const strategies = [
-    { id: 'over2', number: '01', name: 'Over 2', subtitle: 'Last digit 3–9', contract: 'DIGITOVER · barrier 2', description: 'AI-selected markets with live digit analysis and fixed-stake controls.', accent: 'mint' },
-    { id: 'rise-fall', number: '02', name: 'Rise / Fall', subtitle: 'Candlestick direction', contract: 'CALL / PUT', description: 'Live candle direction with MACD, RSI and Balance of Power analysis running in the background.', accent: 'blue' },
+    { id: 'prime-bot', number: '01', name: 'Prime Bot', subtitle: 'Unified SmartTrader terminal', contract: 'DERIV CONTRACTS · AI ANALYSIS', description: 'Choose a Deriv market and contract type. Prime Bot analyses the selected setup and automatically trades qualifying demo signals.', accent: 'violet' },
+    { id: 'over2', number: '02', name: 'Over 2', subtitle: 'Last digit 3–9', contract: 'DIGITOVER · BARRIER 2', description: 'The dedicated Over 2 digit strategy with regime intelligence and fixed-stake controls.', accent: 'mint' },
 ];
 
 const BotHub = () => (
@@ -14,24 +14,20 @@ const BotHub = () => (
             <span className='seven-bot-hub__status'><i /> SEVEN 7 WORKSPACE</span>
         </header>
         <section className='seven-bot-hub__intro'>
-            <div className='seven-bot-hub__eyebrow'>SEVEN 7 · STRATEGY SELECTOR</div>
+            <div className='seven-bot-hub__eyebrow'>SEVEN 7 · TRADING WORKSPACE</div>
             <h1>Choose your<br /><em>trading engine.</em></h1>
-            <p>Two focused trading engines. Choose Over 2 or Rise / Fall.</p>
+            <p>Prime Bot brings market selection, Deriv contract selection and AI-assisted demo execution into one SmartTrader-style terminal. Over 2 remains available as a separate strategy.</p>
         </section>
         <section className='seven-bot-hub__grid' aria-label='Trading strategies'>
             {strategies.map(strategy => (
                 <article className={`seven-bot-hub__card seven-bot-hub__card--${strategy.accent}`} key={strategy.id}>
-                    <div className='seven-bot-hub__card-top'><span>{strategy.number} / STRATEGY</span><b>READY TO OPEN</b></div>
+                    <div className='seven-bot-hub__card-top'><span>{strategy.number} / WORKSPACE</span><b>OPEN WORKSPACE</b></div>
                     <div className='seven-bot-hub__symbol'>{strategy.number}</div>
                     <h2>{strategy.name}</h2>
                     <div className='seven-bot-hub__subtitle'>{strategy.subtitle}</div>
                     <div className='seven-bot-hub__contract'>{strategy.contract}</div>
                     <p>{strategy.description}</p>
-                    {strategy.id === 'over2' ? (
-                        <Link className='seven-bot-hub__action' to='/bot'>Open Over 2 dashboard <span>↗</span></Link>
-                    ) : (
-                        <Link className='seven-bot-hub__action' to={`/bots/${strategy.id}`}>Open Rise / Fall dashboard <span>↗</span></Link>
-                    )}
+                    <Link className='seven-bot-hub__action' to={strategy.id === 'prime-bot' ? '/prime-bot' : '/bot'}>Open {strategy.name} <span>↗</span></Link>
                 </article>
             ))}
         </section>
