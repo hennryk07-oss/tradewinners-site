@@ -36,7 +36,7 @@ describe('SEVEN 7 independent strategy engines', () => {
         }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
         expect(result.candidate?.contractType).toBe('CALL');
         expect(result.candidate?.proposalId).toBe('streamed-proposal');
-        expect(result.reason).toMatch(/background MACD, RSI and Balance of Power agree/i);
+        expect(result.reason).toMatch(/background MACD, RSI and Balance of Power remain informational/i);
     });
 
     it('locks Asian contracts to five ticks', () => {
