@@ -390,12 +390,6 @@ export default function FlashBot() {
 
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
     const selectedMarket=marketRows.find(item=>item.selected)||null;
-    const verifiedMarkets=marketRows.filter(item=>item.connection==='SUBSCRIBED');
-    const bestTickCount=marketRows.reduce((best,item)=>Math.max(best,item.sampleCount),0);
-    const bestHistoricalCount=marketRows.reduce((best,item)=>Math.max(best,item.historicalCount),0);
-    const historyStatusMarket=marketRows.filter(item=>item.contractSupported).sort((a,b)=>b.sampleCount-a.sampleCount)[0]||null;
-    const fullyWarmedMarkets=marketRows.filter(item=>item.sampleCount>=1000).length;
-    const verifiedMarketCount=verifiedMarkets.length;
     return <main className="flash-app seven-app">
         <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
@@ -414,11 +408,11 @@ export default function FlashBot() {
                 <div className="seven-robot-core">
                     <div className="seven-robot-orb"><span>7</span><i>✦</i></div>
                     <div className="seven-robot-readout">
-                        <small>{selectedMarket?'CURRENT AI TARGET':'AUTONOMOUS MARKET HUNT'}</small>
-                        <strong>{selectedMarket?(NAMES[selectedMarket.symbol]||selectedMarket.label):'ANALYZING…'}</strong>
-                        <span>{selectedMarket?selectedMarket.symbol+' · '+selectedMarket.connection+' · '+selectedMarket.regime:'No market currently meets the full entry criteria. The robot is scanning for a stronger verified opportunity.'}</span>
+                        <small>{selectedMarket?'CURRENT AI TARGET':'AUTONOMOUS SCAN'}</small>
+                        <strong>{selectedMarket?(NAMES[selectedMarket.symbol]||selectedMarket.label):'AI MARKET SCAN IN PROGRESS'}</strong>
+                        <span>{selectedMarket?selectedMarket.symbol+' · '+selectedMarket.connection+' · '+selectedMarket.regime:'Scanning candidate markets in the background. Weak, stale or unvalidated conditions are skipped automatically. No signal means no trade.'}</span>
                     </div>
-                    <div className="seven-robot-indicator"><i className={selectedMarket?'active':''}/><b>{selectedMarket?'SELECTED':'SEARCHING'}</b></div>
+                    <div className="seven-robot-indicator"><i className={selectedMarket?'active':''}/><b>{selectedMarket?'SELECTED':'SCANNING'}</b></div>
                 </div>
                 {selectedMarket&&<div className="seven-selected-market">
                     <div><small>LIVE QUOTE</small><b>{selectedMarket.latestQuote===null?'—':selectedMarket.latestQuote}</b></div>
@@ -426,8 +420,8 @@ export default function FlashBot() {
                     <div><small>AI SCORE</small><b>{selectedMarket.score}/100</b></div>
                     <div><small>TICK EVIDENCE</small><b>{selectedMarket.sampleCount}</b></div>
                 </div>}
-                <div className="seven-robot-foot"><span><i/> BACKGROUND SCAN ACTIVE</span><b>{selectedMarket?'ONE MARKET SELECTED':'NO TRADE · WAITING FOR VALID SIGNAL'}</b></div>
-                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped. {intelligence.current.isActive ? verifiedMarketCount===0 ? "Waiting for Deriv to verify supported markets and start live tick streams." : fullyWarmedMarkets===0 ? `Historical warm-up: ${bestHistoricalCount}/1000 ticks; ${historyStatusMarket?.historyStatus==='PENDING'?'history request pending':historyStatusMarket?.historyStatus==='TIMED_OUT'?'history request timed out; live-only fallback active':historyStatusMarket?.historyStatus==='FAILED'?'history request failed; live-only fallback active':historyStatusMarket?.historyStatus==='LOADED'?'historical data loaded':'waiting for history request'}; live ticks are collected in parallel (${bestTickCount} total). ${historyStatusMarket?.historyError||''}` : selectedMarket ? `A validated market is selected from ${fullyWarmedMarkets} fully warmed market(s). Fresh live proposals and risk checks are still required before purchase.` : `Evidence window complete on ${fullyWarmedMarkets} market(s). No market currently passes every independent validation, regime, digit and opportunity check. The bot is scanning for the next valid signal; it will not force a trade.` : "Start the bot to begin background scanning."} A market switch never forces a trade.</p>
+                <div className="seven-robot-foot"><span><i/> BACKGROUND SCAN ACTIVE</span><b>{selectedMarket?'ONE MARKET SELECTED':'WAITING FOR VALID SIGNAL'}</b></div>
+                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped automatically. No signal means no trade. Fresh live proposals and risk checks are still required before any purchase. A market switch never forces a trade.</p>
             </section>
             <section className="seven-controls">
                 <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
