@@ -212,6 +212,9 @@ export default function PrimeBot() {
 
     useEffect(() => {
         if (connected && symbol) {
+            ticksRef.current = [];
+            setHistory([]);
+            setDigitScan(null);
             setContracts([]);
             setContractType('');
             send({ contracts_for: symbol, currency, product_type: 'basic' });
@@ -221,6 +224,14 @@ export default function PrimeBot() {
     }, [connected, symbol, currency, send]);
 
     const scanDigits = () => {
+        if (durationUnit !== 't') {
+            setDigitScan({
+                contractType, candidates: [], best: null,
+                reason: 'AI digit analysis currently supports tick expiry only. Choose Ticks to run expiry-aligned analysis.',
+                trainingSamples: 0, testSamples: 0, recentSamples: 0, horizon: Number(duration),
+            });
+            return;
+        }
         const result = analyzeDigitCandidates(ticksRef.current, contractType, Number(duration));
         setDigitScan(result);
         if (result.best) {
@@ -264,8 +275,8 @@ export default function PrimeBot() {
                         <div className='prime-card-heading'><div><small>MARKET & CONTRACT</small><h2>Trade configuration</h2></div><span>{connected ? 'CONNECTED' : 'NOT CONNECTED'}</span></div>
                         <div className='prime-fields'>
                             <label>MARKET<select value={symbol} onChange={e => setSymbol(e.target.value)} disabled={!connected}><option value=''>Select market</option>{markets.map(m => <option key={m.symbol} value={m.symbol}>{m.display_name}</option>)}</select></label>
-                            <label>CONTRACT TYPE<select value={contractType} onChange={e => setContractType(e.target.value)} disabled={!contracts.length}><option value=''>Select contract</option>{contracts.map(c => <option key={c.contract_type} value={c.contract_type}>{c.contract_display || c.contract_type} · {c.contract_type}</option>)}</select></label>
-                            <label>DURATION<input type='number' min='1' step='1' value={duration} onChange={e => setDuration(e.target.value)} /></label>
+                            <label>CONTRACT TYPE<select value={contractType} onChange={e => { setContractType(e.target.value); setDigitScan(null); }} disabled={!contracts.length}><option value=''>Select contract</option>{contracts.map(c => <option key={c.contract_type} value={c.contract_type}>{c.contract_display || c.contract_type} · {c.contract_type}</option>)}</select></label>
+                            <label>DURATION<input type='number' min='1' step='1' value={duration} onChange={e => { setDuration(e.target.value); setDigitScan(null); }} /></label>
                             <label>UNIT<select value={durationUnit} onChange={e => setDurationUnit(e.target.value as 't'|'s'|'m')}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option></select></label>
                             <label>STAKE ({currency})<input type='number' min='0.01' step='0.01' value={stake} onChange={e => setStake(e.target.value)} /></label>
                             <label>BARRIER / PREDICTION<input value={barrier} onChange={e => setBarrier(e.target.value)} placeholder='Required for digit/barrier contracts' /></label>
