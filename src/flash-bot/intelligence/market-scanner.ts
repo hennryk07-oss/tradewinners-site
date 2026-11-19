@@ -194,9 +194,9 @@ export class VolatilityMarketScanner {
       .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
     const best = candidates[0];
     let opportunity: ApprovedOpportunity | undefined;
+    if (best) this.selectedSymbol = best.definition.symbol;
     if (best && best.emittedEpoch !== best.latestEpoch) {
       best.emittedEpoch = best.latestEpoch;
-      this.selectedSymbol = best.definition.symbol;
       opportunity = {
         symbol: best.definition.symbol,
         digit: Number(best.lastDigit),

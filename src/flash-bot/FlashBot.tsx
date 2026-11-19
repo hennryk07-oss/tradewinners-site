@@ -128,7 +128,7 @@ export default function FlashBot() {
         else {const context=soundContextRef.current;if(context){if(context.state==='suspended')void context.resume();const now=context.currentTime;const oscillator=context.createOscillator();const gain=context.createGain();oscillator.type='triangle';oscillator.frequency.setValueAtTime(480,now);oscillator.frequency.exponentialRampToValueAtTime(175,now+0.42);gain.gain.setValueAtTime(0.0001,now);gain.gain.exponentialRampToValueAtTime(0.16,now+0.025);gain.gain.exponentialRampToValueAtTime(0.0001,now+0.48);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+0.5);}}
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
-        setOutcome(won?'WIN':'LOSS');
+        setOutcome(won?'WIN 🏆':'LOSS');
         setHistory(old=>[{market:NAMES[tradeMarket]||tradeMarket,won,pnl,digit:tradeDigit,accountType:meta?.accountType||accountType},...old].slice(0,100));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) { pending.current=null; batchSubmitting.current=false; halt('Capital Protection: consecutive-loss limit reached. Trading stopped.'); }
@@ -153,7 +153,7 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
-            if(scanUpdate){setMarketRows(scanUpdate.markets);if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
+            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
             if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){signalGate.current.finish(pending.current.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
             if(data.msg_type==='portfolio'){
                 const openContracts=data.portfolio?.contracts;
@@ -315,7 +315,7 @@ export default function FlashBot() {
         losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
         signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.35});
         takeProfitRef.current=takeProfit;
-        setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
+        setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);setMarketRows(intelligence.current.snapshot());
         log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 500 ticks and 100 out-of-sample observations before a market can qualify. One fixed-stake purchase per signal; no batches or recovery multipliers.');
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
@@ -372,7 +372,7 @@ export default function FlashBot() {
     },[connectSocket]);
 
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
-    const scanned=marketRows.filter(item=>item.sampleCount>0).length;
+    const selectedMarket=marketRows.find(item=>item.selected)||null;
     return <main className="flash-app seven-app">
         <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
@@ -386,10 +386,25 @@ export default function FlashBot() {
                     <div className="seven-account-bottom"><div><small>ACTIVE LOGIN</small><b>{loginId||'Not connected'}</b></div><button onClick={connectAccount}>{connected?'RECONNECT':'CONNECT TO DERIV'}</button></div>
                 </div>
             </section>
-            <section className="seven-intelligence">
-                <div className="seven-section-heading"><div><small>AI VOLATILITY INTELLIGENCE</small><h3>13-market opportunity scanner</h3></div><span>{intelligence.current.isActive?'AUTOPILOT MONITORING':'STANDBY'}</span></div>
-                <div className="seven-market-grid">{marketRows.map(item=><article className={item.selected?'selected':''} key={item.symbol}><div className="seven-market-title"><b>{item.label}</b><span>{item.connection}</span></div><div className="seven-market-values"><span>PRICE <b>{item.latestQuote===null?'—':item.latestQuote}</b></span><span>LAST DIGIT <b>{item.lastDigit===null?'—':item.lastDigit}</b></span><span>SCORE <b>{item.score}/100</b></span></div><div className="seven-market-values"><span>REGIME <b>{item.regime}</b></span><span>TICKS <b>{item.sampleCount}</b></span><span>CONTRACT <b>{item.contractSupported?'VERIFIED':'—'}</b></span></div></article>)}</div>
-                <p className="seven-safety">Markets are subscribed only after Deriv discovery and DIGITOVER availability checks. Regime and historical statistics describe observed data; they do not guarantee future digits.</p>
+            <section className="seven-intelligence seven-robot-panel">
+                <div className="seven-section-heading"><div><small>SEVEN 7 AUTONOMOUS ENGINE</small><h3>Robot market selector</h3></div><span className={intelligence.current.isActive?'robot-live':''}>{intelligence.current.isActive?'SCANNING 13 MARKETS':'STANDBY'}</span></div>
+                <div className="seven-robot-core">
+                    <div className="seven-robot-orb"><span>7</span><i>✦</i></div>
+                    <div className="seven-robot-readout">
+                        <small>{selectedMarket?'AI SELECTED MARKET':'AI MARKET ANALYSIS'}</small>
+                        <strong>{selectedMarket?(NAMES[selectedMarket.symbol]||selectedMarket.label):'ANALYZING…'}</strong>
+                        <span>{selectedMarket?selectedMarket.symbol+' · '+selectedMarket.connection+' · '+selectedMarket.regime:'No market currently meets the full entry criteria. The robot is scanning for a stronger verified opportunity.'}</span>
+                    </div>
+                    <div className="seven-robot-indicator"><i className={selectedMarket?'active':''}/><b>{selectedMarket?'SELECTED':'SEARCHING'}</b></div>
+                </div>
+                {selectedMarket&&<div className="seven-selected-market">
+                    <div><small>LIVE QUOTE</small><b>{selectedMarket.latestQuote===null?'—':selectedMarket.latestQuote}</b></div>
+                    <div><small>LAST DIGIT</small><b>{selectedMarket.lastDigit===null?'—':selectedMarket.lastDigit}</b></div>
+                    <div><small>AI SCORE</small><b>{selectedMarket.score}/100</b></div>
+                    <div><small>TICK EVIDENCE</small><b>{selectedMarket.sampleCount}</b></div>
+                </div>}
+                <div className="seven-robot-foot"><span><i/> BACKGROUND SCAN ACTIVE</span><b>{selectedMarket?'ONE MARKET SELECTED':'NO TRADE · WAITING FOR VALID SIGNAL'}</b></div>
+                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped. A market switch never forces a trade.</p>
             </section>
             <section className="seven-controls">
                 <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
