@@ -313,7 +313,7 @@ export default function FlashBot() {
         const evidence=intelligence.current.getEvidence(symbol);
         if(!evidence){reportGate('evidence','Entry paused: waiting for 100-tick market analysis.');return;}
         const signalKey=symbol+':'+String(epoch), amount=Number(stake);
-        if(!Number.isFinite(amount)||amount<=0){log('Stake must be greater than zero '+currency+'.');return;}
+        if(!Number.isFinite(amount)||amount<=0){log('Stake must be positive '+currency+'.');return;}
         if(count.current>=Math.max(1,Number(maxRuns)||1)){halt('Maximum completed-contract limit reached.');return;}
         const risk=riskGuardian.current.canOpen(amount,balanceRef.current);
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
@@ -341,7 +341,7 @@ export default function FlashBot() {
         if(!portfolioReady.current){send({portfolio:1,req_id:++req.current});log('Trading remains blocked while Deriv outstanding contracts are reconciled. A fresh portfolio check has been requested; press Start again after it confirms zero open contracts.');return;}
         const amount=Number(stake);
         const takeProfit=Number(takeProfitTarget);
-        if(!Number.isFinite(amount)||amount<=0){log('Enter a valid stake of greater than zero '+currency+'.');return;}
+        if(!Number.isFinite(amount)||amount<=0){log('Enter a positive stake '+currency+'.');return;}
         if(!Number.isFinite(takeProfit)||takeProfit<0){log('Take-profit must be zero (disabled) or a positive amount.');return;}
         if(amount>balanceRef.current){log('Insufficient available balance for the configured fixed stake.');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
