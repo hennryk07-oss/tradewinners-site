@@ -46,6 +46,8 @@ type PendingProposal = {
     requestIds: Map<number, StrategyContractType>;
     received: Set<number>;
     quotes: Partial<Record<StrategyContractType, StrategyQuote>>;
+    subscriptionIds: Set<string>;
+    buyRequestId?: number;
 };
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 
@@ -165,6 +167,7 @@ export class StrategyBotSession {
     stop(reason = 'Bot stopped. Any open demo contract will continue to settle normally.'): void {
         this.active = false;
         this.scanner.stop(this.send);
+        if (this.pending) this.forgetProposalSubscriptions(this.pending);
         this.pending = null;
         if (!this.activeContract) this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
         else this.phase = 'OPEN_CONTRACT';
@@ -207,7 +210,12 @@ export class StrategyBotSession {
 
         if (data.error && this.pending) {
             const requestId = Number(data.req_id);
-            if (this.pending.requestIds.has(requestId)) {
+            if (this.pending.buyRequestId === requestId) {
+                this.forgetProposalSubscriptions(this.pending);
+                this.pending = null;
+                this.phase = this.active ? 'SCANNING' : 'STOPPED';
+                this.lastReason = String(data.error.message || 'Deriv rejected the buy request. No retry will be attempted.');
+            } else if (this.pending.requestIds.has(requestId)) {
                 this.pending.received.add(requestId);
                 this.lastReason = String(data.error.message || 'Deriv rejected a strategy proposal.');
                 if (this.allProposalsReceived()) this.finishProposalEvaluation();
@@ -219,6 +227,7 @@ export class StrategyBotSession {
             const contractType = this.pending.requestIds.get(requestId);
             if (contractType) {
                 this.pending.received.add(requestId);
+                if (data.subscription?.id) this.pending.subscriptionIds.add(String(data.subscription.id));
                 if (data.proposal?.id) {
                     const echo = data.echo_req || {};
                     this.pending.quotes[contractType] = {
@@ -238,6 +247,7 @@ export class StrategyBotSession {
 
         if (data.msg_type === 'buy' && this.phase === 'BUYING' && this.pending) {
             if (!data.buy?.contract_id) {
+                this.forgetProposalSubscriptions(this.pending);
                 this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
                 this.lastReason = 'Buy response had no contract ID. No retry will be attempted; reconcile the portfolio before restarting.';
@@ -255,6 +265,7 @@ export class StrategyBotSession {
                     this.phase = 'STOPPED';
                     this.lastReason = 'Internal candidate reconciliation failed after buy acknowledgement. Stop and reconcile the portfolio.';
                 } else {
+                    this.forgetProposalSubscriptions(this.pending);
                     this.activeContract = { id, symbol: candidate.symbol, contractType: candidate.contractType };
                     this.risk.opened();
                     this.pending = null;
@@ -265,9 +276,10 @@ export class StrategyBotSession {
             }
         }
 
-        if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract?.is_sold &&
+        if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract &&
             this.activeContract && String(data.proposal_open_contract.contract_id) === this.activeContract.id) {
-            this.settle(data.proposal_open_contract);
+            if (data.subscription?.id) this.activeContract.subscriptionId = String(data.subscription.id);
+            if (data.proposal_open_contract.is_sold) this.settle(data.proposal_open_contract);
         }
 
         this.publish();
@@ -324,13 +336,14 @@ export class StrategyBotSession {
             requestIds.set(reqId, contractType);
             byContract.set(contractType, { ...request, req_id: reqId });
         });
-        this.pending = { symbol: market.symbol, samples, config: this.config, requestIds, received: new Set(), quotes: {} };
+        this.pending = { symbol: market.symbol, samples, config: this.config, requestIds, received: new Set(), quotes: {}, subscriptionIds: new Set() };
         this.lastProposalAt = Date.now();
         this.selectedMarket = market.symbol;
         this.phase = 'REQUESTING_QUOTES';
         this.lastReason = 'Requesting fresh proposals for the strategy-specific contract family.';
         const sent = [...byContract.values()].every(request => this.send(request));
         if (!sent) {
+            this.forgetProposalSubscriptions(this.pending);
             this.pending = null;
             this.phase = 'SCANNING';
             this.lastReason = 'Proposal request could not be sent. No purchase was submitted.';
@@ -368,13 +381,20 @@ export class StrategyBotSession {
             return;
         }
         const reqId = ++this.requestSequence;
+        pending.buyRequestId = reqId;
         this.phase = 'BUYING';
         this.lastReason = 'All evidence, regime, proposal and fixed-stake checks passed. Submitting one demo buy.';
         if (!this.send(buildStrategyBuyRequest(candidate, reqId))) {
+            this.forgetProposalSubscriptions(pending);
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
             this.lastReason = 'Buy request could not be sent. No retry will be attempted for this signal.';
             this.pending = null;
         }
+    }
+
+    private forgetProposalSubscriptions(pending: PendingProposal): void {
+        pending.subscriptionIds.forEach(id => this.send({ forget: id }));
+        pending.subscriptionIds.clear();
     }
 
     private settle(contract: any): void {
@@ -389,6 +409,7 @@ export class StrategyBotSession {
         }
         const status = String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')).toLowerCase();
         this.risk.settled(pnl);
+        if (active.subscriptionId) this.send({ forget: active.subscriptionId });
         this.dailyNet += pnl;
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
         this.completedTrades += 1;
