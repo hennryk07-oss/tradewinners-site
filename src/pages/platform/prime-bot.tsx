@@ -75,7 +75,11 @@ export default function PrimeBot() {
 
     const connect = useCallback(async (selected: DerivAccount, token: string) => {
         disconnect();
-        riskRef.current = loadPrimeBotRisk(window.localStorage, selected.account_id);
+        try {
+            riskRef.current = loadPrimeBotRisk(window.localStorage, selected.account_id);
+        } catch {
+            riskRef.current = { day: new Date().toISOString().slice(0, 10), dailyNet: 0, consecutiveLosses: 3, halted: true };
+        }
         setRiskState(riskRef.current);
         portfolioReconciled.current = false;
         setLoading(true);
@@ -192,7 +196,14 @@ export default function PrimeBot() {
                         const settled = recordPrimeBotSettlement(riskRef.current, profit);
                         riskRef.current = settled;
                         setRiskState(settled);
-                        persistPrimeBotRisk(window.localStorage, selected.account_id, settled);
+                        let persisted = false;
+                        try { persisted = persistPrimeBotRisk(window.localStorage, selected.account_id, settled); } catch { persisted = false; }
+                        if (!persisted) {
+                            const halted = { ...settled, halted: true };
+                            riskRef.current = halted;
+                            setRiskState(halted);
+                            running.current = false;
+                        }
                         setNet(value => value + profit);
                         setLastTrade((profit >= 0 ? 'WIN ' : 'LOSS ') + (profit >= 0 ? '+' : '') + profit.toFixed(2) + ' ' + currency);
                         openContract.current = null;
