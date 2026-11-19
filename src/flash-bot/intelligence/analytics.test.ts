@@ -25,9 +25,9 @@ describe('volatility intelligence analytics', () => {
     expect(evidence.testObservations).toBeGreaterThan(100);
     expect(evidence.validated).toBe(true);
   });
-  test('requires 500 ticks and at least 100 combined validation plus holdout observations', () => {
-    expect(evaluateDurationOutOfSample(stableSamples(499), 1).validated).toBe(false);
-    const evidence = evaluateDurationOutOfSample(stableSamples(500), 1);
+  test('requires a full 1000-tick window and at least 100 combined validation plus holdout observations', () => {
+    expect(evaluateDurationOutOfSample(stableSamples(999), 1).validated).toBe(false);
+    const evidence = evaluateDurationOutOfSample(stableSamples(1000), 1);
     expect(evidence.validationObservations + evidence.testObservations).toBeGreaterThanOrEqual(100);
     expect(evidence.validated).toBe(true);
   });
