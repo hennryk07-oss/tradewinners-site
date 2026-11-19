@@ -113,15 +113,19 @@ export default function PrimeBot() {
                 }
                 if (msg.msg_type === 'portfolio') {
                     const active = (msg.portfolio?.contracts || []).filter((item: any) => item.contract_id && !item.is_sold);
-                    if (active.length > 0) {
-                        // Fail closed when an existing position is found; monitor the first and block all new entries.
+                    if (active.length > 1) {
+                        // Several existing positions cannot be safely tracked as one bot-owned contract.
+                        // Keep the bot locked until the user closes them and reconnects.
+                        openContract.current = 'MULTIPLE';
+                        setLastTrade(`${active.length} EXISTING OPEN CONTRACTS · MANUAL REVIEW REQUIRED`);
+                    } else if (active.length === 1) {
                         const existingId = String(active[0].contract_id);
                         openContract.current = existingId;
                         setLastTrade(`EXISTING CONTRACT ${existingId} · RECONCILED`);
                         send({ proposal_open_contract: 1, contract_id: Number(existingId), subscribe: 1 });
                     }
                     portfolioReconciled.current = true;
-                    setStatus(active.length ? 'EXISTING POSITION FOUND · NO NEW TRADES' : 'PORTFOLIO RECONCILED · DEMO READY');
+                    setStatus(active.length > 1 ? 'MULTIPLE OPEN POSITIONS · CLOSE ALL AND RECONNECT' : active.length === 1 ? 'EXISTING POSITION FOUND · NO NEW TRADES' : 'PORTFOLIO RECONCILED · DEMO READY');
                 }
                 if (msg.msg_type === 'balance') {
                     setBalance(Number(msg.balance?.balance || 0).toFixed(2));
