@@ -141,6 +141,7 @@ export class VolatilityMarketScanner {
     const symbol = String(data.tick.symbol);
     const market = this.markets.get(symbol);
     if (!market || market.connection !== 'SUBSCRIBED') return null;
+    if (data.subscription?.id) market.subscriptionId = String(data.subscription.id);
     const quote = Number(data.tick.quote);
     const epoch = Number(data.tick.epoch);
     const pipSize = Number(data.tick.pip_size);
