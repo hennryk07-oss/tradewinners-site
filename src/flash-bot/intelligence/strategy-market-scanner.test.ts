@@ -1,0 +1,88 @@
+import { StrategyMarketScanner } from './strategy-market-scanner';
+
+describe('SEVEN 7 strategy-scoped market scanner', () => {
+    const setup = (strategyId: 'parity' | 'rise-fall' | 'asian' | 'in-out', duration: number) => {
+        const scanner = new StrategyMarketScanner(strategyId, ['R_10', 'R_25', 'R_10', 'bad symbol'], duration);
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({
+            msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }, { underlying_symbol: 'R_25', pip_size: 2 }],
+        }, send);
+        return { scanner, sent, send };
+    };
+
+    it('discovers markets without hard-coding DIGITOVER and verifies parity contract types independently', () => {
+        const { scanner, sent, send } = setup('parity', 1);
+        expect(sent.find(item => item.active_symbols)).toEqual(expect.objectContaining({ active_symbols: 'full' }));
+        expect(sent.find(item => item.active_symbols)).not.toHaveProperty('contract_type');
+        const requests = sent.filter(item => item.contracts_for);
+        expect(requests).toHaveLength(2);
+        requests.forEach((request, index) => scanner.handleMessage({
+            msg_type: 'contracts_for', req_id: request.req_id,
+            contracts_for: { available: index === 0
+                ? [{ contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' }]
+                : [{ contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' }] },
+        }, send));
+        expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(['R_10']);
+        expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.connection).toBe('UNAVAILABLE');
+        expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.availableContracts).toEqual(['DIGITEVEN']);
+    });
+
+    it('uses the strategy default duration and rejects markets whose duration limits do not cover it', () => {
+        const scanner = new StrategyMarketScanner('asian', ['R_10']);
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }] }, send);
+        const request = sent.find(item => item.contracts_for);
+        scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
+            contracts_for: { available: [{ contract_type: 'ASIANU', min_contract_duration: '1t', max_contract_duration: '3t' }] } }, send);
+        expect(sent.some(item => item.ticks)).toBe(false);
+        expect(scanner.snapshot()[0].connection).toBe('UNAVAILABLE');
+        expect(scanner.snapshot()[0].rejectedContracts[0].reason).toMatch(/outside/);
+    });
+
+    it('loads bounded history and keeps market samples isolated', () => {
+        const { scanner, sent, send } = setup('rise-fall', 1);
+        const request = sent.find(item => item.contracts_for);
+        scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
+            contracts_for: { available: [{ contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
+        const history = sent.find(item => item.ticks_history);
+        expect(history).toMatchObject({ ticks_history: 'R_10', count: 100, end: 'latest', style: 'ticks' });
+        scanner.handleMessage({ msg_type: 'history', req_id: history?.req_id,
+            pip_size: 2, history: { prices: [100.01, 100.02, 100.03], times: [1, 2, 3] } }, send);
+        scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'sub-1' },
+            tick: { symbol: 'R_10', quote: 100.04, epoch: 4, pip_size: 2 } }, send);
+        expect(scanner.getSamples('R_10').map(item => item.epoch)).toEqual([1, 2, 3, 4]);
+        expect(scanner.getSamples('R_25')).toEqual([]);
+        expect(scanner.snapshot()[0].historyStatus).toBe('LOADED');
+        expect(scanner.snapshot()[0].connection).toBe('SUBSCRIBED');
+    });
+
+    it('does not emit proposals or trades and fails closed when duration metadata is malformed', () => {
+        const { scanner, sent, send } = setup('in-out', 5);
+        const request = sent.find(item => item.contracts_for);
+        scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
+            contracts_for: { available: [{ contract_type: 'EXPIRYRANGE', min_contract_duration: '1m', max_contract_duration: '1d' }] } }, send);
+        expect(sent.some(item => item.proposal || item.buy)).toBe(false);
+        expect(scanner.snapshot()[0].connection).toBe('UNAVAILABLE');
+    });
+
+    it('stops subscriptions and clears the active state', () => {
+        const { scanner, sent, send } = setup('parity', 1);
+        const request = sent.find(item => item.contracts_for);
+        scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
+            contracts_for: { available: [{ contract_type: 'DIGITODD', min_contract_duration: '1t', max_contract_duration: '5t' }] } }, send);
+        const ticks = sent.find(item => item.ticks);
+        scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'tick-sub' },
+            tick: { symbol: 'R_10', quote: 100.01, epoch: 1, pip_size: 2 } }, send);
+        scanner.stop(send);
+        expect(sent).toContainEqual({ forget: 'tick-sub' });
+        expect(scanner.isActive).toBe(false);
+    });
+});
