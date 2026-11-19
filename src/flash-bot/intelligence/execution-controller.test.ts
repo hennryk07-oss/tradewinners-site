@@ -1,4 +1,4 @@
-import { CapitalEfficiencyGuardian, selectPositiveExpectedValueQuote, SingleTradeGate, validateProposal } from './execution-controller';
+import { buildDerivBuyRequest, CapitalEfficiencyGuardian, selectPositiveExpectedValueQuote, SingleTradeGate, validateProposal } from './execution-controller';
 import type { DurationEvidence } from './analytics';
 
 const evidence = (lowerBound: number, validated = true): DurationEvidence => ({
@@ -26,6 +26,14 @@ describe('fixed stake execution controls', () => {
     expect(quote?.duration).toBe(1);
     expect(quote?.conservativeExpectedNet).toBeGreaterThan(0);
     expect(selectPositiveExpectedValueQuote({ 1: validProposal }, { 1: evidence(0.2), 2: evidence(0.2) }, { symbol: 'R_10', stake: 0.35, balance: 1 })).toBeNull();
+  });
+  test('uses proposal IDs only for streamed quotes and direct parameters for unary quotes', () => {
+    const streamed = buildDerivBuyRequest({ proposal: { id: 'stream-id', streamed: true }, cost: 0.35, reqId: 10, stake: 0.35, symbol: '1HZ10V', currency: 'USD', duration: 1 });
+    expect(streamed).toMatchObject({ buy: 'stream-id', price: 0.35, req_id: 10 });
+    const unary = buildDerivBuyRequest({ proposal: { id: 'informational-id', streamed: false }, cost: 0.35, reqId: 11, stake: 0.35, symbol: 'R_10', currency: 'USD', duration: 2 });
+    expect(unary.buy).toBe('1');
+    expect(unary.parameters).toEqual({ amount: 0.35, basis: 'stake', contract_type: 'DIGITOVER', currency: 'USD', duration: 2, duration_unit: 't', underlying_symbol: 'R_10', barrier: '2' });
+    expect(unary.price).toBe(0.35);
   });
   test('prevents duplicate and overlapping signals', () => {
     const gate = new SingleTradeGate();
