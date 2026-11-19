@@ -169,7 +169,7 @@ export class StrategyBotSession {
         this.selectedMarket = null;
         this.active = true;
         this.phase = 'SCANNING';
-        this.lastReason = 'Demo-only scanner started. Waiting for verified markets and sufficient independent evidence.';
+        this.lastReason = 'Demo-only scanner started. Waiting for a completed five-tick candle and a Deriv-verified CALL/PUT market.';
         this.scanner.start(this.send);
         this.publish();
         return { started: true, reason: this.lastReason };
