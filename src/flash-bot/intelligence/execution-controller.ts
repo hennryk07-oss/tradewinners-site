@@ -6,6 +6,7 @@ export type DerivProposal = {
   payout?: number | string;
   valid_to?: number | string;
   spot_time?: number | string;
+  streamed?: boolean;
   contract_type?: string;
   barrier?: string | number;
   underlying?: string;
