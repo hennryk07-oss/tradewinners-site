@@ -11,7 +11,7 @@ import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
 type Sample = {digit:number; epoch:number; quote?:number};
-type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>; phase:'initial-quotes'|'second-proposal'|'buy'; selectedDuration?:number; runsTotal:number; buysSubmitted:number; costCommitted:number; availableAtSignal:number; signalKey:string; evidence:Record<1|2,DurationEvidence>};
+type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>; phase:'initial-quotes'|'buy'; signalKey:string; evidence:Record<1|2,DurationEvidence>};
 type ContractMeta = {symbol:string; digit:number; signalKey:string; stake:number; accountType:'demo'|'real'};
 type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; profit?:number};
 
@@ -179,73 +179,76 @@ export default function FlashBot() {
             if(data.msg_type==='proposal'&&pending.current){
                 const signal=pending.current;
                 if(signal.phase==='initial-quotes'&&Object.values(signal.quoteReqIds).includes(Number(data.req_id))){
-                    if(!active.current){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Stop received before quotes returned; order cancelled.');return;}
+                    if(!active.current){
+                        signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
+                        busy.current=batchOpen.current>0;
+                        logRef.current('Stop received before quotes returned; no purchase submitted.');
+                        return;
+                    }
                     const duration=Number(Object.keys(signal.quoteReqIds).find(k=>signal.quoteReqIds[Number(k)]===Number(data.req_id)));
-                    if(data.proposal?.id)signal.quotes[duration]={...data.proposal,contract_type:data.echo_req?.contract_type,barrier:data.echo_req?.barrier,underlying_symbol:data.echo_req?.underlying_symbol};
-                    else{pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('A duration quote was unavailable; skipping this entry.');return;}
+                    if(data.proposal?.id){
+                        signal.quotes[duration]={...data.proposal,contract_type:data.echo_req?.contract_type,barrier:data.echo_req?.barrier,underlying_symbol:data.echo_req?.underlying_symbol};
+                    }else{
+                        signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
+                        busy.current=batchOpen.current>0;
+                        if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                        logRef.current('A duration quote was unavailable; no purchase made.');
+                        return;
+                    }
                     if(signal.quotes[1]&&signal.quotes[2]){
-                        if(!isEligibleDigit(signal.digit)){signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only digits 3–9 are eligible.');return;}
+                        if(!isEligibleDigit(signal.digit)){
+                            signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
+                            busy.current=batchOpen.current>0;
+                            if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                            logRef.current('Entry rejected: only digits 3–9 are eligible.');
+                            return;
+                        }
                         const quoteSelection=selectPositiveExpectedValueQuote(signal.quotes as Record<1|2,any>,signal.evidence,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
-                        if(!quoteSelection){signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('No fresh proposal passed fixed-stake, expiry, payout and conservative out-of-sample EV checks. No purchase made.');return;}
-                        const selectedDuration=quoteSelection.duration;
+                        if(!quoteSelection){
+                            signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
+                            busy.current=batchOpen.current>0;
+                            if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                            logRef.current('No fresh proposal passed fixed-stake, expiry, payout and conservative out-of-sample EV checks. No purchase made.');
+                            return;
+                        }
                         const quote=quoteSelection.proposal;
                         setQuoteMetrics({payout:quoteSelection.grossPayout,netProfit:quoteSelection.netProfitIfWon,expectedNet:quoteSelection.conservativeExpectedNet});
-                        const estimatedTotal=Number(quote.ask_price);
-                        if(!Number.isFinite(estimatedTotal)||estimatedTotal>balanceRef.current){
-                            signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                        if(!Number.isFinite(quoteSelection.cost)||quoteSelection.cost>balanceRef.current){
+                            signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
+                            busy.current=batchOpen.current>0;
+                            if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
                             logRef.current('Entry skipped: the single fixed-stake proposal exceeds available balance.');
                             return;
                         }
-                        signal.selectedDuration=selectedDuration;
-                        signal.costCommitted=Number(quote.ask_price);
                         signal.phase='buy';
                         const buyId=++req.current;signal.reqId=buyId;
                         setEngine('EXECUTING');setAnalysis(false);
                         logRef.current('Validated signal. One fixed-stake purchase only. Conservative out-of-sample expected net: '+quoteSelection.conservativeExpectedNet.toFixed(4)+' '+currencyRef.current+'.');
-                        if(!send({buy:quote.id,price:Number(quote.ask_price),req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
+                        if(!send({buy:quote.id,price:quoteSelection.cost,req_id:buyId})){
+                            signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
+                            busy.current=batchOpen.current>0;
+                            if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                            logRef.current('Purchase request could not be sent. No retry will be attempted for this signal.');
+                        }
                     }
-                }else if(signal.phase==='second-proposal'&&Number(data.req_id)===signal.reqId){
-                    if(!active.current||(takeProfitRef.current>0&&total.current>=takeProfitRef.current)){
-                        pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
-                        logRef.current('Second purchase skipped because the bot was stopped or take-profit was reached.');
-                        return;
-                    }
-                    const quote=data.proposal;
-                    const cost=Number(quote?.ask_price);
-                    if(!quote?.id||!Number.isFinite(cost)||cost<=0||cost>signal.stake||signal.costCommitted+cost>signal.availableAtSignal||cost>balanceRef.current){
-                        pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
-                        logRef.current('Second purchase skipped: its fresh quote failed stake or remaining-balance validation.');
-                        return;
-                    }
-                    signal.costCommitted+=cost;
-                    signal.phase='buy';
-                    const buyId=++req.current;signal.reqId=buyId;
-                    logRef.current('Fresh independent quote received for purchase 2 of '+signal.runsTotal+'.');
-                    if(!send({buy:quote.id,price:cost,req_id:buyId})){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}}
                 }
             }
             if(data.msg_type==='buy'&&pending.current&&data.req_id===pending.current.reqId){
                 const signal=pending.current;
                 if(!data.buy?.contract_id){
-                    logRef.current('Buy response did not include a contract ID.');
+                    logRef.current('Buy response did not include a contract ID; reconcile the Deriv portfolio before restarting.');
                     signalGate.current.finish(signal.signalKey);
-                    pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}return;
+                    pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;
+                    if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                    return;
                 }
                 const contractId=String(data.buy.contract_id);
                 activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit,signalKey:signal.signalKey,stake:signal.stake,accountType});
                 riskGuardian.current.opened();signalGate.current.finish(signal.signalKey);
                 batchOpen.current+=1;
-                signal.buysSubmitted+=1;
-                logRef.current('Purchase '+signal.buysSubmitted+'/'+signal.runsTotal+' opened on '+(NAMES[signal.symbol]||signal.symbol)+'; contract '+contractId+'.');
+                logRef.current('Single purchase opened on '+(NAMES[signal.symbol]||signal.symbol)+'; contract '+contractId+'.');
                 send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});
-                if(signal.buysSubmitted<signal.runsTotal&&active.current&&!(takeProfitRef.current>0&&total.current>=takeProfitRef.current)){
-                    const proposalId=++req.current;signal.reqId=proposalId;signal.phase='second-proposal';
-                    if(!send({proposal:1,amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:signal.selectedDuration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2',subscribe:1,req_id:proposalId})) { pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Second purchase quote could not be requested; first contract will settle normally.'); }
-                }else{
-                    if(signal.buysSubmitted<signal.runsTotal)logRef.current('Remaining purchase cancelled because the bot was stopped or take-profit was reached.');
-                    pending.current=null;batchSubmitting.current=false;
-                    if(batchOpen.current===0){busy.current=false;if(active.current){setEngine('SCANNING');setAnalysis(true);}}
-                }
+                pending.current=null;batchSubmitting.current=false;
             }
             if(data.msg_type==='proposal_open_contract'&&data.proposal_open_contract?.is_sold&&activeContracts.current.has(String(data.proposal_open_contract.contract_id))){
                 settleRef.current(data.proposal_open_contract);
@@ -270,7 +273,7 @@ export default function FlashBot() {
         busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket(NAMES[symbol]||symbol);setMarketDirection('FAVOURABLE · OOS VALIDATED');setOutcome('Checking live proposal…');
         const req1=++req.current, req2=++req.current;
         batchSubmitting.current=true;
-        pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{},phase:'initial-quotes',runsTotal:1,buysSubmitted:0,costCommitted:0,availableAtSignal:balanceRef.current,signalKey,evidence};
+        pending.current={reqId:req1,symbol,digit,stake:amount,quoteReqIds:{1:req1,2:req2},quotes:{},phase:'initial-quotes',signalKey,evidence};
         log('Best verified market selected: '+(NAMES[symbol]||symbol)+'. Eligible digit '+digit+'. Comparing fresh DIGITOVER barrier 2 proposals with out-of-sample evidence.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         if(!send({proposal:1,...common,duration:1,req_id:req1})||!send({proposal:1,...common,duration:2,req_id:req2})){
