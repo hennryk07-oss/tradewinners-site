@@ -1,0 +1,126 @@
+export type StrategyId = 'over2' | 'parity' | 'rise-fall' | 'asian' | 'in-out';
+export type StrategyStatus = 'available' | 'integration-required';
+
+export type StrategyDefinition = {
+    id: StrategyId;
+    name: string;
+    contractTypes: readonly string[];
+    status: StrategyStatus;
+    defaultDurationTicks: number;
+    minimumStake: number;
+    maxConsecutiveLosses: number;
+    maxDailyLoss: number;
+    maxOpenContracts: number;
+};
+
+/**
+ * One source of truth for strategy metadata and conservative default risk limits.
+ * A strategy is not executable merely because its contract type is listed here:
+ * it must also have a registered, tested execution adapter.
+ */
+export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>> = {
+    over2: {
+        id: 'over2',
+        name: 'Over 2',
+        contractTypes: ['DIGITOVER'],
+        status: 'available',
+        defaultDurationTicks: 1,
+        minimumStake: 0.35,
+        maxConsecutiveLosses: 3,
+        maxDailyLoss: 5,
+        maxOpenContracts: 1,
+    },
+    parity: {
+        id: 'parity',
+        name: 'Parity Intelligence',
+        contractTypes: ['DIGITEVEN', 'DIGITODD'],
+        status: 'integration-required',
+        defaultDurationTicks: 1,
+        minimumStake: 0.35,
+        maxConsecutiveLosses: 3,
+        maxDailyLoss: 5,
+        maxOpenContracts: 1,
+    },
+    'rise-fall': {
+        id: 'rise-fall',
+        name: 'Rise / Fall',
+        contractTypes: ['CALL', 'PUT'],
+        status: 'integration-required',
+        defaultDurationTicks: 1,
+        minimumStake: 0.35,
+        maxConsecutiveLosses: 3,
+        maxDailyLoss: 5,
+        maxOpenContracts: 1,
+    },
+    asian: {
+        id: 'asian',
+        name: 'Asian Up / Asian Down',
+        contractTypes: ['ASIANU', 'ASIAND'],
+        status: 'integration-required',
+        defaultDurationTicks: 5,
+        minimumStake: 0.35,
+        maxConsecutiveLosses: 3,
+        maxDailyLoss: 5,
+        maxOpenContracts: 1,
+    },
+    'in-out': {
+        id: 'in-out',
+        name: 'In / Out',
+        contractTypes: ['EXPIRYRANGE', 'EXPIRYMISS'],
+        status: 'integration-required',
+        defaultDurationTicks: 5,
+        minimumStake: 0.35,
+        maxConsecutiveLosses: 3,
+        maxDailyLoss: 5,
+        maxOpenContracts: 1,
+    },
+};
+
+export type StrategyAdapter = {
+    strategyId: StrategyId;
+    supportedContractTypes: readonly string[];
+    buildProposal: (input: {
+        symbol: string;
+        contractType: string;
+        stake: number;
+        currency: string;
+        durationTicks: number;
+        barrier?: string | number;
+        barrier2?: string | number;
+    }) => Record<string, unknown>;
+};
+
+export class StrategyAdapterRegistry {
+    private readonly adapters = new Map<StrategyId, StrategyAdapter>();
+
+    register(adapter: StrategyAdapter): void {
+        const definition = STRATEGY_REGISTRY[adapter.strategyId];
+        if (!definition) throw new Error('Unknown strategy.');
+        if (!adapter.supportedContractTypes.length ||
+            adapter.supportedContractTypes.some(type => !definition.contractTypes.includes(type))) {
+            throw new Error('Adapter declares a contract type that is not allowed for this strategy.');
+        }
+        this.adapters.set(adapter.strategyId, adapter);
+    }
+
+    isExecutable(strategyId: StrategyId): boolean {
+        return this.adapters.has(strategyId);
+    }
+
+    buildProposal(strategyId: StrategyId, input: Parameters<StrategyAdapter['buildProposal']>[0]): Record<string, unknown> {
+        const adapter = this.adapters.get(strategyId);
+        if (!adapter) throw new Error(`Strategy "${strategyId}" is not enabled: its contract-specific adapter has not passed integration and demo tests.`);
+        if (!adapter.supportedContractTypes.includes(input.contractType)) {
+            throw new Error('Requested contract type is not supported by the registered strategy adapter.');
+        }
+        if (!Number.isFinite(input.stake) || input.stake < STRATEGY_REGISTRY[strategyId].minimumStake) {
+            throw new Error('Stake is below the configured minimum or is invalid.');
+        }
+        if (!Number.isInteger(input.durationTicks) || input.durationTicks < 1) {
+            throw new Error('Duration must be a positive whole number of ticks.');
+        }
+        return adapter.buildProposal(input);
+    }
+}
+
+export const strategyAdapters = new StrategyAdapterRegistry();
