@@ -44,7 +44,7 @@ export function validateProposal(
 
 /** Rank only fresh, correctly configured proposals using conservative OOS bounds. */
 export function selectPositiveExpectedValueQuote(
-  quotes: Record<1 | 2, DerivProposal | undefined>,
+  quotes: Partial<Record<1 | 2, DerivProposal>>,
   evidence: Record<1 | 2, DurationEvidence>,
   expected: { symbol: string; stake: number; balance: number; minimumExpectedNet?: number; nowEpoch?: number }
 ): ValidatedQuote | null {
