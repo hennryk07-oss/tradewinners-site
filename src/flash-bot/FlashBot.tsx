@@ -53,7 +53,7 @@ export default function FlashBot() {
     const haltRef = useRef<(message:string)=>void>(()=>{});
     const riskDayKey = () => { const d=new Date(); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); };
     const riskStorageKey = () => 'seven7-over2-risk:'+accountType+':'+loginId;
-    const persistRiskState = () => { try { localStorage.setItem(riskStorageKey(),JSON.stringify({day:riskDayKey(),consecutiveLosses:losses.current,dailyNet:dailyNet.current,recoveryDebt:recoveryDebt.current})); } catch { logRef.current('Risk-state persistence unavailable; keep this bot tab open until the session ends.'); } };
+    const persistRiskState = () => { try { localStorage.setItem(riskStorageKey(),JSON.stringify({day:riskDayKey(),consecutiveLosses:losses.current,dailyNet:dailyNet.current,recoveryDebt:recoveryDebt.current,cooldownUntil:recoveryCooldownUntil.current})); } catch { logRef.current('Risk-state persistence unavailable; keep this bot tab open until the session ends.'); } };
     const [status,setStatus] = useState('Offline');
     const [engine,setEngine] = useState('IDLE');
     const [connected,setConnected] = useState(false);
@@ -158,7 +158,7 @@ export default function FlashBot() {
             busy.current=false;
             if(active.current){setEngine('SCANNING');setAnalysis(true);log(won?(recoveryDebt.current>0?'Win settled. Same-stake recovery remains active until cumulative losses are fully recovered.':'Recovery complete. Normal 3–9 scanning resumed.'):(`Loss settled. Recovery mode enabled; same stake only. Waiting 30 seconds and for a fresh favourable-regime signal. Outstanding recovery amount: ${recoveryDebt.current.toFixed(2)} ${currencyRef.current}.`));}
         }
-    },[currency,halt,log,maxLoss,maxRuns,send]);
+    },[accountType,currency,halt,loginId,log,maxDailyLoss,maxLoss,maxRuns,send]);
     settleRef.current=settle;
 
     const connectSocket = useCallback((url:string,account:DerivAccount) => {
@@ -347,7 +347,7 @@ export default function FlashBot() {
         if(!sentAll){
             signalGate.current.finish(signalKey);pending.current=null;busy.current=false;batchSubmitting.current=false;halt('Socket unavailable while requesting the validated duration proposal. No purchase submitted.');
         }
-    },[accountType,currency,halt,log,maxRuns,reportGate,send,stake]);
+    },[accountType,currency,halt,log,maxDailyLoss,maxLoss,maxRuns,reportGate,send,stake]);
 
     checkSignalRef.current=checkSignal;
 
@@ -363,14 +363,14 @@ export default function FlashBot() {
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
         count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;recoveryCooldownUntil.current=0;
-        try { const saved=JSON.parse(localStorage.getItem(riskStorageKey())||'null'); if(saved?.day===riskDayKey()){losses.current=Math.max(0,Number(saved.consecutiveLosses)||0);dailyNet.current=Number(saved.dailyNet)||0;recoveryDebt.current=Math.max(0,Number(saved.recoveryDebt)||0);} else {losses.current=0;dailyNet.current=0;recoveryDebt.current=0;persistRiskState();} } catch { losses.current=0;dailyNet.current=0;recoveryDebt.current=0;log('Saved risk state could not be read; using fresh in-memory protection for this session.'); }
+        try { const saved=JSON.parse(localStorage.getItem(riskStorageKey())||'null'); if(saved?.day===riskDayKey()){losses.current=Math.max(0,Number(saved.consecutiveLosses)||0);dailyNet.current=Number(saved.dailyNet)||0;recoveryDebt.current=Math.max(0,Number(saved.recoveryDebt)||0);recoveryCooldownUntil.current=Math.max(0,Number(saved.cooldownUntil)||0);} else {losses.current=0;dailyNet.current=0;recoveryDebt.current=0;recoveryCooldownUntil.current=0;persistRiskState();} } catch { losses.current=0;dailyNet.current=0;recoveryDebt.current=0;log('Saved risk state could not be read; using fresh in-memory protection for this session.'); }
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))||dailyNet.current<=-Math.max(0.35,Number(maxDailyLoss)||5)){log('Start blocked: persisted risk limits are already reached for today.');return;}
         signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.01});
         takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);
         log('AI Autopilot started in '+accountType.toUpperCase()+'. Markets must pass Deriv symbol, DIGITOVER availability, favourable market-regime and evidence checks. Entry digits 3–9 only; fixed stake never increases. '+(recoveryDebt.current>0?'RECOVERY MODE: '+recoveryDebt.current.toFixed(2)+' '+currencyRef.current+' outstanding; normal scanning resumes only after cumulative losses are fully recovered.':'Normal 3–9 mode active.'));
-    },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
+    },[accountType,connected,currency,loginId,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
 
