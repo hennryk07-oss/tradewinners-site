@@ -21,6 +21,7 @@ type Contract = { contract_type: string; contract_category?: string; contract_ca
 export default function PrimeBot() {
     const socket = useRef<WebSocket | null>(null);
     const ticksRef = useRef<SmartTraderTick[]>([]);
+    const proposalSamples = useRef<SmartTraderTick[]>([]);
     const running = useRef(false);
     const buying = useRef(false);
     const openContract = useRef<string | null>(null);
@@ -132,6 +133,7 @@ export default function PrimeBot() {
                         const current = optionsRef.current;
                         const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
                         const preview = buildSmartTraderProposal(opts);
+                        proposalSamples.current = [...ticksRef.current];
                         lastProposalEpoch.current = item.epoch;
                         proposalPending.current = true;
                         send(preview);
@@ -143,7 +145,8 @@ export default function PrimeBot() {
                     const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
                     const p = msg.proposal;
                     setPayout(Number(p.payout));
-                    const analysis = analyzeSmartTrader(ticksRef.current, opts, Number(p.payout));
+                    const analysis = analyzeSmartTrader(proposalSamples.current, opts, Number(p.payout));
+                    proposalSamples.current = [];
                     const regimeGate = evaluateMarketRegimeEntryGate(ticksRef.current);
                     setMarketRegime(regimeGate.metrics.label);
                     const validation = validateSmartTraderProposal(p, opts);
@@ -263,12 +266,17 @@ export default function PrimeBot() {
             proposalPending.current = false;
             setSignal(initialSignal);
             setStatus('AI SCANNING · DEMO ONLY');
-            if (ticksRef.current.length >= 200) { proposalPending.current = true; send(buildSmartTraderProposal(options)); }
+            if (ticksRef.current.length >= 200) {
+                proposalSamples.current = [...ticksRef.current];
+                proposalPending.current = true;
+                send(buildSmartTraderProposal(options));
+            }
         } catch (error) { setStatus(error instanceof Error ? error.message : 'INVALID SETTINGS'); }
     };
     const stop = () => {
         running.current = false;
         proposalPending.current = false;
+        proposalSamples.current = [];
         setStatus(openContract.current ? 'STOPPED · OPEN CONTRACT WILL STILL SETTLE' : 'BOT STOPPED');
     };
 
