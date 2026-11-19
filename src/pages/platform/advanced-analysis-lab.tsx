@@ -31,9 +31,9 @@ const digitOf = (quote: number, pipSize = 2) => {
 
 type ToolCard = { name: string; category: string; description: string; status: 'LIVE' | 'AVAILABLE' | 'IN DEVELOPMENT'; href?: string; action?: string; workspace?: 'scanner' | 'digits' | 'bulk' | 'matches' | 'parity' | 'overunder' | 'direction' | 'matrix'; external?: boolean };
 const toolCards: ToolCard[] = [
-    { name: 'SEVEN 7 Live Digit Scanner', category: 'Market Scanners', description: 'Stream live Deriv ticks, inspect last-digit frequency, repetition and 3–9 share. Statistics are descriptive, not forecasts.', status: 'LIVE', action: 'Open live scanner' },
-    { name: 'Digit Distribution Lab', category: 'AI & Analysis', description: 'Analyze a supplied digit sample, compare all ten digits and export the results as CSV.', status: 'LIVE', action: 'Open digit lab' },
-    { name: 'Bulk Contract Risk Planner', category: 'Bots & Automation', description: 'Calculate contract count, execution waves and maximum planned stake exposure before placing orders.', status: 'LIVE', action: 'Open risk planner' },
+    { name: 'SEVEN 7 Live Digit Scanner', category: 'Market Scanners', description: 'Stream live Deriv ticks, inspect last-digit frequency, repetition and 3–9 share. Statistics are descriptive, not forecasts.', status: 'LIVE', action: 'Open live scanner', workspace: 'scanner' },
+    { name: 'Digit Distribution Lab', category: 'AI & Analysis', description: 'Analyze a supplied digit sample, compare all ten digits and export the results as CSV.', status: 'LIVE', action: 'Open digit lab', workspace: 'digits' },
+    { name: 'Bulk Contract Risk Planner', category: 'Bots & Automation', description: 'Calculate contract count, execution waves and maximum planned stake exposure before placing orders.', status: 'LIVE', action: 'Open risk planner', workspace: 'bulk' },
     { name: 'SEVEN 7 Smart Trader', category: 'AI & Analysis', description: 'Open the existing SEVEN 7 analysis terminal and review its supported Deriv contract workflow.', status: 'AVAILABLE', href: '/smart-trader', action: 'Open Smart Trader' },
     { name: 'Deriv Bot Workspace', category: 'Bots & Automation', description: 'Open the current SEVEN 7 bot workspace. Review the selected strategy and risk settings before use.', status: 'AVAILABLE', href: '/bot', action: 'Open bot workspace' },
     { name: 'Account & Funds', category: 'Account', description: 'View the SEVEN 7 funds dashboard and the currently implemented account actions.', status: 'AVAILABLE', href: '/funds', action: 'Open funds' },
@@ -192,7 +192,7 @@ export default function AdvancedAnalysisLab() {
         </nav>
 
         {activeTab === 'overview' && <>
-            <section className='seven-tools__catalog-head'><div><small>THE SEVEN 7 ECOSYSTEM</small><h2>Choose your workspace.</h2><p>Open an available SEVEN 7 workspace or explore tools in development. No tool guarantees a profitable outcome.</p></div><span>{toolCards.length} TOOLS & WORKSPACES</span></section>
+            <section className='seven-tools__catalog-head'><div><small>THE SEVEN 7 ECOSYSTEM</small><h2>Choose your workspace.</h2><p>Open an available SEVEN 7 workspace. Analysis results are descriptive and no tool guarantees a profitable outcome.</p></div><span>{toolCards.length} TOOLS & WORKSPACES</span></section>
             <div className='seven-tools__filters'>{categories.map(item => <button key={item} className={category === item ? 'active' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div>
             <section className='seven-tools__catalog'>
                 {visibleTools.map((tool, index) => <article className='seven-tools__tool-card' key={tool.name}>
