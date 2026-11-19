@@ -104,6 +104,17 @@ export class VolatilityMarketScanner {
 
   handleMessage(data: any, send: Send): ScannerUpdate | null {
     if (!this.active || !data) return null;
+    if (data.error) {
+      const failedSymbol = this.contractsRequests.get(Number(data.req_id));
+      if (failedSymbol) {
+        this.contractsRequests.delete(Number(data.req_id));
+        const failedMarket = this.markets.get(failedSymbol);
+        if (failedMarket) failedMarket.connection = 'UNAVAILABLE';
+      } else if (Number(data.req_id) === this.activeSymbolsRequest) {
+        this.markets.forEach(market => { market.connection = 'UNAVAILABLE'; });
+      }
+      return { markets: this.snapshot() };
+    }
     if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.activeSymbolsRequest) {
       const actual = new Set<string>((data.active_symbols || []).map((item: any) => String(item.symbol)));
       this.markets.forEach((market, symbol) => {
