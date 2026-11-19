@@ -7,6 +7,7 @@ import { VolatilityMarketScanner } from './intelligence/market-scanner';
 import { isEligibleDigit, type DurationEvidence } from './intelligence/analytics';
 import { buildDerivBuyRequest, selectBestValidQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
 import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
+import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const hideMarketIdentity = (value: string) => value
@@ -16,6 +17,12 @@ type Sample = {digit:number; epoch:number; quote?:number};
 type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; receivedQuoteReqIds:number[]; quotes:Record<number,any>; phase:'initial-quotes'|'buy'; signalKey:string; evidence:Record<1|2,DurationEvidence>};
 type ContractMeta = {symbol:string; digit:number; signalKey:string; stake:number; accountType:'demo'|'real'};
 type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; profit?:number};
+
+const toRegimeTicks = (samples: Sample[]): RegimeTick[] => samples.flatMap(sample =>
+    typeof sample.quote === 'number' && Number.isFinite(sample.quote)
+        ? [{ quote: sample.quote, digit: sample.digit, epoch: sample.epoch }]
+        : []
+);
 
 export default function FlashBot() {
     const socket = useRef<WebSocket|null>(null);
@@ -252,6 +259,14 @@ export default function FlashBot() {
                         logRef.current('A validated duration quote was unavailable; checking the other validated duration if present.');
                     }
                     if(Object.values(signal.quoteReqIds).every(id=>signal.receivedQuoteReqIds.includes(id))){
+                        const latestRegimeGate=evaluateMarketRegimeEntryGate(toRegimeTicks(intelligence.current.getSamples(signal.symbol)));
+                        if(!latestRegimeGate.allowed){
+                            signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
+                            busy.current=batchOpen.current>0;
+                            if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
+                            logRef.current('Purchase blocked by the final Market Regime Intelligence check. '+latestRegimeGate.reason);
+                            return;
+                        }
                         if(!isEligibleDigit(signal.digit)){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
@@ -325,6 +340,8 @@ export default function FlashBot() {
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))){halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');return;}
         if(dailyNet.current<=-Math.max(0.35,Number(maxDailyLoss)||5)){halt('Capital Protection: persisted daily-loss limit reached. Trading stopped.');return;}
         if(!isEligibleDigit(digit)){reportGate('digit','Entry skipped: latest digit is outside the allowed 3–9 range.');return;}
+        const regimeGate=evaluateMarketRegimeEntryGate(toRegimeTicks(intelligence.current.getSamples(symbol)));
+        if(!regimeGate.allowed){reportGate('market-regime',regimeGate.reason);return;}
         const evidence=intelligence.current.getEvidence(symbol);
         if(!evidence){reportGate('evidence','Entry paused: waiting for 100-tick market analysis.');return;}
         const signalKey=symbol+':'+String(epoch), amount=Number(stake);
@@ -334,14 +351,14 @@ export default function FlashBot() {
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         if(!signalGate.current.begin(signalKey))return;
-        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('FAVOURABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
+        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('REGIME STABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
         const validatedDurations=([1,2] as const);
         const quoteReqIds:Record<number,number>={};
         validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
         const firstReqId=quoteReqIds[validatedDurations[0]];
         batchSubmitting.current=true;
         pending.current={reqId:firstReqId,symbol,digit,stake:amount,quoteReqIds,receivedQuoteReqIds:[],quotes:{},phase:'initial-quotes',signalKey,evidence};
-        log('Favourable market selected. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes for one- and two-tick durations.');
+        log('Favourable market and stable regime confirmed. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes for one- and two-tick durations.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         const sentAll=validatedDurations.every(duration=>send({proposal:1,...common,duration,req_id:quoteReqIds[duration]}));
         if(!sentAll){
