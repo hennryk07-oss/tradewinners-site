@@ -92,8 +92,9 @@ const Platform = () => {
                     <article><span>12 / PRICE DIRECTION</span><div className='tool-mark'>RF</div><h3>Rise / Fall Monitor</h3><p>Count upward, downward and unchanged quotes in the current live sample.</p><Link to='/tools?workspace=direction'>Open direction monitor <b>↗</b></Link></article>
                     <article><span>13 / MANUAL TRADING</span><div className='tool-mark'>DT</div><h3>Deriv DTrader</h3><p>Open Deriv’s official manual trading terminal. Account access and order execution remain with Deriv.</p><a href='https://app.deriv.com/dtrader' target='_blank' rel='noopener noreferrer'>Open official DTrader <b>↗</b></a></article>
                     <article><span>14 / CHARTING</span><div className='tool-mark'>CH</div><h3>Deriv Chart Workspace</h3><p>Open the existing chart tab inside the SEVEN 7 visual bot builder.</p><Link to='/bot#chart'>Open Deriv charts <b>↗</b></Link></article>
+                    <article><span>15 / MULTI-MODE ANALYSIS</span><div className='tool-mark'>MX</div><h3>SEVEN 7 Strategy Matrix</h3><p>Compare parity, Over barriers, match frequency and quote direction from one synchronized sample.</p><Link to='/tools?workspace=matrix'>Open strategy matrix <b>↗</b></Link></article>
                 </div>
-                <div className='seven-platform__tool-directory-foot'><span>14 WORKSPACES &amp; TOOLS</span><Link to='/tools'>Browse the complete tools directory ↗</Link></div>
+                <div className='seven-platform__tool-directory-foot'><span>15 WORKSPACES &amp; TOOLS</span><Link to='/tools'>Browse the complete tools directory ↗</Link></div>
             </section>
 
             <section className='seven-platform__services' id='services'>
