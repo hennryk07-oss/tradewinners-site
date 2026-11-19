@@ -59,7 +59,8 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     asian: ['ASIANU', 'ASIAND'],
     'in-out': ['EXPIRYRANGE', 'EXPIRYMISS'],
 };
-const MINIMUM_SAMPLES = 150;
+const MINIMUM_SAMPLES = 100;
+const RISE_FALL_CANDLE_WARMUP_SAMPLES = 175;
 const COOLDOWN_MS = 12000;
 
 /**
@@ -325,13 +326,13 @@ export class StrategyBotSession {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
         if (Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const markets = this.scanner.snapshot()
-            .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= MINIMUM_SAMPLES &&
+            .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= (this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES) &&
                 CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)))
             .sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.find(item => item.symbol !== this.selectedMarket) || markets[0];
         if (!market) {
             this.phase = 'SCANNING';
-            this.lastReason = 'Waiting for a Deriv-verified market with at least ' + MINIMUM_SAMPLES + ' ticks and strategy contract availability.';
+            this.lastReason = 'Waiting for a Deriv-verified market and enough data for its strategy analysis.';
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
@@ -509,7 +510,7 @@ export class StrategyBotSession {
             phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             eligibleMarkets: snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
-                item.sampleCount >= MINIMUM_SAMPLES && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+                item.sampleCount >= (this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES) && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
             selectedMarket: this.selectedMarket,
             openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades,
