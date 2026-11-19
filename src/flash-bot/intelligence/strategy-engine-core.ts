@@ -167,7 +167,7 @@ export function evaluateStrategyEngine(
             } : {}),
         });
         // Rise/Fall's entry direction is determined by the completed candle.
-        // MACD, RSI and BOP are its background confirmation; historical OOS
+        // MACD, RSI and BOP are calculated in the background; historical OOS
         // statistics remain informational and must not become a second entry gate.
         if (strategyId !== 'rise-fall' && !evidence.eligibleForProposal) {
             rejected.push({ contractType, reason: evidence.reason });
