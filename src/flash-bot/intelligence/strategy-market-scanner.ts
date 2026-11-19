@@ -26,6 +26,7 @@ type MarketState = {
     availableContracts: string[];
     rejectedContracts: { contractType: string; reason: string }[];
     historyStatus: StrategyMarketSnapshot['historyStatus'];
+    historyRequestedAt: number | null;
     reason: string | null;
 };
 
@@ -56,7 +57,7 @@ export class StrategyMarketScanner {
         this.symbols = [...new Set(symbols.map(symbol => symbol.trim()).filter(symbol => /^[A-Z0-9_]+$/.test(symbol)))].slice(0, 13);
         this.symbols.forEach(symbol => this.markets.set(symbol, {
             symbol, connection: 'OFFLINE', samples: [], pipSize: null,
-            availableContracts: [], rejectedContracts: [], historyStatus: 'NOT_REQUESTED', reason: null,
+            availableContracts: [], rejectedContracts: [], historyStatus: 'NOT_REQUESTED', historyRequestedAt: null, reason: null,
         }));
     }
 
@@ -68,6 +69,7 @@ export class StrategyMarketScanner {
             market.availableContracts = [];
             market.rejectedContracts = [];
             market.historyStatus = 'NOT_REQUESTED';
+            market.historyRequestedAt = null;
             market.reason = null;
         });
         this.active = true;
@@ -105,8 +107,9 @@ export class StrategyMarketScanner {
 
         for (const [requestId, symbol] of this.historyRequests) {
             const market = this.markets.get(symbol);
-            if (market?.historyStatus === 'PENDING' && now - requestId >= HISTORY_TIMEOUT_MS) {
+            if (market?.historyStatus === 'PENDING' && market.historyRequestedAt !== null && now - market.historyRequestedAt >= HISTORY_TIMEOUT_MS) {
                 market.historyStatus = 'FAILED';
+                market.historyRequestedAt = null;
                 market.reason = 'Historical warm-up timed out; live ticks may still build the evidence window.';
                 this.historyRequests.delete(requestId);
             }
@@ -120,6 +123,7 @@ export class StrategyMarketScanner {
                 const market = this.markets.get(historySymbol);
                 if (market) {
                     market.historyStatus = 'FAILED';
+                    market.historyRequestedAt = null;
                     market.reason = String(data.error.message || 'Deriv rejected historical tick data.');
                 }
             }
@@ -188,8 +192,7 @@ export class StrategyMarketScanner {
             const historyId = ++this.requestSequence;
             this.historyRequests.set(historyId, contractSymbol);
             market.historyStatus = 'PENDING';
-            // Store the request time separately from its ID for deterministic timeout handling.
-            (market as MarketState & { historyRequestedAt?: number }).historyRequestedAt = now;
+            market.historyRequestedAt = now;
             if (!send({ ticks_history: contractSymbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
                 this.historyRequests.delete(historyId);
                 market.historyStatus = 'FAILED';
@@ -209,6 +212,7 @@ export class StrategyMarketScanner {
             this.historyRequests.delete(Number(data.req_id));
             const market = this.markets.get(historySymbol);
             if (!market) return this.snapshot();
+            market.historyRequestedAt = null;
             const prices = data.history?.prices;
             const times = data.history?.times;
             if (!Array.isArray(prices) || !Array.isArray(times) || prices.length !== times.length) {
