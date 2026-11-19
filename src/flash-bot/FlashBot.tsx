@@ -391,7 +391,7 @@ export default function FlashBot() {
                 <div className="seven-robot-core">
                     <div className="seven-robot-orb"><span>7</span><i>✦</i></div>
                     <div className="seven-robot-readout">
-                        <small>{selectedMarket?'AI SELECTED MARKET':'AI MARKET ANALYSIS'}</small>
+                        <small>{selectedMarket?'CURRENT AI TARGET':'AUTONOMOUS MARKET HUNT'}</small>
                         <strong>{selectedMarket?(NAMES[selectedMarket.symbol]||selectedMarket.label):'ANALYZING…'}</strong>
                         <span>{selectedMarket?selectedMarket.symbol+' · '+selectedMarket.connection+' · '+selectedMarket.regime:'No market currently meets the full entry criteria. The robot is scanning for a stronger verified opportunity.'}</span>
                     </div>
@@ -420,7 +420,7 @@ export default function FlashBot() {
             </section>
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
-                {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Discovering and verifying 13 markets. Only favourable regimes with independent out-of-sample evidence can qualify. No signal means no trade.</p></div></div>}
+                {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Scanning candidate markets in the background. Weak, stale or unvalidated conditions are skipped automatically. No signal means no trade.</p></div></div>}
                 <div className="seven-trade-grid">
                     <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>DIGIT OVER 2</b></div>
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
@@ -428,7 +428,6 @@ export default function FlashBot() {
                 <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL==='---'?'—':lastPL.startsWith('-')?'LOSS':'WIN'}</span></div>
                 <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
                 <div className="seven-trade-grid"><div><small>MARKET DIRECTION</small><b>{marketDirection}</b></div><div><small>ENTRY FILTER</small><b>DIGITS 3–9 ONLY</b></div></div>
-                <div className="seven-market-footer"><span>13 VOLATILITY MARKETS</span><b>{marketRows.filter(item=>item.connection==='SUBSCRIBED'&&item.sampleCount>0).length} / 13 DATA STREAMS READY</b></div>
                 {quoteMetrics&&<div className="seven-profit-strip"><div><small>LIVE PROPOSAL · GROSS PAYOUT / NET IF WON / CONSERVATIVE OOS EXPECTED NET</small><b>{quoteMetrics.payout.toFixed(2)} / {quoteMetrics.netProfit.toFixed(2)} / {quoteMetrics.expectedNet.toFixed(4)} {currency}</b></div></div>}
                 {strategyStats&&<div className="seven-profit-strip"><div><small>SETTLED STRATEGY · {strategyStats.validated?'OUT-OF-SAMPLE VALIDATED':'EVIDENCE INSUFFICIENT'} · {strategyStats.observations} CONTRACTS</small><b>Win rate {(strategyStats.winRate*100).toFixed(1)}% · Net {strategyStats.netPnl.toFixed(2)} · Return/stake {(strategyStats.netReturnPerStake*100).toFixed(1)}% · Drawdown {strategyStats.maxDrawdown.toFixed(2)}</b></div></div>}
                 {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
