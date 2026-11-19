@@ -28,6 +28,9 @@ export default function FlashBot() {
     const tickMap = useRef<Map<string,Sample[]>>(new Map());
     const lastTrade = useRef(0);
     const losses = useRef(0);
+    const dailyNet = useRef(0);
+    const recoveryDebt = useRef(0);
+    const recoveryCooldownUntil = useRef(0);
     const count = useRef(0);
     const total = useRef(0);
     const marketRef = useRef('');
@@ -48,6 +51,9 @@ export default function FlashBot() {
     const settleRef = useRef<(contract:Contract)=>void>(()=>{});
     const logRef = useRef<(message:string)=>void>(()=>{});
     const haltRef = useRef<(message:string)=>void>(()=>{});
+    const riskDayKey = () => { const d=new Date(); return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'); };
+    const riskStorageKey = () => 'seven7-over2-risk:'+accountType+':'+loginId;
+    const persistRiskState = () => { try { localStorage.setItem(riskStorageKey(),JSON.stringify({day:riskDayKey(),consecutiveLosses:losses.current,dailyNet:dailyNet.current,recoveryDebt:recoveryDebt.current})); } catch { logRef.current('Risk-state persistence unavailable; keep this bot tab open until the session ends.'); } };
     const [status,setStatus] = useState('Offline');
     const [engine,setEngine] = useState('IDLE');
     const [connected,setConnected] = useState(false);
@@ -134,17 +140,23 @@ export default function FlashBot() {
             }else playFallbackWinTone();
         }
         else {const context=soundContextRef.current;if(context){if(context.state==='suspended')void context.resume();const now=context.currentTime;const oscillator=context.createOscillator();const gain=context.createGain();oscillator.type='triangle';oscillator.frequency.setValueAtTime(480,now);oscillator.frequency.exponentialRampToValueAtTime(175,now+0.42);gain.gain.setValueAtTime(0.0001,now);gain.gain.exponentialRampToValueAtTime(0.16,now+0.025);gain.gain.exponentialRampToValueAtTime(0.0001,now+0.48);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+0.5);}}
-        total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
+        total.current+=pnl; count.current+=1;
+        dailyNet.current+=pnl;
+        losses.current=won?0:losses.current+1;
+        recoveryDebt.current=won?Math.max(0,recoveryDebt.current-Math.max(0,pnl)):recoveryDebt.current+Math.abs(Math.min(0,pnl));
+        recoveryCooldownUntil.current=won?0:Date.now()+30000;
+        persistRiskState();
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setOutcome(won?'WIN 🏆':'LOSS');
         setHistory(old=>[{market:'AI-selected market',won,pnl,digit:tradeDigit,accountType:meta?.accountType||accountType},...old].slice(0,100));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) { pending.current=null; batchSubmitting.current=false; halt('Capital Protection: consecutive-loss limit reached. Trading stopped.'); }
+        else if(dailyNet.current<=-Math.max(0.35,Number(maxDailyLoss)||5)) { pending.current=null; batchSubmitting.current=false; halt('Capital Protection: persisted daily-loss limit reached. Trading stopped.'); }
         else if(takeProfitRef.current>0&&total.current>=takeProfitRef.current) { pending.current=null; batchSubmitting.current=false; halt('Take-profit target reached. No new purchases will be opened; any other open contract will settle.'); }
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) { pending.current=null; batchSubmitting.current=false; halt('Trade limit reached. Bot stopped.'); }
         else if(batchOpen.current===0&&!batchSubmitting.current) {
             busy.current=false;
-            if(active.current){setEngine('SCANNING');setAnalysis(true);log(won?'Win settled. Continuing automated market scan.':'Loss settled. Fixed stake retained; no recovery mode or timed recovery cooldown.');}
+            if(active.current){setEngine('SCANNING');setAnalysis(true);log(won?(recoveryDebt.current>0?'Win settled. Same-stake recovery remains active until cumulative losses are fully recovered.':'Recovery complete. Normal 3–9 scanning resumed.'):(`Loss settled. Recovery mode enabled; same stake only. Waiting 30 seconds and for a fresh favourable-regime signal. Outstanding recovery amount: ${recoveryDebt.current.toFixed(2)} ${currencyRef.current}.`));}
         }
     },[currency,halt,log,maxLoss,maxRuns,send]);
     settleRef.current=settle;
@@ -309,6 +321,9 @@ export default function FlashBot() {
         if(!portfolioReady.current){reportGate('portfolio','Entry paused: waiting for Deriv portfolio reconciliation.');return;}
         if(busy.current){reportGate('busy','Entry paused: an order or open contract is already being processed.');return;}
         if(Date.now()-lastTrade.current<12000){reportGate('cooldown','Entry paused: 12-second anti-duplicate cooldown is active.');return;}
+        if(Date.now()<recoveryCooldownUntil.current){reportGate('recovery-cooldown','Recovery pause active after a loss; waiting for a fresh market-regime signal.');return;}
+        if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))){halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');return;}
+        if(dailyNet.current<=-Math.max(0.35,Number(maxDailyLoss)||5)){halt('Capital Protection: persisted daily-loss limit reached. Trading stopped.');return;}
         if(!isEligibleDigit(digit)){reportGate('digit','Entry skipped: latest digit is outside the allowed 3–9 range.');return;}
         const evidence=intelligence.current.getEvidence(symbol);
         if(!evidence){reportGate('evidence','Entry paused: waiting for 100-tick market analysis.');return;}
@@ -347,12 +362,14 @@ export default function FlashBot() {
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
-        losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
+        count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;recoveryCooldownUntil.current=0;
+        try { const saved=JSON.parse(localStorage.getItem(riskStorageKey())||'null'); if(saved?.day===riskDayKey()){losses.current=Math.max(0,Number(saved.consecutiveLosses)||0);dailyNet.current=Number(saved.dailyNet)||0;recoveryDebt.current=Math.max(0,Number(saved.recoveryDebt)||0);} else {losses.current=0;dailyNet.current=0;recoveryDebt.current=0;persistRiskState();} } catch { losses.current=0;dailyNet.current=0;recoveryDebt.current=0;log('Saved risk state could not be read; using fresh in-memory protection for this session.'); }
+        if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))||dailyNet.current<=-Math.max(0.35,Number(maxDailyLoss)||5)){log('Start blocked: persisted risk limits are already reached for today.');return;}
         signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.01});
         takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);
-        log('AI Autopilot started in '+accountType.toUpperCase()+'. Markets must pass Deriv symbol and DIGITOVER availability checks. Entry digits 3–9 only; market regime analysis runs in the background. One fixed-stake purchase at a time; no martingale or recovery multipliers.');
+        log('AI Autopilot started in '+accountType.toUpperCase()+'. Markets must pass Deriv symbol, DIGITOVER availability, favourable market-regime and evidence checks. Entry digits 3–9 only; fixed stake never increases. '+(recoveryDebt.current>0?'RECOVERY MODE: '+recoveryDebt.current.toFixed(2)+' '+currencyRef.current+' outstanding; normal scanning resumes only after cumulative losses are fully recovered.':'Normal 3–9 mode active.'));
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
