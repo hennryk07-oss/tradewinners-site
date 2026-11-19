@@ -159,3 +159,18 @@
 .seven-diagnostic-logs{margin-top:16px;padding-top:14px;border-top:1px solid #edf0f5}
 .seven-diagnostic-logs p{font-size:11px;line-height:1.5;color:#475569;border-top:1px solid #f1f5f9;padding:8px 0;margin:0;overflow-wrap:anywhere}
 @media(max-width:520px){.seven-diagnostic-row{align-items:flex-start;flex-direction:column}.seven-diagnostic-row>div:last-child{text-align:left}}
+
+/* SEVEN 7 brand refresh: sky blue, indigo-purple and green */
+.seven-app{--s7-sky:#38bdf8;--s7-indigo:#4f46e5;--s7-purple:#8b5cf6;--s7-green:#22c55e;background:linear-gradient(145deg,#eff8ff 0%,#f4f2ff 52%,#f0fdf4 100%);color:#172554}
+.seven-app .seven-topbar{background:linear-gradient(100deg,#e0f2fe,#eef2ff 58%,#dcfce7);border-bottom:1px solid #c7d2fe}
+.seven-app .seven-topbar h1{color:#3730a3}
+.seven-app .seven-topbar p{color:#475569}
+.seven-app .seven-status i.online{background:#22c55e}
+.seven-app .seven-overview,.seven-app .seven-controls,.seven-app .seven-live,.seven-app .seven-diagnostics,.seven-app .seven-history{background:#ffffffed;border:1px solid #dbeafe;box-shadow:0 16px 38px #312e8110}
+.seven-app .seven-section-heading small{color:#4f46e5}
+.seven-app .seven-start{background:linear-gradient(110deg,#38bdf8,#4f46e5);color:#fff}
+.seven-app .seven-green{color:#16a34a}
+.seven-app .seven-radar{background:#e0f2fe;color:#4f46e5}
+.seven-app .seven-ai-scan{background:linear-gradient(110deg,#e0f2fe,#eef2ff,#dcfce7);border:1px solid #bfdbfe}
+.seven-app .seven-topbar-logo{display:block;width:124px;height:auto}
+.seven-app .seven-welcome-logo{display:block;width:min(220px,70%);height:auto;margin:0 auto 20px}
