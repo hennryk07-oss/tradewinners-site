@@ -141,8 +141,11 @@ export class VolatilityMarketScanner {
       this.contractsRequests.delete(Number(data.req_id));
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
+      // contracts_for.barriers is a numeric barrier-count, not a list of
+      // barrier values. Verify contract type here; the exact barrier=2 is
+      // checked against the echoed proposal request before purchase.
       const supported = availableContracts(data).some(item =>
-        item?.contract_type === 'DIGITOVER' && (!item.barriers || item.barriers.includes?.('2') || item.barrier === '2' || item.barrier === 2)
+        item?.contract_type === 'DIGITOVER' && (!item.underlying_symbol || item.underlying_symbol === contractSymbol)
       );
       market.contractSupported = supported;
       if (!supported) {
