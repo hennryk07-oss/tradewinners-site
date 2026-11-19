@@ -39,9 +39,11 @@ const MAX_SAMPLES = 300;
 function decimalPlacesFromStep(step: unknown): number | null {
     const value = Number(step);
     if (!Number.isFinite(value) || value <= 0) return null;
-    if (value >= 1) return 0;
-    const places = Math.round(-Math.log10(value));
-    return Number.isInteger(places) && places >= 0 && places <= 10 ? places : null;
+    const [coefficient, exponentText] = value.toString().toLowerCase().split('e');
+    const fractionLength = (coefficient.split('.')[1] || '').length;
+    const exponent = exponentText ? Number(exponentText) : 0;
+    const places = Math.max(0, fractionLength - exponent);
+    return Number.isInteger(places) && places <= 10 ? places : null;
 }
 
 /**
