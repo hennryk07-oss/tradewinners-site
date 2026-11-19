@@ -406,7 +406,7 @@ export class StrategyBotSession {
         }
         const evaluation = evaluateStrategyEngine(
             this.strategyId,
-            latestSamples,
+            pending.samples,
             pending.quotes,
             this.toEngineConfig(pending.symbol, pending.config),
         );
