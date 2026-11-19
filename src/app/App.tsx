@@ -18,6 +18,7 @@ const Layout = lazy(() => import('../components/layout'));
 const AppRoot = lazy(() => import('./app-root'));
 const Platform = lazy(() => import('../pages/platform'));
 const FundsDashboard = lazy(() => import('../pages/platform/funds-dashboard'));
+const BotHub = lazy(() => import('../pages/platform/bot-hub'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -50,6 +51,7 @@ const router = createBrowserRouter(
         >
             <Route index element={<Platform />} />
             <Route path='funds' element={<FundsDashboard />} />
+            <Route path='bots' element={<BotHub />} />
             <Route path='bot' element={<AppRoot />} />
             <Route path='preview' element={<AppRoot />} />
         </Route>
