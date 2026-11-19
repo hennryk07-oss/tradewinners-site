@@ -20,8 +20,7 @@ import { localize } from '@deriv-com/translations';
 import Audio from '../components/audio';
 import BlocklyLoading from '../components/blockly-loading';
 import BotStopped from '../components/bot-stopped';
-import BotBuilder from '../pages/bot-builder';
-import Main from '../pages/main';
+import FlashBot from '../flash-bot/FlashBot';
 import './app.scss';
 import '../components/bot-notification/bot-notification.scss';
 
@@ -195,8 +194,7 @@ const AppContent = observer(() => {
                         <BlocklyLoading />
                         <div className='bot-dashboard bot' data-testid='dt_bot_dashboard'>
                             <Audio />
-                            <Main />
-                            <BotBuilder />
+                            <FlashBot />
                             <BotStopped />
                             <TransactionDetailsModal />
                             <ToastContainer limit={3} draggable={false} />
