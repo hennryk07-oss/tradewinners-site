@@ -117,7 +117,7 @@ export default function AdvancedAnalysisLab() {
                 if (message.error) {
                     setScannerError(message.error.message || 'Deriv rejected the tick subscription.');
                     setConnection('error');
-                    disconnect();
+                    if (socketRef.current) { socketRef.current.onclose = null; socketRef.current.close(); socketRef.current = null; }
                     return;
                 }
                 if (message.msg_type === 'tick' && message.tick?.quote !== undefined) {
@@ -128,7 +128,7 @@ export default function AdvancedAnalysisLab() {
                     setConnection('connected');
                 }
             };
-            socket.onerror = () => { setScannerError('Connection failed. Check your internet connection and try again.'); setConnection('error'); };
+            socket.onerror = () => { setScannerError('Connection failed. Check your internet connection and try again.'); setConnection('error'); if (socketRef.current === socket) { socketRef.current = null; socket.onclose = null; socket.close(); } };
             socket.onclose = () => { if (socketRef.current === socket) { socketRef.current = null; setConnection('disconnected'); } };
         } catch {
             setScannerError('Unable to open a Deriv market-data connection.');
