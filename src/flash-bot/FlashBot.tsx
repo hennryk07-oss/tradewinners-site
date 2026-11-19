@@ -333,7 +333,7 @@ export default function FlashBot() {
         takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);setMarketRows(intelligence.current.snapshot());
-        log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 1,000 combined historical/live ticks and 100 out-of-sample observations before a market can qualify. One fixed-stake purchase per signal; no batches or recovery multipliers.');
+        log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 30 recent ticks with a short chronological validation window before a market can qualify. One fixed-stake purchase per signal; no batches or recovery multipliers.');
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);setMarketRows(intelligence.current.snapshot());halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
