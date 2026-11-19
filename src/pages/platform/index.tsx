@@ -15,6 +15,7 @@ const Platform = () => {
                 </Link>
                 <nav className='seven-platform__desktop-links' aria-label='Main navigation'>
                     <a href='#platform'>Platform</a>
+                    <Link to='/tools'>Tools</Link>
                     <a href='#how-it-works'>How it works</a>
                 </nav>
                 <div className='seven-platform__nav-actions'>
@@ -31,7 +32,9 @@ const Platform = () => {
                 </div>
                 {menuOpen && (
                     <nav className='seven-platform__menu' aria-label='Main menu'>
-                        <Link to='/bots' onClick={closeMenu}><span className='seven-platform__menu-icon'>⌁</span><span><b>SEVEN 7 strategy selector</b><small>Choose one of five trading strategies</small></span></Link>
+                        <Link to='/tools' onClick={closeMenu}><span className='seven-platform__menu-icon'>▦</span><span><b>All trading tools</b><small>Scanners, analysis and risk workspaces</small></span></Link>
+                        <Link to='/bots' onClick={closeMenu}><span className='seven-platform__menu-icon'>⌁</span><span><b>SEVEN 7 strategy selector</b><small>Open the available trading workspaces</small></span></Link>
+                        <Link to='/funds' onClick={closeMenu}><span className='seven-platform__menu-icon'>$</span><span><b>Account &amp; Funds</b><small>View your account and funds dashboard</small></span></Link>
                     </nav>
                 )}
             </header>
@@ -42,7 +45,8 @@ const Platform = () => {
                     <h1>SEVEN 7<br /><em>PLATFORM.</em></h1>
                     <p>Your dedicated workspace for connecting your Deriv account, choosing Demo or Real, and managing your SEVEN 7 trading session.</p>
                     <div className='seven-platform__hero-actions'>
-                        <Link to='/bots' className='seven-platform__button seven-platform__button--primary'>Explore Bot <span>↗</span></Link>
+                        <Link to='/tools' className='seven-platform__button seven-platform__button--primary'>Explore Tools <span>↗</span></Link>
+                        <Link to='/bots' className='seven-platform__button seven-platform__button--light'>Explore Bot <span>↗</span></Link>
                     </div>
                     <div className='seven-platform__trust-line'><span>✓</span> Connect directly to your Deriv account</div>
                 </div>
@@ -66,6 +70,24 @@ const Platform = () => {
                 <div><span>01</span><b>One clear home</b><small>Tools in one place</small></div>
                 <div><span>02</span><b>Clear controls</b><small>Review settings before you start</small></div>
                 <div><span>03</span><b>You stay in control</b><small>Connect directly with Deriv</small></div>
+            </section>
+
+            <section className='seven-platform__tool-directory' id='tools'>
+                <div className='seven-platform__section-heading'>
+                    <div><div className='seven-platform__eyebrow'>SEVEN 7 TOOL DIRECTORY</div><h2>Your tools, one home.</h2></div>
+                    <p>Open a working analysis tool, market scanner, strategy workspace or account service. Each tool clearly identifies what it can and cannot do.</p>
+                </div>
+                <div className='seven-platform__tool-grid'>
+                    <article><span>01 / MARKET INTELLIGENCE</span><div className='tool-mark'>MI</div><h3>Market Regime Intelligence</h3><p>Connect to live Deriv ticks and review volatility, directional efficiency and stand-aside conditions.</p><Link to='/tools/market-regime'>Open market monitor <b>↗</b></Link></article>
+                    <article><span>02 / MARKET SCANNER</span><div className='tool-mark'>ES</div><h3>Entry Scanner · Over 3–9</h3><p>Monitor the permitted digit range, rolling distribution and market-regime warnings. Analysis only.</p><Link to='/tools/entry-scanner'>Open entry scanner <b>↗</b></Link></article>
+                    <article><span>03 / DIGIT ANALYSIS</span><div className='tool-mark'>DA</div><h3>Digit Distribution Lab</h3><p>Analyze a digit sample, compare all ten digits, review parity and export the sample to CSV.</p><Link to='/tools?workspace=digits'>Open digit analyzer <b>↗</b></Link></article>
+                    <article><span>04 / RISK PLANNING</span><div className='tool-mark'>RP</div><h3>Bulk Contract Risk Planner</h3><p>Calculate planned stake exposure, execution waves and concurrency with a dry-run risk cap.</p><Link to='/tools?workspace=bulk'>Open risk planner <b>↗</b></Link></article>
+                    <article><span>05 / AI &amp; ANALYSIS</span><div className='tool-mark'>ST</div><h3>SEVEN 7 Smart Trader</h3><p>Review supported markets, contract settings, proposal checks and the existing Smart Trader workflow.</p><Link to='/smart-trader'>Open Smart Trader <b>↗</b></Link></article>
+                    <article><span>06 / AUTOMATION</span><div className='tool-mark'>BT</div><h3>Bot &amp; Strategy Workspaces</h3><p>Choose an available SEVEN 7 strategy and review its supported execution mode and risk controls.</p><Link to='/bots'>Explore bot workspaces <b>↗</b></Link></article>
+                    <article><span>07 / BOT BUILDER</span><div className='tool-mark'>DB</div><h3>Deriv Bot Builder</h3><p>Open the existing visual bot builder and work with supported Deriv bot blocks and saved strategies.</p><Link to='/bot'>Open bot builder <b>↗</b></Link></article>
+                    <article><span>08 / ACCOUNT</span><div className='tool-mark'>AF</div><h3>Account &amp; Funds</h3><p>Open the SEVEN 7 account dashboard for the currently implemented account and funds workflows.</p><Link to='/funds'>Open funds dashboard <b>↗</b></Link></article>
+                </div>
+                <div className='seven-platform__tool-directory-foot'><span>8 WORKSPACES &amp; TOOLS</span><Link to='/tools'>Browse the complete tools directory ↗</Link></div>
             </section>
 
             <section className='seven-platform__services' id='services'>
