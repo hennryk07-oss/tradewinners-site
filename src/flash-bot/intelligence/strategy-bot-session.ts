@@ -1,0 +1,447 @@
+import type { TickSample } from '../engine';
+import { DEFAULT_MARKET_REGISTRY } from './market-registry';
+import { StrategyMarketScanner } from './strategy-market-scanner';
+import {
+    buildStrategyBuyRequest,
+    buildStrategyProposalRequests,
+    evaluateStrategyEngine,
+    type InOutBarrierConfig,
+    type NewStrategyId,
+    type StrategyQuote,
+} from './strategy-engine-core';
+import type { StrategyContractType } from './strategy-signal-evidence';
+import { CapitalEfficiencyGuardian } from './execution-controller';
+
+export type StrategyBotConfig = {
+    stake: number;
+    currency: string;
+    maxDailyLoss: number;
+    maxConsecutiveLosses: number;
+    barriers?: InOutBarrierConfig;
+};
+
+export type StrategyBotSnapshot = {
+    active: boolean;
+    connected: boolean;
+    portfolioReady: boolean;
+    balance: number | null;
+    currency: string;
+    phase: 'OFFLINE' | 'WAITING_FOR_PORTFOLIO' | 'SCANNING' | 'REQUESTING_QUOTES' | 'BUYING' | 'OPEN_CONTRACT' | 'STOPPED';
+    sampleCount: number;
+    eligibleMarkets: number;
+    selectedMarket: string | null;
+    openContractId: string | null;
+    completedTrades: number;
+    consecutiveLosses: number;
+    dailyNet: number;
+    lastReason: string;
+    history: Array<{ contractId: string; contractType: string; pnl: number; status: string; symbol: string }>;
+};
+
+type Send = (payload: Record<string, unknown>) => boolean;
+type PendingProposal = {
+    symbol: string;
+    samples: TickSample[];
+    config: StrategyBotConfig;
+    requestIds: Map<number, StrategyContractType>;
+    received: Set<number>;
+    quotes: Partial<Record<StrategyContractType, StrategyQuote>>;
+};
+type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
+
+const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
+    parity: ['DIGITEVEN', 'DIGITODD'],
+    'rise-fall': ['CALL', 'PUT'],
+    asian: ['ASIANU', 'ASIAND'],
+    'in-out': ['EXPIRYRANGE', 'EXPIRYMISS'],
+};
+const MINIMUM_SAMPLES = 150;
+const COOLDOWN_MS = 12000;
+
+/**
+ * Demo-only lifecycle coordinator. It never handles OAuth tokens; callers
+ * supply a Deriv-authorized WebSocket URL and explicitly identify the account
+ * as demo before starting. One contract at a time, fixed stake only.
+ */
+export class StrategyBotSession {
+    private readonly strategyId: NewStrategyId;
+    private readonly scanner: StrategyMarketScanner;
+    private readonly send: Send;
+    private readonly onUpdate: (snapshot: StrategyBotSnapshot) => void;
+    private active = false;
+    private connected = false;
+    private portfolioReady = false;
+    private balance: number | null = null;
+    private currency = 'USD';
+    private phase: StrategyBotSnapshot['phase'] = 'OFFLINE';
+    private requestSequence = 81000;
+    private pending: PendingProposal | null = null;
+    private activeContract: ActiveContract | null = null;
+    private lastProposalAt = 0;
+    private completedTrades = 0;
+    private consecutiveLosses = 0;
+    private dailyNet = 0;
+    private lastReason = 'Connect a Deriv demo account to begin.';
+    private history: StrategyBotSnapshot['history'] = [];
+    private risk = new CapitalEfficiencyGuardian();
+    private config: StrategyBotConfig | null = null;
+    private selectedMarket: string | null = null;
+
+    constructor(
+        strategyId: NewStrategyId,
+        socket: WebSocket,
+        onUpdate: (snapshot: StrategyBotSnapshot) => void,
+    ) {
+        this.strategyId = strategyId;
+        this.onUpdate = onUpdate;
+        this.send = payload => {
+            if (socket.readyState !== WebSocket.OPEN) return false;
+            socket.send(JSON.stringify(payload));
+            return true;
+        };
+        const symbols = DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
+        this.scanner = new StrategyMarketScanner(strategyId, symbols);
+    }
+
+    setConnected(connected: boolean): void {
+        this.connected = connected;
+        if (!connected) {
+            this.stop('Deriv connection lost. No new trades will be opened.');
+            this.portfolioReady = false;
+            this.phase = 'OFFLINE';
+        }
+        this.publish();
+    }
+
+    requestAccountSync(): void {
+        this.send({ balance: 1, subscribe: 1, req_id: ++this.requestSequence });
+        this.send({ portfolio: 1, req_id: ++this.requestSequence });
+        this.phase = 'WAITING_FOR_PORTFOLIO';
+        this.lastReason = 'Synchronizing demo balance and checking for existing open contracts.';
+        this.publish();
+    }
+
+    start(accountType: 'demo' | 'real', config: StrategyBotConfig): { started: boolean; reason: string } {
+        if (accountType !== 'demo') return this.reject('This strategy workspace is demo-only. Real-account execution is disabled.');
+        if (!this.connected) return this.reject('Connect a Deriv demo account first.');
+        if (!this.portfolioReady) {
+            this.requestAccountSync();
+            return this.reject('Waiting for a fresh Deriv portfolio response. Start again after it confirms zero open contracts.');
+        }
+        if (this.activeContract || this.pending) return this.reject('An order or open contract is already being processed.');
+        if (!Number.isFinite(config.stake) || config.stake < 0.35) return this.reject('Fixed stake must be at least 0.35 in the account currency.');
+        if (this.balance === null || this.balance < config.stake) return this.reject('Demo balance is insufficient for the fixed stake.');
+        if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
+        if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
+            return this.reject('Consecutive-loss limit must be between one and three.');
+        }
+        if (this.strategyId === 'in-out' && (!config.barriers ||
+            !Number.isFinite(config.barriers.lowerBarrier) ||
+            !Number.isFinite(config.barriers.upperBarrier) ||
+            config.barriers.lowerBarrier >= config.barriers.upperBarrier)) {
+            return this.reject('Enter valid ascending In / Out barrier offsets before starting.');
+        }
+        this.config = { ...config };
+        this.risk = new CapitalEfficiencyGuardian({
+            maxDailyLoss: config.maxDailyLoss,
+            maxConsecutiveLosses: config.maxConsecutiveLosses,
+            maxSimultaneousExposure: 1,
+            minimumBalance: 0.35,
+        });
+        this.completedTrades = 0;
+        this.consecutiveLosses = 0;
+        this.dailyNet = 0;
+        this.history = [];
+        this.lastProposalAt = 0;
+        this.selectedMarket = null;
+        this.active = true;
+        this.phase = 'SCANNING';
+        this.lastReason = 'Demo-only scanner started. Waiting for verified markets and sufficient independent evidence.';
+        this.scanner.start(this.send);
+        this.publish();
+        return { started: true, reason: this.lastReason };
+    }
+
+    stop(reason = 'Bot stopped. Any open demo contract will continue to settle normally.'): void {
+        this.active = false;
+        this.scanner.stop(this.send);
+        this.pending = null;
+        if (!this.activeContract) this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
+        else this.phase = 'OPEN_CONTRACT';
+        this.lastReason = reason;
+        this.publish();
+    }
+
+    handleMessage(data: any): void {
+        if (!data) return;
+        if (data.msg_type === 'balance' && data.balance) {
+            const value = Number(data.balance.balance ?? data.balance.amount);
+            if (Number.isFinite(value)) {
+                this.balance = value;
+                if (typeof data.balance.currency === 'string') this.currency = data.balance.currency;
+            }
+        }
+
+        if (data.msg_type === 'portfolio') {
+            const contracts = data.portfolio?.contracts;
+            if (Array.isArray(contracts)) {
+                this.portfolioReady = contracts.length === 0;
+                if (contracts.length) {
+                    this.active = false;
+                    this.scanner.stop(this.send);
+                    this.pending = null;
+                    this.lastReason = 'Existing open contract(s) detected. This bot will not trade until the account portfolio is clear.';
+                    this.phase = 'WAITING_FOR_PORTFOLIO';
+                } else {
+                    this.lastReason = 'Demo portfolio reconciled: zero open contracts.';
+                    if (this.phase === 'WAITING_FOR_PORTFOLIO') this.phase = 'STOPPED';
+                }
+            } else {
+                this.portfolioReady = false;
+                this.lastReason = 'Portfolio response was incomplete; trading remains blocked.';
+            }
+        }
+
+        const scan = this.scanner.handleMessage(data, this.send);
+        if (scan && this.active) this.tryRequestProposal();
+
+        if (data.error && this.pending) {
+            const requestId = Number(data.req_id);
+            if (this.pending.requestIds.has(requestId)) {
+                this.pending.received.add(requestId);
+                this.lastReason = String(data.error.message || 'Deriv rejected a strategy proposal.');
+                if (this.allProposalsReceived()) this.finishProposalEvaluation();
+            }
+        }
+
+        if (data.msg_type === 'proposal' && this.pending) {
+            const requestId = Number(data.req_id);
+            const contractType = this.pending.requestIds.get(requestId);
+            if (contractType) {
+                this.pending.received.add(requestId);
+                if (data.proposal?.id) {
+                    const echo = data.echo_req || {};
+                    this.pending.quotes[contractType] = {
+                        ...data.proposal,
+                        streamed: Boolean(data.subscription?.id),
+                        contract_type: echo.contract_type,
+                        underlying_symbol: echo.underlying_symbol,
+                        barrier: echo.barrier,
+                        barrier2: echo.barrier2,
+                    };
+                } else {
+                    this.lastReason = 'Deriv returned no proposal ID for ' + contractType + '.';
+                }
+                if (this.allProposalsReceived()) this.finishProposalEvaluation();
+            }
+        }
+
+        if (data.msg_type === 'buy' && this.phase === 'BUYING' && this.pending) {
+            if (!data.buy?.contract_id) {
+                this.pending = null;
+                this.phase = this.active ? 'SCANNING' : 'STOPPED';
+                this.lastReason = 'Buy response had no contract ID. No retry will be attempted; reconcile the portfolio before restarting.';
+            } else {
+                const id = String(data.buy.contract_id);
+                const candidate = evaluateStrategyEngine(
+                    this.strategyId,
+                    this.pending.samples,
+                    this.pending.quotes,
+                    this.toEngineConfig(this.pending.symbol, this.pending.config),
+                ).candidate;
+                if (!candidate) {
+                    this.pending = null;
+                    this.active = false;
+                    this.phase = 'STOPPED';
+                    this.lastReason = 'Internal candidate reconciliation failed after buy acknowledgement. Stop and reconcile the portfolio.';
+                } else {
+                    this.activeContract = { id, symbol: candidate.symbol, contractType: candidate.contractType };
+                    this.risk.opened();
+                    this.pending = null;
+                    this.phase = 'OPEN_CONTRACT';
+                    this.lastReason = 'One fixed-stake demo contract opened. Waiting for Deriv settlement.';
+                    this.send({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1 });
+                }
+            }
+        }
+
+        if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract?.is_sold &&
+            this.activeContract && String(data.proposal_open_contract.contract_id) === this.activeContract.id) {
+            this.settle(data.proposal_open_contract);
+        }
+
+        this.publish();
+    }
+
+    private reject(reason: string): { started: false; reason: string } {
+        this.lastReason = reason;
+        this.publish();
+        return { started: false, reason };
+    }
+
+    private allProposalsReceived(): boolean {
+        return !!this.pending && [...this.pending.requestIds.keys()].every(id => this.pending!.received.has(id));
+    }
+
+    private toEngineConfig(symbol: string, config: StrategyBotConfig) {
+        return {
+            symbol,
+            stake: config.stake,
+            currency: this.currency,
+            barriers: config.barriers,
+        };
+    }
+
+    private tryRequestProposal(): void {
+        if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
+        if (Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
+        const markets = this.scanner.snapshot()
+            .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= MINIMUM_SAMPLES &&
+                CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)))
+            .sort((a, b) => b.sampleCount - a.sampleCount);
+        const market = markets.find(item => item.symbol !== this.selectedMarket) || markets[0];
+        if (!market) {
+            this.phase = 'SCANNING';
+            this.lastReason = 'Waiting for a Deriv-verified market with at least ' + MINIMUM_SAMPLES + ' ticks and strategy contract availability.';
+            return;
+        }
+        const samples = this.scanner.getSamples(market.symbol);
+        const engineConfig = this.toEngineConfig(market.symbol, this.config);
+        let requests: Record<string, unknown>[];
+        try {
+            requests = buildStrategyProposalRequests(this.strategyId, engineConfig);
+        } catch (error) {
+            this.active = false;
+            this.phase = 'STOPPED';
+            this.lastReason = error instanceof Error ? error.message : 'Strategy proposal configuration is invalid.';
+            return;
+        }
+        const requestIds = new Map<number, StrategyContractType>();
+        const byContract = new Map<StrategyContractType, Record<string, unknown>>();
+        requests.forEach((request, index) => {
+            const contractType = CONTRACTS[this.strategyId][index];
+            const reqId = ++this.requestSequence;
+            requestIds.set(reqId, contractType);
+            byContract.set(contractType, { ...request, req_id: reqId });
+        });
+        this.pending = { symbol: market.symbol, samples, config: this.config, requestIds, received: new Set(), quotes: {} };
+        this.lastProposalAt = Date.now();
+        this.selectedMarket = market.symbol;
+        this.phase = 'REQUESTING_QUOTES';
+        this.lastReason = 'Requesting fresh proposals for the strategy-specific contract family.';
+        const sent = [...byContract.values()].every(request => this.send(request));
+        if (!sent) {
+            this.pending = null;
+            this.phase = 'SCANNING';
+            this.lastReason = 'Proposal request could not be sent. No purchase was submitted.';
+        }
+    }
+
+    private finishProposalEvaluation(): void {
+        if (!this.pending || !this.config) return;
+        const pending = this.pending;
+        const evaluation = evaluateStrategyEngine(
+            this.strategyId,
+            pending.samples,
+            pending.quotes,
+            this.toEngineConfig(pending.symbol, pending.config),
+        );
+        const candidate = evaluation.candidate;
+        if (!candidate) {
+            const reasons = evaluation.rejected.map(item => item.contractType + ': ' + item.reason).join(' · ');
+            this.lastReason = reasons || evaluation.reason;
+            this.pending = null;
+            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            return;
+        }
+        const risk = this.risk.canOpen(candidate.stake, this.balance ?? 0);
+        if (!risk.allowed) {
+            this.lastReason = 'Capital protection blocked entry: ' + risk.reason;
+            this.pending = null;
+            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            return;
+        }
+        if (candidate.askPrice > (this.balance ?? 0)) {
+            this.lastReason = 'Demo balance is insufficient for the validated fixed-stake proposal.';
+            this.pending = null;
+            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            return;
+        }
+        const reqId = ++this.requestSequence;
+        this.phase = 'BUYING';
+        this.lastReason = 'All evidence, regime, proposal and fixed-stake checks passed. Submitting one demo buy.';
+        if (!this.send(buildStrategyBuyRequest(candidate, reqId))) {
+            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.lastReason = 'Buy request could not be sent. No retry will be attempted for this signal.';
+            this.pending = null;
+        }
+    }
+
+    private settle(contract: any): void {
+        const active = this.activeContract;
+        if (!active) return;
+        const pnl = Number(contract.profit);
+        if (!Number.isFinite(pnl)) {
+            this.active = false;
+            this.phase = 'STOPPED';
+            this.lastReason = 'Settlement message omitted a valid profit value. Bot halted for manual reconciliation.';
+            return;
+        }
+        const status = String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')).toLowerCase();
+        this.risk.settled(pnl);
+        this.dailyNet += pnl;
+        this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
+        this.completedTrades += 1;
+        this.history = [{
+            contractId: active.id, contractType: active.contractType, pnl, status, symbol: 'AI-selected market',
+        }, ...this.history].slice(0, 50);
+        this.activeContract = null;
+        if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) {
+            this.active = false;
+            this.lastReason = 'Consecutive-loss limit reached. New purchases are blocked.';
+        } else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) {
+            this.active = false;
+            this.lastReason = 'Maximum daily loss reached. New purchases are blocked.';
+        } else {
+            this.lastReason = 'Demo contract settled. Fixed stake retained; waiting for the next independently validated opportunity.';
+        }
+        this.phase = this.active ? 'SCANNING' : 'STOPPED';
+        this.publish();
+    }
+
+    private publish(): void {
+        const snapshots = this.scanner.snapshot();
+        this.onUpdate({
+            active: this.active,
+            connected: this.connected,
+            portfolioReady: this.portfolioReady,
+            balance: this.balance,
+            currency: this.currency,
+            phase: this.phase,
+            sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
+            eligibleMarkets: snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
+                item.sampleCount >= MINIMUM_SAMPLES && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+            selectedMarket: this.selectedMarket,
+            openContractId: this.activeContract?.id ?? null,
+            completedTrades: this.completedTrades,
+            consecutiveLosses: this.consecutiveLosses,
+            dailyNet: this.dailyNet,
+            lastReason: this.lastReason,
+            history: [...this.history],
+        });
+    }
+
+    getSnapshot(): StrategyBotSnapshot {
+        const snapshots = this.scanner.snapshot();
+        return {
+            active: this.active, connected: this.connected, portfolioReady: this.portfolioReady,
+            balance: this.balance, currency: this.currency, phase: this.phase,
+            sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
+            eligibleMarkets: snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
+                item.sampleCount >= MINIMUM_SAMPLES && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+            selectedMarket: this.selectedMarket, openContractId: this.activeContract?.id ?? null,
+            completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
+            dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history],
+        };
+    }
+}
