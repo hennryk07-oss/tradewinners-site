@@ -30,7 +30,7 @@ const Platform = () => {
                     </button>
                 </div>
                 {menuOpen && (
-                    <nav className='seven-platform__menu' aria-label='Account and funds menu'>
+                    <nav className='seven-platform__menu' aria-label='Main menu'>
                         <Link to='/bot' onClick={closeMenu}><span className='seven-platform__menu-icon'>⌁</span><span><b>Deriv trading bot</b><small>Open trading dashboard</small></span></Link>
                     </nav>
                 )}
@@ -40,10 +40,11 @@ const Platform = () => {
                 <div className='seven-platform__hero-copy'>
                     <div className='seven-platform__eyebrow'><i /> SEVEN 7 PLATFORM</div>
                     <h1>SEVEN 7<br /><em>PLATFORM.</em></h1>
+                    <p>Your dedicated workspace for connecting your Deriv account, choosing Demo or Real, and managing your SEVEN 7 trading session.</p>
                     <div className='seven-platform__hero-actions'>
                         <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Explore Bot <span>↗</span></Link>
                     </div>
-                    <div className='seven-platform__trust-line'><span>✓</span> Your funds area and trading bot stay separate</div>
+                    <div className='seven-platform__trust-line'><span>✓</span> Connect directly to your Deriv account</div>
                 </div>
                 <div className='seven-platform__visual' aria-label='SEVEN 7 platform dashboard preview'>
                     <div className='seven-platform__visual-glow' />
@@ -63,18 +64,18 @@ const Platform = () => {
 
             <section className='seven-platform__trust-strip' aria-label='Platform principles'>
                 <div><span>01</span><b>One clear home</b><small>Tools in one place</small></div>
-                <div><span>02</span><b>Separate workflows</b><small>Payments never trigger trades</small></div>
+                <div><span>02</span><b>Clear controls</b><small>Review settings before you start</small></div>
                 <div><span>03</span><b>You stay in control</b><small>Connect directly with Deriv</small></div>
             </section>
 
             <section className='seven-platform__services' id='services'>
                 <div className='seven-platform__section-heading'>
                     <div><div className='seven-platform__eyebrow'>THE SEVEN 7 PLATFORM EXPERIENCE</div><h2>Everything has its place.</h2></div>
-                    <p>Choose the service you need. Your cashier journey and bot workspace are designed as separate experiences.</p>
+                    <p>Explore the trading tools and open your dedicated bot workspace.</p>
                 </div>
                 <div className='seven-platform__cards'>
                     <article className='seven-platform__card seven-platform__card--bot'>
-                        <div className='seven-platform__card-top'><span className='seven-platform__card-icon'>⌁</span><span className='seven-platform__card-number'>02 / AUTOMATION</span></div>
+                        <div className='seven-platform__card-top'><span className='seven-platform__card-icon'>⌁</span><span className='seven-platform__card-number'>01 / AUTOMATION</span></div>
                         <div className='seven-platform__card-tag'>DERIV BOT DASHBOARD</div>
                         <h3>Your bot. Your session. Your decisions.</h3>
                         <p>Connect your own Deriv trading account, choose Demo or Real, configure your Deriv Bot and monitor trading activity from a dedicated trading workspace.</p>
@@ -93,7 +94,7 @@ const Platform = () => {
                 <div className='seven-platform__step-grid'>
                     <article><b>01</b><div className='seven-platform__step-line' /><h3>Connect your Deriv account</h3><p>Sign in through Deriv's official authorization flow. Deriv's official authorization flow keeps your password with Deriv.</p></article>
                     <article><b>02</b><div className='seven-platform__step-line' /><h3>Choose your workflow</h3><p>Open your dedicated bot dashboard and review your trading settings before starting a session.</p></article>
-                    <article><b>03</b><div className='seven-platform__step-line' /><h3>Stay in control</h3><p>Review agent terms and bot settings carefully. Real-money trading carries risk and can result in losses.</p></article>
+                    <article><b>03</b><div className='seven-platform__step-line' /><h3>Stay in control</h3><p>Review your bot settings carefully. Real-money trading carries risk and can result in losses.</p></article>
                 </div>
             </section>
 
@@ -104,6 +105,7 @@ const Platform = () => {
 
             <footer className='seven-platform__footer'>
                 <Link to='/' className='seven-platform__brand'><img src='/seven7-logo.svg' alt='SEVEN 7 PLATFORM' /></Link>
+                <div><a href='#platform'>Back to top ↑</a></div>
             </footer>
         </main>
     );
