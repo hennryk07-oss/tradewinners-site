@@ -34,6 +34,16 @@ const HISTORY_COUNT = 200;
 const HISTORY_TIMEOUT_MS = 15000;
 const MAX_SAMPLES = 300;
 
+// active_symbols.pip_size is the minimum quote increment (for example 0.01),
+// while tick/history pip_size is the decimal-place count (for example 2).
+function decimalPlacesFromStep(step: unknown): number | null {
+    const value = Number(step);
+    if (!Number.isFinite(value) || value <= 0) return null;
+    if (value >= 1) return 0;
+    const places = Math.round(-Math.log10(value));
+    return Number.isInteger(places) && places >= 0 && places <= 10 ? places : null;
+}
+
 /**
  * Strategy-scoped Deriv market feed. It verifies each market's exact contract
  * types and tick-duration limits before subscribing. It only collects market
@@ -155,8 +165,7 @@ export class StrategyMarketScanner {
                     market.reason = 'Deriv did not return this underlying market as active.';
                     return;
                 }
-                const pipSize = Number(actual.pip_size);
-                market.pipSize = Number.isInteger(pipSize) && pipSize >= 0 ? pipSize : null;
+                market.pipSize = decimalPlacesFromStep(actual.pip_size);
                 market.connection = 'VERIFYING';
                 const requestId = ++this.requestSequence;
                 this.contractRequests.set(requestId, symbol);
