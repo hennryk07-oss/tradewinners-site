@@ -43,30 +43,32 @@ export function analyzeCandlestickIntelligence(samples: TickSample[]): Candlesti
         const group = prices.slice(i, i + 5);
         candles.push({ open: group[0], high: Math.max(...group), low: Math.min(...group), close: group[group.length - 1] });
     }
-    if (candles.length < 35) return {
+    if (candles.length < 1) return {
         ready: false, direction: 'NEUTRAL', candle: candles[candles.length - 1] ?? null,
         macdHistogram: null, rsi: null, balanceOfPower: null, aligned: false,
-        reason: 'Collecting at least 35 completed five-tick candles for indicator warm-up.',
+        reason: 'Collecting the first completed five-tick candle.',
     };
-    const closes = candles.map(c => c.close);
-    const fast = ema(closes, 12), slow = ema(closes, 26);
-    const macdLine = fast.map((value, index) => value - slow[index]);
-    const signal = ema(macdLine, 9);
-    const macdHistogram = macdLine[macdLine.length - 1] - signal[signal.length - 1];
-    const rsi = calculateRsi(closes, 14);
     const last = candles[candles.length - 1];
-    const range = last.high - last.low;
-    const balanceOfPower = range > 0 ? (last.close - last.open) / range : 0;
     const direction: CandleDirection = last.close > last.open ? 'CALL' : last.close < last.open ? 'PUT' : 'NEUTRAL';
-    const aligned = direction === 'CALL'
-        ? macdHistogram > 0 && (rsi ?? 50) > 50 && balanceOfPower > 0
-        : direction === 'PUT'
-            ? macdHistogram < 0 && (rsi ?? 50) < 50 && balanceOfPower < 0
-            : false;
+    // Indicators are always computed in the background when enough candles
+    // exist, but they never veto the completed candle's Rise/Fall direction.
+    let macdHistogram: number | null = null;
+    let rsi: number | null = null;
+    let balanceOfPower: number | null = null;
+    if (candles.length >= 35) {
+        const closes = candles.map(c => c.close);
+        const fast = ema(closes, 12), slow = ema(closes, 26);
+        const macdLine = fast.map((value, index) => value - slow[index]);
+        const signal = ema(macdLine, 9);
+        macdHistogram = macdLine[macdLine.length - 1] - signal[signal.length - 1];
+        rsi = calculateRsi(closes, 14);
+        const range = last.high - last.low;
+        balanceOfPower = range > 0 ? (last.close - last.open) / range : 0;
+    }
+    const aligned = direction !== 'NEUTRAL';
     return {
         ready: true, direction, candle: last, macdHistogram, rsi, balanceOfPower, aligned,
-        reason: direction === 'NEUTRAL' ? 'Latest candle is neutral; stand aside.'
-            : aligned ? 'Candle direction and MACD, RSI and Balance of Power agree.'
-                : 'Candlestick direction is not confirmed by all background indicators.',
+        reason: direction === 'NEUTRAL' ? 'Latest completed candle is neutral; stand aside.'
+            : 'Latest completed five-tick candle selected the contract direction; background indicators are informational.',
     };
 }

@@ -1,4 +1,4 @@
-import { buildDerivBuyRequest, CapitalEfficiencyGuardian, selectPositiveExpectedValueQuote, SingleTradeGate, validateProposal } from './execution-controller';
+import { buildDerivBuyRequest, CapitalEfficiencyGuardian, selectBestValidQuote, selectPositiveExpectedValueQuote, SingleTradeGate, validateProposal } from './execution-controller';
 import type { DurationEvidence } from './analytics';
 
 const evidence = (lowerBound: number, validated = true): DurationEvidence => ({
@@ -16,6 +16,16 @@ describe('fixed stake execution controls', () => {
     expect(validateProposal({ ...validProposal, barrier: '3' }, { symbol: 'R_10', stake: 0.35, balance: 1 }).valid).toBe(false);
     expect(validateProposal({ ...validProposal, underlying_symbol: 'R_25' }, { symbol: 'R_10', stake: 0.35, balance: 1 }).valid).toBe(false);
     expect(validateProposal({ ...validProposal, valid_to: 1 }, { symbol: 'R_10', stake: 0.35, balance: 1, nowEpoch: 2 }).valid).toBe(false);
+  });
+  test('selects the best fresh streamed fixed-stake proposal without historical validation', () => {
+    const streamed = { ...validProposal, streamed: true };
+    const quote = selectBestValidQuote(
+      { 1: streamed, 2: { ...streamed, id: 'proposal-2', payout: 1.1 } },
+      { symbol: 'R_10', stake: 0.35, balance: 1 }
+    );
+    expect(quote?.duration).toBe(1);
+    expect(quote?.proposal.id).toBe('proposal-1');
+    expect(selectBestValidQuote({ 1: { ...streamed, streamed: false } }, { symbol: 'R_10', stake: 0.35, balance: 1 })).toBeNull();
   });
   test('selects only validated positive conservative expected value', () => {
     const quote = selectPositiveExpectedValueQuote(

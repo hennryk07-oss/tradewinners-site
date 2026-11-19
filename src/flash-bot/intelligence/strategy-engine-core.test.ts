@@ -2,7 +2,7 @@ import { AsianEngine } from './asian-engine';
 import { InOutEngine } from './in-out-engine';
 import { ParityEngine } from './parity-engine';
 import { RiseFallEngine } from './rise-fall-engine';
-import { buildStrategyBuyRequest, buildStrategyProposalRequests, validateStrategyQuote } from './strategy-engine-core';
+import { buildStrategyBuyRequest, buildStrategyProposalRequests, evaluateStrategyEngine, validateStrategyQuote } from './strategy-engine-core';
 import type { StrategyQuote } from './strategy-engine-core';
 
 const now = 1_800_000_000;
@@ -22,6 +22,21 @@ describe('SEVEN 7 independent strategy engines', () => {
         const requests = buildStrategyProposalRequests('rise-fall', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
         expect(requests.map(item => item.contract_type)).toEqual(['CALL', 'PUT']);
         expect(requests.every(item => !('barrier' in item) && !('barrier2' in item))).toBe(true);
+    });
+
+    it('executes the direction from one completed five-tick candle without indicator or OOS gates', () => {
+        const samples = Array.from({ length: 5 }, (_, index) => ({
+            quote: 100 + index * 0.01,
+            epoch: index + 1,
+            digit: 5,
+        }));
+        const result = evaluateStrategyEngine('rise-fall', samples, {
+            CALL: quote('CALL'),
+            PUT: quote('PUT'),
+        }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
+        expect(result.candidate?.contractType).toBe('CALL');
+        expect(result.candidate?.proposalId).toBe('streamed-proposal');
+        expect(result.reason).toMatch(/background MACD, RSI and Balance of Power remain informational/i);
     });
 
     it('locks Asian contracts to five ticks', () => {

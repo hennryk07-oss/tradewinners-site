@@ -144,7 +144,7 @@ export function evaluateStrategyEngine(
     const candidates: StrategyTradeCandidate[] = [];
     const candleAnalysis = strategyId === 'rise-fall' ? analyzeCandlestickIntelligence(samples) : null;
     for (const contractType of CONTRACTS[strategyId]) {
-        if (candleAnalysis && (!candleAnalysis.ready || !candleAnalysis.aligned || candleAnalysis.direction !== contractType)) {
+        if (candleAnalysis && (!candleAnalysis.ready || candleAnalysis.direction !== contractType)) {
             rejected.push({ contractType, reason: candleAnalysis.reason });
             continue;
         }
@@ -166,12 +166,15 @@ export function evaluateStrategyEngine(
                 upperBarrier: config.barriers.upperBarrier,
             } : {}),
         });
-        if (!evidence.eligibleForProposal) {
+        // Rise/Fall's entry direction is determined by the completed candle.
+        // MACD, RSI and BOP are calculated in the background; historical OOS
+        // statistics remain informational and must not become a second entry gate.
+        if (strategyId !== 'rise-fall' && !evidence.eligibleForProposal) {
             rejected.push({ contractType, reason: evidence.reason });
             continue;
         }
         const conservativeExpectedNet = evidence.lowerConfidenceBound * validation.payout - validation.cost;
-        if (conservativeExpectedNet <= (config.minimumExpectedNet ?? 0)) {
+        if (strategyId !== 'rise-fall' && conservativeExpectedNet <= (config.minimumExpectedNet ?? 0)) {
             rejected.push({ contractType, reason: 'Conservative out-of-sample expected net is not positive.' });
             continue;
         }
@@ -188,7 +191,7 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? 'Candlestick direction and background MACD, RSI and Balance of Power analysis agree; evidence and proposal gates passed.'
+            ? 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.'
             : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };
 }

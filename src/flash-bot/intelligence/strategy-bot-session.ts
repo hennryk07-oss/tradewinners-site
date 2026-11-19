@@ -59,7 +59,8 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     asian: ['ASIANU', 'ASIAND'],
     'in-out': ['EXPIRYRANGE', 'EXPIRYMISS'],
 };
-const MINIMUM_SAMPLES = 150;
+const MINIMUM_SAMPLES = 100;
+const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 12000;
 
 /**
@@ -139,7 +140,7 @@ export class StrategyBotSession {
             return this.reject('Waiting for a fresh Deriv portfolio response. Start again after it confirms zero open contracts.');
         }
         if (this.activeContract || this.pending) return this.reject('An order or open contract is already being processed.');
-        if (!Number.isFinite(config.stake) || config.stake < 0.35) return this.reject('Fixed stake must be at least 0.35 in the account currency.');
+        if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Demo balance is insufficient for the fixed stake.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
@@ -157,7 +158,7 @@ export class StrategyBotSession {
             maxDailyLoss: config.maxDailyLoss,
             maxConsecutiveLosses: config.maxConsecutiveLosses,
             maxSimultaneousExposure: 1,
-            minimumBalance: 0.35,
+            minimumBalance: 0.01,
         });
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.consecutiveLosses = this.trailingLosses();
@@ -168,7 +169,7 @@ export class StrategyBotSession {
         this.selectedMarket = null;
         this.active = true;
         this.phase = 'SCANNING';
-        this.lastReason = 'Demo-only scanner started. Waiting for verified markets and sufficient independent evidence.';
+        this.lastReason = 'Demo-only scanner started. Waiting for a completed five-tick candle and a Deriv-verified CALL/PUT market.';
         this.scanner.start(this.send);
         this.publish();
         return { started: true, reason: this.lastReason };
@@ -325,13 +326,13 @@ export class StrategyBotSession {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
         if (Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const markets = this.scanner.snapshot()
-            .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= MINIMUM_SAMPLES &&
+            .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= (this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES) &&
                 CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)))
             .sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.find(item => item.symbol !== this.selectedMarket) || markets[0];
         if (!market) {
             this.phase = 'SCANNING';
-            this.lastReason = 'Waiting for a Deriv-verified market with at least ' + MINIMUM_SAMPLES + ' ticks and strategy contract availability.';
+            this.lastReason = 'Waiting for a Deriv-verified market and enough data for its strategy analysis.';
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
@@ -487,7 +488,7 @@ export class StrategyBotSession {
         this.dailyNet = 0;
         this.consecutiveLosses = 0;
         if (this.config) {
-            this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.35 });
+            this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
             if (this.activeContract) this.risk.opened();
         }
         this.persistDailyResults();
@@ -509,7 +510,7 @@ export class StrategyBotSession {
             phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             eligibleMarkets: snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
-                item.sampleCount >= MINIMUM_SAMPLES && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+                item.sampleCount >= (this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES) && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
             selectedMarket: this.selectedMarket,
             openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades,
@@ -527,7 +528,7 @@ export class StrategyBotSession {
             balance: this.balance, currency: this.currency, phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             eligibleMarkets: snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
-                item.sampleCount >= MINIMUM_SAMPLES && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+                item.sampleCount >= (this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES) && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
             selectedMarket: this.selectedMarket, openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history],

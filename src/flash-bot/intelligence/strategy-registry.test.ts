@@ -29,7 +29,7 @@ describe('SEVEN 7 strategy adapter registry', () => {
             symbol: 'R_100', contractType: 'DIGITODD', stake: 0.35, currency: 'USD', durationTicks: 1,
         })).toThrow(/not supported/);
         expect(() => registry.buildProposal('parity', {
-            symbol: 'R_100', contractType: 'DIGITEVEN', stake: 0.01, currency: 'USD', durationTicks: 1,
+            symbol: 'R_100', contractType: 'DIGITEVEN', stake: 0.001, currency: 'USD', durationTicks: 1,
         })).toThrow(/minimum/);
     });
 

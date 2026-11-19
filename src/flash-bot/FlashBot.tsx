@@ -5,7 +5,7 @@ import './flash-bot.scss';
 import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
 import { VolatilityMarketScanner } from './intelligence/market-scanner';
 import { isEligibleDigit, type DurationEvidence } from './intelligence/analytics';
-import { buildDerivBuyRequest, selectPositiveExpectedValueQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
+import { buildDerivBuyRequest, selectBestValidQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
 import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -71,7 +71,7 @@ export default function FlashBot() {
     const [analysis,setAnalysis] = useState(false);
     const [stopReason,setStopReason] = useState('');
     const [scores,setScores] = useState<Record<string,number>>({});
-    const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
+    const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
     const [logs,setLogs] = useState<string[]>([]);
     const log = useCallback((message:string) => setLogs(old => [new Date().toLocaleTimeString()+' · '+message,...old].slice(0,40)),[]);
@@ -247,16 +247,16 @@ export default function FlashBot() {
                             logRef.current('Entry rejected: only digits 3–9 are eligible.');
                             return;
                         }
-                        const quoteSelection=selectPositiveExpectedValueQuote(signal.quotes as Record<1|2,any>,signal.evidence,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
+                        const quoteSelection=selectBestValidQuote(signal.quotes as Record<1|2,any>,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
                         if(!quoteSelection){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
                             if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
-                            logRef.current('No fresh proposal passed fixed-stake, expiry, payout and conservative out-of-sample EV checks. No purchase made.');
+                            logRef.current('No fresh streamed proposal passed fixed-stake, expiry, payout and balance checks. No purchase made.');
                             return;
                         }
                         const quote=quoteSelection.proposal;
-                        setQuoteMetrics({payout:quoteSelection.grossPayout,netProfit:quoteSelection.netProfitIfWon,expectedNet:quoteSelection.conservativeExpectedNet});
+                        setQuoteMetrics({payout:quoteSelection.grossPayout,netProfit:quoteSelection.netProfitIfWon});
                         if(!Number.isFinite(quoteSelection.cost)||quoteSelection.cost>balanceRef.current){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
@@ -312,22 +312,21 @@ export default function FlashBot() {
         if(!isEligibleDigit(digit)){reportGate('digit','Entry skipped: latest digit is outside the allowed 3–9 range.');return;}
         const evidence=intelligence.current.getEvidence(symbol);
         if(!evidence){reportGate('evidence','Entry paused: waiting for 100-tick market analysis.');return;}
-        if(!evidence[1].validated&&!evidence[2].validated){reportGate('oos','Entry skipped: neither 1-tick nor 2-tick duration passed out-of-sample validation.');return;}
         const signalKey=symbol+':'+String(epoch), amount=Number(stake);
-        if(!Number.isFinite(amount)||amount<0.35){log('Stake must be at least 0.35 '+currency+'.');return;}
+        if(!Number.isFinite(amount)||amount<=0){log('Stake must be positive '+currency+'.');return;}
         if(count.current>=Math.max(1,Number(maxRuns)||1)){halt('Maximum completed-contract limit reached.');return;}
         const risk=riskGuardian.current.canOpen(amount,balanceRef.current);
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         if(!signalGate.current.begin(signalKey))return;
-        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('FAVOURABLE · OOS VALIDATED');setOutcome('Checking live proposal…');
-        const validatedDurations=([1,2] as const).filter(duration=>evidence[duration].validated);
+        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('FAVOURABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
+        const validatedDurations=([1,2] as const);
         const quoteReqIds:Record<number,number>={};
         validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
         const firstReqId=quoteReqIds[validatedDurations[0]];
         batchSubmitting.current=true;
         pending.current={reqId:firstReqId,symbol,digit,stake:amount,quoteReqIds,receivedQuoteReqIds:[],quotes:{},phase:'initial-quotes',signalKey,evidence};
-        log('Best verified background market selected. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes only for independently validated durations.');
+        log('Favourable market selected. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes for one- and two-tick durations.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         const sentAll=validatedDurations.every(duration=>send({proposal:1,...common,duration,req_id:quoteReqIds[duration]}));
         if(!sentAll){
@@ -342,18 +341,18 @@ export default function FlashBot() {
         if(!portfolioReady.current){send({portfolio:1,req_id:++req.current});log('Trading remains blocked while Deriv outstanding contracts are reconciled. A fresh portfolio check has been requested; press Start again after it confirms zero open contracts.');return;}
         const amount=Number(stake);
         const takeProfit=Number(takeProfitTarget);
-        if(!Number.isFinite(amount)||amount<0.35){log('Enter a valid stake of at least 0.35 '+currency+'.');return;}
+        if(!Number.isFinite(amount)||amount<=0){log('Enter a positive stake '+currency+'.');return;}
         if(!Number.isFinite(takeProfit)||takeProfit<0){log('Take-profit must be zero (disabled) or a positive amount.');return;}
         if(amount>balanceRef.current){log('Insufficient available balance for the configured fixed stake.');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
         losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
-        signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.35});
+        signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.01});
         takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);
-        log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 100 recent ticks; AI regime and out-of-sample analysis runs asynchronously in the background so live tick handling stays responsive. One fixed-stake purchase per signal; no batches or recovery multipliers.');
+        log('AI Autopilot started in '+accountType.toUpperCase()+'. Markets must pass Deriv symbol and DIGITOVER availability checks. Entry digits 3–9 only; market regime analysis runs in the background. One fixed-stake purchase at a time; no martingale or recovery multipliers.');
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
@@ -424,7 +423,7 @@ export default function FlashBot() {
             <section className="seven-controls">
                 <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
                 <div className="seven-fields">
-                    <label>STAKE PER PURCHASE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
+                    <label>STAKE PER PURCHASE ({currency})<input type="number" min="0.01" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
                     <label>TAKE-PROFIT TARGET ({currency})<input type="number" min="0" step="0.01" value={takeProfitTarget} onChange={e=>{setTakeProfitTarget(e.target.value);takeProfitRef.current=Number(e.target.value);}}/></label>
                     <label>MAXIMUM CONTRACTS<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
@@ -442,7 +441,7 @@ export default function FlashBot() {
                 <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL==='---'?'—':lastPL.startsWith('-')?'LOSS':'WIN'}</span></div>
                 <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
                 <div className="seven-trade-grid"><div><small>MARKET DIRECTION</small><b>{marketDirection}</b></div><div><small>ENTRY FILTER</small><b>DIGITS 3–9 ONLY</b></div></div>
-                {quoteMetrics&&<div className="seven-profit-strip"><div><small>LIVE PROPOSAL · GROSS PAYOUT / NET IF WON / CONSERVATIVE OOS EXPECTED NET</small><b>{quoteMetrics.payout.toFixed(2)} / {quoteMetrics.netProfit.toFixed(2)} / {quoteMetrics.expectedNet.toFixed(4)} {currency}</b></div></div>}
+                {quoteMetrics&&<div className="seven-profit-strip"><div><small>LIVE PROPOSAL · GROSS PAYOUT / NET IF WON</small><b>{quoteMetrics.payout.toFixed(2)} / {quoteMetrics.netProfit.toFixed(2)} {currency}</b></div></div>}
                 {strategyStats&&<div className="seven-profit-strip"><div><small>SETTLED STRATEGY · {strategyStats.validated?'OUT-OF-SAMPLE VALIDATED':'EVIDENCE INSUFFICIENT'} · {strategyStats.observations} CONTRACTS</small><b>Win rate {(strategyStats.winRate*100).toFixed(1)}% · Net {strategyStats.netPnl.toFixed(2)} · Return/stake {(strategyStats.netReturnPerStake*100).toFixed(1)}% · Drawdown {strategyStats.maxDrawdown.toFixed(2)}</b></div></div>}
                 {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
                 

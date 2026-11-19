@@ -1,5 +1,5 @@
 import type { TickSample } from '../engine';
-import { detectRepetition, pickDigitCandidate } from '../engine';
+// Entry eligibility is intentionally limited to digits 3–9 and a favourable market regime.
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 
@@ -54,7 +54,7 @@ type MarketState = {
 
 const HISTORY_LIMIT = 300;
 const HISTORICAL_TICK_WINDOW = 100;
-const MINIMUM_SIGNAL_SCORE = 55;
+const MINIMUM_SIGNAL_SCORE = 55; // Retained for dashboard diagnostics; not an execution gate.
 
 // active_symbols.pip_size is a quote increment (for example 0.01), not
 // necessarily a decimal-place count. Convert it before formatting quotes.
@@ -176,10 +176,9 @@ export class VolatilityMarketScanner {
 
   private buildUpdate(): ScannerUpdate {
     const candidates = [...this.markets.values()]
-      .filter(item => item.connection === 'SUBSCRIBED' && item.lastDigit !== null &&
-        isEligibleDigit(item.lastDigit) && pickDigitCandidate(item.samples) && !detectRepetition(item.samples) && item.regime === 'FAVOURABLE' &&
-        item.score >= MINIMUM_SIGNAL_SCORE && item.evidence &&
-        (item.evidence[1].validated || item.evidence[2].validated))
+      .filter(item => item.connection === 'SUBSCRIBED' && item.samples.length >= HISTORICAL_TICK_WINDOW &&
+        item.lastDigit !== null && isEligibleDigit(item.lastDigit) && item.regime === 'FAVOURABLE' &&
+        item.evidence !== null)
       .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
     const best = candidates[0];
     let opportunity: ApprovedOpportunity | undefined;
