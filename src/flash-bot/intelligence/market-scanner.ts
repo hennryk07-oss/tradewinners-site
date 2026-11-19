@@ -39,6 +39,7 @@ type MarketState = {
   contractSupported: boolean;
   emittedEpoch: number;
   subscriptionId?: string;
+  pipSize?: number | null;
 };
 
 const HISTORY_LIMIT = 2000;
@@ -72,7 +73,7 @@ export class VolatilityMarketScanner {
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
       definition, connection: 'OFFLINE', samples: [], latestQuote: null, lastDigit: null,
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null,
-      contractSupported: false, emittedEpoch: 0,
+      contractSupported: false, emittedEpoch: 0, pipSize: null,
     }));
   }
 
@@ -116,12 +117,16 @@ export class VolatilityMarketScanner {
       return { markets: this.snapshot() };
     }
     if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.activeSymbolsRequest) {
-      const actual = new Set<string>((data.active_symbols || []).map((item: any) => String(item.symbol)));
+      const actual = new Map<string, any>((data.active_symbols || []).map((item: any) => [String(item.symbol), item]));
       this.markets.forEach((market, symbol) => {
-        if (!actual.has(symbol)) {
+        const activeSymbol = actual.get(symbol);
+        if (!activeSymbol) {
           market.connection = 'UNAVAILABLE';
           return;
         }
+        const tickPipSize = Number(activeSymbol.pip_size);
+        const pipText = activeSymbol.pip === undefined ? '' : String(activeSymbol.pip);
+        market.pipSize = Number.isInteger(tickPipSize) && tickPipSize >= 0 ? tickPipSize : (pipText.includes('.') ? pipText.split('.')[1].length : null);
         market.connection = 'VERIFYING';
         const reqId = ++this.activeSymbolsRequest;
         this.contractsRequests.set(reqId, symbol);
@@ -142,8 +147,8 @@ export class VolatilityMarketScanner {
       if (!supported) {
         market.connection = 'UNAVAILABLE';
       } else if (!market.subscriptionId) {
-        market.connection = 'SUBSCRIBED';
-        send({ ticks: contractSymbol, subscribe: 1 });
+        const subscribed = send({ ticks: contractSymbol, subscribe: 1 });
+        market.connection = subscribed ? 'VERIFYING' : 'UNAVAILABLE';
       }
       return { markets: this.snapshot() };
     }
@@ -151,12 +156,14 @@ export class VolatilityMarketScanner {
     if (data.msg_type !== 'tick' || !data.tick?.symbol) return null;
     const symbol = String(data.tick.symbol);
     const market = this.markets.get(symbol);
-    if (!market || market.connection !== 'SUBSCRIBED') return null;
+    if (!market || (market.connection !== 'SUBSCRIBED' && market.connection !== 'VERIFYING')) return null;
     if (data.subscription?.id) market.subscriptionId = String(data.subscription.id);
     const quote = Number(data.tick.quote);
     const epoch = Number(data.tick.epoch);
-    const pipSize = Number(data.tick.pip_size);
+    const tickPipSize = Number(data.tick.pip_size);
+    const pipSize = Number.isInteger(tickPipSize) && tickPipSize >= 0 ? tickPipSize : market.pipSize;
     if (!Number.isFinite(quote) || !Number.isFinite(epoch) || !Number.isInteger(pipSize)) return null;
+    market.connection = 'SUBSCRIBED';
     const digits = quote.toFixed(pipSize).replace(/\D/g, '');
     const digit = digits.length ? Number(digits[digits.length - 1]) : -1;
     if (!Number.isInteger(digit) || digit < 0 || digit > 9) return null;
