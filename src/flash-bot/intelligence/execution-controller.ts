@@ -5,6 +5,7 @@ export type DerivProposal = {
   ask_price?: number | string;
   payout?: number | string;
   valid_to?: number | string;
+  spot_time?: number | string;
   contract_type?: string;
   barrier?: string | number;
   underlying?: string;
@@ -34,9 +35,10 @@ export function validateProposal(
   if (proposal.barrier !== undefined && String(proposal.barrier) !== '2') return { valid: false, reason: 'Proposal barrier is not 2.' };
   const proposalSymbol = proposal.underlying_symbol || proposal.underlying;
   if (proposalSymbol && proposalSymbol !== expected.symbol) return { valid: false, reason: 'Proposal market does not match the selected market.' };
-  if (proposal.valid_to !== undefined && Number(proposal.valid_to) <= (expected.nowEpoch ?? Math.floor(Date.now() / 1000))) {
-    return { valid: false, reason: 'Proposal has expired.' };
-  }
+  const now = expected.nowEpoch ?? Math.floor(Date.now() / 1000);
+  if (proposal.valid_to !== undefined && Number(proposal.valid_to) <= now) return { valid: false, reason: 'Proposal has expired.' };
+  const spotTime = Number(proposal.spot_time);
+  if (!Number.isFinite(spotTime) || spotTime > now + 2 || now - spotTime > 5) return { valid: false, reason: 'Proposal quote is missing a fresh server timestamp or has expired.' };
   return { valid: true, cost, payout };
 }
 
