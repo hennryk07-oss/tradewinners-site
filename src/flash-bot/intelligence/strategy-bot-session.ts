@@ -1,5 +1,5 @@
 import type { TickSample } from '../engine';
-import { analyzeMarketRegime } from '@/services/market-regime-intelligence.service';
+import { evaluateMarketRegimeEntryGate } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
 import {
@@ -337,10 +337,10 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
-        const regime = analyzeMarketRegime(samples);
-        if (regime.label !== 'STABLE / OBSERVE') {
+        const regimeGate = evaluateMarketRegimeEntryGate(samples);
+        if (!regimeGate.allowed) {
             this.phase = 'SCANNING';
-            this.lastReason = 'Market Regime Intelligence is blocking new proposals: ' + regime.label + '. ' + regime.reasons.join(' ');
+            this.lastReason = regimeGate.reason;
             return;
         }
         const engineConfig = this.toEngineConfig(market.symbol, this.config);
@@ -389,9 +389,9 @@ export class StrategyBotSession {
         if (!this.pending || !this.config) return;
         const pending = this.pending;
         const latestSamples = this.scanner.getSamples(pending.symbol);
-        const regime = analyzeMarketRegime(latestSamples);
-        if (regime.label !== 'STABLE / OBSERVE') {
-            this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought: ' + regime.label + '. ' + regime.reasons.join(' ');
+        const regimeGate = evaluateMarketRegimeEntryGate(latestSamples);
+        if (!regimeGate.allowed) {
+            this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
