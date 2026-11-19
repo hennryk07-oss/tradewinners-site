@@ -443,7 +443,7 @@ export default function FlashBot() {
                 <div className="seven-trade-grid"><div><small>MARKET DIRECTION</small><b>{marketDirection}</b></div><div><small>ENTRY FILTER</small><b>DIGITS 3–9 ONLY</b></div></div>
                 {quoteMetrics&&<div className="seven-profit-strip"><div><small>LIVE PROPOSAL · GROSS PAYOUT / NET IF WON</small><b>{quoteMetrics.payout.toFixed(2)} / {quoteMetrics.netProfit.toFixed(2)} {currency}</b></div></div>}
                 {strategyStats&&<div className="seven-profit-strip"><div><small>SETTLED STRATEGY · {strategyStats.validated?'OUT-OF-SAMPLE VALIDATED':'EVIDENCE INSUFFICIENT'} · {strategyStats.observations} CONTRACTS</small><b>Win rate {(strategyStats.winRate*100).toFixed(1)}% · Net {strategyStats.netPnl.toFixed(2)} · Return/stake {(strategyStats.netReturnPerStake*100).toFixed(1)}% · Drawdown {strategyStats.maxDrawdown.toFixed(2)}</b></div></div>}
-                {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
+                
                 
             </section>
             <section className="seven-diagnostics">

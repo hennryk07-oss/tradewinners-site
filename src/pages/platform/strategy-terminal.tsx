@@ -178,7 +178,7 @@ export default function StrategyTerminal() {
                     <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={snapshot.phase === 'SCANNING' ? 'scanning' : ''}>{snapshot.phase}</span></div>
                     <div className="seven-trade-grid">
                         <div><small>SELECTED MARKET</small><b>{snapshot.selectedMarket ? 'AI-selected market' : 'Scanning markets'}</b></div>
-                        <div><small>STRATEGY</small><b>RISE / FALL</b></div>
+                        <div><small>STRATEGY</small><b>CALL / PUT ONLY</b></div>
                         <div><small>CONTRACT DURATION</small><b>1 TICK</b></div>
                         <div><small>MARKET DATA</small><b>{snapshot.sampleCount} ticks</b></div>
                         <div><small>ELIGIBLE MARKETS</small><b>{snapshot.eligibleMarkets}</b></div>
@@ -187,7 +187,7 @@ export default function StrategyTerminal() {
                         <div><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'seven-green' : 'seven-red'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></div>
                     </div>
                     <div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>BACKGROUND CANDLE INTELLIGENCE</b><p>A completed five-tick candle selects Rise or Fall. MACD (12,26,9), RSI (14) and Balance of Power are calculated quietly in the background and do not block a candle-direction signal.</p></div></div>
-                    <div className="seven-stop-reason"><b>BOT STATUS</b><p>{snapshot.lastReason}</p></div>
+                    
                 </section>
                 <section className="seven-history">
                     <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><span>{snapshot.history.length} SETTLED</span></div>

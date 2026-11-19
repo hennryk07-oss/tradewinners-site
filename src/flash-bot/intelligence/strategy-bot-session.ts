@@ -340,6 +340,16 @@ export class StrategyBotSession {
         let requests: Record<string, unknown>[];
         try {
             requests = buildStrategyProposalRequests(this.strategyId, engineConfig);
+            // Hard isolation: Rise/Fall may only ever request CALL and PUT.
+            // Never allow a digit contract or an Over 2 barrier into this session.
+            if (this.strategyId === 'rise-fall') {
+                const expected = ['CALL', 'PUT'];
+                const actual = requests.map(request => String(request.contract_type));
+                if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
+                    requests.some(request => 'barrier' in request || 'barrier2' in request)) {
+                    throw new Error('Rise/Fall safety lock: only barrier-free CALL and PUT proposals are permitted.');
+                }
+            }
         } catch (error) {
             this.active = false;
             this.phase = 'STOPPED';
@@ -378,6 +388,18 @@ export class StrategyBotSession {
             this.toEngineConfig(pending.symbol, pending.config),
         );
         const candidate = evaluation.candidate;
+        // Final pre-buy contract firewall, independent of UI routing.
+        if (candidate && (candidate.strategyId !== this.strategyId ||
+            (this.strategyId === 'rise-fall' &&
+                (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
+                 candidate.durationTicks !== 1 || candidate.barriers !== undefined)))) {
+            this.lastReason = 'Strategy contract firewall blocked a mismatched contract. No purchase was sent.';
+            this.active = false;
+            this.forgetProposalSubscriptions(pending);
+            this.pending = null;
+            this.phase = 'STOPPED';
+            return;
+        }
         if (!candidate) {
             const reasons = evaluation.rejected.map(item => item.contractType + ': ' + item.reason).join(' · ');
             this.lastReason = reasons || evaluation.reason;
