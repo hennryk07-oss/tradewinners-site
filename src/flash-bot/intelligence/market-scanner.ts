@@ -11,6 +11,7 @@ export type MarketSnapshot = {
   connection: MarketConnection;
   latestQuote: number | null;
   lastDigit: number | null;
+  latestEpoch: number;
   score: number;
   regime: MarketRegime;
   selected: boolean;
@@ -324,6 +325,7 @@ export class VolatilityMarketScanner {
       connection: market.connection,
       latestQuote: market.latestQuote,
       lastDigit: market.lastDigit,
+      latestEpoch: market.latestEpoch,
       score: market.score,
       regime: market.regime,
       selected: market.definition.symbol === this.selectedSymbol,
