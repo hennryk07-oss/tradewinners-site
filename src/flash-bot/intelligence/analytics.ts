@@ -4,9 +4,11 @@ export type MarketRegime = 'FAVOURABLE' | 'NEUTRAL' | 'UNFAVOURABLE' | 'INSUFFIC
 export type DurationEvidence = {
   duration: 1 | 2;
   trainObservations: number;
+  validationObservations: number;
   testObservations: number;
   testWins: number;
   trainWinRate: number;
+  validationWinRate: number;
   testWinRate: number;
   lowerBound: number;
   validated: boolean;
@@ -90,25 +92,35 @@ function wilsonLowerBound(wins: number, observations: number): number {
  * Over 2 wins when the terminal digit is 3–9.
  */
 export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 | 2): DurationEvidence {
-  const split = Math.floor(samples.length * 0.7);
-  let trainObservations = 0, trainWins = 0, testObservations = 0, testWins = 0;
+  // Chronological 60/20/20 split: train, choose/confirm on validation, then
+  // reserve the final untouched segment for the conservative live bound.
+  const trainEnd = Math.floor(samples.length * 0.6);
+  const validationEnd = Math.floor(samples.length * 0.8);
+  let trainObservations = 0, trainWins = 0;
+  let validationObservations = 0, validationWins = 0;
+  let testObservations = 0, testWins = 0;
   for (let i = 0; i + duration < samples.length; i++) {
     if (!isEligibleDigit(samples[i].digit)) continue;
     const won = isEligibleDigit(samples[i + duration].digit);
-    if (i < split) { trainObservations++; if (won) trainWins++; }
+    if (i < trainEnd) { trainObservations++; if (won) trainWins++; }
+    else if (i < validationEnd) { validationObservations++; if (won) validationWins++; }
     else { testObservations++; if (won) testWins++; }
   }
   const trainWinRate = trainObservations ? trainWins / trainObservations : 0;
+  const validationWinRate = validationObservations ? validationWins / validationObservations : 0;
   const testWinRate = testObservations ? testWins / testObservations : 0;
   const lowerBound = wilsonLowerBound(testWins, testObservations);
-  const validated = trainObservations >= 200 && testObservations >= 100 &&
-    lowerBound > 0.5 && testWinRate >= trainWinRate - 0.15;
-  return { duration, trainObservations, testObservations, testWins, trainWinRate, testWinRate, lowerBound, validated };
+  const validated = trainObservations >= 200 && validationObservations >= 50 &&
+    testObservations >= 50 && lowerBound > 0.5 &&
+    testWinRate >= validationWinRate - 0.15;
+  return { duration, trainObservations, validationObservations, testObservations, testWins, trainWinRate, validationWinRate, testWinRate, lowerBound, validated };
 }
 
 export function scoreMarket(regime: RegimeAnalysis, evidence: DurationEvidence[]): number {
   if (regime.regime !== 'FAVOURABLE') return 0;
   const valid = evidence.filter(item => item.validated);
-  if (!valid.length) return 0;
-  return Math.round(Math.max(...valid.map(item => item.lowerBound)) * 100);
+  if (valid.length !== 2) return 0;
+  // Use the weaker of both untouched holdout bounds so the scanner does not
+  // select whichever duration happened to look best on the test segment.
+  return Math.round(Math.min(...valid.map(item => item.lowerBound)) * 100);
 }
