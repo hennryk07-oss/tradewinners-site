@@ -8,6 +8,7 @@ import {
     type InOutBarrierConfig,
     type NewStrategyId,
     type StrategyQuote,
+    type StrategyTradeCandidate,
 } from './strategy-engine-core';
 import type { StrategyContractType } from './strategy-signal-evidence';
 import { CapitalEfficiencyGuardian } from './execution-controller';
@@ -48,6 +49,7 @@ type PendingProposal = {
     quotes: Partial<Record<StrategyContractType, StrategyQuote>>;
     subscriptionIds: Set<string>;
     buyRequestId?: number;
+    candidate?: StrategyTradeCandidate;
 };
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 
@@ -173,7 +175,6 @@ export class StrategyBotSession {
     stop(reason = 'Bot stopped. Any open demo contract will continue to settle normally.'): void {
         this.active = false;
         this.scanner.stop(this.send);
-        if (this.pending) this.forgetProposalSubscriptions(this.pending);
         if (this.pending && !this.pending.buyRequestId) {
             this.forgetProposalSubscriptions(this.pending);
             this.pending = null;
@@ -392,6 +393,7 @@ export class StrategyBotSession {
             return;
         }
         const reqId = ++this.requestSequence;
+        pending.candidate = candidate;
         pending.buyRequestId = reqId;
         this.phase = 'BUYING';
         this.lastReason = 'All evidence, regime, proposal and fixed-stake checks passed. Submitting one demo buy.';
