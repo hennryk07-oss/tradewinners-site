@@ -49,13 +49,17 @@ export function selectPositiveExpectedValueQuote(
   expected: { symbol: string; stake: number; balance: number; minimumExpectedNet?: number; nowEpoch?: number }
 ): ValidatedQuote | null {
   const candidates: ValidatedQuote[] = [];
+  if (!evidence[1]?.validated || !evidence[2]?.validated) return null;
+  // Both durations must pass validation; use the weaker holdout bound for
+  // payout comparison to avoid choosing the apparent winner of the test set.
+  const conservativeProbability = Math.min(evidence[1].lowerBound, evidence[2].lowerBound);
   ([1, 2] as const).forEach(duration => {
     const proposal = quotes[duration], estimate = evidence[duration];
     if (!proposal || !estimate?.validated) return;
     const validation = validateProposal(proposal, expected);
     if (!validation.valid || validation.cost === undefined || validation.payout === undefined) return;
     const netProfitIfWon = validation.payout - validation.cost;
-    const conservativeExpectedNet = estimate.lowerBound * validation.payout - validation.cost;
+    const conservativeExpectedNet = conservativeProbability * validation.payout - validation.cost;
     if (conservativeExpectedNet < (expected.minimumExpectedNet ?? 0)) return;
     candidates.push({ duration, proposal, cost: validation.cost, grossPayout: validation.payout, netProfitIfWon, conservativeExpectedNet });
   });
