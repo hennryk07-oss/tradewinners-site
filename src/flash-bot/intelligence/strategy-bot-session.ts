@@ -528,7 +528,7 @@ export class StrategyBotSession {
             balance: this.balance, currency: this.currency, phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             eligibleMarkets: snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
-                item.sampleCount >= MINIMUM_SAMPLES && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+                item.sampleCount >= (this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES) && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
             selectedMarket: this.selectedMarket, openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history],
