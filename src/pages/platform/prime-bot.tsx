@@ -14,7 +14,7 @@ const initialSignal: SmartTraderSignal = {
     breakEvenProbability: null, expectedNet: null, samples: 0, reason: 'Connect a demo account and select a market and contract.',
 };
 
-type Market = { symbol: string; display_name: string; market?: string; submarket?: string; pip?: number };
+type Market = { symbol: string; display_name: string; market?: string; submarket?: string; pip_size?: number };
 type Contract = { contract_type: string; contract_category?: string; contract_category_display?: string; contract_display?: string; min_contract_duration?: string; max_contract_duration?: string; expiry_type?: string };
 
 export default function PrimeBot() {
@@ -228,7 +228,7 @@ export default function PrimeBot() {
             proposalPending.current = false;
             setSignal(initialSignal);
             setStatus('AI SCANNING · DEMO ONLY');
-            if (ticksRef.current.length >= 200) send(buildSmartTraderProposal(options));
+            if (ticksRef.current.length >= 200) { proposalPending.current = true; send(buildSmartTraderProposal(options)); }
         } catch (error) { setStatus(error instanceof Error ? error.message : 'INVALID SETTINGS'); }
     };
     const stop = () => {
