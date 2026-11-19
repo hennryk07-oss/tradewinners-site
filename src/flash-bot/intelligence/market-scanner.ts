@@ -186,12 +186,15 @@ export class VolatilityMarketScanner {
         // Historical warm-up is an enhancement, not a dependency: continue
         // collecting live ticks if Deriv cannot return history for a symbol.
       }
+      // Request IDs share one counter, so a history request can also equal
+      // activeSymbolsRequest. Route by the matched request map first; do not
+      // misclassify a history error as an active-symbol discovery failure.
       const failedSymbol = this.contractsRequests.get(Number(data.req_id));
       if (failedSymbol) {
         this.contractsRequests.delete(Number(data.req_id));
         const failedMarket = this.markets.get(failedSymbol);
         if (failedMarket) failedMarket.connection = 'UNAVAILABLE';
-      } else if (Number(data.req_id) === this.activeSymbolsRequest) {
+      } else if (!failedHistorySymbol && Number(data.req_id) === this.activeSymbolsRequest) {
         this.markets.forEach(market => { market.connection = 'UNAVAILABLE'; });
       }
       return { markets: this.snapshot() };
