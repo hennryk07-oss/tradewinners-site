@@ -390,12 +390,6 @@ export default function FlashBot() {
 
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
     const selectedMarket=marketRows.find(item=>item.selected)||null;
-    const verifiedMarkets=marketRows.filter(item=>item.connection==='SUBSCRIBED');
-    const bestTickCount=marketRows.reduce((best,item)=>Math.max(best,item.sampleCount),0);
-    const bestHistoricalCount=marketRows.reduce((best,item)=>Math.max(best,item.historicalCount),0);
-    const historyStatusMarket=marketRows.filter(item=>item.contractSupported).sort((a,b)=>b.sampleCount-a.sampleCount)[0]||null;
-    const fullyWarmedMarkets=marketRows.filter(item=>item.sampleCount>=1000).length;
-    const verifiedMarketCount=verifiedMarkets.length;
     return <main className="flash-app seven-app">
         <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
