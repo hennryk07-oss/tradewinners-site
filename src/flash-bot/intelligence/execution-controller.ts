@@ -97,6 +97,28 @@ export function selectPositiveExpectedValueQuote(
   return candidates[0] ?? null;
 }
 
+/** Selects the best fresh, streamed fixed-stake quote without requiring a
+ * historical win-rate model to approve the signal. This is not a profitability guarantee. */
+export function selectBestValidQuote(
+  quotes: Partial<Record<1 | 2, DerivProposal>>,
+  expected: { symbol: string; stake: number; balance: number; nowEpoch?: number }
+): ValidatedQuote | null {
+  const candidates: ValidatedQuote[] = [];
+  ([1, 2] as const).forEach(duration => {
+    const proposal = quotes[duration];
+    if (!proposal || proposal.streamed !== true) return;
+    const validation = validateProposal(proposal, { ...expected, contractType: 'DIGITOVER' });
+    if (!validation.valid || validation.cost === undefined || validation.payout === undefined) return;
+    candidates.push({
+      duration, proposal, cost: validation.cost, grossPayout: validation.payout,
+      netProfitIfWon: validation.payout - validation.cost,
+      conservativeExpectedNet: validation.payout - validation.cost,
+    });
+  });
+  candidates.sort((a, b) => b.netProfitIfWon - a.netProfitIfWon);
+  return candidates[0] ?? null;
+}
+
 export class SingleTradeGate {
   private consumed = new Set<string>();
   private inFlight: string | null = null;
