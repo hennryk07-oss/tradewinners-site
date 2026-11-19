@@ -313,7 +313,7 @@ export default function FlashBot() {
         const evidence=intelligence.current.getEvidence(symbol);
         if(!evidence){reportGate('evidence','Entry paused: waiting for 100-tick market analysis.');return;}
         const signalKey=symbol+':'+String(epoch), amount=Number(stake);
-        if(!Number.isFinite(amount)||amount<0.35){log('Stake must be at least 0.35 '+currency+'.');return;}
+        if(!Number.isFinite(amount)||amount<=0){log('Stake must be greater than zero '+currency+'.');return;}
         if(count.current>=Math.max(1,Number(maxRuns)||1)){halt('Maximum completed-contract limit reached.');return;}
         const risk=riskGuardian.current.canOpen(amount,balanceRef.current);
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
@@ -341,14 +341,14 @@ export default function FlashBot() {
         if(!portfolioReady.current){send({portfolio:1,req_id:++req.current});log('Trading remains blocked while Deriv outstanding contracts are reconciled. A fresh portfolio check has been requested; press Start again after it confirms zero open contracts.');return;}
         const amount=Number(stake);
         const takeProfit=Number(takeProfitTarget);
-        if(!Number.isFinite(amount)||amount<0.35){log('Enter a valid stake of at least 0.35 '+currency+'.');return;}
+        if(!Number.isFinite(amount)||amount<=0){log('Enter a valid stake of greater than zero '+currency+'.');return;}
         if(!Number.isFinite(takeProfit)||takeProfit<0){log('Take-profit must be zero (disabled) or a positive amount.');return;}
         if(amount>balanceRef.current){log('Insufficient available balance for the configured fixed stake.');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
         losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
-        signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.35});
+        signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.01});
         takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);
@@ -423,7 +423,7 @@ export default function FlashBot() {
             <section className="seven-controls">
                 <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
                 <div className="seven-fields">
-                    <label>STAKE PER PURCHASE ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
+                    <label>STAKE PER PURCHASE ({currency})<input type="number" min="0.01" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
                     <label>TAKE-PROFIT TARGET ({currency})<input type="number" min="0" step="0.01" value={takeProfitTarget} onChange={e=>{setTakeProfitTarget(e.target.value);takeProfitRef.current=Number(e.target.value);}}/></label>
                     <label>MAXIMUM CONTRACTS<input type="number" min="1" max="100" value={maxRuns} onChange={e=>setMaxRuns(e.target.value)}/></label>
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
