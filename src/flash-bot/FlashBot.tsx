@@ -107,7 +107,7 @@ export default function FlashBot() {
         const meta=activeContracts.current.get(String(contract.contract_id));
         if(meta){
             riskGuardian.current.settled(pnl);signalGate.current.finish(meta.signalKey);
-            strategyEvaluator.current.record({signalId:String(contract.contract_id),strategyId:'over2-fixed-stake-3-9',timestamp:Date.now(),stake:meta.stake,netPnl:pnl,won});
+            strategyEvaluator.current.record({signalId:String(contract.contract_id),strategyId:meta.mode==='normal'?'over2-fixed-stake-3-9':'parity-recovery-even-odd',timestamp:Date.now(),stake:meta.stake,netPnl:pnl,won});
             setStrategyStats(strategyEvaluator.current.evaluate('over2-fixed-stake-3-9'));
             if(meta.mode==='normal'&&pnl<0){recoveryDeficit.current+=Math.abs(pnl);recoveryMode.current=true;recoveryAttempts.current=0;logRef.current('Loss recorded. Normal 3–9 entries paused; fixed-stake Even/Odd recovery analysis is now active.');}
             else if(meta.mode==='recovery'){
@@ -479,7 +479,7 @@ export default function FlashBot() {
                     <label>MAX DAILY LOSS ({currency})<input type="number" min="0.35" step="0.01" value={maxDailyLoss} onChange={e=>setMaxDailyLoss(e.target.value)}/></label>
                 </div>
                 <p className="seven-safety">Fixed stake only · one contract at a time · 3–9 Over 2 entries; guarded Even/Odd recovery after losses · daily and consecutive-loss limits apply · take-profit stops new entries (0 disables it)</p>
-                <div className="seven-actions"><button className="seven-start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
+                <div className="seven-actions"><button className="seven-start" onClick={start} disabled={['SCANNING','SIGNAL','EXECUTING','RECOVERY WAIT','RECOVERY ANALYSIS','RECOVERY EXECUTING'].includes(engine)}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
             </section>
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>

@@ -46,7 +46,9 @@ export function selectParityRecoveryQuote(
   const candidates: ParityRecoveryQuote[] = [];
   (['DIGITEVEN', 'DIGITODD'] as const).forEach(contractType => {
     const proposal = quotes[contractType];
-    if (!proposal) return;
+    if (!proposal || proposal.contract_type !== contractType) return;
+    const proposalSymbol = proposal.underlying_symbol || proposal.underlying;
+    if (proposalSymbol !== expected.symbol) return;
     const validation = validateProposal(proposal, { ...expected, contractType });
     if (!validation.valid || validation.cost === undefined || validation.payout === undefined) return;
     const lowerBound = contractType === 'DIGITEVEN' ? evidence.evenLowerBound : evidence.oddLowerBound;
