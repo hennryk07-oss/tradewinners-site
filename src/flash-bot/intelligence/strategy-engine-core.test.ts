@@ -24,8 +24,8 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(requests.every(item => !('barrier' in item) && !('barrier2' in item))).toBe(true);
     });
 
-    it('allows aligned Rise/Fall candle signals without the historical OOS gate', () => {
-        const samples = Array.from({ length: 175 }, (_, index) => ({
+    it('executes the direction from one completed five-tick candle without indicator or OOS gates', () => {
+        const samples = Array.from({ length: 5 }, (_, index) => ({
             quote: 100 + index * 0.01,
             epoch: index + 1,
             digit: 5,
