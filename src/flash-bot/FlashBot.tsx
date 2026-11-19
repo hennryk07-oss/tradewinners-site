@@ -391,7 +391,8 @@ export default function FlashBot() {
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
     const selectedMarket=marketRows.find(item=>item.selected)||null;
     const verifiedMarkets=marketRows.filter(item=>item.connection==='SUBSCRIBED');
-    const bestTickCount=verifiedMarkets.reduce((best,item)=>Math.max(best,item.sampleCount),0);
+    const bestTickCount=marketRows.reduce((best,item)=>Math.max(best,item.sampleCount),0);
+    const bestHistoricalCount=marketRows.reduce((best,item)=>Math.max(best,item.historicalCount),0);
     return <main className="flash-app seven-app">
         <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
@@ -423,7 +424,7 @@ export default function FlashBot() {
                     <div><small>TICK EVIDENCE</small><b>{selectedMarket.sampleCount}</b></div>
                 </div>}
                 <div className="seven-robot-foot"><span><i/> BACKGROUND SCAN ACTIVE</span><b>{selectedMarket?'ONE MARKET SELECTED':'NO TRADE · WAITING FOR VALID SIGNAL'}</b></div>
-                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped. {intelligence.current.isActive ? verifiedMarkets.length ? bestTickCount < 500 ? `Collecting tick evidence: ${bestTickCount}/500 on the most active verified market.` : `Tick minimum reached on at least one market. The robot is completing the independent validation checks before selecting a trade.` : "Waiting for Deriv to verify and stream a supported market." : "Start the bot to begin background scanning."} A market switch never forces a trade.</p>
+                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped. {intelligence.current.isActive ? verifiedMarkets.length || bestHistoricalCount ? bestHistoricalCount < 1000 ? `Loading historical window: ${bestHistoricalCount}/1000 ticks; live updates are being collected in parallel (${bestTickCount} total).` : `Historical window loaded: 1000/1000 ticks. The robot is completing independent validation checks before considering a trade.` : "Waiting for Deriv to verify markets and return historical ticks." : "Start the bot to begin background scanning."} A market switch never forces a trade.</p>
             </section>
             <section className="seven-controls">
                 <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
