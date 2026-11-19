@@ -91,6 +91,7 @@ export class VolatilityMarketScanner {
 
   stop(send?: Send): void {
     this.active = false;
+    this.contractsRequests.clear();
     if (send) this.markets.forEach(market => {
       if (market.subscriptionId) send({ forget: market.subscriptionId });
     });
