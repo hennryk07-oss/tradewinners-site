@@ -1,4 +1,5 @@
 import type { TickSample } from '../engine';
+import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
 import {
@@ -40,6 +41,12 @@ export type StrategyBotSnapshot = {
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
+
+const toRegimeTicks = (samples: TickSample[]): RegimeTick[] => samples.flatMap(sample =>
+    typeof sample.quote === 'number' && Number.isFinite(sample.quote)
+        ? [{ quote: sample.quote, digit: sample.digit, epoch: sample.epoch }]
+        : []
+);
 type PendingProposal = {
     symbol: string;
     samples: TickSample[];
@@ -169,7 +176,7 @@ export class StrategyBotSession {
         this.selectedMarket = null;
         this.active = true;
         this.phase = 'SCANNING';
-        this.lastReason = 'Demo-only scanner started. Waiting for a completed five-tick candle and a Deriv-verified CALL/PUT market.';
+        this.lastReason = 'Demo-only scanner started. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
         this.scanner.start(this.send);
         this.publish();
         return { started: true, reason: this.lastReason };
@@ -336,6 +343,12 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
+        if (!regimeGate.allowed) {
+            this.phase = 'SCANNING';
+            this.lastReason = regimeGate.reason;
+            return;
+        }
         const engineConfig = this.toEngineConfig(market.symbol, this.config);
         let requests: Record<string, unknown>[];
         try {
@@ -381,6 +394,16 @@ export class StrategyBotSession {
     private finishProposalEvaluation(): void {
         if (!this.pending || !this.config) return;
         const pending = this.pending;
+        const latestSamples = this.scanner.getSamples(pending.symbol);
+        const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(latestSamples));
+        if (!regimeGate.allowed) {
+            this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
+            this.forgetProposalSubscriptions(pending);
+            this.pending = null;
+            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.publish();
+            return;
+        }
         const evaluation = evaluateStrategyEngine(
             this.strategyId,
             pending.samples,

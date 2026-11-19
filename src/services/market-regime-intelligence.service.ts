@@ -63,3 +63,24 @@ export const analyzeMarketRegime = (ticks: RegimeTick[]): RegimeMetrics => {
     }
     return { sampleSize: sample.length, meanAbsMove: moveMean, volatility, directionalEfficiency, burstiness, digitEntropy, repeatedDigitRate, label, reasons };
 };
+
+/**
+ * Fail-closed entry gate shared by SEVEN 7 execution workspaces.
+ * Only a fully sampled STABLE / OBSERVE classification may proceed to the
+ * separate strategy, proposal, account and risk checks.
+ */
+export const evaluateMarketRegimeEntryGate = (ticks: RegimeTick[]): {
+    allowed: boolean;
+    metrics: RegimeMetrics;
+    reason: string;
+} => {
+    const metrics = analyzeMarketRegime(ticks);
+    const allowed = metrics.label === 'STABLE / OBSERVE';
+    return {
+        allowed,
+        metrics,
+        reason: allowed
+            ? 'Market regime gate passed. Strategy and proposal validation are still required.'
+            : 'Market regime gate blocked entry: ' + metrics.label + '. ' + metrics.reasons.join(' '),
+    };
+};

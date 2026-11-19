@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { evaluateMarketRegimeEntryGate } from '@/services/market-regime-intelligence.service';
 import {
     analyzeDigitCandidates, analyzeSmartTrader, buildSmartTraderProposal, validateSmartTraderProposal,
     type SmartTraderOptions, type SmartTraderTick, type SmartTraderSignal,
@@ -18,8 +19,11 @@ type Market = { symbol: string; display_name: string; market?: string; submarket
 type Contract = { contract_type: string; contract_category?: string; contract_category_display?: string; contract_display?: string; min_contract_duration?: string; max_contract_duration?: string; expiry_type?: string };
 
 export default function PrimeBot() {
+    const initialParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const initialContract = initialParams?.get('contract') || '';
     const socket = useRef<WebSocket | null>(null);
     const ticksRef = useRef<SmartTraderTick[]>([]);
+    const proposalSamples = useRef<SmartTraderTick[]>([]);
     const running = useRef(false);
     const buying = useRef(false);
     const openContract = useRef<string | null>(null);
@@ -30,11 +34,11 @@ export default function PrimeBot() {
     const [markets, setMarkets] = useState<Market[]>([]);
     const [contracts, setContracts] = useState<Contract[]>([]);
     const [symbol, setSymbol] = useState('');
-    const [contractType, setContractType] = useState('');
+    const [contractType, setContractType] = useState(initialContract);
     const [duration, setDuration] = useState('1');
     const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm'>('t');
     const [stake, setStake] = useState('0.35');
-    const [barrier, setBarrier] = useState('2');
+    const [barrier, setBarrier] = useState(initialParams?.get('barrier') || (initialContract === 'DIGITMATCH' ? '7' : '2'));
     const [barrier2, setBarrier2] = useState('');
     const [balance, setBalance] = useState('--');
     const [currency, setCurrency] = useState('USD');
@@ -42,6 +46,7 @@ export default function PrimeBot() {
     const [loading, setLoading] = useState(false);
     const [status, setStatus] = useState('CONNECT A DERIV DEMO ACCOUNT');
     const [signal, setSignal] = useState(initialSignal);
+    const [marketRegime, setMarketRegime] = useState('INSUFFICIENT DATA');
     const [history, setHistory] = useState<SmartTraderTick[]>([]);
     const [payout, setPayout] = useState<number | null>(null);
     const [lastTrade, setLastTrade] = useState('No trades this session');
@@ -60,10 +65,12 @@ export default function PrimeBot() {
     const disconnect = useCallback(() => {
         running.current = false;
         buying.current = false;
+        proposalSamples.current = [];
         openContract.current = null;
         socket.current?.close();
         socket.current = null;
         setConnected(false);
+        setMarketRegime('INSUFFICIENT DATA');
     }, []);
 
     const connect = useCallback(async (selected: DerivAccount, token: string) => {
@@ -89,7 +96,7 @@ export default function PrimeBot() {
                 if (socket.current !== ws) return;
                 let msg: any;
                 try { msg = JSON.parse(String(event.data)); } catch { return; }
-                if (msg.error) { proposalPending.current = false; buying.current = false; setStatus(msg.error.message || 'DERIV API ERROR'); return; }
+                if (msg.error) { proposalPending.current = false; proposalSamples.current = []; buying.current = false; setStatus(msg.error.message || 'DERIV API ERROR'); return; }
                 if (msg.msg_type === 'active_symbols') {
                     const rows = (msg.active_symbols || []).filter((m: Market) => m.symbol && m.display_name);
                     setMarkets(rows);
@@ -123,10 +130,13 @@ export default function PrimeBot() {
                     const item = { quote, digit: Math.abs(Math.round(quote * Math.pow(10, pip))) % 10, epoch: Number(msg.tick.epoch) };
                     ticksRef.current = [...ticksRef.current.slice(-999), item];
                     setHistory(ticksRef.current);
-                    if (running.current && !buying.current && !proposalPending.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
+                    const regimeGate = evaluateMarketRegimeEntryGate(ticksRef.current);
+                    setMarketRegime(regimeGate.metrics.label);
+                    if (running.current && regimeGate.allowed && !buying.current && !proposalPending.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
                         const current = optionsRef.current;
                         const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
                         const preview = buildSmartTraderProposal(opts);
+                        proposalSamples.current = [...ticksRef.current];
                         lastProposalEpoch.current = item.epoch;
                         proposalPending.current = true;
                         send(preview);
@@ -138,14 +148,21 @@ export default function PrimeBot() {
                     const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
                     const p = msg.proposal;
                     setPayout(Number(p.payout));
-                    const analysis = analyzeSmartTrader(ticksRef.current, opts, Number(p.payout));
-                    setSignal(analysis);
+                    const analysis = analyzeSmartTrader(proposalSamples.current, opts, Number(p.payout));
+                    proposalSamples.current = [];
+                    const regimeGate = evaluateMarketRegimeEntryGate(ticksRef.current);
+                    setMarketRegime(regimeGate.metrics.label);
                     const validation = validateSmartTraderProposal(p, opts);
-                    if (analysis.decision === 'TRADE' && validation.valid) {
+                    if (!regimeGate.allowed) {
+                        setSignal({ ...analysis, decision: 'NO_TRADE', reason: regimeGate.reason });
+                        setStatus('MARKET REGIME BLOCKED · STAND ASIDE');
+                    } else if (analysis.decision === 'TRADE' && validation.valid) {
+                        setSignal(analysis);
                         buying.current = true;
                         setStatus('SIGNAL QUALIFIED · BUYING DEMO CONTRACT');
                         send({ buy: p.id, price: Number(p.ask_price) });
                     } else {
+                        setSignal(analysis);
                         setStatus('NO TRADE · WAITING FOR BETTER EVIDENCE');
                     }
                 }
@@ -252,12 +269,17 @@ export default function PrimeBot() {
             proposalPending.current = false;
             setSignal(initialSignal);
             setStatus('AI SCANNING · DEMO ONLY');
-            if (ticksRef.current.length >= 200) { proposalPending.current = true; send(buildSmartTraderProposal(options)); }
+            if (ticksRef.current.length >= 200) {
+                proposalSamples.current = [...ticksRef.current];
+                proposalPending.current = true;
+                send(buildSmartTraderProposal(options));
+            }
         } catch (error) { setStatus(error instanceof Error ? error.message : 'INVALID SETTINGS'); }
     };
     const stop = () => {
         running.current = false;
         proposalPending.current = false;
+        proposalSamples.current = [];
         setStatus(openContract.current ? 'STOPPED · OPEN CONTRACT WILL STILL SETTLE' : 'BOT STOPPED');
     };
 
@@ -303,6 +325,7 @@ export default function PrimeBot() {
                 </div>
                 <aside className='prime-side'>
                     <div className='prime-card prime-account'><small>DEMO ACCOUNT BALANCE</small><strong>{balance} <em>{currency}</em></strong><span>{account?.account_id || 'Not connected'}</span><div>{status}</div></div>
+                    <div className='prime-card'><small>MARKET REGIME GUARD</small><strong>{marketRegime}</strong><p>Automatic demo entries are blocked unless the latest 120-tick regime is STABLE / OBSERVE. CAUTION, STAND ASIDE and insufficient data all block new proposals and purchases.</p></div>
                     <div className='prime-card prime-signal'><small>SMART TRADER DECISION</small><h2>{signal.decision}</h2><p>{signal.reason}</p><dl><dt>Selected contract</dt><dd>{contractType || '--'}</dd><dt>Estimated probability</dt><dd>{signal.estimatedProbability === null ? '--' : (signal.estimatedProbability*100).toFixed(1)+'%'}</dd><dt>Conservative lower bound</dt><dd>{signal.lowerConfidenceBound === null ? '--' : (signal.lowerConfidenceBound*100).toFixed(1)+'%'}</dd><dt>Break-even probability</dt><dd>{signal.breakEvenProbability === null ? '--' : (signal.breakEvenProbability*100).toFixed(1)+'%'}</dd><dt>Proposal payout</dt><dd>{payout === null ? '--' : payout.toFixed(2)+' '+currency}</dd><dt>Evidence samples</dt><dd>{signal.samples}</dd></dl></div>
                     <div className='prime-card'><small>SESSION PERFORMANCE</small><strong className={net >= 0 ? 'prime-positive' : 'prime-negative'}>{net >= 0 ? '+' : ''}{net.toFixed(2)} {currency}</strong><p>{lastTrade}</p></div>
                 </aside>
