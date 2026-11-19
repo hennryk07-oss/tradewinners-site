@@ -27,6 +27,15 @@ describe('fixed stake execution controls', () => {
     expect(quote?.conservativeExpectedNet).toBeGreaterThan(0);
     expect(selectPositiveExpectedValueQuote({ 1: validProposal }, { 1: evidence(0.2), 2: evidence(0.2) }, { symbol: 'R_10', stake: 0.35, balance: 1 })).toBeNull();
   });
+  test('a weak second duration cannot veto a profitable first duration', () => {
+    const quote = selectPositiveExpectedValueQuote(
+      { 1: validProposal, 2: { ...validProposal, id: 'proposal-2' } },
+      { 1: evidence(0.6), 2: { ...evidence(0.05), duration: 2 } },
+      { symbol: 'R_10', stake: 0.35, balance: 1 }
+    );
+    expect(quote?.duration).toBe(1);
+    expect(quote?.conservativeExpectedNet).toBeCloseTo(0.4, 5);
+  });
   test('allows one independently validated duration while rejecting the unvalidated duration', () => {
     const quote = selectPositiveExpectedValueQuote(
       { 1: validProposal, 2: { ...validProposal, id: 'proposal-2' } },
