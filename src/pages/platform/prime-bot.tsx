@@ -27,6 +27,8 @@ export default function PrimeBot() {
     const running = useRef(false);
     const buying = useRef(false);
     const openContract = useRef<string | null>(null);
+    const openContractSubscription = useRef<string | null>(null);
+    const settledContractIds = useRef<Set<string>>(new Set());
     const req = useRef(10);
     const lastProposalEpoch = useRef(0);
     const proposalPending = useRef(false);
@@ -67,6 +69,7 @@ export default function PrimeBot() {
         running.current = false;
         buying.current = false;
         openContract.current = null;
+        openContractSubscription.current = null;
         portfolioReconciled.current = false;
         socket.current?.close();
         socket.current = null;
@@ -195,7 +198,14 @@ export default function PrimeBot() {
                 }
                 if (msg.msg_type === 'proposal_open_contract' && msg.proposal_open_contract) {
                     const c = msg.proposal_open_contract;
-                    if (c.is_sold) {
+                    if (msg.subscription?.id) openContractSubscription.current = String(msg.subscription.id);
+                    const settledId = String(c.contract_id || '');
+                    if (c.is_sold && settledId && !settledContractIds.current.has(settledId)) {
+                        settledContractIds.current.add(settledId);
+                        if (openContractSubscription.current) {
+                            send({ forget: openContractSubscription.current });
+                            openContractSubscription.current = null;
+                        }
                         const profit = Number(c.profit || 0);
                         const settled = recordPrimeBotSettlement(riskRef.current, profit);
                         riskRef.current = settled;
