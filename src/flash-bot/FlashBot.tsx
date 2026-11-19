@@ -35,6 +35,7 @@ export default function FlashBot() {
     const signalGate = useRef(new SingleTradeGate());
     const riskGuardian = useRef(new CapitalEfficiencyGuardian());
     const strategyEvaluator = useRef(new AdaptiveStrategyEvaluator());
+    const portfolioReady = useRef(false);
     const batchOpen = useRef(0);
     const batchSubmitting = useRef(false);
     const balanceRef = useRef(0);
@@ -104,6 +105,7 @@ export default function FlashBot() {
         const tradeMarket=meta?.symbol ?? marketRef.current;
         activeContracts.current.delete(String(contract.contract_id));
         batchOpen.current=Math.max(0,batchOpen.current-1);
+        if(activeContracts.current.size===0&&!pending.current){portfolioReady.current=false;send({portfolio:1,req_id:++req.current});}
         if(won){
             const playFallbackWinTone=()=>{
                 const context=soundContextRef.current;
@@ -136,7 +138,7 @@ export default function FlashBot() {
             busy.current=false;
             if(active.current){setEngine('SCANNING');setAnalysis(true);log(won?'Win settled. Continuing automated market scan.':'Loss settled. Fixed stake retained; no recovery mode or timed recovery cooldown.');}
         }
-    },[currency,halt,log,maxLoss,maxRuns]);
+    },[currency,halt,log,maxLoss,maxRuns,send]);
     settleRef.current=settle;
 
     const connectSocket = useCallback((url:string,account:DerivAccount) => {
@@ -146,13 +148,26 @@ export default function FlashBot() {
         const initialBalance=Number(account.balance);
         if(Number.isFinite(initialBalance)){balanceRef.current=initialBalance;setBalance(initialBalance.toFixed(2));}else{balanceRef.current=0;setBalance('--');}
         currencyRef.current=account.currency||'USD';setCurrency(currencyRef.current);
-        ws.onopen=()=>{if(socket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Connected · '+account.account_type.toUpperCase());setConnectionStage('Synchronizing account balance');setWelcomeVisible(true);logRef.current('Secure Deriv '+account.account_type+' session connected. Requesting live account balance.');ws.send(JSON.stringify({balance:1,subscribe:1,req_id:1}));};
+        ws.onopen=()=>{if(socket.current!==ws)return;portfolioReady.current=false;setConnected(true);setConnecting(false);setStatus('Connected · '+account.account_type.toUpperCase());setConnectionStage('Synchronizing account balance and open positions');setWelcomeVisible(true);logRef.current('Secure Deriv '+account.account_type+' session connected. Checking balance and reconciling outstanding contracts before enabling trading.');ws.send(JSON.stringify({balance:1,subscribe:1,req_id:1}));ws.send(JSON.stringify({portfolio:1,req_id:2}));};
         ws.onmessage=event=>{
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
             if(scanUpdate){setMarketRows(scanUpdate.markets);if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
             if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){signalGate.current.finish(pending.current.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
+            if(data.msg_type==='portfolio'){
+                const openContracts=data.portfolio?.contracts;
+                if(!Array.isArray(openContracts)){
+                    portfolioReady.current=false;
+                    logRef.current('Portfolio response was incomplete. Trading remains blocked until the open-contract check succeeds.');
+                }else if(openContracts.length===0){
+                    portfolioReady.current=true;activeContracts.current.clear();pending.current=null;batchOpen.current=0;busy.current=false;batchSubmitting.current=false;
+                    logRef.current('Portfolio reconciled: no outstanding contracts. The account is clear for a new session.');
+                }else{
+                    portfolioReady.current=false;
+                    logRef.current('Portfolio reconciliation found '+openContracts.length+' outstanding contract(s). New automated entries are blocked until they settle; press Start again to refresh the check.');
+                }
+            }
             if(data.msg_type==='balance'){
                 const balancePayload=data.balance;
                 const liveBalance=Number(balancePayload?.balance ?? balancePayload?.amount);
@@ -244,6 +259,7 @@ export default function FlashBot() {
                 }
                 const contractId=String(data.buy.contract_id);
                 activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit,signalKey:signal.signalKey,stake:signal.stake,accountType});
+                portfolioReady.current=false;
                 riskGuardian.current.opened();signalGate.current.finish(signal.signalKey);
                 batchOpen.current+=1;
                 logRef.current('Single purchase opened on '+(NAMES[signal.symbol]||signal.symbol)+'; contract '+contractId+'.');
@@ -254,12 +270,12 @@ export default function FlashBot() {
                 settleRef.current(data.proposal_open_contract);
             }
         };
-        ws.onerror=()=>{if(socket.current!==ws)return;intelligence.current.stop();setMarketRows(intelligence.current.snapshot());setConnected(false);setStatus('Connection error');logRef.current('Deriv WebSocket encountered a connection error while synchronizing account data.');haltRef.current('WebSocket error. Bot stopped.');};
-        ws.onclose=()=>{if(socket.current!==ws)return;intelligence.current.stop();setMarketRows(intelligence.current.snapshot());setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
+        ws.onerror=()=>{if(socket.current!==ws)return;portfolioReady.current=false;intelligence.current.stop();setMarketRows(intelligence.current.snapshot());setConnected(false);setStatus('Connection error');logRef.current('Deriv WebSocket encountered a connection error while synchronizing account data.');haltRef.current('WebSocket error. Bot stopped.');};
+        ws.onclose=()=>{if(socket.current!==ws)return;portfolioReady.current=false;intelligence.current.stop();setMarketRows(intelligence.current.snapshot());setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
     },[send]);
 
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number,epoch:number)=>{
-        if(!active.current||busy.current||Date.now()-lastTrade.current<12000)return;
+        if(!active.current||!portfolioReady.current||busy.current||Date.now()-lastTrade.current<12000)return;
         if(!isEligibleDigit(digit))return;
         const evidence=intelligence.current.getEvidence(symbol);
         if(!evidence||(!evidence[1].validated&&!evidence[2].validated))return;
@@ -285,6 +301,7 @@ export default function FlashBot() {
 
     const start=useCallback(()=>{
         if(!connected||!socket.current||socket.current.readyState!==WebSocket.OPEN){setStatus('Connect Deriv first');log('Start blocked: connect a Deriv account first.');return;}
+        if(!portfolioReady.current){send({portfolio:1,req_id:++req.current});log('Trading remains blocked while Deriv outstanding contracts are reconciled. A fresh portfolio check has been requested; press Start again after it confirms zero open contracts.');return;}
         const amount=Number(stake);
         const takeProfit=Number(takeProfitTarget);
         if(!Number.isFinite(amount)||amount<0.35){log('Enter a valid stake of at least 0.35 '+currency+'.');return;}
