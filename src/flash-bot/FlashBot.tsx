@@ -181,7 +181,7 @@ export default function FlashBot() {
                 if(signal.phase==='initial-quotes'&&Object.values(signal.quoteReqIds).includes(Number(data.req_id))){
                     if(!active.current){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Stop received before quotes returned; order cancelled.');return;}
                     const duration=Number(Object.keys(signal.quoteReqIds).find(k=>signal.quoteReqIds[Number(k)]===Number(data.req_id)));
-                    if(data.proposal?.id)signal.quotes[duration]=data.proposal;
+                    if(data.proposal?.id)signal.quotes[duration]={...data.proposal,contract_type:data.echo_req?.contract_type,barrier:data.echo_req?.barrier,underlying_symbol:data.echo_req?.underlying_symbol};
                     else{pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('A duration quote was unavailable; skipping this entry.');return;}
                     if(signal.quotes[1]&&signal.quotes[2]){
                         if(!isEligibleDigit(signal.digit)){signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only digits 3–9 are eligible.');return;}
