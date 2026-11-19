@@ -1,0 +1,120 @@
+import type { DurationEvidence } from './analytics';
+
+export type DerivProposal = {
+  id?: string;
+  ask_price?: number | string;
+  payout?: number | string;
+  valid_to?: number | string;
+  contract_type?: string;
+  barrier?: string | number;
+  underlying?: string;
+  underlying_symbol?: string;
+};
+
+export type ValidatedQuote = {
+  duration: 1 | 2;
+  proposal: DerivProposal;
+  cost: number;
+  grossPayout: number;
+  netProfitIfWon: number;
+  conservativeExpectedNet: number;
+};
+
+export function validateProposal(
+  proposal: DerivProposal,
+  expected: { symbol: string; stake: number; balance: number; nowEpoch?: number }
+): { valid: boolean; reason?: string; cost?: number; payout?: number } {
+  if (!proposal?.id) return { valid: false, reason: 'Proposal ID is missing.' };
+  const cost = Number(proposal.ask_price), payout = Number(proposal.payout);
+  if (!Number.isFinite(cost) || cost <= 0) return { valid: false, reason: 'Proposal ask price is invalid.' };
+  if (Math.abs(cost - expected.stake) > 0.000001) return { valid: false, reason: 'Proposal changed the configured fixed stake.' };
+  if (!Number.isFinite(expected.balance) || cost > expected.balance) return { valid: false, reason: 'Insufficient available balance.' };
+  if (!Number.isFinite(payout) || payout <= cost) return { valid: false, reason: 'Proposal payout does not exceed its cost.' };
+  if (proposal.contract_type && proposal.contract_type !== 'DIGITOVER') return { valid: false, reason: 'Proposal contract type is not DIGITOVER.' };
+  if (proposal.barrier !== undefined && String(proposal.barrier) !== '2') return { valid: false, reason: 'Proposal barrier is not 2.' };
+  const proposalSymbol = proposal.underlying_symbol || proposal.underlying;
+  if (proposalSymbol && proposalSymbol !== expected.symbol) return { valid: false, reason: 'Proposal market does not match the selected market.' };
+  if (proposal.valid_to !== undefined && Number(proposal.valid_to) <= (expected.nowEpoch ?? Math.floor(Date.now() / 1000))) {
+    return { valid: false, reason: 'Proposal has expired.' };
+  }
+  return { valid: true, cost, payout };
+}
+
+/** Rank only fresh, correctly configured proposals using conservative OOS bounds. */
+export function selectPositiveExpectedValueQuote(
+  quotes: Record<1 | 2, DerivProposal | undefined>,
+  evidence: Record<1 | 2, DurationEvidence>,
+  expected: { symbol: string; stake: number; balance: number; minimumExpectedNet?: number; nowEpoch?: number }
+): ValidatedQuote | null {
+  const candidates: ValidatedQuote[] = [];
+  ([1, 2] as const).forEach(duration => {
+    const proposal = quotes[duration], estimate = evidence[duration];
+    if (!proposal || !estimate?.validated) return;
+    const validation = validateProposal(proposal, expected);
+    if (!validation.valid || validation.cost === undefined || validation.payout === undefined) return;
+    const netProfitIfWon = validation.payout - validation.cost;
+    const conservativeExpectedNet = estimate.lowerBound * validation.payout - validation.cost;
+    if (conservativeExpectedNet < (expected.minimumExpectedNet ?? 0)) return;
+    candidates.push({ duration, proposal, cost: validation.cost, grossPayout: validation.payout, netProfitIfWon, conservativeExpectedNet });
+  });
+  candidates.sort((a, b) => b.conservativeExpectedNet - a.conservativeExpectedNet);
+  return candidates[0] ?? null;
+}
+
+export class SingleTradeGate {
+  private consumed = new Set<string>();
+  private inFlight: string | null = null;
+
+  begin(signalKey: string): boolean {
+    if (!signalKey || this.inFlight || this.consumed.has(signalKey)) return false;
+    this.inFlight = signalKey;
+    this.consumed.add(signalKey);
+    if (this.consumed.size > 5000) this.consumed.delete(this.consumed.values().next().value as string);
+    return true;
+  }
+
+  finish(signalKey: string): void {
+    if (this.inFlight === signalKey) this.inFlight = null;
+  }
+
+  get hasInFlightTrade(): boolean { return this.inFlight !== null; }
+}
+
+export type RiskLimits = {
+  maxDailyLoss: number;
+  maxConsecutiveLosses: number;
+  maxSimultaneousExposure: number;
+  minimumBalance: number;
+};
+
+export class CapitalEfficiencyGuardian {
+  private dailyNet = 0;
+  private consecutiveLosses = 0;
+  private openExposure = 0;
+
+  constructor(private readonly limits: RiskLimits = {
+    maxDailyLoss: 5,
+    maxConsecutiveLosses: 3,
+    maxSimultaneousExposure: 1,
+    minimumBalance: 0.35,
+  }) {}
+
+  canOpen(stake: number, balance: number): { allowed: boolean; reason?: string } {
+    if (!Number.isFinite(stake) || stake < this.limits.minimumBalance) return { allowed: false, reason: 'Configured stake is below the minimum.' };
+    if (!Number.isFinite(balance) || balance < stake) return { allowed: false, reason: 'Available balance is insufficient.' };
+    if (this.dailyNet <= -Math.abs(this.limits.maxDailyLoss)) return { allowed: false, reason: 'Maximum daily loss reached.' };
+    if (this.consecutiveLosses >= this.limits.maxConsecutiveLosses) return { allowed: false, reason: 'Maximum consecutive losses reached.' };
+    if (this.openExposure >= this.limits.maxSimultaneousExposure) return { allowed: false, reason: 'Maximum simultaneous exposure reached.' };
+    return { allowed: true };
+  }
+
+  opened(): void { this.openExposure++; }
+  settled(netPnl: number): void {
+    this.openExposure = Math.max(0, this.openExposure - 1);
+    this.dailyNet += Number.isFinite(netPnl) ? netPnl : 0;
+    this.consecutiveLosses = netPnl < 0 ? this.consecutiveLosses + 1 : 0;
+  }
+  get dailyNetPnl(): number { return this.dailyNet; }
+  get lossesInARow(): number { return this.consecutiveLosses; }
+  get exposure(): number { return this.openExposure; }
+}
