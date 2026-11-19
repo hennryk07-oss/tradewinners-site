@@ -31,7 +31,7 @@ const BotHub = () => (
                 </article>
             ))}
         </section>
-        <section className='seven-bot-hub__tools-card'><div><span>SEVEN 7 · ANALYSIS LAB</span><h2>Advanced trading tools</h2><p>Inspect DBot XML, analyze digit samples and calculate batch exposure before trading.</p></div><Link to='/tools' className='seven-bot-hub__action'>Open Analysis Lab <span>↗</span></Link></section>
+        <section className='seven-bot-hub__tools-card'><div><span>SEVEN 7 · ANALYSIS LAB</span><h2>Advanced trading tools</h2><p>Explore live digit monitoring, market analysis workspaces and batch risk planning before trading.</p></div><Link to='/tools' className='seven-bot-hub__action'>Explore All Tools <span>↗</span></Link></section>
         <footer className='seven-bot-hub__footer'>SEVEN 7 PLATFORM</footer>
     </main>
 );
