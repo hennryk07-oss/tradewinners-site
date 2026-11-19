@@ -130,6 +130,9 @@ export type DigitProbabilityCandidate = {
     barrier: string;
     estimatedProbability: number;
     lowerConfidenceBound: number;
+    trainingProbability: number;
+    recentProbability: number;
+    stability: number;
     samples: number;
 };
 
@@ -138,58 +141,82 @@ export type DigitScanResult = {
     candidates: DigitProbabilityCandidate[];
     best: DigitProbabilityCandidate | null;
     reason: string;
+    trainingSamples: number;
+    testSamples: number;
+    recentSamples: number;
+    horizon: number;
 };
 
 /**
- * Ranks digit barriers using a chronological 70/30 train/test split.
- * This is a descriptive scanner only: it never places an order. The live
- * Deriv proposal and the normal SmartTrader EV gate remain mandatory.
+ * Ranks digit barriers using chronological, horizon-aware train/test outcomes.
+ * For a duration of N ticks, each entry observation is evaluated against the
+ * digit N ticks later (the expiry outcome), not the entry tick itself.
+ * This is a descriptive historical scanner, never a guaranteed prediction.
  */
 export function analyzeDigitCandidates(
     ticks: SmartTraderTick[],
     contractType: string,
     duration = 1,
 ): DigitScanResult {
+    const empty = (reason: string): DigitScanResult => ({
+        contractType, candidates: [], best: null, reason,
+        trainingSamples: 0, testSamples: 0, recentSamples: 0, horizon: duration,
+    });
     const supported = new Set(['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF']);
     if (!supported.has(contractType)) {
-        return { contractType, candidates: [], best: null, reason: 'Choose DIGITOVER, DIGITUNDER, DIGITMATCH or DIGITDIFF to scan digit barriers.' };
+        return empty('Choose DIGITOVER, DIGITUNDER, DIGITMATCH or DIGITDIFF to scan digit barriers.');
     }
     if (!Number.isInteger(duration) || duration < 1) {
-        return { contractType, candidates: [], best: null, reason: 'Choose a valid whole-number tick duration before scanning.' };
+        return empty('Choose a valid whole-number tick duration before scanning.');
     }
     if (ticks.length < 200) {
-        return { contractType, candidates: [], best: null, reason: 'At least 200 tick observations are required before the scanner can rank digit barriers.' };
+        return empty('At least 200 tick observations are required before the scanner can rank digit barriers.');
     }
-    const test = ticks.slice(Math.floor(ticks.length * 0.7));
-    const outcomes = test.slice(duration);
-    if (outcomes.length < 40) {
-        return { contractType, candidates: [], best: null, reason: 'Fewer than 40 out-of-sample outcomes are available. Collect more ticks.' };
+
+    const split = Math.floor(ticks.length * 0.7);
+    const training = Array.from({ length: Math.max(0, split - duration) }, (_, i) => ticks[i + duration]);
+    const test = Array.from({ length: Math.max(0, ticks.length - split - duration) }, (_, i) => ticks[split + i + duration]);
+    if (training.length < 40 || test.length < 40) {
+        return empty('Not enough expiry-aligned outcomes for this duration. Collect more ticks or use a shorter tick duration.');
     }
+    const recentSamples = Math.min(50, test.length);
+    const recent = test.slice(-recentSamples);
     const barriers = contractType === 'DIGITOVER' ? Array.from({ length: 9 }, (_, i) => i)
         : contractType === 'DIGITUNDER' ? Array.from({ length: 9 }, (_, i) => i + 1)
         : Array.from({ length: 10 }, (_, i) => i);
+    const isWin = (digit: number, barrier: number) => contractType === 'DIGITOVER' ? digit > barrier
+        : contractType === 'DIGITUNDER' ? digit < barrier
+        : contractType === 'DIGITMATCH' ? digit === barrier
+        : digit !== barrier;
+    const probability = (sample: SmartTraderTick[], barrier: number) =>
+        sample.reduce((wins, tick) => wins + (isWin(tick.digit, barrier) ? 1 : 0), 0) / sample.length;
+
     const candidates = barriers.map(barrier => {
-        const wins = outcomes.reduce((count, tick) => {
-            const won = contractType === 'DIGITOVER' ? tick.digit > barrier
-                : contractType === 'DIGITUNDER' ? tick.digit < barrier
-                : contractType === 'DIGITMATCH' ? tick.digit === barrier
-                : tick.digit !== barrier;
-            return count + (won ? 1 : 0);
-        }, 0);
+        const wins = test.reduce((count, tick) => count + (isWin(tick.digit, barrier) ? 1 : 0), 0);
+        const trainingProbability = probability(training, barrier);
+        const recentProbability = probability(recent, barrier);
         return {
             barrier: String(barrier),
-            estimatedProbability: wins / outcomes.length,
-            lowerConfidenceBound: wilsonLowerBound(wins, outcomes.length),
-            samples: outcomes.length,
+            estimatedProbability: wins / test.length,
+            lowerConfidenceBound: wilsonLowerBound(wins, test.length),
+            trainingProbability,
+            recentProbability,
+            stability: Math.max(0, 1 - Math.abs(recentProbability - trainingProbability)),
+            samples: test.length,
         };
-    }).sort((a, b) => b.lowerConfidenceBound - a.lowerConfidenceBound || b.estimatedProbability - a.estimatedProbability);
+    }).sort((a, b) => b.lowerConfidenceBound - a.lowerConfidenceBound
+        || b.stability - a.stability
+        || b.estimatedProbability - a.estimatedProbability);
+
     return {
         contractType,
         candidates,
         best: candidates[0] ?? null,
-        reason: candidates.length
-            ? 'Ranked from the latest chronological out-of-sample window. This is historical evidence, not a prediction or guarantee; verify the live Deriv payout before trading.'
-            : 'No eligible digit candidates were produced.',
+        trainingSamples: training.length,
+        testSamples: test.length,
+        recentSamples,
+        horizon: duration,
+        reason: 'Ranked using expiry-aligned historical outcomes: 70% chronological training window, 30% out-of-sample test window, and a recent stability check. This is historical evidence, not a prediction or guarantee; verify the live Deriv payout before trading.',
     };
 }
 
@@ -225,9 +252,8 @@ export function analyzeSmartTrader(
     if (DIGIT_TYPES.has(options.contractType) || EVEN_ODD_TYPES.has(options.contractType)) {
         if (options.contractType === 'DIGITOVER' && !/^[0-9]$/.test(options.barrier ?? '')) return { ...base, decision: 'NO_TRADE', reason: 'Select a digit barrier before analysis.' };
         if (options.contractType === 'DIGITUNDER' && !/^[0-9]$/.test(options.barrier ?? '')) return { ...base, decision: 'NO_TRADE', reason: 'Select a digit barrier before analysis.' };
-        const outcomes = test.slice(0, Math.max(0, test.length - horizon));
-        for (const tick of outcomes) {
-            const digit = tick.digit;
+        for (let i = 0; i + horizon < test.length; i++) {
+            const digit = test[i + horizon].digit;
             const barrier = Number(options.barrier);
             const won = options.contractType === 'DIGITOVER' ? digit > barrier
                 : options.contractType === 'DIGITUNDER' ? digit < barrier

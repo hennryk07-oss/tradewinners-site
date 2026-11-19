@@ -75,6 +75,7 @@ const router = createBrowserRouter(
             <Route index element={<Platform />} />
             <Route path='funds' element={<FundsDashboard />} />
             <Route path='bots' element={<BotHub />} />
+            <Route path='smart-trader' element={<PrimeBot />} />
             <Route path='prime-bot' element={<PrimeBot />} />
             <Route path='bots/:strategyId' element={<StrategyTerminal />} />
             <Route path='bots/rise-fall' element={<Navigate to='/bots' replace />} />
