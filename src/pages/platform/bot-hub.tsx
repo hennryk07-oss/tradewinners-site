@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import './bot-hub.scss';
 
 const strategies = [
-    { id: 'prime-ai-bot', number: '01', name: 'Prime AI Bot', subtitle: 'SmartTrader-style AI trading terminal', contract: 'DERIV · DIGIT CONTRACTS · AI SCANNER', description: 'A SEVEN 7 trading workspace with live Deriv account connection, selectable contracts, digit probability scanning and guarded demo execution.', accent: 'violet', href: '/prime-bot' },
+    { id: 'smart-trader', number: '01', name: 'Smart Trader', subtitle: 'SEVEN 7 AI analysis trading terminal', contract: 'DERIV · DIGIT CONTRACTS · AI ANALYSIS', description: 'Connect Deriv inside SEVEN 7, compare expiry-aligned digit outcomes and review confidence and stability before demo execution.', accent: 'violet', href: '/prime-bot' },
     { id: 'over2', number: '02', name: 'Over 2', subtitle: 'Last digit 3–9', contract: 'DIGITOVER · BARRIER 2', description: 'The dedicated Over 2 digit strategy with regime intelligence and fixed-stake controls.', accent: 'mint' },
 ];
 
@@ -16,7 +16,7 @@ const BotHub = () => (
         <section className='seven-bot-hub__intro'>
             <div className='seven-bot-hub__eyebrow'>SEVEN 7 · TRADING WORKSPACE</div>
             <h1>Choose your<br /><em>trading engine.</em></h1>
-            <p>Trade inside SEVEN 7 with Prime AI Bot. Connect Deriv, choose a contract and use the AI Scanner without leaving the platform.</p>
+            <p>Trade inside SEVEN 7 with Smart Trader. Connect Deriv, choose a contract and run AI Analysis without leaving the platform.</p>
         </section>
         <section className='seven-bot-hub__grid' aria-label='Trading strategies'>
             {strategies.map(strategy => (
@@ -27,7 +27,7 @@ const BotHub = () => (
                     <div className='seven-bot-hub__subtitle'>{strategy.subtitle}</div>
                     <div className='seven-bot-hub__contract'>{strategy.contract}</div>
                     <p>{strategy.description}</p>
-                    {strategy.href ? <Link className='seven-bot-hub__action' to={strategy.href}>Open Prime AI Bot <span>↗</span></Link> : <Link className='seven-bot-hub__action' to='/bot'>Open {strategy.name} <span>↗</span></Link>}
+                    {strategy.href ? <Link className='seven-bot-hub__action' to={strategy.href}>Open Smart Trader <span>↗</span></Link> : <Link className='seven-bot-hub__action' to='/bot'>Open {strategy.name} <span>↗</span></Link>}
                 </article>
             ))}
         </section>
