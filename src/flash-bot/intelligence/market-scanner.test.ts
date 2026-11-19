@@ -22,7 +22,7 @@ describe('Deriv volatility market scanner', () => {
     expect(contractRequests).toHaveLength(2);
     contractRequests.forEach((request, index) => scanner.handleMessage({
       msg_type: 'contracts_for', req_id: request.req_id,
-      contracts_for: { available: index === 0 ? [{ contract_type: 'DIGITOVER' }] : [{ contract_type: 'CALL' }] },
+      contracts_for: { available: index === 0 ? [{ contract_type: 'DIGITOVER', barriers: 1 }] : [{ contract_type: 'CALL', barriers: 1 }] },
     }, send));
     expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(['R_10']);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.connection).toBe('UNAVAILABLE');
@@ -40,7 +40,7 @@ describe('Deriv volatility market scanner', () => {
     }, send);
     sent.filter(item => item.contracts_for).forEach(request => scanner.handleMessage({
       msg_type: 'contracts_for', req_id: request.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER' }] },
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
     }, send));
     expect(sent.filter(item => item.ticks)).toHaveLength(13);
 
