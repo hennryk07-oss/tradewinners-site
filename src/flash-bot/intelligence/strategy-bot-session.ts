@@ -174,8 +174,12 @@ export class StrategyBotSession {
         this.active = false;
         this.scanner.stop(this.send);
         if (this.pending) this.forgetProposalSubscriptions(this.pending);
-        this.pending = null;
-        if (!this.activeContract) this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
+        if (this.pending && !this.pending.buyRequestId) {
+            this.forgetProposalSubscriptions(this.pending);
+            this.pending = null;
+        }
+        if (this.pending?.buyRequestId) this.phase = 'BUYING';
+        else if (!this.activeContract) this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
         else this.phase = 'OPEN_CONTRACT';
         this.lastReason = reason;
         this.publish();
@@ -251,7 +255,7 @@ export class StrategyBotSession {
             }
         }
 
-        if (data.msg_type === 'buy' && this.phase === 'BUYING' && this.pending) {
+        if (data.msg_type === 'buy' && this.phase === 'BUYING' && this.pending && Number(data.req_id) === this.pending.buyRequestId) {
             if (!data.buy?.contract_id) {
                 this.forgetProposalSubscriptions(this.pending);
                 this.pending = null;
@@ -442,7 +446,7 @@ export class StrategyBotSession {
         this.publish();
     }
 
-    private dayKey(): string { return new Date().toISOString().slice(0, 10); }
+    private dayKey(): string { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }
 
     private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.strategyId; }
 
@@ -474,6 +478,7 @@ export class StrategyBotSession {
         this.dailyResults = [];
         this.dailyNet = 0;
         this.consecutiveLosses = 0;
+        if (this.config) this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.35 });
         this.persistDailyResults();
     }
 
