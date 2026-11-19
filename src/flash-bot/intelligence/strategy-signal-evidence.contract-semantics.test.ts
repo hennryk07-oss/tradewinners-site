@@ -19,6 +19,16 @@ describe('Deriv contract settlement semantics in historical evidence', () => {
         expect(result.wins.test).toBe(0);
     });
 
+    it('does not count equality with the Asian average as a win for either direction', () => {
+        const samples = makeSamples(210, index => index === 168 ? 10 : index === 169 ? 0 : index === 170 ? 5 : 0);
+        const result = evaluateStrategyEvidence({
+            strategyId: 'asian', contractType: 'ASIAND', samples,
+            durationTicks: 2, breakEvenProbability: 0.5,
+        });
+        expect(result.observations.test).toBeGreaterThan(0);
+        expect(result.wins.test).toBe(0);
+    });
+
     it('uses In/Out barriers as offsets from entry spot', () => {
         const samples = makeSamples(210, index => 100 + index);
         const result = evaluateStrategyEvidence({
