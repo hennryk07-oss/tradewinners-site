@@ -6,6 +6,10 @@ import {
     analyzeSmartTrader, buildSmartTraderProposal, validateSmartTraderProposal,
     type SmartTraderOptions, type SmartTraderTick, type SmartTraderSignal,
 } from '@/flash-bot/intelligence/smart-trader-engine';
+import {
+    canPrimeBotTrade, loadPrimeBotRisk, persistPrimeBotRisk, recordPrimeBotSettlement,
+    DEFAULT_PRIME_BOT_RISK_LIMITS, type PrimeBotRiskState,
+} from './prime-bot-risk';
 import './prime-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -26,6 +30,9 @@ export default function PrimeBot() {
     const req = useRef(10);
     const lastProposalEpoch = useRef(0);
     const proposalPending = useRef(false);
+    const portfolioReconciled = useRef(false);
+    const riskRef = useRef<PrimeBotRiskState>({ day: new Date().toISOString().slice(0, 10), dailyNet: 0, consecutiveLosses: 0, halted: false });
+    const [riskState, setRiskState] = useState<PrimeBotRiskState>(riskRef.current);
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [markets, setMarkets] = useState<Market[]>([]);
     const [contracts, setContracts] = useState<Contract[]>([]);
@@ -60,6 +67,7 @@ export default function PrimeBot() {
         running.current = false;
         buying.current = false;
         openContract.current = null;
+        portfolioReconciled.current = false;
         socket.current?.close();
         socket.current = null;
         setConnected(false);
@@ -67,6 +75,9 @@ export default function PrimeBot() {
 
     const connect = useCallback(async (selected: DerivAccount, token: string) => {
         disconnect();
+        riskRef.current = loadPrimeBotRisk(window.localStorage, selected.account_id);
+        setRiskState(riskRef.current);
+        portfolioReconciled.current = false;
         setLoading(true);
         setStatus('CONNECTING TO DERIV DEMO');
         try {
@@ -83,6 +94,8 @@ export default function PrimeBot() {
                 setLoading(false);
                 ws.send(JSON.stringify({ active_symbols: 'brief', product_type: 'basic', req_id: ++req.current }));
                 ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: ++req.current }));
+                // Do not permit a new purchase until Deriv confirms the current open-contract portfolio.
+                ws.send(JSON.stringify({ portfolio: 1, req_id: ++req.current }));
             };
             ws.onmessage = event => {
                 if (socket.current !== ws) return;
@@ -93,6 +106,18 @@ export default function PrimeBot() {
                     const rows = (msg.active_symbols || []).filter((m: Market) => m.symbol && m.display_name);
                     setMarkets(rows);
                     if (!symbol && rows[0]) setSymbol(rows[0].symbol);
+                }
+                if (msg.msg_type === 'portfolio') {
+                    const active = (msg.portfolio?.contracts || []).filter((item: any) => item.contract_id && !item.is_sold);
+                    if (active.length > 0) {
+                        // Fail closed when an existing position is found; monitor the first and block all new entries.
+                        const existingId = String(active[0].contract_id);
+                        openContract.current = existingId;
+                        setLastTrade(`EXISTING CONTRACT ${existingId} · RECONCILED`);
+                        send({ proposal_open_contract: 1, contract_id: Number(existingId), subscribe: 1 });
+                    }
+                    portfolioReconciled.current = true;
+                    setStatus(active.length ? 'EXISTING POSITION FOUND · NO NEW TRADES' : 'PORTFOLIO RECONCILED · DEMO READY');
                 }
                 if (msg.msg_type === 'balance') {
                     setBalance(Number(msg.balance?.balance || 0).toFixed(2));
@@ -122,7 +147,7 @@ export default function PrimeBot() {
                     const item = { quote, digit: Math.abs(Math.round(quote * Math.pow(10, pip))) % 10, epoch: Number(msg.tick.epoch) };
                     ticksRef.current = [...ticksRef.current.slice(-999), item];
                     setHistory(ticksRef.current);
-                    if (running.current && !buying.current && !proposalPending.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
+                    if (running.current && portfolioReconciled.current && canPrimeBotTrade(riskRef.current, Number(optionsRef.current.stake)).allowed && !buying.current && !proposalPending.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
                         const current = optionsRef.current;
                         const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
                         const preview = buildSmartTraderProposal(opts);
@@ -131,7 +156,7 @@ export default function PrimeBot() {
                         send(preview);
                     }
                 }
-                if (msg.msg_type === 'proposal' && msg.proposal && running.current && !buying.current && !openContract.current) {
+                if (msg.msg_type === 'proposal' && msg.proposal && running.current && portfolioReconciled.current && !buying.current && !openContract.current) {
                     proposalPending.current = false;
                     const current = optionsRef.current;
                     const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
@@ -140,7 +165,11 @@ export default function PrimeBot() {
                     const analysis = analyzeSmartTrader(ticksRef.current, opts, Number(p.payout));
                     setSignal(analysis);
                     const validation = validateSmartTraderProposal(p, opts);
-                    if (analysis.decision === 'TRADE' && validation.valid) {
+                    const riskCheck = canPrimeBotTrade(riskRef.current, opts.stake);
+                    if (!riskCheck.allowed) {
+                        running.current = false;
+                        setStatus('RISK PAUSE · ' + riskCheck.reason);
+                    } else if (analysis.decision === 'TRADE' && validation.valid) {
                         buying.current = true;
                         setStatus('SIGNAL QUALIFIED · BUYING DEMO CONTRACT');
                         send({ buy: p.id, price: Number(p.ask_price) });
@@ -160,11 +189,21 @@ export default function PrimeBot() {
                     const c = msg.proposal_open_contract;
                     if (c.is_sold) {
                         const profit = Number(c.profit || 0);
+                        const settled = recordPrimeBotSettlement(riskRef.current, profit);
+                        riskRef.current = settled;
+                        setRiskState(settled);
+                        if (account?.account_id) persistPrimeBotRisk(window.localStorage, account.account_id, settled);
                         setNet(value => value + profit);
                         setLastTrade((profit >= 0 ? 'WIN ' : 'LOSS ') + (profit >= 0 ? '+' : '') + profit.toFixed(2) + ' ' + currency);
                         openContract.current = null;
                         buying.current = false;
-                        setStatus(running.current ? 'SETTLED · RESUMING ANALYSIS' : 'CONTRACT SETTLED');
+                        const riskCheck = canPrimeBotTrade(riskRef.current, Number(optionsRef.current.stake));
+                        if (!riskCheck.allowed) {
+                            running.current = false;
+                            setStatus('RISK PAUSE · ' + riskCheck.reason);
+                        } else {
+                            setStatus(running.current ? 'SETTLED · RESUMING ANALYSIS' : 'CONTRACT SETTLED');
+                        }
                     }
                 }
             };
@@ -220,10 +259,12 @@ export default function PrimeBot() {
     }, [connected, symbol, currency, send]);
 
     const start = () => {
-        if (!connected || !symbol || !contractType || Number(stake) <= 0 || !Number.isInteger(Number(duration)) || Number(duration) < 1) return;
+        if (!connected || !portfolioReconciled.current || openContract.current || !symbol || !contractType || Number(stake) <= 0 || !Number.isInteger(Number(duration)) || Number(duration) < 1) return;
         try {
             const options: SmartTraderOptions = { symbol, contractType, currency, stake: Number(stake), duration: Number(duration), durationUnit, barrier, barrier2 };
             buildSmartTraderProposal(options);
+            const riskCheck = canPrimeBotTrade(riskRef.current, options.stake);
+            if (!riskCheck.allowed) throw new Error(riskCheck.reason);
             if (durationUnit !== 't') throw new Error('Automatic AI execution currently supports tick-duration models only. Choose ticks; other duration types remain disabled until their models are validated.');
             running.current = true;
             proposalPending.current = false;
@@ -249,7 +290,7 @@ export default function PrimeBot() {
             <section className='prime-layout'>
                 <div className='prime-main'>
                     <div className='prime-card'>
-                        <div className='prime-card-heading'><div><small>MARKET & CONTRACT</small><h2>Trade configuration</h2></div><span>{connected ? 'CONNECTED' : 'NOT CONNECTED'}</span></div>
+                        <div className='prime-card-heading'><div><small>MARKET & CONTRACT</small><h2>Trade configuration</h2></div><span>{connected ? (portfolioReconciled.current ? 'PORTFOLIO VERIFIED' : 'VERIFYING PORTFOLIO') : 'NOT CONNECTED'}</span></div>
                         <div className='prime-fields'>
                             <label>MARKET<select value={symbol} onChange={e => setSymbol(e.target.value)} disabled={!connected}><option value=''>Select market</option>{markets.map(m => <option key={m.symbol} value={m.symbol}>{m.display_name}</option>)}</select></label>
                             <label>CONTRACT TYPE<select value={contractType} onChange={e => setContractType(e.target.value)} disabled={!contracts.length}><option value=''>Select contract</option>{contracts.map(c => <option key={c.contract_type} value={c.contract_type}>{c.contract_display || c.contract_type} · {c.contract_type}</option>)}</select></label>
@@ -259,8 +300,8 @@ export default function PrimeBot() {
                             <label>BARRIER / PREDICTION<input value={barrier} onChange={e => setBarrier(e.target.value)} placeholder='Required for digit/barrier contracts' /></label>
                             <label>SECOND BARRIER<input value={barrier2} onChange={e => setBarrier2(e.target.value)} placeholder='For range contracts' /></label>
                         </div>
-                        <p className='prime-hint'>The available contract list is loaded from Deriv for the selected market. Some contract families need additional dedicated analysis and remain NO TRADE until validated.</p>
-                        <div className='prime-buttons'><button onClick={authorize} disabled={loading || connected}>{loading ? 'CONNECTING…' : connected ? 'DEMO CONNECTED' : 'CONNECT DERIV DEMO'}</button><button className='prime-start' onClick={start} disabled={!connected || running.current || !contractType}>▶ START AUTO TRADING</button><button className='prime-stop' onClick={stop} disabled={!connected}>STOP</button></div>
+                        <p className='prime-hint'>Risk guard: max daily loss ${DEFAULT_PRIME_BOT_RISK_LIMITS.maxDailyLoss.toFixed(2)} ${currency} and ${DEFAULT_PRIME_BOT_RISK_LIMITS.maxConsecutiveLosses} consecutive losses. Current daily net: ${riskState.dailyNet.toFixed(2)}; consecutive losses: ${riskState.consecutiveLosses}. State persists in this browser for this Deriv account. A daily reset uses UTC. The available contract list is loaded from Deriv for the selected market. Some contract families need additional dedicated analysis and remain NO TRADE until validated.</p>
+                        <div className='prime-buttons'><button onClick={authorize} disabled={loading || connected}>{loading ? 'CONNECTING…' : connected ? 'DEMO CONNECTED' : 'CONNECT DERIV DEMO'}</button><button className='prime-start' onClick={start} disabled={!connected || !portfolioReconciled.current || !!openContract.current || running.current || !contractType || !canPrimeBotTrade(riskState, Number(stake)).allowed}>▶ START AUTO TRADING</button><button className='prime-stop' onClick={stop} disabled={!connected}>STOP</button></div>
                     </div>
                     <div className='prime-card'>
                         <div className='prime-card-heading'><div><small>LIVE MARKET DATA</small><h2>Recent price movement</h2></div><span>{history.length} OBSERVATIONS</span></div>
