@@ -16,7 +16,7 @@ describe('Deriv volatility market scanner', () => {
     expect(discovery).toBeDefined();
     scanner.handleMessage({
       msg_type: 'active_symbols', req_id: discovery?.req_id,
-      active_symbols: [{ symbol: 'R_10' }, { symbol: 'R_25' }],
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }, { underlying_symbol: 'R_25', pip_size: 2 }],
     }, send);
     const contractRequests = sent.filter(item => item.contracts_for);
     expect(contractRequests).toHaveLength(2);
@@ -36,7 +36,7 @@ describe('Deriv volatility market scanner', () => {
     const discovery = sent.find(item => item.active_symbols);
     scanner.handleMessage({
       msg_type: 'active_symbols', req_id: discovery?.req_id,
-      active_symbols: DEFAULT_MARKET_REGISTRY.map(item => ({ symbol: item.symbol })),
+      active_symbols: DEFAULT_MARKET_REGISTRY.map(item => ({ underlying_symbol: item.symbol, pip_size: 2 })),
     }, send);
     sent.filter(item => item.contracts_for).forEach(request => scanner.handleMessage({
       msg_type: 'contracts_for', req_id: request.req_id,
