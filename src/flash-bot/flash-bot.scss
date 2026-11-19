@@ -86,3 +86,18 @@
 .seven-footer span{color:#16a34a}
 .seven-welcome{background:radial-gradient(circle at 50% 40%,#087f5b,#052e24 75%)}
 @media(max-width:700px){.seven-topbar-links{gap:5px}.seven-topbar-links a{font-size:8px;padding:8px 7px}.seven-status{font-size:8px;letter-spacing:.7px}}
+
+.seven-intelligence{margin:18px 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:22px;padding:20px;color:#172033}
+.seven-intelligence .seven-section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.seven-intelligence .seven-section-heading small{display:block;color:#64748b;font-size:10px;font-weight:800;letter-spacing:1.3px}
+.seven-intelligence .seven-section-heading h3{margin:5px 0 0;font-size:18px}
+.seven-intelligence .seven-section-heading>span{font-size:10px;font-weight:800;color:#047857;background:#d1fae5;padding:7px 9px;border-radius:999px}
+.seven-market-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.seven-market-grid article{min-width:0;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px}
+.seven-market-grid article.selected{border-color:#059669;box-shadow:0 0 0 1px #059669}
+.seven-market-title,.seven-market-values{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.seven-market-title b{font-size:12px;color:#0f172a}.seven-market-title span{font-size:9px;font-weight:800;color:#64748b}
+.seven-market-values{margin-top:10px;flex-wrap:wrap}
+.seven-market-values span{display:flex;flex-direction:column;gap:3px;font-size:8px;letter-spacing:.5px;color:#64748b}
+.seven-market-values b{font-size:10px;color:#0f172a;letter-spacing:0;overflow-wrap:anywhere}
+@media(max-width:480px){.seven-market-grid{grid-template-columns:1fr}.seven-intelligence{padding:14px}.seven-market-values{justify-content:flex-start;gap:18px}}

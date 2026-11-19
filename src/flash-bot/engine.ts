@@ -3,7 +3,7 @@ export type DurationEstimate = {duration:number; observations:number; wins:numbe
 
 // Entry triggers are restricted to digits 3 through 8; Over 2 itself still wins on 3 through 9.
 export function isEligibleEntryDigit(digit:number):boolean {
-  return Number.isInteger(digit)&&digit>=3&&digit<=8;
+  return Number.isInteger(digit)&&digit>=3&&digit<=9;
 }
 export function isOver2WinningDigit(digit:number):boolean {
   return Number.isInteger(digit)&&digit>=3&&digit<=9;
@@ -28,7 +28,7 @@ export function analyzeMetrics(samples:TickSample[]) {
 }
 export function pickDigitCandidate(samples:TickSample[]):boolean {
   const metrics=analyzeMetrics(samples);
-  return samples.length>=60&&metrics.eligibleRate>=0.55&&metrics.latestDigit!==null&&isEligibleEntryDigit(metrics.latestDigit)&&!detectRepetition(samples);
+  return samples.length>=60&&metrics.eligibleRate>=0.55&&metrics.latestDigit!==null&&isEligibleEntryDigit(metrics.latestDigit);
 }
 export type MarketDirection = 'UP'|'DOWN'|'SIDEWAYS'|'INSUFFICIENT';
 export function analyzeMarketDirection(samples:TickSample[]):MarketDirection {
