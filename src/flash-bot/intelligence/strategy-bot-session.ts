@@ -1,4 +1,5 @@
 import type { TickSample } from '../engine';
+import { analyzeMarketRegime } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
 import {
@@ -169,7 +170,7 @@ export class StrategyBotSession {
         this.selectedMarket = null;
         this.active = true;
         this.phase = 'SCANNING';
-        this.lastReason = 'Demo-only scanner started. Waiting for a completed five-tick candle and a Deriv-verified CALL/PUT market.';
+        this.lastReason = 'Demo-only scanner started. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
         this.scanner.start(this.send);
         this.publish();
         return { started: true, reason: this.lastReason };
@@ -336,6 +337,12 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        const regime = analyzeMarketRegime(samples);
+        if (regime.label !== 'STABLE / OBSERVE') {
+            this.phase = 'SCANNING';
+            this.lastReason = 'Market Regime Intelligence is blocking new proposals: ' + regime.label + '. ' + regime.reasons.join(' ');
+            return;
+        }
         const engineConfig = this.toEngineConfig(market.symbol, this.config);
         let requests: Record<string, unknown>[];
         try {
@@ -381,9 +388,19 @@ export class StrategyBotSession {
     private finishProposalEvaluation(): void {
         if (!this.pending || !this.config) return;
         const pending = this.pending;
+        const latestSamples = this.scanner.getSamples(pending.symbol);
+        const regime = analyzeMarketRegime(latestSamples);
+        if (regime.label !== 'STABLE / OBSERVE') {
+            this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought: ' + regime.label + '. ' + regime.reasons.join(' ');
+            this.forgetProposalSubscriptions(pending);
+            this.pending = null;
+            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.publish();
+            return;
+        }
         const evaluation = evaluateStrategyEngine(
             this.strategyId,
-            pending.samples,
+            latestSamples,
             pending.quotes,
             this.toEngineConfig(pending.symbol, pending.config),
         );
