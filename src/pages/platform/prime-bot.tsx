@@ -291,7 +291,7 @@ export default function PrimeBot() {
                         <div className='prime-price'><span>Latest quote</span><b>{history.length ? history[history.length-1].quote : '--'}</b><span>Last digit: {history.length ? history[history.length-1].digit : '--'}</span></div>
                     </div>
                     <div className='prime-card prime-digit-scan'>
-                        <div className='prime-card-heading'><div><small>CONTRACT-AWARE ANALYSIS ENGINE</small><h2>AI analysis results</h2></div><span>{digitScan ? 'ANALYSIS COMPLETE' : 'READY TO ANALYZE'}</span></div>
+                        <div className='prime-card-heading'><div><h2>AI analysis results</h2></div><span>{digitScan ? 'ANALYSIS COMPLETE' : 'READY TO ANALYZE'}</span></div>
                         <p className='prime-scan-context'>Selected contract: <b>{contractType || 'Choose a contract type'}</b> · Expiry: <b>{duration} {durationUnit}</b> · Available ticks: <b>{history.length}</b></p>
                         {digitScan ? <>
                             <p className='prime-scan-reason'>{digitScan.reason}</p>
