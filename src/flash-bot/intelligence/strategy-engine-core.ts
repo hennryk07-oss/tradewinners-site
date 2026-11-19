@@ -2,6 +2,7 @@ import type { TickSample } from '../engine';
 import { evaluateStrategyEvidence, type StrategyEvidence, type StrategyContractType } from './strategy-signal-evidence';
 import { buildDerivProposal, type DerivProposalInput } from './deriv-strategy-adapters';
 import type { StrategyId } from './strategy-registry';
+import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 
 export type NewStrategyId = Exclude<StrategyId, 'over2'>;
 export type StrategyQuote = {
@@ -141,7 +142,12 @@ export function evaluateStrategyEngine(
     const proposalRequests = buildStrategyProposalRequests(strategyId, { ...config, durationTicks });
     const rejected: { contractType: string; reason: string }[] = [];
     const candidates: StrategyTradeCandidate[] = [];
+    const candleAnalysis = strategyId === 'rise-fall' ? analyzeCandlestickIntelligence(samples) : null;
     for (const contractType of CONTRACTS[strategyId]) {
+        if (candleAnalysis && (!candleAnalysis.ready || !candleAnalysis.aligned || candleAnalysis.direction !== contractType)) {
+            rejected.push({ contractType, reason: candleAnalysis.reason });
+            continue;
+        }
         const quote = proposals[contractType];
         if (!quote) {
             rejected.push({ contractType, reason: 'Waiting for a fresh Deriv proposal.' });
@@ -182,7 +188,7 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? 'Evidence and proposal gates passed. A separate demo execution gate is still required before any purchase.'
-            : rejected.length ? 'No contract passed all evidence and proposal checks; stand aside.' : 'Waiting for fresh strategy-specific proposals.',
+            ? 'Candlestick direction and background MACD, RSI and Balance of Power analysis agree; evidence and proposal gates passed.'
+            : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };
 }

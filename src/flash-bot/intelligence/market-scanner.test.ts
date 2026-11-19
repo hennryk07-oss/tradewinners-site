@@ -16,7 +16,7 @@ describe('Deriv volatility market scanner', () => {
     expect(discovery).toBeDefined();
     scanner.handleMessage({
       msg_type: 'active_symbols', req_id: discovery?.req_id,
-      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }, { underlying_symbol: 'R_25', pip_size: 2 }],
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }, { underlying_symbol: 'R_25', pip_size: 0.01 }],
     }, send);
     const contractRequests = sent.filter(item => item.contracts_for);
     expect(contractRequests).toHaveLength(2);
@@ -36,7 +36,7 @@ describe('Deriv volatility market scanner', () => {
     const discovery = sent.find(item => item.active_symbols);
     scanner.handleMessage({
       msg_type: 'active_symbols', req_id: discovery?.req_id,
-      active_symbols: DEFAULT_MARKET_REGISTRY.map(item => ({ underlying_symbol: item.symbol, pip_size: 2 })),
+      active_symbols: DEFAULT_MARKET_REGISTRY.map(item => ({ underlying_symbol: item.symbol, pip_size: 0.01 })),
     }, send);
     sent.filter(item => item.contracts_for).forEach(request => scanner.handleMessage({
       msg_type: 'contracts_for', req_id: request.req_id,
@@ -50,7 +50,7 @@ describe('Deriv volatility market scanner', () => {
       const digit = 3 + (index % 7);
       const update = scanner.handleMessage({
         msg_type: 'tick',
-        tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 2 },
+        tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 0.01 },
       }, send);
       if (update?.opportunity) opportunity = update.opportunity;
     }
@@ -72,7 +72,7 @@ describe('Deriv volatility market scanner', () => {
     const discovery = sent.find(item => item.active_symbols);
     scanner.handleMessage({
       msg_type: 'active_symbols', req_id: discovery?.req_id,
-      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }],
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
     }, send);
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({
@@ -94,6 +94,34 @@ describe('Deriv volatility market scanner', () => {
     expect(market?.connection).toBe('VERIFYING');
   });
 
+
+  test('converts active-symbol pip_size quote increments into decimal places', () => {
+    const scanner = new VolatilityMarketScanner();
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+    }, send);
+    const historyRequest = sent.find(item => item.ticks_history);
+    scanner.handleMessage({
+      msg_type: 'history', req_id: historyRequest?.req_id,
+      pip_size: 2,
+      history: { prices: [100.03, 100.07, 100.09], times: [1, 2, 3] },
+    }, send);
+    const update = scanner.handleMessage({
+      msg_type: 'tick', tick: { symbol: 'R_10', quote: 100.08, epoch: 4 },
+    }, send);
+    expect(update?.markets.find(item => item.symbol === 'R_10')?.lastDigit).toBe(8);
+  });
+
 });
 
 
@@ -105,7 +133,7 @@ describe('historical warm-up fallback', () => {
     scanner.start(send);
     const discovery = sent.find(item => item.active_symbols);
     scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
-      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }] }, send);
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] }, send);
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id,
       contracts_for: { available: [{ contract_type: 'DIGITOVER' }] } }, send);
@@ -114,7 +142,7 @@ describe('historical warm-up fallback', () => {
       error: { message: 'Historical data unavailable' } }, send);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.historyStatus).toBe('FAILED');
     scanner.handleMessage({ msg_type: 'tick',
-      tick: { symbol: 'R_10', quote: 100.03, epoch: 1, pip_size: 2 } }, send);
+      tick: { symbol: 'R_10', quote: 100.03, epoch: 1, pip_size: 0.01 } }, send);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1);
   });
 });
