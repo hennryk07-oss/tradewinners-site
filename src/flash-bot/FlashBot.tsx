@@ -184,7 +184,7 @@ export default function FlashBot() {
                     if(data.proposal?.id)signal.quotes[duration]=data.proposal;
                     else{pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('A duration quote was unavailable; skipping this entry.');return;}
                     if(signal.quotes[1]&&signal.quotes[2]){
-                        if(!isSniperEntryDigit(signal.digit)){pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only last digits 3–8 are eligible.');return;}
+                        if(!isEligibleDigit(signal.digit)){signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Entry rejected: only digits 3–9 are eligible.');return;}
                         const quoteSelection=selectPositiveExpectedValueQuote(signal.quotes as Record<1|2,any>,signal.evidence,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
                         if(!quoteSelection){signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('No fresh proposal passed fixed-stake, expiry, payout and conservative out-of-sample EV checks. No purchase made.');return;}
                         const selectedDuration=quoteSelection.duration;
