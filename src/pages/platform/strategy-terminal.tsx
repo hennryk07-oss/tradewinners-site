@@ -118,6 +118,7 @@ export default function StrategyTerminal() {
     }, [restoreSession]);
 
     const authorizeDemo = async () => {
+        sessionStorage.setItem('seven7_strategy_return_to', window.location.pathname);
         setConnecting(true);
         setStatus('OPENING DERIV AUTHORIZATION');
         try {
