@@ -72,7 +72,7 @@ export default function FlashBot() {
     const [marketRows,setMarketRows] = useState<MarketSnapshot[]>([]);
     const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
-    const [logs,setLogs] = useState<string[]>([]);
+    const [,setLogs] = useState<string[]>([]);
     const [history,setHistory] = useState<Array<{market:string;won:boolean;pnl:number;digit:number;accountType:'demo'|'real'}>>([]);
     const [tab,setTab] = useState<'bot'|'history'>('bot');
     const [connecting,setConnecting] = useState(false);
@@ -373,6 +373,8 @@ export default function FlashBot() {
 
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
     const selectedMarket=marketRows.find(item=>item.selected)||null;
+    const verifiedMarkets=marketRows.filter(item=>item.connection==='SUBSCRIBED');
+    const bestTickCount=verifiedMarkets.reduce((best,item)=>Math.max(best,item.sampleCount),0);
     return <main className="flash-app seven-app">
         <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
@@ -404,7 +406,7 @@ export default function FlashBot() {
                     <div><small>TICK EVIDENCE</small><b>{selectedMarket.sampleCount}</b></div>
                 </div>}
                 <div className="seven-robot-foot"><span><i/> BACKGROUND SCAN ACTIVE</span><b>{selectedMarket?'ONE MARKET SELECTED':'NO TRADE · WAITING FOR VALID SIGNAL'}</b></div>
-                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped. A market switch never forces a trade.</p>
+                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped. {intelligence.current.isActive ? verifiedMarkets.length ? bestTickCount < 500 ? `Collecting tick evidence: ${bestTickCount}/500 on the most active verified market.` : `Tick minimum reached on at least one market. The robot is completing the independent validation checks before selecting a trade.` : "Waiting for Deriv to verify and stream a supported market." : "Start the bot to begin background scanning."} A market switch never forces a trade.</p>
             </section>
             <section className="seven-controls">
                 <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
@@ -431,7 +433,7 @@ export default function FlashBot() {
                 {quoteMetrics&&<div className="seven-profit-strip"><div><small>LIVE PROPOSAL · GROSS PAYOUT / NET IF WON / CONSERVATIVE OOS EXPECTED NET</small><b>{quoteMetrics.payout.toFixed(2)} / {quoteMetrics.netProfit.toFixed(2)} / {quoteMetrics.expectedNet.toFixed(4)} {currency}</b></div></div>}
                 {strategyStats&&<div className="seven-profit-strip"><div><small>SETTLED STRATEGY · {strategyStats.validated?'OUT-OF-SAMPLE VALIDATED':'EVIDENCE INSUFFICIENT'} · {strategyStats.observations} CONTRACTS</small><b>Win rate {(strategyStats.winRate*100).toFixed(1)}% · Net {strategyStats.netPnl.toFixed(2)} · Return/stake {(strategyStats.netReturnPerStake*100).toFixed(1)}% · Drawdown {strategyStats.maxDrawdown.toFixed(2)}</b></div></div>}
                 {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
-                <div className="seven-engine-log"><b>ENGINE ACTIVITY</b>{logs.length?logs.slice(0,4).map((item,i)=><p key={i}>{item}</p>):<p>Waiting for engine activity.</p>}</div>
+                
             </section>
             <section className="seven-history">
                 <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><button onClick={()=>setTab(tab==='history'?'bot':'history')}>{tab==='history'?'HIDE HISTORY':'VIEW HISTORY'}</button></div>
