@@ -96,8 +96,10 @@ const Platform = () => {
                     <article><span>16 / MATCH WORKFLOW</span><div className='tool-mark'>MT</div><h3>Match Assisted Workflow</h3><p>Open Smart Trader with Digit Match selected, fixed-stake controls and demo-only proposal validation.</p><Link to='/smart-trader?contract=DIGITMATCH&amp;barrier=7'>Open Match workflow <b>↗</b></Link></article>
                     <article><span>17 / OVER WORKFLOW</span><div className='tool-mark'>OV</div><h3>Over Assisted Workflow</h3><p>Open Smart Trader with Digit Over selected and a barrier preset for review before demo execution.</p><Link to='/smart-trader?contract=DIGITOVER&amp;barrier=2'>Open Over workflow <b>↗</b></Link></article>
                     <article><span>18 / UNDER WORKFLOW</span><div className='tool-mark'>UN</div><h3>Under Assisted Workflow</h3><p>Open Smart Trader with Digit Under selected and a barrier preset for review before demo execution.</p><Link to='/smart-trader?contract=DIGITUNDER&amp;barrier=7'>Open Under workflow <b>↗</b></Link></article>
+                    <article><span>19 / ONLY UPS</span><div className='tool-mark'>UP</div><h3>Only Ups Workflow</h3><p>Open Smart Trader with CALL selected for demo-only Rise contracts, using proposal and regime checks.</p><Link to='/smart-trader?contract=CALL'>Open Only Ups <b>↗</b></Link></article>
+                    <article><span>20 / ONLY DOWNS</span><div className='tool-mark'>DN</div><h3>Only Downs Workflow</h3><p>Open Smart Trader with PUT selected for demo-only Fall contracts, using proposal and regime checks.</p><Link to='/smart-trader?contract=PUT'>Open Only Downs <b>↗</b></Link></article>
                 </div>
-                <div className='seven-platform__tool-directory-foot'><span>18 WORKSPACES &amp; TOOLS</span><Link to='/tools'>Browse the complete tools directory ↗</Link></div>
+                <div className='seven-platform__tool-directory-foot'><span>20 WORKSPACES &amp; TOOLS</span><Link to='/tools'>Browse the complete tools directory ↗</Link></div>
             </section>
 
             <section className='seven-platform__services' id='services'>
