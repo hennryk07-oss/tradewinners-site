@@ -19,6 +19,8 @@ type Market = { symbol: string; display_name: string; market?: string; submarket
 type Contract = { contract_type: string; contract_category?: string; contract_category_display?: string; contract_display?: string; min_contract_duration?: string; max_contract_duration?: string; expiry_type?: string };
 
 export default function PrimeBot() {
+    const initialParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const initialContract = initialParams?.get('contract') || '';
     const socket = useRef<WebSocket | null>(null);
     const ticksRef = useRef<SmartTraderTick[]>([]);
     const proposalSamples = useRef<SmartTraderTick[]>([]);
@@ -32,11 +34,11 @@ export default function PrimeBot() {
     const [markets, setMarkets] = useState<Market[]>([]);
     const [contracts, setContracts] = useState<Contract[]>([]);
     const [symbol, setSymbol] = useState('');
-    const [contractType, setContractType] = useState('');
+    const [contractType, setContractType] = useState(initialContract);
     const [duration, setDuration] = useState('1');
     const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm'>('t');
     const [stake, setStake] = useState('0.35');
-    const [barrier, setBarrier] = useState('2');
+    const [barrier, setBarrier] = useState(initialParams?.get('barrier') || (initialContract === 'DIGITMATCH' ? '7' : '2'));
     const [barrier2, setBarrier2] = useState('');
     const [balance, setBalance] = useState('--');
     const [currency, setCurrency] = useState('USD');
