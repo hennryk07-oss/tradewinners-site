@@ -188,7 +188,7 @@ export default function PrimeBot() {
                 await connect(demo, auth.access_token);
                 return;
             }
-            sessionStorage.setItem('seven7_prime_return_to', '/prime-bot');
+            sessionStorage.setItem('seven7_prime_return_to', '/smart-trader');
             await initiateLogin({ clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' });
         } catch (error) {
             setLoading(false);
