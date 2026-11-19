@@ -13,7 +13,17 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
-    if (!isPaymentApi) return env.ASSETS.fetch(request);
+    if (!isPaymentApi) {
+      const assetResponse = await env.ASSETS.fetch(request);
+      const headers = new Headers(assetResponse.headers);
+      // Avoid stale HTML/JS/CSS references across deployments. An older entry
+      // bundle can otherwise request an async chunk removed by the latest build.
+      if (url.pathname === '/' || url.pathname.endsWith('.html') || /\.(?:js|mjs|css)$/.test(url.pathname)) {
+        headers.set('cache-control', 'no-store, no-cache, must-revalidate');
+        headers.set('cdn-cache-control', 'no-store');
+      }
+      return new Response(assetResponse.body, { status: assetResponse.status, statusText: assetResponse.statusText, headers });
+    }
 
     const authorization = request.headers.get('Authorization');
     if (!authorization?.startsWith('Bearer ')) {

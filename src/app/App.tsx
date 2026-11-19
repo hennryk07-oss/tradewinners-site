@@ -14,12 +14,33 @@ import CoreStoreProvider from './CoreStoreProvider';
 import i18nInstance from './i18n';
 import './app-root.scss';
 
-const Layout = lazy(() => import('../components/layout'));
-const AppRoot = lazy(() => import('./app-root'));
-const Platform = lazy(() => import('../pages/platform'));
-const FundsDashboard = lazy(() => import('../pages/platform/funds-dashboard'));
-const BotHub = lazy(() => import('../pages/platform/bot-hub'));
-const StrategyTerminal = lazy(() => import('../pages/platform/strategy-terminal'));
+// Recover once from stale hashed chunks after a deployment. The per-chunk
+// session key prevents infinite reloads if the asset is genuinely unavailable.
+const lazyWithChunkRecovery = <T extends React.ComponentType<any>>(loader: () => Promise<{ default: T }>) =>
+    lazy(async () => {
+        try {
+            return await loader();
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            const retryKey = 'seven7-chunk-retry:' + window.location.pathname + ':' + message;
+            let alreadyRetried = false;
+            try {
+                alreadyRetried = sessionStorage.getItem(retryKey) === '1';
+                if (!alreadyRetried) sessionStorage.setItem(retryKey, '1');
+            } catch {
+                alreadyRetried = true;
+            }
+            if (!alreadyRetried) window.location.reload();
+            throw error;
+        }
+    });
+
+const Layout = lazyWithChunkRecovery(() => import('../components/layout'));
+const AppRoot = lazyWithChunkRecovery(() => import('./app-root'));
+const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
+const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
+const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
+const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
