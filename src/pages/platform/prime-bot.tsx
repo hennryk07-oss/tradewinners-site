@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { analyzeMarketRegime } from '@/services/market-regime-intelligence.service';
 import {
     analyzeDigitCandidates, analyzeSmartTrader, buildSmartTraderProposal, validateSmartTraderProposal,
     type SmartTraderOptions, type SmartTraderTick, type SmartTraderSignal,
@@ -42,6 +43,7 @@ export default function PrimeBot() {
     const [loading, setLoading] = useState(false);
     const [status, setStatus] = useState('CONNECT A DERIV DEMO ACCOUNT');
     const [signal, setSignal] = useState(initialSignal);
+    const [marketRegime, setMarketRegime] = useState('INSUFFICIENT DATA');
     const [history, setHistory] = useState<SmartTraderTick[]>([]);
     const [payout, setPayout] = useState<number | null>(null);
     const [lastTrade, setLastTrade] = useState('No trades this session');
@@ -64,6 +66,7 @@ export default function PrimeBot() {
         socket.current?.close();
         socket.current = null;
         setConnected(false);
+        setMarketRegime('INSUFFICIENT DATA');
     }, []);
 
     const connect = useCallback(async (selected: DerivAccount, token: string) => {
@@ -123,7 +126,9 @@ export default function PrimeBot() {
                     const item = { quote, digit: Math.abs(Math.round(quote * Math.pow(10, pip))) % 10, epoch: Number(msg.tick.epoch) };
                     ticksRef.current = [...ticksRef.current.slice(-999), item];
                     setHistory(ticksRef.current);
-                    if (running.current && !buying.current && !proposalPending.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
+                    const regime = analyzeMarketRegime(ticksRef.current);
+                    setMarketRegime(regime.label);
+                    if (running.current && regime.label === 'STABLE / OBSERVE' && !buying.current && !proposalPending.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
                         const current = optionsRef.current;
                         const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
                         const preview = buildSmartTraderProposal(opts);
@@ -139,13 +144,19 @@ export default function PrimeBot() {
                     const p = msg.proposal;
                     setPayout(Number(p.payout));
                     const analysis = analyzeSmartTrader(ticksRef.current, opts, Number(p.payout));
-                    setSignal(analysis);
+                    const regime = analyzeMarketRegime(ticksRef.current);
+                    setMarketRegime(regime.label);
                     const validation = validateSmartTraderProposal(p, opts);
-                    if (analysis.decision === 'TRADE' && validation.valid) {
+                    if (regime.label !== 'STABLE / OBSERVE') {
+                        setSignal({ ...analysis, decision: 'NO_TRADE', reason: 'Market Regime Intelligence blocked this entry: ' + regime.label + '. ' + regime.reasons.join(' ') });
+                        setStatus('MARKET REGIME BLOCKED · STAND ASIDE');
+                    } else if (analysis.decision === 'TRADE' && validation.valid) {
+                        setSignal(analysis);
                         buying.current = true;
                         setStatus('SIGNAL QUALIFIED · BUYING DEMO CONTRACT');
                         send({ buy: p.id, price: Number(p.ask_price) });
                     } else {
+                        setSignal(analysis);
                         setStatus('NO TRADE · WAITING FOR BETTER EVIDENCE');
                     }
                 }
@@ -303,6 +314,7 @@ export default function PrimeBot() {
                 </div>
                 <aside className='prime-side'>
                     <div className='prime-card prime-account'><small>DEMO ACCOUNT BALANCE</small><strong>{balance} <em>{currency}</em></strong><span>{account?.account_id || 'Not connected'}</span><div>{status}</div></div>
+                    <div className='prime-card'><small>MARKET REGIME GUARD</small><strong>{marketRegime}</strong><p>Automatic demo entries are blocked unless the latest 120-tick regime is STABLE / OBSERVE. CAUTION, STAND ASIDE and insufficient data all block new proposals and purchases.</p></div>
                     <div className='prime-card prime-signal'><small>SMART TRADER DECISION</small><h2>{signal.decision}</h2><p>{signal.reason}</p><dl><dt>Selected contract</dt><dd>{contractType || '--'}</dd><dt>Estimated probability</dt><dd>{signal.estimatedProbability === null ? '--' : (signal.estimatedProbability*100).toFixed(1)+'%'}</dd><dt>Conservative lower bound</dt><dd>{signal.lowerConfidenceBound === null ? '--' : (signal.lowerConfidenceBound*100).toFixed(1)+'%'}</dd><dt>Break-even probability</dt><dd>{signal.breakEvenProbability === null ? '--' : (signal.breakEvenProbability*100).toFixed(1)+'%'}</dd><dt>Proposal payout</dt><dd>{payout === null ? '--' : payout.toFixed(2)+' '+currency}</dd><dt>Evidence samples</dt><dd>{signal.samples}</dd></dl></div>
                     <div className='prime-card'><small>SESSION PERFORMANCE</small><strong className={net >= 0 ? 'prime-positive' : 'prime-negative'}>{net >= 0 ? '+' : ''}{net.toFixed(2)} {currency}</strong><p>{lastTrade}</p></div>
                 </aside>
