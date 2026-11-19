@@ -44,6 +44,7 @@ describe('Smart Trader contract guards', () => {
         expect(analyzeSmartTrader(shortHistory, base, 1.9).decision).toBe('NO_TRADE');
         const history: SmartTraderTick[] = Array.from({ length: 240 }, (_, i) => ({ quote: 100 + i, digit: i % 10, epoch: i }));
         expect(analyzeSmartTrader(history, { ...base, contractType: 'MULTUP', multiplier: 10 }, 1.9).decision).toBe('NO_TRADE');
+        expect(analyzeSmartTrader(history, { ...base, contractType: 'HIGHER', barrier: '100' }, 1.9).decision).toBe('NO_TRADE');
     });
 
     it('computes a conservative Wilson lower confidence bound', () => {
