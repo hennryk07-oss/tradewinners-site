@@ -128,7 +128,7 @@ export default function FlashBot() {
         else {const context=soundContextRef.current;if(context){if(context.state==='suspended')void context.resume();const now=context.currentTime;const oscillator=context.createOscillator();const gain=context.createGain();oscillator.type='triangle';oscillator.frequency.setValueAtTime(480,now);oscillator.frequency.exponentialRampToValueAtTime(175,now+0.42);gain.gain.setValueAtTime(0.0001,now);gain.gain.exponentialRampToValueAtTime(0.16,now+0.025);gain.gain.exponentialRampToValueAtTime(0.0001,now+0.48);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+0.5);}}
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
-        setOutcome(won?'WIN':'LOSS');
+        setOutcome(won?'WIN 🏆':'LOSS');
         setHistory(old=>[{market:NAMES[tradeMarket]||tradeMarket,won,pnl,digit:tradeDigit,accountType:meta?.accountType||accountType},...old].slice(0,100));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) { pending.current=null; batchSubmitting.current=false; halt('Capital Protection: consecutive-loss limit reached. Trading stopped.'); }
@@ -153,7 +153,7 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
-            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current)setMarketDirection('ANALYZING');if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
+            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
             if(data.error){logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');if(pending.current&&(data.req_id===pending.current.reqId||Object.values(pending.current.quoteReqIds).includes(Number(data.req_id)))){signalGate.current.finish(pending.current.signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}setEngine(active.current?'SCANNING':'STOPPED');setAnalysis(active.current&&batchOpen.current===0);}return;}
             if(data.msg_type==='portfolio'){
                 const openContracts=data.portfolio?.contracts;
