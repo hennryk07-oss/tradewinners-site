@@ -5,7 +5,7 @@ import './flash-bot.scss';
 import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
 import { VolatilityMarketScanner } from './intelligence/market-scanner';
 import { isEligibleDigit, type DurationEvidence } from './intelligence/analytics';
-import { buildDerivBuyRequest, selectPositiveExpectedValueQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
+import { buildDerivBuyRequest, selectBestValidQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
 import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -247,12 +247,12 @@ export default function FlashBot() {
                             logRef.current('Entry rejected: only digits 3–9 are eligible.');
                             return;
                         }
-                        const quoteSelection=selectPositiveExpectedValueQuote(signal.quotes as Record<1|2,any>,signal.evidence,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
+                        const quoteSelection=selectBestValidQuote(signal.quotes as Record<1|2,any>,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
                         if(!quoteSelection){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
                             if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}
-                            logRef.current('No fresh proposal passed fixed-stake, expiry, payout and conservative out-of-sample EV checks. No purchase made.');
+                            logRef.current('No fresh streamed proposal passed fixed-stake, expiry, payout and balance checks. No purchase made.');
                             return;
                         }
                         const quote=quoteSelection.proposal;
@@ -312,7 +312,6 @@ export default function FlashBot() {
         if(!isEligibleDigit(digit)){reportGate('digit','Entry skipped: latest digit is outside the allowed 3–9 range.');return;}
         const evidence=intelligence.current.getEvidence(symbol);
         if(!evidence){reportGate('evidence','Entry paused: waiting for 100-tick market analysis.');return;}
-        if(!evidence[1].validated&&!evidence[2].validated){reportGate('oos','Entry skipped: neither 1-tick nor 2-tick duration passed out-of-sample validation.');return;}
         const signalKey=symbol+':'+String(epoch), amount=Number(stake);
         if(!Number.isFinite(amount)||amount<0.35){log('Stake must be at least 0.35 '+currency+'.');return;}
         if(count.current>=Math.max(1,Number(maxRuns)||1)){halt('Maximum completed-contract limit reached.');return;}
@@ -320,14 +319,14 @@ export default function FlashBot() {
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         if(!signalGate.current.begin(signalKey))return;
-        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('FAVOURABLE · OOS VALIDATED');setOutcome('Checking live proposal…');
-        const validatedDurations=([1,2] as const).filter(duration=>evidence[duration].validated);
+        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('FAVOURABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
+        const validatedDurations=([1,2] as const);
         const quoteReqIds:Record<number,number>={};
         validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
         const firstReqId=quoteReqIds[validatedDurations[0]];
         batchSubmitting.current=true;
         pending.current={reqId:firstReqId,symbol,digit,stake:amount,quoteReqIds,receivedQuoteReqIds:[],quotes:{},phase:'initial-quotes',signalKey,evidence};
-        log('Best verified background market selected. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes only for independently validated durations.');
+        log('Favourable market selected. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes for one- and two-tick durations.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         const sentAll=validatedDurations.every(duration=>send({proposal:1,...common,duration,req_id:quoteReqIds[duration]}));
         if(!sentAll){
@@ -353,7 +352,7 @@ export default function FlashBot() {
         takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);
-        log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 100 recent ticks; AI regime and out-of-sample analysis runs asynchronously in the background so live tick handling stays responsive. One fixed-stake purchase per signal; no batches or recovery multipliers.');
+        log('AI Autopilot started in '+accountType.toUpperCase()+'. Markets must pass Deriv symbol and DIGITOVER availability checks. Entry digits 3–9 only; market regime analysis runs in the background. One fixed-stake purchase at a time; no martingale or recovery multipliers.');
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
