@@ -46,7 +46,7 @@ export function analyzeCandlestickIntelligence(samples: TickSample[]): Candlesti
     if (candles.length < 1) return {
         ready: false, direction: 'NEUTRAL', candle: candles[candles.length - 1] ?? null,
         macdHistogram: null, rsi: null, balanceOfPower: null, aligned: false,
-        reason: 'Collecting at least 35 completed five-tick candles for indicator warm-up.',
+        reason: 'Collecting the first completed five-tick candle.',
     };
     const last = candles[candles.length - 1];
     const direction: CandleDirection = last.close > last.open ? 'CALL' : last.close < last.open ? 'PUT' : 'NEUTRAL';
