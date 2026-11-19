@@ -74,7 +74,7 @@ export default function FlashBot() {
     const [analysis,setAnalysis] = useState(false);
     const [stopReason,setStopReason] = useState('');
     const [scores,setScores] = useState<Record<string,number>>({});
-    const [marketRows,setMarketRows] = useState<MarketSnapshot[]>([]);
+    const [,setMarketRows] = useState<MarketSnapshot[]>([]);
     const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
     const [,setLogs] = useState<string[]>([]);
@@ -171,7 +171,7 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
-            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current&&!recoveryMode.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);if(active.current&&recoveryMode.current){const recoveryMarket=scanUpdate.markets.filter(item=>item.connection==='SUBSCRIBED'&&item.lastDigit!==null&&item.latestQuote!==null).sort((x,y)=>y.sampleCount-x.sampleCount)[0];if(recoveryMarket)checkRecoveryRef.current(recoveryMarket.symbol,Number(recoveryMarket.lastDigit),Number(recoveryMarket.latestQuote),recoveryMarket.latestEpoch);}}
+            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current&&!recoveryMode.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);if(active.current&&recoveryMode.current&&data.msg_type==='tick'){const tickSymbol=String(data.tick?.symbol||'');const recoveryMarket=scanUpdate.markets.find(item=>item.symbol===tickSymbol&&item.connection==='SUBSCRIBED'&&item.lastDigit!==null&&item.latestQuote!==null);if(recoveryMarket)checkRecoveryRef.current(recoveryMarket.symbol,Number(recoveryMarket.lastDigit),Number(recoveryMarket.latestQuote),recoveryMarket.latestEpoch);}}
             if(data.error){
                 logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');
                 const signal=pending.current;
