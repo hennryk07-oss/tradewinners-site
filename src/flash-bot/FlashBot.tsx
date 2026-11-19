@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
-import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
+import { recognizeDigit, processSamples, analyzeMarketDirection, detectRepetition } from './engine';
 import { VolatilityMarketScanner, type MarketSnapshot } from './intelligence/market-scanner';
 import { isEligibleDigit, type DurationEvidence } from './intelligence/analytics';
 import { analyzeParity, selectParityRecoveryQuote, type ParityContract, type ParityEvidence } from './intelligence/recovery-engine';
@@ -332,6 +332,8 @@ export default function FlashBot() {
         const attemptLimit=Math.min(3,Math.max(1,Number(maxLoss)||3));
         if(recoveryAttempts.current>=attemptLimit){halt('Recovery attempt limit reached. Outstanding loss remains; trading stopped.');return;}
         const samples=intelligence.current.getSamples(symbol);
+        const marketState=intelligence.current.snapshot().find(item=>item.symbol===symbol);
+        if(!marketState||marketState.connection!=='SUBSCRIBED'||marketState.regime!=='FAVOURABLE'||marketState.score<55||!marketState.contractSupported||detectRepetition(samples))return;
         const parityEvidence=analyzeParity(samples);
         if(parityEvidence.observations<200)return;
         const amount=Number(stake);
