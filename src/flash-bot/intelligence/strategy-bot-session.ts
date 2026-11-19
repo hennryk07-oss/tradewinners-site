@@ -103,7 +103,7 @@ export class StrategyBotSession {
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
         this.send = payload => {
-            if (socket.readyState !== WebSocket.OPEN) return false;
+            if (socket.readyState !== 1) return false;
             socket.send(JSON.stringify(payload));
             return true;
         };
