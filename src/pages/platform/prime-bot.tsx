@@ -25,6 +25,9 @@ export default function PrimeBot() {
     const openContract = useRef<string | null>(null);
     const req = useRef(10);
     const lastProposalEpoch = useRef(0);
+    const proposalPending = useRef(false);
+    const optionsRef = useRef({ symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets });
+    optionsRef.current = { symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets };
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [markets, setMarkets] = useState<Market[]>([]);
     const [contracts, setContracts] = useState<Contract[]>([]);
@@ -84,7 +87,7 @@ export default function PrimeBot() {
                 if (socket.current !== ws) return;
                 let msg: any;
                 try { msg = JSON.parse(String(event.data)); } catch { return; }
-                if (msg.error) { setStatus(msg.error.message || 'DERIV API ERROR'); return; }
+                if (msg.error) { proposalPending.current = false; buying.current = false; setStatus(msg.error.message || 'DERIV API ERROR'); return; }
                 if (msg.msg_type === 'active_symbols') {
                     const rows = (msg.active_symbols || []).filter((m: Market) => m.symbol && m.display_name);
                     setMarkets(rows);
@@ -102,7 +105,8 @@ export default function PrimeBot() {
                 if (msg.msg_type === 'history') {
                     const prices = msg.history?.prices || [];
                     const times = msg.history?.times || [];
-                    const decimals = markets.find(m => m.symbol === symbol)?.pip_size ?? 2;
+                    const current = optionsRef.current;
+                    const decimals = current.markets.find(m => m.symbol === current.symbol)?.pip_size ?? 2;
                     const parsed = prices.map((quote: number, i: number) => ({
                         quote: Number(quote), digit: Math.abs(Math.round(Number(quote) * Math.pow(10, decimals))) % 10, epoch: Number(times[i] || i),
                     }));
@@ -112,19 +116,24 @@ export default function PrimeBot() {
                 }
                 if (msg.msg_type === 'tick' && msg.tick) {
                     const quote = Number(msg.tick.quote);
-                    const pip = markets.find(m => m.symbol === symbol)?.pip_size ?? 2;
+                    const current = optionsRef.current;
+                    const pip = current.markets.find(m => m.symbol === current.symbol)?.pip_size ?? 2;
                     const item = { quote, digit: Math.abs(Math.round(quote * Math.pow(10, pip))) % 10, epoch: Number(msg.tick.epoch) };
                     ticksRef.current = [...ticksRef.current.slice(-999), item];
                     setHistory(ticksRef.current);
-                    if (running.current && !buying.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
-                        const opts: SmartTraderOptions = { symbol, contractType, currency, stake: Number(stake), duration: Number(duration), durationUnit, barrier, barrier2 };
+                    if (running.current && !buying.current && !proposalPending.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
+                        const current = optionsRef.current;
+                        const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
                         const preview = buildSmartTraderProposal(opts);
                         lastProposalEpoch.current = item.epoch;
+                        proposalPending.current = true;
                         send(preview);
                     }
                 }
                 if (msg.msg_type === 'proposal' && msg.proposal && running.current && !buying.current && !openContract.current) {
-                    const opts: SmartTraderOptions = { symbol, contractType, currency, stake: Number(stake), duration: Number(duration), durationUnit, barrier, barrier2 };
+                    proposalPending.current = false;
+                    const current = optionsRef.current;
+                    const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
                     const p = msg.proposal;
                     setPayout(Number(p.payout));
                     const analysis = analyzeSmartTrader(ticksRef.current, opts, Number(p.payout));
@@ -214,7 +223,9 @@ export default function PrimeBot() {
         try {
             const options: SmartTraderOptions = { symbol, contractType, currency, stake: Number(stake), duration: Number(duration), durationUnit, barrier, barrier2 };
             buildSmartTraderProposal(options);
+            if (durationUnit !== 't') throw new Error('Automatic AI execution currently supports tick-duration models only. Choose ticks; other duration types remain disabled until their models are validated.');
             running.current = true;
+            proposalPending.current = false;
             setSignal(initialSignal);
             setStatus('AI SCANNING · DEMO ONLY');
             if (ticksRef.current.length >= 200) send(buildSmartTraderProposal(options));
@@ -222,6 +233,7 @@ export default function PrimeBot() {
     };
     const stop = () => {
         running.current = false;
+        proposalPending.current = false;
         setStatus(openContract.current ? 'STOPPED · OPEN CONTRACT WILL STILL SETTLE' : 'BOT STOPPED');
     };
 
