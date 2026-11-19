@@ -24,6 +24,7 @@ export default function PrimeBot() {
     const buying = useRef(false);
     const openContract = useRef<string | null>(null);
     const req = useRef(10);
+    const lastProposalEpoch = useRef(0);
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [markets, setMarkets] = useState<Market[]>([]);
     const [contracts, setContracts] = useState<Contract[]>([]);
@@ -101,7 +102,7 @@ export default function PrimeBot() {
                 if (msg.msg_type === 'history') {
                     const prices = msg.history?.prices || [];
                     const times = msg.history?.times || [];
-                    const decimals = markets.find(m => m.symbol === symbol)?.pip ?? 2;
+                    const decimals = markets.find(m => m.symbol === symbol)?.pip_size ?? 2;
                     const parsed = prices.map((quote: number, i: number) => ({
                         quote: Number(quote), digit: Math.abs(Math.round(Number(quote) * Math.pow(10, decimals))) % 10, epoch: Number(times[i] || i),
                     }));
@@ -111,13 +112,14 @@ export default function PrimeBot() {
                 }
                 if (msg.msg_type === 'tick' && msg.tick) {
                     const quote = Number(msg.tick.quote);
-                    const pip = markets.find(m => m.symbol === symbol)?.pip ?? 2;
+                    const pip = markets.find(m => m.symbol === symbol)?.pip_size ?? 2;
                     const item = { quote, digit: Math.abs(Math.round(quote * Math.pow(10, pip))) % 10, epoch: Number(msg.tick.epoch) };
                     ticksRef.current = [...ticksRef.current.slice(-999), item];
                     setHistory(ticksRef.current);
-                    if (running.current && !buying.current && !openContract.current && ticksRef.current.length >= 200) {
+                    if (running.current && !buying.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
                         const opts: SmartTraderOptions = { symbol, contractType, currency, stake: Number(stake), duration: Number(duration), durationUnit, barrier, barrier2 };
                         const preview = buildSmartTraderProposal(opts);
+                        lastProposalEpoch.current = item.epoch;
                         send(preview);
                     }
                 }
@@ -162,7 +164,7 @@ export default function PrimeBot() {
             setLoading(false);
             setStatus(error instanceof Error ? error.message : 'DEMO CONNECTION FAILED');
         }
-    }, [barrier, barrier2, connect, contractType, currency, disconnect, duration, durationUnit, markets, send, stake, symbol]);
+    }, [barrier, barrier2, contractType, currency, disconnect, duration, durationUnit, markets, send, stake, symbol]);
     // The function above is stable enough for the socket's event lifetime; avoid auto-connecting on render.
     const authorize = async () => {
         setLoading(true);
