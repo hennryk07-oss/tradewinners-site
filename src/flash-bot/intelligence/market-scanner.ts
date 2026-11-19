@@ -201,7 +201,7 @@ export class VolatilityMarketScanner {
       if (!market || market.pipSize === null || !data.history?.prices || !data.history?.times) return { markets: this.snapshot() };
       const historical: TickSample[] = data.history.prices.map((rawQuote: unknown, index: number) => {
         const quote = Number(rawQuote), epoch = Number(data.history.times[index]);
-        const digits = Number.isFinite(quote) ? quote.toFixed(Number(market.pipSize)).replace(/\\D/g, '') : '';
+        const digits = Number.isFinite(quote) ? quote.toFixed(Number(market.pipSize)).replace(/\D/g, '') : '';
         return { quote, epoch, digit: digits.length ? Number(digits[digits.length - 1]) : -1 };
       }).filter((sample: TickSample) => Number.isFinite(sample.quote) && Number.isFinite(sample.epoch) && sample.digit >= 0 && sample.digit <= 9);
       market.historicalCount = historical.length;
