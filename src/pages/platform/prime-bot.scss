@@ -13,3 +13,35 @@
 .prime-signal h2{font-size:26px;color:#fbbf24}.prime-signal p,.prime-side p{color:#aab9d8;font-size:12px;line-height:1.6}.prime-signal dl{display:grid;grid-template-columns:1fr auto;gap:10px;margin:18px 0 0;font-size:11px}.prime-signal dt{color:#9fb0d4}.prime-signal dd{margin:0;color:#f4f7ff;text-align:right;font-variant-numeric:tabular-nums}.prime-positive{color:#4ade80}.prime-negative{color:#fb7185}.prime-side>div>strong{display:block;font-size:25px;margin:12px 0}.prime-footer{text-align:center;padding:28px 0;color:#7385ad;font-size:10px;letter-spacing:.14em}
 @media(max-width:850px){.prime-layout{grid-template-columns:1fr}.prime-side{grid-template-columns:repeat(2,minmax(0,1fr))}.prime-side .prime-signal{grid-row:span 2}}
 @media(max-width:560px){.prime-bot{padding:0 13px 24px}.prime-header{height:65px}.prime-brand img{width:38px;height:38px}.prime-header nav{gap:10px}.prime-header nav a{font-size:11px}.prime-live{display:none}.prime-hero{padding:34px 0 22px;align-items:flex-start}.prime-hero>b{font-size:9px;padding:8px}.prime-fields{grid-template-columns:1fr}.prime-side{grid-template-columns:1fr}.prime-side .prime-signal{grid-row:auto}.prime-card{padding:16px}}
+
+/* Prime AI Bot: indigo / violet SmartTrader-inspired visual identity */
+.prime-bot{background:radial-gradient(ellipse at 8% 0%,#30205f 0%,#17143a 42%,#0a1025 100%)}
+.prime-header{border-bottom-color:#a78bfa35}
+.prime-brand b{color:#f5f3ff}
+.prime-brand small,.prime-hero small,.prime-card small{color:#c4b5fd}
+.prime-header nav a{color:#ddd6fe}
+.prime-hero h1{background:linear-gradient(95deg,#fff 5%,#c4b5fd 48%,#818cf8 100%);background-clip:text;-webkit-background-clip:text;color:transparent}
+.prime-hero>b{border-color:#a78bfa70;color:#ddd6fe;background:#8b5cf620}
+.prime-card{background:linear-gradient(145deg,#251d50,#171a3d 72%);border-color:#a78bfa45;box-shadow:0 16px 42px #05061755}
+.prime-card-heading>span{color:#c4b5fd}
+.prime-fields input,.prime-fields select{background:#11132f;border-color:#62539a}
+.prime-fields input:focus,.prime-fields select:focus{border-color:#c4b5fd;box-shadow:0 0 0 3px #8b5cf633}
+.prime-buttons button{background:#33265f;border-color:#8b5cf6}
+.prime-buttons .prime-start{background:linear-gradient(100deg,#7c3aed,#4f46e5);border-color:#a78bfa}
+.prime-buttons .prime-scan-button{background:linear-gradient(100deg,#6d28d9,#4338ca);border-color:#c4b5fd;color:#fff}
+.prime-buttons .prime-stop{background:#4c1d45;border-color:#c084fc}
+.prime-chart i{background:linear-gradient(180deg,#c4b5fd,#7c3aed)}
+.prime-account>div{color:#c4b5fd}
+.prime-signal h2{color:#ddd6fe}
+.prime-digit-scan{border-color:#c4b5fd70}
+.prime-scan-context,.prime-scan-reason{color:#d8d3f5;font-size:11px;line-height:1.6}
+.prime-scan-context b{color:#fff}
+.prime-best-digit{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;margin:12px 0;padding:14px;border:1px solid #a78bfa80;border-radius:11px;background:linear-gradient(110deg,#4c1d95aa,#312e81aa)}
+.prime-best-digit span{font-size:9px;letter-spacing:.12em;color:#ddd6fe;font-weight:800}
+.prime-best-digit>b{grid-row:span 2;font-size:34px;color:#fff}
+.prime-best-digit small{font-size:10px;color:#c4b5fd}
+.prime-digit-row{display:grid;grid-template-columns:1fr auto;gap:3px 10px;padding:9px 2px;border-top:1px solid #a78bfa30;color:#ede9fe;font-size:11px}
+.prime-digit-row b{color:#fff}
+.prime-digit-row small{grid-column:1/-1;color:#c4b5fd;font-size:9px;letter-spacing:0}
+.prime-scan-disclaimer{display:block;margin-top:12px;color:#a5a0c9;font-size:9px;line-height:1.5;letter-spacing:0}
+.prime-footer{color:#a5a0c9}
