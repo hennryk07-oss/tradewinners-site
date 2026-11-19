@@ -30,7 +30,7 @@ type MarketState = {
     reason: string | null;
 };
 
-const HISTORY_COUNT = 100;
+const HISTORY_COUNT = 200;
 const HISTORY_TIMEOUT_MS = 15000;
 const MAX_SAMPLES = 300;
 
