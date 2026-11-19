@@ -61,4 +61,33 @@ describe('Deriv volatility market scanner', () => {
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1000);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
   });
+
+  test('requests and loads the latest 1000 historical ticks for each verified market', () => {
+    const scanner = new VolatilityMarketScanner();
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 2 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+    }, send);
+    const historyRequest = sent.find(item => item.ticks_history);
+    expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 1000, end: 'latest', style: 'ticks' });
+    const prices = Array.from({ length: 1000 }, (_, index) => 100 + (3 + (index % 7)) / 100);
+    const times = Array.from({ length: 1000 }, (_, index) => index + 1);
+    scanner.handleMessage({
+      msg_type: 'history', req_id: historyRequest?.req_id, history: { prices, times },
+    }, send);
+    const market = scanner.snapshot().find(item => item.symbol === 'R_10');
+    expect(market?.historicalCount).toBe(1000);
+    expect(market?.sampleCount).toBe(1000);
+    expect(market?.connection).toBe('VERIFYING');
+  });
+
 });
