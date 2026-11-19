@@ -27,10 +27,20 @@ describe('candlestick intelligence', () => {
         expect(result.balanceOfPower).toBeLessThan(0);
     });
 
-    it('stands aside until the indicator warm-up is complete', () => {
-        const result = analyzeCandlestickIntelligence(trend('up').slice(0, 100));
-        expect(result.ready).toBe(false);
-        expect(result.direction).toBe('NEUTRAL');
-        expect(result.aligned).toBe(false);
+    it('uses a completed candle before background indicator warm-up finishes', () => {
+        const result = analyzeCandlestickIntelligence(trend('up').slice(0, 10));
+        expect(result.ready).toBe(true);
+        expect(result.direction).toBe('CALL');
+        expect(result.aligned).toBe(true);
+        expect(result.macdHistogram).toBeNull();
+        expect(result.rsi).toBeNull();
+        expect(result.balanceOfPower).toBeNull();
+    });
+
+    it('continues calculating all three indicators in the background', () => {
+        const result = analyzeCandlestickIntelligence(trend('up'));
+        expect(result.macdHistogram).not.toBeNull();
+        expect(result.rsi).not.toBeNull();
+        expect(result.balanceOfPower).not.toBeNull();
     });
 });
