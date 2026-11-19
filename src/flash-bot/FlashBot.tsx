@@ -3,16 +3,15 @@ import { initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
 import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
-import { VolatilityMarketScanner, type MarketSnapshot } from './intelligence/market-scanner';
+import { VolatilityMarketScanner } from './intelligence/market-scanner';
 import { isEligibleDigit, type DurationEvidence } from './intelligence/analytics';
 import { buildDerivBuyRequest, selectPositiveExpectedValueQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
 import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const hideMarketIdentity = (value: string) => value
-    .replace(/Volatility\\s+\\d+(?:\\s*\\(1s\\))?/gi, 'AI-selected market')
+    .replace(/Volatility\s+\d+(?:\s*\(1s\))?/gi, 'AI-selected market')
     .replace(/(?:1HZ(?:10|15|25|30|50|75|90|100)V|R_(?:10|25|50|75|100))/gi, 'AI-selected market');
-const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
 type Sample = {digit:number; epoch:number; quote?:number};
 type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; receivedQuoteReqIds:number[]; quotes:Record<number,any>; phase:'initial-quotes'|'buy'; signalKey:string; evidence:Record<1|2,DurationEvidence>};
 type ContractMeta = {symbol:string; digit:number; signalKey:string; stake:number; accountType:'demo'|'real'};
@@ -72,7 +71,6 @@ export default function FlashBot() {
     const [analysis,setAnalysis] = useState(false);
     const [stopReason,setStopReason] = useState('');
     const [scores,setScores] = useState<Record<string,number>>({});
-    const [marketRows,setMarketRows] = useState<MarketSnapshot[]>([]);
     const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
     const [logs,setLogs] = useState<string[]>([]);
@@ -156,7 +154,7 @@ export default function FlashBot() {
         const ws=new WebSocket(url); socket.current=ws;
         intelligence.current.setUpdateListener(scanUpdate=>{
             if(socket.current!==ws)return;
-            setMarketRows(scanUpdate.markets);
+
             const selected=scanUpdate.markets.find(item=>item.selected);
             setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');
             if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}
@@ -171,7 +169,7 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
-            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
+            if(scanUpdate){const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
             if(data.error){
                 logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');
                 const signal=pending.current;
@@ -302,8 +300,8 @@ export default function FlashBot() {
                 settleRef.current(data.proposal_open_contract);
             }
         };
-        ws.onerror=()=>{if(socket.current!==ws)return;portfolioReady.current=false;intelligence.current.stop();setMarketRows(intelligence.current.snapshot());setConnected(false);setStatus('Connection error');logRef.current('Deriv WebSocket encountered a connection error while synchronizing account data.');haltRef.current('WebSocket error. Bot stopped.');};
-        ws.onclose=()=>{if(socket.current!==ws)return;portfolioReady.current=false;intelligence.current.stop();setMarketRows(intelligence.current.snapshot());setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
+        ws.onerror=()=>{if(socket.current!==ws)return;portfolioReady.current=false;intelligence.current.stop();setConnected(false);setStatus('Connection error');logRef.current('Deriv WebSocket encountered a connection error while synchronizing account data.');haltRef.current('WebSocket error. Bot stopped.');};
+        ws.onclose=()=>{if(socket.current!==ws)return;portfolioReady.current=false;intelligence.current.stop();setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
     },[send]);
 
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number,epoch:number)=>{
@@ -353,12 +351,12 @@ export default function FlashBot() {
         losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
         signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.35});
         takeProfitRef.current=takeProfit;
-        setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
-        intelligence.current.start(send);setMarketRows(intelligence.current.snapshot());
+        setStopReason('');setScores({});setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
+        intelligence.current.start(send);
         log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 100 recent ticks; AI regime and out-of-sample analysis runs asynchronously in the background so live tick handling stays responsive. One fixed-stake purchase per signal; no batches or recovery multipliers.');
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
-    const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);setMarketRows(intelligence.current.snapshot());halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
+    const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
 
     useEffect(()=>{if(!welcomeVisible)return;const timer=window.setTimeout(()=>setWelcomeVisible(false),7000);return()=>window.clearTimeout(timer);},[welcomeVisible]);
 
