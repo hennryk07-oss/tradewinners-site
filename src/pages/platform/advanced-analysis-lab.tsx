@@ -266,7 +266,7 @@ export default function AdvancedAnalysisLab() {
 
         {activeTab === 'matrix' && <section className='seven-tools__panel'>
             <div className='seven-tools__heading'><div><small>SEVEN 7 · MULTI-MODE ANALYSIS</small><h2>Strategy Matrix</h2><p>Compare several descriptive contract observations from one synchronized live sample.</p></div><b className='seven-tools__tag'>{liveDigits.length} SAMPLES</b></div>
-            ${control}
+            <div className='seven-tools__scanner-controls'><label>Market<select value={market} onChange={event => { setMarket(event.target.value); disconnect(); setLiveDigits([]); setLiveQuotes([]); setLastTickTime(null); }} disabled={connection === 'connecting' || connection === 'connected'}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>{connection === 'connected' || connection === 'connecting' ? <button onClick={disconnect}>Stop live data</button> : <button className='primary' onClick={connect}>Connect live data</button>}</div>
             <div className='seven-tools__matrix'>
                 <div><span>MODE</span><b>OBSERVED COUNT</b><b>HISTORICAL SHARE</b><small>INTERPRETATION</small></div>
                 <div><span>EVEN</span><b>{liveStats.even}</b><b>{liveDigits.length ? (liveStats.even / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b><small>Parity sample</small></div>
