@@ -72,7 +72,14 @@ export default function FlashBot() {
     const [marketRows,setMarketRows] = useState<MarketSnapshot[]>([]);
     const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
-    const [,setLogs] = useState<string[]>([]);
+    const [logs,setLogs] = useState<string[]>([]);
+    const gateLogAt = useRef<Record<string,number>>({});
+    const reportGate = useCallback((key:string,message:string) => {
+        const now=Date.now();
+        if(now-(gateLogAt.current[key]||0)<10000)return;
+        gateLogAt.current[key]=now;
+        log(message);
+    },[log]);
     const [history,setHistory] = useState<Array<{market:string;won:boolean;pnl:number;digit:number;accountType:'demo'|'real'}>>([]);
     const [tab,setTab] = useState<'bot'|'history'>('bot');
     const [connecting,setConnecting] = useState(false);
@@ -297,10 +304,14 @@ export default function FlashBot() {
     },[send]);
 
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number,epoch:number)=>{
-        if(!active.current||!portfolioReady.current||busy.current||Date.now()-lastTrade.current<12000)return;
-        if(!isEligibleDigit(digit))return;
+        if(!active.current)return;
+        if(!portfolioReady.current){reportGate('portfolio','Entry paused: waiting for Deriv portfolio reconciliation.');return;}
+        if(busy.current){reportGate('busy','Entry paused: an order or open contract is already being processed.');return;}
+        if(Date.now()-lastTrade.current<12000){reportGate('cooldown','Entry paused: 12-second anti-duplicate cooldown is active.');return;}
+        if(!isEligibleDigit(digit)){reportGate('digit','Entry skipped: latest digit is outside the allowed 3–9 range.');return;}
         const evidence=intelligence.current.getEvidence(symbol);
-        if(!evidence||(!evidence[1].validated&&!evidence[2].validated))return;
+        if(!evidence){reportGate('evidence','Entry paused: waiting for 100-tick market analysis.');return;}
+        if(!evidence[1].validated&&!evidence[2].validated){reportGate('oos','Entry skipped: neither 1-tick nor 2-tick duration passed out-of-sample validation.');return;}
         const signalKey=symbol+':'+String(epoch), amount=Number(stake);
         if(!Number.isFinite(amount)||amount<0.35){log('Stake must be at least 0.35 '+currency+'.');return;}
         if(count.current>=Math.max(1,Number(maxRuns)||1)){halt('Maximum completed-contract limit reached.');return;}
@@ -321,7 +332,7 @@ export default function FlashBot() {
         if(!sentAll){
             signalGate.current.finish(signalKey);pending.current=null;busy.current=false;batchSubmitting.current=false;halt('Socket unavailable while requesting the validated duration proposal. No purchase submitted.');
         }
-    },[accountType,currency,halt,log,maxRuns,send,stake]);
+    },[accountType,currency,halt,log,maxRuns,reportGate,send,stake]);
 
     checkSignalRef.current=checkSignal;
 
@@ -435,6 +446,19 @@ export default function FlashBot() {
                 {strategyStats&&<div className="seven-profit-strip"><div><small>SETTLED STRATEGY · {strategyStats.validated?'OUT-OF-SAMPLE VALIDATED':'EVIDENCE INSUFFICIENT'} · {strategyStats.observations} CONTRACTS</small><b>Win rate {(strategyStats.winRate*100).toFixed(1)}% · Net {strategyStats.netPnl.toFixed(2)} · Return/stake {(strategyStats.netReturnPerStake*100).toFixed(1)}% · Drawdown {strategyStats.maxDrawdown.toFixed(2)}</b></div></div>}
                 {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
                 
+            </section>
+            <section className="seven-diagnostics">
+                <div className="seven-section-heading"><div><small>LIVE DIAGNOSTICS</small><h3>Why the bot is waiting</h3></div><span>{marketRows.length} MARKETS</span></div>
+                <div className="seven-diagnostic-markets">
+                    {marketRows.length ? marketRows.map(row=><div className="seven-diagnostic-row" key={row.symbol}>
+                        <div><b>{row.label}</b><small>{row.symbol} · {row.connection} · {row.historyStatus}</small></div>
+                        <div><b>{row.sampleCount}/100 ticks</b><small>{row.regime} · score {row.score} · {row.contractSupported?'DIGITOVER supported':'contract not verified'}</small></div>
+                    </div>) : <p className="seven-empty">Start the bot to see market discovery, tick history and contract support here.</p>}
+                </div>
+                <div className="seven-diagnostic-logs">
+                    <b>Execution and API messages</b>
+                    {logs.length ? logs.slice(0,12).map((entry,index)=><p key={index}>{entry}</p>) : <p>No execution messages yet.</p>}
+                </div>
             </section>
             <section className="seven-history">
                 <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><button onClick={()=>setTab(tab==='history'?'bot':'history')}>{tab==='history'?'HIDE HISTORY':'VIEW HISTORY'}</button></div>
