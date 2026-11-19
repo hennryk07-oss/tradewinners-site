@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
-import { analyzeMarketRegime } from '@/services/market-regime-intelligence.service';
+import { evaluateMarketRegimeEntryGate } from '@/services/market-regime-intelligence.service';
 import {
     analyzeDigitCandidates, analyzeSmartTrader, buildSmartTraderProposal, validateSmartTraderProposal,
     type SmartTraderOptions, type SmartTraderTick, type SmartTraderSignal,
@@ -126,9 +126,9 @@ export default function PrimeBot() {
                     const item = { quote, digit: Math.abs(Math.round(quote * Math.pow(10, pip))) % 10, epoch: Number(msg.tick.epoch) };
                     ticksRef.current = [...ticksRef.current.slice(-999), item];
                     setHistory(ticksRef.current);
-                    const regime = analyzeMarketRegime(ticksRef.current);
-                    setMarketRegime(regime.label);
-                    if (running.current && regime.label === 'STABLE / OBSERVE' && !buying.current && !proposalPending.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
+                    const regimeGate = evaluateMarketRegimeEntryGate(ticksRef.current);
+                    setMarketRegime(regimeGate.metrics.label);
+                    if (running.current && regimeGate.allowed && !buying.current && !proposalPending.current && !openContract.current && ticksRef.current.length >= 200 && item.epoch - lastProposalEpoch.current >= 5) {
                         const current = optionsRef.current;
                         const opts: SmartTraderOptions = { symbol: current.symbol, contractType: current.contractType, currency: current.currency, stake: Number(current.stake), duration: Number(current.duration), durationUnit: current.durationUnit, barrier: current.barrier, barrier2: current.barrier2 };
                         const preview = buildSmartTraderProposal(opts);
@@ -144,11 +144,11 @@ export default function PrimeBot() {
                     const p = msg.proposal;
                     setPayout(Number(p.payout));
                     const analysis = analyzeSmartTrader(ticksRef.current, opts, Number(p.payout));
-                    const regime = analyzeMarketRegime(ticksRef.current);
-                    setMarketRegime(regime.label);
+                    const regimeGate = evaluateMarketRegimeEntryGate(ticksRef.current);
+                    setMarketRegime(regimeGate.metrics.label);
                     const validation = validateSmartTraderProposal(p, opts);
-                    if (regime.label !== 'STABLE / OBSERVE') {
-                        setSignal({ ...analysis, decision: 'NO_TRADE', reason: 'Market Regime Intelligence blocked this entry: ' + regime.label + '. ' + regime.reasons.join(' ') });
+                    if (!regimeGate.allowed) {
+                        setSignal({ ...analysis, decision: 'NO_TRADE', reason: regimeGate.reason });
                         setStatus('MARKET REGIME BLOCKED · STAND ASIDE');
                     } else if (analysis.decision === 'TRADE' && validation.valid) {
                         setSignal(analysis);
