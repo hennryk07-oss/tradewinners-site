@@ -45,7 +45,7 @@ describe('Deriv volatility market scanner', () => {
     expect(sent.filter(item => item.ticks)).toHaveLength(13);
 
     let opportunity: any;
-    for (let index = 0; index < 1100; index++) {
+    for (let index = 0; index < 60; index++) {
       const digit = 3 + (index % 7);
       const update = scanner.handleMessage({
         msg_type: 'tick',
@@ -58,11 +58,11 @@ describe('Deriv volatility market scanner', () => {
     expect(opportunity.digit).toBeGreaterThanOrEqual(3);
     expect(opportunity.digit).toBeLessThanOrEqual(9);
     expect(opportunity.evidence[1].validated || opportunity.evidence[2].validated).toBe(true);
-    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1000);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(60);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
   });
 
-  test('requests and loads the latest 1000 historical ticks for each verified market', () => {
+  test('requests and loads a bounded 30-tick historical window for each verified market', () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -78,8 +78,8 @@ describe('Deriv volatility market scanner', () => {
       contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
     }, send);
     const historyRequest = sent.find(item => item.ticks_history);
-    expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 1000, end: 'latest', style: 'ticks' });
-    const prices = Array.from({ length: 1000 }, (_, index) => 100 + (3 + (index % 7)) / 100);
+    expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 30, end: 'latest', style: 'ticks' });
+    const prices = Array.from({ length: 30 }, (_, index) => 100 + (3 + (index % 7)) / 100);
     const times = Array.from({ length: 1000 }, (_, index) => index + 1);
     scanner.handleMessage({
       msg_type: 'history', req_id: historyRequest?.req_id, history: { prices, times },
