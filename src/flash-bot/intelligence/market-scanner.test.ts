@@ -50,7 +50,7 @@ describe('Deriv volatility market scanner', () => {
       const digit = 3 + (index % 7);
       const update = scanner.handleMessage({
         msg_type: 'tick',
-        tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 0.01 },
+        tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 2 },
       }, send);
       if (update?.opportunity) opportunity = update.opportunity;
     }
@@ -142,7 +142,7 @@ describe('historical warm-up fallback', () => {
       error: { message: 'Historical data unavailable' } }, send);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.historyStatus).toBe('FAILED');
     scanner.handleMessage({ msg_type: 'tick',
-      tick: { symbol: 'R_10', quote: 100.03, epoch: 1, pip_size: 0.01 } }, send);
+      tick: { symbol: 'R_10', quote: 100.03, epoch: 1, pip_size: 2 } }, send);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1);
   });
 });
