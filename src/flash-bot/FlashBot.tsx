@@ -9,6 +9,9 @@ import { buildDerivBuyRequest, selectPositiveExpectedValueQuote, SingleTradeGate
 import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const hideMarketIdentity = (value: string) => value
+    .replace(/Volatility\\s+\\d+(?:\\s*\\(1s\\))?/gi, 'AI-selected market')
+    .replace(/(?:1HZ(?:10|15|25|30|50|75|90|100)V|R_(?:10|25|50|75|100))/gi, 'AI-selected market');
 const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
 type Sample = {digit:number; epoch:number; quote?:number};
 type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; receivedQuoteReqIds:number[]; quotes:Record<number,any>; phase:'initial-quotes'|'buy'; signalKey:string; evidence:Record<1|2,DurationEvidence>};
@@ -136,7 +139,7 @@ export default function FlashBot() {
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setOutcome(won?'WIN 🏆':'LOSS');
-        setHistory(old=>[{market:NAMES[tradeMarket]||tradeMarket,won,pnl,digit:tradeDigit,accountType:meta?.accountType||accountType},...old].slice(0,100));
+        setHistory(old=>[{market:'AI-selected market',won,pnl,digit:tradeDigit,accountType:meta?.accountType||accountType},...old].slice(0,100));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) { pending.current=null; batchSubmitting.current=false; halt('Capital Protection: consecutive-loss limit reached. Trading stopped.'); }
         else if(takeProfitRef.current>0&&total.current>=takeProfitRef.current) { pending.current=null; batchSubmitting.current=false; halt('Take-profit target reached. No new purchases will be opened; any other open contract will settle.'); }
@@ -155,7 +158,7 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             setMarketRows(scanUpdate.markets);
             const selected=scanUpdate.markets.find(item=>item.selected);
-            setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');
+            setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');
             if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}
             if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);
         });
@@ -168,7 +171,7 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
-            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
+            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
             if(data.error){
                 logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');
                 const signal=pending.current;
@@ -291,7 +294,7 @@ export default function FlashBot() {
                 portfolioReady.current=false;
                 riskGuardian.current.opened();signalGate.current.finish(signal.signalKey);
                 batchOpen.current+=1;
-                logRef.current('Single purchase opened on '+(NAMES[signal.symbol]||signal.symbol)+'; contract '+contractId+'.');
+                logRef.current('Single purchase opened on AI-selected market; contract '+contractId+'.');
                 send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});
                 pending.current=null;batchSubmitting.current=false;
             }
@@ -319,14 +322,14 @@ export default function FlashBot() {
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         if(!signalGate.current.begin(signalKey))return;
-        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket(NAMES[symbol]||symbol);setMarketDirection('FAVOURABLE · OOS VALIDATED');setOutcome('Checking live proposal…');
+        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('FAVOURABLE · OOS VALIDATED');setOutcome('Checking live proposal…');
         const validatedDurations=([1,2] as const).filter(duration=>evidence[duration].validated);
         const quoteReqIds:Record<number,number>={};
         validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
         const firstReqId=quoteReqIds[validatedDurations[0]];
         batchSubmitting.current=true;
         pending.current={reqId:firstReqId,symbol,digit,stake:amount,quoteReqIds,receivedQuoteReqIds:[],quotes:{},phase:'initial-quotes',signalKey,evidence};
-        log('Best verified market selected: '+(NAMES[symbol]||symbol)+'. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes only for independently validated durations.');
+        log('Best verified background market selected. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes only for independently validated durations.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         const sentAll=validatedDurations.every(duration=>send({proposal:1,...common,duration,req_id:quoteReqIds[duration]}));
         if(!sentAll){
@@ -407,11 +410,10 @@ export default function FlashBot() {
     },[connectSocket]);
 
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
-    const selectedMarket=marketRows.find(item=>item.selected)||null;
     return <main className="flash-app seven-app">
         <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
-        {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
-        <header className="seven-topbar"><div className="seven-brand"><div className="seven-logo"><span>7</span><i>✦</i></div><div><h1>SEVEN 7 BOT</h1><p>SEVEN 7 PLATFORM WORKSPACE</p></div></div><nav className="seven-topbar-links" aria-label="Platform navigation"><a href="/">Platform Home</a><a href="/funds">Account &amp; Funds</a></nav><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
+        {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><img className="seven-welcome-logo" src="/seven7-logo.svg" alt="SEVEN 7" />{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
+        <header className="seven-topbar"><div className="seven-brand"><img className="seven-topbar-logo" src="/seven7-logo.svg" alt="SEVEN 7" /><div><h1>SEVEN 7 BOT</h1><p>SEVEN 7 PLATFORM WORKSPACE</p></div></div><nav className="seven-topbar-links" aria-label="Platform navigation"><a href="/">Platform Home</a><a href="/funds">Account &amp; Funds</a></nav><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
         <main className="seven-dashboard">
             <section className="seven-overview">
                 <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Entry trigger · Last digit 3–9 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
@@ -448,16 +450,14 @@ export default function FlashBot() {
                 
             </section>
             <section className="seven-diagnostics">
-                <div className="seven-section-heading"><div><small>LIVE DIAGNOSTICS</small><h3>Why the bot is waiting</h3></div><span>{marketRows.length} MARKETS</span></div>
-                <div className="seven-diagnostic-markets">
-                    {marketRows.length ? marketRows.map(row=><div className="seven-diagnostic-row" key={row.symbol}>
-                        <div><b>{row.label}</b><small>{row.symbol} · {row.connection} · {row.historyStatus}</small></div>
-                        <div><b>{row.sampleCount}/100 ticks</b><small>{row.regime} · score {row.score} · {row.contractSupported?'DIGITOVER supported':'contract not verified'}</small></div>
-                    </div>) : <p className="seven-empty">Start the bot to see market discovery, tick history and contract support here.</p>}
+                <div className="seven-section-heading"><div><small>BACKGROUND INTELLIGENCE</small><h3>AI market decisions</h3></div><span>PRIVATE MARKET SCAN</span></div>
+                <div className="seven-ai-scan">
+                    <div className="seven-radar"><i>✦</i></div>
+                    <div><b>MARKET SELECTION RUNS IN THE BACKGROUND</b><p>SEVEN 7 evaluates eligible markets privately and displays only the strategy status. Market names and symbol lists are intentionally hidden from this dashboard.</p></div>
                 </div>
                 <div className="seven-diagnostic-logs">
                     <b>Execution and API messages</b>
-                    {logs.length ? logs.slice(0,12).map((entry,index)=><p key={index}>{entry}</p>) : <p>No execution messages yet.</p>}
+                    {logs.length ? logs.slice(0,12).map((entry,index)=><p key={index}>{hideMarketIdentity(entry)}</p>) : <p>No execution messages yet.</p>}
                 </div>
             </section>
             <section className="seven-history">
