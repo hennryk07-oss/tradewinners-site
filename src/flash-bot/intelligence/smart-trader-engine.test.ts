@@ -1,0 +1,54 @@
+import {
+    analyzeSmartTrader,
+    buildSmartTraderProposal,
+    validateSmartTraderProposal,
+    wilsonLowerBound,
+    type SmartTraderTick,
+} from './smart-trader-engine';
+
+describe('Smart Trader contract guards', () => {
+    const base = {
+        symbol: 'R_100',
+        contractType: 'CALL',
+        currency: 'USD',
+        stake: 1,
+        duration: 1,
+        durationUnit: 't' as const,
+    };
+
+    it('preserves the manually selected contract type in the proposal', () => {
+        const request = buildSmartTraderProposal({ ...base, contractType: 'PUT' });
+        expect(request.contract_type).toBe('PUT');
+        expect(request.underlying_symbol).toBe('R_100');
+        expect(request.amount).toBe(1);
+        expect(request.subscribe).toBe(1);
+    });
+
+    it('requires a valid digit prediction for digit contracts', () => {
+        expect(() => buildSmartTraderProposal({ ...base, contractType: 'DIGITOVER' })).toThrow(/prediction digit/);
+        expect(buildSmartTraderProposal({ ...base, contractType: 'DIGITOVER', barrier: '7' }).barrier).toBe('7');
+    });
+
+    it('rejects a proposal for a different contract type or market', () => {
+        const proposal = {
+            id: 'proposal-1', contract_type: 'PUT', underlying_symbol: 'R_100',
+            ask_price: 1, payout: 1.9, spot_time: 1000, valid_to: 1010,
+        };
+        expect(validateSmartTraderProposal(proposal, base, 1001).valid).toBe(false);
+        expect(validateSmartTraderProposal({ ...proposal, contract_type: 'CALL', underlying_symbol: 'R_50' }, base, 1001).valid).toBe(false);
+        expect(validateSmartTraderProposal({ ...proposal, contract_type: 'CALL' }, base, 1001).valid).toBe(true);
+    });
+
+    it('stands aside for insufficient history and unmodelled contract types', () => {
+        const shortHistory: SmartTraderTick[] = Array.from({ length: 50 }, (_, i) => ({ quote: 100 + i, digit: i % 10, epoch: i }));
+        expect(analyzeSmartTrader(shortHistory, base, 1.9).decision).toBe('NO_TRADE');
+        const history: SmartTraderTick[] = Array.from({ length: 240 }, (_, i) => ({ quote: 100 + i, digit: i % 10, epoch: i }));
+        expect(analyzeSmartTrader(history, { ...base, contractType: 'MULTUP', multiplier: 10 }, 1.9).decision).toBe('NO_TRADE');
+    });
+
+    it('computes a conservative Wilson lower confidence bound', () => {
+        expect(wilsonLowerBound(50, 100)).toBeGreaterThan(0.3);
+        expect(wilsonLowerBound(50, 100)).toBeLessThan(0.5);
+        expect(wilsonLowerBound(0, 0)).toBe(0);
+    });
+});
