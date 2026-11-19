@@ -29,7 +29,7 @@ const digitOf = (quote: number, pipSize = 2) => {
     return Number(fixed.replace('.', '').slice(-1));
 };
 
-type ToolCard = { name: string; category: string; description: string; status: 'LIVE' | 'AVAILABLE' | 'IN DEVELOPMENT'; href?: string; action?: string };
+type ToolCard = { name: string; category: string; description: string; status: 'LIVE' | 'AVAILABLE' | 'IN DEVELOPMENT'; href?: string; action?: string; workspace?: 'scanner' | 'digits' | 'bulk' | 'matches' | 'parity' | 'overunder' | 'direction' };
 const toolCards: ToolCard[] = [
     { name: 'SEVEN 7 Live Digit Scanner', category: 'Market Scanners', description: 'Stream live Deriv ticks, inspect last-digit frequency, repetition and 3–9 share. Statistics are descriptive, not forecasts.', status: 'LIVE', action: 'Open live scanner' },
     { name: 'Digit Distribution Lab', category: 'AI & Analysis', description: 'Analyze a supplied digit sample, compare all ten digits and export the results as CSV.', status: 'LIVE', action: 'Open digit lab' },
@@ -37,27 +37,30 @@ const toolCards: ToolCard[] = [
     { name: 'SEVEN 7 Smart Trader', category: 'AI & Analysis', description: 'Open the existing SEVEN 7 analysis terminal and review its supported Deriv contract workflow.', status: 'AVAILABLE', href: '/smart-trader', action: 'Open Smart Trader' },
     { name: 'Deriv Bot Workspace', category: 'Bots & Automation', description: 'Open the current SEVEN 7 bot workspace. Review the selected strategy and risk settings before use.', status: 'AVAILABLE', href: '/bot', action: 'Open bot workspace' },
     { name: 'Account & Funds', category: 'Account', description: 'View the SEVEN 7 funds dashboard and the currently implemented account actions.', status: 'AVAILABLE', href: '/funds', action: 'Open funds' },
-    { name: 'TriMesh-style Digit Match AI', category: 'AI & Analysis', description: 'A dedicated multi-layer digit-match analysis and assisted execution workspace is not implemented yet.', status: 'IN DEVELOPMENT' },
-    { name: 'Surge-style Even/Odd & Rise/Fall Scanner', category: 'Market Scanners', description: 'Dedicated parity and direction scanners with qualified entry-state handling are not implemented yet.', status: 'IN DEVELOPMENT' },
-    { name: 'DualEdge-style Over/Under AI', category: 'AI & Analysis', description: 'A separate Over/Under analysis workspace with its own contract verification and controls is not implemented yet.', status: 'IN DEVELOPMENT' },
+    { name: 'SEVEN 7 Digit Match Analyzer', category: 'AI & Analysis', description: 'Review match-digit frequency, sample size and rolling observations from live ticks or a supplied digit sample. Analysis only.', status: 'LIVE', action: 'Open match analyzer', workspace: 'matches' },
+    { name: 'Parity & Direction Radar', category: 'Market Scanners', description: 'Monitor live Even/Odd balance and recent quote direction from the selected Deriv market. Historical observations are not predictions.', status: 'LIVE', action: 'Open parity radar', workspace: 'parity' },
+    { name: 'SEVEN 7 Over/Under Analyzer', category: 'AI & Analysis', description: 'Compare observed digits above, below and equal to a selected barrier using the live sample. Analysis only.', status: 'LIVE', action: 'Open Over/Under analyzer', workspace: 'overunder' },
     { name: 'Market Regime Intelligence', category: 'Market Scanners', description: 'Monitor live Deriv ticks, measure volatility and market stability, and identify when conditions warrant caution or standing aside.', status: 'AVAILABLE', href: '/tools/market-regime', action: 'Open market monitor' },
     { name: 'Entry Scanner', category: 'Market Scanners', description: 'Monitor live Deriv ticks across the permitted Over 3–9 digit range and apply Market Regime checks. Analysis-only; no trade execution.', status: 'AVAILABLE', href: '/tools/entry-scanner', action: 'Open entry scanner' },
-    { name: 'EVEN Radar & EO Analysis', category: 'Market Scanners', description: 'Dedicated parity-pressure analysis and configurable EVEN-focused monitoring are not implemented yet.', status: 'IN DEVELOPMENT' },
-    { name: 'Over/Under Pro', category: 'Market Scanners', description: 'A dedicated barrier and digit-distribution workspace is not implemented yet.', status: 'IN DEVELOPMENT' },
+    { name: 'EVEN Radar & EO Analysis', category: 'Market Scanners', description: 'Inspect rolling even/odd counts, percentages and recent parity imbalance from live market data.', status: 'LIVE', action: 'Open parity radar', workspace: 'parity' },
+    { name: 'Over/Under Pro', category: 'Market Scanners', description: 'Set a digit barrier and inspect the observed Over, Under and equals distribution in the current sample.', status: 'LIVE', action: 'Open Over/Under Pro', workspace: 'overunder' },
     { name: 'Matrix Trader & Only Ups/Downs', category: 'Bots & Automation', description: 'Dedicated matrix and directional-contract workspaces are not implemented yet.', status: 'IN DEVELOPMENT' },
     { name: 'Manual Deriv Trading Terminal', category: 'Manual Trading', description: 'A separate manual terminal with full chart, indicator and contract controls is not implemented yet.', status: 'IN DEVELOPMENT' },
-    { name: 'TradingView-style Charts', category: 'Manual Trading', description: 'An embedded charting workspace with indicators and market selection is not implemented yet.', status: 'IN DEVELOPMENT' },
+    { name: 'Deriv Chart Workspace', category: 'Manual Trading', description: 'Open the existing Deriv chart tab inside the SEVEN 7 bot builder. This is a charting workspace, not a trade signal.', status: 'AVAILABLE', href: '/bot#chart', action: 'Open Deriv charts' },
 ];
 
 export default function AdvancedAnalysisLab() {
-    const [activeTab, setActiveTab] = useState<'overview' | 'scanner' | 'digits' | 'bulk'>(() => {
+    const [activeTab, setActiveTab] = useState<'overview' | 'scanner' | 'digits' | 'bulk' | 'matches' | 'parity' | 'overunder' | 'direction'>(() => {
         const workspace = new URLSearchParams(window.location.search).get('workspace');
-        return workspace === 'scanner' || workspace === 'digits' || workspace === 'bulk' ? workspace : 'overview';
+        return workspace === 'scanner' || workspace === 'digits' || workspace === 'bulk' || workspace === 'matches' || workspace === 'parity' || workspace === 'overunder' || workspace === 'direction' ? workspace : 'overview';
     });
     const [category, setCategory] = useState('All tools');
     const [market, setMarket] = useState('R_100');
     const [connection, setConnection] = useState<'disconnected' | 'connecting' | 'connected' | 'error'>('disconnected');
     const [liveDigits, setLiveDigits] = useState<number[]>([]);
+    const [liveQuotes, setLiveQuotes] = useState<number[]>([]);
+    const [matchDigit, setMatchDigit] = useState('7');
+    const [overBarrier, setOverBarrier] = useState('2');
     const [lastQuote, setLastQuote] = useState<number | null>(null);
     const [lastTickTime, setLastTickTime] = useState<number | null>(null);
     const [scannerError, setScannerError] = useState('');
@@ -79,6 +82,15 @@ export default function AdvancedAnalysisLab() {
         liveDigits.forEach(value => { run = value === previous ? run + 1 : 1; previous = value; longest = Math.max(longest, run); });
         return { frequency, eligible, longest, even: liveDigits.filter(value => value % 2 === 0).length };
     }, [liveDigits]);
+    const matchCount = liveDigits.filter(value => value === Number(matchDigit)).length;
+    const overCount = liveDigits.filter(value => value > Number(overBarrier)).length;
+    const underCount = liveDigits.filter(value => value < Number(overBarrier)).length;
+    const equalCount = liveDigits.length - overCount - underCount;
+    const parityOdd = liveDigits.length - liveStats.even;
+    const directionStats = useMemo(() => {
+        const moves = liveQuotes.slice(1).map((quote, index) => quote > liveQuotes[index] ? 'UP' : quote < liveQuotes[index] ? 'DOWN' : 'FLAT');
+        return { up: moves.filter(move => move === 'UP').length, down: moves.filter(move => move === 'DOWN').length, flat: moves.filter(move => move === 'FLAT').length, last: moves[moves.length - 1] || 'WAITING' };
+    }, [liveQuotes]);
     const sampleStats = useMemo(() => {
         const frequency = Array.from({ length: 10 }, (_, digit) => sampleDigits.filter(value => value === digit).length);
         const even = sampleDigits.filter(value => value % 2 === 0).length;
@@ -109,6 +121,7 @@ export default function AdvancedAnalysisLab() {
         disconnect();
         setScannerError('');
         setLiveDigits([]);
+        setLiveQuotes([]);
         setLastQuote(null);
         setConnection('connecting');
         try {
@@ -128,6 +141,7 @@ export default function AdvancedAnalysisLab() {
                     setLastQuote(message.tick.quote);
                     setLastTickTime(message.tick.epoch ?? Date.now() / 1000);
                     setLiveDigits(current => [...current, digit].slice(-500));
+                    setLiveQuotes(current => [...current, Number(message.tick?.quote)].slice(-501));
                     setConnection('connected');
                 }
             };
@@ -169,6 +183,10 @@ export default function AdvancedAnalysisLab() {
             <button className={activeTab === 'scanner' ? 'active' : ''} onClick={() => setActiveTab('scanner')}>Live digit scanner</button>
             <button className={activeTab === 'digits' ? 'active' : ''} onClick={() => setActiveTab('digits')}>Digit analysis</button>
             <button className={activeTab === 'bulk' ? 'active' : ''} onClick={() => setActiveTab('bulk')}>Bulk risk planner</button>
+            <button className={activeTab === 'matches' ? 'active' : ''} onClick={() => setActiveTab('matches')}>Digit Match</button>
+            <button className={activeTab === 'parity' ? 'active' : ''} onClick={() => setActiveTab('parity')}>Even / Odd Radar</button>
+            <button className={activeTab === 'overunder' ? 'active' : ''} onClick={() => setActiveTab('overunder')}>Over / Under</button>
+            <button className={activeTab === 'direction' ? 'active' : ''} onClick={() => setActiveTab('direction')}>Rise / Fall</button>
         </nav>
 
         {activeTab === 'overview' && <>
@@ -179,7 +197,7 @@ export default function AdvancedAnalysisLab() {
                     <div className='seven-tools__tool-meta'><span>{tool.category.toUpperCase()}</span><b className={'status status--' + tool.status.toLowerCase().replace(/\s+/g, '-')}>{tool.status}</b></div>
                     <div className='seven-tools__tool-icon'>{String(index + 1).padStart(2, '0')}</div>
                     <h3>{tool.name}</h3><p>{tool.description}</p>
-                    {tool.status === 'LIVE' ? <button className='tool-link' onClick={() => setActiveTab(tool.name.includes('Scanner') ? 'scanner' : tool.name.includes('Lab') ? 'digits' : 'bulk')}>{tool.action} ↗</button>
+                    {tool.status === 'LIVE' ? <button className='tool-link' onClick={() => setActiveTab(tool.workspace || 'overview')}>{tool.action} ↗</button>
                         : tool.href ? <Link className='tool-link' to={tool.href}>{tool.action} ↗</Link>
                             : <span className='tool-disabled'>Workspace not yet available</span>}
                 </article>)}
@@ -204,6 +222,39 @@ export default function AdvancedAnalysisLab() {
             <div className='seven-tools__actions'><button onClick={() => setSampleText('')}>Clear sample</button><button disabled={!sampleDigits.length} onClick={() => saveText('seven7-digit-sample.csv', 'index,digit\n' + sampleDigits.map((digit, index) => (index + 1) + ',' + digit).join('\n'), 'text/csv')}>Export CSV</button></div>
             {sampleDigits.length > 0 && <><div className='seven-tools__stats'><div><small>3–9 SHARE</small><b>{(sampleStats.eligible / sampleDigits.length * 100).toFixed(1)}%</b></div><div><small>EVEN / ODD</small><b>{sampleStats.even} / {sampleDigits.length - sampleStats.even}</b></div><div><small>LONGEST REPEAT</small><b>{sampleStats.longest}</b></div></div><div className='seven-tools__bars'>{sampleStats.frequency.map((value, digit) => <div key={digit}><b>{value}</b><i><span style={{ height: Math.max(3, value / Math.max(...sampleStats.frequency, 1) * 100) + '%' }} /></i><small>{digit}</small></div>)}</div></>}
             <p className='seven-tools__note'>A digit sample is descriptive only. Random digit history does not establish the probability of the next tick.</p>
+        </section>}
+
+        {activeTab === 'matches' && <section className='seven-tools__panel'>
+            <div className='seven-tools__heading'><div><small>DIGIT MATCH · LIVE OBSERVATIONS</small><h2>Digit Match Analyzer</h2><p>Choose a target digit and inspect how often it appeared in the current live sample. This does not estimate the next tick.</p></div><b className='seven-tools__tag'>{liveDigits.length} SAMPLES</b></div>
+            <div className='seven-tools__scanner-controls'><label>Target digit<select value={matchDigit} onChange={event => setMatchDigit(event.target.value)}>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={digit}>{digit}</option>)}</select></label><span>Live sample: {connection === 'connected' ? 'connected' : 'not connected'}</span></div>
+            <div className='seven-tools__stats four'><div><small>TARGET DIGIT</small><b>{matchDigit}</b></div><div><small>OBSERVED MATCHES</small><b>{matchCount}</b></div><div><small>HISTORICAL SHARE</small><b>{liveDigits.length ? (matchCount / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b></div><div><small>NON-MATCHES</small><b>{liveDigits.length - matchCount}</b></div></div>
+            <p className='seven-tools__note'>The displayed share is a summary of this sample only. It is not a forecast, a signal, or proof that the next digit will match.</p>
+            {connection !== 'connected' && <p className='seven-tools__unsafe'>Connect live data in the Live Digit Scanner tab to populate this workspace.</p>}
+        </section>}
+
+        {activeTab === 'parity' && <section className='seven-tools__panel'>
+            <div className='seven-tools__heading'><div><small>EVEN RADAR · EO ANALYSIS</small><h2>Parity &amp; Direction Radar</h2><p>Inspect even/odd counts and the direction of recent quote-to-quote movement in the selected market.</p></div><b className='seven-tools__tag'>{liveDigits.length} SAMPLES</b></div>
+            <div className='seven-tools__stats four'><div><small>EVEN DIGITS</small><b>{liveStats.even}</b></div><div><small>ODD DIGITS</small><b>{parityOdd}</b></div><div><small>EVEN SHARE</small><b>{liveDigits.length ? (liveStats.even / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b></div><div><small>ODD SHARE</small><b>{liveDigits.length ? (parityOdd / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b></div></div>
+            <div className='seven-tools__stats four'><div><small>UP MOVES</small><b>{directionStats.up}</b></div><div><small>DOWN MOVES</small><b>{directionStats.down}</b></div><div><small>UNCHANGED</small><b>{directionStats.flat}</b></div><div><small>LATEST MOVE</small><b>{directionStats.last}</b></div></div>
+            <p className='seven-tools__note'>Parity counts and price direction are independent descriptive measurements. A recent imbalance or move does not predict the next tick.</p>
+            {connection !== 'connected' && <p className='seven-tools__unsafe'>Connect live data in the Live Digit Scanner tab to populate this workspace.</p>}
+        </section>}
+
+        {activeTab === 'overunder' && <section className='seven-tools__panel'>
+            <div className='seven-tools__heading'><div><small>OVER / UNDER PRO · BARRIER ANALYSIS</small><h2>Over/Under Analyzer</h2><p>Set a digit barrier and review the observed distribution above, below and equal to it.</p></div><b className='seven-tools__tag'>{liveDigits.length} SAMPLES</b></div>
+            <div className='seven-tools__scanner-controls'><label>Digit barrier<select value={overBarrier} onChange={event => setOverBarrier(event.target.value)}>{Array.from({ length: 9 }, (_, digit) => <option key={digit} value={digit}>{digit}</option>)}</select></label><span>Contract interpretation: Over means digit &gt; barrier; Under means digit &lt; barrier.</span></div>
+            <div className='seven-tools__stats four'><div><small>OVER {overBarrier}</small><b>{overCount}</b></div><div><small>UNDER {overBarrier}</small><b>{underCount}</b></div><div><small>EQUALS BARRIER</small><b>{equalCount}</b></div><div><small>OVER SHARE</small><b>{liveDigits.length ? (overCount / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b></div></div>
+            <div className='seven-tools__bars'>{liveStats.frequency.map((value, digit) => <div key={digit}><b>{value}</b><i><span style={{ height: Math.max(3, value / Math.max(...liveStats.frequency, 1) * 100) + '%' }} /></i><small>{digit}</small></div>)}</div>
+            <p className='seven-tools__note'>This is a historical distribution tool. The share of past digits above a barrier does not establish the probability of the next digit.</p>
+            {connection !== 'connected' && <p className='seven-tools__unsafe'>Connect live data in the Live Digit Scanner tab to populate this workspace.</p>}
+        </section>}
+
+        {activeTab === 'direction' && <section className='seven-tools__panel'>
+            <div className='seven-tools__heading'><div><small>RISE / FALL · PRICE DIRECTION MONITOR</small><h2>Rise / Fall Monitor</h2><p>Compare consecutive live quotes to count upward, downward and unchanged moves.</p></div><b className='seven-tools__tag'>{liveQuotes.length} QUOTES</b></div>
+            <div className='seven-tools__stats four'><div><small>UP MOVES</small><b>{directionStats.up}</b></div><div><small>DOWN MOVES</small><b>{directionStats.down}</b></div><div><small>UNCHANGED</small><b>{directionStats.flat}</b></div><div><small>LAST MOVE</small><b>{directionStats.last}</b></div></div>
+            <div className='seven-tools__bars'>{liveQuotes.slice(-80).map((quote, index, values) => <div key={index}><b>{quote.toFixed(2)}</b><i><span style={{ height: Math.max(3, quote / Math.max(...values, 1) * 100) + '%' }} /></i><small>{index + 1}</small></div>)}</div>
+            <p className='seven-tools__note'>This monitor records quote direction only. It does not calculate or emit an executable Rise/Fall signal.</p>
+            {connection !== 'connected' && <p className='seven-tools__unsafe'>Connect live data in the Live Digit Scanner tab to populate this workspace.</p>}
         </section>}
 
         {activeTab === 'bulk' && <section className='seven-tools__panel'>
