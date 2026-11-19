@@ -131,3 +131,20 @@
 .seven-robot-foot>b{text-align:right;color:#4bdc97;font-size:6px}
 .seven-robot-panel .seven-safety{color:#72877f;font-size:8px;line-height:1.45;margin-top:9px}
 @media(max-width:480px){.seven-robot-panel{padding:12px!important}.seven-robot-core{gap:9px;padding:10px}.seven-robot-readout strong{font-size:11px}.seven-selected-market{gap:4px}.seven-selected-market>div{padding:7px 5px}.seven-selected-market small{font-size:5px}.seven-robot-foot{font-size:6px}}
+
+
+/* SEVEN 7 robot console refinement: compact target-only display */
+.seven-robot-panel{padding:12px 14px!important;border-radius:13px!important}
+.seven-robot-panel .seven-section-heading{margin-bottom:9px}
+.seven-robot-core{padding:9px 11px;gap:9px;min-height:58px}
+.seven-robot-orb{width:34px;height:34px;border-radius:9px}
+.seven-robot-orb span{font-size:22px}
+.seven-robot-readout strong{font-size:12px}
+.seven-selected-market{margin-top:6px;gap:5px}
+.seven-selected-market>div{padding:6px 7px}
+.seven-robot-core.is-searching .seven-robot-orb{animation:seven-robot-pulse 1.8s ease-in-out infinite}
+.seven-robot-core.is-searching .seven-robot-readout strong{color:#a7b8c8}
+.seven-robot-core.has-selection .seven-robot-orb{box-shadow:0 0 0 1px #22e58e55,inset 0 0 16px #22e58e22}
+.seven-robot-indicator i.active{animation:seven-robot-led 1.4s ease-in-out infinite}
+@keyframes seven-robot-pulse{50%{box-shadow:0 0 0 5px #22e58e12,inset 0 0 18px #22e58e35}}
+@keyframes seven-robot-led{50%{opacity:.45;box-shadow:0 0 3px #22e58e55}}
