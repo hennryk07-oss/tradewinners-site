@@ -109,7 +109,10 @@ function App() {
 
                     const { api_base } = await import('@/external/bot-skeleton');
                     await api_base.init(true);
-                    window.history.replaceState({}, '', '/bot');
+                    const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
+                    sessionStorage.removeItem('seven7_strategy_return_to');
+                    window.history.replaceState({}, '', strategyReturnTo || '/bot');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
                     console.error('No accounts returned after authentication');
