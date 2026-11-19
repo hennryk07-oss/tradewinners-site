@@ -44,7 +44,7 @@ export function analyzeCandlestickIntelligence(samples: TickSample[]): Candlesti
         candles.push({ open: group[0], high: Math.max(...group), low: Math.min(...group), close: group[group.length - 1] });
     }
     if (candles.length < 35) return {
-        ready: false, direction: 'NEUTRAL', candle: candles.at(-1) ?? null,
+        ready: false, direction: 'NEUTRAL', candle: candles[candles.length - 1] ?? null,
         macdHistogram: null, rsi: null, balanceOfPower: null, aligned: false,
         reason: 'Collecting at least 35 completed five-tick candles for indicator warm-up.',
     };
