@@ -2,8 +2,8 @@ import { CapitalEfficiencyGuardian, selectPositiveExpectedValueQuote, SingleTrad
 import type { DurationEvidence } from './analytics';
 
 const evidence = (lowerBound: number, validated = true): DurationEvidence => ({
-  duration: 1, trainObservations: 300, testObservations: 120, testWins: 100,
-  trainWinRate: 0.8, testWinRate: 0.83, lowerBound, validated,
+  duration: 1, trainObservations: 300, validationObservations: 80, testObservations: 120, testWins: 100,
+  trainWinRate: 0.8, validationWinRate: 0.82, testWinRate: 0.83, lowerBound, validated,
 });
 
 describe('fixed stake execution controls', () => {
@@ -19,7 +19,7 @@ describe('fixed stake execution controls', () => {
   });
   test('selects only validated positive conservative expected value', () => {
     const quote = selectPositiveExpectedValueQuote(
-      { 1: validProposal, 2: { ...validProposal, id: 'proposal-2', payout: 1.5 } },
+      { 1: validProposal, 2: { ...validProposal, id: 'proposal-2', payout: 1.1 } },
       { 1: evidence(0.6), 2: { ...evidence(0.4), duration: 2 } },
       { symbol: 'R_10', stake: 0.35, balance: 1 }
     );
