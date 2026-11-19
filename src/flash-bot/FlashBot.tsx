@@ -5,7 +5,7 @@ import './flash-bot.scss';
 import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
 import { VolatilityMarketScanner, type MarketSnapshot } from './intelligence/market-scanner';
 import { isEligibleDigit, type DurationEvidence } from './intelligence/analytics';
-import { selectPositiveExpectedValueQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
+import { buildDerivBuyRequest, selectPositiveExpectedValueQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
 import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -239,7 +239,7 @@ export default function FlashBot() {
                         const buyId=++req.current;signal.reqId=buyId;
                         setEngine('EXECUTING');setAnalysis(false);
                         logRef.current('Validated signal. One fixed-stake purchase only. Conservative out-of-sample expected net: '+quoteSelection.conservativeExpectedNet.toFixed(4)+' '+currencyRef.current+'.');
-                        const buyPayload=quote.streamed?{buy:quote.id,price:quoteSelection.cost,req_id:buyId}:{buy:'1',parameters:{amount:signal.stake,basis:'stake',contract_type:'DIGITOVER',currency:currencyRef.current,duration:quoteSelection.duration,duration_unit:'t',underlying_symbol:signal.symbol,barrier:'2'},price:quoteSelection.cost,req_id:buyId};
+                        const buyPayload=buildDerivBuyRequest({proposal:quote,cost:quoteSelection.cost,reqId:buyId,stake:signal.stake,symbol:signal.symbol,currency:currencyRef.current,duration:quoteSelection.duration});
                         if(!send(buyPayload)){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
