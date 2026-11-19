@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import './bot-hub.scss';
 
 const strategies = [
-    { id: 'smart-trader', number: '01', name: 'Smart Trader', subtitle: 'SEVEN 7 AI analysis trading terminal', contract: 'DERIV · DIGIT CONTRACTS · AI ANALYSIS', description: 'Connect Deriv inside SEVEN 7, compare expiry-aligned digit outcomes and review confidence and stability before demo execution.', accent: 'violet', href: '/prime-bot' },
+    { id: 'smart-trader', number: '01', name: 'Smart Trader', subtitle: 'SEVEN 7 AI analysis trading terminal', contract: 'DERIV · DIGIT CONTRACTS · AI ANALYSIS', description: 'Connect Deriv inside SEVEN 7, compare expiry-aligned digit outcomes and review confidence and stability before demo execution.', accent: 'violet', href: '/smart-trader' },
     { id: 'over2', number: '02', name: 'Over 2', subtitle: 'Last digit 3–9', contract: 'DIGITOVER · BARRIER 2', description: 'The dedicated Over 2 digit strategy with regime intelligence and fixed-stake controls.', accent: 'mint' },
 ];
 
