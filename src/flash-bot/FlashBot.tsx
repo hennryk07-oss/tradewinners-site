@@ -103,8 +103,10 @@ export default function FlashBot() {
     },[]);
 
     const settle = useCallback((contract:Contract) => {
-        const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
         const meta=activeContracts.current.get(String(contract.contract_id));
+        const reportedPnl=Number(contract.profit||0), contractStatus=String(contract.status||'').toLowerCase();
+        const pnl=contractStatus==='lost'&&reportedPnl>=0&&meta?-meta.stake:reportedPnl;
+        const won=contractStatus==='won'||(contractStatus!=='lost'&&pnl>0);
         if(meta){
             riskGuardian.current.settled(pnl);signalGate.current.finish(meta.signalKey);
             strategyEvaluator.current.record({signalId:String(contract.contract_id),strategyId:meta.mode==='normal'?'over2-fixed-stake-3-9':'parity-recovery-even-odd',timestamp:Date.now(),stake:meta.stake,netPnl:pnl,won});
