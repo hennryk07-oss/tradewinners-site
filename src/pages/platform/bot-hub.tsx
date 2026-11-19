@@ -10,7 +10,7 @@ const BotHub = () => (
     <main className='seven-bot-hub'>
         <header className='seven-bot-hub__header'>
             <Link to='/' className='seven-bot-hub__brand'><img src='/seven7-logo.svg' alt='SEVEN 7' /></Link>
-            <nav><Link to='/'>Platform Home</Link><Link to='/funds'>Account &amp; Funds</Link></nav>
+            <nav><Link to='/'>Platform Home</Link><Link to='/funds'>Account &amp; Funds</Link><Link to='/tools'>Advanced Tools</Link></nav>
             <span className='seven-bot-hub__status'><i /> SEVEN 7 WORKSPACE</span>
         </header>
         <section className='seven-bot-hub__intro'>
@@ -31,6 +31,7 @@ const BotHub = () => (
                 </article>
             ))}
         </section>
+        <section className='seven-bot-hub__tools-card'><div><span>SEVEN 7 · ANALYSIS LAB</span><h2>Advanced trading tools</h2><p>Inspect DBot XML, analyze digit samples and calculate batch exposure before trading.</p></div><Link to='/tools' className='seven-bot-hub__action'>Open Analysis Lab <span>↗</span></Link></section>
         <footer className='seven-bot-hub__footer'>SEVEN 7 PLATFORM</footer>
     </main>
 );
