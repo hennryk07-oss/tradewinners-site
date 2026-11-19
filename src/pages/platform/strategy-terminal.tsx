@@ -9,10 +9,7 @@ import './strategy-terminal.scss';
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 
 const engines = {
-    parity: { number: '02', name: 'Parity Intelligence', subtitle: 'Even / Odd', contracts: 'DIGITEVEN · DIGITODD', duration: '1 tick', detail: 'Independent digit-parity outcomes with chronological holdout evidence.' },
-    'rise-fall': { number: '03', name: 'Rise / Fall', subtitle: 'Price direction', contracts: 'CALL · PUT', duration: '1 tick', detail: 'Independent entry-to-expiry price-direction evidence for CALL and PUT.' },
-    asian: { number: '04', name: 'Asian Up / Down', subtitle: 'Five-tick average context', contracts: 'ASIANU · ASIAND', duration: 'Exactly 5 ticks', detail: 'Five-tick average-price evaluation including the entry spot.' },
-    'in-out': { number: '05', name: 'In / Out', subtitle: 'Ends Between / Ends Outside', contracts: 'EXPIRYRANGE · EXPIRYMISS', duration: '5 ticks', detail: 'Expiry displacement evaluated against explicit ascending barrier offsets.' },
+    'rise-fall': { number: '02', name: 'Rise / Fall', subtitle: 'Candlestick direction', contracts: 'CALL · PUT', duration: '1 tick', detail: 'Candlestick direction is the primary signal; MACD, RSI and Balance of Power are analyzed in the background.' },
 } as const;
 
 const initialSnapshot: StrategyBotSnapshot = {
@@ -209,21 +206,9 @@ export default function StrategyTerminal() {
                         <span>{item.status.toUpperCase()} · {item.contractType} · contract {item.contractId}</span>
                         <b>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</b>
                     </div>
-                )) : <p>No settled demo contracts yet. The bot stands aside when its evidence or proposal gates fail.</p>}
+                )) : null}
             </section>
-            <section className='seven-strategy-terminal__safeguards'>
-                <h2>Safety and activation status</h2>
-                <ul>
-                    <li>Only Deriv demo accounts are accepted by this workspace.</li>
-                    <li>Each market must pass active-symbol and exact strategy-contract availability checks.</li>
-                    <li>At least 150 independent ticks, stable market regime, chronological holdout evidence and positive conservative expected value are required.</li>
-                    <li>Every proposal must be fresh, streamed, match the selected contract, market, fixed stake and expiry, and clear balance checks.</li>
-                    <li>One open contract maximum; portfolio reconciliation blocks trading when an existing contract is present.</li>
-                    <li>Stopping blocks new signals but does not cancel an accepted buy or prematurely close an open contract.</li>
-                </ul>
-                <p>Demo execution is enabled for testing only. A successful build does not guarantee profitable trades or authorize real-money activation.</p>
-            </section>
-            <footer><Link to='/bots'>← Return to all five strategies</Link><span>SEVEN 7 · No guaranteed returns</span></footer>
+            <footer><Link to='/bots'>← Return to SEVEN 7 bots</Link><span>SEVEN 7 · No guaranteed returns</span></footer>
         </main>
     );
 }
