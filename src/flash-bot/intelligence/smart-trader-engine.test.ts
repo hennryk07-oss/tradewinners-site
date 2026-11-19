@@ -59,6 +59,21 @@ describe('Smart Trader contract guards', () => {
         const match = analyzeDigitCandidates(history, 'DIGITMATCH', 1);
         expect(match.candidates).toHaveLength(10);
         expect(match.best?.estimatedProbability).toBeCloseTo(0.1, 1);
+        expect(match.best?.trainingProbability).toBeCloseTo(0.1, 1);
+        expect(match.best?.recentProbability).toBeCloseTo(0.1, 1);
+        expect(match.best?.stability).toBeCloseTo(1, 5);
+        expect(match.trainingSamples).toBeGreaterThan(40);
+        expect(match.testSamples).toBeGreaterThan(40);
+    });
+
+    it('aligns scanner outcomes to the selected expiry duration', () => {
+        const history: SmartTraderTick[] = Array.from({ length: 300 }, (_, i) => ({ quote: 100 + i, digit: i % 10, epoch: i }));
+        const oneTick = analyzeDigitCandidates(history, 'DIGITMATCH', 1);
+        const fiveTicks = analyzeDigitCandidates(history, 'DIGITMATCH', 5);
+        expect(oneTick.horizon).toBe(1);
+        expect(fiveTicks.horizon).toBe(5);
+        expect(fiveTicks.testSamples).toBeLessThan(oneTick.testSamples);
+        expect(analyzeDigitCandidates(history, 'DIGITMATCH', 250).best).toBeNull();
     });
 
     it('does not rank unsupported contract types or insufficient tick history', () => {
