@@ -47,7 +47,7 @@ const Platform = () => {
                 <div className='seven-platform__hero-copy'>
                     <div className='seven-platform__eyebrow'><i /> SEVEN 7 PLATFORM</div>
                     <h1>SEVEN 7<br /><em>PLATFORM.</em></h1>
-                    <p>Your trading home for Deriv account access, M-Pesa payment-agent guidance and the SEVEN 7 automated trading workspace. Your Deriv funds stay in your own Deriv account; TradeWinners does not receive or hold customer funds.</p>
+                    <p>Your trading home for Deriv account access, M-Pesa payment-agent guidance and the standard Deriv Bot workspace. Your Deriv funds stay in your own Deriv account; TradeWinners does not receive or hold customer funds.</p>
                     <div className='seven-platform__hero-actions'>
                         <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Explore Bot <span>↗</span></Link>
                         <Link to='/funds' className='seven-platform__button seven-platform__button--light'>Deposit / Withdraw</Link>
@@ -58,7 +58,7 @@ const Platform = () => {
                     <div className='seven-platform__visual-glow' />
                     <div className='seven-platform__preview'>
                         <div className='seven-platform__preview-top'><img src='/seven7-logo.svg' alt='' /><span><i /> WORKSPACE PREVIEW</span></div>
-                        <div className='seven-platform__preview-title'>Trading overview <small>SEVEN 7 BOT</small></div>
+                        <div className='seven-platform__preview-title'>Trading overview <small>DERIV BOT</small></div>
                         <div className='seven-platform__preview-chart'>
                             <div className='seven-platform__chart-label'><b>Market activity</b><span>Live when connected</span></div>
                             <svg viewBox='0 0 520 150' role='img' aria-label='Illustrative market trend line'><defs><linearGradient id='sevenChartFill' x1='0' x2='0' y1='0' y2='1'><stop offset='0%' stopColor='#16a879' stopOpacity='.25' /><stop offset='100%' stopColor='#16a879' stopOpacity='0' /></linearGradient></defs><path d='M0 118 C32 112 38 82 76 91 S124 120 155 82 S204 67 230 80 S274 45 310 60 S350 86 378 52 S426 43 450 25 S492 35 520 8 L520 150 L0 150Z' fill='url(#sevenChartFill)' /><path d='M0 118 C32 112 38 82 76 91 S124 120 155 82 S204 67 230 80 S274 45 310 60 S350 86 378 52 S426 43 450 25 S492 35 520 8' fill='none' stroke='#12a879' strokeWidth='3' strokeLinecap='round' /></svg>
@@ -93,9 +93,9 @@ const Platform = () => {
                     </article>
                     <article className='seven-platform__card seven-platform__card--bot'>
                         <div className='seven-platform__card-top'><span className='seven-platform__card-icon'>⌁</span><span className='seven-platform__card-number'>02 / AUTOMATION</span></div>
-                        <div className='seven-platform__card-tag'>SEVEN 7 BOT DASHBOARD</div>
+                        <div className='seven-platform__card-tag'>DERIV BOT DASHBOARD</div>
                         <h3>Your bot. Your session. Your decisions.</h3>
-                        <p>Connect your own Deriv trading account, choose Demo or Real, configure SEVEN 7 and monitor bot activity from a dedicated trading workspace.</p>
+                        <p>Connect your own Deriv trading account, choose Demo or Real, configure your Deriv Bot and monitor trading activity from a dedicated trading workspace.</p>
                         <Link to='/bot' className='seven-platform__card-cta'>Explore bot dashboard <span>↗</span></Link>
                         <div className='seven-platform__card-foot'><span /> Existing bot experience preserved</div>
                     </article>
@@ -110,15 +110,15 @@ const Platform = () => {
                     <p>Use the platform at your own pace. You choose when to connect, fund and trade.</p>
                 </div>
                 <div className='seven-platform__step-grid'>
-                    <article><b>01</b><div className='seven-platform__step-line' /><h3>Connect your Deriv account</h3><p>Sign in through Deriv's official authorization flow. SEVEN 7 does not ask for your Deriv password.</p></article>
+                    <article><b>01</b><div className='seven-platform__step-line' /><h3>Connect your Deriv account</h3><p>Sign in through Deriv's official authorization flow. Deriv's official authorization flow keeps your password with Deriv.</p></article>
                     <article><b>02</b><div className='seven-platform__step-line' /><h3>Choose your workflow</h3><p>Use the payment-agent directory for M-Pesa options, or enter the separate bot dashboard to trade.</p></article>
                     <article><b>03</b><div className='seven-platform__step-line' /><h3>Stay in control</h3><p>Review agent terms and bot settings carefully. Real-money trading carries risk and can result in losses.</p></article>
                 </div>
             </section>
 
             <section className='seven-platform__final-cta'>
-                <div><div className='seven-platform__eyebrow'>READY WHEN YOU ARE</div><h2>Your SEVEN 7 workspace starts here.</h2><p>Your trading dashboard is one click away.</p></div>
-                <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Open SEVEN 7 BOT <span>↗</span></Link>
+                <div><div className='seven-platform__eyebrow'>READY WHEN YOU ARE</div><h2>Your Deriv Bot workspace starts here.</h2><p>Your trading dashboard is one click away.</p></div>
+                <Link to='/bot' className='seven-platform__button seven-platform__button--primary'>Open Deriv Bot <span>↗</span></Link>
             </section>
 
             <footer className='seven-platform__footer'>
