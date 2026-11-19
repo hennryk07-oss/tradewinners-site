@@ -63,6 +63,7 @@ export default function PrimeBot() {
     const disconnect = useCallback(() => {
         running.current = false;
         buying.current = false;
+        proposalSamples.current = [];
         openContract.current = null;
         socket.current?.close();
         socket.current = null;
@@ -93,7 +94,7 @@ export default function PrimeBot() {
                 if (socket.current !== ws) return;
                 let msg: any;
                 try { msg = JSON.parse(String(event.data)); } catch { return; }
-                if (msg.error) { proposalPending.current = false; buying.current = false; setStatus(msg.error.message || 'DERIV API ERROR'); return; }
+                if (msg.error) { proposalPending.current = false; proposalSamples.current = []; buying.current = false; setStatus(msg.error.message || 'DERIV API ERROR'); return; }
                 if (msg.msg_type === 'active_symbols') {
                     const rows = (msg.active_symbols || []).filter((m: Market) => m.symbol && m.display_name);
                     setMarkets(rows);
