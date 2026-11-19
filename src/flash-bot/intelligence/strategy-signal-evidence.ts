@@ -78,15 +78,19 @@ function outcome(input: StrategyEvidenceInput, index: number): boolean | null {
     if (contractType === 'PUT') return endQuote < startQuote;
 
     if (contractType === 'ASIANU' || contractType === 'ASIAND') {
-        const path = samples.slice(index + 1, index + durationTicks + 1).map(item => Number(item.quote));
-        if (path.length !== durationTicks || path.some(value => !Number.isFinite(value))) return null;
+        // Deriv's Asian average includes both the entry spot and the final tick.
+        const path = samples.slice(index, index + durationTicks + 1).map(item => Number(item.quote));
+        if (path.length !== durationTicks + 1 || path.some(value => !Number.isFinite(value))) return null;
         const aboveAverage = endQuote > mean(path);
         return contractType === 'ASIANU' ? aboveAverage : !aboveAverage;
     }
 
     if (contractType === 'EXPIRYRANGE' || contractType === 'EXPIRYMISS') {
         if (!Number.isFinite(lowerBarrier) || !Number.isFinite(upperBarrier) || lowerBarrier! >= upperBarrier!) return null;
-        const inside = endQuote >= lowerBarrier! && endQuote <= upperBarrier!;
+        // Deriv's In/Out barriers are offsets from entry spot, not absolute prices.
+        // Ends Between is strict: equality with either barrier is outside.
+        const exitOffset = endQuote - startQuote;
+        const inside = exitOffset > lowerBarrier! && exitOffset < upperBarrier!;
         return contractType === 'EXPIRYRANGE' ? inside : !inside;
     }
     return null;
@@ -128,10 +132,14 @@ export function evaluateStrategyEvidence(input: StrategyEvidenceInput): Strategy
 
     const trainEnd = Math.floor(input.samples.length * 0.6);
     const validationEnd = Math.floor(input.samples.length * 0.8);
+    // Keep every contract's full entry-to-expiry path inside one chronological
+    // partition. Do not let a training entry settle using validation/test ticks.
     for (let i = 0; i + input.durationTicks < input.samples.length; i++) {
+        const partition = i < trainEnd ? 'training' : i < validationEnd ? 'validation' : 'test';
+        const partitionEnd = partition === 'training' ? trainEnd : partition === 'validation' ? validationEnd : input.samples.length;
+        if (i + input.durationTicks >= partitionEnd) continue;
         const won = outcome(input, i);
         if (won === null) continue;
-        const partition = i < trainEnd ? 'training' : i < validationEnd ? 'validation' : 'test';
         observations[partition]++;
         if (won) wins[partition]++;
     }
