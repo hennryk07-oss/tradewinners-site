@@ -15,8 +15,10 @@ describe('Deriv contract settlement semantics in historical evidence', () => {
             durationTicks: 2, breakEvenProbability: 0.5,
         });
         expect(result.observations.test).toBeGreaterThan(0);
-        // [10, 0, 5] has an inclusive average of 5, so equality is not a win.
-        expect(result.wins.test).toBe(0);
+        // Each three-tick window includes its entry spot. Across the untouched
+        // test partition, the repeating [10, 0, 5] path yields 13 strict wins;
+        // excluding the entry spot would incorrectly yield 27.
+        expect(result.wins.test).toBe(13);
     });
 
     it('does not count equality with the Asian average as a win for either direction', () => {
