@@ -334,7 +334,7 @@ export default function FlashBot() {
         takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);setMarketRows(intelligence.current.snapshot());
-        log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 500 ticks and 100 out-of-sample observations before a market can qualify. One fixed-stake purchase per signal; no batches or recovery multipliers.');
+        log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 1,000 combined historical/live ticks and 100 out-of-sample observations before a market can qualify. One fixed-stake purchase per signal; no batches or recovery multipliers.');
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);setMarketRows(intelligence.current.snapshot());halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
@@ -393,6 +393,8 @@ export default function FlashBot() {
     const verifiedMarkets=marketRows.filter(item=>item.connection==='SUBSCRIBED');
     const bestTickCount=marketRows.reduce((best,item)=>Math.max(best,item.sampleCount),0);
     const bestHistoricalCount=marketRows.reduce((best,item)=>Math.max(best,item.historicalCount),0);
+    const fullyWarmedMarkets=marketRows.filter(item=>item.sampleCount>=1000).length;
+    const verifiedMarketCount=verifiedMarkets.length;
     return <main className="flash-app seven-app">
         <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
@@ -424,7 +426,7 @@ export default function FlashBot() {
                     <div><small>TICK EVIDENCE</small><b>{selectedMarket.sampleCount}</b></div>
                 </div>}
                 <div className="seven-robot-foot"><span><i/> BACKGROUND SCAN ACTIVE</span><b>{selectedMarket?'ONE MARKET SELECTED':'NO TRADE · WAITING FOR VALID SIGNAL'}</b></div>
-                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped. {intelligence.current.isActive ? verifiedMarkets.length || bestHistoricalCount ? bestHistoricalCount < 1000 ? `Loading historical window: ${bestHistoricalCount}/1000 ticks; live updates are being collected in parallel (${bestTickCount} total).` : `Historical window loaded: 1000/1000 ticks. The robot is completing independent validation checks before considering a trade.` : "Waiting for Deriv to verify markets and return historical ticks." : "Start the bot to begin background scanning."} A market switch never forces a trade.</p>
+                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped. {intelligence.current.isActive ? verifiedMarketCount===0 ? "Waiting for Deriv to verify supported markets and start live tick streams." : fullyWarmedMarkets===0 ? `Historical warm-up: ${bestHistoricalCount}/1000 ticks on the most advanced verified market; live ticks are collected in parallel (${bestTickCount} total). If history is unavailable, live ticks continue to fill the window.` : selectedMarket ? `A validated market is selected from ${fullyWarmedMarkets} fully warmed market(s). Fresh live proposals and risk checks are still required before purchase.` : `Evidence window complete on ${fullyWarmedMarkets} market(s). No market currently passes every independent validation, regime, digit and opportunity check. The bot is scanning for the next valid signal; it will not force a trade.` : "Start the bot to begin background scanning."} A market switch never forces a trade.</p>
             </section>
             <section className="seven-controls">
                 <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
