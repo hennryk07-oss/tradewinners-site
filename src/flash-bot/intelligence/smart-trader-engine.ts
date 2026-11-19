@@ -126,6 +126,73 @@ export function wilsonLowerBound(wins: number, total: number, z = 1.96): number 
     return (p + z2 / (2 * total) - z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)) / (1 + z2 / total);
 }
 
+export type DigitProbabilityCandidate = {
+    barrier: string;
+    estimatedProbability: number;
+    lowerConfidenceBound: number;
+    samples: number;
+};
+
+export type DigitScanResult = {
+    contractType: string;
+    candidates: DigitProbabilityCandidate[];
+    best: DigitProbabilityCandidate | null;
+    reason: string;
+};
+
+/**
+ * Ranks digit barriers using a chronological 70/30 train/test split.
+ * This is a descriptive scanner only: it never places an order. The live
+ * Deriv proposal and the normal SmartTrader EV gate remain mandatory.
+ */
+export function analyzeDigitCandidates(
+    ticks: SmartTraderTick[],
+    contractType: string,
+    duration = 1,
+): DigitScanResult {
+    const supported = new Set(['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF']);
+    if (!supported.has(contractType)) {
+        return { contractType, candidates: [], best: null, reason: 'Choose DIGITOVER, DIGITUNDER, DIGITMATCH or DIGITDIFF to scan digit barriers.' };
+    }
+    if (!Number.isInteger(duration) || duration < 1) {
+        return { contractType, candidates: [], best: null, reason: 'Choose a valid whole-number tick duration before scanning.' };
+    }
+    if (ticks.length < 200) {
+        return { contractType, candidates: [], best: null, reason: 'At least 200 tick observations are required before the scanner can rank digit barriers.' };
+    }
+    const test = ticks.slice(Math.floor(ticks.length * 0.7));
+    const outcomes = test.slice(duration);
+    if (outcomes.length < 40) {
+        return { contractType, candidates: [], best: null, reason: 'Fewer than 40 out-of-sample outcomes are available. Collect more ticks.' };
+    }
+    const barriers = contractType === 'DIGITOVER' ? Array.from({ length: 9 }, (_, i) => i)
+        : contractType === 'DIGITUNDER' ? Array.from({ length: 9 }, (_, i) => i + 1)
+        : Array.from({ length: 10 }, (_, i) => i);
+    const candidates = barriers.map(barrier => {
+        const wins = outcomes.reduce((count, tick) => {
+            const won = contractType === 'DIGITOVER' ? tick.digit > barrier
+                : contractType === 'DIGITUNDER' ? tick.digit < barrier
+                : contractType === 'DIGITMATCH' ? tick.digit === barrier
+                : tick.digit !== barrier;
+            return count + (won ? 1 : 0);
+        }, 0);
+        return {
+            barrier: String(barrier),
+            estimatedProbability: wins / outcomes.length,
+            lowerConfidenceBound: wilsonLowerBound(wins, outcomes.length),
+            samples: outcomes.length,
+        };
+    }).sort((a, b) => b.lowerConfidenceBound - a.lowerConfidenceBound || b.estimatedProbability - a.estimatedProbability);
+    return {
+        contractType,
+        candidates,
+        best: candidates[0] ?? null,
+        reason: candidates.length
+            ? 'Ranked from the latest chronological out-of-sample window. This is historical evidence, not a prediction or guarantee; verify the live Deriv payout before trading.'
+            : 'No eligible digit candidates were produced.',
+    };
+}
+
 /**
  * Conservative, empirical signal gate. Only contract families with a
  * well-defined historical outcome in this local sample model are executable.

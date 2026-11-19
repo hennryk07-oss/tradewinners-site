@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
-    analyzeSmartTrader, buildSmartTraderProposal, validateSmartTraderProposal,
+    analyzeDigitCandidates, analyzeSmartTrader, buildSmartTraderProposal, validateSmartTraderProposal,
     type SmartTraderOptions, type SmartTraderTick, type SmartTraderSignal,
 } from '@/flash-bot/intelligence/smart-trader-engine';
 import './prime-bot.scss';
@@ -46,6 +46,7 @@ export default function PrimeBot() {
     const [payout, setPayout] = useState<number | null>(null);
     const [lastTrade, setLastTrade] = useState('No trades this session');
     const [net, setNet] = useState(0);
+    const [digitScan, setDigitScan] = useState<ReturnType<typeof analyzeDigitCandidates> | null>(null);
 
     const optionsRef = useRef({ symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets });
     optionsRef.current = { symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets };
@@ -219,6 +220,17 @@ export default function PrimeBot() {
         }
     }, [connected, symbol, currency, send]);
 
+    const scanDigits = () => {
+        const result = analyzeDigitCandidates(ticksRef.current, contractType, Number(duration));
+        setDigitScan(result);
+        if (result.best) {
+            setBarrier(result.best.barrier);
+            setStatus('AI SCAN COMPLETE · REVIEW LIVE PAYOUT BEFORE TRADING');
+        } else {
+            setStatus('AI SCAN NEEDS MORE DATA');
+        }
+    };
+
     const start = () => {
         if (!connected || !symbol || !contractType || Number(stake) <= 0 || !Number.isInteger(Number(duration)) || Number(duration) < 1) return;
         try {
@@ -245,7 +257,7 @@ export default function PrimeBot() {
                 <nav><Link to='/'>Home</Link><Link to='/funds'>Funds</Link><Link to='/bots'>Bots</Link></nav>
                 <span className='prime-live'><i />{connected ? 'DEMO CONNECTED' : 'OFFLINE'}</span>
             </header>
-            <section className='prime-hero'><div><small>SEVEN 7 · SMARTTRADER-STYLE TERMINAL</small><h1>Prime Bot</h1><p>Choose your market and contract. Prime Bot analyses the selected setup and can automatically trade qualifying signals on your Deriv demo account.</p></div><b>DEMO MODE</b></section>
+            <section className='prime-hero'><div><small>SEVEN 7 · SMARTTRADER-INSPIRED · SEVEN 7 AI TERMINAL</small><h1>Prime AI Bot</h1><p>Choose your market and contract type. Use AI Scanner to rank the strongest historical digit barrier for your selected contract, then review the live Deriv proposal before any demo trade.</p></div><b>DEMO MODE</b></section>
             <section className='prime-layout'>
                 <div className='prime-main'>
                     <div className='prime-card'>
@@ -260,12 +272,22 @@ export default function PrimeBot() {
                             <label>SECOND BARRIER<input value={barrier2} onChange={e => setBarrier2(e.target.value)} placeholder='For range contracts' /></label>
                         </div>
                         <p className='prime-hint'>The available contract list is loaded from Deriv for the selected market. Some contract families need additional dedicated analysis and remain NO TRADE until validated.</p>
-                        <div className='prime-buttons'><button onClick={authorize} disabled={loading || connected}>{loading ? 'CONNECTING…' : connected ? 'DEMO CONNECTED' : 'CONNECT DERIV DEMO'}</button><button className='prime-start' onClick={start} disabled={!connected || running.current || !contractType}>▶ START AUTO TRADING</button><button className='prime-stop' onClick={stop} disabled={!connected}>STOP</button></div>
+                        <div className='prime-buttons'><button onClick={authorize} disabled={loading || connected}>{loading ? 'CONNECTING…' : connected ? 'DERIV CONNECTED' : 'CONNECT WITH DERIV'}</button><button className='prime-scan-button' onClick={scanDigits} disabled={!contractType || history.length < 200}>✦ AI SCAN DIGIT PROBABILITIES</button><button className='prime-start' onClick={start} disabled={!connected || running.current || !contractType}>▶ START AUTO TRADING</button><button className='prime-stop' onClick={stop} disabled={!connected}>STOP</button></div>
                     </div>
                     <div className='prime-card'>
                         <div className='prime-card-heading'><div><small>LIVE MARKET DATA</small><h2>Recent price movement</h2></div><span>{history.length} OBSERVATIONS</span></div>
                         <div className='prime-chart'>{history.slice(-36).map((t,i) => <i key={t.epoch + '-' + i} style={{height: (12 + Math.min(76, Math.abs(t.quote - (history[Math.max(0, history.length-36)].quote || t.quote)) * 100)) + '%'}} />)}</div>
                         <div className='prime-price'><span>Latest quote</span><b>{history.length ? history[history.length-1].quote : '--'}</b><span>Last digit: {history.length ? history[history.length-1].digit : '--'}</span></div>
+                    </div>
+                    <div className='prime-card prime-digit-scan'>
+                        <div className='prime-card-heading'><div><small>CONTRACT-AWARE AI SCANNER</small><h2>Digit probability ranking</h2></div><span>{digitScan ? 'SCAN COMPLETE' : 'READY TO SCAN'}</span></div>
+                        <p className='prime-scan-context'>Selected contract: <b>{contractType || 'Choose a contract type'}</b> · Duration: <b>{duration} {durationUnit}</b></p>
+                        {digitScan ? <>
+                            <p className='prime-scan-reason'>{digitScan.reason}</p>
+                            {digitScan.best ? <div className='prime-best-digit'><span>TOP HISTORICAL BARRIER</span><b>{digitScan.best.barrier}</b><small>{(digitScan.best.estimatedProbability * 100).toFixed(1)}% observed · {(digitScan.best.lowerConfidenceBound * 100).toFixed(1)}% conservative lower bound</small></div> : null}
+                            {digitScan.candidates.slice(0, 5).map((candidate, index) => <div className='prime-digit-row' key={candidate.barrier}><span>#{index + 1} · Barrier {candidate.barrier}</span><b>{(candidate.estimatedProbability * 100).toFixed(1)}%</b><small>Lower bound {(candidate.lowerConfidenceBound * 100).toFixed(1)}%</small></div>)}
+                        </> : <p className='prime-scan-reason'>Select DIGITOVER, DIGITUNDER, DIGITMATCH or DIGITDIFF, collect at least 200 ticks, then press AI Scan. The best-ranked barrier is copied into the prediction field for your review.</p>}
+                        <small className='prime-scan-disclaimer'>Historical frequency is not a guaranteed next-tick probability. Scanner does not place trades. Live Deriv pricing, expected-value checks and risk limits remain in force.</small>
                     </div>
                 </div>
                 <aside className='prime-side'>
@@ -274,7 +296,7 @@ export default function PrimeBot() {
                     <div className='prime-card'><small>SESSION PERFORMANCE</small><strong className={net >= 0 ? 'prime-positive' : 'prime-negative'}>{net >= 0 ? '+' : ''}{net.toFixed(2)} {currency}</strong><p>{lastTrade}</p></div>
                 </aside>
             </section>
-            <footer className='prime-footer'>SEVEN 7 PRIME BOT · FIXED STAKE · NO MARTINGALE · DEMO ONLY</footer>
+            <footer className='prime-footer'>SEVEN 7 PRIME AI BOT · FIXED STAKE · NO MARTINGALE · DEMO ONLY</footer>
         </main>
     );
 }

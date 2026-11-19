@@ -1,4 +1,5 @@
 import {
+    analyzeDigitCandidates,
     analyzeSmartTrader,
     buildSmartTraderProposal,
     validateSmartTraderProposal,
@@ -45,6 +46,25 @@ describe('Smart Trader contract guards', () => {
         const history: SmartTraderTick[] = Array.from({ length: 240 }, (_, i) => ({ quote: 100 + i, digit: i % 10, epoch: i }));
         expect(analyzeSmartTrader(history, { ...base, contractType: 'MULTUP', multiplier: 10 }, 1.9).decision).toBe('NO_TRADE');
         expect(analyzeSmartTrader(history, { ...base, contractType: 'HIGHER', barrier: '100' }, 1.9).decision).toBe('NO_TRADE');
+    });
+
+    it('ranks digit barriers for the selected contract using out-of-sample ticks', () => {
+        const history: SmartTraderTick[] = Array.from({ length: 300 }, (_, i) => ({ quote: 100 + i, digit: i % 10, epoch: i }));
+        const over = analyzeDigitCandidates(history, 'DIGITOVER', 1);
+        expect(over.best?.barrier).toBe('0');
+        expect(over.best?.estimatedProbability).toBeGreaterThan(0.85);
+        expect(over.best?.samples).toBeGreaterThanOrEqual(40);
+        const under = analyzeDigitCandidates(history, 'DIGITUNDER', 1);
+        expect(under.best?.barrier).toBe('9');
+        const match = analyzeDigitCandidates(history, 'DIGITMATCH', 1);
+        expect(match.candidates).toHaveLength(10);
+        expect(match.best?.estimatedProbability).toBeCloseTo(0.1, 1);
+    });
+
+    it('does not rank unsupported contract types or insufficient tick history', () => {
+        const history: SmartTraderTick[] = Array.from({ length: 300 }, (_, i) => ({ quote: 100 + i, digit: i % 10, epoch: i }));
+        expect(analyzeDigitCandidates(history.slice(0, 100), 'DIGITMATCH').best).toBeNull();
+        expect(analyzeDigitCandidates(history, 'CALL').best).toBeNull();
     });
 
     it('computes a conservative Wilson lower confidence bound', () => {
