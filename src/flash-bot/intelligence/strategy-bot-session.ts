@@ -60,7 +60,7 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'in-out': ['EXPIRYRANGE', 'EXPIRYMISS'],
 };
 const MINIMUM_SAMPLES = 100;
-const RISE_FALL_CANDLE_WARMUP_SAMPLES = 175;
+const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 12000;
 
 /**
