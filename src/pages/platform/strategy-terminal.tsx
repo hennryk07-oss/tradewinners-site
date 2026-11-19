@@ -186,7 +186,7 @@ export default function StrategyTerminal() {
                         <div><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></div>
                         <div><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'seven-green' : 'seven-red'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></div>
                     </div>
-                    <div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>BACKGROUND CANDLE INTELLIGENCE</b><p>Five-tick candle direction selects Rise or Fall. MACD (12,26,9), RSI (14) and Balance of Power are analyzed in the background. The bot waits for a completed candle and indicator agreement.</p></div></div>
+                    <div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>BACKGROUND CANDLE INTELLIGENCE</b><p>A completed five-tick candle selects Rise or Fall. MACD (12,26,9), RSI (14) and Balance of Power are calculated quietly in the background and do not block a candle-direction signal.</p></div></div>
                     <div className="seven-stop-reason"><b>BOT STATUS</b><p>{snapshot.lastReason}</p></div>
                 </section>
                 <section className="seven-history">
