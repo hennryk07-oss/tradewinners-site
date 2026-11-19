@@ -72,7 +72,7 @@ export default function FlashBot() {
     const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
     const [logs,setLogs] = useState<string[]>([]);
-    const [history,setHistory] = useState<Array<{market:string;won:boolean;pnl:number;digit:number}>>([]);
+    const [history,setHistory] = useState<Array<{market:string;won:boolean;pnl:number;digit:number;accountType:'demo'|'real'}>>([]);
     const [tab,setTab] = useState<'bot'|'history'>('bot');
     const [connecting,setConnecting] = useState(false);
     const [welcomeVisible,setWelcomeVisible] = useState(false);
@@ -127,7 +127,7 @@ export default function FlashBot() {
         total.current+=pnl; count.current+=1; losses.current=won?0:losses.current+1;
         setProfit(total.current); setProgress(count.current); setLastPL((pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         setOutcome(won?'WIN':'LOSS');
-        setHistory(old=>[{market:NAMES[tradeMarket]||tradeMarket,won,pnl,digit:tradeDigit},...old].slice(0,50));
+        setHistory(old=>[{market:NAMES[tradeMarket]||tradeMarket,won,pnl,digit:tradeDigit,accountType:meta?.accountType||accountType},...old].slice(0,100));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) { pending.current=null; batchSubmitting.current=false; halt('Capital Protection: consecutive-loss limit reached. Trading stopped.'); }
         else if(takeProfitRef.current>0&&total.current>=takeProfitRef.current) { pending.current=null; batchSubmitting.current=false; halt('Take-profit target reached. No new purchases will be opened; any other open contract will settle.'); }
@@ -400,7 +400,7 @@ export default function FlashBot() {
             </section>
             <section className="seven-history">
                 <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><button onClick={()=>setTab(tab==='history'?'bot':'history')}>{tab==='history'?'HIDE HISTORY':'VIEW HISTORY'}</button></div>
-                {tab==='history'?(history.length?history.map((h,i)=><div className="seven-history-row" key={i}><span>{h.won?'WIN':'LOSS'} · {h.market} · entry {h.digit}</span><b className={h.pnl>=0?'seven-green':'seven-red'}>{h.pnl>=0?'+':''}{h.pnl.toFixed(2)} {currency}</b></div>):<p className="seven-empty">No completed trades yet.</p>):<div className="seven-empty">Trade outcomes will appear here after each contract settles.</div>}
+                {tab==='history'?(history.filter(h=>h.accountType===accountType).length?history.filter(h=>h.accountType===accountType).map((h,i)=><div className="seven-history-row" key={i}><span>{h.won?'WIN':'LOSS'} · {h.market} · entry {h.digit}</span><b className={h.pnl>=0?'seven-green':'seven-red'}>{h.pnl>=0?'+':''}{h.pnl.toFixed(2)} {currency}</b></div>):<p className="seven-empty">No completed trades yet.</p>):<div className="seven-empty">Trade outcomes will appear here after each contract settles.</div>}
             </section>
             <footer className="seven-footer">SEVEN 7 BOT <span>·</span> SMART SCAN · DISCIPLINED EXECUTION</footer>
         </main>
