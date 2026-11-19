@@ -148,3 +148,14 @@
 .seven-robot-indicator i.active{animation:seven-robot-led 1.4s ease-in-out infinite}
 @keyframes seven-robot-pulse{50%{box-shadow:0 0 0 5px #22e58e12,inset 0 0 18px #22e58e35}}
 @keyframes seven-robot-led{50%{opacity:.45;box-shadow:0 0 3px #22e58e55}}
+
+
+.seven-diagnostics{background:#fff;border:1px solid #e6eaf1;border-radius:20px;padding:22px;margin:20px auto;max-width:900px;box-shadow:0 5px 18px #14213d08}
+.seven-diagnostic-markets{display:grid;gap:8px}
+.seven-diagnostic-row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:12px;border:1px solid #edf0f5;border-radius:12px;background:#fafbfe}
+.seven-diagnostic-row>div:last-child{text-align:right}
+.seven-diagnostic-row b,.seven-diagnostic-logs>b{display:block;font-size:11px;color:#1e293b}
+.seven-diagnostic-row small{display:block;margin-top:4px;font-size:10px;color:#64748b}
+.seven-diagnostic-logs{margin-top:16px;padding-top:14px;border-top:1px solid #edf0f5}
+.seven-diagnostic-logs p{font-size:11px;line-height:1.5;color:#475569;border-top:1px solid #f1f5f9;padding:8px 0;margin:0;overflow-wrap:anywhere}
+@media(max-width:520px){.seven-diagnostic-row{align-items:flex-start;flex-direction:column}.seven-diagnostic-row>div:last-child{text-align:left}}
