@@ -27,11 +27,7 @@ const BotHub = () => (
                     <div className='seven-bot-hub__subtitle'>{strategy.subtitle}</div>
                     <div className='seven-bot-hub__contract'>{strategy.contract}</div>
                     <p>{strategy.description}</p>
-                    {strategy.state === 'available' ? (
-                        <Link className='seven-bot-hub__action' to='/bot'>Open Over 2 terminal <span>↗</span></Link>
-                    ) : (
-                        <Link className='seven-bot-hub__action' to={`/bots/${strategy.id}`}>Open engine workspace <span>↗</span></Link>
-                    )}
+                    {strategy.id === 'over2' ? (\n                        <Link className='seven-bot-hub__action' to='/bot'>Open Over 2 dashboard <span>↗</span></Link>\n                    ) : (\n                        <Link className='seven-bot-hub__action' to={`/bots/${strategy.id}`}>Open Rise / Fall dashboard <span>↗</span></Link>\n                    )}
                 </article>
             ))}
         </section>
