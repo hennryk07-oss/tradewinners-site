@@ -144,6 +144,14 @@ export default function FlashBot() {
     const connectSocket = useCallback((url:string,account:DerivAccount) => {
         socket.current?.close();
         const ws=new WebSocket(url); socket.current=ws;
+        intelligence.current.setUpdateListener(scanUpdate=>{
+            if(socket.current!==ws)return;
+            setMarketRows(scanUpdate.markets);
+            const selected=scanUpdate.markets.find(item=>item.selected);
+            setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');
+            if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}
+            if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);
+        });
         setAccountType(account.account_type); setLoginId(account.account_id);
         const initialBalance=Number(account.balance);
         if(Number.isFinite(initialBalance)){balanceRef.current=initialBalance;setBalance(initialBalance.toFixed(2));}else{balanceRef.current=0;setBalance('--');}
@@ -333,7 +341,7 @@ export default function FlashBot() {
         takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);setMarketRows(intelligence.current.snapshot());
-        log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 30 recent ticks with a short chronological validation window before a market can qualify. One fixed-stake purchase per signal; no batches or recovery multipliers.');
+        log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 100 recent ticks; AI regime and out-of-sample analysis runs asynchronously in the background so live tick handling stays responsive. One fixed-stake purchase per signal; no batches or recovery multipliers.');
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);setMarketRows(intelligence.current.snapshot());halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);

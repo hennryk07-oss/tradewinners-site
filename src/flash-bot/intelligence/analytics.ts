@@ -52,9 +52,9 @@ function distribution(values: TickSample[]): number[] {
  * digit-distribution statistic multiple times in the entry score.
  */
 export function analyzeRegime(samples: TickSample[]): RegimeAnalysis {
-  if (samples.length < 30) return { regime: 'INSUFFICIENT', sampleCount: samples.length, distributionDrift: 1, volatilityRatio: 0 };
-  const recent = samples.slice(-15);
-  const prior = samples.slice(-30, -15);
+  if (samples.length < 100) return { regime: 'INSUFFICIENT', sampleCount: samples.length, distributionDrift: 1, volatilityRatio: 0 };
+  const recent = samples.slice(-50);
+  const prior = samples.slice(-100, -50);
   const a = distribution(prior), b = distribution(recent);
   const distributionDrift = a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / 2;
   const returns: number[] = [];
@@ -64,9 +64,9 @@ export function analyzeRegime(samples: TickSample[]): RegimeAnalysis {
       returns.push(Math.abs((Number(current) - Number(previous)) / Number(previous)));
     }
   }
-  if (returns.length < 20) return { regime: 'INSUFFICIENT', sampleCount: samples.length, distributionDrift, volatilityRatio: 0 };
-  const baseline = median(returns.slice(0, -10));
-  const recentVolatility = median(returns.slice(-10));
+  if (returns.length < 80) return { regime: 'INSUFFICIENT', sampleCount: samples.length, distributionDrift, volatilityRatio: 0 };
+  const baseline = median(returns.slice(0, -40));
+  const recentVolatility = median(returns.slice(-40));
   const volatilityRatio = baseline > 0 ? recentVolatility / baseline : (recentVolatility === 0 ? 1 : Number.POSITIVE_INFINITY);
   if (distributionDrift > 0.45 || volatilityRatio > 3.5) {
     return { regime: 'UNFAVOURABLE', sampleCount: samples.length, distributionDrift, volatilityRatio };
@@ -110,8 +110,8 @@ export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 |
   const validationWinRate = validationObservations ? validationWins / validationObservations : 0;
   const testWinRate = testObservations ? testWins / testObservations : 0;
   const lowerBound = wilsonLowerBound(testWins, testObservations);
-  const validated = samples.length >= 30 && trainObservations >= 10 && validationObservations >= 3 &&
-    testObservations >= 5 && (validationObservations + testObservations) >= 8 && lowerBound > 0.30 &&
+  const validated = samples.length >= 100 && trainObservations >= 35 && validationObservations >= 10 &&
+    testObservations >= 10 && (validationObservations + testObservations) >= 20 && lowerBound > 0.30 &&
     testWinRate >= validationWinRate - 0.20;
   return { duration, trainObservations, validationObservations, testObservations, testWins, trainWinRate, validationWinRate, testWinRate, lowerBound, validated };
 }

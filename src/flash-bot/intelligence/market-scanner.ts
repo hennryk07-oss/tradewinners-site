@@ -53,7 +53,7 @@ type MarketState = {
 };
 
 const HISTORY_LIMIT = 300;
-const HISTORICAL_TICK_WINDOW = 30;
+const HISTORICAL_TICK_WINDOW = 100;
 const MINIMUM_SIGNAL_SCORE = 55;
 
 function availableContracts(response: any): any[] {
@@ -75,6 +75,8 @@ export class VolatilityMarketScanner {
   private activeSymbolsRequestId: number | null = null;
   private active = false;
   private selectedSymbol: string | null = null;
+  private updateListener: ((update: ScannerUpdate) => void) | null = null;
+  private analysisTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY) {
     this.registry = normalizeMarketRegistry(registry);
@@ -88,6 +90,10 @@ export class VolatilityMarketScanner {
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null,
       contractSupported: false, emittedEpoch: 0, pipSize: null,
     }));
+  }
+
+  setUpdateListener(listener: ((update: ScannerUpdate) => void) | null): void {
+    this.updateListener = listener;
   }
 
   start(send: Send): void {
@@ -104,6 +110,8 @@ export class VolatilityMarketScanner {
 
   stop(send?: Send): void {
     this.active = false;
+    this.analysisTimers.forEach(timer => clearTimeout(timer));
+    this.analysisTimers.clear();
     this.contractsRequests.clear();
     this.historyRequests.clear();
     this.activeSymbolsRequestId = null;
@@ -131,14 +139,27 @@ export class VolatilityMarketScanner {
     market.latestQuote = Number(latest.quote);
     market.lastDigit = latest.digit;
     market.latestEpoch = latest.epoch;
-    const regime = analyzeRegime(market.samples);
-    const evidence = {
-      1: evaluateDurationOutOfSample(market.samples, 1),
-      2: evaluateDurationOutOfSample(market.samples, 2),
-    };
-    market.regime = regime.regime;
-    market.evidence = evidence;
-    market.score = scoreMarket(regime, [evidence[1], evidence[2]]);
+    // Defer heavier scoring until after the Deriv WebSocket handler returns.
+    // Coalesce ticks per market so live tick handling remains responsive.
+    if (!this.analysisTimers.has(market.definition.symbol)) {
+      const symbol = market.definition.symbol;
+      const timer = setTimeout(() => {
+        this.analysisTimers.delete(symbol);
+        if (!this.active) return;
+        const current = this.markets.get(symbol);
+        if (!current || current.samples.length < 100) return;
+        const regime = analyzeRegime(current.samples);
+        const evidence = {
+          1: evaluateDurationOutOfSample(current.samples, 1),
+          2: evaluateDurationOutOfSample(current.samples, 2),
+        };
+        current.regime = regime.regime;
+        current.evidence = evidence;
+        current.score = scoreMarket(regime, [evidence[1], evidence[2]]);
+        this.updateListener?.(this.buildUpdate());
+      }, 0);
+      this.analysisTimers.set(symbol, timer);
+    }
   }
 
   private buildUpdate(): ScannerUpdate {
@@ -257,7 +278,7 @@ export class VolatilityMarketScanner {
       market.historyStatus = historical.length ? 'LOADED' : 'FAILED';
       market.historyError = historical.length ? null : 'Deriv returned an empty historical tick window.';
       this.ingestSamples(market, historical);
-      return this.buildUpdate();
+      return { markets: this.snapshot() };
     }
 
     const contractSymbol = this.contractsRequests.get(Number(data.req_id));
@@ -308,7 +329,7 @@ export class VolatilityMarketScanner {
     if (!Number.isInteger(digit) || digit < 0 || digit > 9) return null;
 
     this.ingestSamples(market, [{ digit, epoch, quote }]);
-    return this.buildUpdate();
+    return { markets: this.snapshot() };
   }
 
   getEvidence(symbol: string): Record<1 | 2, DurationEvidence> | null {

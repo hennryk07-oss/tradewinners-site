@@ -20,19 +20,19 @@ describe('volatility intelligence analytics', () => {
     expect(extractLastDigit(Number.NaN, 2)).toBe(-1);
   });
   test('uses separate chronological training and out-of-sample observations', () => {
-    const evidence = evaluateDurationOutOfSample(stableSamples(60), 1);
-    expect(evidence.trainObservations).toBeGreaterThan(10);
-    expect(evidence.testObservations).toBeGreaterThan(5);
+    const evidence = evaluateDurationOutOfSample(stableSamples(200), 1);
+    expect(evidence.trainObservations).toBeGreaterThan(35);
+    expect(evidence.testObservations).toBeGreaterThan(10);
     expect(evidence.validated).toBe(true);
   });
-  test('uses a bounded 30-tick minimum instead of waiting for 1000 ticks', () => {
-    expect(evaluateDurationOutOfSample(stableSamples(29), 1).validated).toBe(false);
-    const evidence = evaluateDurationOutOfSample(stableSamples(30), 1);
-    expect(evidence.validationObservations + evidence.testObservations).toBeGreaterThanOrEqual(8);
+  test('requires at least 100 ticks for market qualification', () => {
+    expect(evaluateDurationOutOfSample(stableSamples(99), 1).validated).toBe(false);
+    const evidence = evaluateDurationOutOfSample(stableSamples(100), 1);
+    expect(evidence.validationObservations + evidence.testObservations).toBeGreaterThanOrEqual(20);
     expect(evidence.validated).toBe(true);
   });
   test('classifies stable, sufficiently sampled markets without predicting a digit', () => {
-    expect(analyzeRegime(stableSamples(30)).regime).toBe('FAVOURABLE');
-    expect(analyzeRegime(stableSamples(20)).regime).toBe('INSUFFICIENT');
+    expect(analyzeRegime(stableSamples(100)).regime).toBe('FAVOURABLE');
+    expect(analyzeRegime(stableSamples(99)).regime).toBe('INSUFFICIENT');
   });
 });

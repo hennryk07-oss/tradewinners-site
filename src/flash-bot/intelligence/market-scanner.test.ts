@@ -28,7 +28,7 @@ describe('Deriv volatility market scanner', () => {
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.connection).toBe('UNAVAILABLE');
   });
 
-  test('keeps independent histories and selects a validated 3–9 opportunity', () => {
+  test('keeps independent histories and selects a validated 3–9 opportunity', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -45,7 +45,8 @@ describe('Deriv volatility market scanner', () => {
     expect(sent.filter(item => item.ticks)).toHaveLength(13);
 
     let opportunity: any;
-    for (let index = 0; index < 60; index++) {
+    scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
+    for (let index = 0; index < 200; index++) {
       const digit = 3 + (index % 7);
       const update = scanner.handleMessage({
         msg_type: 'tick',
@@ -53,16 +54,17 @@ describe('Deriv volatility market scanner', () => {
       }, send);
       if (update?.opportunity) opportunity = update.opportunity;
     }
+    await new Promise(resolve => setTimeout(resolve, 0));
     expect(opportunity).toBeDefined();
     expect(opportunity.symbol).toBe('R_10');
     expect(opportunity.digit).toBeGreaterThanOrEqual(3);
     expect(opportunity.digit).toBeLessThanOrEqual(9);
     expect(opportunity.evidence[1].validated || opportunity.evidence[2].validated).toBe(true);
-    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(60);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(200);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
   });
 
-  test('requests and loads a bounded 30-tick historical window for each verified market', () => {
+  test('requests and loads a bounded 100-tick historical window for each verified market', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -78,16 +80,17 @@ describe('Deriv volatility market scanner', () => {
       contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
     }, send);
     const historyRequest = sent.find(item => item.ticks_history);
-    expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 30, end: 'latest', style: 'ticks' });
-    const prices = Array.from({ length: 30 }, (_, index) => 100 + (3 + (index % 7)) / 100);
-    const times = Array.from({ length: 30 }, (_, index) => index + 1);
+    expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 100, end: 'latest', style: 'ticks' });
+    const prices = Array.from({ length: 100 }, (_, index) => 100 + (3 + (index % 7)) / 100);
+    const times = Array.from({ length: 100 }, (_, index) => index + 1);
     scanner.handleMessage({
       msg_type: 'history', req_id: historyRequest?.req_id, history: { prices, times },
     }, send);
+    await new Promise(resolve => setTimeout(resolve, 0));
     const market = scanner.snapshot().find(item => item.symbol === 'R_10');
-    expect(market?.historicalCount).toBe(30);
+    expect(market?.historicalCount).toBe(100);
     expect(market?.historyStatus).toBe('LOADED');
-    expect(market?.sampleCount).toBe(30);
+    expect(market?.sampleCount).toBe(100);
     expect(market?.connection).toBe('VERIFYING');
   });
 
@@ -118,7 +121,7 @@ describe('historical warm-up fallback', () => {
 
 
 describe('historical precision fallback', () => {
-  test('uses pip_size from Deriv history response when active-symbol metadata omits it', () => {
+  test('uses pip_size from Deriv history response when active-symbol metadata omits it', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -134,6 +137,7 @@ describe('historical precision fallback', () => {
     const times = Array.from({ length: 30 }, (_, index) => index + 1);
     scanner.handleMessage({ msg_type: 'history', req_id: historyRequest?.req_id,
       pip_size: 2, history: { prices, times } }, send);
+    await new Promise(resolve => setTimeout(resolve, 0));
     const market = scanner.snapshot().find(item => item.symbol === 'R_10');
     expect(market?.historicalCount).toBe(30);
     expect(market?.historyStatus).toBe('LOADED');
