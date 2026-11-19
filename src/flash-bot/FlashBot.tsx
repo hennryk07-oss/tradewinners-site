@@ -73,6 +73,7 @@ export default function FlashBot() {
     const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
     const [logs,setLogs] = useState<string[]>([]);
+    const log = useCallback((message:string) => setLogs(old => [new Date().toLocaleTimeString()+' · '+message,...old].slice(0,40)),[]);
     const gateLogAt = useRef<Record<string,number>>({});
     const reportGate = useCallback((key:string,message:string) => {
         const now=Date.now();
@@ -87,7 +88,6 @@ export default function FlashBot() {
     const [connectionStage,setConnectionStage] = useState('');
 
 
-    const log = useCallback((message:string) => setLogs(old => [new Date().toLocaleTimeString()+' · '+message,...old].slice(0,40)),[]);
     const send = useCallback((payload:Record<string,unknown>) => {
         if (!socket.current || socket.current.readyState !== WebSocket.OPEN) return false;
         socket.current.send(JSON.stringify(payload)); return true;
