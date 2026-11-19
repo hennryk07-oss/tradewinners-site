@@ -259,16 +259,14 @@ export class StrategyBotSession {
             if (!data.buy?.contract_id) {
                 this.forgetProposalSubscriptions(this.pending);
                 this.pending = null;
-                this.phase = this.active ? 'SCANNING' : 'STOPPED';
-                this.lastReason = 'Buy response had no contract ID. No retry will be attempted; reconcile the portfolio before restarting.';
+                this.active = false;
+                this.portfolioReady = false;
+                this.phase = 'WAITING_FOR_PORTFOLIO';
+                this.send({ portfolio: 1, req_id: ++this.requestSequence });
+                this.lastReason = 'Buy response had no contract ID. No retry will be attempted; portfolio reconciliation is required before restarting.';
             } else {
                 const id = String(data.buy.contract_id);
-                const candidate = evaluateStrategyEngine(
-                    this.strategyId,
-                    this.pending.samples,
-                    this.pending.quotes,
-                    this.toEngineConfig(this.pending.symbol, this.pending.config),
-                ).candidate;
+                const candidate = this.pending.candidate;
                 if (!candidate) {
                     this.pending = null;
                     this.active = false;
