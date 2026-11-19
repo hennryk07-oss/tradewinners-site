@@ -175,11 +175,8 @@ export class StrategyBotSession {
     stop(reason = 'Bot stopped. Any open demo contract will continue to settle normally.'): void {
         this.active = false;
         this.scanner.stop(this.send);
-        if (this.pending && !this.pending.buyRequestId) {
-            this.forgetProposalSubscriptions(this.pending);
-            this.pending = null;
-        }
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
+        else if (this.pending) this.phase = 'REQUESTING_QUOTES';
         else if (!this.activeContract) this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
         else this.phase = 'OPEN_CONTRACT';
         this.lastReason = reason;
@@ -226,14 +223,17 @@ export class StrategyBotSession {
                 this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
                 this.lastReason = String(data.error.message || 'Deriv rejected the buy request. No retry will be attempted.');
-            } else if (this.pending.requestIds.has(requestId)) {
+            } else if (this.phase === 'REQUESTING_QUOTES' && this.pending.requestIds.has(requestId)) {
                 this.pending.received.add(requestId);
                 this.lastReason = String(data.error.message || 'Deriv rejected a strategy proposal.');
-                if (this.allProposalsReceived()) this.finishProposalEvaluation();
+                if (this.allProposalsReceived()) {
+                    if (!this.active) { this.forgetProposalSubscriptions(this.pending); this.pending = null; this.phase = 'STOPPED'; this.lastReason = 'Stopped before proposal completion. No purchase was submitted.'; }
+                    else this.finishProposalEvaluation();
+                }
             }
         }
 
-        if (data.msg_type === 'proposal' && this.pending) {
+        if (data.msg_type === 'proposal' && this.pending && this.phase === 'REQUESTING_QUOTES') {
             const requestId = Number(data.req_id);
             const contractType = this.pending.requestIds.get(requestId);
             if (contractType) {
@@ -252,7 +252,10 @@ export class StrategyBotSession {
                 } else {
                     this.lastReason = 'Deriv returned no proposal ID for ' + contractType + '.';
                 }
-                if (this.allProposalsReceived()) this.finishProposalEvaluation();
+                if (this.allProposalsReceived()) {
+                    if (!this.active) { this.forgetProposalSubscriptions(this.pending); this.pending = null; this.phase = 'STOPPED'; this.lastReason = 'Stopped before proposal completion. No purchase was submitted.'; }
+                    else this.finishProposalEvaluation();
+                }
             }
         }
 
