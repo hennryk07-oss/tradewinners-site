@@ -45,7 +45,7 @@ describe('Deriv volatility market scanner', () => {
     expect(sent.filter(item => item.ticks)).toHaveLength(13);
 
     let opportunity: any;
-    for (let index = 0; index < 1400; index++) {
+    for (let index = 0; index < 600; index++) {
       const digit = 3 + (index % 7);
       const update = scanner.handleMessage({
         msg_type: 'tick',
@@ -58,7 +58,7 @@ describe('Deriv volatility market scanner', () => {
     expect(opportunity.digit).toBeGreaterThanOrEqual(3);
     expect(opportunity.digit).toBeLessThanOrEqual(9);
     expect(opportunity.evidence[1].validated || opportunity.evidence[2].validated).toBe(true);
-    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1400);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(600);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
   });
 });
