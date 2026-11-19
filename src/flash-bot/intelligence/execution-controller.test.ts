@@ -7,7 +7,7 @@ const evidence = (lowerBound: number, validated = true): DurationEvidence => ({
 });
 
 describe('fixed stake execution controls', () => {
-  const validProposal = { id: 'proposal-1', ask_price: 0.35, payout: 1.25, contract_type: 'DIGITOVER', barrier: '2', underlying_symbol: 'R_10', valid_to: 9999999999 };
+  const validProposal = { id: 'proposal-1', ask_price: 0.35, payout: 1.25, contract_type: 'DIGITOVER', barrier: '2', underlying_symbol: 'R_10', valid_to: 9999999999, spot_time: Math.floor(Date.now() / 1000) };
   test('accepts an exact fixed-stake Over 2 proposal', () => {
     expect(validateProposal(validProposal, { symbol: 'R_10', stake: 0.35, balance: 1 }).valid).toBe(true);
   });
