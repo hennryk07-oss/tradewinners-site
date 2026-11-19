@@ -60,8 +60,8 @@ export const DERIV_PROPOSAL_CONTRACT_TYPES = [
 
 const DIGIT_TYPES = new Set(['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF']);
 const EVEN_ODD_TYPES = new Set(['DIGITEVEN', 'DIGITODD']);
-const UP_TYPES = new Set(['CALL', 'HIGHER']);
-const DOWN_TYPES = new Set(['PUT', 'LOWER']);
+const UP_TYPES = new Set(['CALL']);
+const DOWN_TYPES = new Set(['PUT']);
 
 export function buildSmartTraderProposal(options: SmartTraderOptions): Record<string, unknown> {
     if (!options.symbol || !options.currency || !options.contractType) throw new Error('Market, currency and contract type are required.');
@@ -147,6 +147,7 @@ export function analyzeSmartTrader(
     };
     if (ticks.length < 200) return { ...base, decision: 'NO_TRADE', reason: 'Insufficient market history: at least 200 observations are required.' };
     if (!Number.isFinite(payout) || payout <= options.stake) return { ...base, decision: 'NO_TRADE', reason: 'The live proposal does not show a positive payout above the stake.' };
+    if (options.durationUnit !== 't') return { ...base, decision: 'NO_TRADE', reason: 'This analyzer is validated for tick-duration contracts only.' };
 
     let wins = 0;
     let total = 0;

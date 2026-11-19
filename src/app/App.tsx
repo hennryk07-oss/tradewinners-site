@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import React from 'react';
-import { createBrowserRouter, createRoutesFromElements, Route, RouterProvider } from 'react-router';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from 'react-router';
 import { cleanupUrl, handleOAuthCallback } from '@/external/deriv-core';
 import ChunkLoader from '@/components/loader/chunk-loader';
 import LocalStorageSyncWrapper from '@/components/localStorage-sync-wrapper';
@@ -41,6 +41,7 @@ const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
 const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
+const PrimeBot = lazyWithChunkRecovery(() => import('../pages/platform/prime-bot'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -75,6 +76,8 @@ const router = createBrowserRouter(
             <Route path='funds' element={<FundsDashboard />} />
             <Route path='bots' element={<BotHub />} />
             <Route path='bots/:strategyId' element={<StrategyTerminal />} />
+            <Route path='prime-bot' element={<PrimeBot />} />
+            <Route path='bots/rise-fall' element={<Navigate to='/prime-bot' replace />} />
             <Route path='bot' element={<AppRoot />} />
             <Route path='preview' element={<AppRoot />} />
         </Route>
@@ -129,12 +132,14 @@ function App() {
                     localStorage.setItem('account_type', isDemo ? 'demo' : 'real');
 
                     const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
+                    const primeReturnTo = sessionStorage.getItem('seven7_prime_return_to');
                     sessionStorage.removeItem('seven7_strategy_return_to');
-                    if (!strategyReturnTo) {
+                    sessionStorage.removeItem('seven7_prime_return_to');
+                    if (!strategyReturnTo && !primeReturnTo) {
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
                     }
-                    window.history.replaceState({}, '', strategyReturnTo || '/bot');
+                    window.history.replaceState({}, '', strategyReturnTo || primeReturnTo || '/bot');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
