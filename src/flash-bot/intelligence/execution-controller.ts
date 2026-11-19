@@ -22,19 +22,21 @@ export function buildDerivBuyRequest(args: {
   symbol: string;
   currency: string;
   duration: 1 | 2;
+  contractType?: 'DIGITOVER' | 'DIGITEVEN' | 'DIGITODD';
 }): Record<string, unknown> {
   if (args.proposal.streamed) return { buy: args.proposal.id, price: args.cost, req_id: args.reqId };
+  const contractType = args.contractType ?? 'DIGITOVER';
   return {
     buy: '1',
     parameters: {
       amount: args.stake,
       basis: 'stake',
-      contract_type: 'DIGITOVER',
+      contract_type: contractType,
       currency: args.currency,
       duration: args.duration,
       duration_unit: 't',
       underlying_symbol: args.symbol,
-      barrier: '2',
+      ...(contractType === 'DIGITOVER' ? { barrier: '2' } : {}),
     },
     price: args.cost,
     req_id: args.reqId,
@@ -52,7 +54,7 @@ export type ValidatedQuote = {
 
 export function validateProposal(
   proposal: DerivProposal,
-  expected: { symbol: string; stake: number; balance: number; nowEpoch?: number }
+  expected: { symbol: string; stake: number; balance: number; contractType?: string; nowEpoch?: number }
 ): { valid: boolean; reason?: string; cost?: number; payout?: number } {
   if (!proposal?.id) return { valid: false, reason: 'Proposal ID is missing.' };
   const cost = Number(proposal.ask_price), payout = Number(proposal.payout);
@@ -60,8 +62,9 @@ export function validateProposal(
   if (Math.abs(cost - expected.stake) > 0.000001) return { valid: false, reason: 'Proposal changed the configured fixed stake.' };
   if (!Number.isFinite(expected.balance) || cost > expected.balance) return { valid: false, reason: 'Insufficient available balance.' };
   if (!Number.isFinite(payout) || payout <= cost) return { valid: false, reason: 'Proposal payout does not exceed its cost.' };
-  if (proposal.contract_type && proposal.contract_type !== 'DIGITOVER') return { valid: false, reason: 'Proposal contract type is not DIGITOVER.' };
-  if (proposal.barrier !== undefined && String(proposal.barrier) !== '2') return { valid: false, reason: 'Proposal barrier is not 2.' };
+  const expectedContractType = expected.contractType ?? 'DIGITOVER';
+  if (proposal.contract_type && proposal.contract_type !== expectedContractType) return { valid: false, reason: 'Proposal contract type does not match the requested strategy.' };
+  if (expectedContractType === 'DIGITOVER' && proposal.barrier !== undefined && String(proposal.barrier) !== '2') return { valid: false, reason: 'Proposal barrier is not 2.' };
   const proposalSymbol = proposal.underlying_symbol || proposal.underlying;
   if (proposalSymbol && proposalSymbol !== expected.symbol) return { valid: false, reason: 'Proposal market does not match the selected market.' };
   const now = expected.nowEpoch ?? Math.floor(Date.now() / 1000);

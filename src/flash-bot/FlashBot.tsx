@@ -2,17 +2,18 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { initiateLogin, getAuthInfo } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './flash-bot.scss';
-import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
+import { recognizeDigit, processSamples, analyzeMarketDirection, detectRepetition } from './engine';
 import { VolatilityMarketScanner, type MarketSnapshot } from './intelligence/market-scanner';
 import { isEligibleDigit, type DurationEvidence } from './intelligence/analytics';
+import { analyzeParity, selectParityRecoveryQuote, type ParityContract, type ParityEvidence } from './intelligence/recovery-engine';
 import { buildDerivBuyRequest, selectPositiveExpectedValueQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
 import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
 type Sample = {digit:number; epoch:number; quote?:number};
-type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; receivedQuoteReqIds:number[]; quotes:Record<number,any>; phase:'initial-quotes'|'buy'; signalKey:string; evidence:Record<1|2,DurationEvidence>};
-type ContractMeta = {symbol:string; digit:number; signalKey:string; stake:number; accountType:'demo'|'real'};
+type Pending = {mode:'normal'|'recovery'; reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; receivedQuoteReqIds:number[]; quotes:Record<number,any>; parityReqIds?:Record<ParityContract,number>; parityReceivedReqIds?:number[]; parityQuotes?:Partial<Record<ParityContract,any>>; parityEvidence?:ParityEvidence; contractType?:'DIGITOVER'|ParityContract; phase:'initial-quotes'|'recovery-quotes'|'buy'; signalKey:string; evidence:Record<1|2,DurationEvidence>};
+type ContractMeta = {symbol:string; digit:number; signalKey:string; stake:number; accountType:'demo'|'real'; mode:'normal'|'recovery'; contractType:'DIGITOVER'|ParityContract};
 type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; profit?:number};
 
 export default function FlashBot() {
@@ -26,6 +27,9 @@ export default function FlashBot() {
     const tickMap = useRef<Map<string,Sample[]>>(new Map());
     const lastTrade = useRef(0);
     const losses = useRef(0);
+    const recoveryMode = useRef(false);
+    const recoveryDeficit = useRef(0);
+    const recoveryAttempts = useRef(0);
     const count = useRef(0);
     const total = useRef(0);
     const marketRef = useRef('');
@@ -43,6 +47,7 @@ export default function FlashBot() {
     const takeProfitRef = useRef(1);
     const restoreInProgress = useRef(false);
     const checkSignalRef = useRef<(symbol:string,digit:number,rate:number,epoch:number)=>void>(()=>{});
+    const checkRecoveryRef = useRef<(symbol:string,digit:number,rate:number,epoch:number)=>void>(()=>{});
     const settleRef = useRef<(contract:Contract)=>void>(()=>{});
     const logRef = useRef<(message:string)=>void>(()=>{});
     const haltRef = useRef<(message:string)=>void>(()=>{});
@@ -69,7 +74,7 @@ export default function FlashBot() {
     const [analysis,setAnalysis] = useState(false);
     const [stopReason,setStopReason] = useState('');
     const [scores,setScores] = useState<Record<string,number>>({});
-    const [marketRows,setMarketRows] = useState<MarketSnapshot[]>([]);
+    const [,setMarketRows] = useState<MarketSnapshot[]>([]);
     const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
     const [,setLogs] = useState<string[]>([]);
@@ -98,9 +103,27 @@ export default function FlashBot() {
     },[]);
 
     const settle = useCallback((contract:Contract) => {
-        const pnl=Number(contract.profit||0), won=String(contract.status||'').toLowerCase()==='won'||pnl>0;
         const meta=activeContracts.current.get(String(contract.contract_id));
-        if(meta){riskGuardian.current.settled(pnl);signalGate.current.finish(meta.signalKey);strategyEvaluator.current.record({signalId:String(contract.contract_id),strategyId:'over2-fixed-stake-3-9',timestamp:Date.now(),stake:meta.stake,netPnl:pnl,won});setStrategyStats(strategyEvaluator.current.evaluate('over2-fixed-stake-3-9'));}
+        const reportedPnl=Number(contract.profit||0), contractStatus=String(contract.status||'').toLowerCase();
+        const pnl=contractStatus==='lost'&&reportedPnl>=0&&meta?-meta.stake:reportedPnl;
+        const won=contractStatus==='won'||(contractStatus!=='lost'&&pnl>0);
+        if(meta){
+            riskGuardian.current.settled(pnl);signalGate.current.finish(meta.signalKey);
+            strategyEvaluator.current.record({signalId:String(contract.contract_id),strategyId:meta.mode==='normal'?'over2-fixed-stake-3-9':'parity-recovery-even-odd',timestamp:Date.now(),stake:meta.stake,netPnl:pnl,won});
+            setStrategyStats(strategyEvaluator.current.evaluate('over2-fixed-stake-3-9'));
+            if(meta.mode==='normal'&&pnl<0){recoveryDeficit.current+=Math.abs(pnl);recoveryMode.current=true;recoveryAttempts.current=0;logRef.current('Loss recorded. Normal 3–9 entries paused; fixed-stake Even/Odd recovery analysis is now active.');}
+            else if(meta.mode==='recovery'){
+                recoveryAttempts.current+=1;
+                if(pnl>0)recoveryDeficit.current=Math.max(0,recoveryDeficit.current-pnl);
+                else recoveryDeficit.current+=Math.abs(pnl);
+                if(recoveryDeficit.current<=0.000001){recoveryDeficit.current=0;recoveryMode.current=false;recoveryAttempts.current=0;logRef.current('Cumulative loss fully recovered by realized net profit. Normal 3–9 Over 2 entries are re-enabled.');}
+                else logRef.current('Recovery settlement processed. Remaining unrecovered loss: '+recoveryDeficit.current.toFixed(2)+' '+currencyRef.current+'.');
+            }
+            try {
+                const accountKey=loginId||localStorage.getItem('active_loginid')||'';
+                if(accountKey)localStorage.setItem('seven7-recovery:'+accountKey,JSON.stringify({deficit:recoveryDeficit.current,attempts:recoveryAttempts.current,updatedAt:Date.now()}));
+            } catch { logRef.current('Could not persist the recovery checkpoint in this browser session.'); }
+        }
         const tradeDigit=meta?.digit ?? 2;
         const tradeMarket=meta?.symbol ?? marketRef.current;
         activeContracts.current.delete(String(contract.contract_id));
@@ -132,18 +155,25 @@ export default function FlashBot() {
         setHistory(old=>[{market:NAMES[tradeMarket]||tradeMarket,won,pnl,digit:tradeDigit,accountType:meta?.accountType||accountType},...old].slice(0,100));
         log((won?'WIN ':'LOSS ')+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))) { pending.current=null; batchSubmitting.current=false; halt('Capital Protection: consecutive-loss limit reached. Trading stopped.'); }
-        else if(takeProfitRef.current>0&&total.current>=takeProfitRef.current) { pending.current=null; batchSubmitting.current=false; halt('Take-profit target reached. No new purchases will be opened; any other open contract will settle.'); }
+        else if(recoveryMode.current&&recoveryAttempts.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))&&recoveryDeficit.current>0.000001) { pending.current=null; batchSubmitting.current=false; halt('Recovery attempt limit reached with an outstanding loss. Bot stopped; no further recovery risk will be taken.'); }
+        else if(takeProfitRef.current>0&&total.current>=takeProfitRef.current) { pending.current=null; batchSubmitting.current=false; halt('Take-profit target reached. No new purchases will be opened; any open contract will settle.'); }
         else if(count.current>=Math.max(1,Number(maxRuns)||1)) { pending.current=null; batchSubmitting.current=false; halt('Trade limit reached. Bot stopped.'); }
         else if(batchOpen.current===0&&!batchSubmitting.current) {
             busy.current=false;
-            if(active.current){setEngine('SCANNING');setAnalysis(true);log(won?'Win settled. Continuing automated market scan.':'Loss settled. Fixed stake retained; no recovery mode or timed recovery cooldown.');}
+            if(active.current){setEngine(recoveryMode.current?'RECOVERY WAIT':'SCANNING');setAnalysis(true);log(recoveryMode.current?'Recovery remains active. Normal 3–9 entries stay locked until the cumulative loss is recovered.':'Win settled. Continuing the normal 3–9 Over 2 scan.');}
         }
-    },[currency,halt,log,maxLoss,maxRuns,send]);
+    },[currency,halt,log,loginId,maxLoss,maxRuns,send]);
     settleRef.current=settle;
 
     const connectSocket = useCallback((url:string,account:DerivAccount) => {
         socket.current?.close();
         const ws=new WebSocket(url); socket.current=ws;
+        try {
+            const saved=JSON.parse(localStorage.getItem('seven7-recovery:'+account.account_id)||'null');
+            recoveryDeficit.current=Math.max(0,Number(saved?.deficit)||0);
+            recoveryAttempts.current=Math.max(0,Math.floor(Number(saved?.attempts)||0));
+            recoveryMode.current=recoveryDeficit.current>0.000001;
+        } catch { recoveryDeficit.current=0;recoveryAttempts.current=0;recoveryMode.current=false; }
         setAccountType(account.account_type); setLoginId(account.account_id);
         const initialBalance=Number(account.balance);
         if(Number.isFinite(initialBalance)){balanceRef.current=initialBalance;setBalance(initialBalance.toFixed(2));}else{balanceRef.current=0;setBalance('--');}
@@ -153,10 +183,16 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
-            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
+            if(scanUpdate){setMarketRows(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?(NAMES[selected.symbol]||selected.label):active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current&&!recoveryMode.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);if(active.current&&recoveryMode.current&&data.msg_type==='tick'){const tickSymbol=String(data.tick?.symbol||'');const recoveryMarket=scanUpdate.markets.find(item=>item.symbol===tickSymbol&&item.connection==='SUBSCRIBED'&&item.lastDigit!==null&&item.latestQuote!==null);if(recoveryMarket)checkRecoveryRef.current(recoveryMarket.symbol,Number(recoveryMarket.lastDigit),Number(recoveryMarket.latestQuote),recoveryMarket.latestEpoch);}}
             if(data.error){
                 logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');
                 const signal=pending.current;
+                if(signal?.mode==='recovery'&&signal.phase==='recovery-quotes'&&Object.values(signal.parityReqIds||{}).includes(Number(data.req_id))){
+                    if(!signal.parityReceivedReqIds?.includes(Number(data.req_id)))signal.parityReceivedReqIds?.push(Number(data.req_id));
+                    logRef.current('Deriv did not return one parity recovery proposal: '+(data.error.message||'unavailable')+'.');
+                    if(signal.parityReceivedReqIds?.length===2){signalGate.current.finish(signal.signalKey);pending.current=null;busy.current=false;setEngine('RECOVERY WAIT');setAnalysis(true);}
+                    return;
+                }
                 if(signal&&signal.phase==='initial-quotes'&&Object.values(signal.quoteReqIds).includes(Number(data.req_id))){
                     if(!signal.receivedQuoteReqIds.includes(Number(data.req_id)))signal.receivedQuoteReqIds.push(Number(data.req_id));
                     logRef.current('One validated duration quote was rejected by Deriv; checking the remaining validated quote.');
@@ -209,7 +245,22 @@ export default function FlashBot() {
             }
             if(data.msg_type==='proposal'&&pending.current){
                 const signal=pending.current;
-                if(signal.phase==='initial-quotes'&&Object.values(signal.quoteReqIds).includes(Number(data.req_id))){
+                if(signal.mode==='recovery'&&signal.phase==='recovery-quotes'&&signal.parityReqIds&&Object.values(signal.parityReqIds).includes(Number(data.req_id))){
+                    if(!active.current){signalGate.current.finish(signal.signalKey);pending.current=null;busy.current=false;logRef.current('Stop received before recovery quotes returned; no purchase submitted.');return;}
+                    const contractType=Object.keys(signal.parityReqIds).find(key=>signal.parityReqIds?.[key as ParityContract]===Number(data.req_id)) as ParityContract|undefined;
+                    if(contractType&&!signal.parityReceivedReqIds?.includes(Number(data.req_id)))signal.parityReceivedReqIds?.push(Number(data.req_id));
+                    if(contractType&&data.proposal?.id)signal.parityQuotes![contractType]={...data.proposal,streamed:Boolean(data.subscription?.id),contract_type:data.echo_req?.contract_type,underlying_symbol:data.echo_req?.underlying_symbol};
+                    if(signal.parityReceivedReqIds?.length===2){
+                        const selected=selectParityRecoveryQuote(signal.parityQuotes||{},signal.parityEvidence!,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
+                        if(!selected){signalGate.current.finish(signal.signalKey);pending.current=null;busy.current=false;batchSubmitting.current=false;setEngine('RECOVERY WAIT');setAnalysis(true);logRef.current('Neither Even nor Odd passed the fresh quote, fixed-stake, expiry and conservative parity checks. Waiting; no purchase made.');return;}
+                        signal.phase='buy';signal.reqId=++req.current;signal.contractType=selected.contractType;
+                        setEngine('RECOVERY EXECUTING');setOutcome('Recovery '+selected.contractType+' selected');
+                        setQuoteMetrics({payout:selected.payout,netProfit:selected.payout-selected.cost,expectedNet:selected.conservativeExpectedNet});
+                        logRef.current('Recovery selected '+selected.contractType+' at the unchanged stake. Conservative expected net: '+selected.conservativeExpectedNet.toFixed(4)+' '+currencyRef.current+'.');
+                        const payload=buildDerivBuyRequest({proposal:selected.proposal,cost:selected.cost,reqId:signal.reqId,stake:signal.stake,symbol:signal.symbol,currency:currencyRef.current,duration:1,contractType:selected.contractType});
+                        if(!send(payload)){signalGate.current.finish(signal.signalKey);pending.current=null;busy.current=false;haltRef.current('Recovery purchase could not be sent. No retry submitted.');}
+                    }
+                }else if(signal.mode==='normal'&&signal.phase==='initial-quotes'&&Object.values(signal.quoteReqIds).includes(Number(data.req_id))){
                     if(!active.current){
                         signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                         busy.current=batchOpen.current>0;
@@ -252,7 +303,7 @@ export default function FlashBot() {
                         const buyId=++req.current;signal.reqId=buyId;
                         setEngine('EXECUTING');setAnalysis(false);
                         logRef.current('Validated signal. One fixed-stake purchase only. Conservative out-of-sample expected net: '+quoteSelection.conservativeExpectedNet.toFixed(4)+' '+currencyRef.current+'.');
-                        const buyPayload=buildDerivBuyRequest({proposal:quote,cost:quoteSelection.cost,reqId:buyId,stake:signal.stake,symbol:signal.symbol,currency:currencyRef.current,duration:quoteSelection.duration});
+                        const buyPayload=buildDerivBuyRequest({proposal:quote,cost:quoteSelection.cost,reqId:buyId,stake:signal.stake,symbol:signal.symbol,currency:currencyRef.current,duration:quoteSelection.duration,contractType:'DIGITOVER'});
                         if(!send(buyPayload)){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
@@ -272,7 +323,7 @@ export default function FlashBot() {
                     return;
                 }
                 const contractId=String(data.buy.contract_id);
-                activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit,signalKey:signal.signalKey,stake:signal.stake,accountType});
+                activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit,signalKey:signal.signalKey,stake:signal.stake,accountType,mode:signal.mode,contractType:signal.contractType||'DIGITOVER'});
                 portfolioReady.current=false;
                 riskGuardian.current.opened();signalGate.current.finish(signal.signalKey);
                 batchOpen.current+=1;
@@ -288,8 +339,40 @@ export default function FlashBot() {
         ws.onclose=()=>{if(socket.current!==ws)return;portfolioReady.current=false;intelligence.current.stop();setMarketRows(intelligence.current.snapshot());setConnected(false);setStatus('Disconnected');haltRef.current('Deriv disconnected. Bot stopped.');};
     },[send]);
 
+    const checkRecovery = useCallback((symbol:string,digit:number,_rate:number,epoch:number)=>{
+        if(!active.current||!recoveryMode.current||recoveryDeficit.current<=0||!portfolioReady.current||busy.current||Date.now()-lastTrade.current<12000)return;
+        const attemptLimit=Math.min(3,Math.max(1,Number(maxLoss)||3));
+        const dailyLossLimit=Math.max(0.35,Number(maxDailyLoss)||5);
+        if(recoveryDeficit.current>=dailyLossLimit){halt('Outstanding recovery loss has reached the configured daily loss limit. Trading stopped.');return;}
+        if(recoveryAttempts.current>=attemptLimit){halt('Recovery attempt limit reached. Outstanding loss remains; trading stopped.');return;}
+        const samples=intelligence.current.getSamples(symbol);
+        const marketState=intelligence.current.snapshot().find(item=>item.symbol===symbol);
+        if(!marketState||marketState.connection!=='SUBSCRIBED'||marketState.regime!=='FAVOURABLE'||marketState.score<55||!marketState.contractSupported||detectRepetition(samples))return;
+        const parityEvidence=analyzeParity(samples);
+        if(parityEvidence.observations<200)return;
+        const amount=Number(stake);
+        if(!Number.isFinite(amount)||amount<0.35||amount>balanceRef.current)return;
+        const risk=riskGuardian.current.canOpen(amount,balanceRef.current);
+        if(!risk.allowed){log('Recovery blocked by capital protection: '+risk.reason);return;}
+        if(accountType==='real'&&!realConfirmed.current)return;
+        const signalKey='recovery:'+symbol+':'+String(epoch);
+        if(!signalGate.current.begin(signalKey))return;
+        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('RECOVERY ANALYSIS');
+        setMarket(NAMES[symbol]||symbol);setEntryDigit(digit%2===0?'EVEN':'ODD');setMarketDirection('EVEN/ODD EVIDENCE CHECK');
+        setOutcome('Checking fresh Even/Odd recovery quotes…');
+        const parityReqIds:Record<ParityContract,number>={DIGITEVEN:++req.current,DIGITODD:++req.current};
+        const emptyEvidence:DurationEvidence={duration:1,trainObservations:0,validationObservations:0,testObservations:0,testWins:0,trainWinRate:0,validationWinRate:0,testWinRate:0,lowerBound:0,validated:false};
+        pending.current={mode:'recovery',reqId:parityReqIds.DIGITEVEN,symbol,digit,stake:amount,quoteReqIds:{},receivedQuoteReqIds:[],quotes:{},parityReqIds,parityReceivedReqIds:[],parityQuotes:{},parityEvidence,phase:'recovery-quotes',signalKey,evidence:{1:emptyEvidence,2:{...emptyEvidence,duration:2}}};
+        log('Recovery analysis: '+parityEvidence.observations+' recent ticks; even '+(parityEvidence.evenProbability*100).toFixed(1)+'% / odd '+(parityEvidence.oddProbability*100).toFixed(1)+'%. Comparing fresh same-stake proposals. Past parity is descriptive, not a prediction.');
+        const common={amount,basis:'stake',currency,duration:1,duration_unit:'t',underlying_symbol:symbol,subscribe:1};
+        const sentEven=send({proposal:1,...common,contract_type:'DIGITEVEN',req_id:parityReqIds.DIGITEVEN});
+        const sentOdd=send({proposal:1,...common,contract_type:'DIGITODD',req_id:parityReqIds.DIGITODD});
+        if(!sentEven||!sentOdd){signalGate.current.finish(signalKey);pending.current=null;busy.current=false;halt('Recovery quote request could not be sent. No recovery purchase submitted.');}
+    },[accountType,currency,halt,log,maxDailyLoss,maxLoss,send,stake]);
+    checkRecoveryRef.current=checkRecovery;
+
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number,epoch:number)=>{
-        if(!active.current||!portfolioReady.current||busy.current||Date.now()-lastTrade.current<12000)return;
+        if(!active.current||recoveryMode.current||!portfolioReady.current||busy.current||Date.now()-lastTrade.current<12000)return;
         if(!isEligibleDigit(digit))return;
         const evidence=intelligence.current.getEvidence(symbol);
         if(!evidence||(!evidence[1].validated&&!evidence[2].validated))return;
@@ -306,8 +389,8 @@ export default function FlashBot() {
         validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
         const firstReqId=quoteReqIds[validatedDurations[0]];
         batchSubmitting.current=true;
-        pending.current={reqId:firstReqId,symbol,digit,stake:amount,quoteReqIds,receivedQuoteReqIds:[],quotes:{},phase:'initial-quotes',signalKey,evidence};
-        log('Best verified market selected: '+(NAMES[symbol]||symbol)+'. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes only for independently validated durations.');
+        pending.current={mode:'normal',reqId:firstReqId,symbol,digit,stake:amount,quoteReqIds,receivedQuoteReqIds:[],quotes:{},phase:'initial-quotes',signalKey,evidence,contractType:'DIGITOVER'};
+        log('Verified market selected: '+(NAMES[symbol]||symbol)+'. Eligible entry digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes for validated durations.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         const sentAll=validatedDurations.every(duration=>send({proposal:1,...common,duration,req_id:quoteReqIds[duration]}));
         if(!sentAll){
@@ -332,9 +415,9 @@ export default function FlashBot() {
         losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
         signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.35});
         takeProfitRef.current=takeProfit;
-        setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
+        setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome(recoveryMode.current?'RECOVERY PENDING':'ANALYZING…');setAnalysis(true);active.current=true;setEngine(recoveryMode.current?'RECOVERY WAIT':'SCANNING');
         intelligence.current.start(send);setMarketRows(intelligence.current.snapshot());
-        log('AI Autopilot started in '+accountType.toUpperCase()+'. Discovering 13 candidate markets via active_symbols; each must pass contracts_for DIGITOVER verification. Entry digits 3–9 only. Minimum 1,000 combined historical/live ticks and 100 out-of-sample observations before a market can qualify. One fixed-stake purchase per signal; no batches or recovery multipliers.');
+        log(recoveryMode.current?'SEVEN 7 resumed with an outstanding recovery deficit of '+recoveryDeficit.current.toFixed(2)+' '+currency+'. Normal 3–9 entries remain locked until recovered.':'SEVEN 7 background intelligence started in '+accountType.toUpperCase()+'. Normal entries are DIGITOVER barrier 2 on last digits 3–9 only. After a loss, normal entries pause and the bot evaluates fresh DIGITEVEN/DIGITODD recovery proposals at the same stake; it waits when evidence, quote or risk checks fail.');
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);setMarketRows(intelligence.current.snapshot());halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
@@ -389,7 +472,6 @@ export default function FlashBot() {
     },[connectSocket]);
 
     const connectAccount=async()=>{setConnecting(true);setConnectionStage('Securely connecting to Deriv');try{await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(e){setConnecting(false);log(e instanceof Error?e.message:'Unable to connect Deriv');}};
-    const selectedMarket=marketRows.find(item=>item.selected)||null;
     return <main className="flash-app seven-app">
         <audio ref={winAudioRef} src="/sounds/win.mp3" preload="auto" />
         {(connecting||welcomeVisible)&&<div className="seven-welcome"><div className="seven-welcome-card"><div className="seven-logo large"><span>7</span><i>✦</i></div>{connecting?<><div className="seven-satellite">SECURE DATA LINK <span className="seven-data-line">················</span></div><h2>GENERATING SECURE DATA</h2><p>{connectionStage||'Connecting to Deriv trading network'}</p><div className="seven-loader"><i/></div></>:<><h1>WELCOME TO SEVEN 7 BOT</h1><p>Intelligent market scanning · Precision execution</p><div className="seven-loader"><i/></div></>}</div></div>}
@@ -403,26 +485,6 @@ export default function FlashBot() {
                     <div className="seven-account-bottom"><div><small>ACTIVE LOGIN</small><b>{loginId||'Not connected'}</b></div><button onClick={connectAccount}>{connected?'RECONNECT':'CONNECT TO DERIV'}</button></div>
                 </div>
             </section>
-            <section className="seven-intelligence seven-robot-panel">
-                <div className="seven-section-heading"><div><small>SEVEN 7 AUTONOMOUS ENGINE</small><h3>Robot market selector</h3></div><span className={intelligence.current.isActive?'robot-live':''}>{intelligence.current.isActive?'SCANNING 13 MARKETS':'STANDBY'}</span></div>
-                <div className="seven-robot-core">
-                    <div className="seven-robot-orb"><span>7</span><i>✦</i></div>
-                    <div className="seven-robot-readout">
-                        <small>{selectedMarket?'CURRENT AI TARGET':'AUTONOMOUS SCAN'}</small>
-                        <strong>{selectedMarket?(NAMES[selectedMarket.symbol]||selectedMarket.label):'AI MARKET SCAN IN PROGRESS'}</strong>
-                        <span>{selectedMarket?selectedMarket.symbol+' · '+selectedMarket.connection+' · '+selectedMarket.regime:'Scanning candidate markets in the background. Weak, stale or unvalidated conditions are skipped automatically. No signal means no trade.'}</span>
-                    </div>
-                    <div className="seven-robot-indicator"><i className={selectedMarket?'active':''}/><b>{selectedMarket?'SELECTED':'SCANNING'}</b></div>
-                </div>
-                {selectedMarket&&<div className="seven-selected-market">
-                    <div><small>LIVE QUOTE</small><b>{selectedMarket.latestQuote===null?'—':selectedMarket.latestQuote}</b></div>
-                    <div><small>LAST DIGIT</small><b>{selectedMarket.lastDigit===null?'—':selectedMarket.lastDigit}</b></div>
-                    <div><small>AI SCORE</small><b>{selectedMarket.score}/100</b></div>
-                    <div><small>TICK EVIDENCE</small><b>{selectedMarket.sampleCount}</b></div>
-                </div>}
-                <div className="seven-robot-foot"><span><i/> BACKGROUND SCAN ACTIVE</span><b>{selectedMarket?'ONE MARKET SELECTED':'WAITING FOR VALID SIGNAL'}</b></div>
-                <p className="seven-safety">All 13 markets remain in the background scanner. Only the current AI selection appears here; weak, stale, unsupported or unvalidated conditions are skipped automatically. No signal means no trade. Fresh live proposals and risk checks are still required before any purchase. A market switch never forces a trade.</p>
-            </section>
             <section className="seven-controls">
                 <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>LIVE SESSION</span></div>
                 <div className="seven-fields">
@@ -432,19 +494,19 @@ export default function FlashBot() {
                     <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" value={maxLoss} onChange={e=>setMaxLoss(e.target.value)}/></label>
                     <label>MAX DAILY LOSS ({currency})<input type="number" min="0.35" step="0.01" value={maxDailyLoss} onChange={e=>setMaxDailyLoss(e.target.value)}/></label>
                 </div>
-                <p className="seven-safety">Fixed stake only · one purchase per approved signal · no recovery multipliers or batches · daily and consecutive-loss limits apply · take-profit stops new entries (0 disables it)</p>
-                <div className="seven-actions"><button className="seven-start" onClick={start} disabled={engine==='SCANNING'||engine==='SIGNAL'}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
+                <p className="seven-safety">Fixed stake only · one contract at a time · 3–9 Over 2 entries; guarded Even/Odd recovery after losses · daily and consecutive-loss limits apply · take-profit stops new entries (0 disables it)</p>
+                <div className="seven-actions"><button className="seven-start" onClick={start} disabled={['SCANNING','SIGNAL','EXECUTING','RECOVERY WAIT','RECOVERY ANALYSIS','RECOVERY EXECUTING'].includes(engine)}>▶ START BOT</button><button className="seven-stop" onClick={stop} disabled={engine==='IDLE'||engine==='STOPPED'}>■ STOP BOT</button></div>
             </section>
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
                 {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Scanning candidate markets in the background. Weak, stale or unvalidated conditions are skipped automatically. No signal means no trade.</p></div></div>}
                 <div className="seven-trade-grid">
-                    <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>DIGIT OVER 2</b></div>
+                    <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>{recoveryMode.current?'EVEN / ODD RECOVERY':'DIGIT OVER 2'}</b></div>
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
                 </div>
                 <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL==='---'?'—':lastPL.startsWith('-')?'LOSS':'WIN'}</span></div>
                 <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
-                <div className="seven-trade-grid"><div><small>MARKET DIRECTION</small><b>{marketDirection}</b></div><div><small>ENTRY FILTER</small><b>DIGITS 3–9 ONLY</b></div></div>
+                <div className="seven-trade-grid"><div><small>MARKET DIRECTION</small><b>{marketDirection}</b></div><div><small>ENTRY FILTER</small><b>{recoveryMode.current?'RECOVERY: EVEN / ODD':'NORMAL: DIGITS 3–9 ONLY'}</b></div></div>
                 {quoteMetrics&&<div className="seven-profit-strip"><div><small>LIVE PROPOSAL · GROSS PAYOUT / NET IF WON / CONSERVATIVE OOS EXPECTED NET</small><b>{quoteMetrics.payout.toFixed(2)} / {quoteMetrics.netProfit.toFixed(2)} / {quoteMetrics.expectedNet.toFixed(4)} {currency}</b></div></div>}
                 {strategyStats&&<div className="seven-profit-strip"><div><small>SETTLED STRATEGY · {strategyStats.validated?'OUT-OF-SAMPLE VALIDATED':'EVIDENCE INSUFFICIENT'} · {strategyStats.observations} CONTRACTS</small><b>Win rate {(strategyStats.winRate*100).toFixed(1)}% · Net {strategyStats.netPnl.toFixed(2)} · Return/stake {(strategyStats.netReturnPerStake*100).toFixed(1)}% · Drawdown {strategyStats.maxDrawdown.toFixed(2)}</b></div></div>}
                 {stopReason&&<div className="seven-stop-reason"><b>BOT STOP REASON</b><p>{stopReason}</p></div>}
@@ -456,6 +518,6 @@ export default function FlashBot() {
             </section>
             <footer className="seven-footer">SEVEN 7 BOT <span>·</span> SMART SCAN · DISCIPLINED EXECUTION</footer>
         </main>
-        <p className="seven-disclaimer">Digit outcomes are random. Price direction is a market-context filter, not a reliable prediction of digit outcomes or proof of an edge. Real trades can lose deposited funds. Stop prevents new purchases; an open contract settles normally.</p>
+        <p className="seven-disclaimer">Digit outcomes are random. Historical parity and market patterns do not predict the next tick or guarantee recovery. The bot uses the same stake, pauses normal 3–9 entries after a loss, and stops if its recovery or loss limits are reached. Real trades can lose deposited funds. Stop prevents new purchases; an open contract settles normally.</p>
     </main>;
 }

@@ -1,4 +1,5 @@
 import type { TickSample } from '../engine';
+import { detectRepetition, pickDigitCandidate } from '../engine';
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 
@@ -10,6 +11,7 @@ export type MarketSnapshot = {
   connection: MarketConnection;
   latestQuote: number | null;
   lastDigit: number | null;
+  latestEpoch: number;
   score: number;
   regime: MarketRegime;
   selected: boolean;
@@ -140,7 +142,7 @@ export class VolatilityMarketScanner {
   private buildUpdate(): ScannerUpdate {
     const candidates = [...this.markets.values()]
       .filter(item => item.connection === 'SUBSCRIBED' && item.lastDigit !== null &&
-        isEligibleDigit(item.lastDigit) && item.regime === 'FAVOURABLE' &&
+        isEligibleDigit(item.lastDigit) && pickDigitCandidate(item.samples) && !detectRepetition(item.samples) && item.regime === 'FAVOURABLE' &&
         item.score >= MINIMUM_SIGNAL_SCORE && item.evidence &&
         (item.evidence[1].validated || item.evidence[2].validated))
       .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
@@ -311,6 +313,11 @@ export class VolatilityMarketScanner {
     return this.markets.get(symbol)?.evidence ?? null;
   }
 
+  /** Defensive copy for the hidden even/odd recovery analyser. */
+  getSamples(symbol: string): TickSample[] {
+    return (this.markets.get(symbol)?.samples ?? []).map(sample => ({ ...sample }));
+  }
+
   snapshot(): MarketSnapshot[] {
     return [...this.markets.values()].map(market => ({
       symbol: market.definition.symbol,
@@ -318,6 +325,7 @@ export class VolatilityMarketScanner {
       connection: market.connection,
       latestQuote: market.latestQuote,
       lastDigit: market.lastDigit,
+      latestEpoch: market.latestEpoch,
       score: market.score,
       regime: market.regime,
       selected: market.definition.symbol === this.selectedSymbol,

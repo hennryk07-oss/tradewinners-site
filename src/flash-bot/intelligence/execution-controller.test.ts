@@ -44,6 +44,10 @@ describe('fixed stake execution controls', () => {
     expect(unary.parameters).toEqual({ amount: 0.35, basis: 'stake', contract_type: 'DIGITOVER', currency: 'USD', duration: 2, duration_unit: 't', underlying_symbol: 'R_10', barrier: '2' });
     expect(unary.price).toBe(0.35);
   });
+  test('builds an Even/Odd recovery purchase without an Over 2 barrier', () => {
+    const request = buildDerivBuyRequest({ proposal: { id: 'parity-id', streamed: false }, cost: 0.35, reqId: 12, stake: 0.35, symbol: 'R_10', currency: 'USD', duration: 1, contractType: 'DIGITEVEN' });
+    expect(request.parameters).toEqual({ amount: 0.35, basis: 'stake', contract_type: 'DIGITEVEN', currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol: 'R_10' });
+  });
   test('prevents duplicate and overlapping signals', () => {
     const gate = new SingleTradeGate();
     expect(gate.begin('R_10:100')).toBe(true);
