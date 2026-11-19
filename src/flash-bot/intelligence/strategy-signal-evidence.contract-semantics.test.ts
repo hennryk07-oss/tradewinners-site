@@ -22,7 +22,7 @@ describe('Deriv contract settlement semantics in historical evidence', () => {
     });
 
     it('does not count equality with the Asian average as a win for either direction', () => {
-        const samples = makeSamples(210, index => index === 168 ? 10 : index === 169 ? 0 : index === 170 ? 5 : 0);
+        const samples = makeSamples(210, index => index === 167 ? Number.NaN : index === 168 ? 10 : index === 169 ? 0 : 5);
         const result = evaluateStrategyEvidence({
             strategyId: 'asian', contractType: 'ASIAND', samples,
             durationTicks: 2, breakEvenProbability: 0.5,
