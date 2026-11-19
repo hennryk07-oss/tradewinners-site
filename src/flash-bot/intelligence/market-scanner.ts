@@ -71,7 +71,8 @@ export class VolatilityMarketScanner {
   private markets = new Map<string, MarketState>();
   private contractsRequests = new Map<number, string>();
   private historyRequests = new Map<number, string>();
-  private activeSymbolsRequest = 50000;
+  private requestSequence = 50000;
+  private activeSymbolsRequestId: number | null = null;
   private active = false;
   private selectedSymbol: string | null = null;
 
@@ -93,9 +94,9 @@ export class VolatilityMarketScanner {
     this.stop(send);
     this.resetMarkets();
     this.active = true;
-    this.activeSymbolsRequest += 1;
+    this.activeSymbolsRequestId = ++this.requestSequence;
     this.markets.forEach(market => { market.connection = 'DISCOVERING'; });
-    if (!send({ active_symbols: 'full', contract_type: ['DIGITOVER'], req_id: this.activeSymbolsRequest })) {
+    if (!send({ active_symbols: 'full', contract_type: ['DIGITOVER'], req_id: this.activeSymbolsRequestId })) {
       this.active = false;
       this.markets.forEach(market => { market.connection = 'OFFLINE'; });
     }
@@ -105,6 +106,7 @@ export class VolatilityMarketScanner {
     this.active = false;
     this.contractsRequests.clear();
     this.historyRequests.clear();
+    this.activeSymbolsRequestId = null;
     if (send) this.markets.forEach(market => {
       if (market.subscriptionId) send({ forget: market.subscriptionId });
     });
@@ -196,12 +198,12 @@ export class VolatilityMarketScanner {
         this.contractsRequests.delete(Number(data.req_id));
         const failedMarket = this.markets.get(failedSymbol);
         if (failedMarket) failedMarket.connection = 'UNAVAILABLE';
-      } else if (!failedHistorySymbol && Number(data.req_id) === this.activeSymbolsRequest) {
+      } else if (!failedHistorySymbol && Number(data.req_id) === this.activeSymbolsRequestId) {
         this.markets.forEach(market => { market.connection = 'UNAVAILABLE'; });
       }
       return { markets: this.snapshot() };
     }
-    if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.activeSymbolsRequest) {
+    if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.activeSymbolsRequestId) {
       // Deriv's current API uses underlying_symbol; retain symbol for legacy responses.
       const actual = new Map<string, any>((data.active_symbols || []).map((item: any) => [String(item.underlying_symbol ?? item.symbol ?? ''), item] as [string, any]));
       this.markets.forEach((market, symbol) => {
@@ -214,7 +216,7 @@ export class VolatilityMarketScanner {
         const pipText = activeSymbol.pip === undefined ? '' : String(activeSymbol.pip);
         market.pipSize = Number.isInteger(tickPipSize) && tickPipSize >= 0 ? tickPipSize : (pipText.includes('.') ? pipText.split('.')[1].length : null);
         market.connection = 'VERIFYING';
-        const reqId = ++this.activeSymbolsRequest;
+        const reqId = ++this.requestSequence;
         this.contractsRequests.set(reqId, symbol);
         send({ contracts_for: symbol, req_id: reqId });
       });
@@ -273,7 +275,7 @@ export class VolatilityMarketScanner {
       if (!supported) {
         market.connection = 'UNAVAILABLE';
       } else if (!market.subscriptionId) {
-        const historyReqId = ++this.activeSymbolsRequest;
+        const historyReqId = ++this.requestSequence;
         this.historyRequests.set(historyReqId, contractSymbol);
         market.historyStatus = 'PENDING';
         market.historyError = null;

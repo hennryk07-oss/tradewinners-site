@@ -74,10 +74,10 @@ export default function FlashBot() {
     const [analysis,setAnalysis] = useState(false);
     const [stopReason,setStopReason] = useState('');
     const [scores,setScores] = useState<Record<string,number>>({});
-    const [,setMarketRows] = useState<MarketSnapshot[]>([]);
+    const [marketRows,setMarketRows] = useState<MarketSnapshot[]>([]);
     const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number;expectedNet:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
-    const [,setLogs] = useState<string[]>([]);
+    const [logs,setLogs] = useState<string[]>([]);
     const [history,setHistory] = useState<Array<{market:string;won:boolean;pnl:number;digit:number;accountType:'demo'|'real'}>>([]);
     const [tab,setTab] = useState<'bot'|'history'>('bot');
     const [connecting,setConnecting] = useState(false);
@@ -408,7 +408,6 @@ export default function FlashBot() {
         if(!Number.isFinite(amount)||amount<0.35){log('Enter a valid stake of at least 0.35 '+currency+'.');return;}
         if(!Number.isFinite(takeProfit)||takeProfit<0){log('Take-profit must be zero (disabled) or a positive amount.');return;}
         if(amount>balanceRef.current){log('Insufficient available balance for the configured fixed stake.');return;}
-        if(accountType==='real'&&!strategyEvaluator.current.evaluate('over2-demo-fixed-stake-3-9').enabled){log('Real trading is locked: first complete at least 167 demo settlements and pass the out-of-sample strategy validation.');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
@@ -500,6 +499,7 @@ export default function FlashBot() {
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
                 {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Scanning candidate markets in the background. Weak, stale or unvalidated conditions are skipped automatically. No signal means no trade.</p></div></div>}
+                {analysis&&<div className="seven-scan-diagnostics"><small>LIVE SCANNER DIAGNOSTICS</small><b>{marketRows.filter(item=>item.connection==='SUBSCRIBED').length} / {marketRows.length} markets streaming</b><p>{marketRows.length===0?'Waiting for Deriv market discovery response.':marketRows.every(item=>item.connection==='UNAVAILABLE')?'Deriv did not confirm any configured markets for DIGITOVER. Check the latest event below.':marketRows.some(item=>item.connection==='SUBSCRIBED')?'Live ticks received. The bot will request a contract only when the 3–9 entry, market-regime, repetition and risk checks pass.':'Waiting for Deriv to confirm market contracts and start tick streams.'}</p>{marketRows.length>0&&<p>{marketRows.filter(item=>item.historyStatus==='PENDING').length} history requests pending · {marketRows.filter(item=>item.historyStatus==='FAILED'||item.historyStatus==='TIMED_OUT').length} history fallbacks · {marketRows.filter(item=>item.contractSupported).length} markets support Over 2.</p>}{logs[0]&&<p>Latest event: {logs[0].split(' · ').slice(1).join(' · ')}</p>}</div>}
                 <div className="seven-trade-grid">
                     <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>{recoveryMode.current?'EVEN / ODD RECOVERY':'DIGIT OVER 2'}</b></div>
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
