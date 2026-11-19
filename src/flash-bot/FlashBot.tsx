@@ -119,6 +119,10 @@ export default function FlashBot() {
                 if(recoveryDeficit.current<=0.000001){recoveryDeficit.current=0;recoveryMode.current=false;recoveryAttempts.current=0;logRef.current('Cumulative loss fully recovered by realized net profit. Normal 3–9 Over 2 entries are re-enabled.');}
                 else logRef.current('Recovery settlement processed. Remaining unrecovered loss: '+recoveryDeficit.current.toFixed(2)+' '+currencyRef.current+'.');
             }
+            try {
+                const accountKey=loginId||localStorage.getItem('active_loginid')||'';
+                if(accountKey)localStorage.setItem('seven7-recovery:'+accountKey,JSON.stringify({deficit:recoveryDeficit.current,attempts:recoveryAttempts.current,updatedAt:Date.now()}));
+            } catch { logRef.current('Could not persist the recovery checkpoint in this browser session.'); }
         }
         const tradeDigit=meta?.digit ?? 2;
         const tradeMarket=meta?.symbol ?? marketRef.current;
@@ -158,12 +162,18 @@ export default function FlashBot() {
             busy.current=false;
             if(active.current){setEngine(recoveryMode.current?'RECOVERY WAIT':'SCANNING');setAnalysis(true);log(recoveryMode.current?'Recovery remains active. Normal 3–9 entries stay locked until the cumulative loss is recovered.':'Win settled. Continuing the normal 3–9 Over 2 scan.');}
         }
-    },[currency,halt,log,maxLoss,maxRuns,send]);
+    },[currency,halt,log,loginId,maxLoss,maxRuns,send]);
     settleRef.current=settle;
 
     const connectSocket = useCallback((url:string,account:DerivAccount) => {
         socket.current?.close();
         const ws=new WebSocket(url); socket.current=ws;
+        try {
+            const saved=JSON.parse(localStorage.getItem('seven7-recovery:'+account.account_id)||'null');
+            recoveryDeficit.current=Math.max(0,Number(saved?.deficit)||0);
+            recoveryAttempts.current=Math.max(0,Math.floor(Number(saved?.attempts)||0));
+            recoveryMode.current=recoveryDeficit.current>0.000001;
+        } catch { recoveryDeficit.current=0;recoveryAttempts.current=0;recoveryMode.current=false; }
         setAccountType(account.account_type); setLoginId(account.account_id);
         const initialBalance=Number(account.balance);
         if(Number.isFinite(initialBalance)){balanceRef.current=initialBalance;setBalance(initialBalance.toFixed(2));}else{balanceRef.current=0;setBalance('--');}
@@ -332,6 +342,8 @@ export default function FlashBot() {
     const checkRecovery = useCallback((symbol:string,digit:number,_rate:number,epoch:number)=>{
         if(!active.current||!recoveryMode.current||recoveryDeficit.current<=0||!portfolioReady.current||busy.current||Date.now()-lastTrade.current<12000)return;
         const attemptLimit=Math.min(3,Math.max(1,Number(maxLoss)||3));
+        const dailyLossLimit=Math.max(0.35,Number(maxDailyLoss)||5);
+        if(recoveryDeficit.current>=dailyLossLimit){halt('Outstanding recovery loss has reached the configured daily loss limit. Trading stopped.');return;}
         if(recoveryAttempts.current>=attemptLimit){halt('Recovery attempt limit reached. Outstanding loss remains; trading stopped.');return;}
         const samples=intelligence.current.getSamples(symbol);
         const marketState=intelligence.current.snapshot().find(item=>item.symbol===symbol);
@@ -356,7 +368,7 @@ export default function FlashBot() {
         const sentEven=send({proposal:1,...common,contract_type:'DIGITEVEN',req_id:parityReqIds.DIGITEVEN});
         const sentOdd=send({proposal:1,...common,contract_type:'DIGITODD',req_id:parityReqIds.DIGITODD});
         if(!sentEven||!sentOdd){signalGate.current.finish(signalKey);pending.current=null;busy.current=false;halt('Recovery quote request could not be sent. No recovery purchase submitted.');}
-    },[accountType,currency,halt,log,maxLoss,send,stake]);
+    },[accountType,currency,halt,log,maxDailyLoss,maxLoss,send,stake]);
     checkRecoveryRef.current=checkRecovery;
 
     const checkSignal = useCallback((symbol:string,digit:number,_rate:number,epoch:number)=>{
@@ -400,12 +412,12 @@ export default function FlashBot() {
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
-        losses.current=0;recoveryMode.current=false;recoveryDeficit.current=0;recoveryAttempts.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
+        losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
         signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.35});
         takeProfitRef.current=takeProfit;
-        setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('ANALYZING…');setAnalysis(true);active.current=true;setEngine('SCANNING');
+        setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome(recoveryMode.current?'RECOVERY PENDING':'ANALYZING…');setAnalysis(true);active.current=true;setEngine(recoveryMode.current?'RECOVERY WAIT':'SCANNING');
         intelligence.current.start(send);setMarketRows(intelligence.current.snapshot());
-        log('SEVEN 7 background intelligence started in '+accountType.toUpperCase()+'. Normal entries are DIGITOVER barrier 2 on last digits 3–9 only. After a loss, normal entries pause and the bot evaluates fresh DIGITEVEN/DIGITODD recovery proposals at the same stake; it waits when evidence, quote or risk checks fail.');
+        log(recoveryMode.current?'SEVEN 7 resumed with an outstanding recovery deficit of '+recoveryDeficit.current.toFixed(2)+' '+currency+'. Normal 3–9 entries remain locked until recovered.':'SEVEN 7 background intelligence started in '+accountType.toUpperCase()+'. Normal entries are DIGITOVER barrier 2 on last digits 3–9 only. After a loss, normal entries pause and the bot evaluates fresh DIGITEVEN/DIGITODD recovery proposals at the same stake; it waits when evidence, quote or risk checks fail.');
     },[accountType,connected,currency,log,maxDailyLoss,maxLoss,send,stake,takeProfitTarget,unlockOutcomeSounds]);
 
     const stop=useCallback(()=>{realConfirmed.current=false;intelligence.current.stop(send);setMarketRows(intelligence.current.snapshot());halt('Emergency STOP pressed. New trades are blocked; any open contract settles normally.');},[halt,send]);
