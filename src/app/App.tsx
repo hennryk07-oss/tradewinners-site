@@ -40,7 +40,7 @@ const AppRoot = lazyWithChunkRecovery(() => import('./app-root'));
 const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
 const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
-const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
+const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));\nconst PrimeBot = lazyWithChunkRecovery(() => import('../pages/platform/prime-bot'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -73,7 +73,7 @@ const router = createBrowserRouter(
         >
             <Route index element={<Platform />} />
             <Route path='funds' element={<FundsDashboard />} />
-            <Route path='bots' element={<BotHub />} />
+            <Route path='bots' element={<BotHub />} />\n            <Route path='prime-bot' element={<PrimeBot />} />
             <Route path='bots/:strategyId' element={<StrategyTerminal />} />
             <Route path='bots/rise-fall' element={<Navigate to='/bots' replace />} />
             <Route path='bot' element={<AppRoot />} />
