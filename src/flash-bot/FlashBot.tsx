@@ -12,7 +12,7 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const NAMES: Record<string,string> = {R_10:'Volatility 10',R_25:'Volatility 25',R_50:'Volatility 50',R_75:'Volatility 75',R_100:'Volatility 100','1HZ10V':'Volatility 10 (1s)','1HZ15V':'Volatility 15 (1s)','1HZ25V':'Volatility 25 (1s)','1HZ30V':'Volatility 30 (1s)','1HZ50V':'Volatility 50 (1s)','1HZ75V':'Volatility 75 (1s)','1HZ90V':'Volatility 90 (1s)','1HZ100V':'Volatility 100 (1s)'};
 type Sample = {digit:number; epoch:number; quote?:number};
 type Pending = {reqId:number; symbol:string; digit:number; stake:number; quoteReqIds:Record<number,number>; quotes:Record<number,any>; phase:'initial-quotes'|'second-proposal'|'buy'; selectedDuration?:number; runsTotal:number; buysSubmitted:number; costCommitted:number; availableAtSignal:number; signalKey:string; evidence:Record<1|2,DurationEvidence>};
-type ContractMeta = {symbol:string; digit:number; signalKey:string; stake:number};
+type ContractMeta = {symbol:string; digit:number; signalKey:string; stake:number; accountType:'demo'|'real'};
 type Contract = {contract_id?:number|string; is_sold?:boolean; status?:string; profit?:number};
 
 export default function FlashBot() {
@@ -232,7 +232,7 @@ export default function FlashBot() {
                     pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}return;
                 }
                 const contractId=String(data.buy.contract_id);
-                activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit,signalKey:signal.signalKey,stake:signal.stake});
+                activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit,signalKey:signal.signalKey,stake:signal.stake,accountType});
                 riskGuardian.current.opened();signalGate.current.finish(signal.signalKey);
                 batchOpen.current+=1;
                 signal.buysSubmitted+=1;
@@ -287,11 +287,12 @@ export default function FlashBot() {
         if(!Number.isFinite(amount)||amount<0.35){log('Enter a valid stake of at least 0.35 '+currency+'.');return;}
         if(!Number.isFinite(takeProfit)||takeProfit<0){log('Take-profit must be zero (disabled) or a positive amount.');return;}
         if(amount>balanceRef.current){log('Insufficient available balance for the configured fixed stake.');return;}
+        if(accountType==='real'&&!strategyEvaluator.current.evaluate('over2-demo-fixed-stake-3-9').enabled){log('Real trading is locked: first complete at least 167 demo settlements and pass the out-of-sample strategy validation.');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
         realConfirmed.current=true;tickMap.current.clear();
         losses.current=0;count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;
-        signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.35});strategyEvaluator.current=new AdaptiveStrategyEvaluator();
+        signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.35});
         takeProfitRef.current=takeProfit;
         setStopReason('');setScores({});setMarketRows([]);setQuoteMetrics(null);setStrategyStats(null);setProgress(0);setProfit(0);setLastPL('---');setMarketDirection('ANALYZING');setOutcome('Scanning…');setAnalysis(true);active.current=true;setEngine('SCANNING');
         intelligence.current.start(send);setMarketRows(intelligence.current.snapshot());
