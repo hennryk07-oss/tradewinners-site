@@ -9,16 +9,16 @@ const makeSamples = (count: number, quoteAt: (index: number) => number) =>
 
 describe('Deriv contract settlement semantics in historical evidence', () => {
     it('includes the entry spot in the Asian average', () => {
-        const samples = makeSamples(210, index => index === 168 ? 10 : index === 169 ? 0 : index === 170 ? 5 : 0);
+        const samples = makeSamples(210, index => index === 167 ? Number.NaN : index === 168 ? 10 : index === 169 ? 0 : 5);
         const result = evaluateStrategyEvidence({
             strategyId: 'asian', contractType: 'ASIANU', samples,
             durationTicks: 2, breakEvenProbability: 0.5,
         });
         expect(result.observations.test).toBeGreaterThan(0);
-        // The only non-flat path is [10, 0, 5]. Its inclusive average is 5,
-        // so the final 5 is not strictly above the average. If entry were
-        // incorrectly excluded, the final 5 would be above (0 + 5) / 2.
-        expect(result.wins.test).toBe(0);
+        // The [10, 0, 5] path has an inclusive average of 5, so its final
+        // 5 is not an Up win. The following [0, 5, 5] path is one strict win.
+        // Excluding the entry spot would incorrectly add another win.
+        expect(result.wins.test).toBe(1);
     });
 
     it('does not count equality with the Asian average as a win for either direction', () => {
