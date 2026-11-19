@@ -154,7 +154,7 @@ export class CapitalEfficiencyGuardian {
     maxDailyLoss: 5,
     maxConsecutiveLosses: 3,
     maxSimultaneousExposure: 1,
-    minimumBalance: 0.35,
+    minimumBalance: 0.01,
   }) {}
 
   canOpen(stake: number, balance: number): { allowed: boolean; reason?: string } {
