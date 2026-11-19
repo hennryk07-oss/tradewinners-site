@@ -81,8 +81,10 @@ function outcome(input: StrategyEvidenceInput, index: number): boolean | null {
         // Deriv's Asian average includes both the entry spot and the final tick.
         const path = samples.slice(index, index + durationTicks + 1).map(item => Number(item.quote));
         if (path.length !== durationTicks + 1 || path.some(value => !Number.isFinite(value))) return null;
-        const aboveAverage = endQuote > mean(path);
-        return contractType === 'ASIANU' ? aboveAverage : !aboveAverage;
+        const average = mean(path);
+        // Equality is a loss for both Asian directions: Up requires strictly above,
+        // Down requires strictly below the inclusive average.
+        return contractType === 'ASIANU' ? endQuote > average : endQuote < average;
     }
 
     if (contractType === 'EXPIRYRANGE' || contractType === 'EXPIRYMISS') {
