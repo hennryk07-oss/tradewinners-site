@@ -225,14 +225,28 @@ export class VolatilityMarketScanner {
       const market = this.markets.get(historySymbol);
       if (!market) return { markets: this.snapshot() };
       market.historyRequestedAt = null;
-      if (market.pipSize === null || !Array.isArray(data.history?.prices) || !Array.isArray(data.history?.times)) {
+      // Deriv supplies pip_size on the ticks_history response. Prefer the
+      // verified market metadata, but fall back to the authoritative response
+      // field when active_symbols did not include precision for this symbol.
+      const responsePipSize = Number(data.pip_size);
+      const historyPipSize = market.pipSize ?? (
+        Number.isInteger(responsePipSize) && responsePipSize >= 0 ? responsePipSize : null
+      );
+      const prices = data.history?.prices;
+      const times = data.history?.times;
+      if (historyPipSize === null || !Array.isArray(prices) || !Array.isArray(times) || prices.length !== times.length) {
         market.historyStatus = 'FAILED';
-        market.historyError = 'Historical response did not contain matching prices and times arrays.';
+        market.historyError = !Array.isArray(prices) || !Array.isArray(times)
+          ? 'Deriv historical response is missing its prices or times array.'
+          : prices.length !== times.length
+            ? 'Deriv historical prices and times arrays have different lengths.'
+            : 'Deriv did not provide a valid pip_size for historical digit extraction.';
         return { markets: this.snapshot() };
       }
-      const historical: TickSample[] = data.history.prices.map((rawQuote: unknown, index: number) => {
-        const quote = Number(rawQuote), epoch = Number(data.history.times[index]);
-        const digits = Number.isFinite(quote) ? quote.toFixed(Number(market.pipSize)).replace(/\D/g, '') : '';
+      market.pipSize = historyPipSize;
+      const historical: TickSample[] = prices.map((rawQuote: unknown, index: number) => {
+        const quote = Number(rawQuote), epoch = Number(times[index]);
+        const digits = Number.isFinite(quote) ? quote.toFixed(historyPipSize).replace(/\D/g, '') : '';
         return { quote, epoch, digit: digits.length ? Number(digits[digits.length - 1]) : -1 };
       }).filter((sample: TickSample) => Number.isFinite(sample.quote) && Number.isFinite(sample.epoch) && sample.digit >= 0 && sample.digit <= 9);
       market.historicalCount = historical.length;
