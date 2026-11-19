@@ -173,7 +173,7 @@ export default function AdvancedAnalysisLab() {
             <div className='seven-tools__filters'>{categories.map(item => <button key={item} className={category === item ? 'active' : ''} onClick={() => setCategory(item)}>{item}</button>)}</div>
             <section className='seven-tools__catalog'>
                 {visibleTools.map((tool, index) => <article className='seven-tools__tool-card' key={tool.name}>
-                    <div className='seven-tools__tool-meta'><span>{tool.category.toUpperCase()}</span><b className={'status status--' + tool.status.toLowerCase().replaceAll(' ', '-')}>{tool.status}</b></div>
+                    <div className='seven-tools__tool-meta'><span>{tool.category.toUpperCase()}</span><b className={'status status--' + tool.status.toLowerCase().replace(/\s+/g, '-')}>{tool.status}</b></div>
                     <div className='seven-tools__tool-icon'>{String(index + 1).padStart(2, '0')}</div>
                     <h3>{tool.name}</h3><p>{tool.description}</p>
                     {tool.status === 'LIVE' ? <button className='tool-link' onClick={() => setActiveTab(tool.name.includes('Scanner') ? 'scanner' : tool.name.includes('Lab') ? 'digits' : 'bulk')}>{tool.action} ↗</button>
