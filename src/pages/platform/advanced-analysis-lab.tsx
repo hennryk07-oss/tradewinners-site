@@ -29,7 +29,7 @@ const digitOf = (quote: number, pipSize = 2) => {
     return Number(fixed.replace('.', '').slice(-1));
 };
 
-type ToolCard = { name: string; category: string; description: string; status: 'LIVE' | 'AVAILABLE' | 'IN DEVELOPMENT'; href?: string; action?: string; workspace?: 'scanner' | 'digits' | 'bulk' | 'matches' | 'parity' | 'overunder' | 'direction' };
+type ToolCard = { name: string; category: string; description: string; status: 'LIVE' | 'AVAILABLE' | 'IN DEVELOPMENT'; href?: string; action?: string; workspace?: 'scanner' | 'digits' | 'bulk' | 'matches' | 'parity' | 'overunder' | 'direction'; external?: boolean };
 const toolCards: ToolCard[] = [
     { name: 'SEVEN 7 Live Digit Scanner', category: 'Market Scanners', description: 'Stream live Deriv ticks, inspect last-digit frequency, repetition and 3–9 share. Statistics are descriptive, not forecasts.', status: 'LIVE', action: 'Open live scanner' },
     { name: 'Digit Distribution Lab', category: 'AI & Analysis', description: 'Analyze a supplied digit sample, compare all ten digits and export the results as CSV.', status: 'LIVE', action: 'Open digit lab' },
@@ -45,8 +45,9 @@ const toolCards: ToolCard[] = [
     { name: 'EVEN Radar & EO Analysis', category: 'Market Scanners', description: 'Inspect rolling even/odd counts, percentages and recent parity imbalance from live market data.', status: 'LIVE', action: 'Open parity radar', workspace: 'parity' },
     { name: 'Over/Under Pro', category: 'Market Scanners', description: 'Set a digit barrier and inspect the observed Over, Under and equals distribution in the current sample.', status: 'LIVE', action: 'Open Over/Under Pro', workspace: 'overunder' },
     { name: 'Matrix Trader & Only Ups/Downs', category: 'Bots & Automation', description: 'Dedicated matrix and directional-contract workspaces are not implemented yet.', status: 'IN DEVELOPMENT' },
-    { name: 'Manual Deriv Trading Terminal', category: 'Manual Trading', description: 'A separate manual terminal with full chart, indicator and contract controls is not implemented yet.', status: 'IN DEVELOPMENT' },
+    { name: 'Manual Deriv Trading Terminal', category: 'Manual Trading', description: 'Open Deriv’s official DTrader for manual contract selection and order placement. Deriv handles your account session and execution.', status: 'AVAILABLE', href: 'https://app.deriv.com/dtrader', external: true, action: 'Open Deriv DTrader' },
     { name: 'Deriv Chart Workspace', category: 'Manual Trading', description: 'Open the existing Deriv chart tab inside the SEVEN 7 bot builder. This is a charting workspace, not a trade signal.', status: 'AVAILABLE', href: '/bot#chart', action: 'Open Deriv charts' },
+    { name: 'Rise / Fall Monitor', category: 'Market Scanners', description: 'Review upward, downward and unchanged quote movement from the selected live Deriv market.', status: 'LIVE', action: 'Open Rise / Fall monitor', workspace: 'direction' },
 ];
 
 export default function AdvancedAnalysisLab() {
@@ -198,7 +199,8 @@ export default function AdvancedAnalysisLab() {
                     <div className='seven-tools__tool-icon'>{String(index + 1).padStart(2, '0')}</div>
                     <h3>{tool.name}</h3><p>{tool.description}</p>
                     {tool.status === 'LIVE' ? <button className='tool-link' onClick={() => setActiveTab(tool.workspace || 'overview')}>{tool.action} ↗</button>
-                        : tool.href ? <Link className='tool-link' to={tool.href}>{tool.action} ↗</Link>
+                        : tool.external && tool.href ? <a className='tool-link' href={tool.href} target='_blank' rel='noopener noreferrer'>{tool.action} ↗</a>
+                            : tool.href ? <Link className='tool-link' to={tool.href}>{tool.action} ↗</Link>
                             : <span className='tool-disabled'>Workspace not yet available</span>}
                 </article>)}
             </section>
@@ -206,9 +208,9 @@ export default function AdvancedAnalysisLab() {
 
         {activeTab === 'scanner' && <section className='seven-tools__panel'>
             <div className='seven-tools__heading'><div><small>LIVE MARKET DATA · DERIV</small><h2>Live Digit Scanner</h2><p>Subscribe to public Deriv tick data and monitor the last digit of each received quote. No trading orders are sent.</p></div><b className='seven-tools__tag'>{statusLabel}</b></div>
-            <div className='seven-tools__scanner-controls'><label>Market<select value={market} onChange={event => { setMarket(event.target.value); disconnect(); setLiveDigits([]); }} disabled={connection === 'connecting' || connection === 'connected'}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+            <div className='seven-tools__scanner-controls'><label>Market<select value={market} onChange={event => { setMarket(event.target.value); disconnect(); setLiveDigits([]); setLiveQuotes([]); }} disabled={connection === 'connecting' || connection === 'connected'}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                 {connection === 'connected' || connection === 'connecting' ? <button onClick={disconnect}>Stop scanner</button> : <button className='primary' onClick={connect}>Connect live data</button>}
-                <button onClick={() => { setLiveDigits([]); setLastQuote(null); }}>Reset sample</button>
+                <button onClick={() => { setLiveDigits([]); setLiveQuotes([]); setLastQuote(null); }}>Reset sample</button>
             </div>
             {scannerError && <p className='seven-tools__unsafe'>{scannerError}</p>}
             <div className='seven-tools__stats four'><div><small>TICKS RECEIVED</small><b>{liveDigits.length}</b></div><div><small>LATEST QUOTE</small><b>{lastQuote === null ? '—' : lastQuote}</b></div><div><small>3–9 SHARE</small><b>{liveDigits.length ? (liveStats.eligible / liveDigits.length * 100).toFixed(1) + '%' : '—'}</b></div><div><small>LONGEST REPEAT</small><b>{liveStats.longest}</b></div></div>
