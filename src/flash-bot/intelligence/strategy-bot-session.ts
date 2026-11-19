@@ -162,6 +162,8 @@ export class StrategyBotSession {
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.consecutiveLosses = this.trailingLosses();
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
+        const priorRisk = this.risk.canOpen(config.stake, this.balance);
+        if (!priorRisk.allowed) return this.reject('Previously recorded demo-session risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
         this.selectedMarket = null;
         this.active = true;
@@ -176,7 +178,7 @@ export class StrategyBotSession {
         this.active = false;
         this.scanner.stop(this.send);
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
-        else if (this.pending) this.phase = 'REQUESTING_QUOTES';
+        else if (this.pending) { this.forgetProposalSubscriptions(this.pending); this.phase = 'REQUESTING_QUOTES'; }
         else if (!this.activeContract) this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
         else this.phase = 'OPEN_CONTRACT';
         this.lastReason = reason;
