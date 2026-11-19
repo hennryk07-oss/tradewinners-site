@@ -45,6 +45,7 @@ describe('Deriv volatility market scanner', () => {
     expect(sent.filter(item => item.ticks)).toHaveLength(13);
 
     let opportunity: any;
+    scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
     for (let index = 0; index < 200; index++) {
       const digit = 3 + (index % 7);
       const update = scanner.handleMessage({
@@ -53,12 +54,12 @@ describe('Deriv volatility market scanner', () => {
       }, send);
       if (update?.opportunity) opportunity = update.opportunity;
     }
+    await new Promise(resolve => setTimeout(resolve, 0));
     expect(opportunity).toBeDefined();
     expect(opportunity.symbol).toBe('R_10');
     expect(opportunity.digit).toBeGreaterThanOrEqual(3);
     expect(opportunity.digit).toBeLessThanOrEqual(9);
     expect(opportunity.evidence[1].validated || opportunity.evidence[2].validated).toBe(true);
-    await new Promise(resolve => setTimeout(resolve, 0));
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(200);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
   });
@@ -81,7 +82,7 @@ describe('Deriv volatility market scanner', () => {
     const historyRequest = sent.find(item => item.ticks_history);
     expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 100, end: 'latest', style: 'ticks' });
     const prices = Array.from({ length: 100 }, (_, index) => 100 + (3 + (index % 7)) / 100);
-    const times = Array.from({ length: 30 }, (_, index) => index + 1);
+    const times = Array.from({ length: 100 }, (_, index) => index + 1);
     scanner.handleMessage({
       msg_type: 'history', req_id: historyRequest?.req_id, history: { prices, times },
     }, send);
