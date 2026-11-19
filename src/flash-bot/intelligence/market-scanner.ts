@@ -13,6 +13,7 @@ export type MarketSnapshot = {
   regime: MarketRegime;
   selected: boolean;
   sampleCount: number;
+  historicalCount: number;
   contractSupported: boolean;
 };
 export type ApprovedOpportunity = {
@@ -30,6 +31,7 @@ type MarketState = {
   definition: MarketDefinition;
   connection: MarketConnection;
   samples: TickSample[];
+  historicalCount: number;
   latestQuote: number | null;
   lastDigit: number | null;
   latestEpoch: number;
@@ -73,7 +75,7 @@ export class VolatilityMarketScanner {
   private resetMarkets(): void {
     this.markets.clear();
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
-      definition, connection: 'OFFLINE', samples: [], latestQuote: null, lastDigit: null,
+      definition, connection: 'OFFLINE', samples: [], historicalCount: 0, latestQuote: null, lastDigit: null,
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null,
       contractSupported: false, emittedEpoch: 0, pipSize: null,
     }));
@@ -202,6 +204,7 @@ export class VolatilityMarketScanner {
         const digits = Number.isFinite(quote) ? quote.toFixed(Number(market.pipSize)).replace(/\\D/g, '') : '';
         return { quote, epoch, digit: digits.length ? Number(digits[digits.length - 1]) : -1 };
       }).filter((sample: TickSample) => Number.isFinite(sample.quote) && Number.isFinite(sample.epoch) && sample.digit >= 0 && sample.digit <= 9);
+      market.historicalCount = historical.length;
       this.ingestSamples(market, historical);
       return this.buildUpdate();
     }
@@ -264,6 +267,7 @@ export class VolatilityMarketScanner {
       regime: market.regime,
       selected: market.definition.symbol === this.selectedSymbol,
       sampleCount: market.samples.length,
+      historicalCount: market.historicalCount,
       contractSupported: market.contractSupported,
     }));
   }
