@@ -107,10 +107,12 @@ function App() {
                     const isDemo = firstAccount.account_type === 'demo' || firstAccount.account_id.startsWith('VRT') || firstAccount.account_id.startsWith('VRTC');
                     localStorage.setItem('account_type', isDemo ? 'demo' : 'real');
 
-                    const { api_base } = await import('@/external/bot-skeleton');
-                    await api_base.init(true);
                     const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
                     sessionStorage.removeItem('seven7_strategy_return_to');
+                    if (!strategyReturnTo) {
+                        const { api_base } = await import('@/external/bot-skeleton');
+                        await api_base.init(true);
+                    }
                     window.history.replaceState({}, '', strategyReturnTo || '/bot');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
