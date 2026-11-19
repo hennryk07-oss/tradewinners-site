@@ -110,10 +110,12 @@ export class VolatilityMarketScanner {
   }
 
   private ingestSamples(market: MarketState, incoming: TickSample[]): void {
-    const byEpoch = new Map<number, TickSample>();
-    market.samples.forEach(sample => byEpoch.set(sample.epoch, sample));
-    incoming.forEach(sample => byEpoch.set(sample.epoch, sample));
-    market.samples = [...byEpoch.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_LIMIT);
+    // Epochs are second-granularity on Deriv; include quote in the key so
+    // distinct ticks sharing one timestamp are not accidentally discarded.
+    const byTick = new Map<string, TickSample>();
+    market.samples.forEach(sample => byTick.set(`${sample.epoch}:${sample.quote}`, sample));
+    incoming.forEach(sample => byTick.set(`${sample.epoch}:${sample.quote}`, sample));
+    market.samples = [...byTick.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_LIMIT);
     const latest = market.samples[market.samples.length - 1];
     if (!latest) return;
     market.latestQuote = Number(latest.quote);
