@@ -118,7 +118,8 @@ export class VolatilityMarketScanner {
       return { markets: this.snapshot() };
     }
     if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.activeSymbolsRequest) {
-      const actual = new Map<string, any>((data.active_symbols || []).map((item: any) => [String(item.symbol), item] as [string, any]));
+      // Deriv's current API uses underlying_symbol; retain symbol for legacy responses.
+      const actual = new Map<string, any>((data.active_symbols || []).map((item: any) => [String(item.underlying_symbol ?? item.symbol ?? ''), item] as [string, any]));
       this.markets.forEach((market, symbol) => {
         const activeSymbol = actual.get(symbol);
         if (!activeSymbol) {
