@@ -1,5 +1,5 @@
 import type { TickSample } from '../engine';
-import { evaluateMarketRegimeEntryGate } from '@/services/market-regime-intelligence.service';
+import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
 import {
@@ -41,6 +41,12 @@ export type StrategyBotSnapshot = {
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
+
+const toRegimeTicks = (samples: TickSample[]): RegimeTick[] => samples.flatMap(sample =>
+    typeof sample.quote === 'number' && Number.isFinite(sample.quote)
+        ? [{ quote: sample.quote, digit: sample.digit, epoch: sample.epoch }]
+        : []
+);
 type PendingProposal = {
     symbol: string;
     samples: TickSample[];
@@ -337,7 +343,7 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
-        const regimeGate = evaluateMarketRegimeEntryGate(samples);
+        const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
         if (!regimeGate.allowed) {
             this.phase = 'SCANNING';
             this.lastReason = regimeGate.reason;
@@ -389,7 +395,7 @@ export class StrategyBotSession {
         if (!this.pending || !this.config) return;
         const pending = this.pending;
         const latestSamples = this.scanner.getSamples(pending.symbol);
-        const regimeGate = evaluateMarketRegimeEntryGate(latestSamples);
+        const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(latestSamples));
         if (!regimeGate.allowed) {
             this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
             this.forgetProposalSubscriptions(pending);
