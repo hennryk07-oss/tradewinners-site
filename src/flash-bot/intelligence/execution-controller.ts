@@ -81,20 +81,15 @@ export function selectPositiveExpectedValueQuote(
   expected: { symbol: string; stake: number; balance: number; minimumExpectedNet?: number; nowEpoch?: number }
 ): ValidatedQuote | null {
   const candidates: ValidatedQuote[] = [];
-  const validatedBounds = ([1, 2] as const)
-    .filter(duration => evidence[duration]?.validated)
-    .map(duration => evidence[duration].lowerBound);
-  if (!validatedBounds.length) return null;
-  // Use only independently validated durations. If one duration passes, it
-  // can be considered on its own; an unvalidated duration cannot veto it.
-  const conservativeProbability = Math.min(...validatedBounds);
+  // Each duration must stand on its own evidence. A weaker validated duration
+  // must not veto a stronger one; unvalidated durations are never considered.
   ([1, 2] as const).forEach(duration => {
     const proposal = quotes[duration], estimate = evidence[duration];
     if (!proposal || !estimate?.validated) return;
     const validation = validateProposal(proposal, expected);
     if (!validation.valid || validation.cost === undefined || validation.payout === undefined) return;
     const netProfitIfWon = validation.payout - validation.cost;
-    const conservativeExpectedNet = conservativeProbability * validation.payout - validation.cost;
+    const conservativeExpectedNet = estimate.lowerBound * validation.payout - validation.cost;
     if (conservativeExpectedNet < (expected.minimumExpectedNet ?? 0)) return;
     candidates.push({ duration, proposal, cost: validation.cost, grossPayout: validation.payout, netProfitIfWon, conservativeExpectedNet });
   });
