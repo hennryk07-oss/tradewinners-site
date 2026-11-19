@@ -26,8 +26,6 @@ export default function PrimeBot() {
     const req = useRef(10);
     const lastProposalEpoch = useRef(0);
     const proposalPending = useRef(false);
-    const optionsRef = useRef({ symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets });
-    optionsRef.current = { symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets };
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [markets, setMarkets] = useState<Market[]>([]);
     const [contracts, setContracts] = useState<Contract[]>([]);
@@ -48,6 +46,9 @@ export default function PrimeBot() {
     const [payout, setPayout] = useState<number | null>(null);
     const [lastTrade, setLastTrade] = useState('No trades this session');
     const [net, setNet] = useState(0);
+
+    const optionsRef = useRef({ symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets });
+    optionsRef.current = { symbol, contractType, currency, stake, duration, durationUnit, barrier, barrier2, markets };
 
     const send = useCallback((payload: Record<string, unknown>) => {
         if (socket.current?.readyState !== WebSocket.OPEN) return false;
