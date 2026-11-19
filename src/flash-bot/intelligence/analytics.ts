@@ -1,0 +1,114 @@
+import type { TickSample } from '../engine';
+
+export type MarketRegime = 'FAVOURABLE' | 'NEUTRAL' | 'UNFAVOURABLE' | 'INSUFFICIENT';
+export type DurationEvidence = {
+  duration: 1 | 2;
+  trainObservations: number;
+  testObservations: number;
+  testWins: number;
+  trainWinRate: number;
+  testWinRate: number;
+  lowerBound: number;
+  validated: boolean;
+};
+export type RegimeAnalysis = {
+  regime: MarketRegime;
+  sampleCount: number;
+  distributionDrift: number;
+  volatilityRatio: number;
+};
+
+export function isEligibleDigit(digit: number): boolean {
+  return Number.isInteger(digit) && digit >= 3 && digit <= 9;
+}
+
+/** Extract the final displayed decimal digit using the instrument's pip precision. */
+export function extractLastDigit(quote: number, pipSize: number): number {
+  if (!Number.isFinite(quote) || !Number.isInteger(pipSize) || pipSize < 0 || pipSize > 10) return -1;
+  const fixed = quote.toFixed(pipSize);
+  const digits = fixed.replace(/\D/g, '');
+  return digits.length ? Number(digits[digits.length - 1]) : -1;
+}
+
+function median(values: number[]): number {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function distribution(values: TickSample[]): number[] {
+  const counts = Array(10).fill(0) as number[];
+  values.forEach(sample => { if (sample.digit >= 0 && sample.digit <= 9) counts[sample.digit]++; });
+  const total = values.length || 1;
+  return counts.map(count => count / total);
+}
+
+/**
+ * Describes recent stability/activity; it is not a forecast of the next digit.
+ * Two disjoint chronological windows are compared to avoid counting the same
+ * digit-distribution statistic multiple times in the entry score.
+ */
+export function analyzeRegime(samples: TickSample[]): RegimeAnalysis {
+  if (samples.length < 200) return { regime: 'INSUFFICIENT', sampleCount: samples.length, distributionDrift: 1, volatilityRatio: 0 };
+  const recent = samples.slice(-100);
+  const prior = samples.slice(-200, -100);
+  const a = distribution(prior), b = distribution(recent);
+  const distributionDrift = a.reduce((sum, value, index) => sum + Math.abs(value - b[index]), 0) / 2;
+  const returns: number[] = [];
+  for (let i = 1; i < samples.length; i++) {
+    const previous = samples[i - 1].quote, current = samples[i].quote;
+    if (Number.isFinite(previous) && Number.isFinite(current) && Number(previous) !== 0) {
+      returns.push(Math.abs((Number(current) - Number(previous)) / Number(previous)));
+    }
+  }
+  if (returns.length < 100) return { regime: 'INSUFFICIENT', sampleCount: samples.length, distributionDrift, volatilityRatio: 0 };
+  const baseline = median(returns.slice(0, -100));
+  const recentVolatility = median(returns.slice(-100));
+  const volatilityRatio = baseline > 0 ? recentVolatility / baseline : (recentVolatility === 0 ? 1 : Number.POSITIVE_INFINITY);
+  if (distributionDrift > 0.45 || volatilityRatio > 3.5) {
+    return { regime: 'UNFAVOURABLE', sampleCount: samples.length, distributionDrift, volatilityRatio };
+  }
+  if (distributionDrift <= 0.25 && volatilityRatio <= 2) {
+    return { regime: 'FAVOURABLE', sampleCount: samples.length, distributionDrift, volatilityRatio };
+  }
+  return { regime: 'NEUTRAL', sampleCount: samples.length, distributionDrift, volatilityRatio };
+}
+
+function wilsonLowerBound(wins: number, observations: number): number {
+  if (observations <= 0) return 0;
+  const z = 1.96, p = wins / observations, z2 = z * z;
+  const denominator = 1 + z2 / observations;
+  const centre = p + z2 / (2 * observations);
+  const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * observations)) / observations);
+  return Math.max(0, (centre - margin) / denominator);
+}
+
+/**
+ * Chronological 70/30 evaluation. The earlier segment is training evidence;
+ * only the later untouched segment is used for the conservative live estimate.
+ * Over 2 wins when the terminal digit is 3–9.
+ */
+export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 | 2): DurationEvidence {
+  const split = Math.floor(samples.length * 0.7);
+  let trainObservations = 0, trainWins = 0, testObservations = 0, testWins = 0;
+  for (let i = 0; i + duration < samples.length; i++) {
+    if (!isEligibleDigit(samples[i].digit)) continue;
+    const won = isEligibleDigit(samples[i + duration].digit);
+    if (i < split) { trainObservations++; if (won) trainWins++; }
+    else { testObservations++; if (won) testWins++; }
+  }
+  const trainWinRate = trainObservations ? trainWins / trainObservations : 0;
+  const testWinRate = testObservations ? testWins / testObservations : 0;
+  const lowerBound = wilsonLowerBound(testWins, testObservations);
+  const validated = trainObservations >= 200 && testObservations >= 100 &&
+    lowerBound > 0.5 && testWinRate >= trainWinRate - 0.15;
+  return { duration, trainObservations, testObservations, testWins, trainWinRate, testWinRate, lowerBound, validated };
+}
+
+export function scoreMarket(regime: RegimeAnalysis, evidence: DurationEvidence[]): number {
+  if (regime.regime !== 'FAVOURABLE') return 0;
+  const valid = evidence.filter(item => item.validated);
+  if (!valid.length) return 0;
+  return Math.round(Math.max(...valid.map(item => item.lowerBound)) * 100);
+}
