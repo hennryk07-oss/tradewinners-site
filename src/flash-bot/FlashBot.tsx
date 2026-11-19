@@ -41,7 +41,7 @@ export default function FlashBot() {
     const currencyRef = useRef('USD');
     const takeProfitRef = useRef(1);
     const restoreInProgress = useRef(false);
-    const checkSignalRef = useRef<(symbol:string,digit:number,rate:number)=>void>(()=>{});
+    const checkSignalRef = useRef<(symbol:string,digit:number,rate:number,epoch:number)=>void>(()=>{});
     const settleRef = useRef<(contract:Contract)=>void>(()=>{});
     const logRef = useRef<(message:string)=>void>(()=>{});
     const haltRef = useRef<(message:string)=>void>(()=>{});
