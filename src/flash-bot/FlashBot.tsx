@@ -384,7 +384,7 @@ export default function FlashBot() {
         if(amount>balanceRef.current){log('Insufficient available balance for the configured fixed stake.');return;}
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
-        realConfirmed.current=true;tickMap.current.clear();
+        realConfirmed.current=true;setTickEvidence({historical:0,total:0,verified:0});tickMap.current.clear();
         count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;recoveryCooldownUntil.current=0;
         try { const saved=JSON.parse(localStorage.getItem(riskStorageKey())||'null'); recoveryDebt.current=Math.max(0,Number(saved?.recoveryDebt)||0); if(saved?.day===riskDayKey()){losses.current=Math.max(0,Number(saved.consecutiveLosses)||0);dailyNet.current=Number(saved.dailyNet)||0;recoveryCooldownUntil.current=Math.max(0,Number(saved.cooldownUntil)||0);} else {losses.current=0;dailyNet.current=0;recoveryCooldownUntil.current=0;persistRiskState();} } catch { losses.current=0;dailyNet.current=0;recoveryDebt.current=0;recoveryCooldownUntil.current=0;log('Saved risk state could not be read; using fresh in-memory protection for this session.'); }
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))||dailyNet.current<=-Math.max(0.35,Number(maxDailyLoss)||5)){log('Start blocked: persisted risk limits are already reached for today.');return;}
