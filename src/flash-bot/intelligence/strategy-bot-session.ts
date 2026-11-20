@@ -13,6 +13,7 @@ import {
 } from './strategy-engine-core';
 import type { StrategyContractType } from './strategy-signal-evidence';
 import { CapitalEfficiencyGuardian } from './execution-controller';
+import { evaluateBackgroundLayers, type BackgroundLayerResult } from './background-analysis-layers';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -39,6 +40,7 @@ export type StrategyBotSnapshot = {
     dailyNet: number;
     lastReason: string;
     history: Array<{ contractId: string; contractType: string; pnl: number; status: string; symbol: string }>;
+    backgroundLayers?: BackgroundLayerResult[];
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -556,6 +558,20 @@ export class StrategyBotSession {
         const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
+        const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
+            || snapshots.find(item => item.connection === 'SUBSCRIBED');
+        const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
+        const backgroundLayers = evaluateBackgroundLayers({
+            connected: this.connected, portfolioReady: this.portfolioReady,
+            selectedMarket: diagnosticMarket?.symbol ?? null,
+            availableContracts: diagnosticMarket?.availableContracts ?? [],
+            requiredContracts: CONTRACTS[this.strategyId],
+            latestEpoch: diagnosticMarket?.latestEpoch ?? null,
+            samples: diagnosticSamples, minimumSamples: minimum,
+            proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
+            proposalEdgeCleared: Boolean(this.pending?.candidate),
+            riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
+        });
         this.onUpdate({
             active: this.active,
             connected: this.connected,
@@ -579,6 +595,7 @@ export class StrategyBotSession {
             dailyNet: this.dailyNet,
             lastReason: this.lastReason,
             history: [...this.history],
+            backgroundLayers,
         });
     }
 
@@ -587,6 +604,20 @@ export class StrategyBotSession {
         const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
+        const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
+            || snapshots.find(item => item.connection === 'SUBSCRIBED');
+        const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
+        const backgroundLayers = evaluateBackgroundLayers({
+            connected: this.connected, portfolioReady: this.portfolioReady,
+            selectedMarket: diagnosticMarket?.symbol ?? null,
+            availableContracts: diagnosticMarket?.availableContracts ?? [],
+            requiredContracts: CONTRACTS[this.strategyId],
+            latestEpoch: diagnosticMarket?.latestEpoch ?? null,
+            samples: diagnosticSamples, minimumSamples: minimum,
+            proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
+            proposalEdgeCleared: Boolean(this.pending?.candidate),
+            riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
+        });
         return {
             active: this.active, connected: this.connected, portfolioReady: this.portfolioReady,
             balance: this.balance, currency: this.currency, phase: this.phase,
@@ -601,7 +632,7 @@ export class StrategyBotSession {
             },
             selectedMarket: this.selectedMarket, openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
-            dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history],
+            dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
         };
     }
 }
