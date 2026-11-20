@@ -323,6 +323,7 @@ export default function FlashBot() {
                 }
                 const contractId=String(data.buy.contract_id);
                 activeContracts.current.set(contractId,{symbol:signal.symbol,digit:signal.digit,signalKey:signal.signalKey,stake:signal.stake,accountType});
+                lastTrade.current=Date.now();lastTradeBySymbol.current.set(signal.symbol,lastTrade.current);intelligence.current.cooldown(signal.symbol,120000);
                 portfolioReady.current=false;
                 riskGuardian.current.opened();signalGate.current.finish(signal.signalKey);
                 batchOpen.current+=1;
@@ -368,6 +369,7 @@ export default function FlashBot() {
         const firstReqId=quoteReqIds[validatedDurations[0]];
         batchSubmitting.current=true;
         pending.current={reqId:firstReqId,symbol,digit,stake:amount,quoteReqIds,receivedQuoteReqIds:[],quotes:{},phase:'initial-quotes',signalKey,evidence};
+        window.setTimeout(()=>{const current=pending.current;if(current?.signalKey===signalKey&&current.phase==='initial-quotes'){signalGate.current.finish(signalKey);pending.current=null;batchSubmitting.current=false;busy.current=batchOpen.current>0;if(!busy.current&&active.current){setEngine('SCANNING');setAnalysis(true);}logRef.current('Deriv proposal timed out after 12 seconds. No purchase was submitted; scanning resumes on the next eligible tick.');}},12000);
         log('Favourable market and stable regime confirmed. Eligible digit '+digit+'. Requesting fresh DIGITOVER barrier 2 quotes for one- and two-tick durations.');
         const common={amount,basis:'stake',contract_type:'DIGITOVER',currency,duration_unit:'t',underlying_symbol:symbol,barrier:'2',subscribe:1};
         const sentAll=validatedDurations.every(duration=>send({proposal:1,...common,duration,req_id:quoteReqIds[duration]}));
