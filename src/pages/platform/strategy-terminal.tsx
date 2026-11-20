@@ -59,6 +59,8 @@ export default function StrategyTerminal() {
         if (!validId) return;
         sessionRef.current?.stop('Replacing the demo connection.');
         digitComboSessionRef.current?.stop('Replacing the demo connection.');
+        sessionRef.current = null;
+        digitComboSessionRef.current = null;
         socketRef.current?.close();
         setConnecting(true);
         setStatus('GENERATING SECURE DEMO LINK');
