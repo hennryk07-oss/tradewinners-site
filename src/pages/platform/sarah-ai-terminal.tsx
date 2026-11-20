@@ -244,6 +244,11 @@ const SarahAITerminal = () => {
 
     const accountLabel=isDemo?'DEMO ACCOUNT':'REAL ACCOUNT';
     const fmt=(n:number)=>Number.isFinite(n)?n.toFixed(4):'—';
+    const miniCandles=candles.slice(-20);
+    const miniHigh=miniCandles.length?Math.max(...miniCandles.map(c=>c.high)):1;
+    const miniLow=miniCandles.length?Math.min(...miniCandles.map(c=>c.low)):0;
+    const miniRange=Math.max(miniHigh-miniLow,0.000001);
+    const miniY=(price:number)=>6+(miniHigh-price)/miniRange*108;
     return <><section id='sarah-market-desk' className='sarah-terminal'>
         <div className='sarah-terminal__heading'><div><small>SEVEN 7 · LIVE DERIV TERMINAL</small><h2>Sarah AI Market Desk</h2><p>Live Deriv SmartCharts · indicator-led analysis · automatic execution.</p></div><span className={running?'is-live':''}>{running?'LIVE ANALYSIS':'STOPPED'}</span></div>
         <div className='sarah-terminal__account-bar'><div><small>ACTIVE DERIV ACCOUNT</small><b>{accountLabel} · {String(activeLoginid||'NOT CONNECTED')}</b><strong>Balance: {String((api_base.account_info as any)?.balance??'—')} {currency}</strong></div><div className='sarah-terminal__account-buttons'><button className={isDemo?'selected':''} onClick={()=>switchAccount(true)} disabled={running}>DEMO ACCOUNT</button><button className={!isDemo&&!!activeLoginid?'selected real':''} onClick={()=>switchAccount(false)} disabled={running}>REAL ACCOUNT</button></div></div>
@@ -253,6 +258,10 @@ const SarahAITerminal = () => {
                 <div className='sarah-terminal__live-panel-head'><b>Sarah AI · LIVE DESK</b><span className={running?'is-live':''}>{running?(busy?'ANALYSING':'MONITORING'):'STANDBY'}</span></div>
                 <div className='sarah-terminal__assistant-status'>{busy?'Sarah is calculating the latest market indicators…':analysis?.reason||'Sarah is ready. Press Start to begin live candle analysis.'}</div>
                 <div className='sarah-terminal__mini-chart-head'><span>LIVE CANDLE MOVEMENT</span><b>{livePrice===null?'—':livePrice.toFixed(5)}</b></div>
+                <svg className='sarah-terminal__mini-chart' viewBox='0 0 320 122' role='img' aria-label='Live candlestick movement with Sarah AI entry marker'>
+                    {miniCandles.map((c,i)=>{const x=8+i*(304/Math.max(1,miniCandles.length));const up=c.close>=c.open;const yo=miniY(c.open);const yc=miniY(c.close);return <g key={c.epoch}><line x1={x+5} x2={x+5} y1={miniY(c.high)} y2={miniY(c.low)} stroke={up?'#21c995':'#f06b78'} strokeWidth='1.5'/><rect x={x+1} y={Math.min(yo,yc)} width='8' height={Math.max(2,Math.abs(yc-yo))} rx='1' fill={up?'#21c995':'#f06b78'}/></g>;})}
+                    {entryPoint&&entryPoint.price>=miniLow&&entryPoint.price<=miniHigh&&<g><line x1='0' x2='320' y1={miniY(entryPoint.price)} y2={miniY(entryPoint.price)} stroke='#f5c45e' strokeDasharray='5 4' strokeWidth='1.5'/><circle cx='160' cy={miniY(entryPoint.price)} r='4' fill='#f5c45e'/><text x='165' y={Math.max(10,miniY(entryPoint.price)-5)} fill='#f5c45e' fontSize='9'>ENTRY CONFIRMED</text></g>}
+                </svg>
                 <div className='sarah-terminal__entry-readout'>{entryPoint?<><b>ENTRY CONFIRMED</b><span>{entryPoint.contract} · {entryPoint.direction}</span><span>{entryPoint.price.toFixed(5)} · {new Date(entryPoint.epoch*1000).toLocaleTimeString()}</span></>:<span>No trade entry yet · waiting for confirmation</span>}</div>
                 <div className='sarah-terminal__signal-readout'><b>{analysis?.direction||'WAITING'}</b><span>{analysis?.should_trade?'Signal confirmed':'No confirmed entry signal'}</span><span>MACD {analysis?analysis.indicators.macd.toFixed(4):'—'} · RSI {analysis?analysis.indicators.rsi.toFixed(1):'—'} · BOP {analysis?analysis.indicators.bop.toFixed(3):'—'}</span></div>
             </aside>
