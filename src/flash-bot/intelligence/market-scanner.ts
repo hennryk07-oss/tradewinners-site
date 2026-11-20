@@ -52,8 +52,8 @@ type MarketState = {
   pipSize?: number | null;
 };
 
-const HISTORY_LIMIT = 300;
-const HISTORICAL_TICK_WINDOW = 100;
+const HISTORY_LIMIT = 1200;
+const HISTORICAL_TICK_WINDOW = 1000;
 const MINIMUM_SIGNAL_SCORE = 55; // Retained for dashboard diagnostics; not an execution gate.
 
 // active_symbols.pip_size is a quote increment (for example 0.01), not
