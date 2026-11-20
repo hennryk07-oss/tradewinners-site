@@ -1,33 +1,33 @@
 {
-    "brand_name": "YourBrand",
-    "brand_domain": "yourbrand.com",
+    "brand_name": "ProfitMaxTrader",
+    "brand_domain": "profitmaxtrader.com",
     "brand_hostname": {
         "staging": "staging.yourbrand.com/dashboard",
         "production": "yourbrand.com/dashboard"
     },
-    "domain_name": "YourBrand.com",
+    "domain_name": "ProfitMaxTrader.com",
     "colors": {
-        "primary": "#00ffff",
-        "secondary": "#64748b",
-        "tertiary": "#8b5cf6",
+        "primary": "#6D28D9",
+        "secondary": "#4F46E5",
+        "tertiary": "#8B5CF6",
         "success": "#10b981",
         "danger": "#ef4444",
         "warning": "#f59e0b",
         "info": "#0ea5e9",
         "neutral": "#6b7280",
-        "black": "#0f172a",
+        "black": "#312E81",
         "white": "#ffffff",
         "grey": {
-            "50": "#f8fafc",
-            "100": "#f1f5f9",
-            "200": "#e2e8f0",
-            "300": "#cbd5e1",
-            "400": "#94a3b8",
-            "500": "#64748b",
-            "600": "#475569",
-            "700": "#334155",
-            "800": "#1e293b",
-            "900": "#0f172a"
+            "50": "#F5F3FF",
+            "100": "#EDE9FE",
+            "200": "#DDD6FE",
+            "300": "#C4B5FD",
+            "400": "#A78BFA",
+            "500": "#8B5CF6",
+            "600": "#7C3AED",
+            "700": "#6D28D9",
+            "800": "#5B21B6",
+            "900": "#312E81"
         }
     },
     "typography": {
@@ -79,7 +79,7 @@
         "css_variable_prefix": "--brand"
     },
     "platform": {
-        "name": "Tradewinners-site",
+        "name": "ProfitMaxTrader",
         "i18n": {
             "default_language": "EN"
         },
