@@ -247,7 +247,16 @@ const SarahAITerminal = () => {
     return <><section id='sarah-market-desk' className='sarah-terminal'>
         <div className='sarah-terminal__heading'><div><small>SEVEN 7 · LIVE DERIV TERMINAL</small><h2>Sarah AI Market Desk</h2><p>Live Deriv SmartCharts · indicator-led analysis · automatic execution.</p></div><span className={running?'is-live':''}>{running?'LIVE ANALYSIS':'STOPPED'}</span></div>
         <div className='sarah-terminal__account-bar'><div><small>ACTIVE DERIV ACCOUNT</small><b>{accountLabel} · {String(activeLoginid||'NOT CONNECTED')}</b><strong>Balance: {String((api_base.account_info as any)?.balance??'—')} {currency}</strong></div><div className='sarah-terminal__account-buttons'><button className={isDemo?'selected':''} onClick={()=>switchAccount(true)} disabled={running}>DEMO ACCOUNT</button><button className={!isDemo&&!!activeLoginid?'selected real':''} onClick={()=>switchAccount(false)} disabled={running}>REAL ACCOUNT</button></div></div>
-        <div className='sarah-terminal__chart'>{chartReady?<ChartWrapper show_digits_stats={false}/>:<div className='sarah-terminal__chart-loading'>Connecting to official Deriv SmartCharts…</div>}</div>
+        <div className='sarah-terminal__chart-layout'>
+            <div className='sarah-terminal__chart'>{chartReady?<ChartWrapper show_digits_stats={false}/>:<div className='sarah-terminal__chart-loading'>Connecting to official Deriv SmartCharts…</div>}</div>
+            <aside className='sarah-terminal__live-panel' aria-live='polite'>
+                <div className='sarah-terminal__live-panel-head'><b>Sarah AI · LIVE DESK</b><span className={running?'is-live':''}>{running?(busy?'ANALYSING':'MONITORING'):'STANDBY'}</span></div>
+                <div className='sarah-terminal__assistant-status'>{busy?'Sarah is calculating the latest market indicators…':analysis?.reason||'Sarah is ready. Press Start to begin live candle analysis.'}</div>
+                <div className='sarah-terminal__mini-chart-head'><span>LIVE CANDLE MOVEMENT</span><b>{livePrice===null?'—':livePrice.toFixed(5)}</b></div>
+                <div className='sarah-terminal__entry-readout'>{entryPoint?<><b>ENTRY CONFIRMED</b><span>{entryPoint.contract} · {entryPoint.direction}</span><span>{entryPoint.price.toFixed(5)} · {new Date(entryPoint.epoch*1000).toLocaleTimeString()}</span></>:<span>No trade entry yet · waiting for confirmation</span>}</div>
+                <div className='sarah-terminal__signal-readout'><b>{analysis?.direction||'WAITING'}</b><span>{analysis?.should_trade?'Signal confirmed':'No confirmed entry signal'}</span><span>MACD {analysis?analysis.indicators.macd.toFixed(4):'—'} · RSI {analysis?analysis.indicators.rsi.toFixed(1):'—'} · BOP {analysis?analysis.indicators.bop.toFixed(3):'—'}</span></div>
+            </aside>
+        </div>
         <div className='sarah-terminal__controls'>
             <label>Market<select value={symbol} onChange={e=>setSymbol(e.target.value)} disabled={running}>{SYMBOLS.map(item=><option key={item} value={item}>{item}</option>)}</select></label>
             <label>Candle interval<select value={granularity} onChange={e=>setGranularity(Number(e.target.value))} disabled={running}><option value={60}>1 minute</option><option value={300}>5 minutes</option><option value={900}>15 minutes</option><option value={3600}>1 hour</option></select></label>
