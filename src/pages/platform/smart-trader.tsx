@@ -14,7 +14,7 @@ const CONTRACTS: ContractOption[] = [
     { value: 'PUT', label: 'Fall', group: 'Rise / Fall' },
     { value: 'HIGHER', label: 'Higher', group: 'Higher / Lower', barrier: 'price' },
     { value: 'LOWER', label: 'Lower', group: 'Higher / Lower', barrier: 'price' },
-    { value: 'DIGITOVER', label: '数字 Over', group: 'Digits', barrier: 'digit' },
+    { value: 'DIGITOVER', label: 'Digit Over', group: 'Digits', barrier: 'digit' },
     { value: 'DIGITUNDER', label: 'Digit Under', group: 'Digits', barrier: 'digit' },
     { value: 'DIGITMATCH', label: 'Matches', group: 'Digits', barrier: 'digit' },
     { value: 'DIGITDIFF', label: 'Differs', group: 'Digits', barrier: 'digit' },
@@ -47,10 +47,14 @@ const SmartTrader = () => {
     const [tradeStatus, setTradeStatus] = useState('No active contract');
     const [openContract, setOpenContract] = useState<any>(null);
     const [tradeHistory, setTradeHistory] = useState<any[]>([]);
+    const [availableContracts, setAvailableContracts] = useState<string[]>([]);
+    const [availabilityStatus, setAvailabilityStatus] = useState('Checking Deriv contract availability…');
     const [busy, setBusy] = useState(false);
     const [clock, setClock] = useState(new Date());
     const [stakeCurrency, setStakeCurrency] = useState('');
     const proposalReq = useRef(8100);
+    const contractsReq = useRef(7600);
+    const pendingOptions = useRef<SmartTraderOptions|null>(null);
     const buyReq = useRef(9100);
     const pendingQuote = useRef(false);
     const pendingBuy = useRef(false);
@@ -95,6 +99,36 @@ const SmartTrader = () => {
 
     useEffect(() => {
         const api = api_base.api;
+        if (!api || api.connection?.readyState !== 1) {
+            setAvailableContracts([]);
+            setAvailabilityStatus('Connect your Deriv account to load this market’s available contracts.');
+            return;
+        }
+        const id = ++contractsReq.current;
+        const subscription = api.onMessage().subscribe(({ data }: any) => {
+            if (Number(data?.req_id) !== id) return;
+            if (data.error) {
+                setAvailableContracts([]);
+                setAvailabilityStatus('Deriv availability check failed: ' + String(data.error.message || 'unknown error'));
+                return;
+            }
+            if (data.msg_type === 'contracts_for') {
+                const available = Array.isArray(data.contracts_for?.available)
+                    ? data.contracts_for.available.map((item: any) => String(item.contract_type)).filter(Boolean)
+                    : [];
+                setAvailableContracts(available);
+                setAvailabilityStatus(available.length
+                    ? available.length + ' contract types available for ' + symbol + ' on Deriv.'
+                    : 'Deriv returned no available contract types for this market.');
+            }
+        });
+        setAvailabilityStatus('Checking Deriv contract availability for ' + symbol + '…');
+        api.send({ contracts_for: symbol, req_id: id });
+        return () => subscription?.unsubscribe?.();
+    }, [symbol, activeLoginid]);
+
+    useEffect(() => {
+        const api = api_base.api;
         if (!api) return;
         tradeSubscription.current?.unsubscribe?.();
         tradeSubscription.current = api.onMessage().subscribe(({ data }: any) => {
@@ -115,7 +149,7 @@ const SmartTrader = () => {
                 reqTimer.current = null;
                 setBusy(false);
                 const proposal = data.proposal;
-                const options = quote?.options;
+                const options = pendingOptions.current;
                 if (!proposal?.id || !options) {
                     setQuoteStatus('Deriv returned an incomplete quote. Request a new quote.');
                     return;
@@ -126,6 +160,7 @@ const SmartTrader = () => {
                     setQuoteStatus('Quote not accepted: ' + validation.reason);
                     return;
                 }
+                pendingOptions.current = options;
                 setQuote({ proposal, options, receivedAt: Date.now() });
                 setQuoteStatus('Live quote received from Deriv. Review the payout, then press Buy to execute.');
             }
@@ -162,7 +197,7 @@ const SmartTrader = () => {
             tradeSubscription.current?.unsubscribe?.();
             tradeSubscription.current = null;
         };
-    }, [currency, quote]);
+    }, [currency]);
 
     const switchAccount = useCallback((demo: boolean) => {
         if (busy || pendingBuy.current || openContractId.current) {
@@ -214,7 +249,7 @@ const SmartTrader = () => {
             setQuoteStatus(error instanceof Error ? error.message : 'The selected contract parameters are invalid.');
             return;
         }
-        setQuote({ options, proposal: null, receivedAt: Date.now() });
+        pendingOptions.current = options;\n        setQuote({ options, proposal: null, receivedAt: Date.now() });
         pendingQuote.current = true;
         proposalReq.current += 1;
         setBusy(true);
@@ -230,7 +265,7 @@ const SmartTrader = () => {
                 setQuoteStatus('Deriv quote request timed out. No purchase was made. Try requesting a fresh quote.');
             }
         }, 12000);
-    }, [stake, duration, durationUnit, symbol, contractType, barrier, barrier2, selectedContract]);
+    }, [stake, duration, durationUnit, symbol, contractType, barrier, barrier2, selectedContract, availableContracts, availabilityStatus]);
 
     const buyContract = useCallback(() => {
         const api = api_base.api;
@@ -284,10 +319,10 @@ const SmartTrader = () => {
             <div className='smart-trader__chart-wrap'><div className='smart-trader__section-head'><div><small>MARKET VIEW</small><h2>Live market chart</h2></div><strong>{livePrice === null ? 'Waiting for price…' : livePrice.toFixed(5)}</strong></div><div className='smart-trader__chart'><ChartWrapper show_digits_stats={false}/></div></div>
             <aside className='smart-trader__ticket'>
                 <div className='smart-trader__ticket-head'><span>01</span><div><small>TRADE TICKET</small><h2>Set up your contract</h2></div></div>
-                <label>Market<select value={symbol} onChange={e => { setSymbol(e.target.value); setQuote(null); }} disabled={busy || !!openContractId.current}>{SYMBOLS.map((item, index) => <option key={item + index} value={item}>{item}</option>)}</select></label>
-                <label>Contract type<select value={contractType} onChange={e => { setContractType(e.target.value); setQuote(null); }}>{grouped.map(group => <optgroup key={group} label={group}>{CONTRACTS.filter(item => item.group === group).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</optgroup>)}</select></label>
+                <label>Market<select value={symbol} onChange={e => { setSymbol(e.target.value); setQuote(null); pendingOptions.current = null; }} disabled={busy || !!openContractId.current}>{SYMBOLS.map((item, index) => <option key={item + index} value={item}>{item}</option>)}</select></label>
+                <label>Contract type<select value={contractType} onChange={e => { setContractType(e.target.value); setQuote(null); pendingOptions.current = null; }}>{grouped.map(group => <optgroup key={group} label={group}>{CONTRACTS.filter(item => item.group === group).map(item => <option key={item.value} value={item.value} disabled={availableContracts.length > 0 && !availableContracts.includes(item.value)}>{item.label}{availableContracts.length > 0 && !availableContracts.includes(item.value) ? ' · unavailable' : ''}</option>)}</optgroup>)}</select><small className='smart-trader__availability'>{availabilityStatus}</small></label>
                 {selectedContract.barrier && <div className='smart-trader__barriers'><label>{selectedContract.barrier === 'digit' ? 'Prediction digit (0–9)' : selectedContract.barrier === 'range' ? 'Lower barrier' : 'Barrier'}<input value={barrier} onChange={e => setBarrier(e.target.value)} inputMode={selectedContract.barrier === 'digit' ? 'numeric' : 'decimal'}/></label>{selectedContract.barrier === 'range' && <label>Upper barrier<input value={barrier2} onChange={e => setBarrier2(e.target.value)} inputMode='decimal'/></label>}</div>}
-                <div className='smart-trader__two'><label>Stake ({currency || 'currency'})<input type='number' min='0.35' step='0.01' value={stake} onChange={e => { setStake(e.target.value); setQuote(null); }}/></label><label>Duration<input type='number' min='1' step='1' value={duration} onChange={e => { setDuration(e.target.value); setQuote(null); }}/></label></div>
+                <div className='smart-trader__two'><label>Stake ({currency || 'currency'})<input type='number' min='0.35' step='0.01' value={stake} onChange={e => { setStake(e.target.value); setQuote(null); pendingOptions.current = null; }}/></label><label>Duration<input type='number' min='1' step='1' value={duration} onChange={e => { setDuration(e.target.value); setQuote(null); pendingOptions.current = null; }}/></label></div>
                 <label>Duration unit<select value={durationUnit} onChange={e => { setDurationUnit(e.target.value as any); setQuote(null); }}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option><option value='h'>Hours</option><option value='d'>Days</option></select></label>
                 <div className='smart-trader__quote-actions'><button className='smart-trader__quote-btn' onClick={requestQuote} disabled={busy || !!openContractId.current}>GET LIVE QUOTE</button></div>
                 <div className='smart-trader__quote-status' aria-live='polite'>{quoteStatus}</div>
