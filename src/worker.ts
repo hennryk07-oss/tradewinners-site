@@ -24,9 +24,11 @@ async function analyzeDerivMarket(env: Env, input: { symbol: string; granularity
  const parityEdge=Math.abs(evenRate-oddRate);
  const parityZScore=parityEdge*Math.sqrt(input.lastDigits.length);
  let contract_type: 'DIGITEVEN'|'DIGITODD'|null=null;
- if(input.contractPreference==='DIGITEVEN' && evenRate>oddRate && parityZScore>=3)contract_type='DIGITEVEN';
- else if(input.contractPreference==='DIGITODD' && oddRate>evenRate && parityEdge>=0.05)contract_type='DIGITODD';
- else if(input.contractPreference==='AUTO' && parityEdge>=0.05)contract_type=evenRate>oddRate?'DIGITEVEN':'DIGITODD';
+ if(input.lastDigits.length>=200 && parityEdge>=0.05 && parityZScore>=3){
+  if(input.contractPreference==='DIGITEVEN' && evenRate>oddRate)contract_type='DIGITEVEN';
+  else if(input.contractPreference==='DIGITODD' && oddRate>evenRate)contract_type='DIGITODD';
+  else if(input.contractPreference==='AUTO')contract_type=evenRate>oddRate?'DIGITEVEN':'DIGITODD';
+ }
  const should_trade=Boolean(parsed.should_trade)&&confidence>=0.70&&contract_type!==null&&input.lastDigits.length>=200;
  return {direction,contract_type,confidence,should_trade,reason:typeof parsed.reason==='string'?parsed.reason.slice(0,600):'Insufficient evidence for a reliable entry.',digit_even_rate:evenRate,digit_odd_rate:oddRate,parity_z_score:parityZScore};
 }
