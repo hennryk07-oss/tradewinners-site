@@ -27,7 +27,7 @@ const CONTRACTS: ContractOption[] = [
     { value: 'RUNHIGH', label: 'Only Ups', group: 'Runs' },
     { value: 'RUNLOW', label: 'Only Downs', group: 'Runs' },
 ];
-const SYMBOLS = ['1HZ100V','R_100','1HZ50V','R_50','1HZ75V','R_75','1HZ25V','R_25','1HZ10V','R_10','1HZ100V','RDBEAR','RDBULL'];
+const SYMBOLS = ['1HZ100V','R_100','1HZ50V','R_50','1HZ75V','R_75','1HZ25V','R_25','1HZ10V','R_10','RDBEAR','RDBULL'];
 const DURATION_UNITS = [{ value: 't', label: 'Ticks' }, { value: 's', label: 'Seconds' }, { value: 'm', label: 'Minutes' }, { value: 'h', label: 'Hours' }, { value: 'd', label: 'Days' }];
 const demoLogin = (loginid: string) => isDemoAccount(loginid) || loginid.startsWith('VRT') || loginid.startsWith('VRTC');
 
@@ -49,7 +49,7 @@ const SmartTrader = () => {
     const [tradeHistory, setTradeHistory] = useState<any[]>([]);
     const [availableContracts, setAvailableContracts] = useState<string[]>([]);
     const [availabilityStatus, setAvailabilityStatus] = useState('Checking Deriv contract availability…');
-    const [busy, setBusy] = useState(false);
+    const [busy, setBusy] = useState(false);\n    const [apiReady, setApiReady] = useState(false);
     const [clock, setClock] = useState(new Date());
     const [stakeCurrency, setStakeCurrency] = useState('');
     const proposalReq = useRef(8100);
@@ -67,7 +67,7 @@ const SmartTrader = () => {
     const currency = String((api_base.account_info as any)?.currency || stakeCurrency || '');
     const selectedContract = useMemo(() => CONTRACTS.find(item => item.value === contractType) || CONTRACTS[0], [contractType]);
 
-    useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 1000); return () => window.clearInterval(timer); }, []);
+    useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 1000); return () => window.clearInterval(timer); }, []);\n    useEffect(() => {\n        let cancelled = false;\n        api_base.init().then(() => { if (!cancelled) setApiReady(true); }).catch(error => { if (!cancelled) setTradeStatus('Deriv connection is not ready: ' + (error instanceof Error ? error.message : 'connect your account')); });\n        return () => { cancelled = true; };\n    }, []);
     useEffect(() => { chart_store.onSymbolChange(symbol); }, [chart_store, symbol]);
 
     useEffect(() => {
@@ -125,7 +125,7 @@ const SmartTrader = () => {
         setAvailabilityStatus('Checking Deriv contract availability for ' + symbol + '…');
         api.send({ contracts_for: symbol, req_id: id });
         return () => subscription?.unsubscribe?.();
-    }, [symbol, activeLoginid]);
+    }, [symbol, activeLoginid, apiReady]);
 
     useEffect(() => {
         const api = api_base.api;
@@ -197,7 +197,7 @@ const SmartTrader = () => {
             tradeSubscription.current?.unsubscribe?.();
             tradeSubscription.current = null;
         };
-    }, [currency]);
+    }, [currency, apiReady]);
 
     const switchAccount = useCallback((demo: boolean) => {
         if (busy || pendingBuy.current || openContractId.current) {
@@ -225,7 +225,7 @@ const SmartTrader = () => {
         const amount = Number(stake);
         const durationValue = Number(duration);
         const tradeCurrency = String((api_base.account_info as any)?.currency || '');
-        if (!api || api.connection?.readyState !== 1 || !api_base.is_authorized || !tradeCurrency) {
+        if (!apiReady || !api || api.connection?.readyState !== 1 || !api_base.is_authorized || !tradeCurrency) {
             setQuoteStatus('Connect and authorize a Deriv account before requesting a quote.');
             return;
         }
@@ -265,7 +265,7 @@ const SmartTrader = () => {
                 setQuoteStatus('Deriv quote request timed out. No purchase was made. Try requesting a fresh quote.');
             }
         }, 12000);
-    }, [stake, duration, durationUnit, symbol, contractType, barrier, barrier2, selectedContract, availableContracts, availabilityStatus]);
+    }, [stake, duration, durationUnit, symbol, contractType, barrier, barrier2, selectedContract, availableContracts, availabilityStatus, apiReady]);
 
     const buyContract = useCallback(() => {
         const api = api_base.api;
