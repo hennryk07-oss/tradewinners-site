@@ -3,6 +3,7 @@ import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
 import { buildDigitComboProposalRequests, evaluateDigitComboStrategy, DIGIT_COMBO_LEGS, type DigitComboProposal, type DigitComboStrategyId, type DigitComboContractType, type DigitComboCandidate } from './digit-combination-engine';
 import { CapitalEfficiencyGuardian } from './execution-controller';
+import { evaluateBackgroundLayers } from './background-analysis-layers';
 import type { StrategyBotConfig, StrategyBotSnapshot } from './strategy-bot-session';
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -320,6 +321,20 @@ export class DigitComboBotSession {
         const markets = this.scanner.snapshot();
         const readyMarkets = markets.filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 100 &&
             DIGIT_COMBO_LEGS[this.strategyId].every(leg => m.availableContracts.includes(leg.contractType)));
+        const diagnosticMarket = markets.find(item => item.symbol === this.selectedMarket)
+            || markets.find(item => item.connection === 'SUBSCRIBED');
+        const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
+        const backgroundLayers = evaluateBackgroundLayers({
+            connected: this.connected, portfolioReady: this.portfolioReady,
+            selectedMarket: diagnosticMarket?.symbol ?? null,
+            availableContracts: diagnosticMarket?.availableContracts ?? [],
+            requiredContracts: DIGIT_COMBO_LEGS[this.strategyId].map(leg => leg.contractType),
+            latestEpoch: diagnosticMarket?.latestEpoch ?? null,
+            samples: diagnosticSamples, minimumSamples: 100,
+            proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
+            proposalEdgeCleared: Boolean(this.pending?.candidate),
+            riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
+        });
         return {
             active: this.active, connected: this.connected, portfolioReady: this.portfolioReady, balance: this.balance, currency: this.currency,
             phase: this.phase, sampleCount: markets.reduce((max, item) => Math.max(max, item.sampleCount), 0),
@@ -333,7 +348,7 @@ export class DigitComboBotSession {
             },
             selectedMarket: this.selectedMarket, openContractId: this.contract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses, dailyNet: this.dailyNet,
-            lastReason: this.reason, history: [...this.history],
+            lastReason: this.reason, history: [...this.history], backgroundLayers,
         };
     }
     private publish(): void { this.onUpdate(this.snapshot()); }
