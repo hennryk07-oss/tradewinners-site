@@ -94,7 +94,7 @@ export class StrategyBotSession {
     private completedTrades = 0;
     private consecutiveLosses = 0;
     private dailyNet = 0;
-    private lastReason = 'Connect a Deriv demo account to begin.';
+    private lastReason = 'Connect a Deriv account to begin.';
     private history: StrategyBotSnapshot['history'] = [];
     private risk = new CapitalEfficiencyGuardian();
     private config: StrategyBotConfig | null = null;
@@ -148,7 +148,7 @@ export class StrategyBotSession {
         }
         if (this.activeContract || this.pending) return this.reject('An order or open contract is already being processed.');
         if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
-        if (this.balance === null || this.balance < config.stake) return this.reject('Demo balance is insufficient for the fixed stake.');
+        if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
             return this.reject('Consecutive-loss limit must be between one and three.');
@@ -182,7 +182,7 @@ export class StrategyBotSession {
         return { started: true, reason: this.lastReason };
     }
 
-    stop(reason = 'Bot stopped. Any open demo contract will continue to settle normally.'): void {
+    stop(reason = 'Bot stopped. Any open contract will continue to settle normally.'): void {
         this.active = false;
         this.scanner.stop(this.send);
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
