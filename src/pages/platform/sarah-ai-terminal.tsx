@@ -57,11 +57,11 @@ const SarahAITerminal = () => {
                 setStatus(result.analysis.should_trade?'Sarah found a candidate. Checking Deriv contract pricing and account limits…':'Sarah recommends waiting; no sufficiently supported entry was found.');
                 if(result.analysis.should_trade && result.analysis.contract_type && !tradeBusy.current){
                     const api=api_base.api;
-                    const currency=String(api_base.account_info?.currency||'');
+                    const currency=String((api_base.account_info as any)?.currency||'');
                     const amount=Number(stake);
                     if(!api || !api_base.is_authorized || !currency || !Number.isFinite(amount) || amount<=0){setTradeStatus('Purchase blocked: authorize a Deriv account and enter a valid stake.');}
                     else if(sessionTrades.current>=Math.max(1,Number(maxTrades)||1)){active.current=false;setRunning(false);setTradeStatus('Session trade limit reached.');setStatus('Sarah AI stopped at the configured trade limit.');}
-                    else if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Daily loss limit reached.');setStatus('Sarah AI stopped at the configured loss limit.');}
+                    else if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached.');setStatus('Sarah AI stopped at the configured session-loss limit.');}
                     else {
                         tradeBusy.current=true;
                         proposalReq.current=++reqId.current;
@@ -107,7 +107,7 @@ const SarahAITerminal = () => {
                     sessionNet.current+=pnl;sessionTrades.current+=1;
                     setTradeStatus('Contract settled: '+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+String(api_base.account_info?.currency||''));
                     openContractId.current=null;tradeBusy.current=false;
-                    if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Daily loss limit reached. New purchases stopped.');}
+                    if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached. New purchases stopped.');}
                 }
             }
         });
@@ -128,7 +128,7 @@ const SarahAITerminal = () => {
         const api=chart_api.api;
         if(!api){setStatus('Deriv market connection is not ready. Open the Deriv workspace and reconnect.');return;}
         if(!api_base.api || !api_base.is_authorized){setStatus('Connect and authorize a Deriv trading account before starting Sarah AI.');return;}
-        const loginId=String(api_base.account_info?.loginid||'');
+        const loginId=String((api_base.account_info as any)?.loginid||'');
         const isReal=!!loginId && !loginId.startsWith('VRT') && !loginId.startsWith('VRTC');
         if(isReal && !window.confirm('REAL ACCOUNT WARNING: Sarah AI will place one-tick Even/Odd contracts using your deposited funds. Losses are possible. Continue?'))return;
         if(tradeBusy.current || openContractId.current){setStatus('A previous contract is still being processed or settled. Wait before starting another session.');return;}
@@ -194,7 +194,7 @@ const SarahAITerminal = () => {
             <label>Candle interval<select value={granularity} onChange={e=>setGranularity(Number(e.target.value))} disabled={running}><option value={60}>1 minute</option><option value={300}>5 minutes</option><option value={900}>15 minutes</option><option value={3600}>1 hour</option></select></label>
             <label>contract_type<select value={contractPreference} onChange={e=>setContractPreference(e.target.value as any)} disabled={running}><option value='AUTO'>Sarah chooses Even / Odd</option><option value='DIGITEVEN'>DIGITEVEN</option><option value='DIGITODD'>DIGITODD</option></select></label>
             <label>Stake amount<input type='number' min='0.35' step='0.01' value={stake} onChange={e=>setStake(e.target.value)} disabled={running}/></label>
-            <label>Max daily loss<input type='number' min='0.35' step='0.01' value={maxDailyLoss} onChange={e=>setMaxDailyLoss(e.target.value)} disabled={running}/></label>
+            <label>Max session loss<input type='number' min='0.35' step='0.01' value={maxDailyLoss} onChange={e=>setMaxDailyLoss(e.target.value)} disabled={running}/></label>
             <label>Max trades<input type='number' min='1' max='100' value={maxTrades} onChange={e=>setMaxTrades(e.target.value)} disabled={running}/></label>
             <div className='sarah-terminal__buttons'><button onClick={start} disabled={running||busy}>▶ START</button><button onClick={stop} disabled={!running}>■ STOP</button></div>
         </div>
