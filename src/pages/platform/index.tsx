@@ -19,7 +19,7 @@ const Platform = () => (
   <section className='seven-platform__tool-directory'><div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>YOUR WORKSPACE</div><h2>Your live trading workspace.</h2></div><p>Official Deriv market chart · live contract quotes · Demo-first execution</p></div>
    <div className='seven-platform__tool-grid'>
     <article><span>01 / ORIGINAL BOT</span><div className='tool-mark'>O2</div><h3>Over 2 Flash Bot</h3><p>The existing Over 2 workspace, preserved separately from the XML generator.</p><Link to='/bots/over2'>Open Over 2 ↗</Link></article>
-    <article><span>02 / LIVE DERIV TERMINAL</span><div className='tool-mark'>AI</div><h3>Smart Trader Terminal</h3><p>Live candlestick chart, Rise/Fall context, and Even/Odd digit-contract analysis with Start and Stop controls.</p><Link to='/smart-trader'>Open Smart Trader ↗</Link></article>
+    <article><span>02 / SMART TRADER TERMINAL</span><div className='tool-mark'>ST</div><h3>Smart Trader Terminal</h3><p>A colourful Deriv-style trade ticket with live quotes, contract choices, a Buy action, and live settlement monitoring.</p><Link to='/smart-trader'>Open Smart Trader ↗</Link></article>
    </div>
   </section>
  </main>
