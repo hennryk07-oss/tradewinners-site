@@ -89,6 +89,7 @@ export class VolatilityMarketScanner {
   private selectedSymbol: string | null = null;
   private updateListener: ((update: ScannerUpdate) => void) | null = null;
   private analysisTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private marketCooldowns = new Map<string, number>();
 
   constructor(registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY) {
     this.registry = normalizeMarketRegistry(registry);
@@ -137,6 +138,19 @@ export class VolatilityMarketScanner {
       market.regime = 'INSUFFICIENT';
     });
     this.selectedSymbol = null;
+    this.marketCooldowns.clear();
+  }
+
+  /** Temporarily exclude a just-traded index so the scanner can rotate to other qualified markets. */
+  cooldown(symbol: string, durationMs = 120000): void {
+    if (!this.markets.has(symbol) || !Number.isFinite(durationMs) || durationMs <= 0) return;
+    this.marketCooldowns.set(symbol, Date.now() + durationMs);
+  }
+
+  private isCoolingDown(symbol: string): boolean {
+    const until = this.marketCooldowns.get(symbol) || 0;
+    if (until <= Date.now()) { this.marketCooldowns.delete(symbol); return false; }
+    return true;
   }
 
   private ingestSamples(market: MarketState, incoming: TickSample[]): void {
@@ -178,7 +192,8 @@ export class VolatilityMarketScanner {
     const candidates = [...this.markets.values()]
       .filter(item => item.connection === 'SUBSCRIBED' && item.samples.length >= HISTORICAL_TICK_WINDOW &&
         item.lastDigit !== null && isEligibleDigit(item.lastDigit) && item.regime === 'FAVOURABLE' &&
-        item.evidence !== null && (item.evidence[1].validated || item.evidence[2].validated) && item.score >= MINIMUM_SIGNAL_SCORE)
+        item.evidence !== null && (item.evidence[1].validated || item.evidence[2].validated) && item.score >= MINIMUM_SIGNAL_SCORE &&
+        !this.isCoolingDown(item.definition.symbol))
       .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
     const best = candidates[0];
     let opportunity: ApprovedOpportunity | undefined;
