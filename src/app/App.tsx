@@ -42,7 +42,6 @@ const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/fun
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
 const FlashBot = lazyWithChunkRecovery(() => import('../flash-bot/FlashBot'));
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
-const XmlBotGenerator = lazyWithChunkRecovery(() => import('../pages/platform/xml-bot-generator'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -78,7 +77,6 @@ const router = createBrowserRouter(
             <Route path='tools' element={<Navigate to='/bots' replace />} />
             <Route path='tools/*' element={<Navigate to='/bots' replace />} />
             <Route path='bots' element={<BotHub />} />
-            <Route path='xml-generator' element={<XmlBotGenerator />} />
             <Route path='deriv' element={<AppRoot />} />
             <Route path='bots/over2' element={<FlashBot />} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots/over2' replace />} />
