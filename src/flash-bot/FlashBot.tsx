@@ -182,7 +182,7 @@ export default function FlashBot() {
             updateTickEvidence(scanUpdate.markets);
 
             const selected=scanUpdate.markets.find(item=>item.selected);
-            setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');
+            setMarket(selected?.label|| (active.current?'ANALYZING…':'Waiting for signal'));
             if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}
             if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);
         });
@@ -195,7 +195,7 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
-            if(scanUpdate){updateTickEvidence(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
+            if(scanUpdate){updateTickEvidence(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?.label|| (active.current?'ANALYZING…':'Waiting for signal'));if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
             if(data.error){
                 logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');
                 const signal=pending.current;
@@ -361,7 +361,7 @@ export default function FlashBot() {
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         if(!signalGate.current.begin(signalKey))return;
-        busy.current=true;lastTrade.current=Date.now();lastTradeBySymbol.current.set(symbol,lastTrade.current);setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('REGIME STABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
+        busy.current=true;lastTrade.current=Date.now();lastTradeBySymbol.current.set(symbol,lastTrade.current);intelligence.current.cooldown(symbol,120000);setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('REGIME STABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
         const validatedDurations=([1,2] as const);
         const quoteReqIds:Record<number,number>={};
         validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
