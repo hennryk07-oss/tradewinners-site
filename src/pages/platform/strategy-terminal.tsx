@@ -58,6 +58,7 @@ export default function StrategyTerminal() {
     const connectDemo = useCallback(async (selected: DerivAccount, accessToken: string) => {
         if (!validId) return;
         sessionRef.current?.stop('Replacing the demo connection.');
+        digitComboSessionRef.current?.stop('Replacing the demo connection.');
         socketRef.current?.close();
         setConnecting(true);
         setStatus('GENERATING SECURE DEMO LINK');
@@ -89,12 +90,14 @@ export default function StrategyTerminal() {
             ws.onerror = () => {
                 if (socketRef.current !== ws) return;
                 sessionRef.current?.setConnected(false);
+                digitComboSessionRef.current?.setConnected(false);
                 setStatus('CONNECTION ERROR');
                 setConnecting(false);
             };
             ws.onclose = () => {
                 if (socketRef.current !== ws) return;
                 sessionRef.current?.setConnected(false);
+                digitComboSessionRef.current?.setConnected(false);
                 setStatus('DISCONNECTED');
                 setConnecting(false);
             };
@@ -155,7 +158,7 @@ export default function StrategyTerminal() {
     };
 
     const startBot = () => {
-        if (!validId || !sessionRef.current) return;
+        if (!validId || (!sessionRef.current && !digitComboSessionRef.current)) return;
         const amount = Number(stake);
         const lower = Number(lowerBarrier), upper = Number(upperBarrier);
         const config = {
