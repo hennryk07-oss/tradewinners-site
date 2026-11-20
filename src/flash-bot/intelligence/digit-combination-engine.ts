@@ -21,7 +21,7 @@ export type DigitComboProposal = {
     payout: number | string;
     spot_time: number | string;
     valid_to: number | string;
-    streamed: true;
+    streamed: boolean;
     barrier?: string | number;
 };
 export type DigitComboCandidate = {
