@@ -10,3 +10,24 @@
 .sarah-floating-assistant small{font-size:9px;color:#a9bdd4;white-space:nowrap}
 .sarah-floating-assistant button{border:0;border-radius:8px;background:#1c9b70;color:#fff;font-size:10px;font-weight:800;padding:9px 10px;white-space:nowrap;cursor:pointer}
 @media(max-width:600px){.sarah-floating-assistant{right:10px;bottom:10px;padding:9px 10px}.sarah-terminal__chart{height:360px}}
+
+.sarah-terminal{width:calc(100% - 32px);box-sizing:border-box;max-width:1600px}
+.sarah-terminal__account-bar{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 16px;margin:16px 0;background:#142237;border:1px solid #354963;border-radius:12px}
+.sarah-terminal__account-bar>div:first-child{display:flex;flex-direction:column;gap:5px;min-width:0}
+.sarah-terminal__account-bar small{font-size:10px;letter-spacing:1.2px;color:#8da2bd;font-weight:800}
+.sarah-terminal__account-bar b{font-size:14px;color:#f3f6fc;overflow-wrap:anywhere}
+.sarah-terminal__account-bar strong{font-size:12px;color:#b8c9dc}
+.sarah-terminal__account-buttons{display:flex;gap:8px;flex-wrap:wrap}
+.sarah-terminal__account-buttons button{min-height:42px;padding:0 15px;border-radius:8px;border:1px solid #47617f;background:#1b3049;color:#dbe7f5;font-size:11px;font-weight:900;cursor:pointer}
+.sarah-terminal__account-buttons button.selected{background:#137c59;border-color:#1cb981;color:#fff}
+.sarah-terminal__account-buttons button.selected.real{background:#8f2939;border-color:#d54a5e}
+.sarah-terminal__account-buttons button:disabled{opacity:.45;cursor:not-allowed}
+.sarah-terminal__controls{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sarah-terminal__controls label select,.sarah-terminal__controls label input{width:100%;box-sizing:border-box;height:42px;border:1px solid #354963;border-radius:8px;background:#142237;color:#f3f6fc;padding:0 10px}
+.sarah-terminal__insights{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sarah-terminal__insights>div{min-width:0}
+.sarah-terminal__insights b{overflow-wrap:anywhere}
+.sarah-terminal__buttons button:first-child{background:#168a68}
+.sarah-terminal__buttons button+button{background:#a82f43}
+@media(max-width:1050px){.sarah-terminal__controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.sarah-terminal{width:calc(100% - 16px);padding:12px}.sarah-terminal__account-bar{align-items:stretch;flex-direction:column}.sarah-terminal__account-buttons{display:grid;grid-template-columns:1fr 1fr}.sarah-terminal__chart{height:380px}.sarah-terminal__controls{grid-template-columns:1fr}.sarah-terminal__insights{grid-template-columns:repeat(2,minmax(0,1fr))}.sarah-terminal__buttons{grid-column:auto}.sarah-terminal__buttons button{flex:1;padding:0 8px}}
