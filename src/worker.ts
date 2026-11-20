@@ -8,23 +8,40 @@ const DERIV_BLOCK_TYPES = new Set(["procedures_callnoreturn","procedures_callret
 const REQUIRED_ROOT_BLOCKS = ['trade_definition', 'before_purchase', 'during_purchase', 'after_purchase'];
 function validateGeneratedXml(xml: string): string[] {
  const errors: string[] = [];
- if (!xml.trim().startsWith('<xml') || !/<\/xml>\s*$/.test(xml.trim())) errors.push('The document must have one Blockly <xml> root.');
+ if (xml.length > 250000) return ['Generated XML exceeds the maximum workspace size.'];
  if (/<!DOCTYPE|<!ENTITY|<script\b|javascript:/i.test(xml)) errors.push('Unsafe XML content was detected.');
- const types = [...xml.matchAll(/<(?:block|shadow)\b[^>]*\btype=["']([^"']+)["']/g)].map(match => match[1]);
- if (!types.length) errors.push('No Blockly blocks were generated.');
- const unknown = [...new Set(types.filter(type => !DERIV_BLOCK_TYPES.has(type)))];
+ const stack: string[] = [];
+ const rootBlocks: string[] = [];
+ const statements = new Set<string>();
+ const types = new Set<string>();
+ const tags = [...xml.matchAll(/<!--[\s\S]*?-->|<\/?([A-Za-z][\w:.-]*)\b[^>]*>/g)];
+ if (!tags.length) return ['No XML elements were generated.'];
+ for (const match of tags) {
+  const raw = match[0];
+  if (raw.startsWith('<!--')) continue;
+  const name = match[1];
+  const closing = raw.startsWith('</');
+  if (closing) {
+   if (stack.pop() !== name) errors.push('The XML contains mismatched closing tags.');
+   continue;
+  }
+  const type = raw.match(/\btype=["']([^"']+)["']/)?.[1];
+  const statement = raw.match(/\bname=["']([^"']+)["']/)?.[1];
+  if (name === 'xml' && stack.length === 0) {
+   if (!/^<xml\b/.test(raw)) errors.push('The Blockly XML root is malformed.');
+  } else if (stack.length === 1 && name === 'block' && type) rootBlocks.push(type);
+  if ((name === 'block' || name === 'shadow') && type) types.add(type);
+  if (name === 'statement' && statement) statements.add(statement);
+  if (!raw.endsWith('/>')) stack.push(name);
+ }
+ if (stack.length) errors.push('The XML contains unclosed elements.');
+ if (!xml.trim().startsWith('<xml') || !/<\/xml>\s*$/.test(xml.trim())) errors.push('The document must have one Blockly <xml> root.');
+ const unknown = [...types].filter(type => !DERIV_BLOCK_TYPES.has(type));
  if (unknown.length) errors.push('Unsupported Deriv block types: ' + unknown.join(', '));
- for (const type of REQUIRED_ROOT_BLOCKS) {
-  if (!xml.includes('type="' + type + '"') && !xml.includes("type='" + type + "'")) errors.push('Missing required section block: ' + type);
- }
- for (const name of ['TRADE_OPTIONS', 'INITIALIZATION']) {
-  if (!xml.includes('name="' + name + '"') && !xml.includes("name='" + name + "'")) errors.push('Missing required statement: ' + name);
- }
- for (const type of ['trade_definition_market','trade_definition_tradetype','trade_definition_contracttype','purchase']) {
-  if (!xml.includes('type="' + type + '"') && !xml.includes("type='" + type + "'")) errors.push('Missing required Deriv block: ' + type);
- }
- if (xml.length > 250000) errors.push('Generated XML exceeds the maximum workspace size.');
- return errors;
+ for (const type of REQUIRED_ROOT_BLOCKS) if (!rootBlocks.includes(type)) errors.push('Missing required top-level Deriv section: ' + type);
+ for (const name of ['TRADE_OPTIONS', 'INITIALIZATION']) if (!statements.has(name)) errors.push('Missing required statement: ' + name);
+ for (const type of ['trade_definition_market','trade_definition_tradetype','trade_definition_contracttype','purchase']) if (!types.has(type)) errors.push('Missing required Deriv block: ' + type);
+ return [...new Set(errors)];
 }
 function modelText(result: AIResult | string): string {
  if (typeof result === 'string') return result;
