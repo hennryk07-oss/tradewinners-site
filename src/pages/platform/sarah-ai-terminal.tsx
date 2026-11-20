@@ -73,7 +73,7 @@ const SarahAITerminal = () => {
         } catch(error) {
             if(active.current)setStatus(error instanceof Error?error.message:'Sarah AI could not complete the analysis.');
         } finally { setBusy(false); }
-    },[symbol,granularity,contractPreference]);
+    },[symbol,granularity,contractPreference,stake,maxDailyLoss,maxTrades]);
 
     const attachTradeListener = () => {
         if(tradeSubscription.current || !api_base.api)return;
