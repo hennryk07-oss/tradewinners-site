@@ -7,7 +7,7 @@ import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-cor
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
 type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId;
-import '@/flash-bot/flash-bot.scss';
+import './strategy-terminal.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 
@@ -174,56 +174,126 @@ export default function StrategyTerminal() {
         setStatus('STOPPED');
     };
 
+    const marketScan = snapshot.marketScan ?? { candidates: 13, discovered: 0, contractVerified: 0, dataReady: 0, unavailable: 0 };
+    const marketLabels: Record<string, string> = {
+        R_10: 'Volatility 10', R_25: 'Volatility 25', R_50: 'Volatility 50',
+        R_75: 'Volatility 75', R_100: 'Volatility 100',
+        '1HZ10V': 'Volatility 10 (1s)', '1HZ15V': 'Volatility 15 (1s)',
+        '1HZ25V': 'Volatility 25 (1s)', '1HZ30V': 'Volatility 30 (1s)',
+        '1HZ50V': 'Volatility 50 (1s)', '1HZ75V': 'Volatility 75 (1s)',
+        '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
+    };
+    const selectedMarketLabel = snapshot.selectedMarket
+        ? marketLabels[snapshot.selectedMarket] || snapshot.selectedMarket
+        : 'AI scanning 13 volatility indices';
+    const phaseLabel = snapshot.phase.replace(/_/g, ' ');
     if (!engine || !validId) {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
     }
 
     return (
-        <main className="flash-app seven-app">
-            <header className="seven-topbar">
-                <div className="seven-brand"><img className="seven-topbar-logo" src="/seven7-logo.svg" alt="SEVEN 7" /><div><h1>SEVEN 7 BOT</h1><p>SEVEN 7 PLATFORM WORKSPACE</p></div></div>
-                <nav className="seven-topbar-links" aria-label="Platform navigation"><Link to="/">Platform Home</Link><Link to="/funds">Account &amp; Funds</Link><Link to="/bots">All bots</Link></nav>
-                <div className="seven-status"><i className={snapshot.connected ? 'online' : ''}/>{snapshot.connected ? 'CONNECTED' : 'OFFLINE'}</div>
+        <main className="seven-bot-workspace">
+            <header className="seven-bot-workspace__topbar">
+                <Link to="/bots" className="seven-bot-workspace__brand">
+                    <img src="/seven7-logo.svg" alt="SEVEN 7" />
+                    <span><b>SEVEN 7</b><small>INDEPENDENT BOT WORKSPACE</small></span>
+                </Link>
+                <nav aria-label="Platform navigation">
+                    <Link to="/">Platform Home</Link>
+                    <Link to="/funds">Account &amp; Funds</Link>
+                    <Link to="/bots">All bots</Link>
+                </nav>
+                <span className={snapshot.connected ? 'seven-bot-workspace__connection is-online' : 'seven-bot-workspace__connection'}>
+                    <i /> {snapshot.connected ? 'DERIV CONNECTED' : 'NOT CONNECTED'}
+                </span>
             </header>
-            <main className="seven-dashboard">
-                <section className="seven-overview">
-                    <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>{engine.name}</h2><p>{engine.subtitle} · {engine.contracts}</p></div><div className="seven-mode">DEMO</div></div>
-                    <div className="seven-balance"><small>DEMO ACCOUNT BALANCE</small><div><strong>{snapshot.balance === null ? '--' : snapshot.balance.toFixed(2)}</strong><b>{snapshot.currency}</b></div><span>◈</span></div>
-                    <div className="seven-account">
-                        <div className="seven-account-bottom"><div><small>ACTIVE LOGIN</small><b>{account?.account_id || 'Not connected'}</b></div><button onClick={authorizeDemo} disabled={connecting}>{connecting ? 'CONNECTING…' : account ? 'RECONNECT DEMO' : 'CONNECT DERIV DEMO'}</button></div>
+
+            <div className="seven-bot-workspace__content">
+                <section className="seven-bot-workspace__purple">
+                    <div className="seven-bot-workspace__heading">
+                        <div>
+                            <span className="seven-bot-workspace__eyebrow">SEVEN 7 · BOT TERMINAL · DEMO ONLY</span>
+                            <h1>{engine.name}</h1>
+                            <p>{engine.subtitle} <span>·</span> {engine.contracts} <span>·</span> {engine.duration.toUpperCase()}</p>
+                        </div>
+                        <span className="seven-bot-workspace__mode">DEMO MODE</span>
+                    </div>
+
+                    <div className="seven-bot-workspace__balance">
+                        <div><small>DEMO ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} <em>{snapshot.currency}</em></strong></div>
+                        <div className="seven-bot-workspace__account-state"><i /> {account?.account_id || 'Deriv demo account not connected'}</div>
+                    </div>
+
+                    <div className="seven-bot-workspace__connect">
+                        <div><small>SECURE DERIV CONNECTION</small><b>{account ? 'Demo account authorized' : 'Connect your Deriv demo account'}</b></div>
+                        <button onClick={authorizeDemo} disabled={connecting}>
+                            {connecting ? 'CONNECTING…' : account ? 'RECONNECT DEMO' : 'CONNECT DEMO ACCOUNT'}
+                        </button>
+                    </div>
+
+                    <div className="seven-bot-workspace__settings">
+                        <label>STAKE PER TRADE ({snapshot.currency})
+                            <input type="number" min="0.01" step="0.01" value={stake} onChange={event => setStake(event.target.value)} />
+                        </label>
+                        <label>MAXIMUM DAILY LOSS ({snapshot.currency})
+                            <input type="number" min="0.01" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} />
+                        </label>
+                        <label>MAXIMUM CONSECUTIVE LOSSES
+                            <input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} />
+                        </label>
+                    </div>
+
+                    <div className="seven-bot-workspace__actions">
+                        <button className="is-start" onClick={startBot} disabled={!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
+                        <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
+                    </div>
+                    <p className="seven-bot-workspace__safety">Demo-account execution only. Fixed stake, one open contract at a time, and automatic loss limits. Real-account purchases are disabled.</p>
+                </section>
+
+                <section className="seven-bot-workspace__white">
+                    <div className="seven-bot-workspace__monitor-heading">
+                        <div><span>LIVE MONITORING</span><h2>Bot activity &amp; trade results</h2></div>
+                        <b className={'phase phase--' + snapshot.phase.toLowerCase().replace(/_/g, '-')}>{phaseLabel}</b>
+                    </div>
+
+                    <div className="seven-bot-workspace__metrics">
+                        <article><small>AI SELECTED MARKET</small><b>{selectedMarketLabel}</b></article>
+                        <article><small>BEST MARKET HISTORY</small><b>{snapshot.sampleCount.toLocaleString()} ticks</b></article>
+                        <article><small>VERIFIED MARKETS</small><b>{marketScan.contractVerified} / {marketScan.candidates || 13}</b></article>
+                        <article><small>DATA-READY MARKETS</small><b>{marketScan.dataReady}</b></article>
+                        <article><small>COMPLETED TRADES</small><b>{snapshot.completedTrades}</b></article>
+                        <article><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></article>
+                        <article><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
+                        <article><small>OPEN CONTRACT</small><b>{snapshot.openContractId || 'None'}</b></article>
+                    </div>
+
+                    <div className="seven-bot-workspace__scan">
+                        <div className="seven-bot-workspace__scan-copy">
+                            <b>13-MARKET AI SCAN</b>
+                            <span>{marketScan.discovered} checked · {marketScan.unavailable} unavailable · {marketScan.dataReady} ready for this strategy</span>
+                        </div>
+                        <div className="seven-bot-workspace__progress"><i style={{ width: Math.min(100, snapshot.sampleCount / 1000 * 100) + '%' }} /></div>
+                        <small>Historical evidence target: {Math.min(snapshot.sampleCount, 1000).toLocaleString()} / 1,000 ticks on the strongest eligible market</small>
+                    </div>
+
+                    <div className="seven-bot-workspace__engine-status">
+                        <span className="seven-bot-workspace__pulse" />
+                        <div><b>{engine.name.toUpperCase()} · EXECUTION STATUS</b><p>{snapshot.lastReason}</p></div>
+                    </div>
+
+                    <div className="seven-bot-workspace__history">
+                        <div className="seven-bot-workspace__history-heading"><div><span>SETTLED CONTRACTS</span><h3>Recent trade results</h3></div><b>{snapshot.history.length} RESULTS</b></div>
+                        {snapshot.history.length ? snapshot.history.map(item => (
+                            <div className="seven-bot-workspace__history-row" key={item.contractId}>
+                                <span><b>{item.status.toUpperCase()}</b> · {item.contractType} · {marketLabels[item.symbol] || item.symbol}</span>
+                                <strong className={item.pnl >= 0 ? 'is-positive' : 'is-negative'}>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</strong>
+                            </div>
+                        )) : <p className="seven-bot-workspace__empty">No settled trades yet. The bot will display results here after a demo contract has settled.</p>}
                     </div>
                 </section>
-                <section className="seven-controls">
-                    <div className="seven-section-heading"><div><small>CONFIGURATION</small><h3>Trading parameters</h3></div><span>FIXED STAKE · DEMO</span></div>
-                    <div className="seven-fields">
-                        <label>STAKE PER PURCHASE ({snapshot.currency})<input type="number" min="0.01" step="0.01" value={stake} onChange={event => setStake(event.target.value)} /></label>
-                        <label>MAX DAILY LOSS ({snapshot.currency})<input type="number" min="0.01" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} /></label>
-                        <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} /></label>
-                        
-                    </div>
-                    <div className="seven-actions"><button className="seven-start" onClick={startBot} disabled={!snapshot.connected || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▶ START BOT</button><button className="seven-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button></div>
-                </section>
-                <section className="seven-live">
-                    <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={snapshot.phase === 'SCANNING' ? 'scanning' : ''}>{snapshot.phase}</span></div>
-                    <div className="seven-trade-grid">
-                        <div><small>SELECTED MARKET</small><b>{snapshot.selectedMarket ? 'AI-selected market' : 'Scanning markets'}</b></div>
-                        <div><small>STRATEGY</small><b>{engine.contracts}</b></div>
-                        <div><small>CONTRACT DURATION</small><b>{engine.duration.toUpperCase()}</b></div>
-                        <div><small>MARKET DATA</small><b>{snapshot.sampleCount} ticks</b></div>
-                        <div><small>ELIGIBLE MARKETS</small><b>{snapshot.eligibleMarkets}</b></div>
-                        <div><small>COMPLETED TRADES</small><b>{snapshot.completedTrades}</b></div>
-                        <div><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></div>
-                        <div><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'seven-green' : 'seven-red'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></div>
-                    </div>
-                    <div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>{engine.name.toUpperCase()} ENGINE</b><p>{engine.detail}</p><p>{snapshot.lastReason}</p></div></div>
-                    
-                </section>
-                <section className="seven-history">
-                    <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><span>{snapshot.history.length} SETTLED</span></div>
-                    {snapshot.history.length ? snapshot.history.map(item => <div className="seven-history-row" key={item.contractId}><span>{item.status.toUpperCase()} · {item.contractType} · {item.symbol === snapshot.selectedMarket ? 'AI-selected market' : 'market'}</span><b className={item.pnl >= 0 ? 'seven-green' : 'seven-red'}>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</b></div>) : <p className="seven-empty">No completed trades yet.</p>}
-                </section>
-                <footer className="seven-footer">SEVEN 7 BOT <span>·</span> {engine.contracts} · FIXED-STAKE DEMO EXECUTION</footer>
-            </main>
+
+                <footer className="seven-bot-workspace__footer">SEVEN 7 · {engine.name.toUpperCase()} · DERIV DEMO WORKSPACE</footer>
+            </div>
         </main>
     );
 }

@@ -16,6 +16,18 @@ const config = {
     maxConsecutiveLosses: 3,
 };
 
+const makeStableRiseFallPrices = (): number[] => {
+    let seed = 4;
+    const prices = [100];
+    const moves = [-3, -2, -1, 1, 2, 3];
+    for (let i = 0; i < 994; i++) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        prices.push(Number((prices[prices.length - 1] + moves[seed % moves.length] * 0.01).toFixed(2)));
+    }
+    [1, 2, 1, 2, 1].forEach(move => prices.push(Number((prices[prices.length - 1] + move * 0.01).toFixed(2))));
+    return prices;
+};
+
 describe('StrategyBotSession demo execution guard', () => {
     it('refuses real-account execution before any market subscription or purchase', () => {
         const { socket, sent } = createSocket();
@@ -43,6 +55,53 @@ describe('StrategyBotSession demo execution guard', () => {
         expect(started.started).toBe(true);
         expect(sent.some(item => 'active_symbols' in item)).toBe(true);
         session.stop();
+    });
+
+    it('runs the Rise/Fall candle signal through fresh proposals, demo buy and settlement', () => {
+        const { socket, sent } = createSocket();
+        const updates: any[] = [];
+        const session = new StrategyBotSession('rise-fall', socket, snapshot => updates.push(snapshot), 'CR-DEMO-RF-FLOW');
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', config).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for);
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'PUT', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        const prices = makeStableRiseFallPrices();
+        const history = sent.find(item => item.ticks_history);
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
+            history: { prices, times: Array.from({ length: prices.length }, (_, i) => now - prices.length + i) } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'rise-fall-ticks' },
+            tick: { symbol: 'R_10', quote: Number((prices[prices.length - 1] + 0.01).toFixed(2)), epoch: now, pip_size: 2 } });
+
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['CALL', 'PUT']);
+        proposals.forEach((request, index) => session.handleMessage({
+            msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'rise-fall-proposal-' + index },
+            proposal: { id: 'rise-fall-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10' },
+        }));
+
+        const buy = sent.find(item => item.buy);
+        expect(buy).toBeDefined();
+        expect(buy?.buy).toBe('rise-fall-CALL');
+        session.handleMessage({ msg_type: 'buy', req_id: buy?.req_id, buy: { contract_id: 45678 } });
+        expect(sent.some(item => item.proposal_open_contract === 1 && item.contract_id === 45678)).toBe(true);
+        session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'rise-fall-contract' },
+            proposal_open_contract: { contract_id: 45678, is_sold: 1, profit: 0.35, status: 'won' } });
+        expect(session.getSnapshot().completedTrades).toBe(1);
+        expect(session.getSnapshot().history[0]).toMatchObject({ contractId: '45678', contractType: 'CALL', pnl: 0.35 });
+        expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
     });
 
     it('blocks when the account already has an open contract', () => {

@@ -31,6 +31,7 @@ export type StrategyBotSnapshot = {
     phase: 'OFFLINE' | 'WAITING_FOR_PORTFOLIO' | 'SCANNING' | 'REQUESTING_QUOTES' | 'BUYING' | 'OPEN_CONTRACT' | 'STOPPED';
     sampleCount: number;
     eligibleMarkets: number;
+    marketScan?: { candidates: number; discovered: number; contractVerified: number; dataReady: number; unavailable: number };
     selectedMarket: string | null;
     openContractId: string | null;
     completedTrades: number;
@@ -332,14 +333,21 @@ export class StrategyBotSession {
     private tryRequestProposal(): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
         if (Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
-        const markets = this.scanner.snapshot()
-            .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= (this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES) &&
+        const allMarkets = this.scanner.snapshot();
+        const minimumSamples = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const markets = allMarkets
+            .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)))
             .sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.find(item => item.symbol !== this.selectedMarket) || markets[0];
         if (!market) {
+            const verified = allMarkets.filter(item => CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
+            const checked = allMarkets.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length;
+            const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
-            this.lastReason = 'Waiting for a Deriv-verified market and enough data for its strategy analysis.';
+            if (!checked) this.lastReason = 'Discovering active Deriv volatility markets and checking this strategy’s contract types.';
+            else if (!verified.length) this.lastReason = 'Deriv has not confirmed the required contract types on any checked volatility market. Unsupported markets are being skipped.';
+            else this.lastReason = `Contract availability is confirmed on ${verified.length} market(s). Collecting strategy history; strongest current sample: ${bestSamples} ticks.`;
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
@@ -546,6 +554,9 @@ export class StrategyBotSession {
     }
     private publish(): void {
         const snapshots = this.scanner.snapshot();
+        const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
+            item.sampleCount >= minimum && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
         this.onUpdate({
             active: this.active,
             connected: this.connected,
@@ -554,8 +565,14 @@ export class StrategyBotSession {
             currency: this.currency,
             phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
-            eligibleMarkets: snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
-                item.sampleCount >= (this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES) && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+            eligibleMarkets: readyMarkets.length,
+            marketScan: {
+                candidates: snapshots.length,
+                discovered: snapshots.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length,
+                contractVerified: snapshots.filter(item => CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+                dataReady: readyMarkets.length,
+                unavailable: snapshots.filter(item => item.connection === 'UNAVAILABLE').length,
+            },
             selectedMarket: this.selectedMarket,
             openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades,
@@ -568,12 +585,21 @@ export class StrategyBotSession {
 
     getSnapshot(): StrategyBotSnapshot {
         const snapshots = this.scanner.snapshot();
+        const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
+            item.sampleCount >= minimum && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
         return {
             active: this.active, connected: this.connected, portfolioReady: this.portfolioReady,
             balance: this.balance, currency: this.currency, phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
-            eligibleMarkets: snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
-                item.sampleCount >= (this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES) && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+            eligibleMarkets: readyMarkets.length,
+            marketScan: {
+                candidates: snapshots.length,
+                discovered: snapshots.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length,
+                contractVerified: snapshots.filter(item => CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+                dataReady: readyMarkets.length,
+                unavailable: snapshots.filter(item => item.connection === 'UNAVAILABLE').length,
+            },
             selectedMarket: this.selectedMarket, openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history],
