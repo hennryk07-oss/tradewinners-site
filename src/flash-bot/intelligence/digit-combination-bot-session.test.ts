@@ -1,19 +1,20 @@
 import { DigitComboBotSession } from './digit-combination-bot-session';
+import type { DigitComboStrategyId } from './digit-combination-engine';
 
 describe('SEVEN 7 digit-combination demo session', () => {
     const config = { stake: 0.35, currency: 'USD', maxDailyLoss: 5, maxConsecutiveLosses: 3 };
-    const setup = (allowDemoPurchases = false) => {
+    const setup = (allowDemoPurchases = false, strategyId: DigitComboStrategyId = 'over2-under7') => {
         const sent: Record<string, unknown>[] = [];
         const socket = {
             readyState: 1,
             send: (raw: string) => sent.push(JSON.parse(raw)),
         } as unknown as WebSocket;
         const updates: any[] = [];
-        const session = new DigitComboBotSession('over2-under7', socket, snapshot => updates.push(snapshot), 'VRTC123456', allowDemoPurchases);
+        const session = new DigitComboBotSession(strategyId, socket, snapshot => updates.push(snapshot), 'VRTC123456', allowDemoPurchases);
         return { session, sent, updates };
     };
 
-    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[]) => {
+    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 9) => {
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
@@ -30,9 +31,9 @@ describe('SEVEN 7 digit-combination demo session', () => {
             ] } });
         const history = sent.find(item => item.ticks_history);
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id,
-            history: { prices: Array(1000).fill(100.09), times: Array.from({ length: 1000 }, (_, i) => now - 1000 + i) } });
+            history: { prices: Array(1000).fill(Number((100 + digit / 100).toFixed(2))), times: Array.from({ length: 1000 }, (_, i) => now - 1000 + i) } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
-            tick: { symbol: 'R_10', quote: 100.09, epoch: now, pip_size: 2 } });
+            tick: { symbol: 'R_10', quote: Number((100 + digit / 100).toFixed(2)), epoch: now, pip_size: 2 } });
         return { now, proposals: sent.filter(item => item.proposal === 1) };
     };
 
@@ -81,19 +82,28 @@ describe('SEVEN 7 digit-combination demo session', () => {
         expect(session.getSnapshot().lastReason).toMatch(/purchases remain locked/i);
     });
 
-    it('runs the complete proposal, buy and settlement state machine when the test harness explicitly enables purchases', () => {
-        const { session, sent, updates } = setup(true);
-        const { now, proposals } = prepareProposalRequests(session, sent);
-        sendWinningProposalPair(session, now, proposals);
-        const buy = sent.find(item => item.buy);
-        expect(buy).toBeDefined();
-        expect(buy?.buy).toMatch(/^proposal-/);
-        session.handleMessage({ msg_type: 'buy', req_id: buy?.req_id, buy: { contract_id: 12345 } });
-        expect(sent.some(item => item.proposal_open_contract === 1 && item.contract_id === 12345)).toBe(true);
-        session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'contract-sub' },
-            proposal_open_contract: { contract_id: 12345, is_sold: 1, profit: 0.35, status: 'won' } });
-        expect(session.getSnapshot().completedTrades).toBe(1);
-        expect(session.getSnapshot().history[0]).toMatchObject({ contractId: '12345', status: 'won', pnl: 0.35 });
-        expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
-    });
+    it.each([
+        ['over2-under7', 9],
+        ['over5-under5', 9],
+        ['over3-under8', 9],
+        ['even-under7', 0],
+        ['odd-over1', 9],
+    ] as Array<[DigitComboStrategyId, number]>)(
+        '%s completes proposal, demo purchase and settlement with its own contract legs',
+        (strategyId, digit) => {
+            const { session, sent, updates } = setup(true, strategyId);
+            const { now, proposals } = prepareProposalRequests(session, sent, digit);
+            sendWinningProposalPair(session, now, proposals);
+            const buy = sent.find(item => item.buy);
+            expect(buy).toBeDefined();
+            expect(buy?.buy).toMatch(/^proposal-/);
+            session.handleMessage({ msg_type: 'buy', req_id: buy?.req_id, buy: { contract_id: 12345 } });
+            expect(sent.some(item => item.proposal_open_contract === 1 && item.contract_id === 12345)).toBe(true);
+            session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'contract-sub' },
+                proposal_open_contract: { contract_id: 12345, is_sold: 1, profit: 0.35, status: 'won' } });
+            expect(session.getSnapshot().completedTrades).toBe(1);
+            expect(session.getSnapshot().history[0]).toMatchObject({ contractId: '12345', status: 'won', pnl: 0.35 });
+            expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
+        },
+    );
 });
