@@ -51,6 +51,8 @@ const SarahAITerminal = () => {
     const tradeBusy = useRef(false);
     const tradeSubscription = useRef<any>(null);
     const tradeApiRef = useRef<any>(null);
+    const analysisAbort = useRef<AbortController|null>(null);
+    const tradeTimeout = useRef<number|null>(null);
     const analysisRef = useRef<Analysis|null>(null);
     const proposalReq = useRef(0);
     const buyReq = useRef(0);
@@ -104,19 +106,24 @@ const SarahAITerminal = () => {
         tradeSubscription.current=api_base.api.onMessage().subscribe(({data}:any)=>{
             if(!data)return;
             if(data.error && (Number(data.req_id)===proposalReq.current || Number(data.req_id)===buyReq.current)){
+                if(tradeTimeout.current!==null){window.clearTimeout(tradeTimeout.current);tradeTimeout.current=null;}
                 tradeBusy.current=false;
                 setTradeStatus('Deriv rejected the trade request: '+String(data.error.message||'unknown error'));
                 return;
             }
             if(data.msg_type==='proposal' && Number(data.req_id)===proposalReq.current){
+                if(tradeTimeout.current!==null){window.clearTimeout(tradeTimeout.current);tradeTimeout.current=null;}
                 if(!active.current){tradeBusy.current=false;setTradeStatus('Stopped before purchase; no contract was bought.');return;}
                 const proposal=data.proposal, price=Number(proposal?.ask_price);
                 if(!proposal?.id || !Number.isFinite(price) || price<=0){tradeBusy.current=false;setTradeStatus('Deriv did not return a valid price; no purchase made.');return;}
                 buyReq.current=++reqId.current;
                 setTradeStatus('Valid proposal received. Sending purchase request…');
                 api_base.api?.send({buy:proposal.id,price,req_id:buyReq.current});
+                const expectedBuyReq=buyReq.current;
+                tradeTimeout.current=window.setTimeout(()=>{if(tradeBusy.current&&buyReq.current===expectedBuyReq){active.current=false;setRunning(false);setTradeStatus('Purchase confirmation timed out. Trading is paused; check Deriv portfolio before restarting to avoid a duplicate purchase.');}},15000);
             }
             if(data.msg_type==='buy' && Number(data.req_id)===buyReq.current){
+                if(tradeTimeout.current!==null){window.clearTimeout(tradeTimeout.current);tradeTimeout.current=null;}
                 const id=data.buy?.contract_id;
                 if(!id){tradeBusy.current=false;setTradeStatus('No contract ID returned. Check Deriv portfolio before restarting.');return;}
                 openContractId.current=String(id);
@@ -133,6 +140,7 @@ const SarahAITerminal = () => {
                     setSessionPnl(sessionNet.current);setTradeCount(sessionTrades.current);
                     setTradeStatus('Settled '+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
                     openContractId.current=null;tradeBusy.current=false;
+                    if(tradeTimeout.current!==null){window.clearTimeout(tradeTimeout.current);tradeTimeout.current=null;}
                     if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached. New trades stopped.');}
                     else if(sessionTrades.current>=Math.max(1,Number(maxTrades)||1)){active.current=false;setRunning(false);setStatus('Sarah stopped at the configured trade limit.');}
                 }
@@ -142,6 +150,9 @@ const SarahAITerminal = () => {
 
     const stop = useCallback(() => {
         active.current=false;setRunning(false);
+        analysisAbort.current?.abort();analysisAbort.current=null;
+        if(tradeTimeout.current!==null){window.clearTimeout(tradeTimeout.current);tradeTimeout.current=null;}
+        setBusy(false);
         try{subscription.current?.unsubscribe?.();}catch{}
         subscription.current=null;
         try{marketSubscriptions.current.forEach(id=>chart_api.api?.send({forget:id}));}catch{}
@@ -150,14 +161,16 @@ const SarahAITerminal = () => {
     },[]);
 
     const runAnalysis = useCallback(async(nextCandles:Candle[])=>{
-        if(!active.current || nextCandles.length<35 || (strategy==='EVEN_ODD' && digits.current.length<200))return;
+        if(!active.current || analysisAbort.current || nextCandles.length<35 || (strategy==='EVEN_ODD' && digits.current.length<200))return;
         const epoch=nextCandles[nextCandles.length-1]?.epoch||0;
         if(epoch===lastAnalyzedEpoch.current)return;
         lastAnalyzedEpoch.current=epoch;
         setBusy(true);
+        const controller=new AbortController();analysisAbort.current=controller;
+        const analysisTimeout=window.setTimeout(()=>controller.abort(),15000);
         setStatus(strategy==='RISE_FALL'?'Sarah is calculating MACD, RSI and Balance of Power, then checking the candle structure…':'Sarah is analysing the last-digit sample for Even/Odd…');
         try{
-            const response=await fetch('/api/ai/market-analysis',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol,granularity,strategy,parityChoice,candles:nextCandles.slice(-100),lastDigits:digits.current.slice(-500)})});
+            const response=await fetch('/api/ai/market-analysis',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol,granularity,strategy,parityChoice,candles:nextCandles.slice(-100),lastDigits:digits.current.slice(-500)}),signal:controller.signal});
             const responseText=await response.text();
             let result:{ok?:boolean;analysis?:Analysis;error?:string};
             try{result=JSON.parse(responseText);}catch{throw new Error(response.ok?'Sarah AI returned an invalid server response.':'Sarah AI service is unavailable.');}
@@ -180,6 +193,8 @@ const SarahAITerminal = () => {
             if(sessionTrades.current>=Math.max(1,Number(maxTrades)||1)){active.current=false;setRunning(false);setTradeStatus('Session trade limit reached.');return;}
             if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached.');return;}
             tradeBusy.current=true;proposalReq.current=++reqId.current;
+            const expectedProposalReq=proposalReq.current;
+            tradeTimeout.current=window.setTimeout(()=>{if(tradeBusy.current&&proposalReq.current===expectedProposalReq&&!openContractId.current){tradeBusy.current=false;setTradeStatus('Deriv proposal timed out. No purchase was confirmed; Sarah will wait for the next fresh candle.');}},12000);
             setTradeStatus('Requesting Deriv '+executionContract+' proposal…');
             const tickDuration=(contractMode==='ONLY_UP'||contractMode==='ONLY_DOWN'||contractMode==='IN'||contractMode==='OUT')?3:1;
             const request:any={proposal:1,amount,basis:'stake',contract_type:executionContract,currency:tradeCurrency,duration:tickDuration,duration_unit:'t',underlying_symbol:symbol,req_id:proposalReq.current};
@@ -190,8 +205,8 @@ const SarahAITerminal = () => {
                 request.barrier='+'+offset.toFixed(5);request.barrier2='-'+offset.toFixed(5);
             }
             api.send(request);
-        }catch(error){if(active.current)setStatus(error instanceof Error?error.message:'Sarah could not complete the analysis.');}
-        finally{setBusy(false);}
+        }catch(error){if(active.current)setStatus(controller.signal.aborted?'Sarah AI analysis timed out after 15 seconds. Waiting for the next candle to retry.':error instanceof Error?error.message:'Sarah could not complete the analysis.');}
+        finally{window.clearTimeout(analysisTimeout);if(analysisAbort.current===controller)analysisAbort.current=null;setBusy(false);}
     },[symbol,granularity,strategy,parityChoice,stake,maxDailyLoss,maxTrades,contractMode]);
 
     const start=useCallback(()=>{
