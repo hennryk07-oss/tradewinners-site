@@ -244,7 +244,7 @@ export default function StrategyTerminal() {
                     </div>
 
                     <div className="seven-bot-workspace__actions">
-                        <button className="is-start" onClick={startBot} disabled={!snapshot.connected || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▶ START BOT</button>
+                        <button className="is-start" onClick={startBot} disabled={!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
                     <p className="seven-bot-workspace__safety">Demo-account execution only. Fixed stake, one open contract at a time, and automatic loss limits. Real-account purchases are disabled.</p>
