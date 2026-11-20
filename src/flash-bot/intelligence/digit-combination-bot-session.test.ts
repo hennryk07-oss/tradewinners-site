@@ -80,7 +80,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
             proposal_open_contract: { contract_id: 12345, is_sold: 1, profit: 0.35, status: 'won' } });
         expect(session.getSnapshot().completedTrades).toBe(1);
         expect(session.getSnapshot().history[0]).toMatchObject({ contractId: '12345', status: 'won', pnl: 0.35 });
-        expect(updates.at(-1)?.phase).toBe('SCANNING');
+        expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
     });
 
 });
