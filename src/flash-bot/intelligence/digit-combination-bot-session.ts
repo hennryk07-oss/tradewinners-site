@@ -29,7 +29,7 @@ export class DigitComboBotSession {
     private readonly send: Send;
     private readonly onUpdate: (snapshot: StrategyBotSnapshot) => void;
     private readonly accountId: string;
-    private readonly allowDemoPurchases: boolean;
+    private readonly allowPurchases: boolean;
     private active = false;
     private connected = false;
     private portfolioReady = false;
@@ -48,13 +48,13 @@ export class DigitComboBotSession {
     private dailyNet = 0;
     private dailyResults: number[] = [];
     private history: StrategyBotSnapshot['history'] = [];
-    private reason = 'Connect a Deriv demo account to begin.';
+    private reason = 'Connect a Deriv account to begin.';
     private riskDay = '';
 
-    constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string, allowDemoPurchases = false) {
+    constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string, allowPurchases = false) {
         this.strategyId = strategyId;
         this.accountId = accountId;
-        this.allowDemoPurchases = allowDemoPurchases;
+        this.allowPurchases = allowPurchases;
         this.onUpdate = onUpdate;
         this.send = payload => {
             if (socket.readyState !== 1) return false;
@@ -109,7 +109,7 @@ export class DigitComboBotSession {
         return { started: true, reason: this.reason };
     }
 
-    stop(reason = 'Bot stopped. Any accepted demo contract will continue to settle normally.'): void {
+    stop(reason = 'Bot stopped. Any accepted contract will continue to settle normally.'): void {
         this.active = false;
         this.scanner.stop(this.send);
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
@@ -246,13 +246,13 @@ export class DigitComboBotSession {
             this.reason = 'Execution state changed before purchase; no contract was bought.';
             this.forget(pending); this.pending = null; this.phase = this.contract ? 'OPEN_CONTRACT' : 'STOPPED'; return;
         }
-        if (!this.allowDemoPurchases) {
-            this.reason = 'A strategy leg passed the quote and holdout checks, but demo purchases remain locked until a real Deriv demo end-to-end settlement test is completed.';
+        if (!this.allowPurchases) {
+            this.reason = 'A strategy leg passed the quote and holdout checks, but automated purchases are locked for this session pending external execution validation.';
             this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; return;
         }
         const risk = this.risk.canOpen(candidate.stake, this.balance ?? 0);
         if (!risk.allowed || candidate.stake > (this.balance ?? 0)) {
-            this.reason = 'Capital protection blocked entry: ' + (risk.allowed ? 'insufficient demo balance.' : risk.reason);
+            this.reason = 'Capital protection blocked entry: ' + (risk.allowed ? 'insufficient account balance.' : risk.reason);
             this.forget(pending); this.pending = null; this.phase = 'SCANNING'; return;
         }
         const req_id = ++this.sequence;
