@@ -22,6 +22,7 @@ export type DigitComboProposal = {
     spot_time: number | string;
     valid_to: number | string;
     streamed: true;
+    barrier?: string | number;
 };
 export type DigitComboCandidate = {
     strategyId: DigitComboStrategyId;
