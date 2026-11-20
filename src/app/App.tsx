@@ -44,7 +44,6 @@ const AdvancedAnalysisLab = lazyWithChunkRecovery(() => import('../pages/platfor
 const MarketRegimeIntelligence = lazyWithChunkRecovery(() => import('../pages/platform/market-regime-intelligence'));
 const EntryScanner = lazyWithChunkRecovery(() => import('../pages/platform/entry-scanner'));
 const FlashBot = lazyWithChunkRecovery(() => import('../flash-bot/FlashBot'));
-const PrimeBot = lazyWithChunkRecovery(() => import('../pages/platform/prime-bot'));
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
@@ -84,8 +83,8 @@ const router = createBrowserRouter(
             <Route path='bots' element={<BotHub />} />
             <Route path='bots/over2' element={<FlashBot />} />
             <Route path='bots/:strategyId' element={<StrategyTerminal />} />
-            <Route path='smart-trader' element={<PrimeBot />} />
-            <Route path='prime-bot' element={<Navigate to='/smart-trader' replace />} />
+            <Route path='smart-trader' element={<Navigate to='/bots' replace />} />
+            <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
             <Route path='bot' element={<AppRoot />} />
             <Route path='preview' element={<AppRoot />} />
         </Route>
