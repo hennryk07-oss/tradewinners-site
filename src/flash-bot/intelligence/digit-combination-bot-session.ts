@@ -309,11 +309,19 @@ export class DigitComboBotSession {
 
     private snapshot(): StrategyBotSnapshot {
         const markets = this.scanner.snapshot();
+        const readyMarkets = markets.filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 1000 &&
+            DIGIT_COMBO_LEGS[this.strategyId].every(leg => m.availableContracts.includes(leg.contractType)));
         return {
             active: this.active, connected: this.connected, portfolioReady: this.portfolioReady, balance: this.balance, currency: this.currency,
             phase: this.phase, sampleCount: markets.reduce((max, item) => Math.max(max, item.sampleCount), 0),
-            eligibleMarkets: markets.filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 1000 &&
-                DIGIT_COMBO_LEGS[this.strategyId].every(leg => m.availableContracts.includes(leg.contractType))).length,
+            eligibleMarkets: readyMarkets.length,
+            marketScan: {
+                candidates: markets.length,
+                discovered: markets.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length,
+                contractVerified: markets.filter(item => DIGIT_COMBO_LEGS[this.strategyId].every(leg => item.availableContracts.includes(leg.contractType))).length,
+                dataReady: readyMarkets.length,
+                unavailable: markets.filter(item => item.connection === 'UNAVAILABLE').length,
+            },
             selectedMarket: this.selectedMarket, openContractId: this.contract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses, dailyNet: this.dailyNet,
             lastReason: this.reason, history: [...this.history],
