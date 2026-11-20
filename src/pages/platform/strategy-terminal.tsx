@@ -53,6 +53,7 @@ export default function StrategyTerminal() {
 
     const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
         if (!validId) return;
+        setAccount(null);
         sessionRef.current?.stop('Replacing the selected Deriv account connection.');
         digitComboSessionRef.current?.stop('Replacing the selected Deriv account connection.');
         sessionRef.current = null;
@@ -143,7 +144,7 @@ export default function StrategyTerminal() {
     }, [restoreSession]);
 
     const changeAccountMode = (mode: 'demo' | 'real') => {
-        if (mode === accountMode) return;
+        if (mode === accountMode || snapshot.active || snapshot.openContractId || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
         setAccount(null);
         setSnapshot(initialSnapshot);
         setStatus(`SWITCHING TO ${mode.toUpperCase()} ACCOUNT`);
@@ -151,6 +152,8 @@ export default function StrategyTerminal() {
     };
 
     const authorizeAccount = async () => {
+        const auth = getAuthInfo();
+        if (auth?.access_token) { await restoreSession(); return; }
         sessionStorage.setItem('seven7_strategy_return_to', window.location.pathname);
         setConnecting(true);
         setStatus('OPENING DERIV AUTHORIZATION');
@@ -164,7 +167,7 @@ export default function StrategyTerminal() {
     };
 
     const startBot = () => {
-        if (!validId || (!sessionRef.current && !digitComboSessionRef.current)) return;
+        if (!validId || !account || account.account_type !== accountMode || (!sessionRef.current && !digitComboSessionRef.current)) return;
         const amount = Number(stake);
         const config = {
             stake: amount,
@@ -233,8 +236,8 @@ export default function StrategyTerminal() {
                     <div className="seven-bot-workspace__connect">
                         <div><small>SECURE DERIV CONNECTION</small><b>{account ? `${accountMode.toUpperCase()} account authorized` : `Connect your Deriv ${accountMode} account`}</b></div>
                         <div className="seven-bot-workspace__account-modes" role="group" aria-label="Deriv account type">
-                            <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => changeAccountMode('demo')} disabled={connecting || snapshot.active}>DEMO</button>
-                            <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => changeAccountMode('real')} disabled={connecting || snapshot.active}>REAL</button>
+                            <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => changeAccountMode('demo')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button>
+                            <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => changeAccountMode('real')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button>
                         </div>
                         <button onClick={authorizeAccount} disabled={connecting}>
                             {connecting ? 'CONNECTING…' : account ? `RECONNECT ${accountMode.toUpperCase()}` : `CONNECT ${accountMode.toUpperCase()} ACCOUNT`}
