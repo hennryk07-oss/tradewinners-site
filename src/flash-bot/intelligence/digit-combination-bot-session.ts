@@ -48,6 +48,7 @@ export class DigitComboBotSession {
     private dailyResults: number[] = [];
     private history: StrategyBotSnapshot['history'] = [];
     private reason = 'Connect a Deriv demo account to begin.';
+    private riskDay = '';
 
     constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string) {
         this.strategyId = strategyId;
@@ -90,6 +91,7 @@ export class DigitComboBotSession {
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) return this.reject('Consecutive-loss limit must be between one and three.');
         this.config = { ...config };
+        this.rollRiskDay();
         this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: config.maxDailyLoss, maxConsecutiveLosses: config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
@@ -253,6 +255,7 @@ export class DigitComboBotSession {
         if (!this.contract) return;
         const pnl = Number(contract.profit);
         if (!Number.isFinite(pnl)) { this.active = false; this.phase = 'STOPPED'; this.reason = 'Settlement omitted valid profit. Bot halted for manual reconciliation.'; return; }
+        this.rollRiskDay();
         if (this.contract.subscriptionId) this.send({ forget: this.contract.subscriptionId });
         this.risk.settled(pnl); this.dailyResults.push(pnl); this.persistRisk();
         this.dailyNet += pnl; this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0; this.completedTrades++;
@@ -268,6 +271,7 @@ export class DigitComboBotSession {
     private dayKey(): string { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }
     private storageKey(): string { return 'seven7-digit-combo-risk:' + this.accountId + ':' + this.strategyId; }
     private restoreRisk(): void {
+        this.riskDay = this.dayKey();
         try {
             const raw = sessionStorage.getItem(this.storageKey());
             const saved = raw ? JSON.parse(raw) : null;
@@ -279,7 +283,21 @@ export class DigitComboBotSession {
         } catch { this.dailyResults = []; }
     }
     private persistRisk(): void {
-        try { sessionStorage.setItem(this.storageKey(), JSON.stringify({ day: this.dayKey(), results: this.dailyResults })); } catch { this.reason = 'Risk counters active in memory; browser session storage is unavailable.'; }
+        try { sessionStorage.setItem(this.storageKey(), JSON.stringify({ day: this.riskDay || this.dayKey(), results: this.dailyResults })); } catch { this.reason = 'Risk counters active in memory; browser session storage is unavailable.'; }
+    }
+    private rollRiskDay(): void {
+        const today = this.dayKey();
+        if (!this.riskDay) this.riskDay = today;
+        if (today === this.riskDay) return;
+        this.riskDay = today;
+        this.dailyResults = [];
+        this.dailyNet = 0;
+        this.consecutiveLosses = 0;
+        if (this.config) {
+            this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
+            if (this.contract) this.risk.opened();
+        }
+        this.persistRisk();
     }
     private trailingLosses(): number { let n = 0; for (let i = this.dailyResults.length - 1; i >= 0 && this.dailyResults[i] < 0; i--) n++; return n; }
 
