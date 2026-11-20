@@ -43,23 +43,23 @@ const Platform = () => {
                 <div className='seven-platform__hero-copy'>
                     <div className='seven-platform__eyebrow'><i /> SEVEN 7 TRADING PLATFORM</div>
                     <h1>SEVEN 7<br /><em>TRADING PLATFORM.</em></h1>
-                    <p>Your dedicated workspace for connecting your Deriv account, choosing Demo or Real, and managing your SEVEN 7 trading session.</p>
+                    <p>Your home for the official ProfitMaxTrader bots, market scanners, AI analysis and trading tools.</p>
                     <div className='seven-platform__hero-actions'>
                         <Link to='/tools' className='seven-platform__button seven-platform__button--primary'>Explore Tools <span>↗</span></Link>
                         <Link to='/bots' className='seven-platform__button seven-platform__button--light'>Explore Bot <span>↗</span></Link>
                     </div>
-                    <div className='seven-platform__trust-line'><span>✓</span> Connect directly to your Deriv account</div>
+                    <div className='seven-platform__trust-line'><span>✓</span> Official ProfitMaxTrader workspaces</div>
                 </div>
                 <div className='seven-platform__visual' aria-label='SEVEN 7 platform dashboard preview'>
                     <div className='seven-platform__visual-glow' />
                     <div className='seven-platform__preview'>
                         <div className='seven-platform__preview-top'><img src='/seven7-logo.svg' alt='' /><span><i /> WORKSPACE PREVIEW</span></div>
-                        <div className='seven-platform__preview-title'>Trading overview <small>DERIV BOT</small></div>
+                        <div className='seven-platform__preview-title'>ProfitMax tools <small>OFFICIAL ACCESS</small></div>
                         <div className='seven-platform__preview-chart'>
                             <div className='seven-platform__chart-label'><b>Market activity</b><span>Live when connected</span></div>
                             <svg viewBox='0 0 520 150' role='img' aria-label='Illustrative market trend line'><defs><linearGradient id='sevenChartFill' x1='0' x2='0' y1='0' y2='1'><stop offset='0%' stopColor='#16a879' stopOpacity='.25' /><stop offset='100%' stopColor='#16a879' stopOpacity='0' /></linearGradient></defs><path d='M0 118 C32 112 38 82 76 91 S124 120 155 82 S204 67 230 80 S274 45 310 60 S350 86 378 52 S426 43 450 25 S492 35 520 8 L520 150 L0 150Z' fill='url(#sevenChartFill)' /><path d='M0 118 C32 112 38 82 76 91 S124 120 155 82 S204 67 230 80 S274 45 310 60 S350 86 378 52 S426 43 450 25 S492 35 520 8' fill='none' stroke='#12a879' strokeWidth='3' strokeLinecap='round' /></svg>
                         </div>
-                        <div className='seven-platform__preview-stats'><div><small>BOT ACCESS</small><b>Ready to connect</b></div><div><small>ACCOUNT MODE</small><b>Demo / Real</b></div></div>
+                        <div className='seven-platform__preview-stats'><div><small>PROFITMAX TOOLS</small><b>Official app links</b></div><div><small>ACCOUNT MODE</small><b>Demo / Real</b></div></div>
                         <div className='seven-platform__preview-bottom'><span><i /> Secure Deriv connection</span><b>SEVEN 7</b></div>
                     </div>
                     <div className='seven-platform__float-pill seven-platform__float-pill--top'>01 <b>TRADING TOOLS</b></div>
@@ -85,24 +85,6 @@ const Platform = () => {
                 </div>
                 <div className='seven-platform__tool-directory-foot'><span>15 OFFICIAL PROFITMAX WORKSPACES</span><Link to='/bots'>Open the main ProfitMax bot dashboard ↗</Link></div>
             </section>
-
-            <section className='seven-platform__services' id='services'>
-                <div className='seven-platform__section-heading'>
-                    <div><div className='seven-platform__eyebrow'>THE SEVEN 7 PLATFORM EXPERIENCE</div><h2>Everything has its place.</h2></div>
-                    <p>Explore the trading tools and open your dedicated bot workspace.</p>
-                </div>
-                <div className='seven-platform__cards'>
-                    <article className='seven-platform__card seven-platform__card--bot'>
-                        <div className='seven-platform__card-top'><span className='seven-platform__card-icon'>⌁</span><span className='seven-platform__card-number'>01 / AUTOMATION</span></div>
-                        <div className='seven-platform__card-tag'>DERIV BOT DASHBOARD</div>
-                        <h3>Your bot. Your session. Your decisions.</h3>
-                        <p>Connect your own Deriv trading account, choose Demo or Real, configure your Deriv Bot and monitor trading activity from a dedicated trading workspace.</p>
-                        <Link to='/bots' className='seven-platform__card-cta'>Explore bot dashboard <span>↗</span></Link>
-                        <div className='seven-platform__card-foot'><span /> Existing bot experience preserved</div>
-                    </article>
-                </div>
-            </section>
-
 
             <section className='seven-platform__steps' id='how-it-works'>
                 <div className='seven-platform__section-heading'>
