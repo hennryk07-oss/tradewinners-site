@@ -91,13 +91,13 @@ export function buildSmartTraderProposal(options: SmartTraderOptions): Record<st
         if (!options.barrier || !Number.isFinite(Number(options.barrier))) throw new Error('This barrier contract requires a valid barrier.');
         request.barrier = options.barrier;
     }
-    if (options.contractType === 'EXPIRYRANGE' || options.contractType === 'EXPIRYRANGEE' || options.contractType === 'RANGE') {
+    if (options.contractType === 'EXPIRYRANGE' || options.contractType === 'EXPIRYRANGEE' || options.contractType === 'EXPIRYMISS' || options.contractType === 'EXPIRYMISSE' || options.contractType === 'RANGE') {
         if (!options.barrier || !options.barrier2) throw new Error('This range contract requires both barriers.');
         if (Number(options.barrier) >= Number(options.barrier2)) throw new Error('The lower barrier must be below the upper barrier.');
         request.barrier = options.barrier;
         request.barrier2 = options.barrier2;
     }
-    if (options.contractType === 'MULTUP' || options.contractType === 'MULTDOWN') {
+    if (options.contractType === 'ONETOUCH' || options.contractType === 'NOTOUCH') {\n        if (!options.barrier || !Number.isFinite(Number(options.barrier))) throw new Error('This touch contract requires a valid price barrier.');\n        request.barrier = options.barrier;\n    }\n    if (options.contractType === 'MULTUP' || options.contractType === 'MULTDOWN') {
         if (!Number.isFinite(options.multiplier) || (options.multiplier ?? 0) <= 0) throw new Error('A valid multiplier is required.');
         request.multiplier = options.multiplier;
         if (options.cancellation) request.cancellation = options.cancellation;
