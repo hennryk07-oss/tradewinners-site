@@ -118,7 +118,7 @@ describe('SEVEN 7 digit-combination market availability', () => {
         expect(scanner.snapshot()[0].availableContracts).toEqual(['DIGITOVER', 'DIGITUNDER']);
     });
 
-    it('does not subscribe when one leg is unavailable on the market', () => {
+    it('records partial contract availability while keeping the two-leg strategy ineligible', () => {
         const scanner = new StrategyMarketScanner('over2-under7', ['R_10'], 1);
         const sent: Record<string, unknown>[] = [];
         const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -131,7 +131,7 @@ describe('SEVEN 7 digit-combination market availability', () => {
             contracts_for: { available: [
                 { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } }, send);
-        expect(sent.some(item => item.ticks === 'R_10')).toBe(false);
-        expect(scanner.snapshot()[0].connection).toBe('UNAVAILABLE');
+        expect(sent.some(item => item.ticks === 'R_10')).toBe(true);
+        expect(scanner.snapshot()[0].availableContracts).toEqual(['DIGITOVER']);
     });
 });
