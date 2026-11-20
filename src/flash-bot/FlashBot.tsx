@@ -5,7 +5,7 @@ import './flash-bot.scss';
 import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
 import { VolatilityMarketScanner } from './intelligence/market-scanner';
 import { isEligibleDigit, type DurationEvidence } from './intelligence/analytics';
-import { buildDerivBuyRequest, selectBestValidQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
+import { buildDerivBuyRequest, selectPositiveExpectedValueQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
 import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 
@@ -34,6 +34,7 @@ export default function FlashBot() {
     const pending = useRef<Pending|null>(null);
     const tickMap = useRef<Map<string,Sample[]>>(new Map());
     const lastTrade = useRef(0);
+    const lastTradeBySymbol = useRef<Map<string,number>>(new Map());
     const losses = useRef(0);
     const dailyNet = useRef(0);
     const recoveryDebt = useRef(0);
@@ -181,7 +182,7 @@ export default function FlashBot() {
             updateTickEvidence(scanUpdate.markets);
 
             const selected=scanUpdate.markets.find(item=>item.selected);
-            setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');
+            setMarket(selected?.label|| (active.current?'ANALYZING…':'Waiting for signal'));
             if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}
             if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);
         });
@@ -194,7 +195,7 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
-            if(scanUpdate){updateTickEvidence(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
+            if(scanUpdate){updateTickEvidence(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?.label|| (active.current?'ANALYZING…':'Waiting for signal'));if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
             if(data.error){
                 logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');
                 const signal=pending.current;
@@ -280,7 +281,7 @@ export default function FlashBot() {
                             logRef.current('Entry rejected: only digits 3–9 are eligible.');
                             return;
                         }
-                        const quoteSelection=selectBestValidQuote(signal.quotes as Record<1|2,any>,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
+                        const quoteSelection=selectPositiveExpectedValueQuote(signal.quotes as Record<1|2,any>,signal.evidence,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current,minimumExpectedNet:0});
                         if(!quoteSelection){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
@@ -341,7 +342,9 @@ export default function FlashBot() {
         if(!active.current)return;
         if(!portfolioReady.current){reportGate('portfolio','Entry paused: waiting for Deriv portfolio reconciliation.');return;}
         if(busy.current){reportGate('busy','Entry paused: an order or open contract is already being processed.');return;}
-        if(Date.now()-lastTrade.current<12000){reportGate('cooldown','Entry paused: 12-second anti-duplicate cooldown is active.');return;}
+        if(Date.now()-lastTrade.current<30000){reportGate('cooldown','Entry paused: 30-second anti-repeat cooldown is active.');return;}
+        const marketLastTrade=lastTradeBySymbol.current.get(symbol)||0;
+        if(Date.now()-marketLastTrade<120000){reportGate('market-cooldown','Entry paused: this volatility market is cooling down; scanning other verified indices.');return;}
         if(Date.now()<recoveryCooldownUntil.current){reportGate('recovery-cooldown','Recovery pause active after a loss; waiting for a fresh market-regime signal.');return;}
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))){halt('Capital Protection: consecutive-loss limit reached. Trading stopped.');return;}
         if(dailyNet.current<=-Math.max(0.35,Number(maxDailyLoss)||5)){halt('Capital Protection: persisted daily-loss limit reached. Trading stopped.');return;}
@@ -350,6 +353,7 @@ export default function FlashBot() {
         if(!regimeGate.allowed){reportGate('market-regime',regimeGate.reason);return;}
         const evidence=intelligence.current.getEvidence(symbol);
         if(!evidence){reportGate('evidence','Entry paused: waiting for the 1000-tick market analysis window.');return;}
+        if(!evidence[1].validated&&!evidence[2].validated){reportGate('holdout','Entry blocked: neither one-tick nor two-tick Over 2 strategy passed its independent out-of-sample validation.');return;}
         const signalKey=symbol+':'+String(epoch), amount=Number(stake);
         if(!Number.isFinite(amount)||amount<=0){log('Stake must be positive '+currency+'.');return;}
         if(count.current>=Math.max(1,Number(maxRuns)||1)){halt('Maximum completed-contract limit reached.');return;}
@@ -357,7 +361,7 @@ export default function FlashBot() {
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         if(!signalGate.current.begin(signalKey))return;
-        busy.current=true;lastTrade.current=Date.now();setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('REGIME STABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
+        busy.current=true;lastTrade.current=Date.now();lastTradeBySymbol.current.set(symbol,lastTrade.current);intelligence.current.cooldown(symbol,120000);setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('REGIME STABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
         const validatedDurations=([1,2] as const);
         const quoteReqIds:Record<number,number>={};
         validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
@@ -385,7 +389,7 @@ export default function FlashBot() {
         if(accountType==='real'&&!window.confirm('REAL ACCOUNT WARNING: trades use deposited money and can lose money. Start automated Over 2 trading?'))return;
         unlockOutcomeSounds();
         realConfirmed.current=true;setTickEvidence({historical:0,total:0,verified:0});tickMap.current.clear();
-        count.current=0;total.current=0;busy.current=false;pending.current=null;activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;recoveryCooldownUntil.current=0;
+        count.current=0;total.current=0;busy.current=false;pending.current=null;lastTradeBySymbol.current.clear();activeContracts.current.clear();batchOpen.current=0;batchSubmitting.current=false;marketRef.current='';lastTrade.current=0;recoveryCooldownUntil.current=0;
         try { const saved=JSON.parse(localStorage.getItem(riskStorageKey())||'null'); recoveryDebt.current=Math.max(0,Number(saved?.recoveryDebt)||0); if(saved?.day===riskDayKey()){losses.current=Math.max(0,Number(saved.consecutiveLosses)||0);dailyNet.current=Number(saved.dailyNet)||0;recoveryCooldownUntil.current=Math.max(0,Number(saved.cooldownUntil)||0);} else {losses.current=0;dailyNet.current=0;recoveryCooldownUntil.current=0;persistRiskState();} } catch { losses.current=0;dailyNet.current=0;recoveryDebt.current=0;recoveryCooldownUntil.current=0;log('Saved risk state could not be read; using fresh in-memory protection for this session.'); }
         if(losses.current>=Math.min(3,Math.max(1,Number(maxLoss)||3))||dailyNet.current<=-Math.max(0.35,Number(maxDailyLoss)||5)){log('Start blocked: persisted risk limits are already reached for today.');return;}
         signalGate.current=new SingleTradeGate();riskGuardian.current=new CapitalEfficiencyGuardian({maxDailyLoss:Math.max(0.35,Number(maxDailyLoss)||5),maxConsecutiveLosses:Math.max(1,Math.min(3,Number(maxLoss)||3)),maxSimultaneousExposure:1,minimumBalance:0.01});
@@ -487,14 +491,7 @@ export default function FlashBot() {
                 
                 
             </section>
-            <section className="seven-diagnostics">
-                <div className="seven-section-heading"><div><small>BACKGROUND INTELLIGENCE</small><h3>AI market decisions</h3></div><span>PRIVATE MARKET SCAN</span></div>
-                <div className="seven-ai-scan">
-                    <div className="seven-radar"><i>✦</i></div>
-                    <div><b>MARKET SELECTION RUNS IN THE BACKGROUND</b><p>SEVEN 7 evaluates eligible markets privately and displays only the strategy status. Market names and symbol lists are intentionally hidden from this dashboard.</p></div>
-                </div>
-            </section>
-            <section className="seven-history">
+           <section className="seven-history">
                 <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><button onClick={()=>setTab(tab==='history'?'bot':'history')}>{tab==='history'?'HIDE HISTORY':'VIEW HISTORY'}</button></div>
                 {tab==='history'?(history.filter(h=>h.accountType===accountType).length?history.filter(h=>h.accountType===accountType).map((h,i)=><div className="seven-history-row" key={i}><span>{h.won?'WIN':'LOSS'} · {h.market} · entry {h.digit}</span><b className={h.pnl>=0?'seven-green':'seven-red'}>{h.pnl>=0?'+':''}{h.pnl.toFixed(2)} {currency}</b></div>):<p className="seven-empty">No completed trades yet.</p>):<div className="seven-empty">Trade outcomes will appear here after each contract settles.</div>}
             </section>
