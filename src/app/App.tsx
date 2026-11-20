@@ -40,9 +40,6 @@ const AppRoot = lazyWithChunkRecovery(() => import('./app-root'));
 const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
 const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
-const AdvancedAnalysisLab = lazyWithChunkRecovery(() => import('../pages/platform/advanced-analysis-lab'));
-const MarketRegimeIntelligence = lazyWithChunkRecovery(() => import('../pages/platform/market-regime-intelligence'));
-const EntryScanner = lazyWithChunkRecovery(() => import('../pages/platform/entry-scanner'));
 const FlashBot = lazyWithChunkRecovery(() => import('../flash-bot/FlashBot'));
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 
@@ -78,8 +75,7 @@ const router = createBrowserRouter(
             <Route index element={<Platform />} />
             <Route path='funds' element={<FundsDashboard />} />
             <Route path='tools' element={<Navigate to='/bots' replace />} />
-            <Route path='tools/market-regime' element={<Navigate to='/bots' replace />} />
-            <Route path='tools/entry-scanner' element={<Navigate to='/bots' replace />} />
+            <Route path='tools/*' element={<Navigate to='/bots' replace />} />
             <Route path='bots' element={<BotHub />} />
             <Route path='bots/over2' element={<FlashBot />} />
             <Route path='bots/:strategyId' element={<StrategyTerminal />} />
@@ -146,7 +142,7 @@ function App() {
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
                     }
-                    window.history.replaceState({}, '', strategyReturnTo || primeReturnTo || '/bot');
+                    window.history.replaceState({}, '', strategyReturnTo || primeReturnTo || '/bots');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
