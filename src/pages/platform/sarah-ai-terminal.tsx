@@ -105,7 +105,7 @@ const SarahAITerminal = () => {
                 if(contract.is_sold || (contract.status && contract.status!=='open')){
                     const pnl=Number(contract.profit)||0;
                     sessionNet.current+=pnl;sessionTrades.current+=1;
-                    setTradeStatus('Contract settled: '+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+String(api_base.account_info?.currency||''));
+                    setTradeStatus('Contract settled: '+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+String((api_base.account_info as any)?.currency||''));
                     openContractId.current=null;tradeBusy.current=false;
                     if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached. New purchases stopped.');}
                 }
