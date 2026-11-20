@@ -86,6 +86,11 @@ export default function FlashBot() {
     const [scores,setScores] = useState<Record<string,number>>({});
     const [quoteMetrics,setQuoteMetrics] = useState<{payout:number;netProfit:number}|null>(null);
     const [strategyStats,setStrategyStats] = useState<{observations:number;winRate:number;netPnl:number;netReturnPerStake:number;maxDrawdown:number;outOfSampleWinRate:number;validated:boolean;enabled:boolean}|null>(null);
+    const [tickEvidence,setTickEvidence] = useState({historical:0,total:0,verified:0});
+    const updateTickEvidence = (markets: ReturnType<VolatilityMarketScanner['snapshot']>) => {
+        const best = markets.reduce((current,item)=>item.sampleCount>current.sampleCount?item:current,markets[0]);
+        setTickEvidence({historical:markets.reduce((max,item)=>Math.max(max,item.historicalCount),0),total:best?.sampleCount||0,verified:markets.filter(item=>item.connection==='SUBSCRIBED').length});
+    };
     const [logs,setLogs] = useState<string[]>([]);
     const log = useCallback((message:string) => setLogs(old => [new Date().toLocaleTimeString()+' · '+message,...old].slice(0,40)),[]);
     const gateLogAt = useRef<Record<string,number>>({});
@@ -173,6 +178,7 @@ export default function FlashBot() {
         const ws=new WebSocket(url); socket.current=ws;
         intelligence.current.setUpdateListener(scanUpdate=>{
             if(socket.current!==ws)return;
+            updateTickEvidence(scanUpdate.markets);
 
             const selected=scanUpdate.markets.find(item=>item.selected);
             setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');
@@ -188,7 +194,7 @@ export default function FlashBot() {
             if(socket.current!==ws)return;
             let data:any;try{data=JSON.parse(event.data);}catch{return;}
             const scanUpdate=intelligence.current.handleMessage(data,payload=>{if(ws.readyState!==WebSocket.OPEN)return false;ws.send(JSON.stringify(payload));return true;});
-            if(scanUpdate){const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
+            if(scanUpdate){updateTickEvidence(scanUpdate.markets);const selected=scanUpdate.markets.find(item=>item.selected);setMarket(selected?'AI-selected market':active.current?'ANALYZING…':'Waiting for signal');if(!selected&&active.current){setMarketDirection('ANALYZING');setOutcome('ANALYZING…');}if(scanUpdate.opportunity&&active.current)checkSignalRef.current(scanUpdate.opportunity.symbol,scanUpdate.opportunity.digit,scanUpdate.opportunity.quote,scanUpdate.opportunity.epoch);}
             if(data.error){
                 logRef.current(data.error.message||'Deriv API error');setStatus(data.error.message||'API error');
                 const signal=pending.current;
@@ -343,7 +349,7 @@ export default function FlashBot() {
         const regimeGate=evaluateMarketRegimeEntryGate(toRegimeTicks(intelligence.current.getSamples(symbol)));
         if(!regimeGate.allowed){reportGate('market-regime',regimeGate.reason);return;}
         const evidence=intelligence.current.getEvidence(symbol);
-        if(!evidence){reportGate('evidence','Entry paused: waiting for 100-tick market analysis.');return;}
+        if(!evidence){reportGate('evidence','Entry paused: waiting for the 1000-tick market analysis window.');return;}
         const signalKey=symbol+':'+String(epoch), amount=Number(stake);
         if(!Number.isFinite(amount)||amount<=0){log('Stake must be positive '+currency+'.');return;}
         if(count.current>=Math.max(1,Number(maxRuns)||1)){halt('Maximum completed-contract limit reached.');return;}
@@ -468,6 +474,7 @@ export default function FlashBot() {
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
                 {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Scanning candidate markets in the background. Weak, stale or unvalidated conditions are skipped automatically. No signal means no trade.</p></div></div>}
+                <div className="seven-evidence-progress"><div><small>HISTORICAL WINDOW</small><b>{tickEvidence.historical}/1000</b></div><div><small>BEST MARKET TICKS</small><b>{tickEvidence.total}</b></div><div><small>VERIFIED MARKETS</small><b>{tickEvidence.verified}/13</b></div></div>
                 <div className="seven-trade-grid">
                     <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>DIGIT OVER 2</b></div>
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
