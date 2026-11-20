@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { LOGO_CANDIDATES } from '../../../../utils/branding';
+import { getAppName, LOGO_CANDIDATES } from '../../../../utils/branding';
 import { LogoMark } from '../LogoMark';
 
 // Default to the old-BFF fallback (all extension candidates) so the probing tests
@@ -30,7 +30,7 @@ describe('LogoMark', () => {
 
     it('renders the resolved app name', () => {
         render(<LogoMark />);
-        expect(screen.getByText('Tradewinners-site')).toBeInTheDocument();
+        expect(screen.getByText(getAppName())).toBeInTheDocument();
     });
 
     it('renders the logo image (first candidate) by default', () => {
@@ -48,7 +48,7 @@ describe('LogoMark', () => {
         }
         expect(screen.queryByRole('img')).not.toBeInTheDocument();
         // Letter badge shows the first letter of the app name.
-        expect(screen.getByText('T')).toBeInTheDocument();
+        expect(screen.getByText(getAppName().trim().charAt(0).toUpperCase() || 'A')).toBeInTheDocument();
     });
 
     it('skips logo file probing in the preview build and renders the letter badge', () => {
@@ -71,7 +71,7 @@ describe('LogoMark', () => {
             setPreviewShowAppName(false);
         });
         render(<LogoMark />);
-        expect(screen.queryByText('Tradewinners-site')).not.toBeInTheDocument();
+        expect(screen.queryByText(getAppName())).not.toBeInTheDocument();
         act(() => {
             setPreviewShowAppName(true);
         });
