@@ -20,7 +20,7 @@ type Pending = {
 type Active = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 
 /**
- * Demo-only execution lifecycle for the five digit-combination strategies.
+ * Account-scoped execution lifecycle for the five digit-combination strategies.
  * All entries require Deriv market/contract verification, fresh streamed
  * proposals, untouched holdout evidence, account reconciliation and risk gates.
  */
@@ -81,7 +81,7 @@ export class DigitComboBotSession {
         this.send({ balance: 1, subscribe: 1, req_id: ++this.sequence });
         this.send({ portfolio: 1, req_id: ++this.sequence });
         this.phase = 'WAITING_FOR_PORTFOLIO';
-        this.reason = 'Synchronizing demo balance and checking for existing open contracts.';
+        this.reason = 'Synchronizing account balance and checking for existing open contracts.';
         this.publish();
     }
 
@@ -89,7 +89,7 @@ export class DigitComboBotSession {
         if (!this.connected) return this.reject(`Connect a Deriv ${accountType} account first.`);
         if (!this.portfolioReady) { this.requestAccountSync(); return this.reject('Waiting for a fresh portfolio response confirming zero open contracts.'); }
         if (this.pending || this.contract) return this.reject('An order or open contract is already being processed.');
-        if (!Number.isFinite(config.stake) || config.stake < 0.01 || this.balance === null || this.balance < config.stake) return this.reject('Fixed stake is invalid or the demo balance is insufficient.');
+        if (!Number.isFinite(config.stake) || config.stake < 0.01 || this.balance === null || this.balance < config.stake) return this.reject('Fixed stake is invalid or the selected account balance is insufficient.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) return this.reject('Consecutive-loss limit must be between one and three.');
         this.config = { ...config };
