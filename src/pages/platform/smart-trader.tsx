@@ -106,7 +106,7 @@ const SmartTrader = () => {
 
     useEffect(() => {
         const api = api_base.api;
-        if (!api || api.connection?.readyState !== 1) {
+        if (!apiReady || !api || api.connection?.readyState !== 1) {
             setAvailableContracts([]);
             setAvailabilityStatus('Connect your Deriv account to load this market’s available contracts.');
             return;
@@ -136,7 +136,7 @@ const SmartTrader = () => {
 
     useEffect(() => {
         const api = api_base.api;
-        if (!api) return;
+        if (!apiReady || !api || api.connection?.readyState !== 1) return;
         tradeSubscription.current?.unsubscribe?.();
         tradeSubscription.current = api.onMessage().subscribe(({ data }: any) => {
             if (!data) return;
@@ -270,6 +270,8 @@ const SmartTrader = () => {
         reqTimer.current = window.setTimeout(() => {
             if (pendingQuote.current && proposalReq.current === expected) {
                 pendingQuote.current = false;
+                proposalReq.current += 1;
+                pendingOptions.current = null;
                 setBusy(false);
                 setQuote(null);
                 setQuoteStatus('Deriv quote request timed out. No purchase was made. Try requesting a fresh quote.');
@@ -281,6 +283,12 @@ const SmartTrader = () => {
         const api = api_base.api;
         if (!quote?.proposal?.id || !api || api.connection?.readyState !== 1 || !api_base.is_authorized) {
             setQuoteStatus('Request a fresh valid quote before buying.');
+            return;
+        }
+        if (Number(quote.proposal.valid_to) <= Math.floor(Date.now() / 1000)) {
+            setQuote(null);
+            pendingOptions.current = null;
+            setQuoteStatus('This quote has expired. Request a fresh Deriv quote before buying.');
             return;
         }
         if (openContractId.current || pendingBuy.current) {
