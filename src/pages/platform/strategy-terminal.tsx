@@ -174,7 +174,6 @@ export default function StrategyTerminal() {
         setStatus('STOPPED');
     };
 
-    const marketScan = snapshot.marketScan ?? { candidates: 13, discovered: 0, contractVerified: 0, dataReady: 0, unavailable: 0 };
     const marketLabels: Record<string, string> = {
         R_10: 'Volatility 10', R_25: 'Volatility 25', R_50: 'Volatility 50',
         R_75: 'Volatility 75', R_100: 'Volatility 100',
@@ -183,9 +182,6 @@ export default function StrategyTerminal() {
         '1HZ50V': 'Volatility 50 (1s)', '1HZ75V': 'Volatility 75 (1s)',
         '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
     };
-    const selectedMarketLabel = snapshot.selectedMarket
-        ? marketLabels[snapshot.selectedMarket] || snapshot.selectedMarket
-        : 'AI scanning 13 volatility indices';
     const phaseLabel = snapshot.phase.replace(/_/g, ' ');
     if (!engine || !validId) {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
@@ -257,23 +253,10 @@ export default function StrategyTerminal() {
                     </div>
 
                     <div className="seven-bot-workspace__metrics">
-                        <article><small>AI SELECTED MARKET</small><b>{selectedMarketLabel}</b></article>
-                        <article><small>BEST MARKET HISTORY</small><b>{snapshot.sampleCount.toLocaleString()} ticks</b></article>
-                        <article><small>VERIFIED MARKETS</small><b>{marketScan.contractVerified} / {marketScan.candidates || 13}</b></article>
-                        <article><small>DATA-READY MARKETS</small><b>{marketScan.dataReady}</b></article>
                         <article><small>COMPLETED TRADES</small><b>{snapshot.completedTrades}</b></article>
                         <article><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></article>
                         <article><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
                         <article><small>OPEN CONTRACT</small><b>{snapshot.openContractId || 'None'}</b></article>
-                    </div>
-
-                    <div className="seven-bot-workspace__scan">
-                        <div className="seven-bot-workspace__scan-copy">
-                            <b>13-MARKET AI SCAN</b>
-                            <span>{marketScan.discovered} checked · {marketScan.unavailable} unavailable · {marketScan.dataReady} ready for this strategy</span>
-                        </div>
-                        <div className="seven-bot-workspace__progress"><i style={{ width: Math.min(100, snapshot.sampleCount / 1000 * 100) + '%' }} /></div>
-                        <small>Historical evidence target: {Math.min(snapshot.sampleCount, 1000).toLocaleString()} / 1,000 ticks on the strongest eligible market</small>
                     </div>
 
                     <div className="seven-bot-workspace__engine-status">
