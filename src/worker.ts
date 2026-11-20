@@ -39,8 +39,8 @@ function validateGeneratedXml(xml: string): string[] {
  const unknown = [...types].filter(type => !DERIV_BLOCK_TYPES.has(type));
  if (unknown.length) errors.push('Unsupported Deriv block types: ' + unknown.join(', '));
  for (const type of REQUIRED_ROOT_BLOCKS) if (!rootBlocks.includes(type)) errors.push('Missing required top-level Deriv section: ' + type);
- for (const name of ['TRADE_OPTIONS', 'SUBMARKET', 'INITIALIZATION']) if (!statements.has(name)) errors.push('Missing required statement: ' + name);
- for (const type of ['trade_definition_market','trade_definition_tradetype','trade_definition_contracttype','purchase']) if (!types.has(type)) errors.push('Missing required Deriv block: ' + type);
+ for (const name of ['TRADE_OPTIONS', 'SUBMARKET', 'INITIALIZATION', 'BEFOREPURCHASE_STACK', 'DURING_PURCHASE_STACK', 'AFTERPURCHASE_STACK']) if (!statements.has(name)) errors.push('Missing required statement: ' + name);
+ for (const type of ['trade_definition_market','trade_definition_tradetype','trade_definition_contracttype','trade_definition_tradeoptions','purchase','trade_again']) if (!types.has(type)) errors.push('Missing required Deriv block: ' + type);
  return [...new Set(errors)];
 }
 function modelText(result: AIResult | string): string {
