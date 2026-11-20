@@ -45,15 +45,22 @@ describe('SEVEN 7 digit-combination demo session', () => {
         }));
     };
 
-    it('blocks real-account execution before opening any market subscriptions', () => {
+    it('allows a real account to start only after balance and empty-portfolio reconciliation', () => {
         const { session, sent } = setup();
+        session.setConnected(true);
+        const blocked = session.start('real', config);
+        expect(blocked.started).toBe(false);
+        expect(blocked.reason).toMatch(/portfolio/i);
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
         const result = session.start('real', config);
-        expect(result.started).toBe(false);
-        expect(result.reason).toMatch(/demo-only/i);
-        expect(sent.some(item => item.active_symbols || item.proposal || item.buy)).toBe(false);
+        expect(result.started).toBe(true);
+        expect(sent.some(item => item.active_symbols === 'full')).toBe(true);
+        expect(sent.some(item => item.proposal || item.buy)).toBe(false);
+        session.stop();
     });
 
-    it('requires a connected demo account and a reconciled empty portfolio before scanning', () => {
+    it('requires a connected account and a reconciled empty portfolio before scanning', () => {
         const { session, sent } = setup();
         session.setConnected(true);
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
