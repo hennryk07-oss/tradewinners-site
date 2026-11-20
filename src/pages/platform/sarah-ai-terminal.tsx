@@ -19,6 +19,7 @@ type Analysis = {
     digit_odd_rate: number;
     indicators: { macd: number; macd_signal: number; rsi: number; bop: number };
 };
+const isDemoLogin = (loginid:string) => isDemoAccount(loginid) || loginid.startsWith('VRT');
 const SYMBOLS = ['1HZ100V','R_100','1HZ50V','R_50','1HZ75V','R_75','1HZ25V','R_25','1HZ10V','R_10'];
 
 const SarahAITerminal = () => {
@@ -58,7 +59,7 @@ const SarahAITerminal = () => {
     const requestIds = useRef<Set<number>>(new Set());
     const marketSubscriptions = useRef<Set<string>>(new Set());
     const active = useRef(false);
-    const isDemo = isDemoAccount(String(activeLoginid || ''));
+    const isDemo = isDemoLogin(String(activeLoginid || ''));
     const currency = String((api_base.account_info as any)?.currency || '');
 
     useEffect(() => { const timer=window.setInterval(()=>setClock(new Date()),1000); return ()=>window.clearInterval(timer); },[]);
@@ -79,7 +80,7 @@ const SarahAITerminal = () => {
 
     const switchAccount = useCallback((demo:boolean) => {
         if(running || tradeBusy.current || openContractId.current){setStatus('Stop Sarah and wait for any open contract to settle before switching accounts.');return;}
-        const target=accountList?.find((account:any)=>isDemoAccount(String(account.loginid))===demo);
+        const target=accountList?.find((account:any)=>isDemoLogin(String(account.loginid))===demo);
         if(!target){setStatus(demo?'No authorized Demo account is linked. Add a Deriv Demo account first.':'No authorized Real account is linked. Add a Deriv Real account first.');return;}
         if(!demo && !window.confirm('Switch to your REAL Deriv account? Any trades started there can use deposited funds and may lose money.'))return;
         localStorage.setItem('active_loginid',String(target.loginid));
