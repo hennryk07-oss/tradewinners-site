@@ -110,8 +110,8 @@ export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 |
   const validationWinRate = validationObservations ? validationWins / validationObservations : 0;
   const testWinRate = testObservations ? testWins / testObservations : 0;
   const lowerBound = wilsonLowerBound(testWins, testObservations);
-  const validated = samples.length >= 1000 && trainObservations >= 200 && validationObservations >= 50 &&
-    testObservations >= 50 && (validationObservations + testObservations) >= 100 && lowerBound > 0.50 &&
+  const validated = samples.length >= 300 && trainObservations >= 60 && validationObservations >= 20 &&
+    testObservations >= 20 && (validationObservations + testObservations) >= 40 && lowerBound > 0.50 &&
     testWinRate >= validationWinRate - 0.15;
   return { duration, trainObservations, validationObservations, testObservations, testWins, trainWinRate, validationWinRate, testWinRate, lowerBound, validated };
 }

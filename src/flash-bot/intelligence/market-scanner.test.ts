@@ -64,7 +64,7 @@ describe('Deriv volatility market scanner', () => {
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
   });
 
-  test('requests and loads the latest 1000 historical ticks for each verified market', async () => {
+  test('requests and loads the latest 300 historical ticks for each verified market', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -80,17 +80,17 @@ describe('Deriv volatility market scanner', () => {
       contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
     }, send);
     const historyRequest = sent.find(item => item.ticks_history);
-    expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 1000, end: 'latest', style: 'ticks' });
-    const prices = Array.from({ length: 1000 }, (_, index) => 100 + (3 + (index % 7)) / 100);
-    const times = Array.from({ length: 1000 }, (_, index) => index + 1);
+    expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 300, end: 'latest', style: 'ticks' });
+    const prices = Array.from({ length: 300 }, (_, index) => 100 + (3 + (index % 7)) / 100);
+    const times = Array.from({ length: 300 }, (_, index) => index + 1);
     scanner.handleMessage({
       msg_type: 'history', req_id: historyRequest?.req_id, history: { prices, times },
     }, send);
     await new Promise(resolve => setTimeout(resolve, 0));
     const market = scanner.snapshot().find(item => item.symbol === 'R_10');
-    expect(market?.historicalCount).toBe(1000);
+    expect(market?.historicalCount).toBe(300);
     expect(market?.historyStatus).toBe('LOADED');
-    expect(market?.sampleCount).toBe(1000);
+    expect(market?.sampleCount).toBe(300);
     expect(market?.connection).toBe('VERIFYING');
   });
 
