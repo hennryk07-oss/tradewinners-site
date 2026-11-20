@@ -29,6 +29,7 @@ export class DigitComboBotSession {
     private readonly send: Send;
     private readonly onUpdate: (snapshot: StrategyBotSnapshot) => void;
     private readonly accountId: string;
+    private readonly allowDemoPurchases: boolean;
     private active = false;
     private connected = false;
     private portfolioReady = false;
@@ -50,9 +51,10 @@ export class DigitComboBotSession {
     private reason = 'Connect a Deriv demo account to begin.';
     private riskDay = '';
 
-    constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string) {
+    constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string, allowDemoPurchases = false) {
         this.strategyId = strategyId;
         this.accountId = accountId;
+        this.allowDemoPurchases = allowDemoPurchases;
         this.onUpdate = onUpdate;
         this.send = payload => {
             if (socket.readyState !== 1) return false;
@@ -234,6 +236,10 @@ export class DigitComboBotSession {
         if (!this.active || !this.portfolioReady || this.contract) {
             this.reason = 'Execution state changed before purchase; no contract was bought.';
             this.forget(pending); this.pending = null; this.phase = this.contract ? 'OPEN_CONTRACT' : 'STOPPED'; return;
+        }
+        if (!this.allowDemoPurchases) {
+            this.reason = 'A strategy leg passed the quote and holdout checks, but demo purchases remain locked until a real Deriv demo end-to-end settlement test is completed.';
+            this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; return;
         }
         const risk = this.risk.canOpen(candidate.stake, this.balance ?? 0);
         if (!risk.allowed || candidate.stake > (this.balance ?? 0)) {
