@@ -87,7 +87,10 @@ const SarahAITerminal = () => {
         setStatus('Sarah AI is analysing candle direction and recent last-digit distribution…');
         try {
             const response = await fetch('/api/ai/market-analysis',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol,granularity,contractPreference,candles:nextCandles.slice(-50),lastDigits:digits.current.slice(-500)})});
-            const result = await response.json() as {ok?:boolean;analysis?:Analysis;error?:string};
+            const responseText = await response.text();
+            let result: {ok?:boolean;analysis?:Analysis;error?:string};
+            try { result = JSON.parse(responseText) as {ok?:boolean;analysis?:Analysis;error?:string}; }
+            catch { throw new Error(response.ok ? 'Sarah AI returned an unexpected server response. Refresh the terminal and try again.' : 'Sarah AI service is unavailable right now. Please retry shortly.'); }
             if(!response.ok || !result.ok || !result.analysis) throw new Error(result.error || 'Sarah AI analysis is unavailable.');
             if(active.current){
                 setAnalysis(result.analysis);
@@ -188,7 +191,7 @@ const SarahAITerminal = () => {
         subscription.current=api.onMessage().subscribe(({data}:any)=>{
             if(!active.current || !data)return;
             if(data.subscription?.id && requestIds.current.has(Number(data.req_id)))marketSubscriptions.current.add(String(data.subscription.id));
-            if(data.error){const message='Deriv market feed error: '+String(data.error.message||'request rejected')+'. Check the selected market and reconnect if needed.';stop();setStatus(message);return;}
+            if(data.error){if(requestIds.current.has(Number(data.req_id))){const message='Deriv market feed error: '+String(data.error.message||'request rejected')+'. Check the selected market and reconnect if needed.';stop();setStatus(message);}return;}
             if(data.msg_type==='candles' && Array.isArray(data.candles)){
                 const parsed=data.candles.map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter((c:Candle)=>Object.values(c).every(Number.isFinite));
                 candlesRef.current=parsed;
