@@ -30,7 +30,7 @@ const engines: Record<TerminalStrategyId, { number: string; name: string; subtit
 const initialSnapshot: StrategyBotSnapshot = {
     active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
     phase: 'OFFLINE', sampleCount: 0, eligibleMarkets: 0, selectedMarket: null, openContractId: null,
-    completedTrades: 0, consecutiveLosses: 0, dailyNet: 0, lastReason: 'Connect a Deriv demo account to begin.', history: [],
+    completedTrades: 0, consecutiveLosses: 0, dailyNet: 0, lastReason: 'Connect a Deriv account to begin.', history: [],
 };
 
 export default function StrategyTerminal() {
