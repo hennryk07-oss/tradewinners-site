@@ -74,18 +74,16 @@ const Platform = () => {
 
             <section className='seven-platform__tool-directory' id='tools'>
                 <div className='seven-platform__section-heading'>
-                    <div><div className='seven-platform__eyebrow'>SEVEN 7 AI BOT CENTRE</div><h2>Trading bots, one home.</h2></div>
-                    <p>Open SEVEN 7-built strategy engines directly on this platform. Each bot has its own workspace, Deriv demo connection and risk controls. No ProfitMaxTrader login or external redirect is required.</p>
+                    <div><div className='seven-platform__eyebrow'>OFFICIAL PROFITMAXTRADER COLLECTION</div><h2>ProfitMax tools, one home.</h2></div>
+                    <p>Explore the real ProfitMaxTrader bots, scanners and analysis workspaces from one SEVEN 7 dashboard. Each card opens the official service and its own access controls.</p>
                 </div>
                 <div className='seven-platform__tool-grid'>
-                    <article><span>01 / DIGIT OVER</span><div className='tool-mark'>O2</div><h3>Over 2 Precision Bot</h3><p>Fixed-stake Over 2 execution with 3–9 entry filtering, market-regime checks and capital protection.</p><Link to='/bot'>Open Over 2 bot <b>↗</b></Link></article>
-                    <article><span>02 / PARITY AI</span><div className='tool-mark'>EO</div><h3>Even / Odd Intelligence</h3><p>Independent Even and Odd proposal checks with historical evidence and one-contract exposure.</p><Link to='/bots/parity'>Open parity bot <b>↗</b></Link></article>
-                    <article><span>03 / DIRECTION AI</span><div className='tool-mark'>RF</div><h3>Rise / Fall Bot</h3><p>Completed-candle direction analysis with live Deriv quotes and fixed-stake demo execution.</p><Link to='/bots/rise-fall'>Open Rise / Fall <b>↗</b></Link></article>
-                    <article><span>04 / ASIAN CONTRACTS</span><div className='tool-mark'>AS</div><h3>Asian Up / Down Bot</h3><p>Five-tick Asian contract engine with strategy-specific evidence and conservative execution gates.</p><Link to='/bots/asian'>Open Asian bot <b>↗</b></Link></article>
-                    <article><span>05 / RANGE CONTRACTS</span><div className='tool-mark'>IO</div><h3>In / Out Range Bot</h3><p>Range and no-touch contract analysis with explicit lower and upper barrier offsets.</p><Link to='/bots/in-out'>Open In / Out bot <b>↗</b></Link></article>
-                    <article><span>06 / ANALYSIS</span><div className='tool-mark'>MI</div><h3>Market Intelligence Tools</h3><p>Use live market regime monitoring and the 3–9 entry scanner before choosing a strategy.</p><Link to='/tools'>Open analysis tools <b>↗</b></Link></article>
+                    <article><span>01 / AI &amp; ANALYSIS</span><div className='tool-mark'>AI</div><h3>ProfitMax AI Tools</h3><p>Digit AI / TriMesh, Surge AI, DualEdge AI and ProfitMax Pulse.</p><Link to='/bots'>Explore ProfitMax AI tools <b>↗</b></Link></article>
+                    <article><span>02 / MARKET SCANNERS</span><div className='tool-mark'>SC</div><h3>ProfitMax Scanners</h3><p>Entry Scanner, EVEN Radar, EO Analysis and Over/Under Pro.</p><Link to='/bots'>Explore ProfitMax scanners <b>↗</b></Link></article>
+                    <article><span>03 / BOTS &amp; AUTOMATION</span><div className='tool-mark'>BT</div><h3>ProfitMax Bots</h3><p>ProfitMax Bots, Matrix Trader and Only Ups / Downs.</p><Link to='/bots'>Explore official bots <b>↗</b></Link></article>
+                    <article><span>04 / MANUAL TRADING</span><div className='tool-mark'>DT</div><h3>ProfitMax Trading Terminals</h3><p>ProfitMax DTrader, ProfitMax Digits and the Manual Digits Terminal.</p><Link to='/bots'>Explore trading terminals <b>↗</b></Link></article>
                 </div>
-                <div className='seven-platform__tool-directory-foot'><span>5 STRATEGY ENGINES · 1 ANALYSIS WORKSPACE</span><Link to='/bots'>Browse all SEVEN 7 bots ↗</Link></div>
+                <div className='seven-platform__tool-directory-foot'><span>15 OFFICIAL PROFITMAX WORKSPACES</span><Link to='/bots'>Open the main ProfitMax bot dashboard ↗</Link></div>
             </section>
 
             <section className='seven-platform__services' id='services'>
