@@ -80,12 +80,12 @@ describe('SEVEN 7 digit-combination demo session', () => {
         expect(sent.some(item => item.active_symbols || item.proposal || item.buy)).toBe(false);
     });
 
-    it('keeps purchases locked by default until real Deriv demo settlement validation is completed', () => {
+    it('keeps purchases locked by default until external execution validation is completed', () => {
         const { session, sent } = setup();
         const { now, proposals } = prepareProposalRequests(session, sent);
         sendWinningProposalPair(session, now, proposals);
         expect(sent.some(item => item.buy)).toBe(false);
-        expect(session.getSnapshot().lastReason).toMatch(/purchases remain locked/i);
+        expect(session.getSnapshot().lastReason).toMatch(/automated purchases are locked/i);
     });
 
     it.each([
