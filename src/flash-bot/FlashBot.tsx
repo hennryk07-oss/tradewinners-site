@@ -5,7 +5,7 @@ import './flash-bot.scss';
 import { recognizeDigit, processSamples, analyzeMarketDirection } from './engine';
 import { VolatilityMarketScanner } from './intelligence/market-scanner';
 import { isEligibleDigit, type DurationEvidence } from './intelligence/analytics';
-import { buildDerivBuyRequest, selectPositiveExpectedValueQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
+import { buildDerivBuyRequest, selectBestValidQuote, SingleTradeGate, CapitalEfficiencyGuardian } from './intelligence/execution-controller';
 import { AdaptiveStrategyEvaluator } from './intelligence/strategy-evaluator';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 
@@ -281,7 +281,7 @@ export default function FlashBot() {
                             logRef.current('Entry rejected: only digits 3–9 are eligible.');
                             return;
                         }
-                        const quoteSelection=selectPositiveExpectedValueQuote(signal.quotes as Record<1|2,any>,signal.evidence,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current,minimumExpectedNet:0});
+                        const quoteSelection=selectBestValidQuote(signal.quotes as Record<1|2,any>,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
                         if(!quoteSelection){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
@@ -352,7 +352,7 @@ export default function FlashBot() {
         const regimeGate=evaluateMarketRegimeEntryGate(toRegimeTicks(intelligence.current.getSamples(symbol)));
         if(!regimeGate.allowed){reportGate('market-regime',regimeGate.reason);return;}
         const evidence=intelligence.current.getEvidence(symbol);
-        if(!evidence){reportGate('evidence','Entry paused: waiting for the 1000-tick market analysis window.');return;}
+        if(!evidence){reportGate('evidence','Entry paused: waiting for the 300-tick market analysis window.');return;}
         if(!evidence[1].validated&&!evidence[2].validated){reportGate('holdout','Entry blocked: neither one-tick nor two-tick Over 2 strategy passed its independent out-of-sample validation.');return;}
         const signalKey=symbol+':'+String(epoch), amount=Number(stake);
         if(!Number.isFinite(amount)||amount<=0){log('Stake must be positive '+currency+'.');return;}
@@ -361,7 +361,7 @@ export default function FlashBot() {
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         if(!signalGate.current.begin(signalKey))return;
-        busy.current=true;lastTrade.current=Date.now();lastTradeBySymbol.current.set(symbol,lastTrade.current);intelligence.current.cooldown(symbol,120000);setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('REGIME STABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
+        busy.current=true;setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('REGIME STABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
         const validatedDurations=([1,2] as const);
         const quoteReqIds:Record<number,number>={};
         validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
@@ -478,7 +478,7 @@ export default function FlashBot() {
             <section className="seven-live">
                 <div className="seven-section-heading"><div><small>EXECUTION MONITOR</small><h3>Live trade status</h3></div><span className={engine==='SCANNING'?'scanning':''}>{engine}</span></div>
                 {analysis&&<div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>AI MARKET SCAN IN PROGRESS</b><p>Scanning candidate markets in the background. Weak, stale or unvalidated conditions are skipped automatically. No signal means no trade.</p></div></div>}
-                <div className="seven-evidence-progress"><div><small>HISTORICAL WINDOW</small><b>{tickEvidence.historical}/1000</b></div><div><small>BEST MARKET TICKS</small><b>{tickEvidence.total}</b></div><div><small>VERIFIED MARKETS</small><b>{tickEvidence.verified}/13</b></div></div>
+                <div className="seven-evidence-progress"><div><small>HISTORICAL WINDOW</small><b>{tickEvidence.historical}/300</b></div><div><small>BEST MARKET TICKS</small><b>{tickEvidence.total}</b></div><div><small>VERIFIED MARKETS</small><b>{tickEvidence.verified}/13</b></div></div>
                 <div className="seven-trade-grid">
                     <div><small>SELECTED MARKET</small><b>{market}</b></div><div><small>STRATEGY</small><b>DIGIT OVER 2</b></div>
                     <div><small>ENTRY DIGIT</small><b>{entryDigit}</b></div><div><small>TRADE OUTCOME</small><b className={outcome.includes('WIN')?'seven-green':outcome.includes('LOSS')?'seven-red':''}>{outcome}</b></div>
