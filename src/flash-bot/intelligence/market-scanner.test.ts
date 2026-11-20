@@ -82,7 +82,7 @@ describe('Deriv volatility market scanner', () => {
     const historyRequest = sent.find(item => item.ticks_history);
     expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 1000, end: 'latest', style: 'ticks' });
     const prices = Array.from({ length: 1000 }, (_, index) => 100 + (3 + (index % 7)) / 100);
-    const times = Array.from({ length: 100 }, (_, index) => index + 1);
+    const times = Array.from({ length: 1000 }, (_, index) => index + 1);
     scanner.handleMessage({
       msg_type: 'history', req_id: historyRequest?.req_id, history: { prices, times },
     }, send);
