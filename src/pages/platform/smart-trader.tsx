@@ -33,7 +33,7 @@ const demoLogin = (loginid: string) => isDemoAccount(loginid) || loginid.startsW
 
 const SmartTrader = () => {
     const { chart_store, client } = useStore();
-    const { accountList, activeLoginid } = useApiBase();
+    const { accountList, activeLoginid, connectionStatus } = useApiBase();
     const [symbol, setSymbol] = useState('1HZ100V');
     const [contractType, setContractType] = useState('CALL');
     const [stake, setStake] = useState('1.00');
@@ -71,10 +71,11 @@ const SmartTrader = () => {
     useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 1000); return () => window.clearInterval(timer); }, []);
     useEffect(() => {
         let cancelled = false;
-        if (api_base.api?.connection?.readyState === 1) { setApiReady(true); return () => { cancelled = true; }; }
-        api_base.init().then(() => { if (!cancelled) setApiReady(true); }).catch(error => { if (!cancelled) setTradeStatus('Deriv connection is not ready: ' + (error instanceof Error ? error.message : 'connect your account')); });
+        if (api_base.api) { if (api_base.api.connection?.readyState === 1) setApiReady(true); return () => { cancelled = true; }; }
+        api_base.init().then(() => { if (!cancelled && api_base.api?.connection?.readyState === 1) setApiReady(true); }).catch(error => { if (!cancelled) setTradeStatus('Deriv connection is not ready: ' + (error instanceof Error ? error.message : 'connect your account')); });
         return () => { cancelled = true; };
     }, []);
+    useEffect(() => { if (api_base.api?.connection?.readyState === 1) setApiReady(true); }, [connectionStatus]);
     useEffect(() => { chart_store.onSymbolChange(symbol); }, [chart_store, symbol]);
 
     useEffect(() => {
@@ -132,7 +133,7 @@ const SmartTrader = () => {
         setAvailabilityStatus('Checking Deriv contract availability for ' + symbol + '…');
         api.send({ contracts_for: symbol, req_id: id });
         return () => subscription?.unsubscribe?.();
-    }, [symbol, activeLoginid, apiReady]);
+    }, [symbol, activeLoginid, apiReady, connectionStatus]);
 
     useEffect(() => {
         const api = api_base.api;
@@ -206,7 +207,7 @@ const SmartTrader = () => {
             tradeSubscription.current?.unsubscribe?.();
             tradeSubscription.current = null;
         };
-    }, [currency, apiReady, activeLoginid]);
+    }, [currency, apiReady, activeLoginid, connectionStatus]);
 
     const switchAccount = useCallback((demo: boolean) => {
         if (busy || pendingBuy.current || openContractId.current) {
