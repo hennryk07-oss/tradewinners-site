@@ -53,8 +53,8 @@ type MarketState = {
 };
 
 const HISTORY_LIMIT = 1000;
-const HISTORICAL_TICK_WINDOW = 1000;
-const MINIMUM_SIGNAL_SCORE = 60; // A candidate must clear both a validated holdout and a conservative score floor.
+const HISTORICAL_TICK_WINDOW = 300;
+const MINIMUM_SIGNAL_SCORE = 50; // A candidate must clear a shorter independent holdout.
 
 // active_symbols.pip_size is a quote increment (for example 0.01), not
 // necessarily a decimal-place count. Convert it before formatting quotes.
