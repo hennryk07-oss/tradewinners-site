@@ -40,8 +40,6 @@ const AppRoot = lazyWithChunkRecovery(() => import('./app-root'));
 const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
 const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
-const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
-const PrimeBot = lazyWithChunkRecovery(() => import('../pages/platform/prime-bot'));
 const AdvancedAnalysisLab = lazyWithChunkRecovery(() => import('../pages/platform/advanced-analysis-lab'));
 const MarketRegimeIntelligence = lazyWithChunkRecovery(() => import('../pages/platform/market-regime-intelligence'));
 const EntryScanner = lazyWithChunkRecovery(() => import('../pages/platform/entry-scanner'));
@@ -81,10 +79,7 @@ const router = createBrowserRouter(
             <Route path='tools/market-regime' element={<MarketRegimeIntelligence />} />
             <Route path='tools/entry-scanner' element={<EntryScanner />} />
             <Route path='bots' element={<BotHub />} />
-            <Route path='smart-trader' element={<PrimeBot />} />
-            <Route path='prime-bot' element={<PrimeBot />} />
-            <Route path='bots/:strategyId' element={<StrategyTerminal />} />
-            <Route path='bots/rise-fall' element={<Navigate to='/bots' replace />} />
+            <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
             <Route path='bot' element={<AppRoot />} />
             <Route path='preview' element={<AppRoot />} />
         </Route>

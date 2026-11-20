@@ -10,3 +10,14 @@
 .seven-bot-hub__pending{color:#aab5d1}
 
 .seven-bot-hub__tools-card{max-width:900px;margin:22px auto 0;padding:22px 25px;border:1px solid #e5e9f0;border-radius:17px;background:linear-gradient(120deg,#f0fbf5,#f3f2ff);display:flex;align-items:center;justify-content:space-between;gap:20px}.seven-bot-hub__tools-card>div>span{font-size:9px;font-weight:900;letter-spacing:.15em;color:#16845e}.seven-bot-hub__tools-card h2{font-size:20px;color:#34309a;margin:7px 0}.seven-bot-hub__tools-card p{font-size:11px;color:#737d91;margin:0;line-height:1.6}.seven-bot-hub__tools-card .seven-bot-hub__action{white-space:nowrap}@media(max-width:620px){.seven-bot-hub__tools-card{align-items:flex-start;flex-direction:column}}
+
+.seven-bot-hub__official{display:inline-flex;margin-top:15px;padding:11px 15px;border:1px solid #91a8ff66;border-radius:9px;color:#b9c8ff;text-decoration:none;font-size:11px;font-weight:800;letter-spacing:.08em}
+.seven-bot-hub__portrait{height:120px;width:100%;display:flex;align-items:center;justify-content:center;position:relative;margin:14px 0 8px;overflow:hidden;border-radius:10px;background:radial-gradient(ellipse at center,#263c6c 0%,#151d3d 48%,#10172a 100%)}
+.seven-bot-hub__portrait-halo{position:absolute;width:105px;height:105px;border:1px solid #9eb8ff66;border-radius:50%;box-shadow:0 0 35px #829cff55,inset 0 0 28px #829cff22}
+.seven-bot-hub__portrait-head{position:relative;z-index:1;width:49px;height:61px;border:2px solid #b8caff;border-radius:48% 48% 43% 43%;background:linear-gradient(120deg,#e9f1ff,#839bc8 50%,#dce8ff);box-shadow:0 0 20px #8aa8ff88}
+.seven-bot-hub__portrait-head:before{content:'';position:absolute;top:22px;left:-8px;width:62px;height:17px;border:2px solid #a9c1ff;border-radius:10px;background:#253e72}
+.seven-bot-hub__portrait-head i,.seven-bot-hub__portrait-head b{position:absolute;z-index:2;top:28px;width:8px;height:4px;border-radius:5px;background:#70e7ff;box-shadow:0 0 8px #70e7ff}
+.seven-bot-hub__portrait-head i{left:8px}.seven-bot-hub__portrait-head b{right:8px}
+.seven-bot-hub__portrait-shoulders{position:absolute;bottom:-35px;width:116px;height:76px;border:2px solid #9db6ff;border-radius:55% 55% 0 0;background:linear-gradient(100deg,#253d70,#8299c8,#1a2a52);box-shadow:0 0 24px #809bff55}
+.seven-bot-hub__card{min-height:350px}
+.seven-bot-hub__card p{min-height:62px}
