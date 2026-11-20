@@ -4,15 +4,30 @@ import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
+import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
+import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
+type TerminalStrategyId = NewStrategyId | DigitComboStrategyId;
 import '@/flash-bot/flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 
-const engines: Record<NewStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
+const legacyEngines: Record<NewStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
     parity: { number: '02', name: 'Even / Odd Intelligence', subtitle: 'Digit parity analysis', contracts: 'DIGITEVEN · DIGITODD', duration: '1 tick', detail: 'Compares both parity proposals against rolling strategy evidence. The engine stands aside when evidence or quote checks fail.' },
     'rise-fall': { number: '03', name: 'Rise / Fall', subtitle: 'Completed candle direction', contracts: 'CALL · PUT', duration: '1 tick', detail: 'A completed five-tick candle selects direction. MACD, RSI and Balance of Power are informational background indicators.' },
     asian: { number: '04', name: 'Asian Up / Down', subtitle: 'Five-tick Asian contracts', contracts: 'ASIANU · ASIAND', duration: '5 ticks', detail: 'Uses five-tick Asian contracts with separate evidence checks and strict streamed-quote validation.' },
     'in-out': { number: '05', name: 'In / Out Range', subtitle: 'Range and no-touch contracts', contracts: 'EXPIRYRANGE · EXPIRYMISS', duration: '5 ticks', detail: 'Requires explicit ascending lower and upper barrier offsets before scanning or requesting a proposal.' },
+};
+
+const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
+    'over2-under7': { number: '02', name: 'Over 2 / Under 7 Pro', subtitle: 'Two-sided digit strategy', contracts: 'DIGITOVER 2 · DIGITUNDER 7', duration: '1 tick', detail: 'Evaluates both exact digit contracts against an untouched historical holdout and fresh streamed Deriv proposals.' },
+    'over5-under5': { number: '03', name: 'Over 5 / Under 5 Automated Pro', subtitle: 'Balanced digit barrier strategy', contracts: 'DIGITOVER 5 · DIGITUNDER 5', duration: '1 tick', detail: 'Evaluates Over 5 and Under 5 independently; equality with barrier 5 is not a win for either contract.' },
+    'over3-under8': { number: '04', name: 'Over 3 / Under 8 Automated Scalper', subtitle: 'One-tick digit strategy', contracts: 'DIGITOVER 3 · DIGITUNDER 8', duration: '1 tick', detail: 'Requires Deriv contract availability, fresh quotes and conservative holdout evidence before a demo entry.' },
+    'even-under7': { number: '06', name: 'Even / Under 7 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITEVEN · DIGITUNDER 7', duration: '1 tick', detail: 'Compares parity and digit-under legs separately and selects only a leg that clears the proposal break-even gate.' },
+    'odd-over1': { number: '07', name: 'Odd / Over 1 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITODD · DIGITOVER 1', duration: '1 tick', detail: 'Compares parity and digit-over legs separately and requires a fresh, contract-matched streamed proposal.' },
+};
+const engines: Record<TerminalStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
+    ...digitComboEngines,
+    ...Object.fromEntries(Object.entries(legacyEngines).map(([key, value]) => [key, value])) as Record<NewStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }>,
 };
 
 const initialSnapshot: StrategyBotSnapshot = {
@@ -24,10 +39,11 @@ const initialSnapshot: StrategyBotSnapshot = {
 export default function StrategyTerminal() {
     const { strategyId } = useParams();
     const validId = strategyId && Object.prototype.hasOwnProperty.call(engines, strategyId)
-        ? strategyId as NewStrategyId : null;
+        ? strategyId as TerminalStrategyId : null;
     const engine = validId ? engines[validId] : null;
     const socketRef = useRef<WebSocket | null>(null);
     const sessionRef = useRef<StrategyBotSession | null>(null);
+    const digitComboSessionRef = useRef<DigitComboBotSession | null>(null);
     const restoringRef = useRef(false);
     const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
     const [account, setAccount] = useState<DerivAccount | null>(null);
@@ -51,17 +67,24 @@ export default function StrategyTerminal() {
             socketRef.current = ws;
             ws.onopen = () => {
                 if (socketRef.current !== ws) return;
-                const session = new StrategyBotSession(validId, ws, setSnapshot, selected.account_id);
-                sessionRef.current = session;
-                session.setConnected(true);
-                session.requestAccountSync();
+                if (Object.prototype.hasOwnProperty.call(digitComboEngines, validId)) {
+                    const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id);
+                    digitComboSessionRef.current = session;
+                    session.setConnected(true);
+                    session.requestAccountSync();
+                } else {
+                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id);
+                    sessionRef.current = session;
+                    session.setConnected(true);
+                    session.requestAccountSync();
+                }
                 setAccount(selected);
                 setStatus('CONNECTED · DEMO');
                 setConnecting(false);
             };
             ws.onmessage = event => {
                 if (socketRef.current !== ws) return;
-                try { sessionRef.current?.handleMessage(JSON.parse(String(event.data))); } catch { /* Ignore malformed socket frames. */ }
+                try { const message = JSON.parse(String(event.data)); sessionRef.current?.handleMessage(message); digitComboSessionRef.current?.handleMessage(message); } catch { /* Ignore malformed socket frames. */ }
             };
             ws.onerror = () => {
                 if (socketRef.current !== ws) return;
@@ -112,6 +135,7 @@ export default function StrategyTerminal() {
         return () => {
             window.removeEventListener('seven7-deriv-authorized', restoreSession);
             sessionRef.current?.stop('Workspace closed. Any open demo contract will settle normally.');
+            digitComboSessionRef.current?.stop('Workspace closed. Any open demo contract will settle normally.');
             socketRef.current?.close();
             socketRef.current = null;
         };
@@ -134,18 +158,20 @@ export default function StrategyTerminal() {
         if (!validId || !sessionRef.current) return;
         const amount = Number(stake);
         const lower = Number(lowerBarrier), upper = Number(upperBarrier);
-        const result = sessionRef.current.start('demo', {
+        const config = {
             stake: amount,
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
             maxConsecutiveLosses: Number(maxLosses),
             ...(validId === 'in-out' ? { barriers: { lowerBarrier: lower, upperBarrier: upper } } : {}),
-        });
-        setStatus(result.started ? 'SCANNING · DEMO ONLY' : 'START BLOCKED');
+        };
+        const result = digitComboSessionRef.current?.start('demo', config) || sessionRef.current?.start('demo', config);
+        setStatus(result?.started ? 'SCANNING · DEMO ONLY' : 'START BLOCKED');
     };
 
     const stopBot = () => {
         sessionRef.current?.stop('Emergency STOP pressed. New purchases are blocked; an accepted buy or open contract will still be reconciled and settled.');
+        digitComboSessionRef.current?.stop('Emergency STOP pressed. New purchases are blocked; an accepted buy or open contract will still be reconciled and settled.');
         setStatus('STOPPED');
     };
 
