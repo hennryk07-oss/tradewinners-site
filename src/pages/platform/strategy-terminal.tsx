@@ -6,16 +6,13 @@ import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intell
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
-type TerminalStrategyId = NewStrategyId | DigitComboStrategyId;
+type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId;
 import '@/flash-bot/flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 
-const legacyEngines: Record<NewStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    parity: { number: '02', name: 'Even / Odd Intelligence', subtitle: 'Digit parity analysis', contracts: 'DIGITEVEN · DIGITODD', duration: '1 tick', detail: 'Compares both parity proposals against rolling strategy evidence. The engine stands aside when evidence or quote checks fail.' },
-    'rise-fall': { number: '03', name: 'Rise / Fall', subtitle: 'Completed candle direction', contracts: 'CALL · PUT', duration: '1 tick', detail: 'A completed five-tick candle selects direction. MACD, RSI and Balance of Power are informational background indicators.' },
-    asian: { number: '04', name: 'Asian Up / Down', subtitle: 'Five-tick Asian contracts', contracts: 'ASIANU · ASIAND', duration: '5 ticks', detail: 'Uses five-tick Asian contracts with separate evidence checks and strict streamed-quote validation.' },
-    'in-out': { number: '05', name: 'In / Out Range', subtitle: 'Range and no-touch contracts', contracts: 'EXPIRYRANGE · EXPIRYMISS', duration: '5 ticks', detail: 'Requires explicit ascending lower and upper barrier offsets before scanning or requesting a proposal.' },
+const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
+    'rise-fall': { number: '05', name: 'Rise / Fall AI Switcher', subtitle: 'Completed candle direction', contracts: 'CALL · PUT', duration: '1 tick', detail: 'A completed five-tick candle selects direction. MACD, RSI and Balance of Power are informational background indicators.' },
 };
 
 const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
@@ -27,7 +24,7 @@ const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: st
 };
 const engines: Record<TerminalStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
     ...digitComboEngines,
-    ...Object.fromEntries(Object.entries(legacyEngines).map(([key, value]) => [key, value])) as Record<NewStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }>,
+    ...legacyEngines,
 };
 
 const initialSnapshot: StrategyBotSnapshot = {
@@ -52,8 +49,6 @@ export default function StrategyTerminal() {
     const [stake, setStake] = useState('0.35');
     const [maxDailyLoss, setMaxDailyLoss] = useState('5.00');
     const [maxLosses, setMaxLosses] = useState('3');
-    const [lowerBarrier, setLowerBarrier] = useState('');
-    const [upperBarrier, setUpperBarrier] = useState('');
 
     const connectDemo = useCallback(async (selected: DerivAccount, accessToken: string) => {
         if (!validId) return;
@@ -162,13 +157,12 @@ export default function StrategyTerminal() {
     const startBot = () => {
         if (!validId || (!sessionRef.current && !digitComboSessionRef.current)) return;
         const amount = Number(stake);
-        const lower = Number(lowerBarrier), upper = Number(upperBarrier);
         const config = {
             stake: amount,
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
             maxConsecutiveLosses: Number(maxLosses),
-            ...(validId === 'in-out' ? { barriers: { lowerBarrier: lower, upperBarrier: upper } } : {}),
+            
         };
         const result = digitComboSessionRef.current?.start('demo', config) || sessionRef.current?.start('demo', config);
         setStatus(result?.started ? 'SCANNING · DEMO ONLY' : 'START BLOCKED');
@@ -205,7 +199,7 @@ export default function StrategyTerminal() {
                         <label>STAKE PER PURCHASE ({snapshot.currency})<input type="number" min="0.01" step="0.01" value={stake} onChange={event => setStake(event.target.value)} /></label>
                         <label>MAX DAILY LOSS ({snapshot.currency})<input type="number" min="0.01" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} /></label>
                         <label>MAX CONSECUTIVE LOSSES<input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} /></label>
-                        {validId === 'in-out' && <><label>LOWER BARRIER OFFSET<input type="number" step="0.1" value={lowerBarrier} onChange={event => setLowerBarrier(event.target.value)} placeholder="-0.5" /></label><label>UPPER BARRIER OFFSET<input type="number" step="0.1" value={upperBarrier} onChange={event => setUpperBarrier(event.target.value)} placeholder="0.5" /></label></>}
+                        
                     </div>
                     <div className="seven-actions"><button className="seven-start" onClick={startBot} disabled={!snapshot.connected || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▶ START BOT</button><button className="seven-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button></div>
                 </section>
