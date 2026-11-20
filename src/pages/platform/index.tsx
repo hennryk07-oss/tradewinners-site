@@ -10,13 +10,12 @@ const Platform = () => {
         <main className='seven-platform'>
             <header className='seven-platform__nav'>
                 <Link to='/' className='seven-platform__brand' aria-label='SEVEN 7 Trading Platform home' onClick={closeMenu}><img src='/seven7-logo.svg' alt='SEVEN 7 Trading Platform' /></Link>
-                <nav className='seven-platform__desktop-links' aria-label='Main navigation'><a href='#platform'>Platform</a><Link to='/tools'>Tools</Link><a href='#how-it-works'>How it works</a></nav>
+                <nav className='seven-platform__desktop-links' aria-label='Main navigation'><a href='#platform'>Platform</a><Link to='/bots'>Bots</Link><a href='#how-it-works'>How it works</a></nav>
                 <div className='seven-platform__nav-actions'>
                     <Link className='seven-platform__nav-login' to='/bots'>Open Bot Suite <span>↗</span></Link>
                     <button className={menuOpen ? 'seven-platform__menu-button is-open' : 'seven-platform__menu-button'} type='button' aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><span /><span /><span /></button>
                 </div>
                 {menuOpen && <nav className='seven-platform__menu' aria-label='Main menu'>
-                    <Link to='/tools' onClick={closeMenu}><span className='seven-platform__menu-icon'>▦</span><span><b>All trading tools</b><small>Scanners, analysis and risk workspaces</small></span></Link>
                     <Link to='/bots' onClick={closeMenu}><span className='seven-platform__menu-icon'>⌁</span><span><b>SEVEN 7 bot suite</b><small>Independent strategy workspaces</small></span></Link>
                     <Link to='/funds' onClick={closeMenu}><span className='seven-platform__menu-icon'>$</span><span><b>Account &amp; Funds</b><small>View account and funds information</small></span></Link>
                 </nav>}
@@ -25,8 +24,8 @@ const Platform = () => {
                 <div className='seven-platform__hero-copy'>
                     <div className='seven-platform__eyebrow'><i /> INDEPENDENT SEVEN 7 TRADING PLATFORM</div>
                     <h1>SEVEN 7<br /><em>TRADING PLATFORM.</em></h1>
-                    <p>Your independent home for native Deriv bot workspaces, market scanning, AI-assisted analysis and trading controls.</p>
-                    <div className='seven-platform__hero-actions'><Link to='/bots' className='seven-platform__button seven-platform__button--primary'>Open Bot Suite <span>↗</span></Link><Link to='/tools' className='seven-platform__button seven-platform__button--light'>Explore Tools <span>↗</span></Link></div>
+                    <p>Your independent home for seven native Deriv bot workspaces, each with its own strategy, account controls and trade monitoring.</p>
+                    <div className='seven-platform__hero-actions'><Link to='/bots' className='seven-platform__button seven-platform__button--primary'>Open Bot Suite <span>↗</span></Link></div>
                     <div className='seven-platform__trust-line'><span>✓</span> SEVEN 7-owned strategy workspaces</div>
                 </div>
                 <div className='seven-platform__visual' aria-label='SEVEN 7 platform dashboard preview'>
@@ -49,14 +48,14 @@ const Platform = () => {
                 <div><span>03</span><b>Controlled execution</b><small>Demo validation before live use</small></div>
             </section>
             <section className='seven-platform__tool-directory' id='tools'>
-                <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 NATIVE BOT COLLECTION</div><h2>Every strategy. Its own workspace.</h2></div><p>Choose one of seven SEVEN 7-native bots. Each workspace uses the same Deriv demo connection, market scanner and risk controls.</p></div>
+                <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 NATIVE BOT COLLECTION</div><h2>Every strategy. Its own workspace.</h2></div><p>Choose a bot workspace. Each strategy connects to Deriv through SEVEN 7 and reports its own contract execution and settlement status.</p></div>
                 <div className='seven-platform__tool-grid'>
                     <article><span>01 / ORIGINAL STRATEGY</span><div className='tool-mark'>O2</div><h3>Over 2 Flash Bot</h3><p>Preserved original Over 2 workspace with its existing safeguards.</p><Link to='/bots/over2'>Open original Over 2 <b>↗</b></Link></article>
                     <article><span>02 / DIGIT STRATEGY</span><div className='tool-mark'>2/7</div><h3>Over 2 / Under 7 Pro</h3><p>Independent two-sided digit strategy with exact barrier and proposal checks.</p><Link to='/bots/over2-under7'>Open Over 2 / Under 7 <b>↗</b></Link></article>
                     <article><span>03 / DIRECTIONAL AI</span><div className='tool-mark'>R/F</div><h3>Rise / Fall AI Switcher</h3><p>Completed-candle direction selection with background indicators.</p><Link to='/bots/rise-fall'>Open Rise / Fall <b>↗</b></Link></article>
                     <article><span>04 / BOT DIRECTORY</span><div className='tool-mark'>7</div><h3>All Seven Bots</h3><p>Open the complete native SEVEN 7 bot collection and individual workspaces.</p><Link to='/bots'>Explore all seven bots <b>↗</b></Link></article>
                 </div>
-                <div className='seven-platform__tool-directory-foot'><span>SEVEN 7 · INDEPENDENT PLATFORM</span><Link to='/bots'>Open the native bot dashboard ↗</Link></div>
+                <div className='seven-platform__tool-directory-foot'><span>SEVEN 7 · INDEPENDENT PLATFORM</span><Link to='/bots'>Open all seven bot workspaces ↗</Link></div>
             </section>
             <section className='seven-platform__steps' id='how-it-works'>
                 <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>GETTING STARTED</div><h2>Connect. Select. Validate.</h2></div><p>Choose your strategy and inspect its contract and risk settings before starting a session.</p></div>
