@@ -102,6 +102,32 @@ const Platform = () => {
                 <div className='seven-platform__tool-directory-foot'><span>20 WORKSPACES &amp; TOOLS</span><Link to='/tools'>Browse the complete tools directory ↗</Link></div>
             </section>
 
+
+            <section className='seven-platform__tool-directory seven-platform__profitmax-directory' id='profitmax-tools'>
+                <div className='seven-platform__section-heading'>
+                    <div><div className='seven-platform__eyebrow'>CONNECTED PROFITMAXTRADER TOOLS</div><h2>ProfitMax tools, one click away.</h2></div>
+                    <p>These links open the existing ProfitMaxTrader workspaces. Hosted subscriptions, account eligibility and access permissions remain managed by ProfitMaxTrader. SEVEN 7 does not copy or bypass paid access.</p>
+                </div>
+                <div className='seven-platform__tool-grid'>
+                    <article><span>01 / AI & ANALYSIS</span><div className='tool-mark'>DA</div><h3>Digit AI / TriMesh</h3><p>Digit Match analysis and the hosted TriMesh workflow. Premium activation may be required for some features.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>02 / AI & ANALYSIS</span><div className='tool-mark'>SA</div><h3>Surge AI</h3><p>Even/Odd and Rise/Fall analysis and assisted entry workflows.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>03 / AI & ANALYSIS</span><div className='tool-mark'>DE</div><h3>DualEdge AI</h3><p>Digit Over and Digit Under analysis. Demo access and premium access are managed by ProfitMaxTrader.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>04 / AI & ANALYSIS</span><div className='tool-mark'>PP</div><h3>ProfitMax Pulse</h3><p>Premium market-analysis workspace and supported contract modes.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>05 / CHARTING</span><div className='tool-mark'>TV</div><h3>Deriv TradingView Charts</h3><p>Charting and market-movement analysis workspace.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>06 / MARKET SCANNERS</span><div className='tool-mark'>ES</div><h3>Entry Scanner</h3><p>Market scanner for Even/Odd, Over/Under, Matches and Rise/Fall.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>07 / MARKET SCANNERS</span><div className='tool-mark'>ER</div><h3>EVEN Radar</h3><p>Even-digit monitoring and parity-pressure analysis.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>08 / MARKET SCANNERS</span><div className='tool-mark'>EO</div><h3>EO Analysis</h3><p>Even/Odd digit frequency and pressure analysis.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>09 / MARKET SCANNERS</span><div className='tool-mark'>OU</div><h3>Over/Under Pro</h3><p>Digit distribution and Over/Under barrier analysis.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>10 / BOTS & AUTOMATION</span><div className='tool-mark'>BT</div><h3>ProfitMax Bots</h3><p>Browse available bot and strategy workspaces. Check each bot's supported markets and risk controls.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>11 / BOTS & AUTOMATION</span><div className='tool-mark'>MX</div><h3>Matrix Trader</h3><p>Multi-strategy workspace; available modes depend on the app.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>12 / BOTS & AUTOMATION</span><div className='tool-mark'>UD</div><h3>Only Ups / Downs</h3><p>Dedicated directional workflows for Only Ups and Only Downs.</p><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>13 / MANUAL TRADING</span><div className='tool-mark'>DT</div><h3>ProfitMax DTrader Terminal</h3><p>Separate manual Deriv terminal. Account access and order execution remain with its provider.</p><a href='https://dtrader.profitmaxtrader.com/' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>14 / DIGIT TRADING</span><div className='tool-mark'>PD</div><h3>ProfitMax Digits</h3><p>Manual digit trading workspace for supported Deriv digit contracts.</p><a href='https://digits.profitmaxtrader.com/' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                    <article><span>15 / DIGIT TRADING</span><div className='tool-mark'>MD</div><h3>Manual Digits Terminal</h3><p>Separate manual terminal for Even/Odd, Over/Under and Match/Differ.</p><a href='https://digits.profitmaxtrader.com/' target='_blank' rel='noopener noreferrer'>Open existing tool <b>↗</b></a></article>
+                </div>
+                <div className='seven-platform__tool-directory-foot'><span>15 CONNECTED PROFITMAX WORKSPACES</span><a href='https://profitmaxtrader.com/tools' target='_blank' rel='noopener noreferrer'>View original ProfitMaxTrader catalogue ↗</a></div>
+            </section>
+
             <section className='seven-platform__services' id='services'>
                 <div className='seven-platform__section-heading'>
                     <div><div className='seven-platform__eyebrow'>THE SEVEN 7 PLATFORM EXPERIENCE</div><h2>Everything has its place.</h2></div>
