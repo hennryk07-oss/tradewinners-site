@@ -15,8 +15,7 @@ jest.mock('../../../../utils/branding', () => {
     };
 });
 
-// No NEXT_PUBLIC_DERIV_APP_NAME / preview name in the test env, so getAppName()
-// resolves to brand.config.json platform.name ("Tradewinners-site").
+// Resolve the expected name from the same brand configuration used by the component.
 describe('LogoMark', () => {
     const originalAppBuild = process.env.NEXT_PUBLIC_APP_BUILD;
 
@@ -58,7 +57,7 @@ describe('LogoMark', () => {
         process.env.NEXT_PUBLIC_APP_BUILD = 'true';
         render(<LogoMark />);
         expect(screen.queryByRole('img')).not.toBeInTheDocument();
-        expect(screen.getByText('T')).toBeInTheDocument();
+        expect(screen.getByText(getAppName().trim().charAt(0).toUpperCase() || 'A')).toBeInTheDocument();
     });
 
     it('hides the name text when preview showAppName is false', () => {
@@ -82,7 +81,7 @@ describe('LogoMark', () => {
         render(<LogoMark />);
         // The BFF said no logo ships — no <img> probe (which would 404), only the badge.
         expect(screen.queryByRole('img')).not.toBeInTheDocument();
-        expect(screen.getByText('T')).toBeInTheDocument();
+        expect(screen.getByText(getAppName().trim().charAt(0).toUpperCase() || 'A')).toBeInTheDocument();
     });
 
     it('renders exactly the recorded logo_path when the BFF wrote one', () => {
@@ -92,6 +91,6 @@ describe('LogoMark', () => {
         // A failed load falls straight to the badge — no other extensions to guess.
         fireEvent.error(screen.getByRole('img'));
         expect(screen.queryByRole('img')).not.toBeInTheDocument();
-        expect(screen.getByText('T')).toBeInTheDocument();
+        expect(screen.getByText(getAppName().trim().charAt(0).toUpperCase() || 'A')).toBeInTheDocument();
     });
 });
