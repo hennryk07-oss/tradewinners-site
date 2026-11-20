@@ -40,4 +40,47 @@ describe('SEVEN 7 digit-combination demo session', () => {
         expect(session.start('demo', config).started).toBe(false);
         expect(sent.some(item => item.active_symbols || item.proposal || item.buy)).toBe(false);
     });
+    it('runs a fully validated demo proposal, single buy and settlement lifecycle', () => {
+        const { session, sent, updates } = setup();
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', config).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for);
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        const history = sent.find(item => item.ticks_history);
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id,
+            history: { prices: Array(200).fill(100.09), times: Array.from({ length: 200 }, (_, i) => now - 200 + i) } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
+            tick: { symbol: 'R_10', quote: 100.09, epoch: now, pip_size: 2 } });
+
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals).toHaveLength(2);
+        proposals.forEach((request, index) => session.handleMessage({
+            msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'proposal-sub-' + index },
+            proposal: { id: 'proposal-' + index, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: request.underlying_symbol, barrier: request.barrier },
+        }));
+
+        const buy = sent.find(item => item.buy);
+        expect(buy).toBeDefined();
+        expect(buy?.buy).toMatch(/^proposal-/);
+        session.handleMessage({ msg_type: 'buy', req_id: buy?.req_id, buy: { contract_id: 12345 } });
+        expect(sent.some(item => item.proposal_open_contract === 1 && item.contract_id === 12345)).toBe(true);
+        session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'contract-sub' },
+            proposal_open_contract: { contract_id: 12345, is_sold: 1, profit: 0.35, status: 'won' } });
+        expect(session.getSnapshot().completedTrades).toBe(1);
+        expect(session.getSnapshot().history[0]).toMatchObject({ contractId: '12345', status: 'won', pnl: 0.35 });
+        expect(updates.at(-1)?.phase).toBe('SCANNING');
+    });
+
 });
