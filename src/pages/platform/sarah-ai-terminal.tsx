@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useStore } from '@/hooks/useStore';
 import ChartWrapper from '@/pages/chart/chart-wrapper';
 import chart_api from '@/external/bot-skeleton/services/api/chart-api';
 import { api_base } from '@/external/bot-skeleton';
@@ -9,10 +10,12 @@ type Analysis = { direction: 'RISE'|'FALL'|'SIDEWAYS'; contract_type: 'DIGITEVEN
 
 const SYMBOLS = ['1HZ100V','R_100','1HZ50V','R_50','1HZ75V','R_75','1HZ25V','R_25','1HZ10V','R_10'];
 const SarahAITerminal = () => {
+    const { chart_store } = useStore();
     const [symbol,setSymbol] = useState('1HZ100V');
     const [granularity,setGranularity] = useState(60);
     const [contractPreference,setContractPreference] = useState<'AUTO'|'DIGITEVEN'|'DIGITODD'>('AUTO');
     const [running,setRunning] = useState(false);
+    const [chartReady,setChartReady] = useState(false);
     const [status,setStatus] = useState('Connect to Deriv to load live market data.');
     const [analysis,setAnalysis] = useState<Analysis|null>(null);
     const [candles,setCandles] = useState<Candle[]>([]);
@@ -39,6 +42,39 @@ const SarahAITerminal = () => {
     const marketSubscriptions = useRef<Set<string>>(new Set());
     const active = useRef(false);
 
+    // Mount SmartCharts only after its dedicated Deriv socket is actually open.
+    // The shared chart adapter otherwise misses late socket initialization.
+    useEffect(() => {
+        chart_store.onSymbolChange(symbol);
+    }, [chart_store, symbol]);
+
+    useEffect(() => {
+        chart_store.updateGranularity(granularity);
+    }, [chart_store, granularity]);
+
+    useEffect(() => {
+        let cancelled = false;
+        let attempts = 0;
+        const waitForChartSocket = () => {
+            const socket = chart_api.api?.connection;
+            if (socket?.readyState === 1) {
+                if (!cancelled) {
+                    setChartReady(true);
+                    setStatus('Official Deriv chart connection is ready.');
+                }
+                return;
+            }
+            attempts += 1;
+            if (attempts >= 80) {
+                if (!cancelled) setStatus('Chart connection is taking too long. Reconnect to Deriv and refresh this page.');
+                return;
+            }
+            if (!cancelled) window.setTimeout(waitForChartSocket, 250);
+        };
+        waitForChartSocket();
+        return () => { cancelled = true; };
+    }, []);
+
     const runAnalysis = useCallback(async (nextCandles: Candle[]) => {
         if (!active.current || nextCandles.length < 12 || digits.current.length < 100) {
             setStatus('Sarah is collecting enough live candles and last-digit observations before making a cautious assessment.');
@@ -51,7 +87,10 @@ const SarahAITerminal = () => {
         setStatus('Sarah AI is analysing candle direction and recent last-digit distribution…');
         try {
             const response = await fetch('/api/ai/market-analysis',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol,granularity,contractPreference,candles:nextCandles.slice(-50),lastDigits:digits.current.slice(-500)})});
-            const result = await response.json() as {ok?:boolean;analysis?:Analysis;error?:string};
+            const responseText = await response.text();
+            let result: {ok?:boolean;analysis?:Analysis;error?:string};
+            try { result = JSON.parse(responseText) as {ok?:boolean;analysis?:Analysis;error?:string}; }
+            catch { throw new Error(response.ok ? 'Sarah AI returned an unexpected server response. Refresh the terminal and try again.' : 'Sarah AI service is unavailable right now. Please retry shortly.'); }
             if(!response.ok || !result.ok || !result.analysis) throw new Error(result.error || 'Sarah AI analysis is unavailable.');
             if(active.current){
                 setAnalysis(result.analysis);
@@ -130,8 +169,8 @@ const SarahAITerminal = () => {
 
     const start = useCallback(() => {
         const api=chart_api.api;
-        if(!api){setStatus('Deriv market connection is not ready. Open the Deriv workspace and reconnect.');return;}
-        if(!api_base.api || !api_base.is_authorized){setStatus('Connect and authorize a Deriv trading account before starting Sarah AI.');return;}
+        if(!api || api.connection?.readyState !== 1){setStatus('Deriv market connection is not ready. Wait for the chart to connect, then retry.');return;}
+        if(!api_base.api || api_base.api.connection?.readyState !== 1 || !api_base.is_authorized){setStatus('Connect and authorize a Deriv trading account before starting Sarah AI.');return;}
         const loginId=String((api_base.account_info as any)?.loginid||'');
         const isReal=!!loginId && !loginId.startsWith('VRT') && !loginId.startsWith('VRTC');
         if(isReal && !window.confirm('REAL ACCOUNT WARNING: Sarah AI will place one-tick Even/Odd contracts using your deposited funds. Losses are possible. Continue?'))return;
@@ -152,12 +191,13 @@ const SarahAITerminal = () => {
         subscription.current=api.onMessage().subscribe(({data}:any)=>{
             if(!active.current || !data)return;
             if(data.subscription?.id && requestIds.current.has(Number(data.req_id)))marketSubscriptions.current.add(String(data.subscription.id));
-            if(data.error)return;
+            if(data.error){if(requestIds.current.has(Number(data.req_id))){const message='Deriv market feed error: '+String(data.error.message||'request rejected')+'. Check the selected market and reconnect if needed.';stop();setStatus(message);}return;}
             if(data.msg_type==='candles' && Array.isArray(data.candles)){
                 const parsed=data.candles.map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter((c:Candle)=>Object.values(c).every(Number.isFinite));
                 candlesRef.current=parsed;
                 setCandles(parsed);
-                setStatus('Live Deriv candle feed connected. Waiting for fresh candle updates and digit observations…');
+                setStatus('Live Deriv candle feed connected. Collecting tick digits for Sarah AI…');
+                if(digits.current.length>=100)void runAnalysis(parsed);
             }
             if(data.msg_type==='ohlc' && data.ohlc){
                 const c=data.ohlc;
@@ -167,7 +207,7 @@ const SarahAITerminal = () => {
                     const updated=old.length && old[old.length-1].epoch===next.epoch?[...old.slice(0,-1),next]:[...old,next].slice(-100);
                     candlesRef.current=updated;
                     setCandles(updated);
-                    if(old.length && old[old.length-1].epoch!==next.epoch)void runAnalysis(old);
+                    if(old.length && old[old.length-1].epoch!==next.epoch)void runAnalysis(updated);
                 }
             }
             if(data.msg_type==='tick' && data.tick){
@@ -175,7 +215,7 @@ const SarahAITerminal = () => {
                 if(Number.isFinite(price)){
                     const decimals=Number(data.tick.pip_size ?? 2);
                     const digit=Number(price.toFixed(decimals).replace('.','').slice(-1));
-                    if(Number.isInteger(digit)&&digit>=0&&digit<=9){digits.current=[...digits.current,digit].slice(-1000);setTickCount(digits.current.length);}
+                    if(Number.isInteger(digit)&&digit>=0&&digit<=9){digits.current=[...digits.current,digit].slice(-1000);setTickCount(digits.current.length);if(digits.current.length===100&&candlesRef.current.length>=12)void runAnalysis(candlesRef.current);}
                 }
             }
         });
@@ -190,9 +230,9 @@ const SarahAITerminal = () => {
 
     const evenRate=analysis?.digit_even_rate;
     const oddRate=analysis?.digit_odd_rate;
-    return <section className='sarah-terminal'>
+    return <><section id='sarah-market-desk' className='sarah-terminal'>
         <div className='sarah-terminal__heading'><div><small>SEVEN 7 · LIVE DERIV TERMINAL</small><h2>Sarah AI Market Desk</h2><p>Official Deriv SmartCharts with live candle and tick analysis.</p></div><span className={running?'is-live':''}>{running?'LIVE ANALYSIS':'STOPPED'}</span></div>
-        <div className='sarah-terminal__chart'><ChartWrapper show_digits_stats={false}/></div>
+        <div className='sarah-terminal__chart'>{chartReady?<ChartWrapper show_digits_stats={false}/>:<div className='sarah-terminal__chart-loading'>Connecting to the official Deriv SmartCharts feed…</div>}</div>
         <div className='sarah-terminal__controls'>
             <label>Market<select value={symbol} onChange={e=>setSymbol(e.target.value)} disabled={running}>{SYMBOLS.map(item=><option key={item} value={item}>{item}</option>)}</select></label>
             <label>Candle interval<select value={granularity} onChange={e=>setGranularity(Number(e.target.value))} disabled={running}><option value={60}>1 minute</option><option value={300}>5 minutes</option><option value={900}>15 minutes</option><option value={3600}>1 hour</option></select></label>
@@ -209,6 +249,6 @@ const SarahAITerminal = () => {
         </div>
         {analysis&&<div className='sarah-terminal__analysis'><div className='sarah-terminal__analysis-top'><b>Sarah AI assessment</b><strong>{analysis.should_trade?'SIGNAL CANDIDATE':'WAIT / NO TRADE'}</strong></div><p>{analysis.reason}</p><div className='sarah-terminal__rates'><span>Even last digits: {((evenRate||0)*100).toFixed(1)}%</span><span>Odd last digits: {((oddRate||0)*100).toFixed(1)}%</span><span>Confidence: {(analysis.confidence*100).toFixed(0)}%</span></div></div>}
         <p className='sarah-terminal__disclaimer'>Sarah AI can request and buy a one-tick DIGITEVEN or DIGITODD contract after a signal passes the AI and parity filters. Stop blocks new purchases; an already-bought contract settles normally. Even/Odd outcomes depend on the final price digit, not candle colour; historical frequencies do not guarantee future outcomes. Test on demo before any real-money trading.</p>
-    </section>;
+    </section><aside className='sarah-floating-assistant' aria-live='polite'><span className={running?'is-live':''}></span><div><b>Sarah AI</b><small>{running?'LIVE · '+(analysis?.direction||'ANALYSING'):chartReady?'READY · MARKET DESK':'CONNECTING'}</small></div><button type='button' onClick={()=>document.getElementById('sarah-market-desk')?.scrollIntoView({behavior:'smooth',block:'start'})}>Open desk ↑</button></aside></>;
 };
 export default SarahAITerminal;
