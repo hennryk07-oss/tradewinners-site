@@ -28,16 +28,21 @@ const makeStableRiseFallPrices = (): number[] => {
     return prices;
 };
 
-describe('StrategyBotSession demo execution guard', () => {
-    it('refuses real-account execution before any market subscription or purchase', () => {
+describe('StrategyBotSession account-mode execution guard', () => {
+    it('allows a real account to start only after balance and empty-portfolio reconciliation', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-1');
         session.setConnected(true);
+        const blocked = session.start('real', config);
+        expect(blocked.started).toBe(false);
+        expect(blocked.reason).toMatch(/portfolio/i);
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 10, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
         const result = session.start('real', config);
-        expect(result.started).toBe(false);
-        expect(result.reason).toMatch(/demo-only/i);
+        expect(result.started).toBe(true);
         expect(sent.some(item => 'buy' in item)).toBe(false);
-        expect(sent.some(item => 'active_symbols' in item)).toBe(false);
+        expect(sent.some(item => 'active_symbols' in item)).toBe(true);
+        session.stop();
     });
 
     it('requires a successful empty portfolio reconciliation before scanning', () => {
