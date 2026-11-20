@@ -30,9 +30,9 @@ type MarketState = {
     reason: string | null;
 };
 
-const HISTORY_COUNT = 200;
-const HISTORY_TIMEOUT_MS = 15000;
-const MAX_SAMPLES = 300;
+const HISTORY_COUNT = 1000;
+const HISTORY_TIMEOUT_MS = 20000;
+const MAX_SAMPLES = 1200;
 
 // active_symbols.pip_size is the minimum quote increment (for example 0.01),
 // while tick/history pip_size is the decimal-place count (for example 2).
