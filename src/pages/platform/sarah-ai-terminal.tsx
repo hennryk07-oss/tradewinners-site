@@ -9,6 +9,8 @@ import './sarah-ai-terminal.scss';
 
 type Candle = { epoch: number; open: number; high: number; low: number; close: number };
 type Strategy = 'RISE_FALL' | 'EVEN_ODD';
+type ContractMode = 'CALL_PUT'|'ONLY_UP'|'ONLY_DOWN'|'IN'|'OUT';
+type EntryPoint = {epoch:number;price:number;contract:string;direction:string};
 type Analysis = {
     direction: 'RISE'|'FALL'|'SIDEWAYS';
     contract_type: 'CALL'|'PUT'|'DIGITEVEN'|'DIGITODD'|null;
@@ -29,6 +31,9 @@ const SarahAITerminal = () => {
     const [granularity,setGranularity] = useState(60);
     const [strategy,setStrategy] = useState<Strategy>('RISE_FALL');
     const [parityChoice,setParityChoice] = useState<'AUTO'|'DIGITEVEN'|'DIGITODD'>('AUTO');
+    const [contractMode,setContractMode] = useState<ContractMode>('CALL_PUT');
+    const [entryPoint,setEntryPoint] = useState<EntryPoint|null>(null);
+    const [livePrice,setLivePrice] = useState<number|null>(null);
     const [running,setRunning] = useState(false);
     const [chartReady,setChartReady] = useState(false);
     const [status,setStatus] = useState('Connect to Deriv to load live market data.');
@@ -80,7 +85,7 @@ const SarahAITerminal = () => {
 
     const switchAccount = useCallback((demo:boolean) => {
         if(running || tradeBusy.current || openContractId.current){setStatus('Stop Sarah and wait for any open contract to settle before switching accounts.');return;}
-        const target=accountList?.find((account:any)=>isDemoLogin(String(account.loginid))===demo);
+        const target=accountList?.find((account:any)=>{const loginid=String(account.loginid||'');const virtual=account.is_virtual===true||Number(account.is_virtual)===1||isDemoLogin(loginid);return virtual===demo;});
         if(!target){setStatus(demo?'No authorized Demo account is linked. Add a Deriv Demo account first.':'No authorized Real account is linked. Add a Deriv Real account first.');return;}
         if(!demo && !window.confirm('Switch to your REAL Deriv account? Any trades started there can use deposited funds and may lose money.'))return;
         localStorage.setItem('active_loginid',String(target.loginid));
@@ -114,7 +119,9 @@ const SarahAITerminal = () => {
                 const id=data.buy?.contract_id;
                 if(!id){tradeBusy.current=false;setTradeStatus('No contract ID returned. Check Deriv portfolio before restarting.');return;}
                 openContractId.current=String(id);
-                setTradeStatus('Contract '+id+' purchased · monitoring settlement.');
+                const candle=candlesRef.current[candlesRef.current.length-1];
+                if(candle)setEntryPoint({epoch:candle.epoch,price:candle.close,contract:String(data.buy?.contract_type||contractMode),direction:analysis?.direction||'—'});
+                setTradeStatus('Contract '+id+' purchased · entry confirmed · monitoring settlement.');
                 api_base.api?.send({proposal_open_contract:1,contract_id:id,subscribe:1});
             }
             if(data.msg_type==='proposal_open_contract' && openContractId.current && String(data.proposal_open_contract?.contract_id)===openContractId.current){
@@ -130,7 +137,7 @@ const SarahAITerminal = () => {
                 }
             }
         });
-    },[currency,maxDailyLoss,maxTrades]);
+    },[currency,maxDailyLoss,maxTrades,analysis,contractMode]);
 
     const stop = useCallback(() => {
         active.current=false;setRunning(false);
@@ -157,6 +164,13 @@ const SarahAITerminal = () => {
             if(!active.current)return;
             setAnalysis(result.analysis);
             if(!result.analysis.should_trade||!result.analysis.contract_type){setStatus('Sarah recommends WAIT. The required signal filters are not aligned.');return;}
+            let executionContract:string=result.analysis.contract_type;
+            if(strategy==='RISE_FALL'){
+                if(contractMode==='ONLY_UP'){if(result.analysis.direction!=='RISE'){setStatus('Sarah is waiting for a confirmed RISE signal before Only Ups.');return;}executionContract='RUNHIGH';}
+                else if(contractMode==='ONLY_DOWN'){if(result.analysis.direction!=='FALL'){setStatus('Sarah is waiting for a confirmed FALL signal before Only Downs.');return;}executionContract='RUNLOW';}
+                else if(contractMode==='IN')executionContract='EXPIRYRANGE';
+                else if(contractMode==='OUT')executionContract='EXPIRYMISS';
+            }
             if(tradeBusy.current||openContractId.current){setStatus('Signal noted; waiting for the current contract to settle before another trade.');return;}
             const api=api_base.api, tradeCurrency=String((api_base.account_info as any)?.currency||'');
             const amount=Number(stake);
@@ -164,8 +178,16 @@ const SarahAITerminal = () => {
             if(sessionTrades.current>=Math.max(1,Number(maxTrades)||1)){active.current=false;setRunning(false);setTradeStatus('Session trade limit reached.');return;}
             if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached.');return;}
             tradeBusy.current=true;proposalReq.current=++reqId.current;
-            setTradeStatus('Requesting Deriv '+result.analysis.contract_type+' proposal…');
-            api.send({proposal:1,amount,basis:'stake',contract_type:result.analysis.contract_type,currency:tradeCurrency,duration:1,duration_unit:'t',underlying_symbol:symbol,req_id:proposalReq.current});
+            setTradeStatus('Requesting Deriv '+executionContract+' proposal…');
+            const tickDuration=(contractMode==='ONLY_UP'||contractMode==='ONLY_DOWN'||contractMode==='IN'||contractMode==='OUT')?3:1;
+            const request:any={proposal:1,amount,basis:'stake',contract_type:executionContract,currency:tradeCurrency,duration:tickDuration,duration_unit:'t',underlying_symbol:symbol,req_id:proposalReq.current};
+            if(contractMode==='IN'||contractMode==='OUT'){
+                const recent=candlesRef.current.slice(-14);
+                const atr=recent.reduce((sum,c)=>sum+Math.max(c.high-c.low,Math.abs(c.high-c.close),Math.abs(c.low-c.close)),0)/Math.max(1,recent.length);
+                const offset=Math.max(atr*0.6,Math.abs(recent[recent.length-1]?.close||1)*0.0002);
+                request.barrier='+'+offset.toFixed(5);request.barrier2='-'+offset.toFixed(5);
+            }
+            api.send(request);
         }catch(error){if(active.current)setStatus(error instanceof Error?error.message:'Sarah could not complete the analysis.');}
         finally{setBusy(false);}
     },[symbol,granularity,strategy,parityChoice,stake,maxDailyLoss,maxTrades]);
@@ -176,7 +198,7 @@ const SarahAITerminal = () => {
         if(!tradingApi||tradingApi.connection?.readyState!==1||!api_base.is_authorized){setStatus('Authorize the selected Deriv account before starting Sarah.');return;}
         const loginId=String((api_base.account_info as any)?.loginid||activeLoginid||'');
         if(!loginId){setStatus('Deriv did not provide an active account ID. Reconnect and retry.');return;}
-        const actualDemo=isDemoAccount(loginId);
+        const actualDemo=isDemoLogin(loginId);
         if(!actualDemo&&!window.confirm('REAL ACCOUNT WARNING: Sarah can automatically purchase one-tick contracts using deposited funds. Losses are possible. Continue?'))return;
         if(tradeBusy.current||openContractId.current){setStatus('A previous contract is still processing or settling. Wait before restarting.');return;}
         attachTradeListener();sessionTrades.current=0;sessionNet.current=0;setTradeCount(0);setSessionPnl(0);
@@ -204,6 +226,7 @@ const SarahAITerminal = () => {
             if(data.msg_type==='tick'&&data.tick){
                 const price=Number(data.tick.quote);
                 if(Number.isFinite(price)){
+                    setLivePrice(price);
                     const decimals=Number(data.tick.pip_size??2),digit=Number(price.toFixed(decimals).replace('.','').slice(-1));
                     if(Number.isInteger(digit)&&digit>=0&&digit<=9){digits.current=[...digits.current,digit].slice(-1000);setTickCount(digits.current.length);
                         if(strategy==='EVEN_ODD'&&digits.current.length>=200&&digits.current.length%10===0&&candlesRef.current.length>=35)void runAnalysis(candlesRef.current);
@@ -229,6 +252,7 @@ const SarahAITerminal = () => {
             <label>Market<select value={symbol} onChange={e=>setSymbol(e.target.value)} disabled={running}>{SYMBOLS.map(item=><option key={item} value={item}>{item}</option>)}</select></label>
             <label>Candle interval<select value={granularity} onChange={e=>setGranularity(Number(e.target.value))} disabled={running}><option value={60}>1 minute</option><option value={300}>5 minutes</option><option value={900}>15 minutes</option><option value={3600}>1 hour</option></select></label>
             <label>Trading strategy<select value={strategy} onChange={e=>setStrategy(e.target.value as Strategy)} disabled={running}><option value='RISE_FALL'>Sarah AI · Rise / Fall (MACD + RSI + BOP)</option><option value='EVEN_ODD'>Even / Odd · last-digit analysis only</option></select></label>
+            {strategy==='RISE_FALL'&&<label>Contract type<select value={contractMode} onChange={e=>setContractMode(e.target.value as ContractMode)} disabled={running}><option value='CALL_PUT'>Rise / Fall · CALL / PUT</option><option value='ONLY_UP'>Only Ups · RUNHIGH (3 ticks)</option><option value='ONLY_DOWN'>Only Downs · RUNLOW (3 ticks)</option><option value='IN'>In · Ends Between (3 ticks)</option><option value='OUT'>Out · Ends Outside (3 ticks)</option></select></label>}
             {strategy==='EVEN_ODD'&&<label>Even / Odd choice<select value={parityChoice} onChange={e=>setParityChoice(e.target.value as any)} disabled={running}><option value='AUTO'>Sarah chooses Even or Odd</option><option value='DIGITEVEN'>Even only</option><option value='DIGITODD'>Odd only</option></select></label>}
             <label>Stake ({currency||'account currency'})<input type='number' min='0.35' step='0.01' value={stake} onChange={e=>setStake(e.target.value)} disabled={running}/></label>
             <label>Max session loss<input type='number' min='0.35' step='0.01' value={maxDailyLoss} onChange={e=>setMaxDailyLoss(e.target.value)} disabled={running}/></label>
@@ -237,6 +261,7 @@ const SarahAITerminal = () => {
         </div>
         <div className='sarah-terminal__status'><i className={running?'is-live':''}/>{status}</div>
         <div className='sarah-terminal__status'><i className={tradeBusy.current?'is-live':''}/>{tradeStatus}</div>
+        <div className='sarah-terminal__risk-strip'><div><small>STAKE AMOUNT</small><b>{stake} {currency}</b></div><div><small>STOP-LOSS / MAX SESSION LOSS</small><b>{maxDailyLoss} {currency}</b></div><div><small>NUMBER OF RUNS / MAX TRADES</small><b>{maxTrades}</b></div></div>
         <div className='sarah-terminal__insights'>
             <div><small>LOCAL TIME</small><b>{clock.toLocaleTimeString()}</b></div><div><small>LIVE CANDLES</small><b>{candles.length}</b></div><div><small>TICK DIGITS</small><b>{tickCount}</b></div><div><small>SESSION TRADES</small><b>{tradeCount}</b></div>
             <div><small>MACD / SIGNAL</small><b>{analysis?fmt(analysis.indicators.macd)+' / '+fmt(analysis.indicators.macd_signal):'Calculating…'}</b></div><div><small>RSI (14)</small><b>{analysis?analysis.indicators.rsi.toFixed(2):'Calculating…'}</b></div><div><small>BALANCE OF POWER</small><b>{analysis?fmt(analysis.indicators.bop):'Calculating…'}</b></div><div><small>SESSION P/L</small><b>{sessionPnl>=0?'+':''}{sessionPnl.toFixed(2)} {currency}</b></div>
