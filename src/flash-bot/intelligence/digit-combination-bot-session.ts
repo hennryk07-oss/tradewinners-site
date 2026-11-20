@@ -85,8 +85,7 @@ export class DigitComboBotSession {
     }
 
     start(accountType: 'demo' | 'real', config: StrategyBotConfig): { started: boolean; reason: string } {
-        if (accountType !== 'demo') return this.reject('Digit-combination execution is demo-only. Real-account execution is disabled.');
-        if (!this.connected) return this.reject('Connect a Deriv demo account first.');
+        if (!this.connected) return this.reject(`Connect a Deriv ${accountType} account first.`);
         if (!this.portfolioReady) { this.requestAccountSync(); return this.reject('Waiting for a fresh portfolio response confirming zero open contracts.'); }
         if (this.pending || this.contract) return this.reject('An order or open contract is already being processed.');
         if (!Number.isFinite(config.stake) || config.stake < 0.01 || this.balance === null || this.balance < config.stake) return this.reject('Fixed stake is invalid or the demo balance is insufficient.');
@@ -99,12 +98,12 @@ export class DigitComboBotSession {
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
         this.consecutiveLosses = this.trailingLosses();
         const prior = this.risk.canOpen(config.stake, this.balance);
-        if (!prior.allowed) return this.reject('Recorded demo-session risk limit blocks restart: ' + prior.reason);
+        if (!prior.allowed) return this.reject('Recorded account risk limit blocks restart: ' + prior.reason);
         this.active = true;
         this.selectedMarket = null;
         this.lastProposalAt = 0;
         this.phase = 'SCANNING';
-        this.reason = 'Scanning Deriv-verified markets for sufficient digit history and fresh strategy-specific proposals.';
+        this.reason = 'Background analysis is checking Deriv-verified markets and fresh strategy-specific proposals.';
         this.scanner.start(this.send);
         this.publish();
         return { started: true, reason: this.reason };
