@@ -12,12 +12,31 @@
 .seven-bot-hub__tools-card{max-width:900px;margin:22px auto 0;padding:22px 25px;border:1px solid #e5e9f0;border-radius:17px;background:linear-gradient(120deg,#f0fbf5,#f3f2ff);display:flex;align-items:center;justify-content:space-between;gap:20px}.seven-bot-hub__tools-card>div>span{font-size:9px;font-weight:900;letter-spacing:.15em;color:#16845e}.seven-bot-hub__tools-card h2{font-size:20px;color:#34309a;margin:7px 0}.seven-bot-hub__tools-card p{font-size:11px;color:#737d91;margin:0;line-height:1.6}.seven-bot-hub__tools-card .seven-bot-hub__action{white-space:nowrap}@media(max-width:620px){.seven-bot-hub__tools-card{align-items:flex-start;flex-direction:column}}
 
 .seven-bot-hub__official{display:inline-flex;margin-top:15px;padding:11px 15px;border:1px solid #91a8ff66;border-radius:9px;color:#b9c8ff;text-decoration:none;font-size:11px;font-weight:800;letter-spacing:.08em}
-.seven-bot-hub__portrait{height:120px;width:100%;display:flex;align-items:center;justify-content:center;position:relative;margin:14px 0 8px;overflow:hidden;border-radius:10px;background:radial-gradient(ellipse at center,#263c6c 0%,#151d3d 48%,#10172a 100%)}
-.seven-bot-hub__portrait-halo{position:absolute;width:105px;height:105px;border:1px solid #9eb8ff66;border-radius:50%;box-shadow:0 0 35px #829cff55,inset 0 0 28px #829cff22}
-.seven-bot-hub__portrait-head{position:relative;z-index:1;width:49px;height:61px;border:2px solid #b8caff;border-radius:48% 48% 43% 43%;background:linear-gradient(120deg,#e9f1ff,#839bc8 50%,#dce8ff);box-shadow:0 0 20px #8aa8ff88}
-.seven-bot-hub__portrait-head:before{content:'';position:absolute;top:22px;left:-8px;width:62px;height:17px;border:2px solid #a9c1ff;border-radius:10px;background:#253e72}
-.seven-bot-hub__portrait-head i,.seven-bot-hub__portrait-head b{position:absolute;z-index:2;top:28px;width:8px;height:4px;border-radius:5px;background:#70e7ff;box-shadow:0 0 8px #70e7ff}
-.seven-bot-hub__portrait-head i{left:8px}.seven-bot-hub__portrait-head b{right:8px}
-.seven-bot-hub__portrait-shoulders{position:absolute;bottom:-35px;width:116px;height:76px;border:2px solid #9db6ff;border-radius:55% 55% 0 0;background:linear-gradient(100deg,#253d70,#8299c8,#1a2a52);box-shadow:0 0 24px #809bff55}
-.seven-bot-hub__card{min-height:350px}
-.seven-bot-hub__card p{min-height:62px}
+
+/* Fresh tool-card artwork: abstract market signals, no robot characters. */
+.seven-bot-hub__intro{max-width:820px;padding:68px 0 42px}
+.seven-bot-hub__intro h1{font-size:clamp(48px,8vw,88px);line-height:.94;letter-spacing:-.065em}
+.seven-bot-hub__intro p{font-size:15px;max-width:650px}
+.seven-bot-hub__hero-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:24px}
+.seven-bot-hub__launch,.seven-bot-hub__explore{display:inline-flex;align-items:center;justify-content:center;gap:22px;padding:13px 18px;border-radius:10px;text-decoration:none;font-size:12px;font-weight:800;transition:transform .18s ease,box-shadow .18s ease}
+.seven-bot-hub__launch{color:#071525;background:linear-gradient(110deg,#67e8c0,#7dd3fc);box-shadow:0 8px 28px #38bdf833}
+.seven-bot-hub__explore{color:#dce8ff;border:1px solid #91a8ff66;background:#ffffff08}
+.seven-bot-hub__launch:hover,.seven-bot-hub__explore:hover,.seven-bot-hub__action:hover{transform:translateY(-2px)}
+.seven-bot-hub__grid{gap:18px}
+.seven-bot-hub__card{min-height:360px;padding:21px;border-radius:18px;background:linear-gradient(155deg,#1c3154 0%,#151d3a 58%,#11182c 100%);border-color:#91a8ff30;box-shadow:0 14px 36px #03081755;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease}
+.seven-bot-hub__card:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:0 18px 42px #03081788}
+.seven-bot-hub__card-top{align-items:center;font-size:9px}
+.seven-bot-hub__card-top b{padding:5px 7px;border:1px solid color-mix(in srgb,var(--accent) 42%,transparent);border-radius:20px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.seven-bot-hub__visual{height:132px;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;margin:16px 0 13px;border:1px solid #a5b4fc20;border-radius:13px;background:radial-gradient(ellipse at 50% 35%,color-mix(in srgb,var(--accent) 22%,#182747),#111a32 72%)}
+.seven-bot-hub__visual-orbit{position:absolute;width:98px;height:98px;border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);border-radius:50%;box-shadow:0 0 34px color-mix(in srgb,var(--accent) 24%,transparent),inset 0 0 24px color-mix(in srgb,var(--accent) 10%,transparent)}
+.seven-bot-hub__visual-mark{position:relative;z-index:2;display:grid;place-items:center;width:62px;height:62px;border:1px solid color-mix(in srgb,var(--accent) 65%,white);border-radius:18px;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 28%,#17213e),#111a31);color:#f4f7ff;font-size:23px;font-weight:900;letter-spacing:-.06em;box-shadow:0 8px 28px color-mix(in srgb,var(--accent) 20%,transparent)}
+.seven-bot-hub__visual-bars{position:absolute;right:22px;bottom:23px;height:36px;display:flex;align-items:end;gap:4px;opacity:.8}
+.seven-bot-hub__visual-bars i{display:block;width:5px;border-radius:5px;background:var(--accent)}
+.seven-bot-hub__visual-bars i:nth-child(1){height:12px}.seven-bot-hub__visual-bars i:nth-child(2){height:22px}.seven-bot-hub__visual-bars i:nth-child(3){height:16px}.seven-bot-hub__visual-bars i:nth-child(4){height:31px}.seven-bot-hub__visual-bars i:nth-child(5){height:25px}
+.seven-bot-hub__visual-caption{position:absolute;left:13px;bottom:12px;color:#9baed0;font-size:8px;letter-spacing:.14em}
+.seven-bot-hub__card h2{font-size:20px;letter-spacing:-.025em}
+.seven-bot-hub__subtitle{color:#d6e4fa;font-size:12px}
+.seven-bot-hub__card p{min-height:58px;color:#aab8d2;font-size:12px}
+.seven-bot-hub__action{margin-top:4px;color:var(--accent);border-top-color:#a5b4fc24}
+.seven-bot-hub__card--mint{--accent:#4adeb0}.seven-bot-hub__card--violet{--accent:#b4a1ff}.seven-bot-hub__card--blue{--accent:#62c5ff}.seven-bot-hub__card--amber{--accent:#f5c779}.seven-bot-hub__card--rose{--accent:#ff91b4}
+@media(max-width:600px){.seven-bot-hub__intro{padding:48px 0 30px}.seven-bot-hub__card{min-height:340px}.seven-bot-hub__visual{height:120px}}
