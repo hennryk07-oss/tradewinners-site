@@ -491,14 +491,7 @@ export default function FlashBot() {
                 
                 
             </section>
-            <section className="seven-diagnostics">
-                <div className="seven-section-heading"><div><small>BACKGROUND INTELLIGENCE</small><h3>AI market decisions</h3></div><span>PRIVATE MARKET SCAN</span></div>
-                <div className="seven-ai-scan">
-                    <div className="seven-radar"><i>✦</i></div>
-                    <div><b>MARKET SELECTION RUNS IN THE BACKGROUND</b><p>SEVEN 7 evaluates eligible markets privately and displays only the strategy status. Market names and symbol lists are intentionally hidden from this dashboard.</p></div>
-                </div>
-            </section>
-            <section className="seven-history">
+           <section className="seven-history">
                 <div className="seven-section-heading"><div><small>RECENT ACTIVITY</small><h3>Trade results</h3></div><button onClick={()=>setTab(tab==='history'?'bot':'history')}>{tab==='history'?'HIDE HISTORY':'VIEW HISTORY'}</button></div>
                 {tab==='history'?(history.filter(h=>h.accountType===accountType).length?history.filter(h=>h.accountType===accountType).map((h,i)=><div className="seven-history-row" key={i}><span>{h.won?'WIN':'LOSS'} · {h.market} · entry {h.digit}</span><b className={h.pnl>=0?'seven-green':'seven-red'}>{h.pnl>=0?'+':''}{h.pnl.toFixed(2)} {currency}</b></div>):<p className="seven-empty">No completed trades yet.</p>):<div className="seven-empty">Trade outcomes will appear here after each contract settles.</div>}
             </section>
