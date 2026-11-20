@@ -202,7 +202,17 @@ export class DigitComboBotSession {
         const markets = this.scanner.snapshot().filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 1000 &&
             legs.every(leg => m.availableContracts.includes(leg.contractType))).sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.find(item => item.symbol !== this.selectedMarket) || markets[0];
-        if (!market) { this.phase = 'SCANNING'; this.reason = 'Waiting for a market that Deriv confirms supports both contracts in this bot.'; return; }
+        if (!market) {
+            const scan = this.scanner.snapshot();
+            const verified = scan.filter(item => DIGIT_COMBO_LEGS[this.strategyId].every(leg => item.availableContracts.includes(leg.contractType)));
+            const checked = scan.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length;
+            const bestSamples = scan.reduce((best, item) => Math.max(best, item.sampleCount), 0);
+            this.phase = 'SCANNING';
+            if (!checked) this.reason = 'Discovering active Deriv volatility markets and checking this bot’s exact contract legs.';
+            else if (!verified.length) this.reason = 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
+            else this.reason = `Both contract legs are verified on ${verified.length} market(s). Collecting the required 1,000 historical/live ticks; strongest current sample: ${bestSamples}.`;
+            return;
+        }
         const samples = this.scanner.getSamples(market.symbol);
         const requests = buildDigitComboProposalRequests(this.strategyId, { symbol: market.symbol, stake: this.config.stake, currency: this.currency });
         const ids = new Map<number, DigitComboContractType>();
