@@ -44,13 +44,14 @@ export default function StrategyTerminal() {
     const restoringRef = useRef(false);
     const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
     const [account, setAccount] = useState<DerivAccount | null>(null);
+    const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
     const [status, setStatus] = useState('OFFLINE');
     const [connecting, setConnecting] = useState(false);
     const [stake, setStake] = useState('0.35');
     const [maxDailyLoss, setMaxDailyLoss] = useState('5.00');
     const [maxLosses, setMaxLosses] = useState('3');
 
-    const connectDemo = useCallback(async (selected: DerivAccount, accessToken: string) => {
+    const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
         if (!validId) return;
         sessionRef.current?.stop('Replacing the demo connection.');
         digitComboSessionRef.current?.stop('Replacing the demo connection.');
@@ -58,7 +59,7 @@ export default function StrategyTerminal() {
         digitComboSessionRef.current = null;
         socketRef.current?.close();
         setConnecting(true);
-        setStatus('GENERATING SECURE DEMO LINK');
+        setStatus(`GENERATING SECURE ${selected.account_type.toUpperCase()} LINK`);
         try {
             const url = await DerivWSAccountsService.fetchOTPWebSocketURL(accessToken, selected.account_id);
             const ws = new WebSocket(url);
@@ -77,7 +78,7 @@ export default function StrategyTerminal() {
                     session.requestAccountSync();
                 }
                 setAccount(selected);
-                setStatus('CONNECTED · DEMO');
+                setStatus(`CONNECTED · ${selected.account_type.toUpperCase()}`);
                 setConnecting(false);
             };
             ws.onmessage = event => {
@@ -101,7 +102,7 @@ export default function StrategyTerminal() {
         } catch (error) {
             setConnecting(false);
             setStatus('CONNECTION FAILED');
-            setSnapshot(old => ({ ...old, lastReason: error instanceof Error ? error.message : 'Could not create the Deriv demo connection.' }));
+            setSnapshot(old => ({ ...old, lastReason: error instanceof Error ? error.message : `Could not create the Deriv ${selected.account_type} connection.` }));
         }
     }, [validId]);
 
@@ -111,23 +112,23 @@ export default function StrategyTerminal() {
         try {
             const auth = getAuthInfo();
             if (!auth?.access_token) {
-                setStatus('AUTHORIZE DEMO ACCOUNT');
+                setStatus(`AUTHORIZE DERIV ${accountMode.toUpperCase()} ACCOUNT`);
                 return;
             }
             let accounts = DerivWSAccountsService.getStoredAccounts() || [];
             try { accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token); } catch { /* Try cached demo accounts. */ }
-            const selected = accounts.find(item => item.account_type === 'demo' && item.account_id === localStorage.getItem('active_loginid'))
-                || accounts.find(item => item.account_type === 'demo');
+            const selected = accounts.find(item => item.account_type === accountMode && item.account_id === localStorage.getItem('active_loginid'))
+                || accounts.find(item => item.account_type === accountMode);
             if (!selected) {
-                setStatus('NO DEMO ACCOUNT FOUND');
-                setSnapshot(old => ({ ...old, lastReason: 'Deriv did not return a demo account. Authorize a demo account; real accounts are not accepted by these workspaces.' }));
+                setStatus(`NO ${accountMode.toUpperCase()} ACCOUNT FOUND`);
+                setSnapshot(old => ({ ...old, lastReason: `Deriv did not return an authorized ${accountMode} account. Authorize Deriv with trade permission and choose an account of this type.` }));
                 return;
             }
-            await connectDemo(selected, auth.access_token);
+            await connectAccount(selected, auth.access_token);
         } finally {
             restoringRef.current = false;
         }
-    }, [connectDemo, validId]);
+    }, [accountMode, connectAccount, validId]);
 
     useEffect(() => {
         void restoreSession();
@@ -141,7 +142,7 @@ export default function StrategyTerminal() {
         };
     }, [restoreSession]);
 
-    const authorizeDemo = async () => {
+    const authorizeAccount = async () => {
         sessionStorage.setItem('seven7_strategy_return_to', window.location.pathname);
         setConnecting(true);
         setStatus('OPENING DERIV AUTHORIZATION');
@@ -164,8 +165,9 @@ export default function StrategyTerminal() {
             maxConsecutiveLosses: Number(maxLosses),
             
         };
-        const result = digitComboSessionRef.current?.start('demo', config) || sessionRef.current?.start('demo', config);
-        setStatus(result?.started ? 'SCANNING · DEMO ONLY' : 'START BLOCKED');
+        if (accountMode === 'real' && !window.confirm('REAL ACCOUNT WARNING: This bot can place live Deriv contracts using your real funds. Losses are possible. Start this bot on the selected real account?')) return;
+        const result = digitComboSessionRef.current?.start(accountMode, config) || sessionRef.current?.start(accountMode, config);
+        setStatus(result?.started ? `RUNNING · ${accountMode.toUpperCase()}` : 'START BLOCKED');
     };
 
     const stopBot = () => {
@@ -208,22 +210,26 @@ export default function StrategyTerminal() {
                 <section className="seven-bot-workspace__purple">
                     <div className="seven-bot-workspace__heading">
                         <div>
-                            <span className="seven-bot-workspace__eyebrow">SEVEN 7 · BOT TERMINAL · DEMO ONLY</span>
+                            <span className="seven-bot-workspace__eyebrow">SEVEN 7 · INDEPENDENT BOT TERMINAL</span>
                             <h1>{engine.name}</h1>
                             <p>{engine.subtitle} <span>·</span> {engine.contracts} <span>·</span> {engine.duration.toUpperCase()}</p>
                         </div>
-                        <span className="seven-bot-workspace__mode">DEMO MODE</span>
+                        <span className="seven-bot-workspace__mode">{accountMode.toUpperCase()} MODE</span>
                     </div>
 
                     <div className="seven-bot-workspace__balance">
-                        <div><small>DEMO ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} <em>{snapshot.currency}</em></strong></div>
-                        <div className="seven-bot-workspace__account-state"><i /> {account?.account_id || 'Deriv demo account not connected'}</div>
+                        <div><small>{accountMode.toUpperCase()} ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} <em>{snapshot.currency}</em></strong></div>
+                        <div className="seven-bot-workspace__account-state"><i /> {account?.account_id || `Deriv ${accountMode} account not connected`}</div>
                     </div>
 
                     <div className="seven-bot-workspace__connect">
-                        <div><small>SECURE DERIV CONNECTION</small><b>{account ? 'Demo account authorized' : 'Connect your Deriv demo account'}</b></div>
-                        <button onClick={authorizeDemo} disabled={connecting}>
-                            {connecting ? 'CONNECTING…' : account ? 'RECONNECT DEMO' : 'CONNECT DEMO ACCOUNT'}
+                        <div><small>SECURE DERIV CONNECTION</small><b>{account ? `${accountMode.toUpperCase()} account authorized` : `Connect your Deriv ${accountMode} account`}</b></div>
+                        <div className="seven-bot-workspace__account-modes" role="group" aria-label="Deriv account type">
+                            <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => setAccountMode('demo')} disabled={connecting || snapshot.active}>DEMO</button>
+                            <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => setAccountMode('real')} disabled={connecting || snapshot.active}>REAL</button>
+                        </div>
+                        <button onClick={authorizeAccount} disabled={connecting}>
+                            {connecting ? 'CONNECTING…' : account ? `RECONNECT ${accountMode.toUpperCase()}` : `CONNECT ${accountMode.toUpperCase()} ACCOUNT`}
                         </button>
                     </div>
 
@@ -243,7 +249,7 @@ export default function StrategyTerminal() {
                         <button className="is-start" onClick={startBot} disabled={!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
-                    <p className="seven-bot-workspace__safety">Demo-account execution only. Fixed stake, one open contract at a time, and automatic loss limits. Real-account purchases are disabled.</p>
+                    <p className="seven-bot-workspace__safety">{accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
                 </section>
 
                 <section className="seven-bot-workspace__white">
@@ -275,7 +281,7 @@ export default function StrategyTerminal() {
                     </div>
                 </section>
 
-                <footer className="seven-bot-workspace__footer">SEVEN 7 · {engine.name.toUpperCase()} · DERIV DEMO WORKSPACE</footer>
+                <footer className="seven-bot-workspace__footer">SEVEN 7 · {engine.name.toUpperCase()} · DERIV {accountMode.toUpperCase()} WORKSPACE</footer>
             </div>
         </main>
     );
