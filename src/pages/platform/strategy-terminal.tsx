@@ -66,7 +66,7 @@ export default function StrategyTerminal() {
             ws.onopen = () => {
                 if (socketRef.current !== ws) return;
                 if (Object.prototype.hasOwnProperty.call(digitComboEngines, validId)) {
-                    const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id);
+                    const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id, true);
                     digitComboSessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
