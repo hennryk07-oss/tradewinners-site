@@ -1,19 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from '@/hooks/useStore';
+import { useApiBase } from '@/hooks/useApiBase';
+import { isDemoAccount } from '@/utils/account-helpers';
 import ChartWrapper from '@/pages/chart/chart-wrapper';
 import chart_api from '@/external/bot-skeleton/services/api/chart-api';
 import { api_base } from '@/external/bot-skeleton';
 import './sarah-ai-terminal.scss';
 
 type Candle = { epoch: number; open: number; high: number; low: number; close: number };
-type Analysis = { direction: 'RISE'|'FALL'|'SIDEWAYS'; contract_type: 'DIGITEVEN'|'DIGITODD'|null; confidence: number; should_trade: boolean; reason: string; digit_even_rate: number; digit_odd_rate: number };
-
+type Strategy = 'RISE_FALL' | 'EVEN_ODD';
+type Analysis = {
+    direction: 'RISE'|'FALL'|'SIDEWAYS';
+    contract_type: 'CALL'|'PUT'|'DIGITEVEN'|'DIGITODD'|null;
+    confidence: number;
+    should_trade: boolean;
+    reason: string;
+    digit_even_rate: number;
+    digit_odd_rate: number;
+    indicators: { macd: number; macd_signal: number; rsi: number; bop: number };
+};
+const isDemoLogin = (loginid:string) => isDemoAccount(loginid) || loginid.startsWith('VRT');
 const SYMBOLS = ['1HZ100V','R_100','1HZ50V','R_50','1HZ75V','R_75','1HZ25V','R_25','1HZ10V','R_10'];
+
 const SarahAITerminal = () => {
-    const { chart_store } = useStore();
+    const { chart_store, client } = useStore();
+    const { accountList, activeLoginid } = useApiBase();
     const [symbol,setSymbol] = useState('1HZ100V');
     const [granularity,setGranularity] = useState(60);
-    const [contractPreference,setContractPreference] = useState<'AUTO'|'DIGITEVEN'|'DIGITODD'>('AUTO');
+    const [strategy,setStrategy] = useState<Strategy>('RISE_FALL');
+    const [parityChoice,setParityChoice] = useState<'AUTO'|'DIGITEVEN'|'DIGITODD'>('AUTO');
     const [running,setRunning] = useState(false);
     const [chartReady,setChartReady] = useState(false);
     const [status,setStatus] = useState('Connect to Deriv to load live market data.');
@@ -25,6 +40,9 @@ const SarahAITerminal = () => {
     const [maxDailyLoss,setMaxDailyLoss] = useState('2.00');
     const [maxTrades,setMaxTrades] = useState('10');
     const [tradeStatus,setTradeStatus] = useState('Trading is stopped');
+    const [tradeCount,setTradeCount] = useState(0);
+    const [sessionPnl,setSessionPnl] = useState(0);
+    const [clock,setClock] = useState(new Date());
     const tradeBusy = useRef(false);
     const tradeSubscription = useRef<any>(null);
     const tradeApiRef = useRef<any>(null);
@@ -41,81 +59,38 @@ const SarahAITerminal = () => {
     const requestIds = useRef<Set<number>>(new Set());
     const marketSubscriptions = useRef<Set<string>>(new Set());
     const active = useRef(false);
+    const isDemo = isDemoLogin(String(activeLoginid || ''));
+    const currency = String((api_base.account_info as any)?.currency || '');
 
-    // Mount SmartCharts only after its dedicated Deriv socket is actually open.
-    // The shared chart adapter otherwise misses late socket initialization.
-    useEffect(() => {
-        chart_store.onSymbolChange(symbol);
-    }, [chart_store, symbol]);
-
-    useEffect(() => {
-        chart_store.updateGranularity(granularity);
-    }, [chart_store, granularity]);
+    useEffect(() => { const timer=window.setInterval(()=>setClock(new Date()),1000); return ()=>window.clearInterval(timer); },[]);
+    useEffect(() => { chart_store.onSymbolChange(symbol); }, [chart_store, symbol]);
+    useEffect(() => { chart_store.updateGranularity(granularity); }, [chart_store, granularity]);
 
     useEffect(() => {
-        let cancelled = false;
-        let attempts = 0;
-        const waitForChartSocket = () => {
-            const socket = chart_api.api?.connection;
-            if (socket?.readyState === 1) {
-                if (!cancelled) {
-                    setChartReady(true);
-                    setStatus('Official Deriv chart connection is ready.');
-                }
-                return;
-            }
-            attempts += 1;
-            if (attempts >= 80) {
-                if (!cancelled) setStatus('Chart connection is taking too long. Reconnect to Deriv and refresh this page.');
-                return;
-            }
-            if (!cancelled) window.setTimeout(waitForChartSocket, 250);
+        let cancelled=false, attempts=0;
+        const waitForChartSocket=()=>{
+            if(chart_api.api?.connection?.readyState===1){if(!cancelled){setChartReady(true);setStatus('Official Deriv chart connection is ready.');}return;}
+            attempts+=1;
+            if(attempts>=100){if(!cancelled)setStatus('Chart connection timed out. Reconnect to Deriv, then refresh.');return;}
+            if(!cancelled)window.setTimeout(waitForChartSocket,250);
         };
         waitForChartSocket();
-        return () => { cancelled = true; };
-    }, []);
+        return ()=>{cancelled=true;};
+    },[]);
 
-    const runAnalysis = useCallback(async (nextCandles: Candle[]) => {
-        if (!active.current || nextCandles.length < 12 || digits.current.length < 100) {
-            setStatus('Sarah is collecting enough live candles and last-digit observations before making a cautious assessment.');
-            return;
-        }
-        const latestEpoch = nextCandles[nextCandles.length-1]?.epoch || 0;
-        if (latestEpoch === lastAnalyzedEpoch.current) return;
-        lastAnalyzedEpoch.current = latestEpoch;
-        setBusy(true);
-        setStatus('Sarah AI is analysing candle direction and recent last-digit distribution…');
-        try {
-            const response = await fetch('/api/ai/market-analysis',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol,granularity,contractPreference,candles:nextCandles.slice(-50),lastDigits:digits.current.slice(-500)})});
-            const responseText = await response.text();
-            let result: {ok?:boolean;analysis?:Analysis;error?:string};
-            try { result = JSON.parse(responseText) as {ok?:boolean;analysis?:Analysis;error?:string}; }
-            catch { throw new Error(response.ok ? 'Sarah AI returned an unexpected server response. Refresh the terminal and try again.' : 'Sarah AI service is unavailable right now. Please retry shortly.'); }
-            if(!response.ok || !result.ok || !result.analysis) throw new Error(result.error || 'Sarah AI analysis is unavailable.');
-            if(active.current){
-                setAnalysis(result.analysis);
-                setStatus(result.analysis.should_trade?'Sarah found a candidate. Checking Deriv contract pricing and account limits…':'Sarah recommends waiting; no sufficiently supported entry was found.');
-                if(result.analysis.should_trade && result.analysis.contract_type && !tradeBusy.current){
-                    const api=api_base.api;
-                    const currency=String((api_base.account_info as any)?.currency||'');
-                    const amount=Number(stake);
-                    if(!api || !api_base.is_authorized || !currency || !Number.isFinite(amount) || amount<=0){setTradeStatus('Purchase blocked: authorize a Deriv account and enter a valid stake.');}
-                    else if(sessionTrades.current>=Math.max(1,Number(maxTrades)||1)){active.current=false;setRunning(false);setTradeStatus('Session trade limit reached.');setStatus('Sarah AI stopped at the configured trade limit.');}
-                    else if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached.');setStatus('Sarah AI stopped at the configured session-loss limit.');}
-                    else {
-                        tradeBusy.current=true;
-                        proposalReq.current=++reqId.current;
-                        setTradeStatus('Requesting a fresh '+result.analysis.contract_type+' proposal…');
-                        api.send({proposal:1,amount,basis:'stake',contract_type:result.analysis.contract_type,currency,duration:1,duration_unit:'t',underlying_symbol:symbol,req_id:proposalReq.current});
-                    }
-                }
-            }
-        } catch(error) {
-            if(active.current)setStatus(error instanceof Error?error.message:'Sarah AI could not complete the analysis.');
-        } finally { setBusy(false); }
-    },[symbol,granularity,contractPreference,stake,maxDailyLoss,maxTrades]);
+    const switchAccount = useCallback((demo:boolean) => {
+        if(running || tradeBusy.current || openContractId.current){setStatus('Stop Sarah and wait for any open contract to settle before switching accounts.');return;}
+        const target=accountList?.find((account:any)=>isDemoLogin(String(account.loginid))===demo);
+        if(!target){setStatus(demo?'No authorized Demo account is linked. Add a Deriv Demo account first.':'No authorized Real account is linked. Add a Deriv Real account first.');return;}
+        if(!demo && !window.confirm('Switch to your REAL Deriv account? Any trades started there can use deposited funds and may lose money.'))return;
+        localStorage.setItem('active_loginid',String(target.loginid));
+        client?.checkAndRegenerateWebSocket();
+        setStatus('Switching Deriv account. Waiting for the selected account to authorize…');
+        setAnalysis(null);
+        setTradeStatus('Account switch requested · '+(demo?'DEMO':'REAL'));
+    },[accountList,client,running]);
 
-    const attachTradeListener = () => {
+    const attachTradeListener = useCallback(() => {
         if(!api_base.api)return;
         if(tradeSubscription.current && tradeApiRef.current===api_base.api)return;
         try{tradeSubscription.current?.unsubscribe?.();}catch{}
@@ -124,23 +99,22 @@ const SarahAITerminal = () => {
             if(!data)return;
             if(data.error && (Number(data.req_id)===proposalReq.current || Number(data.req_id)===buyReq.current)){
                 tradeBusy.current=false;
-                setTradeStatus('Deriv rejected the request: '+String(data.error.message||'unknown error'));
+                setTradeStatus('Deriv rejected the trade request: '+String(data.error.message||'unknown error'));
                 return;
             }
             if(data.msg_type==='proposal' && Number(data.req_id)===proposalReq.current){
                 if(!active.current){tradeBusy.current=false;setTradeStatus('Stopped before purchase; no contract was bought.');return;}
-                const proposal=data.proposal;
-                const price=Number(proposal?.ask_price);
-                if(!proposal?.id || !Number.isFinite(price) || price<=0){tradeBusy.current=false;setTradeStatus('No valid Deriv proposal returned; no purchase made.');return;}
+                const proposal=data.proposal, price=Number(proposal?.ask_price);
+                if(!proposal?.id || !Number.isFinite(price) || price<=0){tradeBusy.current=false;setTradeStatus('Deriv did not return a valid price; no purchase made.');return;}
                 buyReq.current=++reqId.current;
-                setTradeStatus('Proposal accepted. Sending user-authorized purchase…');
+                setTradeStatus('Valid proposal received. Sending purchase request…');
                 api_base.api?.send({buy:proposal.id,price,req_id:buyReq.current});
             }
             if(data.msg_type==='buy' && Number(data.req_id)===buyReq.current){
                 const id=data.buy?.contract_id;
-                if(!id){tradeBusy.current=false;setTradeStatus('Purchase response had no contract ID. Check Deriv portfolio before restarting.');return;}
+                if(!id){tradeBusy.current=false;setTradeStatus('No contract ID returned. Check Deriv portfolio before restarting.');return;}
                 openContractId.current=String(id);
-                setTradeStatus('Contract '+id+' opened. Monitoring settlement; Stop blocks future purchases.');
+                setTradeStatus('Contract '+id+' purchased · monitoring settlement.');
                 api_base.api?.send({proposal_open_contract:1,contract_id:id,subscribe:1});
             }
             if(data.msg_type==='proposal_open_contract' && openContractId.current && String(data.proposal_open_contract?.contract_id)===openContractId.current){
@@ -148,107 +122,127 @@ const SarahAITerminal = () => {
                 if(contract.is_sold || (contract.status && contract.status!=='open')){
                     const pnl=Number(contract.profit)||0;
                     sessionNet.current+=pnl;sessionTrades.current+=1;
-                    setTradeStatus('Contract settled: '+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+String((api_base.account_info as any)?.currency||''));
+                    setSessionPnl(sessionNet.current);setTradeCount(sessionTrades.current);
+                    setTradeStatus('Settled '+(pnl>=0?'+':'')+pnl.toFixed(2)+' '+currency);
                     openContractId.current=null;tradeBusy.current=false;
-                    if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached. New purchases stopped.');}
+                    if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached. New trades stopped.');}
+                    else if(sessionTrades.current>=Math.max(1,Number(maxTrades)||1)){active.current=false;setRunning(false);setStatus('Sarah stopped at the configured trade limit.');}
                 }
             }
         });
-    };
+    },[currency,maxDailyLoss,maxTrades]);
 
     const stop = useCallback(() => {
-        active.current=false;
-        setRunning(false);
-        try { if(subscription.current) subscription.current.unsubscribe?.(); } catch {}
+        active.current=false;setRunning(false);
+        try{subscription.current?.unsubscribe?.();}catch{}
         subscription.current=null;
-        try { marketSubscriptions.current.forEach(id=>chart_api.api?.send({forget:id})); } catch {}
-        marketSubscriptions.current.clear();
-        requestIds.current.clear();
-        setStatus('Sarah AI stopped. No new market analysis or purchases will be initiated. Any contract already bought will settle normally.');
+        try{marketSubscriptions.current.forEach(id=>chart_api.api?.send({forget:id}));}catch{}
+        marketSubscriptions.current.clear();requestIds.current.clear();
+        setStatus('Sarah stopped. No new analysis or purchases will start. Already purchased contracts settle normally.');
     },[]);
 
-    const start = useCallback(() => {
-        const api=chart_api.api;
-        if(!api || api.connection?.readyState !== 1){setStatus('Deriv market connection is not ready. Wait for the chart to connect, then retry.');return;}
-        if(!api_base.api || api_base.api.connection?.readyState !== 1 || !api_base.is_authorized){setStatus('Connect and authorize a Deriv trading account before starting Sarah AI.');return;}
-        const loginId=String((api_base.account_info as any)?.loginid||'');
-        const isReal=!!loginId && !loginId.startsWith('VRT') && !loginId.startsWith('VRTC');
-        if(isReal && !window.confirm('REAL ACCOUNT WARNING: Sarah AI will place one-tick Even/Odd contracts using your deposited funds. Losses are possible. Continue?'))return;
-        if(tradeBusy.current || openContractId.current){setStatus('A previous contract is still being processed or settled. Wait before starting another session.');return;}
-        attachTradeListener();
-        sessionTrades.current=0;sessionNet.current=0;
-        setTradeStatus('Ready · '+(isReal?'REAL':'DEMO')+' account');
-        stop();
-        active.current=true;
-        digits.current=[];
-        candlesRef.current=[];
-        lastAnalyzedEpoch.current=0;
-        setCandles([]);
-        setTickCount(0);
-        setAnalysis(null);
-        setRunning(true);
-        setStatus('Connecting to live Deriv candles and tick data…');
-        subscription.current=api.onMessage().subscribe(({data}:any)=>{
-            if(!active.current || !data)return;
-            if(data.subscription?.id && requestIds.current.has(Number(data.req_id)))marketSubscriptions.current.add(String(data.subscription.id));
-            if(data.error){if(requestIds.current.has(Number(data.req_id))){const message='Deriv market feed error: '+String(data.error.message||'request rejected')+'. Check the selected market and reconnect if needed.';stop();setStatus(message);}return;}
-            if(data.msg_type==='candles' && Array.isArray(data.candles)){
+    const runAnalysis = useCallback(async(nextCandles:Candle[])=>{
+        if(!active.current || nextCandles.length<35 || (strategy==='EVEN_ODD' && digits.current.length<200))return;
+        const epoch=nextCandles[nextCandles.length-1]?.epoch||0;
+        if(epoch===lastAnalyzedEpoch.current)return;
+        lastAnalyzedEpoch.current=epoch;
+        setBusy(true);
+        setStatus(strategy==='RISE_FALL'?'Sarah is calculating MACD, RSI and Balance of Power, then checking the candle structure…':'Sarah is analysing the last-digit sample for Even/Odd…');
+        try{
+            const response=await fetch('/api/ai/market-analysis',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol,granularity,strategy,parityChoice,candles:nextCandles.slice(-100),lastDigits:digits.current.slice(-500)})});
+            const responseText=await response.text();
+            let result:{ok?:boolean;analysis?:Analysis;error?:string};
+            try{result=JSON.parse(responseText);}catch{throw new Error(response.ok?'Sarah AI returned an invalid server response.':'Sarah AI service is unavailable.');}
+            if(!response.ok||!result.ok||!result.analysis)throw new Error(result.error||'Sarah analysis failed.');
+            if(!active.current)return;
+            setAnalysis(result.analysis);
+            if(!result.analysis.should_trade||!result.analysis.contract_type){setStatus('Sarah recommends WAIT. The required signal filters are not aligned.');return;}
+            if(tradeBusy.current||openContractId.current){setStatus('Signal noted; waiting for the current contract to settle before another trade.');return;}
+            const api=api_base.api, tradeCurrency=String((api_base.account_info as any)?.currency||'');
+            const amount=Number(stake);
+            if(!api||!api_base.is_authorized||api.connection?.readyState!==1||!tradeCurrency||!Number.isFinite(amount)||amount<=0){setTradeStatus('Trade blocked: selected Deriv account is not authorized or stake is invalid.');return;}
+            if(sessionTrades.current>=Math.max(1,Number(maxTrades)||1)){active.current=false;setRunning(false);setTradeStatus('Session trade limit reached.');return;}
+            if(sessionNet.current<=-Math.max(0.35,Number(maxDailyLoss)||2)){active.current=false;setRunning(false);setTradeStatus('Session loss limit reached.');return;}
+            tradeBusy.current=true;proposalReq.current=++reqId.current;
+            setTradeStatus('Requesting Deriv '+result.analysis.contract_type+' proposal…');
+            api.send({proposal:1,amount,basis:'stake',contract_type:result.analysis.contract_type,currency:tradeCurrency,duration:1,duration_unit:'t',underlying_symbol:symbol,req_id:proposalReq.current});
+        }catch(error){if(active.current)setStatus(error instanceof Error?error.message:'Sarah could not complete the analysis.');}
+        finally{setBusy(false);}
+    },[symbol,granularity,strategy,parityChoice,stake,maxDailyLoss,maxTrades]);
+
+    const start=useCallback(()=>{
+        const marketApi=chart_api.api, tradingApi=api_base.api;
+        if(!marketApi||marketApi.connection?.readyState!==1){setStatus('Deriv market feed is not connected. Wait for the chart connection, then retry.');return;}
+        if(!tradingApi||tradingApi.connection?.readyState!==1||!api_base.is_authorized){setStatus('Authorize the selected Deriv account before starting Sarah.');return;}
+        const loginId=String((api_base.account_info as any)?.loginid||activeLoginid||'');
+        if(!loginId){setStatus('Deriv did not provide an active account ID. Reconnect and retry.');return;}
+        const actualDemo=isDemoAccount(loginId);
+        if(!actualDemo&&!window.confirm('REAL ACCOUNT WARNING: Sarah can automatically purchase one-tick contracts using deposited funds. Losses are possible. Continue?'))return;
+        if(tradeBusy.current||openContractId.current){setStatus('A previous contract is still processing or settling. Wait before restarting.');return;}
+        attachTradeListener();sessionTrades.current=0;sessionNet.current=0;setTradeCount(0);setSessionPnl(0);
+        stop();active.current=true;digits.current=[];candlesRef.current=[];lastAnalyzedEpoch.current=0;
+        setCandles([]);setTickCount(0);setAnalysis(null);setRunning(true);
+        setTradeStatus('Ready · '+(actualDemo?'DEMO':'REAL')+' · '+loginId);
+        setStatus('Subscribing to live candles and tick prices…');
+        subscription.current=marketApi.onMessage().subscribe(({data}:any)=>{
+            if(!active.current||!data)return;
+            if(data.subscription?.id&&requestIds.current.has(Number(data.req_id)))marketSubscriptions.current.add(String(data.subscription.id));
+            if(data.error){if(requestIds.current.has(Number(data.req_id))){const message='Deriv feed error: '+String(data.error.message||'request rejected');stop();setStatus(message);}return;}
+            if(data.msg_type==='candles'&&Array.isArray(data.candles)){
                 const parsed=data.candles.map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter((c:Candle)=>Object.values(c).every(Number.isFinite));
-                candlesRef.current=parsed;
-                setCandles(parsed);
-                setStatus('Live Deriv candle feed connected. Collecting tick digits for Sarah AI…');
-                if(digits.current.length>=100)void runAnalysis(parsed);
+                candlesRef.current=parsed;setCandles(parsed);
+                if(strategy==='RISE_FALL'||digits.current.length>=200)void runAnalysis(parsed);
             }
-            if(data.msg_type==='ohlc' && data.ohlc){
-                const c=data.ohlc;
-                const next={epoch:Number(c.open_time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)};
+            if(data.msg_type==='ohlc'&&data.ohlc){
+                const c=data.ohlc,next={epoch:Number(c.open_time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)};
                 if(Object.values(next).every(Number.isFinite)){
-                    const old=candlesRef.current;
-                    const updated=old.length && old[old.length-1].epoch===next.epoch?[...old.slice(0,-1),next]:[...old,next].slice(-100);
-                    candlesRef.current=updated;
-                    setCandles(updated);
-                    if(old.length && old[old.length-1].epoch!==next.epoch)void runAnalysis(updated);
+                    const old=candlesRef.current,updated=old.length&&old[old.length-1].epoch===next.epoch?[...old.slice(0,-1),next]:[...old,next].slice(-120);
+                    candlesRef.current=updated;setCandles(updated);
+                    if(old.length&&old[old.length-1].epoch!==next.epoch)void runAnalysis(updated);
                 }
             }
-            if(data.msg_type==='tick' && data.tick){
+            if(data.msg_type==='tick'&&data.tick){
                 const price=Number(data.tick.quote);
                 if(Number.isFinite(price)){
-                    const decimals=Number(data.tick.pip_size ?? 2);
-                    const digit=Number(price.toFixed(decimals).replace('.','').slice(-1));
-                    if(Number.isInteger(digit)&&digit>=0&&digit<=9){digits.current=[...digits.current,digit].slice(-1000);setTickCount(digits.current.length);if(digits.current.length===100&&candlesRef.current.length>=12)void runAnalysis(candlesRef.current);}
+                    const decimals=Number(data.tick.pip_size??2),digit=Number(price.toFixed(decimals).replace('.','').slice(-1));
+                    if(Number.isInteger(digit)&&digit>=0&&digit<=9){digits.current=[...digits.current,digit].slice(-1000);setTickCount(digits.current.length);
+                        if(strategy==='EVEN_ODD'&&digits.current.length>=200&&digits.current.length%10===0&&candlesRef.current.length>=35)void runAnalysis(candlesRef.current);
+                    }
                 }
             }
         });
-        const candleRequestId=++reqId.current;
-        const tickRequestId=++reqId.current;
-        requestIds.current=new Set([candleRequestId,tickRequestId]);
-        api.send({ticks_history:symbol,style:'candles',granularity,count:80,end:'latest',subscribe:1,req_id:candleRequestId});
-        api.send({ticks:symbol,subscribe:1,req_id:tickRequestId});
-    },[granularity,runAnalysis,stop,symbol,stake,maxDailyLoss,maxTrades]);
+        const candleId=++reqId.current,tickId=++reqId.current;
+        requestIds.current=new Set([candleId,tickId]);
+        marketApi.send({ticks_history:symbol,style:'candles',granularity,count:100,end:'latest',subscribe:1,req_id:candleId});
+        marketApi.send({ticks:symbol,subscribe:1,req_id:tickId});
+    },[activeLoginid,attachTradeListener,granularity,runAnalysis,stop,strategy,symbol]);
 
     useEffect(()=>()=>{active.current=false;try{subscription.current?.unsubscribe?.();}catch{};try{marketSubscriptions.current.forEach(id=>chart_api.api?.send({forget:id}));}catch{};marketSubscriptions.current.clear();try{tradeSubscription.current?.unsubscribe?.();}catch{};tradeSubscription.current=null;tradeApiRef.current=null;},[]);
 
-    const evenRate=analysis?.digit_even_rate;
-    const oddRate=analysis?.digit_odd_rate;
+    const accountLabel=isDemo?'DEMO ACCOUNT':'REAL ACCOUNT';
+    const fmt=(n:number)=>Number.isFinite(n)?n.toFixed(4):'—';
     return <><section id='sarah-market-desk' className='sarah-terminal'>
-        <div className='sarah-terminal__heading'><div><small>SEVEN 7 · LIVE DERIV TERMINAL</small><h2>Sarah AI Market Desk</h2><p>Official Deriv SmartCharts with live candle and tick analysis.</p></div><span className={running?'is-live':''}>{running?'LIVE ANALYSIS':'STOPPED'}</span></div>
-        <div className='sarah-terminal__chart'>{chartReady?<ChartWrapper show_digits_stats={false}/>:<div className='sarah-terminal__chart-loading'>Connecting to the official Deriv SmartCharts feed…</div>}</div>
+        <div className='sarah-terminal__heading'><div><small>SEVEN 7 · LIVE DERIV TERMINAL</small><h2>Sarah AI Market Desk</h2><p>Live Deriv SmartCharts · indicator-led analysis · automatic execution.</p></div><span className={running?'is-live':''}>{running?'LIVE ANALYSIS':'STOPPED'}</span></div>
+        <div className='sarah-terminal__account-bar'><div><small>ACTIVE DERIV ACCOUNT</small><b>{accountLabel} · {String(activeLoginid||'NOT CONNECTED')}</b><strong>Balance: {String((api_base.account_info as any)?.balance??'—')} {currency}</strong></div><div className='sarah-terminal__account-buttons'><button className={isDemo?'selected':''} onClick={()=>switchAccount(true)} disabled={running}>DEMO ACCOUNT</button><button className={!isDemo&&!!activeLoginid?'selected real':''} onClick={()=>switchAccount(false)} disabled={running}>REAL ACCOUNT</button></div></div>
+        <div className='sarah-terminal__chart'>{chartReady?<ChartWrapper show_digits_stats={false}/>:<div className='sarah-terminal__chart-loading'>Connecting to official Deriv SmartCharts…</div>}</div>
         <div className='sarah-terminal__controls'>
             <label>Market<select value={symbol} onChange={e=>setSymbol(e.target.value)} disabled={running}>{SYMBOLS.map(item=><option key={item} value={item}>{item}</option>)}</select></label>
             <label>Candle interval<select value={granularity} onChange={e=>setGranularity(Number(e.target.value))} disabled={running}><option value={60}>1 minute</option><option value={300}>5 minutes</option><option value={900}>15 minutes</option><option value={3600}>1 hour</option></select></label>
-            <label>contract_type<select value={contractPreference} onChange={e=>setContractPreference(e.target.value as any)} disabled={running}><option value='AUTO'>Sarah chooses Even / Odd</option><option value='DIGITEVEN'>DIGITEVEN</option><option value='DIGITODD'>DIGITODD</option></select></label>
-            <label>Stake amount<input type='number' min='0.35' step='0.01' value={stake} onChange={e=>setStake(e.target.value)} disabled={running}/></label>
+            <label>Trading strategy<select value={strategy} onChange={e=>setStrategy(e.target.value as Strategy)} disabled={running}><option value='RISE_FALL'>Sarah AI · Rise / Fall (MACD + RSI + BOP)</option><option value='EVEN_ODD'>Even / Odd · last-digit analysis only</option></select></label>
+            {strategy==='EVEN_ODD'&&<label>Even / Odd choice<select value={parityChoice} onChange={e=>setParityChoice(e.target.value as any)} disabled={running}><option value='AUTO'>Sarah chooses Even or Odd</option><option value='DIGITEVEN'>Even only</option><option value='DIGITODD'>Odd only</option></select></label>}
+            <label>Stake ({currency||'account currency'})<input type='number' min='0.35' step='0.01' value={stake} onChange={e=>setStake(e.target.value)} disabled={running}/></label>
             <label>Max session loss<input type='number' min='0.35' step='0.01' value={maxDailyLoss} onChange={e=>setMaxDailyLoss(e.target.value)} disabled={running}/></label>
             <label>Max trades<input type='number' min='1' max='100' value={maxTrades} onChange={e=>setMaxTrades(e.target.value)} disabled={running}/></label>
-            <div className='sarah-terminal__buttons'><button onClick={start} disabled={running||busy}>▶ START</button><button onClick={stop} disabled={!running}>■ STOP</button></div>
+            <div className='sarah-terminal__buttons'><button onClick={start} disabled={running||busy}>▶ START SARAH</button><button onClick={stop} disabled={!running}>■ STOP</button></div>
         </div>
         <div className='sarah-terminal__status'><i className={running?'is-live':''}/>{status}</div>
         <div className='sarah-terminal__status'><i className={tradeBusy.current?'is-live':''}/>{tradeStatus}</div>
         <div className='sarah-terminal__insights'>
-            <div><small>LIVE CANDLES</small><b>{candles.length}</b></div><div><small>LAST DIGITS COLLECTED</small><b>{tickCount}</b></div><div><small>MARKET DIRECTION</small><b>{analysis?.direction||'WAITING'}</b></div><div><small>AI contract_type</small><b>{analysis?.contract_type||'NO SIGNAL'}</b></div>
+            <div><small>LOCAL TIME</small><b>{clock.toLocaleTimeString()}</b></div><div><small>LIVE CANDLES</small><b>{candles.length}</b></div><div><small>TICK DIGITS</small><b>{tickCount}</b></div><div><small>SESSION TRADES</small><b>{tradeCount}</b></div>
+            <div><small>MACD / SIGNAL</small><b>{analysis?fmt(analysis.indicators.macd)+' / '+fmt(analysis.indicators.macd_signal):'Calculating…'}</b></div><div><small>RSI (14)</small><b>{analysis?analysis.indicators.rsi.toFixed(2):'Calculating…'}</b></div><div><small>BALANCE OF POWER</small><b>{analysis?fmt(analysis.indicators.bop):'Calculating…'}</b></div><div><small>SESSION P/L</small><b>{sessionPnl>=0?'+':''}{sessionPnl.toFixed(2)} {currency}</b></div>
         </div>
-        {analysis&&<div className='sarah-terminal__analysis'><div className='sarah-terminal__analysis-top'><b>Sarah AI assessment</b><strong>{analysis.should_trade?'SIGNAL CANDIDATE':'WAIT / NO TRADE'}</strong></div><p>{analysis.reason}</p><div className='sarah-terminal__rates'><span>Even last digits: {((evenRate||0)*100).toFixed(1)}%</span><span>Odd last digits: {((oddRate||0)*100).toFixed(1)}%</span><span>Confidence: {(analysis.confidence*100).toFixed(0)}%</span></div></div>}
-        <p className='sarah-terminal__disclaimer'>Sarah AI can request and buy a one-tick DIGITEVEN or DIGITODD contract after a signal passes the AI and parity filters. Stop blocks new purchases; an already-bought contract settles normally. Even/Odd outcomes depend on the final price digit, not candle colour; historical frequencies do not guarantee future outcomes. Test on demo before any real-money trading.</p>
-    </section><aside className='sarah-floating-assistant' aria-live='polite'><span className={running?'is-live':''}></span><div><b>Sarah AI</b><small>{running?'LIVE · '+(analysis?.direction||'ANALYSING'):chartReady?'READY · MARKET DESK':'CONNECTING'}</small></div><button type='button' onClick={()=>document.getElementById('sarah-market-desk')?.scrollIntoView({behavior:'smooth',block:'start'})}>Open desk ↑</button></aside></>;
+        {analysis&&<div className='sarah-terminal__analysis'><div className='sarah-terminal__analysis-top'><b>Sarah AI · {strategy==='RISE_FALL'?'INDICATOR ANALYSIS':'LAST-DIGIT ANALYSIS'}</b><strong>{analysis.should_trade?'TRADE SIGNAL':'WAIT · NO TRADE'}</strong></div><p>{analysis.reason}</p><div className='sarah-terminal__rates'><span>Direction: {analysis.direction}</span><span>Contract: {analysis.contract_type||'NONE'}</span><span>Confidence: {(analysis.confidence*100).toFixed(0)}%</span>{strategy==='EVEN_ODD'&&<><span>Even: {(analysis.digit_even_rate*100).toFixed(1)}%</span><span>Odd: {(analysis.digit_odd_rate*100).toFixed(1)}%</span></>}</div></div>}
+        <p className='sarah-terminal__disclaimer'>Rise/Fall uses MACD, RSI and Balance of Power. Even/Odd uses last-digit statistics only and does not use those indicators. Sarah requests a fresh Deriv price proposal before each purchase. Execution is subject to market data, network, Deriv approval and configured limits; it is not guaranteed instant. One-tick contracts can lose the full stake. Demo-test before considering real funds.</p>
+    </section><aside className='sarah-floating-assistant' aria-live='polite'><span className={running?'is-live':''}></span><div><b>Sarah AI</b><small>{running?'LIVE · '+(busy?'ANALYSING':analysis?.direction||'COLLECTING DATA'):chartReady?'READY · '+accountLabel:'CONNECTING'}</small></div><button type='button' onClick={()=>document.getElementById('sarah-market-desk')?.scrollIntoView({behavior:'smooth',block:'start'})}>Open dashboard ↑</button></aside></>;
 };
 export default SarahAITerminal;
