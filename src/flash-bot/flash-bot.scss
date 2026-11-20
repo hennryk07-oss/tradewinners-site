@@ -174,3 +174,42 @@
 .seven-app .seven-ai-scan{background:linear-gradient(110deg,#e0f2fe,#eef2ff,#dcfce7);border:1px solid #bfdbfe}
 .seven-app .seven-topbar-logo{display:block;width:124px;height:auto}
 .seven-app .seven-welcome-logo{display:block;width:min(220px,70%);height:auto;margin:0 auto 20px}
+
+
+/* Shared SEVEN 7 purple control dashboard + white live workspace for every native strategy terminal. */
+.seven-app{background:#fff;color:#171323;padding-bottom:0}
+.seven-app .seven-topbar{background:linear-gradient(115deg,#160d2e 0%,#25134b 55%,#35206b 100%);min-height:76px}
+.seven-app .seven-dashboard{max-width:980px;margin:0 auto;padding:22px 18px 54px;gap:0;background:#fff}
+.seven-app .seven-overview,.seven-app .seven-controls{background:linear-gradient(155deg,#1a1035 0%,#28164e 65%,#321d62 100%);color:#fff;border:0;border-radius:0;box-shadow:none}
+.seven-app .seven-overview{border-radius:24px 24px 0 0;padding:25px 25px 16px}
+.seven-app .seven-overview-heading small,.seven-app .seven-section-heading small{color:#b8a8d8}
+.seven-app .seven-overview-heading h2{font-size:clamp(22px,4vw,30px);color:#fff}
+.seven-app .seven-overview-heading p{color:#d2c7e6}
+.seven-app .seven-mode{background:#ffffff14;color:#e8dcff;border-color:#ffffff28}
+.seven-app .seven-balance{background:linear-gradient(110deg,#493080,#6546a4);border:1px solid #ffffff16}
+.seven-app .seven-balance small,.seven-app .seven-account-bottom small{color:#d7c9ef}
+.seven-app .seven-account-bottom b{color:#fff}
+.seven-app .seven-account-bottom button{background:#a78bfa;color:#1c1038}
+.seven-app .seven-controls{border-radius:0 0 24px 24px;padding:20px 25px 25px}
+.seven-app .seven-section-heading h3{color:#fff}
+.seven-app .seven-section-heading>span{background:#ffffff14;color:#e4d9f7}
+.seven-app .seven-fields label{color:#c9bce0}
+.seven-app .seven-fields input{background:#ffffff12;border-color:#ffffff2b;color:#fff}
+.seven-app .seven-fields input:focus{border-color:#c4b5fd;box-shadow:0 0 0 3px #c4b5fd25}
+.seven-app .seven-actions{margin-top:22px}
+.seven-app .seven-start{background:#34d399;color:#062d22}
+.seven-app .seven-stop{background:#fee2e2;color:#991b1b}
+.seven-app .seven-live,.seven-app .seven-history{background:#fff;border:1px solid #e9e6f2;border-radius:20px;margin-top:18px;padding:22px;box-shadow:0 5px 22px #21123c0a}
+.seven-app .seven-live .seven-section-heading h3,.seven-app .seven-history .seven-section-heading h3{color:#24163f}
+.seven-app .seven-live .seven-section-heading>span,.seven-app .seven-history .seven-section-heading>span{background:#f2effb;color:#5b4780}
+.seven-app .seven-trade-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+.seven-app .seven-trade-grid>div{min-width:0;padding:14px;border:1px solid #eeeaf5;border-radius:13px;background:#faf9fd}
+.seven-app .seven-trade-grid small{display:block;color:#8c829e;font-size:9px;letter-spacing:1px;font-weight:800}
+.seven-app .seven-trade-grid b{display:block;margin-top:7px;color:#2c2140;font-size:13px;overflow-wrap:anywhere}
+.seven-app .seven-ai-scan{display:flex;align-items:center;gap:15px;margin-top:16px;padding:17px;border-radius:15px;background:#f6f3fc;border:1px solid #ece5f8;color:#38245a}
+.seven-app .seven-ai-scan p{margin:6px 0 0;color:#756889;font-size:12px;line-height:1.55}
+.seven-app .seven-radar{flex:0 0 42px;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#e9ddff;color:#7549bd}
+.seven-app .seven-history-row{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #f0edf5;font-size:11px;color:#625771}
+.seven-app .seven-empty{color:#8c829e;font-size:12px}
+.seven-app .seven-footer{padding:24px 0 0;text-align:center;color:#8c829e;font-size:9px;letter-spacing:1px}
+@media(max-width:700px){.seven-app .seven-trade-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.seven-app .seven-overview,.seven-app .seven-controls,.seven-app .seven-live,.seven-app .seven-history{padding:18px}.seven-app .seven-account-bottom{align-items:flex-start;flex-direction:column}.seven-app .seven-account-bottom button{width:100%}}
