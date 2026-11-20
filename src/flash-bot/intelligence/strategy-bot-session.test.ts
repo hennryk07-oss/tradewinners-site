@@ -62,7 +62,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('runs the Rise/Fall candle signal through fresh proposals, demo buy and settlement', () => {
+    it.each(['demo', 'real'] as const)('runs the Rise/Fall candle signal through fresh proposals, %s buy and settlement', accountType => {
         const { socket, sent } = createSocket();
         const updates: any[] = [];
         const session = new StrategyBotSession('rise-fall', socket, snapshot => updates.push(snapshot), 'CR-DEMO-RF-FLOW');
@@ -71,7 +71,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.requestAccountSync();
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
         session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
-        expect(session.start('demo', config).started).toBe(true);
+        expect(session.start(accountType, config).started).toBe(true);
 
         const discovery = sent.find(item => item.active_symbols === 'full');
         session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
