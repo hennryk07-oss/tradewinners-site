@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useStore } from '@/hooks/useStore';
 import ChartWrapper from '@/pages/chart/chart-wrapper';
 import chart_api from '@/external/bot-skeleton/services/api/chart-api';
 import { api_base } from '@/external/bot-skeleton';
@@ -9,6 +10,7 @@ type Analysis = { direction: 'RISE'|'FALL'|'SIDEWAYS'; contract_type: 'DIGITEVEN
 
 const SYMBOLS = ['1HZ100V','R_100','1HZ50V','R_50','1HZ75V','R_75','1HZ25V','R_25','1HZ10V','R_10'];
 const SarahAITerminal = () => {
+    const { chart_store } = useStore();
     const [symbol,setSymbol] = useState('1HZ100V');
     const [granularity,setGranularity] = useState(60);
     const [contractPreference,setContractPreference] = useState<'AUTO'|'DIGITEVEN'|'DIGITODD'>('AUTO');
@@ -42,6 +44,14 @@ const SarahAITerminal = () => {
 
     // Mount SmartCharts only after its dedicated Deriv socket is actually open.
     // The shared chart adapter otherwise misses late socket initialization.
+    useEffect(() => {
+        chart_store.onSymbolChange(symbol);
+    }, [chart_store, symbol]);
+
+    useEffect(() => {
+        chart_store.updateGranularity(granularity);
+    }, [chart_store, granularity]);
+
     useEffect(() => {
         let cancelled = false;
         let attempts = 0;
@@ -178,7 +188,7 @@ const SarahAITerminal = () => {
         subscription.current=api.onMessage().subscribe(({data}:any)=>{
             if(!active.current || !data)return;
             if(data.subscription?.id && requestIds.current.has(Number(data.req_id)))marketSubscriptions.current.add(String(data.subscription.id));
-            if(data.error){setStatus('Deriv market feed error: '+String(data.error.message||'request rejected')+'. Check the selected market and reconnect if needed.');active.current=false;setRunning(false);return;}
+            if(data.error){const message='Deriv market feed error: '+String(data.error.message||'request rejected')+'. Check the selected market and reconnect if needed.';stop();setStatus(message);return;}
             if(data.msg_type==='candles' && Array.isArray(data.candles)){
                 const parsed=data.candles.map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter((c:Candle)=>Object.values(c).every(Number.isFinite));
                 candlesRef.current=parsed;
