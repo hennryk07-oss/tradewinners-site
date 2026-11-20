@@ -51,6 +51,7 @@ const SarahAITerminal = () => {
     const tradeBusy = useRef(false);
     const tradeSubscription = useRef<any>(null);
     const tradeApiRef = useRef<any>(null);
+    const analysisRef = useRef<Analysis|null>(null);
     const proposalReq = useRef(0);
     const buyReq = useRef(0);
     const openContractId = useRef<string|null>(null);
@@ -97,7 +98,7 @@ const SarahAITerminal = () => {
 
     const attachTradeListener = useCallback(() => {
         if(!api_base.api)return;
-        if(tradeSubscription.current && tradeApiRef.current===api_base.api)return;
+        // Rebind on each Start so current risk settings and strategy mode are captured.
         try{tradeSubscription.current?.unsubscribe?.();}catch{}
         tradeApiRef.current=api_base.api;
         tradeSubscription.current=api_base.api.onMessage().subscribe(({data}:any)=>{
@@ -120,7 +121,7 @@ const SarahAITerminal = () => {
                 if(!id){tradeBusy.current=false;setTradeStatus('No contract ID returned. Check Deriv portfolio before restarting.');return;}
                 openContractId.current=String(id);
                 const candle=candlesRef.current[candlesRef.current.length-1];
-                if(candle)setEntryPoint({epoch:candle.epoch,price:candle.close,contract:String(data.buy?.contract_type||contractMode),direction:analysis?.direction||'—'});
+                if(candle)setEntryPoint({epoch:candle.epoch,price:candle.close,contract:String(data.buy?.contract_type||contractMode),direction:analysisRef.current?.direction||'—'});
                 setTradeStatus('Contract '+id+' purchased · entry confirmed · monitoring settlement.');
                 api_base.api?.send({proposal_open_contract:1,contract_id:id,subscribe:1});
             }
@@ -163,6 +164,7 @@ const SarahAITerminal = () => {
             if(!response.ok||!result.ok||!result.analysis)throw new Error(result.error||'Sarah analysis failed.');
             if(!active.current)return;
             setAnalysis(result.analysis);
+            analysisRef.current=result.analysis;
             if(!result.analysis.should_trade||!result.analysis.contract_type){setStatus('Sarah recommends WAIT. The required signal filters are not aligned.');return;}
             let executionContract:string=result.analysis.contract_type;
             if(strategy==='RISE_FALL'){
