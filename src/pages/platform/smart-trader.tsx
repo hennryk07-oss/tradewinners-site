@@ -226,6 +226,7 @@ const SmartTrader = () => {
         localStorage.setItem('active_loginid', String(target.loginid));
         client?.checkAndRegenerateWebSocket();
         setQuote(null);
+        pendingOptions.current = null;
         setTradeStatus('Switching account to ' + (demo ? 'DEMO' : 'REAL') + '…');
     }, [accountList, busy, client]);
 
@@ -240,6 +241,10 @@ const SmartTrader = () => {
         }
         if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(durationValue) || durationValue < 1) {
             setQuoteStatus('Enter a valid stake and whole-number duration.');
+            return;
+        }
+        if (!availableContracts.includes(contractType)) {
+            setQuoteStatus(availabilityStatus || 'This contract is not available for the selected market on Deriv.');
             return;
         }
         if (openContractId.current || pendingBuy.current) {
@@ -316,6 +321,7 @@ const SmartTrader = () => {
         pendingQuote.current = false;
         proposalReq.current += 1;
         setQuote(null);
+        pendingOptions.current = null;
         setQuoteStatus('Quote cleared. No contract was purchased.');
         setBusy(false);
     };
