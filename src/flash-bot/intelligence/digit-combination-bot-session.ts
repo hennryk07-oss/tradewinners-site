@@ -199,7 +199,7 @@ export class DigitComboBotSession {
     private tryProposals(): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.contract || Date.now() - this.lastProposalAt < 12000) return;
         const legs = DIGIT_COMBO_LEGS[this.strategyId];
-        const markets = this.scanner.snapshot().filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 100 &&
+        const markets = this.scanner.snapshot().filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 1000 &&
             legs.every(leg => m.availableContracts.includes(leg.contractType))).sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.find(item => item.symbol !== this.selectedMarket) || markets[0];
         if (!market) { this.phase = 'SCANNING'; this.reason = 'Waiting for a market that Deriv confirms supports both contracts in this bot.'; return; }
@@ -312,7 +312,7 @@ export class DigitComboBotSession {
         return {
             active: this.active, connected: this.connected, portfolioReady: this.portfolioReady, balance: this.balance, currency: this.currency,
             phase: this.phase, sampleCount: markets.reduce((max, item) => Math.max(max, item.sampleCount), 0),
-            eligibleMarkets: markets.filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 100 &&
+            eligibleMarkets: markets.filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 1000 &&
                 DIGIT_COMBO_LEGS[this.strategyId].every(leg => m.availableContracts.includes(leg.contractType))).length,
             selectedMarket: this.selectedMarket, openContractId: this.contract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses, dailyNet: this.dailyNet,
