@@ -221,7 +221,7 @@ export default function StrategyTerminal() {
                         <div><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></div>
                         <div><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'seven-green' : 'seven-red'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></div>
                     </div>
-                    <div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>{engine.name.toUpperCase()} ENGINE</b><p>{engine.detail}</p></div></div>
+                    <div className="seven-ai-scan"><div className="seven-radar"><i>✦</i></div><div><b>{engine.name.toUpperCase()} ENGINE</b><p>{engine.detail}</p><p>{snapshot.lastReason}</p></div></div>
                     
                 </section>
                 <section className="seven-history">
