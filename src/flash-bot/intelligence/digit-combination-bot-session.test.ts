@@ -30,7 +30,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
             })) } });
         const history = sent.find(item => item.ticks_history);
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id,
-            history: { prices: Array(1000).fill(Number((100 + digit / 100).toFixed(2))), times: Array.from({ length: 1000 }, (_, i) => now - 1000 + i) } });
+            history: { prices: Array(120).fill(Number((100 + digit / 100).toFixed(2))), times: Array.from({ length: 120 }, (_, i) => now - 120 + i) } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
             tick: { symbol: 'R_10', quote: Number((100 + digit / 100).toFixed(2)), epoch: now, pip_size: 2 } });
         return { now, proposals: sent.filter(item => item.proposal === 1) };
