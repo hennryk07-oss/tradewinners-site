@@ -27,16 +27,16 @@ const BotHub = () => (
             <span className='seven-bot-hub__status'><i /> PROFITMAXTRADER TOOLS</span>
         </header>
         <section className='seven-bot-hub__intro'>
-            <div className='seven-bot-hub__eyebrow'>SEVEN 7 · OFFICIAL PROFITMAXTRADER DIRECTORY</div>
-            <h1>ProfitMax tools.<br /><em>One dashboard.</em></h1>
-            <p>Browse the official ProfitMaxTrader bots, AI workspaces, market scanners and analysis tools. Select a card to open the real ProfitMaxTrader service.</p>
-            <a className='seven-bot-hub__official' href='https://profitmaxtrader.com/tools' target='_blank' rel='noopener noreferrer'>VIEW OFFICIAL PROFITMAX CATALOGUE ↗</a>
+            <div className='seven-bot-hub__eyebrow'>SEVEN 7 · YOUR TRADING TOOLKIT</div>
+            <h1>One hub.<br /><em>Every tool.</em></h1>
+            <p>Explore market analysis, live digit monitoring, bot workspaces and risk planning. Start with demo, understand each tool and stay in control of every trade.</p>
+            <div className='seven-bot-hub__hero-actions'><a className='seven-bot-hub__launch' href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Launch live scanner <span>↗</span></a><a className='seven-bot-hub__explore' href='#all-tools'>Explore all tools <span>↓</span></a></div>
         </section>
-        <section className='seven-bot-hub__grid' aria-label='Official ProfitMaxTrader tools'>
+        <section className='seven-bot-hub__grid' id='all-tools' aria-label='Official ProfitMaxTrader tools'>
             {tools.map(tool => (
                 <article className={`seven-bot-hub__card seven-bot-hub__card--${tool.accent}`} key={tool.n}>
                     <div className='seven-bot-hub__card-top'><span>{tool.n} / {tool.group}</span><b>OFFICIAL TOOL</b></div>
-                    <div className='seven-bot-hub__portrait' aria-hidden='true'><span className='seven-bot-hub__portrait-halo' /><span className='seven-bot-hub__portrait-head'><i /><b /></span><span className='seven-bot-hub__portrait-shoulders' /></div>
+                    <div className='seven-bot-hub__visual' aria-hidden='true'><span className='seven-bot-hub__visual-orbit' /><span className='seven-bot-hub__visual-mark'>{tool.n}</span><span className='seven-bot-hub__visual-bars'><i /><i /><i /><i /><i /></span><span className='seven-bot-hub__visual-caption'>{tool.group}</span></div>
                     <h2>{tool.name}</h2>
                     <div className='seven-bot-hub__subtitle'>{tool.markets}</div>
                     <p>{tool.description}</p>
