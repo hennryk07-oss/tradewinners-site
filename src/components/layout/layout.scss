@@ -18,3 +18,31 @@
         }
     }
 }
+
+
+.profitmax-whatsapp {
+    position: fixed;
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    z-index: 12000;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 48px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    color: #fff;
+    background: #16a34a;
+    box-shadow: 0 8px 24px rgba(22, 163, 74, .28);
+    font-size: 14px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: transform .18s ease, box-shadow .18s ease;
+
+    svg { width: 25px; height: 25px; flex: 0 0 25px; }
+    &:hover, &:focus-visible { color: #fff; transform: translateY(-2px); box-shadow: 0 11px 28px rgba(22, 163, 74, .36); }
+}
+
+@media (max-width: 480px) {
+    .profitmax-whatsapp { min-height: 46px; padding: 10px 13px; font-size: 13px; }
+}
