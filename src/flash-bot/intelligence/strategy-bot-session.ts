@@ -138,7 +138,7 @@ export class StrategyBotSession {
         this.send({ balance: 1, subscribe: 1, req_id: ++this.requestSequence });
         this.send({ portfolio: 1, req_id: ++this.requestSequence });
         this.phase = 'WAITING_FOR_PORTFOLIO';
-        this.lastReason = 'Synchronizing demo balance and checking for existing open contracts.';
+        this.lastReason = 'Synchronizing account balance and checking for existing open contracts.';
         this.publish();
     }
 
