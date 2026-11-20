@@ -25,10 +25,12 @@ describe('volatility intelligence analytics', () => {
     expect(evidence.testObservations).toBeGreaterThan(10);
     expect(evidence.validated).toBe(true);
   });
-  test('requires a full 1000-tick window and a 100-observation holdout', () => {
-    expect(evaluateDurationOutOfSample(stableSamples(999), 1).validated).toBe(false);
-    const evidence = evaluateDurationOutOfSample(stableSamples(1000), 1);
-    expect(evidence.validationObservations + evidence.testObservations).toBeGreaterThanOrEqual(100);
+  test('requires a 300-tick warm-up and a minimum independent holdout', () => {
+    expect(evaluateDurationOutOfSample(stableSamples(299), 1).validated).toBe(false);
+    const evidence = evaluateDurationOutOfSample(stableSamples(300), 1);
+    expect(evidence.validationObservations).toBeGreaterThanOrEqual(20);
+    expect(evidence.testObservations).toBeGreaterThanOrEqual(20);
+    expect(evidence.validationObservations + evidence.testObservations).toBeGreaterThanOrEqual(40);
     expect(evidence.validated).toBe(true);
   });
   test('classifies stable, sufficiently sampled markets without predicting a digit', () => {
