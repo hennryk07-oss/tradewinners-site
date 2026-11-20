@@ -192,7 +192,7 @@ const SarahAITerminal = () => {
             api.send(request);
         }catch(error){if(active.current)setStatus(error instanceof Error?error.message:'Sarah could not complete the analysis.');}
         finally{setBusy(false);}
-    },[symbol,granularity,strategy,parityChoice,stake,maxDailyLoss,maxTrades]);
+    },[symbol,granularity,strategy,parityChoice,stake,maxDailyLoss,maxTrades,contractMode]);
 
     const start=useCallback(()=>{
         const marketApi=chart_api.api, tradingApi=api_base.api;
