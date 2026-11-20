@@ -49,12 +49,12 @@ const Platform = () => {
                 <div><span>03</span><b>Controlled execution</b><small>Demo validation before live use</small></div>
             </section>
             <section className='seven-platform__tool-directory' id='tools'>
-                <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 NATIVE BOT COLLECTION</div><h2>Every strategy. Its own workspace.</h2></div><p>Choose the original Over 2 bot, Smart Trader or one of the independent strategy terminals. New engines stay unavailable until their contract and settlement checks are complete.</p></div>
+                <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 NATIVE BOT COLLECTION</div><h2>Every strategy. Its own workspace.</h2></div><p>Choose one of seven SEVEN 7-native bots. Each workspace uses the same Deriv demo connection, market scanner and risk controls.</p></div>
                 <div className='seven-platform__tool-grid'>
                     <article><span>01 / ORIGINAL STRATEGY</span><div className='tool-mark'>O2</div><h3>Over 2 Flash Bot</h3><p>Preserved original Over 2 workspace with its existing safeguards.</p><Link to='/bots/over2'>Open original Over 2 <b>↗</b></Link></article>
-                    <article><span>02 / AI ANALYSIS</span><div className='tool-mark'>AI</div><h3>Smart Trader AI</h3><p>Separate analysis workspace; analysis does not itself place trades.</p><Link to='/smart-trader'>Open Smart Trader <b>↗</b></Link></article>
-                    <article><span>03 / BOT SELECTOR</span><div className='tool-mark'>7</div><h3>Independent Bot Suite</h3><p>Browse the individual SEVEN 7 bot workspaces and their readiness.</p><Link to='/bots'>Explore all bots <b>↗</b></Link></article>
-                    <article><span>04 / ACCOUNT SERVICES</span><div className='tool-mark'>DX</div><h3>Deriv Account &amp; Funds</h3><p>Open account and funds tools provided by the SEVEN 7 platform.</p><Link to='/funds'>Open account tools <b>↗</b></Link></article>
+                    <article><span>02 / DIGIT STRATEGY</span><div className='tool-mark'>2/7</div><h3>Over 2 / Under 7 Pro</h3><p>Independent two-sided digit strategy with exact barrier and proposal checks.</p><Link to='/bots/over2-under7'>Open Over 2 / Under 7 <b>↗</b></Link></article>
+                    <article><span>03 / DIRECTIONAL AI</span><div className='tool-mark'>R/F</div><h3>Rise / Fall AI Switcher</h3><p>Completed-candle direction selection with background indicators.</p><Link to='/bots/rise-fall'>Open Rise / Fall <b>↗</b></Link></article>
+                    <article><span>04 / BOT DIRECTORY</span><div className='tool-mark'>7</div><h3>All Seven Bots</h3><p>Open the complete native SEVEN 7 bot collection and individual workspaces.</p><Link to='/bots'>Explore all seven bots <b>↗</b></Link></article>
                 </div>
                 <div className='seven-platform__tool-directory-foot'><span>SEVEN 7 · INDEPENDENT PLATFORM</span><Link to='/bots'>Open the native bot dashboard ↗</Link></div>
             </section>
