@@ -22,6 +22,8 @@ const SarahAITerminal = () => {
     const candlesRef = useRef<Candle[]>([]);
     const lastAnalyzedEpoch = useRef(0);
     const subscription = useRef<{unsubscribe?:()=>void}|null>(null);
+    const requestIds = useRef<Set<number>>(new Set());
+    const marketSubscriptions = useRef<Set<string>>(new Set());
     const active = useRef(false);
 
     const runAnalysis = useCallback(async (nextCandles: Candle[]) => {
@@ -49,7 +51,9 @@ const SarahAITerminal = () => {
         setRunning(false);
         try { if(subscription.current) subscription.current.unsubscribe?.(); } catch {}
         subscription.current=null;
-        try { chart_api.api?.send({forget_all:'ticks'}); } catch {}
+        try { marketSubscriptions.current.forEach(id=>chart_api.api?.send({forget:id})); } catch {}
+        marketSubscriptions.current.clear();
+        requestIds.current.clear();
         setStatus('Sarah AI stopped. No new market analysis will be requested.');
     },[]);
 
@@ -67,7 +71,9 @@ const SarahAITerminal = () => {
         setRunning(true);
         setStatus('Connecting to live Deriv candles and tick data…');
         subscription.current=api.onMessage().subscribe(({data}:any)=>{
-            if(!active.current || !data || data.error)return;
+            if(!active.current || !data)return;
+            if(data.subscription?.id && requestIds.current.has(Number(data.req_id)))marketSubscriptions.current.add(String(data.subscription.id));
+            if(data.error)return;
             if(data.msg_type==='candles' && Array.isArray(data.candles)){
                 const parsed=data.candles.map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter((c:Candle)=>Object.values(c).every(Number.isFinite));
                 candlesRef.current=parsed;
@@ -94,11 +100,14 @@ const SarahAITerminal = () => {
                 }
             }
         });
-        api.send({ticks_history:symbol,style:'candles',granularity,count:80,end:'latest',subscribe:1,req_id:++reqId.current});
-        api.send({ticks:symbol,subscribe:1,req_id:++reqId.current});
+        const candleRequestId=++reqId.current;
+        const tickRequestId=++reqId.current;
+        requestIds.current=new Set([candleRequestId,tickRequestId]);
+        api.send({ticks_history:symbol,style:'candles',granularity,count:80,end:'latest',subscribe:1,req_id:candleRequestId});
+        api.send({ticks:symbol,subscribe:1,req_id:tickRequestId});
     },[granularity,runAnalysis,stop,symbol]);
 
-    useEffect(()=>()=>{active.current=false;try{subscription.current?.unsubscribe?.();}catch{}},[]);
+    useEffect(()=>()=>{active.current=false;try{subscription.current?.unsubscribe?.();}catch{};try{marketSubscriptions.current.forEach(id=>chart_api.api?.send({forget:id}));}catch{};marketSubscriptions.current.clear();},[]);
 
     const evenRate=analysis?.digit_even_rate;
     const oddRate=analysis?.digit_odd_rate;
