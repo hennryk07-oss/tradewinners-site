@@ -3,12 +3,12 @@ import './bot-hub.scss';
 
 const bots = [
     { id: 'over2-original', number: '01', name: 'Over 2 Flash Bot', type: 'ORIGINAL VERSION', contract: 'DIGITOVER · barrier 2', detail: 'The original SEVEN 7 Over 2 workspace, kept separate from the new strategy engines.', href: '/bots/over2', status: 'WORKSPACE AVAILABLE', accent: 'mint' },
-    { id: 'over2-under7', number: '02', name: 'Over 2 / Under 7 Pro', type: 'DIGIT STRATEGY', contract: 'DIGITOVER 2 · DIGITUNDER 7', detail: 'Dedicated two-sided strategy workspace. Contract-specific automation is being implemented and tested.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'violet' },
-    { id: 'over5-under5', number: '03', name: 'Over 5 / Under 5 Automated Pro', type: 'DIGIT STRATEGY', contract: 'DIGITOVER 5 · DIGITUNDER 5', detail: 'Designed to evaluate the requested 0–4 and 6–9 digit groups with separate proposal and settlement checks.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'blue' },
-    { id: 'over3-under8', number: '04', name: 'Over 3 / Under 8 Automated Scalper', type: 'DIGIT STRATEGY', contract: 'DIGITOVER 3 · DIGITUNDER 8', detail: 'Dedicated scalping strategy workspace; entry timing, expiry alignment and risk gates are not yet enabled.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'amber' },
+    { id: 'over2-under7', number: '02', name: 'Over 2 / Under 7 Pro', type: 'DIGIT STRATEGY', contract: 'DIGITOVER 2 · DIGITUNDER 7', detail: 'Dedicated two-sided strategy workspace. It evaluates both contract legs with streamed quotes and conservative holdout checks; demo-only execution.', href: '/bots/over2-under7', status: 'DEMO WORKSPACE · VALIDATION REQUIRED', accent: 'violet' },
+    { id: 'over5-under5', number: '03', name: 'Over 5 / Under 5 Automated Pro', type: 'DIGIT STRATEGY', contract: 'DIGITOVER 5 · DIGITUNDER 5', detail: 'Evaluates Over 5 and Under 5 independently with exact barrier rules, streamed proposals and demo risk controls.', href: '/bots/over5-under5', status: 'DEMO WORKSPACE · VALIDATION REQUIRED', accent: 'blue' },
+    { id: 'over3-under8', number: '04', name: 'Over 3 / Under 8 Automated Scalper', type: 'DIGIT STRATEGY', contract: 'DIGITOVER 3 · DIGITUNDER 8', detail: 'Evaluates Over 3 and Under 8 independently with exact barrier rules, streamed proposals and demo risk controls.', href: '/bots/over3-under8', status: 'DEMO WORKSPACE · VALIDATION REQUIRED', accent: 'amber' },
     { id: 'rise-fall-switcher', number: '05', name: 'Rise / Fall AI Switcher', type: 'DIRECTIONAL AI', contract: 'CALL · PUT', detail: 'Native Rise / Fall strategy terminal with completed-candle direction logic.', href: '/bots/rise-fall', status: 'WORKSPACE AVAILABLE · DEMO TEST REQUIRED', accent: 'rose' },
-    { id: 'even-under7', number: '06', name: 'Even / Under 7 AI Bot', type: 'PARITY + DIGIT', contract: 'DIGITEVEN · DIGITUNDER 7', detail: 'Individual strategy workspace planned with independent contract validation.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'violet' },
-    { id: 'odd-over1', number: '07', name: 'Odd / Over 1 AI Bot', type: 'PARITY + DIGIT', contract: 'DIGITODD · DIGITOVER 1', detail: 'Individual strategy workspace planned with independent contract validation.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'blue' },
+    { id: 'even-under7', number: '06', name: 'Even / Under 7 AI Bot', type: 'PARITY + DIGIT', contract: 'DIGITEVEN · DIGITUNDER 7', detail: 'Compares Even and Under 7 as separate contracts with independent proposal and holdout checks; demo-only execution.', href: '/bots/even-under7', status: 'DEMO WORKSPACE · VALIDATION REQUIRED', accent: 'violet' },
+    { id: 'odd-over1', number: '07', name: 'Odd / Over 1 AI Bot', type: 'PARITY + DIGIT', contract: 'DIGITODD · DIGITOVER 1', detail: 'Compares Odd and Over 1 as separate contracts with independent proposal and holdout checks; demo-only execution.', href: '/bots/odd-over1', status: 'DEMO WORKSPACE · VALIDATION REQUIRED', accent: 'blue' },
     { id: 'smart-trader', number: '08', name: 'Smart Trader AI', type: 'AI ANALYSIS WORKSPACE', contract: 'MULTI-CONTRACT ANALYSIS', detail: 'Existing Smart Trader workspace restored; analysis is separate from order execution.', href: '/smart-trader', status: 'WORKSPACE AVAILABLE · DEMO SAFEGUARDS', accent: 'mint' },
 ];
 
@@ -22,7 +22,7 @@ const BotHub = () => (
         <section className='seven-bot-hub__intro'>
             <div className='seven-bot-hub__eyebrow'>SEVEN 7 · INDEPENDENT DERIV BOT SUITE</div>
             <h1>One system.<br /><em>Individual bots.</em></h1>
-            <p>Each strategy has its own workspace and contract rules. Select a workspace below. Bots that are still being engineered remain visibly disabled until their proposal, expiry and demo-settlement tests pass.</p>
+            <p>Each strategy has its own workspace and contract rules. Demo execution remains subject to contract, proposal, risk and settlement validation; live-account execution is disabled.</p>
             <div className='seven-bot-hub__hero-actions'><a className='seven-bot-hub__launch' href='#seven-bots'>View bot workspaces <span>↓</span></a><Link className='seven-bot-hub__explore' to='/'>Platform home <span>↗</span></Link></div>
         </section>
         <section className='seven-bot-hub__grid' id='seven-bots' aria-label='SEVEN 7 native bot workspaces'>

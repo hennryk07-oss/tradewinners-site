@@ -1,10 +1,9 @@
 import type { TickSample } from '../engine';
 import { evaluateStrategyEvidence, type StrategyEvidence, type StrategyContractType } from './strategy-signal-evidence';
 import { buildDerivProposal, type DerivProposalInput } from './deriv-strategy-adapters';
-import type { StrategyId } from './strategy-registry';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 
-export type NewStrategyId = Exclude<StrategyId, 'over2'>;
+export type NewStrategyId = 'parity' | 'rise-fall' | 'asian' | 'in-out';
 export type StrategyQuote = {
     id?: string;
     streamed?: boolean;

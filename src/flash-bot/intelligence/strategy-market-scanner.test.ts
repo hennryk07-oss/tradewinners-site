@@ -97,3 +97,41 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         expect(scanner.isActive).toBe(false);
     });
 });
+
+
+describe('SEVEN 7 digit-combination market availability', () => {
+    it('requires both exact digit contract types before subscribing a strategy market', () => {
+        const scanner = new StrategyMarketScanner('over2-under7', ['R_10'], 1);
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] }, send);
+        const request = sent.find(item => item.contracts_for);
+        scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } }, send);
+        expect(sent.some(item => item.ticks === 'R_10')).toBe(true);
+        expect(scanner.snapshot()[0].availableContracts).toEqual(['DIGITOVER', 'DIGITUNDER']);
+    });
+
+    it('does not subscribe when one leg is unavailable on the market', () => {
+        const scanner = new StrategyMarketScanner('over2-under7', ['R_10'], 1);
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] }, send);
+        const request = sent.find(item => item.contracts_for);
+        scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } }, send);
+        expect(sent.some(item => item.ticks === 'R_10')).toBe(false);
+        expect(scanner.snapshot()[0].connection).toBe('UNAVAILABLE');
+    });
+});
