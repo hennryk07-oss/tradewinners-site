@@ -49,7 +49,8 @@ const SmartTrader = () => {
     const [tradeHistory, setTradeHistory] = useState<any[]>([]);
     const [availableContracts, setAvailableContracts] = useState<string[]>([]);
     const [availabilityStatus, setAvailabilityStatus] = useState('Checking Deriv contract availability…');
-    const [busy, setBusy] = useState(false);\n    const [apiReady, setApiReady] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [apiReady, setApiReady] = useState(false);
     const [clock, setClock] = useState(new Date());
     const [stakeCurrency, setStakeCurrency] = useState('');
     const proposalReq = useRef(8100);
@@ -67,7 +68,12 @@ const SmartTrader = () => {
     const currency = String((api_base.account_info as any)?.currency || stakeCurrency || '');
     const selectedContract = useMemo(() => CONTRACTS.find(item => item.value === contractType) || CONTRACTS[0], [contractType]);
 
-    useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 1000); return () => window.clearInterval(timer); }, []);\n    useEffect(() => {\n        let cancelled = false;\n        api_base.init().then(() => { if (!cancelled) setApiReady(true); }).catch(error => { if (!cancelled) setTradeStatus('Deriv connection is not ready: ' + (error instanceof Error ? error.message : 'connect your account')); });\n        return () => { cancelled = true; };\n    }, []);
+    useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 1000); return () => window.clearInterval(timer); }, []);
+    useEffect(() => {
+        let cancelled = false;
+        api_base.init().then(() => { if (!cancelled) setApiReady(true); }).catch(error => { if (!cancelled) setTradeStatus('Deriv connection is not ready: ' + (error instanceof Error ? error.message : 'connect your account')); });
+        return () => { cancelled = true; };
+    }, []);
     useEffect(() => { chart_store.onSymbolChange(symbol); }, [chart_store, symbol]);
 
     useEffect(() => {
@@ -249,12 +255,13 @@ const SmartTrader = () => {
             setQuoteStatus(error instanceof Error ? error.message : 'The selected contract parameters are invalid.');
             return;
         }
-        pendingOptions.current = options;\n        setQuote({ options, proposal: null, receivedAt: Date.now() });
+        pendingOptions.current = options;
+        setQuote({ options, proposal: null, receivedAt: Date.now() });
         pendingQuote.current = true;
         proposalReq.current += 1;
         setBusy(true);
         setQuoteStatus('Requesting a fresh Deriv proposal…');
-        api.send({ ...request, req_id: proposalReq.current });
+        api.send({ ...request, subscribe: 0, req_id: proposalReq.current });
         if (reqTimer.current !== null) window.clearTimeout(reqTimer.current);
         const expected = proposalReq.current;
         reqTimer.current = window.setTimeout(() => {
