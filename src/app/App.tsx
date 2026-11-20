@@ -77,9 +77,9 @@ const router = createBrowserRouter(
         >
             <Route index element={<Platform />} />
             <Route path='funds' element={<FundsDashboard />} />
-            <Route path='tools' element={<AdvancedAnalysisLab />} />
-            <Route path='tools/market-regime' element={<MarketRegimeIntelligence />} />
-            <Route path='tools/entry-scanner' element={<EntryScanner />} />
+            <Route path='tools' element={<Navigate to='/bots' replace />} />
+            <Route path='tools/market-regime' element={<Navigate to='/bots' replace />} />
+            <Route path='tools/entry-scanner' element={<Navigate to='/bots' replace />} />
             <Route path='bots' element={<BotHub />} />
             <Route path='bots/over2' element={<FlashBot />} />
             <Route path='bots/:strategyId' element={<StrategyTerminal />} />
