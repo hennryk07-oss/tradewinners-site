@@ -1,5 +1,5 @@
 import { DigitComboBotSession } from './digit-combination-bot-session';
-import type { DigitComboStrategyId } from './digit-combination-engine';
+import { DIGIT_COMBO_LEGS, type DigitComboStrategyId } from './digit-combination-engine';
 
 describe('SEVEN 7 digit-combination demo session', () => {
     const config = { stake: 0.35, currency: 'USD', maxDailyLoss: 5, maxConsecutiveLosses: 3 };
@@ -14,7 +14,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         return { session, sent, updates };
     };
 
-    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 9) => {
+    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 9, strategyId: DigitComboStrategyId = 'over2-under7') => {
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
@@ -25,10 +25,9 @@ describe('SEVEN 7 digit-combination demo session', () => {
             active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
         const availability = sent.find(item => item.contracts_for);
         session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
-            contracts_for: { available: [
-                { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
-                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
-            ] } });
+            contracts_for: { available: DIGIT_COMBO_LEGS[strategyId].map(leg => ({
+                contract_type: leg.contractType, min_contract_duration: '1t', max_contract_duration: '10t',
+            })) } });
         const history = sent.find(item => item.ticks_history);
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id,
             history: { prices: Array(1000).fill(Number((100 + digit / 100).toFixed(2))), times: Array.from({ length: 1000 }, (_, i) => now - 1000 + i) } });
@@ -92,7 +91,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         '%s completes proposal, demo purchase and settlement with its own contract legs',
         (strategyId, digit) => {
             const { session, sent, updates } = setup(true, strategyId);
-            const { now, proposals } = prepareProposalRequests(session, sent, digit);
+            const { now, proposals } = prepareProposalRequests(session, sent, digit, strategyId);
             sendWinningProposalPair(session, now, proposals);
             const buy = sent.find(item => item.buy);
             expect(buy).toBeDefined();
