@@ -40,3 +40,15 @@
 .seven-bot-hub__action{margin-top:4px;color:var(--accent);border-top-color:#a5b4fc24}
 .seven-bot-hub__card--mint{--accent:#4adeb0}.seven-bot-hub__card--violet{--accent:#b4a1ff}.seven-bot-hub__card--blue{--accent:#62c5ff}.seven-bot-hub__card--amber{--accent:#f5c779}.seven-bot-hub__card--rose{--accent:#ff91b4}
 @media(max-width:600px){.seven-bot-hub__intro{padding:48px 0 30px}.seven-bot-hub__card{min-height:340px}.seven-bot-hub__visual{height:120px}}
+
+
+/* Native SEVEN 7 workspace readiness and identity */
+.seven-bot-hub--native{background:radial-gradient(ellipse at 12% 0%,#24205b 0%,#151735 43%,#0b1020 100%)}
+.seven-bot-hub--native .seven-bot-hub__eyebrow{color:#a5b4fc}
+.seven-bot-hub--native .seven-bot-hub__intro h1 em{color:#c4b5fd}
+.seven-bot-hub--native .seven-bot-hub__card{background:linear-gradient(155deg,#282653 0%,#191b3d 58%,#11182c 100%);border-color:#a5a1ff35}
+.seven-bot-hub__bot-status{margin-top:9px;color:#aab5d1;font-size:9px;letter-spacing:.08em;line-height:1.4}
+.seven-bot-hub--native .seven-bot-hub__pending{font-size:10px;letter-spacing:.07em;color:#c4b5fd;cursor:not-allowed}
+.seven-bot-hub--native .seven-bot-hub__tools-card{background:linear-gradient(120deg,#f0f4ff,#f5f1ff);border-color:#c7c5f5}
+.seven-bot-hub--native .seven-bot-hub__tools-card h2{color:#3730a3}
+.seven-bot-hub--native .seven-bot-hub__footer{color:#a5aed0}
