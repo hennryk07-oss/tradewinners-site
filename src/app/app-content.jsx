@@ -21,7 +21,7 @@ import Audio from '../components/audio';
 import BlocklyLoading from '../components/blockly-loading';
 import BotStopped from '../components/bot-stopped';
 import FlashBot from '../flash-bot/FlashBot';
-import SarahAITerminal from '../pages/platform/sarah-ai-terminal';
+import SmartTrader from '../pages/platform/smart-trader';
 import './app.scss';
 import '../components/bot-notification/bot-notification.scss';
 
@@ -195,7 +195,7 @@ const AppContent = observer(() => {
                         <BlocklyLoading />
                         <div className='bot-dashboard bot' data-testid='dt_bot_dashboard'>
                             <Audio />
-                            <SarahAITerminal />
+                            <SmartTrader />
                             <FlashBot />
                             <BotStopped />
                             <TransactionDetailsModal />

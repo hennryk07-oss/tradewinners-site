@@ -30,6 +30,13 @@ describe('Smart Trader contract guards', () => {
         expect(buildSmartTraderProposal({ ...base, contractType: 'DIGITOVER', barrier: '7' }).barrier).toBe('7');
     });
 
+    it('requires valid barriers for touch and ends-outside contracts', () => {
+        expect(() => buildSmartTraderProposal({ ...base, contractType: 'ONETOUCH' })).toThrow(/price barrier/);
+        expect(buildSmartTraderProposal({ ...base, contractType: 'ONETOUCH', barrier: '100.5' }).barrier).toBe('100.5');
+        expect(() => buildSmartTraderProposal({ ...base, contractType: 'EXPIRYMISS', barrier: '102', barrier2: '101' })).toThrow(/lower barrier/);
+        expect(buildSmartTraderProposal({ ...base, contractType: 'EXPIRYMISS', barrier: '101', barrier2: '102' }).barrier2).toBe('102');
+    });
+
     it('rejects a proposal for a different contract type or market', () => {
         const proposal = {
             id: 'proposal-1', contract_type: 'PUT', underlying_symbol: 'R_100',
