@@ -30,7 +30,7 @@
 .seven-bot-workspace__account-modes{display:flex;gap:6px;flex:none}
 .seven-bot-workspace__account-modes button{padding:11px 12px;background:#ffffff12;border:1px solid #ffffff35;color:#e7e1ff}
 .seven-bot-workspace__account-modes button.is-selected{background:#c4b5fd;color:#24134c;border-color:#c4b5fd}
-.seven-bot-workspace__account-modes button:disabled{opacity:.45;cursor:not-allowed}
+ .seven-bot-workspace__account-modes button:disabled{opacity:.45;cursor:not-allowed}
 .seven-bot-workspace__settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-top:20px}
 .seven-bot-workspace__settings label{display:block;min-width:0;color:#cfc6e8;font-size:8px;font-weight:900;letter-spacing:.1em;line-height:1.5}
 .seven-bot-workspace__settings input{box-sizing:border-box;width:100%;margin-top:7px;padding:13px 12px;border:1px solid #ffffff30;border-radius:10px;background:#ffffff12;color:#fff;font-size:14px;font-weight:800;outline:none}
