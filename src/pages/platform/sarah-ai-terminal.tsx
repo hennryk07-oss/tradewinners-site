@@ -24,6 +24,7 @@ const SarahAITerminal = () => {
     const [tradeStatus,setTradeStatus] = useState('Trading is stopped');
     const tradeBusy = useRef(false);
     const tradeSubscription = useRef<any>(null);
+    const tradeApiRef = useRef<any>(null);
     const proposalReq = useRef(0);
     const buyReq = useRef(0);
     const openContractId = useRef<string|null>(null);
@@ -76,7 +77,10 @@ const SarahAITerminal = () => {
     },[symbol,granularity,contractPreference,stake,maxDailyLoss,maxTrades]);
 
     const attachTradeListener = () => {
-        if(tradeSubscription.current || !api_base.api)return;
+        if(!api_base.api)return;
+        if(tradeSubscription.current && tradeApiRef.current===api_base.api)return;
+        try{tradeSubscription.current?.unsubscribe?.();}catch{}
+        tradeApiRef.current=api_base.api;
         tradeSubscription.current=api_base.api.onMessage().subscribe(({data}:any)=>{
             if(!data)return;
             if(data.error && (Number(data.req_id)===proposalReq.current || Number(data.req_id)===buyReq.current)){
@@ -182,7 +186,7 @@ const SarahAITerminal = () => {
         api.send({ticks:symbol,subscribe:1,req_id:tickRequestId});
     },[granularity,runAnalysis,stop,symbol,stake,maxDailyLoss,maxTrades]);
 
-    useEffect(()=>()=>{active.current=false;try{subscription.current?.unsubscribe?.();}catch{};try{marketSubscriptions.current.forEach(id=>chart_api.api?.send({forget:id}));}catch{};marketSubscriptions.current.clear();try{tradeSubscription.current?.unsubscribe?.();}catch{};},[]);
+    useEffect(()=>()=>{active.current=false;try{subscription.current?.unsubscribe?.();}catch{};try{marketSubscriptions.current.forEach(id=>chart_api.api?.send({forget:id}));}catch{};marketSubscriptions.current.clear();try{tradeSubscription.current?.unsubscribe?.();}catch{};tradeSubscription.current=null;tradeApiRef.current=null;},[]);
 
     const evenRate=analysis?.digit_even_rate;
     const oddRate=analysis?.digit_odd_rate;
