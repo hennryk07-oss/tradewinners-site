@@ -1,51 +1,48 @@
 import { Link } from 'react-router';
 import './bot-hub.scss';
 
-const tools = [
-    { n: '01', name: 'Digit AI / TriMesh', group: 'AI & ANALYSIS', markets: 'Digit Matches', description: 'Digit Match analysis and the hosted TriMesh workflow. Premium activation may be required.', url: 'https://trade.profitmaxtrader.com/app', accent: 'violet' },
-    { n: '02', name: 'Surge AI', group: 'AI & ANALYSIS', markets: 'Even/Odd · Rise/Fall', description: 'Even/Odd or Rise/Fall scanning, preparation and entry-state review.', url: 'https://trade.profitmaxtrader.com/app', accent: 'blue' },
-    { n: '03', name: 'DualEdge AI', group: 'AI & ANALYSIS', markets: 'Digit Over · Digit Under', description: 'Dedicated Over/Under analysis and bot workflow. Premium access is managed by ProfitMaxTrader.', url: 'https://trade.profitmaxtrader.com/app', accent: 'mint' },
-    { n: '04', name: 'ProfitMax Pulse', group: 'AI & ANALYSIS', markets: 'Premium market analysis', description: 'Premium market-analysis workspace; supported contracts are selected inside the app.', url: 'https://trade.profitmaxtrader.com/app', accent: 'rose' },
-    { n: '05', name: 'Deriv TradingView Charts', group: 'AI & ANALYSIS', markets: 'Chart analysis', description: 'TradingView-style charting for supported markets. Charts are analysis aids, not signals.', url: 'https://trade.profitmaxtrader.com/app', accent: 'blue' },
-    { n: '06', name: 'Entry Scanner', group: 'MARKET SCANNERS', markets: 'Even/Odd · Over/Under · Matches · Rise/Fall', description: 'Scan supported digit and direction-based market setups for review before trading.', url: 'https://trade.profitmaxtrader.com/app', accent: 'mint' },
-    { n: '07', name: 'EVEN Radar', group: 'MARKET SCANNERS', markets: 'Digit Even · Parity pressure', description: 'Monitor parity behaviour and qualifying EVEN-focused observations.', url: 'https://trade.profitmaxtrader.com/app', accent: 'violet' },
-    { n: '08', name: 'EO Analysis', group: 'MARKET SCANNERS', markets: 'Digit Even · Digit Odd', description: 'Review even/odd digit frequency and pressure before considering an entry.', url: 'https://trade.profitmaxtrader.com/app', accent: 'blue' },
-    { n: '09', name: 'Over/Under Pro', group: 'MARKET SCANNERS', markets: 'Digit Over · Digit Under', description: 'Analyze digit distributions and Over/Under barrier setups.', url: 'https://trade.profitmaxtrader.com/app', accent: 'mint' },
-    { n: '10', name: 'ProfitMax Bots', group: 'BOTS & AUTOMATION', markets: 'Depends on selected strategy', description: 'Browse available automated workflows and check each bot’s market, contract and risk settings.', url: 'https://trade.profitmaxtrader.com/app', accent: 'rose' },
-    { n: '11', name: 'Matrix Trader', group: 'BOTS & AUTOMATION', markets: 'Contracts depend on Matrix mode', description: 'Open the Matrix workspace and inspect its supported strategies and contract selections.', url: 'https://trade.profitmaxtrader.com/app', accent: 'violet' },
-    { n: '12', name: 'Only Ups / Downs', group: 'BOTS & AUTOMATION', markets: 'Only Ups · Only Downs', description: 'Dedicated directional workflows with the available market and stake controls.', url: 'https://trade.profitmaxtrader.com/app', accent: 'blue' },
-    { n: '13', name: 'ProfitMax DTrader Terminal', group: 'MANUAL TRADING', markets: 'Even/Odd · Over/Under · Matches · Rise/Fall', description: 'Manual trading terminal with charts, indicators and contract controls.', url: 'https://dtrader.profitmaxtrader.com/', accent: 'mint' },
-    { n: '14', name: 'ProfitMax Digits', group: 'DIGIT TRADING', markets: 'Digit contracts', description: 'Open ProfitMax Digits inside the existing ProfitMaxTrader application.', url: 'https://trade.profitmaxtrader.com/app', accent: 'rose' },
-    { n: '15', name: 'Manual Digits Terminal', group: 'DIGIT TRADING', markets: 'Even/Odd · Over/Under · Match/Differ', description: 'Separate manual terminal for hands-on digit contract trading.', url: 'https://digits.profitmaxtrader.com/', accent: 'violet' },
+const bots = [
+    { id: 'over2-original', number: '01', name: 'Over 2 Flash Bot', type: 'ORIGINAL VERSION', contract: 'DIGITOVER · barrier 2', detail: 'The original SEVEN 7 Over 2 workspace, kept separate from the new strategy engines.', href: '/bots/over2', status: 'WORKSPACE AVAILABLE', accent: 'mint' },
+    { id: 'over2-under7', number: '02', name: 'Over 2 / Under 7 Pro', type: 'DIGIT STRATEGY', contract: 'DIGITOVER 2 · DIGITUNDER 7', detail: 'Dedicated two-sided strategy workspace. Contract-specific automation is being implemented and tested.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'violet' },
+    { id: 'over5-under5', number: '03', name: 'Over 5 / Under 5 Automated Pro', type: 'DIGIT STRATEGY', contract: 'DIGITOVER 5 · DIGITUNDER 5', detail: 'Designed to evaluate the requested 0–4 and 6–9 digit groups with separate proposal and settlement checks.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'blue' },
+    { id: 'over3-under8', number: '04', name: 'Over 3 / Under 8 Automated Scalper', type: 'DIGIT STRATEGY', contract: 'DIGITOVER 3 · DIGITUNDER 8', detail: 'Dedicated scalping strategy workspace; entry timing, expiry alignment and risk gates are not yet enabled.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'amber' },
+    { id: 'rise-fall-switcher', number: '05', name: 'Rise / Fall AI Switcher', type: 'DIRECTIONAL AI', contract: 'CALL · PUT', detail: 'Native Rise / Fall strategy terminal with completed-candle direction logic.', href: '/bots/rise-fall', status: 'WORKSPACE AVAILABLE · DEMO TEST REQUIRED', accent: 'rose' },
+    { id: 'even-under7', number: '06', name: 'Even / Under 7 AI Bot', type: 'PARITY + DIGIT', contract: 'DIGITEVEN · DIGITUNDER 7', detail: 'Individual strategy workspace planned with independent contract validation.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'violet' },
+    { id: 'odd-over1', number: '07', name: 'Odd / Over 1 AI Bot', type: 'PARITY + DIGIT', contract: 'DIGITODD · DIGITOVER 1', detail: 'Individual strategy workspace planned with independent contract validation.', href: null, status: 'ENGINE IN DEVELOPMENT', accent: 'blue' },
+    { id: 'smart-trader', number: '08', name: 'Smart Trader AI', type: 'AI ANALYSIS WORKSPACE', contract: 'MULTI-CONTRACT ANALYSIS', detail: 'Existing Smart Trader workspace restored; analysis is separate from order execution.', href: '/smart-trader', status: 'WORKSPACE AVAILABLE · DEMO SAFEGUARDS', accent: 'mint' },
 ];
 
 const BotHub = () => (
-    <main className='seven-bot-hub'>
+    <main className='seven-bot-hub seven-bot-hub--native'>
         <header className='seven-bot-hub__header'>
             <Link to='/' className='seven-bot-hub__brand'><img src='/seven7-logo.svg' alt='SEVEN 7' /></Link>
-            <nav><Link to='/'>Platform Home</Link><Link to='/funds'>Account &amp; Funds</Link><a href='https://profitmaxtrader.com/tools' target='_blank' rel='noopener noreferrer'>Official Catalogue</a></nav>
-            <span className='seven-bot-hub__status'><i /> PROFITMAXTRADER TOOLS</span>
+            <nav><Link to='/'>Platform Home</Link><Link to='/funds'>Account &amp; Funds</Link></nav>
+            <span className='seven-bot-hub__status'><i /> SEVEN 7 NATIVE SYSTEM</span>
         </header>
         <section className='seven-bot-hub__intro'>
-            <div className='seven-bot-hub__eyebrow'>SEVEN 7 · YOUR TRADING TOOLKIT</div>
-            <h1>One hub.<br /><em>Every tool.</em></h1>
-            <p>Explore market analysis, live digit monitoring, bot workspaces and risk planning. Start with demo, understand each tool and stay in control of every trade.</p>
-            <div className='seven-bot-hub__hero-actions'><a className='seven-bot-hub__launch' href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer'>Launch live scanner <span>↗</span></a><a className='seven-bot-hub__explore' href='#all-tools'>Explore all tools <span>↓</span></a></div>
+            <div className='seven-bot-hub__eyebrow'>SEVEN 7 · INDEPENDENT DERIV BOT SUITE</div>
+            <h1>One system.<br /><em>Individual bots.</em></h1>
+            <p>Each strategy has its own workspace and contract rules. Select a workspace below. Bots that are still being engineered remain visibly disabled until their proposal, expiry and demo-settlement tests pass.</p>
+            <div className='seven-bot-hub__hero-actions'><a className='seven-bot-hub__launch' href='#seven-bots'>View bot workspaces <span>↓</span></a><Link className='seven-bot-hub__explore' to='/'>Platform home <span>↗</span></Link></div>
         </section>
-        <section className='seven-bot-hub__grid' id='all-tools' aria-label='Official ProfitMaxTrader tools'>
-            {tools.map(tool => (
-                <article className={`seven-bot-hub__card seven-bot-hub__card--${tool.accent}`} key={tool.n}>
-                    <div className='seven-bot-hub__card-top'><span>{tool.n} / {tool.group}</span><b>OFFICIAL TOOL</b></div>
-                    <div className='seven-bot-hub__visual' aria-hidden='true'><span className='seven-bot-hub__visual-orbit' /><span className='seven-bot-hub__visual-mark'>{tool.n}</span><span className='seven-bot-hub__visual-bars'><i /><i /><i /><i /><i /></span><span className='seven-bot-hub__visual-caption'>{tool.group}</span></div>
-                    <h2>{tool.name}</h2>
-                    <div className='seven-bot-hub__subtitle'>{tool.markets}</div>
-                    <p>{tool.description}</p>
-                    <a className='seven-bot-hub__action' href={tool.url} target='_blank' rel='noopener noreferrer'>Explore official tool <span>↗</span></a>
+        <section className='seven-bot-hub__grid' id='seven-bots' aria-label='SEVEN 7 native bot workspaces'>
+            {bots.map(bot => (
+                <article className={`seven-bot-hub__card seven-bot-hub__card--${bot.accent}`} key={bot.id}>
+                    <div className='seven-bot-hub__card-top'><span>{bot.number} / {bot.type}</span><b>SEVEN 7</b></div>
+                    <div className='seven-bot-hub__visual' aria-hidden='true'><span className='seven-bot-hub__visual-orbit' /><span className='seven-bot-hub__visual-mark'>{bot.number}</span><span className='seven-bot-hub__visual-bars'><i /><i /><i /><i /><i /></span><span className='seven-bot-hub__visual-caption'>NATIVE STRATEGY ENGINE</span></div>
+                    <h2>{bot.name}</h2>
+                    <div className='seven-bot-hub__subtitle'>{bot.contract}</div>
+                    <p>{bot.detail}</p>
+                    {bot.href ? <Link className='seven-bot-hub__action' to={bot.href}>Open workspace <span>↗</span></Link> : <div className='seven-bot-hub__pending' aria-disabled='true'>{bot.status}</div>}
+                    {bot.href && <div className='seven-bot-hub__bot-status'>{bot.status}</div>}
                 </article>
             ))}
         </section>
-        <section className='seven-bot-hub__tools-card'><div><span>OFFICIAL PROFITMAXTRADER ACCESS</span><h2>One click to the real platform</h2><p>Hosted tools, subscriptions, sign-in and eligibility remain controlled by ProfitMaxTrader. SEVEN 7 does not copy private code or bypass access controls.</p></div><a href='https://trade.profitmaxtrader.com/app' target='_blank' rel='noopener noreferrer' className='seven-bot-hub__action'>Open ProfitMaxTrader app <span>↗</span></a></section>
-        <footer className='seven-bot-hub__footer'>SEVEN 7 · OFFICIAL PROFITMAXTRADER LINKS · TRADING INVOLVES RISK</footer>
+        <section className='seven-bot-hub__tools-card'>
+            <div><span>SHARED PLATFORM SERVICES</span><h2>One secure Deriv connection</h2><p>Market discovery, account authorization, quotes, proposals and settlement monitoring are handled by SEVEN 7's own platform services. No ProfitMaxTrader account, subscription or external bot link is used here.</p></div>
+            <Link to='/funds' className='seven-bot-hub__action'>Account &amp; Funds <span>↗</span></Link>
+        </section>
+        <footer className='seven-bot-hub__footer'>SEVEN 7 · INDEPENDENT BOT WORKSPACES · DEMO TEST BEFORE LIVE USE</footer>
     </main>
 );
 
