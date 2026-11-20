@@ -71,6 +71,7 @@ const SmartTrader = () => {
     useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 1000); return () => window.clearInterval(timer); }, []);
     useEffect(() => {
         let cancelled = false;
+        if (api_base.api?.connection?.readyState === 1) { setApiReady(true); return () => { cancelled = true; }; }
         api_base.init().then(() => { if (!cancelled) setApiReady(true); }).catch(error => { if (!cancelled) setTradeStatus('Deriv connection is not ready: ' + (error instanceof Error ? error.message : 'connect your account')); });
         return () => { cancelled = true; };
     }, []);
@@ -146,10 +147,12 @@ const SmartTrader = () => {
                 if (reqTimer.current !== null) window.clearTimeout(reqTimer.current);
                 reqTimer.current = null;
                 setBusy(false);
+                setQuote(null);
+                pendingOptions.current = null;
                 setQuoteStatus('Deriv rejected the request: ' + String(data.error.message || 'Unknown API error'));
                 return;
             }
-            if (data.msg_type === 'proposal' && reqId === proposalReq.current) {
+            if (data.msg_type === 'proposal' && reqId === proposalReq.current && pendingQuote.current) {
                 pendingQuote.current = false;
                 if (reqTimer.current !== null) window.clearTimeout(reqTimer.current);
                 reqTimer.current = null;
@@ -203,7 +206,7 @@ const SmartTrader = () => {
             tradeSubscription.current?.unsubscribe?.();
             tradeSubscription.current = null;
         };
-    }, [currency, apiReady]);
+    }, [currency, apiReady, activeLoginid]);
 
     const switchAccount = useCallback((demo: boolean) => {
         if (busy || pendingBuy.current || openContractId.current) {
