@@ -213,3 +213,9 @@
 .seven-app .seven-empty{color:#8c829e;font-size:12px}
 .seven-app .seven-footer{padding:24px 0 0;text-align:center;color:#8c829e;font-size:9px;letter-spacing:1px}
 @media(max-width:700px){.seven-app .seven-trade-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.seven-app .seven-overview,.seven-app .seven-controls,.seven-app .seven-live,.seven-app .seven-history{padding:18px}.seven-app .seven-account-bottom{align-items:flex-start;flex-direction:column}.seven-app .seven-account-bottom button{width:100%}}
+
+.seven-app .seven-evidence-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.seven-app .seven-evidence-progress>div{padding:13px 15px;border:1px solid #e8e1f2;border-radius:13px;background:linear-gradient(145deg,#fff,#faf8ff)}
+.seven-app .seven-evidence-progress small{display:block;color:#8d819f;font-size:9px;letter-spacing:1px;font-weight:900}
+.seven-app .seven-evidence-progress b{display:block;margin-top:7px;color:#38245a;font-size:17px}
+@media(max-width:520px){.seven-app .seven-evidence-progress{gap:7px}.seven-app .seven-evidence-progress>div{padding:11px 9px}.seven-app .seven-evidence-progress b{font-size:14px}.seven-app .seven-evidence-progress small{font-size:8px}}
