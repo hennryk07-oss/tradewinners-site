@@ -3,23 +3,23 @@ import { DIGIT_COMBO_LEGS, type DigitComboStrategyId } from './digit-combination
 
 describe('SEVEN 7 digit-combination demo session', () => {
     const config = { stake: 0.35, currency: 'USD', maxDailyLoss: 5, maxConsecutiveLosses: 3 };
-    const setup = (allowDemoPurchases = false, strategyId: DigitComboStrategyId = 'over2-under7') => {
+    const setup = (allowPurchases = false, strategyId: DigitComboStrategyId = 'over2-under7', accountId = 'VRTC123456') => {
         const sent: Record<string, unknown>[] = [];
         const socket = {
             readyState: 1,
             send: (raw: string) => sent.push(JSON.parse(raw)),
         } as unknown as WebSocket;
         const updates: any[] = [];
-        const session = new DigitComboBotSession(strategyId, socket, snapshot => updates.push(snapshot), 'VRTC123456', allowDemoPurchases);
+        const session = new DigitComboBotSession(strategyId, socket, snapshot => updates.push(snapshot), accountId, allowPurchases);
         return { session, sent, updates };
     };
 
-    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 9, strategyId: DigitComboStrategyId = 'over2-under7') => {
+    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 9, strategyId: DigitComboStrategyId = 'over2-under7', accountType: 'demo' | 'real' = 'demo') => {
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
         session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
-        expect(session.start('demo', config).started).toBe(true);
+        expect(session.start(accountType, config).started).toBe(true);
         const discovery = sent.find(item => item.active_symbols === 'full');
         session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
             active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
@@ -112,4 +112,28 @@ describe('SEVEN 7 digit-combination demo session', () => {
             expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
         },
     );
+    it.each([
+        ['over2-under7', 9],
+        ['over5-under5', 9],
+        ['over3-under8', 9],
+        ['even-under7', 0],
+        ['odd-over1', 9],
+    ] as Array<[DigitComboStrategyId, number]>)(
+        '%s completes proposal, real purchase and settlement on a real-account session',
+        (strategyId, digit) => {
+            const { session, sent, updates } = setup(true, strategyId, 'CR-REAL-' + strategyId);
+            const { now, proposals } = prepareProposalRequests(session, sent, digit, strategyId, 'real');
+            sendWinningProposalPair(session, now, proposals);
+            const buy = sent.find(item => item.buy);
+            expect(buy).toBeDefined();
+            session.handleMessage({ msg_type: 'buy', req_id: buy?.req_id, buy: { contract_id: 98765 } });
+            expect(sent.some(item => item.proposal_open_contract === 1 && item.contract_id === 98765)).toBe(true);
+            session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'real-contract-sub' },
+                proposal_open_contract: { contract_id: 98765, is_sold: 1, profit: 0.35, status: 'won' } });
+            expect(session.getSnapshot().completedTrades).toBe(1);
+            expect(session.getSnapshot().history[0]).toMatchObject({ contractId: '98765', status: 'won', pnl: 0.35 });
+            expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
+        },
+    );
+
 });
