@@ -186,7 +186,7 @@ export default function StrategyTerminal() {
     const selectedMarketLabel = snapshot.selectedMarket
         ? marketLabels[snapshot.selectedMarket] || snapshot.selectedMarket
         : 'AI scanning 13 volatility indices';
-    const phaseLabel = snapshot.phase.replaceAll('_', ' ');
+    const phaseLabel = snapshot.phase.replace(/_/g, ' ');
     if (!engine || !validId) {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
     }
@@ -253,7 +253,7 @@ export default function StrategyTerminal() {
                 <section className="seven-bot-workspace__white">
                     <div className="seven-bot-workspace__monitor-heading">
                         <div><span>LIVE MONITORING</span><h2>Bot activity &amp; trade results</h2></div>
-                        <b className={'phase phase--' + snapshot.phase.toLowerCase().replaceAll('_', '-')}>{phaseLabel}</b>
+                        <b className={'phase phase--' + snapshot.phase.toLowerCase().replace(/_/g, '-')}>{phaseLabel}</b>
                     </div>
 
                     <div className="seven-bot-workspace__metrics">
