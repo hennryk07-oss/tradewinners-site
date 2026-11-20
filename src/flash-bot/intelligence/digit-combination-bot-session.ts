@@ -128,7 +128,7 @@ export class DigitComboBotSession {
             const contracts = data.portfolio?.contracts;
             this.portfolioReady = Array.isArray(contracts) && contracts.length === 0;
             if (Array.isArray(contracts) && contracts.length) {
-                this.active = false; this.scanner.stop(this.send); this.pending = null;
+                this.active = false; if (this.pending) this.forget(this.pending); this.scanner.stop(this.send); this.pending = null;
                 this.reason = 'Existing open contract(s) detected. Trading remains blocked until the portfolio is clear.';
                 this.phase = 'WAITING_FOR_PORTFOLIO';
             } else if (this.portfolioReady) {
@@ -173,7 +173,7 @@ export class DigitComboBotSession {
 
         if (data.msg_type === 'buy' && this.pending && this.phase === 'BUYING' && Number(data.req_id) === this.pending.buyRequestId) {
             if (!data.buy?.contract_id || !this.pending.candidate) {
-                this.forget(this.pending); this.pending = null; this.active = false; this.portfolioReady = false;
+                this.forget(this.pending); this.pending = null; this.active = false; this.portfolioReady = false; this.scanner.stop(this.send);
                 this.phase = 'WAITING_FOR_PORTFOLIO'; this.send({ portfolio: 1, req_id: ++this.sequence });
                 this.reason = 'Buy acknowledgement was incomplete. No retry; portfolio reconciliation is required.';
             } else {
@@ -254,15 +254,15 @@ export class DigitComboBotSession {
     private settle(contract: any): void {
         if (!this.contract) return;
         const pnl = Number(contract.profit);
-        if (!Number.isFinite(pnl)) { this.active = false; this.phase = 'STOPPED'; this.reason = 'Settlement omitted valid profit. Bot halted for manual reconciliation.'; return; }
+        if (!Number.isFinite(pnl)) { this.active = false; this.scanner.stop(this.send); this.phase = 'STOPPED'; this.reason = 'Settlement omitted valid profit. Bot halted for manual reconciliation.'; return; }
         this.rollRiskDay();
         if (this.contract.subscriptionId) this.send({ forget: this.contract.subscriptionId });
         this.risk.settled(pnl); this.dailyResults.push(pnl); this.persistRisk();
         this.dailyNet += pnl; this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0; this.completedTrades++;
         this.history = [{ contractId: this.contract.id, contractType: this.contract.contractType, pnl, status: String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')), symbol: this.contract.symbol }, ...this.history].slice(0, 50);
         this.contract = null;
-        if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) { this.active = false; this.reason = 'Consecutive-loss limit reached. New purchases are blocked.'; }
-        else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) { this.active = false; this.reason = 'Maximum daily loss reached. New purchases are blocked.'; }
+        if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Consecutive-loss limit reached. New purchases are blocked.'; }
+        else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Maximum daily loss reached. New purchases are blocked.'; }
         else this.reason = 'Demo contract settled. Waiting for the next independently validated opportunity.';
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
     }
