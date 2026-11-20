@@ -10,8 +10,8 @@ const Platform = () => {
     return (
         <main className='seven-platform'>
             <header className='seven-platform__nav'>
-                <Link to='/' className='seven-platform__brand' aria-label='SEVEN 7 PLATFORM home' onClick={closeMenu}>
-                    <img src='/seven7-logo.svg' alt='SEVEN 7 PLATFORM' />
+                <Link to='/' className='seven-platform__brand' aria-label='SEVEN 7 Trading Platform home' onClick={closeMenu}>
+                    <img src='/seven7-logo.svg' alt='SEVEN 7 Trading Platform' />
                 </Link>
                 <nav className='seven-platform__desktop-links' aria-label='Main navigation'>
                     <a href='#platform'>Platform</a>
@@ -41,8 +41,8 @@ const Platform = () => {
 
             <section className='seven-platform__hero' id='platform'>
                 <div className='seven-platform__hero-copy'>
-                    <div className='seven-platform__eyebrow'><i /> SEVEN 7 PLATFORM</div>
-                    <h1>SEVEN 7<br /><em>PLATFORM.</em></h1>
+                    <div className='seven-platform__eyebrow'><i /> SEVEN 7 TRADING PLATFORM</div>
+                    <h1>SEVEN 7<br /><em>TRADING PLATFORM.</em></h1>
                     <p>Your dedicated workspace for connecting your Deriv account, choosing Demo or Real, and managing your SEVEN 7 trading session.</p>
                     <div className='seven-platform__hero-actions'>
                         <Link to='/tools' className='seven-platform__button seven-platform__button--primary'>Explore Tools <span>↗</span></Link>
