@@ -87,7 +87,7 @@ export class DigitComboBotSession {
         if (!this.connected) return this.reject('Connect a Deriv demo account first.');
         if (!this.portfolioReady) { this.requestAccountSync(); return this.reject('Waiting for a fresh portfolio response confirming zero open contracts.'); }
         if (this.pending || this.contract) return this.reject('An order or open contract is already being processed.');
-        if (!Number.isFinite(config.stake) || config.stake <= 0 || this.balance === null || this.balance < config.stake) return this.reject('Fixed stake is invalid or the demo balance is insufficient.');
+        if (!Number.isFinite(config.stake) || config.stake < 0.01 || this.balance === null || this.balance < config.stake) return this.reject('Fixed stake is invalid or the demo balance is insufficient.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) return this.reject('Consecutive-loss limit must be between one and three.');
         this.config = { ...config };
