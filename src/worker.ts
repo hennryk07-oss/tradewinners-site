@@ -8,15 +8,21 @@ const DERIV_BLOCK_TYPES = new Set(["procedures_callnoreturn","procedures_callret
 const REQUIRED_ROOT_BLOCKS = ['trade_definition', 'before_purchase', 'during_purchase', 'after_purchase'];
 function validateGeneratedXml(xml: string): string[] {
  const errors: string[] = [];
- if (!xml.trim().startsWith('<xml') || !/<\\/xml>\\s*$/.test(xml.trim())) errors.push('The document must have one Blockly <xml> root.');
- if (/<!DOCTYPE|<!ENTITY|<script\\b|javascript:/i.test(xml)) errors.push('Unsafe XML content was detected.');
- const types = [...xml.matchAll(/<(?:block|shadow)\\b[^>]*\\btype=["']([^"']+)["']/g)].map(m => m[1]);
+ if (!xml.trim().startsWith('<xml') || !/<\/xml>\s*$/.test(xml.trim())) errors.push('The document must have one Blockly <xml> root.');
+ if (/<!DOCTYPE|<!ENTITY|<script\b|javascript:/i.test(xml)) errors.push('Unsafe XML content was detected.');
+ const types = [...xml.matchAll(/<(?:block|shadow)\b[^>]*\btype=["']([^"']+)["']/g)].map(match => match[1]);
  if (!types.length) errors.push('No Blockly blocks were generated.');
- const unknown = [...new Set(types.filter(t => !DERIV_BLOCK_TYPES.has(t)))];
+ const unknown = [...new Set(types.filter(type => !DERIV_BLOCK_TYPES.has(type)))];
  if (unknown.length) errors.push('Unsupported Deriv block types: ' + unknown.join(', '));
- for (const type of REQUIRED_ROOT_BLOCKS) if (!new RegExp('<block\\\\b(?=[^>]*\\\\btype=["\\\\']' + type + '["\\\\'])').test(xml)) errors.push('Missing required section block: ' + type);
- for (const name of ['TRADE_OPTIONS', 'INITIALIZATION']) if (!new RegExp('<statement\\\\b(?=[^>]*\\\\bname=["\\\\']' + name + '["\\\\'])').test(xml)) errors.push('Missing required statement: ' + name);
- for (const type of ['trade_definition_market','trade_definition_tradetype','trade_definition_contracttype','purchase']) if (!new RegExp('\\\\btype=["\\\\']' + type + '["\\\\']').test(xml)) errors.push('Missing required Deriv block: ' + type);
+ for (const type of REQUIRED_ROOT_BLOCKS) {
+  if (!xml.includes('type="' + type + '"') && !xml.includes("type='" + type + "'")) errors.push('Missing required section block: ' + type);
+ }
+ for (const name of ['TRADE_OPTIONS', 'INITIALIZATION']) {
+  if (!xml.includes('name="' + name + '"') && !xml.includes("name='" + name + "'")) errors.push('Missing required statement: ' + name);
+ }
+ for (const type of ['trade_definition_market','trade_definition_tradetype','trade_definition_contracttype','purchase']) {
+  if (!xml.includes('type="' + type + '"') && !xml.includes("type='" + type + "'")) errors.push('Missing required Deriv block: ' + type);
+ }
  if (xml.length > 250000) errors.push('Generated XML exceeds the maximum workspace size.');
  return errors;
 }
@@ -28,7 +34,7 @@ function modelText(result: AIResult | string): string {
  throw new Error('The AI model returned an empty response.');
 }
 function extractXml(output: string): string {
- const fenced = output.match(/```(?:xml)?\\s*([\\s\\S]*?)\\s*```/i);
+ const fenced = output.match(/```(?:xml)?\s*([\s\S]*?)\s*```/i);
  const source = fenced?.[1] ?? output, start = source.indexOf('<xml'), end = source.lastIndexOf('</xml>');
  if (start < 0 || end < start) throw new Error('The AI response did not contain a complete Blockly XML document.');
  return source.slice(start, end + 6).trim();
@@ -43,13 +49,13 @@ async function generateDerivXml(env: Env, input: { strategy: string; contract: s
  'Use valid Blockly XML elements and fields. Use math_number shadows for numeric inputs. Populate market, contract, stake and risk settings only through field/input names that exist in the Deriv block definitions. Do not invent field names or block IDs.',
  'Never silently substitute an unrelated contract type. If the requested contract cannot be represented by registered blocks, return an XML workspace only if it can express the requested type exactly; otherwise include no fabricated mapping.',
  'Allowed registered block types: ' + [...DERIV_BLOCK_TYPES].join(', '),
- ].join('\\n');
- const user = ['Build a complete Deriv XML bot from this strategy:', input.strategy, 'Contract type: ' + input.contract, 'Market: ' + input.market, 'Stake: ' + input.stake, 'Stop loss: ' + input.stopLoss, 'Take profit: ' + input.takeProfit, 'Fill all five lifecycle areas, including run-once-at-start initialization.'].join('\\n');
+ ].join('\n');
+ const user = ['Build a complete Deriv XML bot from this strategy:', input.strategy, 'Contract type: ' + input.contract, 'Market: ' + input.market, 'Stake: ' + input.stake, 'Stop loss: ' + input.stopLoss, 'Take profit: ' + input.takeProfit, 'Fill all five lifecycle areas, including run-once-at-start initialization.'].join('\n');
  const call = (messages: AIMessage[]) => env.AI!.run('@cf/meta/llama-3.3-70b-instruct-fp8-fast', { messages, max_tokens: 8000 });
  const first = extractXml(modelText(await call([{ role: 'system', content: system }, { role: 'user', content: user }])));
  let errors = validateGeneratedXml(first);
  if (!errors.length) return { xml: first, repairs: 0 };
- const repaired = extractXml(modelText(await call([{ role: 'system', content: system + '\\nRepair the supplied XML so every validation requirement passes. Return ONLY the complete corrected XML.' }, { role: 'user', content: user + '\\nPrevious XML:\\n' + first + '\\nValidation errors:\\n' + errors.join('\\n') }])));
+ const repaired = extractXml(modelText(await call([{ role: 'system', content: system + '\nRepair the supplied XML so every validation requirement passes. Return ONLY the complete corrected XML.' }, { role: 'user', content: user + '\nPrevious XML:\n' + first + '\nValidation errors:\n' + errors.join('\n') }])));
  errors = validateGeneratedXml(repaired);
  if (errors.length) throw new Error('The generated workspace failed Deriv compatibility checks: ' + errors.join(' '));
  return { xml: repaired, repairs: 1 };
@@ -74,7 +80,7 @@ export default {
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
   if (!isPaymentApi) {
    const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);
-   if (url.pathname === '/' || url.pathname.endsWith('.html') || /\\.(?:js|mjs|css)$/.test(url.pathname)) { headers.set('cache-control','no-store, no-cache, must-revalidate'); headers.set('cdn-cache-control','no-store'); }
+   if (url.pathname === '/' || url.pathname.endsWith('.html') || /\.(?:js|mjs|css)$/.test(url.pathname)) { headers.set('cache-control','no-store, no-cache, must-revalidate'); headers.set('cdn-cache-control','no-store'); }
    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }
   const authorization = request.headers.get('Authorization');
@@ -92,17 +98,17 @@ export default {
     const type=url.searchParams.get('wallet_type')||'main'; if(!/^[a-z_]{1,30}$/.test(type)) return json({error:'Invalid wallet type.'},400);
     endpoint=`/wallet/v1/transactions/${encodeURIComponent(type)}?per_page=100`;
    } else {
-    const withdrawal=url.pathname.match(/^\\/api\\/payment-agent-withdrawals\\/([\\w-]{1,128})$/);
+    const withdrawal=url.pathname.match(/^\/api\/payment-agent-withdrawals\/([\w-]{1,128})$/);
     if(withdrawal) endpoint=`/payment-agents/v1/withdraw/${withdrawal[1]}`;
-    else { const agent=url.pathname.match(/^\\/api\\/payment-agents\\/([0-9]+)$/); if(!agent)return json({error:'Unknown payment endpoint.'},404); endpoint=`/payment-agents/v1/agents/${agent[1]}`; }
+    else { const agent=url.pathname.match(/^\/api\/payment-agents\/([0-9]+)$/); if(!agent)return json({error:'Unknown payment endpoint.'},404); endpoint=`/payment-agents/v1/agents/${agent[1]}`; }
    }
   } else if(request.method==='POST') {
    method='POST'; if(url.pathname!=='/api/payment-agent-withdrawal-code'&&url.pathname!=='/api/payment-agent-withdraw')return json({error:'Method not allowed for this payment endpoint.'},405);
    try{body=await request.json();}catch{return json({error:'Invalid JSON request body.'},400);}
    const data=(body as {data?:Record<string,unknown>})?.data;
-   if(!data||typeof data!=='object'||!Number.isInteger(Number(data.agent_id))||Number(data.agent_id)<1||typeof data.amount!=='string'||!/^(?:0|[1-9]\\d{0,13})(?:\\.\\d{1,18})?$/.test(data.amount)||typeof data.currency!=='string'||!/^[A-Z_]{1,18}$/.test(data.currency))return json({error:'Invalid agent, amount or currency.'},400);
+   if(!data||typeof data!=='object'||!Number.isInteger(Number(data.agent_id))||Number(data.agent_id)<1||typeof data.amount!=='string'||!/^(?:0|[1-9]\d{0,13})(?:\.\d{1,18})?$/.test(data.amount)||typeof data.currency!=='string'||!/^[A-Z_]{1,18}$/.test(data.currency))return json({error:'Invalid agent, amount or currency.'},400);
    if(url.pathname==='/api/payment-agent-withdrawal-code')endpoint='/payment-agents/v1/withdraw/verification_code';
-   else {if(typeof data.verification_code!=='string'||!/^[0-9]{6}$/.test(data.verification_code))return json({error:'Enter the 6-digit Deriv verification code.'},400);if(typeof data.request_id!=='string'||!/^[\\w-]{1,128}$/.test(data.request_id))return json({error:'A valid unique request ID is required.'},400);endpoint='/payment-agents/v1/withdraw';}
+   else {if(typeof data.verification_code!=='string'||!/^[0-9]{6}$/.test(data.verification_code))return json({error:'Enter the 6-digit Deriv verification code.'},400);if(typeof data.request_id!=='string'||!/^[\w-]{1,128}$/.test(data.request_id))return json({error:'A valid unique request ID is required.'},400);endpoint='/payment-agents/v1/withdraw';}
   } else return json({error:'Method not allowed.'},405);
   try {
    const upstream=await fetch(`${DERIV_API}${endpoint}`,{method,headers:{Authorization:authorization,Accept:'application/json',...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:JSON.stringify(body)}:{})});
