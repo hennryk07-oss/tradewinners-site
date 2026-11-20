@@ -53,8 +53,8 @@ export default function StrategyTerminal() {
 
     const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
         if (!validId) return;
-        sessionRef.current?.stop('Replacing the demo connection.');
-        digitComboSessionRef.current?.stop('Replacing the demo connection.');
+        sessionRef.current?.stop('Replacing the selected Deriv account connection.');
+        digitComboSessionRef.current?.stop('Replacing the selected Deriv account connection.');
         sessionRef.current = null;
         digitComboSessionRef.current = null;
         socketRef.current?.close();
@@ -116,7 +116,7 @@ export default function StrategyTerminal() {
                 return;
             }
             let accounts = DerivWSAccountsService.getStoredAccounts() || [];
-            try { accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token); } catch { /* Try cached demo accounts. */ }
+            try { accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token); } catch { /* Fall back to the cached authorized account list. */ }
             const selected = accounts.find(item => item.account_type === accountMode && item.account_id === localStorage.getItem('active_loginid'))
                 || accounts.find(item => item.account_type === accountMode);
             if (!selected) {
@@ -135,12 +135,20 @@ export default function StrategyTerminal() {
         window.addEventListener('seven7-deriv-authorized', restoreSession);
         return () => {
             window.removeEventListener('seven7-deriv-authorized', restoreSession);
-            sessionRef.current?.stop('Workspace closed. Any open demo contract will settle normally.');
-            digitComboSessionRef.current?.stop('Workspace closed. Any open demo contract will settle normally.');
+            sessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
+            digitComboSessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
             socketRef.current?.close();
             socketRef.current = null;
         };
     }, [restoreSession]);
+
+    const changeAccountMode = (mode: 'demo' | 'real') => {
+        if (mode === accountMode) return;
+        setAccount(null);
+        setSnapshot(initialSnapshot);
+        setStatus(`SWITCHING TO ${mode.toUpperCase()} ACCOUNT`);
+        setAccountMode(mode);
+    };
 
     const authorizeAccount = async () => {
         sessionStorage.setItem('seven7_strategy_return_to', window.location.pathname);
@@ -225,8 +233,8 @@ export default function StrategyTerminal() {
                     <div className="seven-bot-workspace__connect">
                         <div><small>SECURE DERIV CONNECTION</small><b>{account ? `${accountMode.toUpperCase()} account authorized` : `Connect your Deriv ${accountMode} account`}</b></div>
                         <div className="seven-bot-workspace__account-modes" role="group" aria-label="Deriv account type">
-                            <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => setAccountMode('demo')} disabled={connecting || snapshot.active}>DEMO</button>
-                            <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => setAccountMode('real')} disabled={connecting || snapshot.active}>REAL</button>
+                            <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => changeAccountMode('demo')} disabled={connecting || snapshot.active}>DEMO</button>
+                            <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => changeAccountMode('real')} disabled={connecting || snapshot.active}>REAL</button>
                         </div>
                         <button onClick={authorizeAccount} disabled={connecting}>
                             {connecting ? 'CONNECTING…' : account ? `RECONNECT ${accountMode.toUpperCase()}` : `CONNECT ${accountMode.toUpperCase()} ACCOUNT`}
