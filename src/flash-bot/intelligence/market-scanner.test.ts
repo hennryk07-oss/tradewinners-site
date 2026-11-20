@@ -60,11 +60,11 @@ describe('Deriv volatility market scanner', () => {
     expect(opportunity.digit).toBeGreaterThanOrEqual(3);
     expect(opportunity.digit).toBeLessThanOrEqual(9);
     expect(opportunity.evidence[1].validated || opportunity.evidence[2].validated).toBe(true);
-    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(300);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1000);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
   });
 
-  test('requests and loads the latest 1000 historical ticks for each verified market', async () => {
+  test('requests and loads the latest 300 historical ticks for each verified market', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -88,9 +88,9 @@ describe('Deriv volatility market scanner', () => {
     }, send);
     await new Promise(resolve => setTimeout(resolve, 0));
     const market = scanner.snapshot().find(item => item.symbol === 'R_10');
-    expect(market?.historicalCount).toBe(1000);
+    expect(market?.historicalCount).toBe(300);
     expect(market?.historyStatus).toBe('LOADED');
-    expect(market?.sampleCount).toBe(1000);
+    expect(market?.sampleCount).toBe(300);
     expect(market?.connection).toBe('VERIFYING');
   });
 
