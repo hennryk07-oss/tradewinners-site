@@ -164,7 +164,7 @@ const SarahAITerminal = () => {
     },[]);
 
     const runAnalysis = useCallback(async(nextCandles:Candle[])=>{
-        if(!active.current || analysisAbort.current || nextCandles.length<35 || (strategy==='EVEN_ODD' && digits.current.length<200))return;
+        if(!active.current || analysisAbort.current || nextCandles.length<35 || (strategy==='EVEN_ODD' && digits.current.length<60))return;
         const epoch=nextCandles[nextCandles.length-1]?.epoch||0;
         if(epoch===lastAnalyzedEpoch.current)return;
         lastAnalyzedEpoch.current=epoch;
@@ -233,7 +233,7 @@ const SarahAITerminal = () => {
             if(data.msg_type==='candles'&&Array.isArray(data.candles)){
                 const parsed=data.candles.map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter((c:Candle)=>Object.values(c).every(Number.isFinite));
                 candlesRef.current=parsed;setCandles(parsed);
-                if(strategy==='RISE_FALL'||digits.current.length>=200)void runAnalysis(parsed);
+                if(strategy==='RISE_FALL'||digits.current.length>=60)void runAnalysis(parsed);
             }
             if(data.msg_type==='ohlc'&&data.ohlc){
                 const c=data.ohlc,next={epoch:Number(c.open_time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)};
@@ -249,7 +249,7 @@ const SarahAITerminal = () => {
                     setLivePrice(price);
                     const decimals=Number(data.tick.pip_size??2),digit=Number(price.toFixed(decimals).replace('.','').slice(-1));
                     if(Number.isInteger(digit)&&digit>=0&&digit<=9){digits.current=[...digits.current,digit].slice(-1000);setTickCount(digits.current.length);
-                        if(strategy==='EVEN_ODD'&&digits.current.length>=200&&digits.current.length%10===0&&candlesRef.current.length>=35)void runAnalysis(candlesRef.current);
+                        if(strategy==='EVEN_ODD'&&digits.current.length>=60&&digits.current.length%10===0&&candlesRef.current.length>=35)void runAnalysis(candlesRef.current);
                     }
                 }
             }

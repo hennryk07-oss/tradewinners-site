@@ -26,12 +26,12 @@ async function analyzeDerivMarket(env:Env,input:{symbol:string;granularity:numbe
  if(input.strategy==='EVEN_ODD'){
   const edge=Math.abs(evenRate-oddRate),z=edge*Math.sqrt(input.lastDigits.length);
   let contract_type:'DIGITEVEN'|'DIGITODD'|null=null;
-  if(input.lastDigits.length>=200&&edge>=0.05&&z>=3){
+  if(input.lastDigits.length>=60&&edge>=0.04&&z>=1.0){
    if(input.parityChoice==='AUTO')contract_type=evenRate>oddRate?'DIGITEVEN':'DIGITODD';
    else if(input.parityChoice==='DIGITEVEN'&&evenRate>oddRate)contract_type='DIGITEVEN';
    else if(input.parityChoice==='DIGITODD'&&oddRate>evenRate)contract_type='DIGITODD';
   }
-  return {direction:'SIDEWAYS' as const,contract_type,confidence:Math.min(0.99,Math.max(0,z/5)),should_trade:!!contract_type,reason:contract_type?'Last-digit sample: even '+(evenRate*100).toFixed(1)+'%, odd '+(oddRate*100).toFixed(1)+'%; '+input.lastDigits.length+' observations, z-score '+z.toFixed(2)+'. Historical frequency is not a guarantee.':'Waiting for 200+ digits, a 5% parity edge and z-score of at least 3.',digit_even_rate:evenRate,digit_odd_rate:oddRate,indicators:metrics};
+  return {direction:'SIDEWAYS' as const,contract_type,confidence:Math.min(0.99,Math.max(0,z/5)),should_trade:!!contract_type,reason:contract_type?'Last-digit sample: even '+(evenRate*100).toFixed(1)+'%, odd '+(oddRate*100).toFixed(1)+'%; '+input.lastDigits.length+' observations, z-score '+z.toFixed(2)+'. Historical frequency is not a guarantee.':'Collecting at least 60 digits; then checking for a 4% parity difference and z-score of at least 1.0.',digit_even_rate:evenRate,digit_odd_rate:oddRate,indicators:metrics};
  }
  if(!env.AI)throw new Error('Sarah AI is not enabled for this deployment.');
  const system='You are Sarah, a cautious technical analyst. Analyze OHLC candles and calculated MACD, MACD signal, RSI(14), and Balance of Power (BOP). Use all indicators. Return ONLY JSON with direction (RISE|FALL|SIDEWAYS), confidence (0 to 1), should_trade (boolean), reason. RISE is bullish; FALL is bearish. Do not confuse candle direction with last-digit parity. Never invent data or guarantee profit. Prefer SIDEWAYS when indicators conflict or evidence is weak.';
@@ -61,7 +61,7 @@ export default {
    let body:Record<string,unknown>;try{body=await request.json() as Record<string,unknown>;}catch{return json({error:'Invalid JSON request.'},400);}
    const symbol=typeof body.symbol==='string'?body.symbol:'',granularity=Number(body.granularity),strategy=body.strategy,parityChoice=body.parityChoice;
    const candles=Array.isArray(body.candles)?body.candles.slice(-100):[],lastDigits=Array.isArray(body.lastDigits)?body.lastDigits.slice(-500).map(Number):[];
-   if(!/^[A-Za-z0-9_]{2,30}$/.test(symbol)||![60,300,900,3600].includes(granularity)||!['RISE_FALL','EVEN_ODD'].includes(String(strategy))||!['AUTO','DIGITEVEN','DIGITODD'].includes(String(parityChoice))||candles.length<35||(strategy==='EVEN_ODD'&&lastDigits.length<200)||lastDigits.some(d=>!Number.isInteger(d)||d<0||d>9))return json({error:'Insufficient or invalid candle and digit data.'},400);
+   if(!/^[A-Za-z0-9_]{2,30}$/.test(symbol)||![60,300,900,3600].includes(granularity)||!['RISE_FALL','EVEN_ODD'].includes(String(strategy))||!['AUTO','DIGITEVEN','DIGITODD'].includes(String(parityChoice))||candles.length<35||(strategy==='EVEN_ODD'&&lastDigits.length<60)||lastDigits.some(d=>!Number.isInteger(d)||d<0||d>9))return json({error:'Insufficient or invalid candle and digit data.'},400);
    const cleanCandles=candles.map((c:any)=>({epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}));
    if(cleanCandles.some(c=>Object.values(c).some(v=>!Number.isFinite(v))||c.high<c.low||c.high<Math.max(c.open,c.close)||c.low>Math.min(c.open,c.close)))return json({error:'Invalid candle values.'},400);
    try{const analysis=await analyzeDerivMarket(env,{symbol,granularity,strategy:strategy as Strategy,parityChoice:parityChoice as 'AUTO'|'DIGITEVEN'|'DIGITODD',candles:cleanCandles,lastDigits});return json({ok:true,analysis});}
