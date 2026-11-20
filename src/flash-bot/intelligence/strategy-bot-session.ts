@@ -141,8 +141,7 @@ export class StrategyBotSession {
     }
 
     start(accountType: 'demo' | 'real', config: StrategyBotConfig): { started: boolean; reason: string } {
-        if (accountType !== 'demo') return this.reject('This strategy workspace is demo-only. Real-account execution is disabled.');
-        if (!this.connected) return this.reject('Connect a Deriv demo account first.');
+        if (!this.connected) return this.reject(`Connect a Deriv ${accountType} account first.`);
         if (!this.portfolioReady) {
             this.requestAccountSync();
             return this.reject('Waiting for a fresh Deriv portfolio response. Start again after it confirms zero open contracts.');
@@ -172,12 +171,12 @@ export class StrategyBotSession {
         this.consecutiveLosses = this.trailingLosses();
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
-        if (!priorRisk.allowed) return this.reject('Previously recorded demo-session risk limit blocks restart: ' + priorRisk.reason);
+        if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
         this.selectedMarket = null;
         this.active = true;
         this.phase = 'SCANNING';
-        this.lastReason = 'Demo-only scanner started. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
+        this.lastReason = 'Background scanner started for the selected account. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
         this.scanner.start(this.send);
         this.publish();
         return { started: true, reason: this.lastReason };
