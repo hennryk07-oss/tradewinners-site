@@ -97,7 +97,11 @@ export function buildSmartTraderProposal(options: SmartTraderOptions): Record<st
         request.barrier = options.barrier;
         request.barrier2 = options.barrier2;
     }
-    if (options.contractType === 'ONETOUCH' || options.contractType === 'NOTOUCH') {\n        if (!options.barrier || !Number.isFinite(Number(options.barrier))) throw new Error('This touch contract requires a valid price barrier.');\n        request.barrier = options.barrier;\n    }\n    if (options.contractType === 'MULTUP' || options.contractType === 'MULTDOWN') {
+    if (options.contractType === 'ONETOUCH' || options.contractType === 'NOTOUCH') {
+        if (!options.barrier || !Number.isFinite(Number(options.barrier))) throw new Error('This touch contract requires a valid price barrier.');
+        request.barrier = options.barrier;
+    }
+    if (options.contractType === 'MULTUP' || options.contractType === 'MULTDOWN') {
         if (!Number.isFinite(options.multiplier) || (options.multiplier ?? 0) <= 0) throw new Error('A valid multiplier is required.');
         request.multiplier = options.multiplier;
         if (options.cancellation) request.cancellation = options.cancellation;
