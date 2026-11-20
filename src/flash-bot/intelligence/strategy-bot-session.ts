@@ -13,6 +13,7 @@ import {
 } from './strategy-engine-core';
 import type { StrategyContractType } from './strategy-signal-evidence';
 import { CapitalEfficiencyGuardian } from './execution-controller';
+import { evaluateBackgroundLayers, type BackgroundLayerResult } from './background-analysis-layers';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -39,6 +40,7 @@ export type StrategyBotSnapshot = {
     dailyNet: number;
     lastReason: string;
     history: Array<{ contractId: string; contractType: string; pnl: number; status: string; symbol: string }>;
+    backgroundLayers?: BackgroundLayerResult[];
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -94,7 +96,7 @@ export class StrategyBotSession {
     private completedTrades = 0;
     private consecutiveLosses = 0;
     private dailyNet = 0;
-    private lastReason = 'Connect a Deriv demo account to begin.';
+    private lastReason = 'Connect a Deriv account to begin.';
     private history: StrategyBotSnapshot['history'] = [];
     private risk = new CapitalEfficiencyGuardian();
     private config: StrategyBotConfig | null = null;
@@ -136,20 +138,19 @@ export class StrategyBotSession {
         this.send({ balance: 1, subscribe: 1, req_id: ++this.requestSequence });
         this.send({ portfolio: 1, req_id: ++this.requestSequence });
         this.phase = 'WAITING_FOR_PORTFOLIO';
-        this.lastReason = 'Synchronizing demo balance and checking for existing open contracts.';
+        this.lastReason = 'Synchronizing account balance and checking for existing open contracts.';
         this.publish();
     }
 
     start(accountType: 'demo' | 'real', config: StrategyBotConfig): { started: boolean; reason: string } {
-        if (accountType !== 'demo') return this.reject('This strategy workspace is demo-only. Real-account execution is disabled.');
-        if (!this.connected) return this.reject('Connect a Deriv demo account first.');
+        if (!this.connected) return this.reject(`Connect a Deriv ${accountType} account first.`);
         if (!this.portfolioReady) {
             this.requestAccountSync();
             return this.reject('Waiting for a fresh Deriv portfolio response. Start again after it confirms zero open contracts.');
         }
         if (this.activeContract || this.pending) return this.reject('An order or open contract is already being processed.');
         if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
-        if (this.balance === null || this.balance < config.stake) return this.reject('Demo balance is insufficient for the fixed stake.');
+        if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
             return this.reject('Consecutive-loss limit must be between one and three.');
@@ -172,18 +173,18 @@ export class StrategyBotSession {
         this.consecutiveLosses = this.trailingLosses();
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
-        if (!priorRisk.allowed) return this.reject('Previously recorded demo-session risk limit blocks restart: ' + priorRisk.reason);
+        if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
         this.selectedMarket = null;
         this.active = true;
         this.phase = 'SCANNING';
-        this.lastReason = 'Demo-only scanner started. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
+        this.lastReason = 'Background scanner started for the selected account. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
         this.scanner.start(this.send);
         this.publish();
         return { started: true, reason: this.lastReason };
     }
 
-    stop(reason = 'Bot stopped. Any open demo contract will continue to settle normally.'): void {
+    stop(reason = 'Bot stopped. Any open contract will continue to settle normally.'): void {
         this.active = false;
         this.scanner.stop(this.send);
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
@@ -557,6 +558,20 @@ export class StrategyBotSession {
         const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
+        const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
+            || snapshots.find(item => item.connection === 'SUBSCRIBED');
+        const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
+        const backgroundLayers = evaluateBackgroundLayers({
+            connected: this.connected, portfolioReady: this.portfolioReady,
+            selectedMarket: diagnosticMarket?.symbol ?? null,
+            availableContracts: diagnosticMarket?.availableContracts ?? [],
+            requiredContracts: CONTRACTS[this.strategyId],
+            latestEpoch: diagnosticMarket?.latestEpoch ?? null,
+            samples: diagnosticSamples, minimumSamples: minimum,
+            proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
+            proposalEdgeCleared: Boolean(this.pending?.candidate),
+            riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
+        });
         this.onUpdate({
             active: this.active,
             connected: this.connected,
@@ -580,6 +595,7 @@ export class StrategyBotSession {
             dailyNet: this.dailyNet,
             lastReason: this.lastReason,
             history: [...this.history],
+            backgroundLayers,
         });
     }
 
@@ -588,6 +604,20 @@ export class StrategyBotSession {
         const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
+        const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
+            || snapshots.find(item => item.connection === 'SUBSCRIBED');
+        const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
+        const backgroundLayers = evaluateBackgroundLayers({
+            connected: this.connected, portfolioReady: this.portfolioReady,
+            selectedMarket: diagnosticMarket?.symbol ?? null,
+            availableContracts: diagnosticMarket?.availableContracts ?? [],
+            requiredContracts: CONTRACTS[this.strategyId],
+            latestEpoch: diagnosticMarket?.latestEpoch ?? null,
+            samples: diagnosticSamples, minimumSamples: minimum,
+            proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
+            proposalEdgeCleared: Boolean(this.pending?.candidate),
+            riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
+        });
         return {
             active: this.active, connected: this.connected, portfolioReady: this.portfolioReady,
             balance: this.balance, currency: this.currency, phase: this.phase,
@@ -602,7 +632,7 @@ export class StrategyBotSession {
             },
             selectedMarket: this.selectedMarket, openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
-            dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history],
+            dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
         };
     }
 }

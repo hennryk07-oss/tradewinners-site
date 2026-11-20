@@ -64,7 +64,7 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         scanner.handleMessage({ msg_type: 'contracts_for', req_id: request?.req_id,
             contracts_for: { available: [{ contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
         const history = sent.find(item => item.ticks_history);
-        expect(history).toMatchObject({ ticks_history: 'R_10', count: 1000, end: 'latest', style: 'ticks' });
+        expect(history).toMatchObject({ ticks_history: 'R_10', count: 120, end: 'latest', style: 'ticks' });
         scanner.handleMessage({ msg_type: 'history', req_id: history?.req_id,
             pip_size: 2, history: { prices: [100.01, 100.02, 100.03], times: [1, 2, 3] } }, send);
         scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'sub-1' },

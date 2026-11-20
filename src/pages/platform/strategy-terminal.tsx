@@ -30,7 +30,7 @@ const engines: Record<TerminalStrategyId, { number: string; name: string; subtit
 const initialSnapshot: StrategyBotSnapshot = {
     active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
     phase: 'OFFLINE', sampleCount: 0, eligibleMarkets: 0, selectedMarket: null, openContractId: null,
-    completedTrades: 0, consecutiveLosses: 0, dailyNet: 0, lastReason: 'Connect a Deriv demo account to begin.', history: [],
+    completedTrades: 0, consecutiveLosses: 0, dailyNet: 0, lastReason: 'Connect a Deriv account to begin.', history: [],
 };
 
 export default function StrategyTerminal() {
@@ -44,21 +44,23 @@ export default function StrategyTerminal() {
     const restoringRef = useRef(false);
     const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
     const [account, setAccount] = useState<DerivAccount | null>(null);
+    const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
     const [status, setStatus] = useState('OFFLINE');
     const [connecting, setConnecting] = useState(false);
     const [stake, setStake] = useState('0.35');
     const [maxDailyLoss, setMaxDailyLoss] = useState('5.00');
     const [maxLosses, setMaxLosses] = useState('3');
 
-    const connectDemo = useCallback(async (selected: DerivAccount, accessToken: string) => {
+    const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
         if (!validId) return;
-        sessionRef.current?.stop('Replacing the demo connection.');
-        digitComboSessionRef.current?.stop('Replacing the demo connection.');
+        setAccount(null);
+        sessionRef.current?.stop('Replacing the selected Deriv account connection.');
+        digitComboSessionRef.current?.stop('Replacing the selected Deriv account connection.');
         sessionRef.current = null;
         digitComboSessionRef.current = null;
         socketRef.current?.close();
         setConnecting(true);
-        setStatus('GENERATING SECURE DEMO LINK');
+        setStatus(`GENERATING SECURE ${selected.account_type.toUpperCase()} LINK`);
         try {
             const url = await DerivWSAccountsService.fetchOTPWebSocketURL(accessToken, selected.account_id);
             const ws = new WebSocket(url);
@@ -77,7 +79,7 @@ export default function StrategyTerminal() {
                     session.requestAccountSync();
                 }
                 setAccount(selected);
-                setStatus('CONNECTED · DEMO');
+                setStatus(`CONNECTED · ${selected.account_type.toUpperCase()}`);
                 setConnecting(false);
             };
             ws.onmessage = event => {
@@ -101,7 +103,7 @@ export default function StrategyTerminal() {
         } catch (error) {
             setConnecting(false);
             setStatus('CONNECTION FAILED');
-            setSnapshot(old => ({ ...old, lastReason: error instanceof Error ? error.message : 'Could not create the Deriv demo connection.' }));
+            setSnapshot(old => ({ ...old, lastReason: error instanceof Error ? error.message : `Could not create the Deriv ${selected.account_type} connection.` }));
         }
     }, [validId]);
 
@@ -111,37 +113,47 @@ export default function StrategyTerminal() {
         try {
             const auth = getAuthInfo();
             if (!auth?.access_token) {
-                setStatus('AUTHORIZE DEMO ACCOUNT');
+                setStatus(`AUTHORIZE DERIV ${accountMode.toUpperCase()} ACCOUNT`);
                 return;
             }
             let accounts = DerivWSAccountsService.getStoredAccounts() || [];
-            try { accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token); } catch { /* Try cached demo accounts. */ }
-            const selected = accounts.find(item => item.account_type === 'demo' && item.account_id === localStorage.getItem('active_loginid'))
-                || accounts.find(item => item.account_type === 'demo');
+            try { accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token); } catch { /* Fall back to the cached authorized account list. */ }
+            const selected = accounts.find(item => item.account_type === accountMode && item.account_id === localStorage.getItem('active_loginid'))
+                || accounts.find(item => item.account_type === accountMode);
             if (!selected) {
-                setStatus('NO DEMO ACCOUNT FOUND');
-                setSnapshot(old => ({ ...old, lastReason: 'Deriv did not return a demo account. Authorize a demo account; real accounts are not accepted by these workspaces.' }));
+                setStatus(`NO ${accountMode.toUpperCase()} ACCOUNT FOUND`);
+                setSnapshot(old => ({ ...old, lastReason: `Deriv did not return an authorized ${accountMode} account. Authorize Deriv with trade permission and choose an account of this type.` }));
                 return;
             }
-            await connectDemo(selected, auth.access_token);
+            await connectAccount(selected, auth.access_token);
         } finally {
             restoringRef.current = false;
         }
-    }, [connectDemo, validId]);
+    }, [accountMode, connectAccount, validId]);
 
     useEffect(() => {
         void restoreSession();
         window.addEventListener('seven7-deriv-authorized', restoreSession);
         return () => {
             window.removeEventListener('seven7-deriv-authorized', restoreSession);
-            sessionRef.current?.stop('Workspace closed. Any open demo contract will settle normally.');
-            digitComboSessionRef.current?.stop('Workspace closed. Any open demo contract will settle normally.');
+            sessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
+            digitComboSessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
             socketRef.current?.close();
             socketRef.current = null;
         };
     }, [restoreSession]);
 
-    const authorizeDemo = async () => {
+    const changeAccountMode = (mode: 'demo' | 'real') => {
+        if (mode === accountMode || snapshot.active || snapshot.openContractId || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
+        setAccount(null);
+        setSnapshot(initialSnapshot);
+        setStatus(`SWITCHING TO ${mode.toUpperCase()} ACCOUNT`);
+        setAccountMode(mode);
+    };
+
+    const authorizeAccount = async () => {
+        const auth = getAuthInfo();
+        if (auth?.access_token) { await restoreSession(); return; }
         sessionStorage.setItem('seven7_strategy_return_to', window.location.pathname);
         setConnecting(true);
         setStatus('OPENING DERIV AUTHORIZATION');
@@ -155,7 +167,7 @@ export default function StrategyTerminal() {
     };
 
     const startBot = () => {
-        if (!validId || (!sessionRef.current && !digitComboSessionRef.current)) return;
+        if (!validId || !account || account.account_type !== accountMode || (!sessionRef.current && !digitComboSessionRef.current)) return;
         const amount = Number(stake);
         const config = {
             stake: amount,
@@ -164,8 +176,9 @@ export default function StrategyTerminal() {
             maxConsecutiveLosses: Number(maxLosses),
             
         };
-        const result = digitComboSessionRef.current?.start('demo', config) || sessionRef.current?.start('demo', config);
-        setStatus(result?.started ? 'SCANNING · DEMO ONLY' : 'START BLOCKED');
+        if (accountMode === 'real' && !window.confirm('REAL ACCOUNT WARNING: This bot can place live Deriv contracts using your real funds. Losses are possible. Start this bot on the selected real account?')) return;
+        const result = digitComboSessionRef.current?.start(accountMode, config) || sessionRef.current?.start(accountMode, config);
+        setStatus(result?.started ? `RUNNING · ${accountMode.toUpperCase()}` : 'START BLOCKED');
     };
 
     const stopBot = () => {
@@ -174,7 +187,6 @@ export default function StrategyTerminal() {
         setStatus('STOPPED');
     };
 
-    const marketScan = snapshot.marketScan ?? { candidates: 13, discovered: 0, contractVerified: 0, dataReady: 0, unavailable: 0 };
     const marketLabels: Record<string, string> = {
         R_10: 'Volatility 10', R_25: 'Volatility 25', R_50: 'Volatility 50',
         R_75: 'Volatility 75', R_100: 'Volatility 100',
@@ -183,9 +195,6 @@ export default function StrategyTerminal() {
         '1HZ50V': 'Volatility 50 (1s)', '1HZ75V': 'Volatility 75 (1s)',
         '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
     };
-    const selectedMarketLabel = snapshot.selectedMarket
-        ? marketLabels[snapshot.selectedMarket] || snapshot.selectedMarket
-        : 'AI scanning 13 volatility indices';
     const phaseLabel = snapshot.phase.replace(/_/g, ' ');
     if (!engine || !validId) {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
@@ -212,22 +221,26 @@ export default function StrategyTerminal() {
                 <section className="seven-bot-workspace__purple">
                     <div className="seven-bot-workspace__heading">
                         <div>
-                            <span className="seven-bot-workspace__eyebrow">SEVEN 7 · BOT TERMINAL · DEMO ONLY</span>
+                            <span className="seven-bot-workspace__eyebrow">SEVEN 7 · INDEPENDENT BOT TERMINAL</span>
                             <h1>{engine.name}</h1>
                             <p>{engine.subtitle} <span>·</span> {engine.contracts} <span>·</span> {engine.duration.toUpperCase()}</p>
                         </div>
-                        <span className="seven-bot-workspace__mode">DEMO MODE</span>
+                        <span className="seven-bot-workspace__mode">{accountMode.toUpperCase()} MODE</span>
                     </div>
 
                     <div className="seven-bot-workspace__balance">
-                        <div><small>DEMO ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} <em>{snapshot.currency}</em></strong></div>
-                        <div className="seven-bot-workspace__account-state"><i /> {account?.account_id || 'Deriv demo account not connected'}</div>
+                        <div><small>{accountMode.toUpperCase()} ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} <em>{snapshot.currency}</em></strong></div>
+                        <div className="seven-bot-workspace__account-state"><i /> {account?.account_id || `Deriv ${accountMode} account not connected`}</div>
                     </div>
 
                     <div className="seven-bot-workspace__connect">
-                        <div><small>SECURE DERIV CONNECTION</small><b>{account ? 'Demo account authorized' : 'Connect your Deriv demo account'}</b></div>
-                        <button onClick={authorizeDemo} disabled={connecting}>
-                            {connecting ? 'CONNECTING…' : account ? 'RECONNECT DEMO' : 'CONNECT DEMO ACCOUNT'}
+                        <div><small>SECURE DERIV CONNECTION</small><b>{account ? `${accountMode.toUpperCase()} account authorized` : `Connect your Deriv ${accountMode} account`}</b></div>
+                        <div className="seven-bot-workspace__account-modes" role="group" aria-label="Deriv account type">
+                            <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => changeAccountMode('demo')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button>
+                            <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => changeAccountMode('real')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button>
+                        </div>
+                        <button onClick={authorizeAccount} disabled={connecting}>
+                            {connecting ? 'CONNECTING…' : account ? `RECONNECT ${accountMode.toUpperCase()}` : `CONNECT ${accountMode.toUpperCase()} ACCOUNT`}
                         </button>
                     </div>
 
@@ -247,7 +260,7 @@ export default function StrategyTerminal() {
                         <button className="is-start" onClick={startBot} disabled={!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
-                    <p className="seven-bot-workspace__safety">Demo-account execution only. Fixed stake, one open contract at a time, and automatic loss limits. Real-account purchases are disabled.</p>
+                    <p className="seven-bot-workspace__safety">{accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
                 </section>
 
                 <section className="seven-bot-workspace__white">
@@ -257,23 +270,10 @@ export default function StrategyTerminal() {
                     </div>
 
                     <div className="seven-bot-workspace__metrics">
-                        <article><small>AI SELECTED MARKET</small><b>{selectedMarketLabel}</b></article>
-                        <article><small>BEST MARKET HISTORY</small><b>{snapshot.sampleCount.toLocaleString()} ticks</b></article>
-                        <article><small>VERIFIED MARKETS</small><b>{marketScan.contractVerified} / {marketScan.candidates || 13}</b></article>
-                        <article><small>DATA-READY MARKETS</small><b>{marketScan.dataReady}</b></article>
                         <article><small>COMPLETED TRADES</small><b>{snapshot.completedTrades}</b></article>
                         <article><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></article>
                         <article><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
                         <article><small>OPEN CONTRACT</small><b>{snapshot.openContractId || 'None'}</b></article>
-                    </div>
-
-                    <div className="seven-bot-workspace__scan">
-                        <div className="seven-bot-workspace__scan-copy">
-                            <b>13-MARKET AI SCAN</b>
-                            <span>{marketScan.discovered} checked · {marketScan.unavailable} unavailable · {marketScan.dataReady} ready for this strategy</span>
-                        </div>
-                        <div className="seven-bot-workspace__progress"><i style={{ width: Math.min(100, snapshot.sampleCount / 1000 * 100) + '%' }} /></div>
-                        <small>Historical evidence target: {Math.min(snapshot.sampleCount, 1000).toLocaleString()} / 1,000 ticks on the strongest eligible market</small>
                     </div>
 
                     <div className="seven-bot-workspace__engine-status">
@@ -292,7 +292,7 @@ export default function StrategyTerminal() {
                     </div>
                 </section>
 
-                <footer className="seven-bot-workspace__footer">SEVEN 7 · {engine.name.toUpperCase()} · DERIV DEMO WORKSPACE</footer>
+                <footer className="seven-bot-workspace__footer">SEVEN 7 · {engine.name.toUpperCase()} · DERIV {accountMode.toUpperCase()} WORKSPACE</footer>
             </div>
         </main>
     );
