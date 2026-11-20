@@ -22,7 +22,7 @@ const BotHub = () => (
         <section className='seven-bot-hub__intro'>
             <div className='seven-bot-hub__eyebrow'>SEVEN 7 · INDEPENDENT DERIV BOT SUITE</div>
             <h1>One system.<br /><em>Individual bots.</em></h1>
-            <p>Each strategy has its own workspace and contract rules. Select a workspace below. Each bot opens its own workspace. Demo execution remains subject to contract, proposal, risk and settlement validation; live-account execution is disabled.</p>
+            <p>Each strategy has its own workspace and contract rules. Demo execution remains subject to contract, proposal, risk and settlement validation; live-account execution is disabled.</p>
             <div className='seven-bot-hub__hero-actions'><a className='seven-bot-hub__launch' href='#seven-bots'>View bot workspaces <span>↓</span></a><Link className='seven-bot-hub__explore' to='/'>Platform home <span>↗</span></Link></div>
         </section>
         <section className='seven-bot-hub__grid' id='seven-bots' aria-label='SEVEN 7 native bot workspaces'>
