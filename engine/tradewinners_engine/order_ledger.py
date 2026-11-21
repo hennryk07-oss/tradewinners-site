@@ -4,6 +4,7 @@ import hashlib
 import json
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -55,8 +56,16 @@ class OrderLedger:
         conn.execute("PRAGMA foreign_keys=ON")
         return conn
 
+    @contextmanager
+    def _connection(self):
+        conn = self._connect()
+        try:
+            yield conn
+        finally:
+            conn.close()
+
     def _initialize(self) -> None:
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript("""
                 CREATE TABLE IF NOT EXISTS orders (
@@ -106,7 +115,7 @@ class OrderLedger:
         payload = self._request_data(intent)
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         now, order_id = _now(), str(uuid.uuid4())
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             existing = conn.execute(
                 "SELECT * FROM orders WHERE account_id=? AND idempotency_key=?",
@@ -138,7 +147,7 @@ class OrderLedger:
         return item
 
     def get(self, order_id: str) -> dict[str, Any] | None:
-        with self._connect() as conn:
+        with self._connection() as conn:
             row = conn.execute("SELECT * FROM orders WHERE order_id=?", (order_id,)).fetchone()
             if not row:
                 return None
@@ -155,7 +164,7 @@ class OrderLedger:
 
     def claim_submission(self, order_id: str) -> bool:
         """Atomically grant one worker permission to attempt submission exactly once."""
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             cur = conn.execute(
                 "UPDATE orders SET status='SUBMITTING',updated_at=? WHERE order_id=? AND status='PREPARED'",
@@ -197,7 +206,7 @@ class OrderLedger:
             values.append(value)
         values.extend([order_id, *sorted(allowed)])
         placeholders = ",".join("?" for _ in allowed)
-        with self._connect() as conn:
+        with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             cur = conn.execute(
                 f"UPDATE orders SET {','.join(assignments)} WHERE order_id=? AND status IN ({placeholders})",
