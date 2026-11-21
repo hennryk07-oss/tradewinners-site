@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useStore } from '@/hooks/useStore';
 import { useApiBase } from '@/hooks/useApiBase';
 import { isDemoAccount } from '@/utils/account-helpers';
 import chart_api from '@/external/bot-skeleton/services/api/chart-api';
@@ -33,7 +32,6 @@ const DURATION_UNITS = [{ value: 't', label: 'Ticks' }, { value: 's', label: 'Se
 const demoLogin = (loginid: string) => isDemoAccount(loginid) || loginid.startsWith('VRT') || loginid.startsWith('VRTC');
 
 const SmartTrader = () => {
-    const { chart_store, client } = useStore();
     const { accountList, activeLoginid, connectionStatus } = useApiBase();
     const [symbol, setSymbol] = useState('1HZ100V');
     const [contractType, setContractType] = useState('CALL');
@@ -106,7 +104,6 @@ const SmartTrader = () => {
         return () => { cancelled = true; };
     }, []);
     useEffect(() => { if (api_base.api?.connection?.readyState === 1) setApiReady(true); }, [connectionStatus]);
-    useEffect(() => { chart_store.onSymbolChange(symbol); }, [chart_store, symbol]);
 
     useEffect(() => {
         let cancelled = false;
@@ -255,11 +252,10 @@ const SmartTrader = () => {
         }
         if (!demo && !window.confirm('Switch to your REAL Deriv account? Purchases can use deposited funds and may lose the full stake.')) return;
         localStorage.setItem('active_loginid', String(target.loginid));
-        client?.checkAndRegenerateWebSocket();
         setQuote(null);
         pendingOptions.current = null;
         setTradeStatus('Switching account to ' + (demo ? 'DEMO' : 'REAL') + '…');
-    }, [accountList, busy, client]);
+    }, [accountList, busy]);
 
     const requestQuote = useCallback(() => {
         const api = api_base.api;
