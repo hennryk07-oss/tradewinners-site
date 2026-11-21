@@ -9,7 +9,6 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import {
     buildSmartTraderProposal,
     validateSmartTraderProposal,
-    analyzeSmartTrader,
     type SmartTraderOptions,
     type SmartTraderTick,
 } from '@/flash-bot/intelligence/smart-trader-engine';
@@ -327,15 +326,7 @@ const SmartTrader = () => {
                     setSignal(validation.reason);
                     return;
                 }
-                const strategy = analyzeSmartTrader(samples.current, current, Number(proposal.payout));
-                if (strategy.decision !== 'TRADE') {
-                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
-                    proposalSubscriptionId.current = null;
-                    setSignal('Strategy says NO TRADE · ' + strategy.reason);
-                    log('No purchase submitted: ' + strategy.reason);
-                    return;
-                }
-                setSignal('Live proposal accepted · strategy qualified · sending purchase');
+                setSignal('Live proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (!Number.isFinite(amount) || amount > Number(balanceRef.current)) {
