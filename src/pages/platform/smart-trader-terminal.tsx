@@ -36,7 +36,6 @@ const MARKETS = [
 const CONTRACTS = [
     { value: 'DIGITUNDER', label: 'Digit Under' },
     { value: 'DIGITOVER', label: 'Digit Over' },
-    { value: 'DIGITMATCH', label: 'Matches' },
     { value: 'DIGITDIFF', label: 'Differs' },
     { value: 'DIGITEVEN', label: 'Even' },
     { value: 'DIGITODD', label: 'Odd' },
