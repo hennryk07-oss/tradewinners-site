@@ -4,10 +4,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from .integrations import framework_statuses
 from .models import StakeDecision, StakeRequest
 from .risk import evaluate_stake
+from .deriv import DerivDemoRequest, inspect_demo_account, DerivConnectionError
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
     engine_api_key: str = ""
+    deriv_app_id: str = "351cxvdGd2hNjSeFppaO4"
 
 settings = Settings()
 app = FastAPI(
@@ -35,3 +37,21 @@ def engines():
 @app.post("/v1/risk/preview", response_model=StakeDecision, dependencies=[Depends(require_api_key)])
 def risk_preview(request: StakeRequest) -> StakeDecision:
     return evaluate_stake(request)
+
+
+@app.post("/v1/deriv/demo/inspect", dependencies=[Depends(require_api_key)])
+async def inspect_deriv_demo(request: DerivDemoRequest):
+    """Verify a demo account and fetch live balance plus a price proposal; never buys."""
+    try:
+        return await inspect_demo_account(
+            access_token=request.access_token.get_secret_value(),
+            account_id=request.account_id,
+            app_id=settings.deriv_app_id,
+            symbol=request.symbol,
+            contract_type=request.contract_type,
+            stake=request.stake,
+            duration=request.duration,
+            duration_unit=request.duration_unit,
+        )
+    except DerivConnectionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
