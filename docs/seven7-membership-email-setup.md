@@ -1,10 +1,11 @@
 # SEVEN 7 member accounts and no-domain email setup
 
 ## What this adds
-- Email + phone + password registration, email OTP verification, and login sessions.
-- Manual $20 membership review. Bot access is not granted by a payment claim; only an admin approval changes membership to active.
+- Email + phone + gender + password registration, required Terms and Conditions acceptance, email verification, then password + one-time email login code (2FA) and secure login sessions.
+- Manual USD $20 membership review. The Smart Trader Diamond dashboard requires an active membership; only an admin approval changes membership to active.
 - Private server-authorized admin APIs (member details, recorded SEVEN 7 trade records, and payment review).
 - Optional SEVEN 7 trade email notifications. Only the registered owner of a linked Deriv account can receive its notifications.
+- Homepage live activity cards use Smart Trader Diamond bot-presence heartbeats and settled Real-account trade records, filtered to USD so currencies are never mixed. Figures are client-reported, not independently reconciled, and the display remains empty until real records exist.
 - No Deriv access token or password is stored in the member database.
 
 ## Free Gmail sender setup (no custom domain)
@@ -34,6 +35,10 @@ A consumer Gmail account currently has a Google Apps Script quota of 100 email r
 ## Important operational notes
 - Registration email delivery is unavailable until all four Worker secrets above are configured and the Apps Script web app is deployed.
 - The email notification preference is opt-in.
+- Gender is stored as a profile field with a 'Prefer not to say' option. Terms acceptance timestamp and version are stored for the registration record.
+- Every member and administrator login requires a one-time code sent to the registered email. Codes expire after 10 minutes and are rate-limited.
+- Smart Trader Diamond posts buy and settlement events to the trading ledger. These remain client-originated reports backed by the Deriv session; they are not an independent Deriv audit. The homepage only counts `strategy_id=smart-trader-diamond` and Real accounts in USD.
+- The homepage embeds a 20-second preview from Deriv's official 'What are Volatility Indices?' education video. It is not a SEVEN 7 bot demo or a Deriv endorsement. A bespoke SEVEN 7 video would need to be produced and uploaded to YouTube separately.
 - Trade notifications are based on recorded SEVEN 7 client events/trade records. They are not a claim of complete account-wide Deriv statements or server-side verification.
 - A member's Deriv account is linked only after the member has an active SEVEN 7 session and completes Deriv OAuth. The platform never receives permission to log into or control the member's Deriv account independently.
 - WhatsApp contact details and payment instructions are intentionally not hard-coded because the platform owner has not supplied them.
