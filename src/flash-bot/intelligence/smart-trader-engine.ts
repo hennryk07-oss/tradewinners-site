@@ -317,3 +317,10 @@ export function validateSmartTraderProposal(
     if (validTo !== null && Number.isFinite(validTo) && validTo <= nowEpoch) return { valid: false, reason: 'Proposal has expired.' };
     return { valid: true, reason: 'Fresh streaming proposal validated.' };
 }
+
+
+/** True only when a positive fixed-currency session target has been reached. */
+export function hasReachedProfitTarget(sessionProfit: number, targetAmount: number): boolean {
+    return Number.isFinite(sessionProfit) && Number.isFinite(targetAmount) &&
+        targetAmount > 0 && sessionProfit >= targetAmount;
+}
