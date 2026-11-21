@@ -23,6 +23,10 @@ export interface AuthConfig {
    * defaulted when absent: no `lang` lets Deriv resolve its own.
    */
   lang?: string;
+  /** Same-origin Worker endpoint used for the isolated SmartTrader token exchange. */
+  tokenExchangeUrl?: string;
+  /** Store this session separately from the main SEVEN 7 OAuth session. */
+  storageKey?: 'default' | 'smart-trader';
 }
 
 export interface AuthInfo {
@@ -31,7 +35,7 @@ export interface AuthInfo {
   expires_in: number;
   expires_at: number;
   scope: string;
-  refresh_token: string;
+  refresh_token?: string;
 }
 
 export interface DerivAccount {
