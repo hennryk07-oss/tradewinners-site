@@ -40,7 +40,6 @@ const AppRoot = lazyWithChunkRecovery(() => import('./app-root'));
 const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
 const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
-const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader'));
 const DiamondMatches = lazyWithChunkRecovery(() => import('../pages/platform/diamond-matches-terminal'));
 
