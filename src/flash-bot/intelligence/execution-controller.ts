@@ -25,14 +25,18 @@ export function buildDerivBuyRequest(args: {
   digit: number;
   contractType?: 'DIGITOVER' | 'DIGITEVEN' | 'DIGITODD';
 }): Record<string, unknown> {
-  if (!Number.isInteger(args.digit) || args.digit < 3 || args.digit > 9) {
-    throw new Error('Over 2 execution blocked: entry digit must be an integer from 3 through 9.');
-  }
-  if (args.proposal.contract_type !== 'DIGITOVER' || String(args.proposal.barrier) !== '2' || (args.proposal.underlying_symbol || args.proposal.underlying) !== args.symbol) {
-    throw new Error('Over 2 execution blocked: proposal must confirm DIGITOVER, barrier 2, and the selected market.');
+  const contractType = args.contractType ?? 'DIGITOVER';
+  if (contractType === 'DIGITOVER') {
+    if (!Number.isInteger(args.digit) || args.digit < 3 || args.digit > 9) {
+      throw new Error('Over 2 execution blocked: entry digit must be an integer from 3 through 9.');
+    }
+    if (args.proposal.contract_type !== 'DIGITOVER' || String(args.proposal.barrier) !== '2' || (args.proposal.underlying_symbol || args.proposal.underlying) !== args.symbol) {
+      throw new Error('Over 2 execution blocked: proposal must confirm DIGITOVER, barrier 2, and the selected market.');
+    }
+  } else if (args.proposal.contract_type !== contractType || (args.proposal.underlying_symbol || args.proposal.underlying) !== args.symbol) {
+    throw new Error('Parity execution blocked: proposal must match the selected contract and market.');
   }
   if (args.proposal.streamed) return { buy: args.proposal.id, price: args.cost, req_id: args.reqId };
-  const contractType = args.contractType ?? 'DIGITOVER';
   return {
     buy: '1',
     parameters: {
