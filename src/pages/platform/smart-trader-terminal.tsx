@@ -207,25 +207,27 @@ const SmartTrader = () => {
                 if (!running.current) return;
                 const current = latestOptions.current;
                 if (!current || !data.proposal) return;
-                const validation = validateSmartTraderProposal(data.proposal, current);
+                const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol };
+                const validation = validateSmartTraderProposal(proposal, current);
                 if (!validation.valid) {
                     setSignal(validation.reason);
                     return;
                 }
-                const decision = analyzeSmartTrader(samples.current, current, Number(data.proposal.payout));
+                const decision = analyzeSmartTrader(samples.current, current, Number(proposal.payout));
                 setSignal(decision.reason);
                 if (decision.decision !== 'TRADE') return;
                 if (openTrade.current) return;
-                const amount = Number(data.proposal.ask_price);
+                const amount = Number(proposal.ask_price);
                 if (!Number.isFinite(amount) || amount > Number(balanceRef.current)) {
                     stop('Insufficient balance for the proposed stake. Automation stopped.');
                     return;
                 }
                 const buyReqId = ++reqId.current;
                 setSignal('Qualified signal · submitting one purchase');
-                send({ buy: data.proposal.id, price: amount, req_id: buyReqId });
+                send({ buy: proposal.id, price: amount, req_id: buyReqId });
             }
             if (data.msg_type === 'buy' && data.buy?.contract_id) {
+                portfolioClearRef.current = false;
                 openTrade.current = {
                     contract_id: Number(data.buy.contract_id),
                     buy_price: Number(data.buy.buy_price),
@@ -252,6 +254,9 @@ const SmartTrader = () => {
                     time: new Date().toLocaleTimeString(),
                 }, ...rows].slice(0, 50));
                 openTrade.current = null;
+                portfolioClearRef.current = false;
+                send({ portfolio: 1, req_id: ++reqId.current });
+                send({ balance: 1, subscribe: 1, req_id: ++reqId.current });
                 log('Contract settled: ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current);
                 const target = Number(takeProfitRef.current);
                 const lossLimit = Number(stopLossRef.current);
@@ -445,11 +450,11 @@ const SmartTrader = () => {
                 </section>
                 <aside className='smart-trader__ticket'>
                     <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>SmartTrader ticket</h2></div></div>
-                    <label>MARKET<select value={market} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-                    <label>CONTRACT TYPE<select value={contractType} onChange={e => setContractType(e.target.value)}>{CONTRACTS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-                    {['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
-                    <label>STAKE ({currency})<input type='number' min='0.35' step='0.01' value={stake} onChange={e => setStake(e.target.value)} /></label>
-                    <label>DURATION (TICKS)<input type='number' min='1' step='1' value={duration} onChange={e => setDuration(e.target.value)} /></label>
+                    <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+                    <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{CONTRACTS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+                    {['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' disabled={isRunning} value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
+                    <label>STAKE ({currency})<input type='number' min='0.35' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
+                    <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>
                     <label>TAKE PROFIT TARGET ({currency})<input type='number' min='0.01' step='0.01' placeholder='Enter your target' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
                     <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
