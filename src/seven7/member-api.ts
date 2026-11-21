@@ -265,8 +265,8 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
       const result = await env.TRADING_DB.prepare(`SELECT m.id,m.email,m.phone,m.gender,m.email_verified,m.membership_status,m.created_at,
         COUNT(DISTINCT t.id) AS recorded_trades,COALESCE(SUM(t.profit),0) AS recorded_profit,
         COUNT(DISTINCT a.account_id) AS linked_accounts
-        FROM seven7_members m LEFT JOIN trading_accounts a ON a.member_id=m.id
-        LEFT JOIN trade_executions t ON t.account_id=a.account_id AND t.strategy_id='smart-trader-diamond'
+        FROM seven7_members m LEFT JOIN trading_accounts a ON a.member_id=m.id AND a.account_type='real'
+        LEFT JOIN trade_executions t ON t.account_id=a.account_id AND t.strategy_id='smart-trader-diamond' AND t.currency='USD'
         WHERE m.role='member' GROUP BY m.id ORDER BY m.created_at DESC LIMIT 250`).all();
       return json({ members: result.results || [], performance_source: 'SEVEN 7 recorded client events; not a complete Deriv statement' });
     }
