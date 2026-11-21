@@ -112,7 +112,7 @@ function App() {
                     redirectUri: getSmartTraderRedirectUri(),
                     scopes: 'trade',
                     tokenExchangeUrl: '/api/deriv/oauth/token',
-                    storageKey: diamondMatchesAuthorizationPending ? 'diamond-matches' : 'smart-trader',
+                    storageKey: diamondMatchesAuthorizationPending ? undefined : 'smart-trader',
                 } : {
                     clientId: DERIV_APP_ID,
                     redirectUri: window.location.origin,
