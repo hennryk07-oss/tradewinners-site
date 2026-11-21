@@ -170,7 +170,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
       const existing = await env.TRADING_DB.prepare('SELECT id,email_verified FROM seven7_members WHERE email=?').bind(email).first<{id:string;email_verified:number}>();
       if (existing) return json({ error: existing.email_verified ? 'An account already exists for this email. Please log in.' : 'An account already exists. Use resend verification.' }, 409);
       const salt = randomBytes(16), id = crypto.randomUUID();
-      await env.TRADING_DB.prepare("undefined").bind(id,email,String(phone).trim(),String(gender),b64(salt),await passwordHash(password,salt),body?.email_notifications === true ? 1 : 0).run();
+      await env.TRADING_DB.prepare('INSERT INTO seven7_members (id,email,phone,gender,password_salt,password_hash,email_notifications) VALUES (?,?,?,?,?,?,?)').bind(id,email,String(phone).trim(),String(gender),b64(salt),await passwordHash(password,salt),body?.email_notifications === true ? 1 : 0).run();
       const member = await env.TRADING_DB.prepare('SELECT id,email,phone,gender,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE id=?').bind(id).first<Member>();
       try { await issueOtp(env, member!, 'verify_email'); }
       catch { return json({ error: 'Your account was saved, but the verification email could not be sent. Use resend verification after email service is configured.' }, 503); }
@@ -187,7 +187,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     if (url.pathname === '/api/seven7/verify-email' && post) {
       const body = await readBody(request), email = normalizeEmail(body?.email), code = String(body?.code || '');
       if (!validEmail(email) || !/^\d{6}$/.test(code) || !await rateAllowed(env, request, `verify:${email}`, 8)) return json({ error: 'Invalid code or too many attempts.' }, 429);
-      const member = await env.TRADING_DB.prepare('SELECT id,email,phone,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE email=?').bind(email).first<Member>();
+      const member = await env.TRADING_DB.prepare('SELECT id,email,phone,gender,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE email=?').bind(email).first<Member>();
       if (!member) return json({ error: 'Invalid or expired verification code.' }, 400);
       if (member.email_verified) return json({ ok: true, message: 'Email already verified.' });
       const otp = await env.TRADING_DB.prepare("SELECT id,otp_hash,expires_at,attempts FROM seven7_email_otps WHERE member_id=? AND purpose='verify_email' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(member.id).first<{id:string;otp_hash:string;expires_at:string;attempts:number}>();
@@ -217,6 +217,19 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
       try { await sendEmail(env,email,'SEVEN 7 sign-in security code',textBody,htmlBody); }
       catch { return json({ error: 'We could not send your sign-in code. Please try again later.' },503); }
       return json({ ok: true, requires_code: true, email_hint: email.replace(/^(.).+(@.*)$/,'$1••••$2'), message: 'A sign-in code has been sent to your verified email.' });
+    }
+    if (url.pathname === '/api/seven7/login/resend-code' && post) {
+      const body = await readBody(request), email = normalizeEmail(body?.email), password = body?.password;
+      if (!validEmail(email) || typeof password !== 'string' || !await rateAllowed(env,request,`login-resend:${email}`,3)) return json({ error: 'Too many requests. Try again later.' },429);
+      const member = await env.TRADING_DB.prepare('SELECT id,email,password_salt,password_hash,email_verified FROM seven7_members WHERE email=?').bind(email).first<{id:string;email:string;password_salt:string;password_hash:string;email_verified:number}>();
+      if (!member || !member.email_verified || !safeEqual(await passwordHash(password,Uint8Array.from(atob(member.password_salt.replace(/-/g,'+').replace(/_/g,'/')),x=>x.charCodeAt(0))),member.password_hash)) return json({ error: 'Invalid email or password.' },401);
+      const digits = String(new DataView(randomBytes(4).buffer).getUint32(0)%1000000).padStart(6,'0');
+      const digest = await hmac(`login:${email}:${digits}`,env.SEVEN7_SESSION_SECRET || '');
+      await env.TRADING_DB.prepare("UPDATE seven7_login_challenges SET used_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE member_id=? AND used_at IS NULL").bind(member.id).run();
+      await env.TRADING_DB.prepare("INSERT INTO seven7_login_challenges (id,member_id,code_hash,expires_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),member.id,digest,new Date(Date.now()+5*60*1000).toISOString()).run();
+      try { await sendEmail(env,email,'SEVEN 7 sign-in security code',`Your SEVEN 7 sign-in code is ${digits}. It expires in five minutes.`,`<p>Your SEVEN 7 sign-in code is <strong>${digits}</strong>. It expires in five minutes.</p>`); }
+      catch { return json({ error: 'We could not send a new sign-in code.' },503); }
+      return json({ ok:true,message:'A new sign-in code was sent.' });
     }
     if (url.pathname === '/api/seven7/login/verify-code' && post) {
       const body = await readBody(request), email = normalizeEmail(body?.email), code = String(body?.code || '');
