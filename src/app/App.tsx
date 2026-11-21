@@ -40,7 +40,6 @@ const AppRoot = lazyWithChunkRecovery(() => import('./app-root'));
 const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
 const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
-const FlashBot = lazyWithChunkRecovery(() => import('../flash-bot/FlashBot'));
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader'));
 
@@ -79,8 +78,8 @@ const router = createBrowserRouter(
             <Route path='tools/*' element={<Navigate to='/bots' replace />} />
             <Route path='bots' element={<BotHub />} />
             <Route path='deriv' element={<AppRoot />} />
-            <Route path='bots/over2' element={<FlashBot />} />
-            <Route path='bots/:strategyId' element={<Navigate to='/bots/over2' replace />} />
+            <Route path='bots/over2' element={<Navigate to='/smart-trader' replace />} />
+            <Route path='bots/:strategyId' element={<Navigate to='/smart-trader' replace />} />
             <Route path='smart-trader' element={<SmartTrader />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
