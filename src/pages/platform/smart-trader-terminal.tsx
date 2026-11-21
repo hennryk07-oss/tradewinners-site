@@ -185,6 +185,28 @@ const SmartTrader = () => {
         setLogs(previous => [new Date().toLocaleTimeString() + ' · ' + message, ...previous].slice(0, 30));
     }, []);
 
+    const recordTradingEvent = useCallback((eventType: string, eventId: string, details: Record<string, unknown>) => {
+        const auth = getAuthInfo();
+        const linked = accountRef.current;
+        if (!auth?.access_token || !linked) return;
+        void fetch('/api/trading/events', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
+            body: JSON.stringify({ account_id: linked.account_id, event_id: eventId, event_type: eventType, details }),
+        }).catch(() => undefined);
+    }, []);
+
+    const recordTrade = useCallback((record: Record<string, unknown>) => {
+        const auth = getAuthInfo();
+        const linked = accountRef.current;
+        if (!auth?.access_token || !linked) return;
+        void fetch('/api/trading/trades', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
+            body: JSON.stringify({ account_id: linked.account_id, ...record }),
+        }).catch(() => undefined);
+    }, []);
+
     const [pythonEngineStatus, setPythonEngineStatus] = useState('Standby · waiting for a trade proposal');
 
     const observeWithPython = useCallback((options: SmartTraderOptions, accountType: 'demo' | 'real') => {
@@ -440,12 +462,20 @@ const SmartTrader = () => {
                 lastEntryAt.current = Date.now();
                 setSignal('Trade open · waiting for settlement');
                 log('Purchase accepted by Deriv. Contract #' + data.buy.contract_id);
+                const boughtAt = new Date().toISOString();
+                const boughtStake = Number(data.buy.buy_price || latestOptions.current?.stake || 0);
+                recordTrade({ contract_id: String(data.buy.contract_id), contract_type: latestOptions.current?.contractType || 'UNKNOWN', symbol: marketRef.current, stake: boughtStake, payout: Number(data.buy.payout || 0), profit: null, status: 'open', opened_at: boughtAt });
+                recordTradingEvent('buy_confirmed', `diamond-buy-${data.buy.contract_id}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', stake: boughtStake, buy_price: boughtStake, payout: Number(data.buy.payout || 0), account_type: accountRef.current?.account_type || 'unknown', purchase_time: boughtAt });
                 send({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1, req_id: ++reqId.current });
             }
             if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract?.is_sold) {
                 const contract = data.proposal_open_contract;
                 if (!openTrade.current || Number(contract.contract_id) !== openTrade.current.contract_id) return;
                 const pnl = Number(contract.profit || 0);
+                const settledAt = new Date().toISOString();
+                const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
+                recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
+                recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
                 if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing SEVEN 7 win chime.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
@@ -500,7 +530,10 @@ const SmartTrader = () => {
                 log('Contract settled: ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current);
                 const target = Number(takeProfitRef.current);
                 const lossLimit = Number(stopLossRef.current);
-                if (running.current && hasReachedProfitTarget(sessionProfit.current, target)) stop('Congratulations! Target Profit Reached. Trading stopped — don\'t overtrade. Thank you for trading with TradeWinners.');
+                if (running.current && hasReachedProfitTarget(sessionProfit.current, target)) {
+                    recordTradingEvent('target_profit_reached', `diamond-target-${Date.now()}`, { session_profit: sessionProfit.current, target_profit: target, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', trading_stopped: true, reached_at: new Date().toISOString() });
+                    stop('Congratulations! Target Profit Reached. Trading stopped — don\'t overtrade. Thank you for trading with TradeWinners.');
+                }
                 else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
                 else if (running.current && cooldownUntil.current > Date.now()) setSignal('Recovery limit exceeded · 30-second safety cooldown');
                 else if (running.current) setSignal('Trade settled · scanning for the next qualified signal');
@@ -520,7 +553,7 @@ const SmartTrader = () => {
             stop('Deriv disconnected. Automation stopped.');
             setStatus('Disconnected');
         };
-    }, [log, observeWithPython, playWinChime, send, stop]);
+    }, [log, observeWithPython, playWinChime, recordTrade, recordTradingEvent, send, stop]);
 
     const restore = useCallback(async () => {
         try {
