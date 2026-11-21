@@ -267,3 +267,11 @@
 .diamond-bot__digit-cell.is-landed{z-index:1;outline:3px solid #343a46;outline-offset:0;border-radius:4px}
 .diamond-bot__digit-cell small{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);padding:5px 8px;border-radius:5px;background:#343a46;color:#fff;font-size:11px;white-space:nowrap;line-height:1}
 .diamond-bot__digit-strip>b{font-size:12px;color:#4e5f93}
+
+/* Settled contract cursor: green only on a confirmed win, red on a confirmed loss. */
+.diamond-bot__digit-cell.is-landed{outline:3px solid #343a46;outline-offset:0;border-radius:4px}
+.diamond-bot__digit-cell.is-landed.is-won{background:#09b98f!important;color:#fff!important;outline-color:#078b6c}
+.diamond-bot__digit-cell.is-landed.is-lost{background:#e5485d!important;color:#fff!important;outline-color:#bd263c}
+.diamond-bot__digit-cell.is-landed small{background:#343a46;color:#fff}
+.diamond-bot__digit-cell.is-landed.is-won small{background:#067b61}
+.diamond-bot__digit-cell.is-landed.is-lost small{background:#a91f35}
