@@ -172,7 +172,7 @@ const SmartTrader = () => {
                 oscillator.stop(at + 0.5);
             });
         };
-        if (context.state === 'suspended') void context.resume().then(play).catch(() => {});
+        if (context.state !== 'running') void context.resume().then(play).catch(() => {});
         else play();
     }, []);
 
@@ -409,7 +409,7 @@ const SmartTrader = () => {
                 const contract = data.proposal_open_contract;
                 if (!openTrade.current || Number(contract.contract_id) !== openTrade.current.contract_id) return;
                 const pnl = Number(contract.profit || 0);
-                if (pnl > 0) playWinChime();
+                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing SEVEN 7 win chime.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
                 if (pnl >= 0) {
