@@ -63,6 +63,7 @@ const SmartTrader = () => {
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
     const sniperReady = useRef(false);
+    const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
     const winAudioContext = useRef<AudioContext | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
@@ -317,7 +318,8 @@ const SmartTrader = () => {
                 const quote = Number(data.tick.quote);
                 const pip = Number(data.tick.pip_size || 2);
                 const digit = digitFromQuote(quote, pip);
-                const previousDigit = samples.current.length ? samples.current[samples.current.length - 1].digit : null;
+                const previousDigit = previousLiveDigit.current;
+                previousLiveDigit.current = digit;
                 const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
                 samples.current = [...samples.current, sample].slice(-600);
                 setTickCount(samples.current.length);
@@ -643,6 +645,7 @@ const SmartTrader = () => {
         pendingProposalId.current = 0;
         pendingBuyId.current = 0;
         sniperReady.current = false;
+        previousLiveDigit.current = null;
         running.current = true;
         setIsRunning(true);
         setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine armed · waiting for setup and confirmation digits' : 'Requesting a live Deriv quote now');
