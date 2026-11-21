@@ -8,5 +8,13 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "TRADING_DB",
+      "database_name": "tradewinners-trading-core",
+      "database_id": "574a0904-25a1-48ee-bacc-47bca41b2964",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
