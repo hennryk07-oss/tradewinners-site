@@ -41,7 +41,6 @@ const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
 const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
 const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader'));
-const DiamondMatches = lazyWithChunkRecovery(() => import('../pages/platform/diamond-matches-terminal'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -80,7 +79,6 @@ const router = createBrowserRouter(
             <Route path='deriv' element={<AppRoot />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
-            <Route path='diamond-matches' element={<DiamondMatches />} />
             <Route path='smart-trader' element={<SmartTrader />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
@@ -101,17 +99,16 @@ function App() {
         const handleCallback = async () => {
             const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1';
             const smartTraderAuthorizationPending = sessionStorage.getItem('tw_smarttrader_oauth_pending') === '1';
-            const diamondMatchesAuthorizationPending = sessionStorage.getItem('tw_diamond_matches_oauth_pending') === '1';
             const preservedBotAuth = paymentAuthorizationPending
                 ? ['auth_info', 'deriv_accounts', 'active_loginid', 'account_type'].map(key => [key, localStorage.getItem(key)] as const)
                 : null;
             try {
-                const authInfo = await handleOAuthCallback(window.location.href, (smartTraderAuthorizationPending || diamondMatchesAuthorizationPending) ? {
+                const authInfo = await handleOAuthCallback(window.location.href, smartTraderAuthorizationPending ?
                     clientId: SMART_TRADER_APP_ID,
                     redirectUri: getSmartTraderRedirectUri(),
                     scopes: 'trade',
                     tokenExchangeUrl: '/api/deriv/oauth/token',
-                    storageKey: diamondMatchesAuthorizationPending ? undefined : 'smart-trader',
+                    storageKey: 'smart-trader',
                 } : {
                     clientId: DERIV_APP_ID,
                     redirectUri: window.location.origin,
@@ -145,15 +142,14 @@ function App() {
                     const isDemo = firstAccount.account_type === 'demo' || firstAccount.account_id.startsWith('VRT') || firstAccount.account_id.startsWith('VRTC');
                     localStorage.setItem('account_type', isDemo ? 'demo' : 'real');
 
-                    if (smartTraderAuthorizationPending || diamondMatchesAuthorizationPending) {
+                    if (smartTraderAuthorizationPending) {
                         sessionStorage.removeItem('tw_smarttrader_oauth_pending');
-                        sessionStorage.removeItem('tw_diamond_matches_oauth_pending');
                         sessionStorage.removeItem('tw_smarttrader_auth_error');
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
-                        window.history.replaceState({}, '', diamondMatchesAuthorizationPending ? '/diamond-matches' : '/smart-trader');
+                        window.history.replaceState({}, '', '/smart-trader');
                         window.dispatchEvent(new PopStateEvent('popstate'));
-                        window.dispatchEvent(new Event(diamondMatchesAuthorizationPending ? 'tw-diamond-matches-authorized' : 'tw-smarttrader-authorized'));
+                        window.dispatchEvent(new Event('tw-smarttrader-authorized'));
                         return;
                     }
 
@@ -172,13 +168,12 @@ function App() {
                     throw new Error('Deriv did not return any active trading accounts for this application.');
                 }
             } catch (error) {
-                if (smartTraderAuthorizationPending || diamondMatchesAuthorizationPending) {
+                if (smartTraderAuthorizationPending) {
                     sessionStorage.removeItem('tw_smarttrader_oauth_pending');
-                    sessionStorage.removeItem('tw_diamond_matches_oauth_pending');
-                    sessionStorage.setItem(diamondMatchesAuthorizationPending ? 'tw_diamond_matches_auth_error' : 'tw_smarttrader_auth_error', error instanceof Error ? error.message : 'Deriv authorization failed.');
-                    window.history.replaceState({}, '', diamondMatchesAuthorizationPending ? '/diamond-matches' : '/smart-trader');
+                    sessionStorage.setItem('tw_smarttrader_auth_error', error instanceof Error ? error.message : 'SmartTrader authorization failed.');
+                    window.history.replaceState({}, '', '/smart-trader');
                     window.dispatchEvent(new PopStateEvent('popstate'));
-                    window.dispatchEvent(new Event(diamondMatchesAuthorizationPending ? 'tw-diamond-matches-auth-failed' : 'tw-smarttrader-auth-failed'));
+                    window.dispatchEvent(new Event('tw-smarttrader-auth-failed'));
                 }
                 if (sessionStorage.getItem('seven7_payment_auth_pending') === '1') {
                     sessionStorage.removeItem('seven7_payment_auth_pending');
