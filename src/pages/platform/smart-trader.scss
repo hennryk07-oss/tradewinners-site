@@ -218,3 +218,40 @@
   .smart-trader__market-ticker{min-height:160px;padding:16px}
   .smart-trader__actions button{min-height:46px}
 }
+
+
+/* Diamond Bot sky-blue / indigo / purple refresh */
+.smart-trader{background:linear-gradient(145deg,#eaf7ff 0%,#eef0ff 52%,#f5edff 100%);color:#202b50}
+.smart-trader__brand-mark{background:linear-gradient(135deg,#55c9f4,#5369e8 58%,#8654d9);color:#fff}
+.smart-trader__brand h1{color:#273b75}
+.smart-trader__brand small,.smart-trader__section-head small,.smart-trader__ticket-head small,.smart-trader__monitor-head small{color:#6479b8}
+.smart-trader__account{background:linear-gradient(110deg,#d9f3ff,#e5e7ff 60%,#efe1ff);border:1px solid #b8d6f7;color:#26386d}
+.smart-trader__account strong{color:#293d79}
+.smart-trader__account span{color:#5669b2}
+.smart-trader__account-actions select{background:#f8fbff;color:#2c3e78;border-color:#b9cafa}
+.smart-trader__connect-btn{background:linear-gradient(120deg,#38bce9,#536be9 58%,#8657db);border-color:#8299ef}
+.smart-trader__chart-wrap,.smart-trader__ticket,.smart-trader__monitor,.smart-trader__history{background:rgba(255,255,255,.94);border-color:#cbdcf8;box-shadow:0 8px 24px rgba(76,103,180,.08)}
+.smart-trader__ticket label{color:#43588f}
+.smart-trader__ticket input,.smart-trader__ticket select{background:#f8fbff;border-color:#c8d8f4;color:#26396f}
+.smart-trader__actions .smart-trader__start-btn{background:linear-gradient(110deg,#39bde9,#526ce9 60%,#8754db);box-shadow:0 8px 20px #526ce933}
+.smart-trader__actions .smart-trader__stop-btn{background:linear-gradient(110deg,#6979b8,#8c63c9);box-shadow:0 8px 20px #735fc033}
+.smart-trader__trade-status{background:#edf7ff;border-color:#c8e4fa;color:#38558f}
+.smart-trader__market-ticker{background:linear-gradient(135deg,#e5f7ff,#eceeff);border-color:#c8daf7}
+.smart-trader__market-ticker strong{color:#4a69d7}
+.smart-trader__market-ticker span{color:#455c9b}
+.smart-trader__market-ticker p{color:#6a79a5}
+.diamond-bot__status-line{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.diamond-bot__status-line span{padding:8px 10px;border:1px solid #d2def8;border-radius:9px;background:#f4f8ff;color:#50639b;font-size:11px;font-weight:700}
+.diamond-bot__confirm-backdrop{position:fixed;z-index:9999;inset:0;display:grid;place-items:center;padding:18px;background:rgba(20,29,65,.58)}
+.diamond-bot__confirm{position:relative;width:min(100%,640px);box-sizing:border-box;padding:28px 22px 22px;border-radius:24px;background:#fff;color:#30343c;box-shadow:0 22px 70px rgba(13,26,71,.3);text-align:center}
+.diamond-bot__confirm h2{margin:4px 0 30px;font-size:clamp(22px,4vw,30px);font-weight:500;color:#39436d}
+.diamond-bot__confirm-close{position:absolute;right:18px;top:12px;border:0;background:transparent;color:#323b57;font-size:30px;cursor:pointer}
+.diamond-bot__confirm-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.diamond-bot__confirm-values div{display:flex;flex-direction:column;gap:8px;min-width:0}
+.diamond-bot__confirm-values b{font-size:clamp(11px,2.4vw,16px);color:#414650}
+.diamond-bot__confirm-values strong{font-size:clamp(13px,2.8vw,18px);font-weight:500;color:#4a536b}
+.diamond-bot__reference{margin:30px 0 22px;color:#565d69;font-size:14px;overflow-wrap:anywhere}
+.diamond-bot__live-price{font-size:clamp(34px,9vw,66px);font-weight:800;letter-spacing:1px;color:#5368d7;font-variant-numeric:tabular-nums;margin:16px 0}
+.diamond-bot__digit-strip{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;margin:18px 0;padding:12px;border-radius:12px;background:linear-gradient(90deg,#e5f7ff,#ecebff);color:#455a9b;font-size:12px}
+.diamond-bot__confirm-note{margin:18px 0 0;color:#747d91;font-size:11px;line-height:1.6}
+@media(max-width:480px){.diamond-bot__confirm{padding:26px 12px 18px;border-radius:18px}.diamond-bot__confirm-values{gap:4px}.diamond-bot__reference{font-size:12px;margin:22px 0 14px}}
