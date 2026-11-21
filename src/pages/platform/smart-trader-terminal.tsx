@@ -43,7 +43,7 @@ const CONTRACTS = [
     ['TICKHIGH','Highest Tick'],['TICKLOW','Lowest Tick'],['RESETCALL','Reset Call'],['RESETPUT','Reset Put'],
     ['RUNHIGH','Runs High'],['RUNLOW','Runs Low'],['EXPIRYMISS','Expiry Miss'],['EXPIRYMISSE','Expiry Miss (Extended)'],
     ['VANILLALONGCALL','Vanilla Call'],['VANILLALONGPUT','Vanilla Put'],['TURBOSLONG','Turbos Long'],['TURBOSSHORT','Turbos Short'],
-].map(([value, label]) => ({ value, label }));
+] as const).map(([value, label]) => ({ value, label }));
 
 const digitFromQuote = (quote: number, pipSize: number) => {
     const fixed = quote.toFixed(Math.max(0, Math.min(10, pipSize)));
@@ -464,7 +464,6 @@ const SmartTrader = () => {
         const digitBarrier = ['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType);
         const rangeBarrier = ['EXPIRYRANGE', 'EXPIRYRANGEE', 'RANGE'].includes(contractType);
         const singleBarrier = ['HIGHER', 'LOWER', 'ONETOUCH', 'NOTOUCH'].includes(contractType);
-        const barrierRequired = digitBarrier || rangeBarrier || singleBarrier;
         if (rangeBarrier && (!barrier || !barrier2 || Number(barrier) >= Number(barrier2))) { setError('Enter a lower and upper barrier; the lower barrier must be smaller.'); return; }
         if (singleBarrier && !barrier.trim()) { setError('Enter the contract price barrier.'); return; }
         if (['MULTUP','MULTDOWN'].includes(contractType) && Number(multiplier) <= 0) { setError('Enter a positive multiplier.'); return; }
@@ -543,7 +542,7 @@ const SmartTrader = () => {
                 <aside className='smart-trader__ticket'>
                     <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>Diamond Bot ticket</h2></div></div>
                     <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-                    <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{CONTRACTS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+                    <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{CONTRACTS.filter(item => !availableContractTypes.length || availableContractTypes.includes(item.value)).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                     {['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' disabled={isRunning} value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
                     {['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType) && <label>PRICE BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} placeholder='Enter price barrier' /></label>}
                     {['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(contractType) && <><label>LOWER BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} /></label><label>UPPER BARRIER<input type='number' disabled={isRunning} value={barrier2} onChange={e => setBarrier2(e.target.value)} /></label></>}
