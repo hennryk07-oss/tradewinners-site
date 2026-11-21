@@ -395,7 +395,7 @@ const SmartTrader = () => {
             setAccounts(saved);
             const chosen = saved.find(item => item.account_type === 'demo')
                 || saved.find(item => item.account_id === localStorage.getItem('active_loginid')) || saved[0];
-            if (!chosen) return;
+            if (!chosen) { setConnecting(false); return; }
             const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, chosen.account_id);
             connectSocket(url, chosen);
         } catch (e) {
