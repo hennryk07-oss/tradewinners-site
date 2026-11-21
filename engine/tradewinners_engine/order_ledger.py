@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -88,6 +89,10 @@ class OrderLedger:
                 );
                 CREATE INDEX IF NOT EXISTS idx_orders_account_status
                     ON orders(account_id, status);
+                CREATE INDEX IF NOT EXISTS idx_orders_account_created
+                    ON orders(account_id, created_at);
+                CREATE INDEX IF NOT EXISTS idx_orders_account_updated
+                    ON orders(account_id, updated_at);
                 CREATE TABLE IF NOT EXISTS order_events (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     order_id TEXT NOT NULL REFERENCES orders(order_id),
@@ -161,6 +166,51 @@ class OrderLedger:
                 ).fetchall()
             ]
             return item
+
+    def risk_context(self, account_id: str, *, as_of: datetime | None = None) -> dict[str, Any]:
+        """Derive daily trade counts, unresolved exposure and realized P/L from the journal.
+
+        UNKNOWN is deliberately counted as open exposure because a broker submission may
+        have succeeded even when its response was lost. PREPARED intents are not trades.
+        All day boundaries and comparisons use UTC.
+        """
+        moment = as_of or datetime.now(timezone.utc)
+        if moment.tzinfo is None:
+            raise ValueError("as_of must be timezone-aware.")
+        moment = moment.astimezone(timezone.utc)
+        day_start = moment.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        moment_iso = moment.isoformat()
+        with self._connection() as conn:
+            rows = conn.execute(
+                """SELECT status, created_at, updated_at, result_json
+                   FROM orders WHERE account_id=? AND created_at>=? AND created_at<=?""",
+                (account_id, day_start, moment_iso),
+            ).fetchall()
+            trades_today = sum(1 for row in rows if row["status"] != "PREPARED")
+            open_trades = sum(
+                1 for row in rows if row["status"] in {"SUBMITTING", "OPEN", "UNKNOWN"}
+            )
+            settled = conn.execute(
+                """SELECT result_json FROM orders
+                   WHERE account_id=? AND status='SETTLED' AND updated_at>=? AND updated_at<=?""",
+                (account_id, day_start, moment_iso),
+            ).fetchall()
+        realized_daily_pnl = 0.0
+        for row in settled:
+            try:
+                profit = json.loads(row["result_json"] or "{}").get("profit")
+                if isinstance(profit, (int, float)) and not isinstance(profit, bool) and math.isfinite(profit):
+                    realized_daily_pnl += float(profit)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+        return {
+            "account_id": account_id,
+            "realized_daily_pnl": realized_daily_pnl,
+            "trades_today": trades_today,
+            "open_trades": open_trades,
+            "as_of": moment_iso,
+            "timezone": "UTC",
+        }
 
     def claim_submission(self, order_id: str) -> bool:
         """Atomically grant one worker permission to attempt submission exactly once."""
