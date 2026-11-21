@@ -1,0 +1,1 @@
+"""TradeWinners Python engine core."""
