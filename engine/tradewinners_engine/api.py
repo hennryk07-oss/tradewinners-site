@@ -1,17 +1,22 @@
 import secrets
 from fastapi import Depends, FastAPI, Header, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
 from .integrations import framework_statuses
 from .models import StakeDecision, StakeRequest
 from .risk import evaluate_stake
-from .deriv import DerivDemoRequest, inspect_demo_account, DerivConnectionError
+from .deriv import DerivDemoRequest, inspect_demo_account, monitor_demo_contract, DerivConnectionError
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
     engine_api_key: str = ""
     deriv_app_id: str = "351cxvdGd2hNjSeFppaO4"
     database_path: str = "./data/tradewinners.sqlite3"
+
+class DerivMonitorRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    access_token: SecretStr = Field(min_length=8, max_length=4096)
 
 settings = Settings()
 order_ledger = OrderLedger(settings.database_path)
@@ -58,6 +63,27 @@ def get_order(order_id: str):
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
     return order
+
+
+@app.post("/v1/deriv/demo/contracts/{order_id}/refresh", dependencies=[Depends(require_api_key)])
+async def refresh_demo_contract(order_id: str, request: DerivMonitorRequest):
+    order = order_ledger.get(order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order["status"] != "OPEN" or not order.get("contract_id"):
+        raise HTTPException(status_code=409, detail="Only a confirmed open contract can be refreshed.")
+    try:
+        snapshot = await monitor_demo_contract(
+            access_token=request.access_token.get_secret_value(),
+            account_id=order["account_id"], app_id=settings.deriv_app_id,
+            contract_id=order["contract_id"],
+        )
+        if snapshot["is_sold"]:
+            order_ledger.record_settled(order_id, snapshot)
+            return {**snapshot, "order_status": "SETTLED"}
+        return {**snapshot, "order_status": "OPEN"}
+    except DerivConnectionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.post("/v1/deriv/demo/inspect", dependencies=[Depends(require_api_key)])
