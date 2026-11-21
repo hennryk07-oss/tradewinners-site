@@ -103,6 +103,8 @@ const SmartTrader = () => {
 
     const stop = useCallback((reason: string) => {
         running.current = false;
+        pendingProposal.current = false;
+        pendingProposalId.current = 0;
         setIsRunning(false);
         setSignal(reason);
         log(reason);
@@ -387,8 +389,8 @@ const SmartTrader = () => {
             setError('Deriv has not confirmed that the account is clear of open contracts. Wait for the portfolio check.');
             return;
         }
-        if (openTrade.current) {
-            setError('An existing contract is still open. Wait for it to settle before starting.');
+        if (openTrade.current || pendingBuyId.current) {
+            setError('A purchase is still open or being confirmed. Wait for it to settle before starting again.');
             return;
         }
         const barrierRequired = ['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType);
