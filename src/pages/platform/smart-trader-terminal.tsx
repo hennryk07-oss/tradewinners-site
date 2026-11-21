@@ -134,7 +134,8 @@ const SmartTrader = () => {
             const processedSamples = processDigitSamples(samples.current);
             const metrics = analyzeDigitMetrics(processedSamples);
             const repetition = analyzeRepetitionPatterns(processedSamples);
-            const scan = analyzeDigitCandidates(processedSamples, 'DIGITMATCH', current.duration);
+            const scanTicks: SmartTraderTick[] = processedSamples.map(sample => ({ quote: sample.quote ?? 0, digit: sample.digit, epoch: sample.epoch }));
+            const scan = analyzeDigitCandidates(scanTicks, 'DIGITMATCH', current.duration);
             if (!scan.best) {
                 setSignal(scan.reason);
                 return;
