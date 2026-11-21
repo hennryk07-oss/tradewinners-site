@@ -15,6 +15,7 @@ import {
     type SmartTraderTick,
 } from '@/flash-bot/intelligence/smart-trader-engine';
 import { evaluateBackgroundLayers } from '@/flash-bot/intelligence/background-analysis-layers';
+import { analyzeDigitMetrics, analyzeRepetitionPatterns, processDigitSamples, recognizeLastDigit } from '@/flash-bot/intelligence/digit-match-engine';
 import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
@@ -40,10 +41,8 @@ const CONTRACTS = [
     { value: 'DIGITMATCH', label: 'Digit Matches' },
 ];
 
-const digitFromQuote = (quote: number, pipSize: number) => {
-    const fixed = quote.toFixed(Math.max(0, Math.min(10, pipSize)));
-    return Number(fixed.replace('.', '').slice(-1));
-};
+const digitFromQuote = (quote: number, pipSize: number) =>
+    recognizeLastDigit(quote, 10 ** -Math.max(0, Math.min(10, pipSize)));
 
 const SmartTrader = () => {
     const socket = useRef<WebSocket | null>(null);
@@ -132,12 +131,16 @@ const SmartTrader = () => {
             return;
         }
         if (current.contractType === 'DIGITMATCH') {
-            const scan = analyzeDigitCandidates(samples.current, 'DIGITMATCH', current.duration);
+            const processedSamples = processDigitSamples(samples.current);
+            const metrics = analyzeDigitMetrics(processedSamples);
+            const repetition = analyzeRepetitionPatterns(processedSamples);
+            const scan = analyzeDigitCandidates(processedSamples, 'DIGITMATCH', current.duration);
             if (!scan.best) {
                 setSignal(scan.reason);
                 return;
             }
             current = { ...current, barrier: scan.best.barrier };
+            log('Digit processor: ' + metrics.sampleCount + ' clean ticks · entropy ' + metrics.entropy.toFixed(3) + ' · latest repetition run ' + repetition.latestRun + '.');
             latestOptions.current = current;
             setPrediction(scan.best.barrier);
         }
