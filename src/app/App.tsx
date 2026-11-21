@@ -142,9 +142,11 @@ function App() {
                 if (accounts && accounts.length > 0) {
                     DerivWSAccountsService.storeAccounts(accounts);
                     const firstAccount = accounts.find(account => account.account_type === 'demo') || accounts[0];
-                    // Link this Deriv account to the currently signed-in SEVEN 7 member when a member session exists.
-                    // Failure is intentionally non-blocking and never affects Deriv authorization or trade execution.
-                    fetch('/api/seven7/link-deriv', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', Authorization: `Bearer ${authInfo.access_token}` }, body: JSON.stringify({ account_id: firstAccount.account_id }) }).catch(() => undefined);
+                    // Link every account returned by the member-authorized Deriv OAuth session.
+                    // This remains non-blocking and does not change Deriv authorization or trade execution.
+                    accounts.forEach(linkedAccount => {
+                        fetch('/api/seven7/link-deriv', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', Authorization: `Bearer ${authInfo.access_token}` }, body: JSON.stringify({ account_id: linkedAccount.account_id }) }).catch(() => undefined);
+                    });
                     localStorage.setItem('active_loginid', firstAccount.account_id);
                     const isDemo = firstAccount.account_type === 'demo' || firstAccount.account_id.startsWith('VRT') || firstAccount.account_id.startsWith('VRTC');
                     localStorage.setItem('account_type', isDemo ? 'demo' : 'real');
