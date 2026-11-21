@@ -1,10 +1,12 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-interface Env { ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void };
+import { handleSeven7MemberApi, notifySeven7TradingEvent } from './seven7/member-api';
+interface Env { SEVEN7_SESSION_SECRET?: string; SEVEN7_BOOTSTRAP_SECRET?: string; SEVEN7_EMAIL_WEBHOOK_URL?: string; SEVEN7_EMAIL_WEBHOOK_SECRET?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
-const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
+const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const validAccountId = (value: unknown): value is string => typeof value === 'string' && /^[A-Z0-9]{3,32}$/.test(value);
 const validIsoDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)) && value.length <= 40;
@@ -48,7 +50,7 @@ async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Re
  } catch { return json({ error: 'Python background engine is temporarily unavailable.' }, 503); }
 }
 
-async function tradingApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+async function tradingApi(request: Request, env: Env, url: URL, ctx: WorkerExecutionContext): Promise<Response | null> {
  if (!url.pathname.startsWith('/api/trading/')) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  const origin = request.headers.get('Origin');
@@ -92,13 +94,14 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
    const serialized = JSON.stringify(details);
    if (serialized.length > 8000) return json({ error: 'Event details exceed the allowed size.' }, 413);
    await env.TRADING_DB.prepare('INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)').bind(eventId, account.account_id, eventType, serialized).run();
+   if (['buy_confirmed','contract_settled','target_profit_reached','risk_limit_reached','connection_lost','buy_failed'].includes(eventType)) ctx.waitUntil(notifySeven7TradingEvent(env, account.account_id, eventId, eventType, details as Record<string, unknown>).catch(() => undefined));
    return json({ accepted: true, event_id: eventId });
   }
   if (url.pathname === '/api/trading/trades' && request.method === 'POST') {
-   const contractId = body?.contract_id, contractType = body?.contract_type, symbol = body?.symbol, stake = Number(body?.stake), payout = body?.payout == null ? null : Number(body.payout), profit = body?.profit == null ? null : Number(body.profit), status = body?.status, openedAt = body?.opened_at, settledAt = body?.settled_at;
+   const contractId = body?.contract_id, contractType = body?.contract_type, symbol = body?.symbol, stake = Number(body?.stake), payout = body?.payout == null ? null : Number(body.payout), profit = body?.profit == null ? null : Number(body.profit), status = body?.status, openedAt = body?.opened_at, settledAt = body?.settled_at, strategyId = body?.strategy_id === 'smart-trader-diamond' ? 'smart-trader-diamond' : 'unknown';
    if ((typeof contractId !== 'string' && typeof contractId !== 'number') || !/^[\w-]{1,64}$/.test(String(contractId)) || typeof contractType !== 'string' || contractType.length > 40 || typeof symbol !== 'string' || !/^[A-Z0-9_]{2,32}$/.test(symbol) || !Number.isFinite(stake) || stake <= 0 || (payout !== null && (!Number.isFinite(payout) || payout < 0)) || (profit !== null && !Number.isFinite(profit)) || !['open','won','lost','sold','unknown'].includes(String(status)) || !validIsoDate(openedAt) || (settledAt != null && !validIsoDate(settledAt))) return json({ error: 'Invalid trade execution record.' }, 400);
    const id = crypto.randomUUID();
-   await env.TRADING_DB.prepare(`INSERT INTO trade_executions (id,account_id,contract_id,contract_type,symbol,stake,payout,profit,currency,status,opened_at,settled_at,source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'deriv-client-event') ON CONFLICT(account_id,contract_id) DO UPDATE SET payout=COALESCE(excluded.payout,trade_executions.payout), profit=COALESCE(excluded.profit,trade_executions.profit), status=CASE WHEN excluded.status IN ('won','lost','sold') THEN excluded.status ELSE trade_executions.status END, settled_at=COALESCE(excluded.settled_at,trade_executions.settled_at), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(id,account.account_id,String(contractId),contractType,symbol,stake,payout,profit,account.currency,status,openedAt,settledAt ?? null).run();
+   await env.TRADING_DB.prepare(`INSERT INTO trade_executions (id,account_id,contract_id,contract_type,symbol,stake,payout,profit,currency,status,opened_at,settled_at,source,strategy_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'deriv-client-event',?) ON CONFLICT(account_id,contract_id) DO UPDATE SET payout=COALESCE(excluded.payout,trade_executions.payout), profit=COALESCE(excluded.profit,trade_executions.profit), status=CASE WHEN excluded.status IN ('won','lost','sold') THEN excluded.status ELSE trade_executions.status END, settled_at=COALESCE(excluded.settled_at,trade_executions.settled_at), strategy_id=CASE WHEN excluded.strategy_id!='unknown' THEN excluded.strategy_id ELSE trade_executions.strategy_id END, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(id,account.account_id,String(contractId),contractType,symbol,stake,payout,profit,account.currency,status,openedAt,settledAt ?? null,strategyId).run();
    return json({ accepted: true, contract_id: String(contractId), source: 'deriv-client-event-awaiting-server-reconciliation' });
   }
   if (url.pathname === '/api/trading/trades' && request.method === 'GET') {
@@ -111,7 +114,7 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
 }
 
 export default {
- async fetch(request: Request, env: Env): Promise<Response> {
+ async fetch(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === '/api/deriv/oauth/token') {
    if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -145,6 +148,10 @@ export default {
   }
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
+  const memberResponse = await handleSeven7MemberApi(request, env, url);
+  if (memberResponse) return memberResponse;
+  const tradingResponse = await tradingApi(request, env, url, ctx);
+  if (tradingResponse) return tradingResponse;
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
   if (!isPaymentApi) {
    const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);

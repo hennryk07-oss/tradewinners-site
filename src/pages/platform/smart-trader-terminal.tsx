@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import {
     getAuthInfo,
     initiateLogin,
@@ -51,6 +52,10 @@ const digitFromQuote = (quote: number, pipSize: number) => {
 };
 
 const SmartTrader = () => {
+    const navigate = useNavigate();
+    const [memberAccess, setMemberAccess] = useState(false);
+    const [membershipEnforced, setMembershipEnforced] = useState(false);
+    const [accessReady, setAccessReady] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
@@ -181,6 +186,28 @@ const SmartTrader = () => {
         setLogs(previous => [new Date().toLocaleTimeString() + ' · ' + message, ...previous].slice(0, 30));
     }, []);
 
+    const recordTradingEvent = useCallback((eventType: string, eventId: string, details: Record<string, unknown>) => {
+        const auth = getAuthInfo();
+        const linked = accountRef.current;
+        if (!auth?.access_token || !linked) return;
+        void fetch('/api/trading/events', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
+            body: JSON.stringify({ account_id: linked.account_id, event_id: eventId, event_type: eventType, details }),
+        }).catch(() => undefined);
+    }, []);
+
+    const recordTrade = useCallback((record: Record<string, unknown>) => {
+        const auth = getAuthInfo();
+        const linked = accountRef.current;
+        if (!auth?.access_token || !linked) return;
+        void fetch('/api/trading/trades', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
+            body: JSON.stringify({ account_id: linked.account_id, strategy_id: 'smart-trader-diamond', ...record }),
+        }).catch(() => undefined);
+    }, []);
+
     const [pythonEngineStatus, setPythonEngineStatus] = useState('Standby · waiting for a trade proposal');
 
     const observeWithPython = useCallback((options: SmartTraderOptions, accountType: 'demo' | 'real') => {
@@ -289,6 +316,7 @@ const SmartTrader = () => {
             if (data.error) {
                 const message = data.error.message || 'Deriv returned an API error.';
                 const isBuyError = pendingBuyId.current > 0 && Number(data.req_id) === pendingBuyId.current;
+                if (isBuyError) recordTradingEvent('buy_failed', `diamond-buy-failed-${data.req_id}-${Date.now()}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', error: message, account_type: accountRef.current?.account_type || 'unknown', failed_at: new Date().toISOString() });
                 const isExpiredProposal = /proposal.*(expired|no longer valid|unavailable)|(?:expired|unavailable).*proposal/i.test(message);
                 if (isBuyError && isExpiredProposal) {
                     pendingBuyId.current = 0;
@@ -436,12 +464,20 @@ const SmartTrader = () => {
                 lastEntryAt.current = Date.now();
                 setSignal('Trade open · waiting for settlement');
                 log('Purchase accepted by Deriv. Contract #' + data.buy.contract_id);
+                const boughtAt = new Date().toISOString();
+                const boughtStake = Number(data.buy.buy_price || latestOptions.current?.stake || 0);
+                recordTrade({ contract_id: String(data.buy.contract_id), contract_type: latestOptions.current?.contractType || 'UNKNOWN', symbol: marketRef.current, stake: boughtStake, payout: Number(data.buy.payout || 0), profit: null, status: 'open', opened_at: boughtAt });
+                recordTradingEvent('buy_confirmed', `diamond-buy-${data.buy.contract_id}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', stake: boughtStake, buy_price: boughtStake, payout: Number(data.buy.payout || 0), account_type: accountRef.current?.account_type || 'unknown', purchase_time: boughtAt });
                 send({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1, req_id: ++reqId.current });
             }
             if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract?.is_sold) {
                 const contract = data.proposal_open_contract;
                 if (!openTrade.current || Number(contract.contract_id) !== openTrade.current.contract_id) return;
                 const pnl = Number(contract.profit || 0);
+                const settledAt = new Date().toISOString();
+                const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
+                recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
+                recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
                 if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing SEVEN 7 win chime.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
@@ -496,7 +532,10 @@ const SmartTrader = () => {
                 log('Contract settled: ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current);
                 const target = Number(takeProfitRef.current);
                 const lossLimit = Number(stopLossRef.current);
-                if (running.current && hasReachedProfitTarget(sessionProfit.current, target)) stop('Congratulations! Target Profit Reached. Trading stopped — don\'t overtrade. Thank you for trading with TradeWinners.');
+                if (running.current && hasReachedProfitTarget(sessionProfit.current, target)) {
+                    recordTradingEvent('target_profit_reached', `diamond-target-${Date.now()}`, { session_profit: sessionProfit.current, target_profit: target, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', trading_stopped: true, reached_at: new Date().toISOString() });
+                    stop('Congratulations! Target Profit Reached. Trading stopped — don\'t overtrade. Thank you for trading with TradeWinners.');
+                }
                 else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
                 else if (running.current && cooldownUntil.current > Date.now()) setSignal('Recovery limit exceeded · 30-second safety cooldown');
                 else if (running.current) setSignal('Trade settled · scanning for the next qualified signal');
@@ -504,6 +543,7 @@ const SmartTrader = () => {
         };
         ws.onerror = () => {
             if (socket.current !== ws) return;
+            recordTradingEvent('connection_lost', `diamond-connection-error-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: 'Deriv WebSocket connection error', occurred_at: new Date().toISOString() });
             setConnected(false);
             setConnecting(false);
             stop('Deriv connection error. Automation stopped.');
@@ -511,14 +551,38 @@ const SmartTrader = () => {
         };
         ws.onclose = () => {
             if (socket.current !== ws) return;
+            recordTradingEvent('connection_lost', `diamond-connection-closed-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: 'Deriv WebSocket disconnected', occurred_at: new Date().toISOString() });
             setConnected(false);
             setConnecting(false);
             stop('Deriv disconnected. Automation stopped.');
             setStatus('Disconnected');
         };
-    }, [log, observeWithPython, playWinChime, send, stop]);
+    }, [log, observeWithPython, playWinChime, recordTrade, recordTradingEvent, send, stop]);
 
     const restore = useCallback(async () => {
+        try {
+            const statusResponse = await fetch('/api/seven7/status', { credentials: 'same-origin' });
+            const status = statusResponse.ok ? await statusResponse.json() as { membership_enforced?: boolean } : { membership_enforced: false };
+            setMembershipEnforced(Boolean(status.membership_enforced));
+            if (status.membership_enforced) {
+                const memberResponse = await fetch('/api/seven7/me', { credentials: 'same-origin' });
+                const memberData = memberResponse.ok ? await memberResponse.json() as { member?: { role?: string; membership_status?: string } } : null;
+                if (!memberData?.member || (memberData.member.role !== 'admin' && memberData.member.membership_status !== 'active')) {
+                    setMemberAccess(false);
+                    setAccessReady(true);
+                    navigate('/member', { replace: true });
+                    return;
+                }
+            }
+            // Keep the already-working bot available until the owner finishes configuring the mailer,
+            // session secrets and first administrator. Enforcement then switches on automatically.
+            setMemberAccess(true);
+            setAccessReady(true);
+        } catch {
+            setAccessReady(true);
+            navigate('/member', { replace: true });
+            return;
+        }
         const auth = getAuthInfo();
         if (!auth?.access_token) return;
         setConnecting(true);
@@ -546,6 +610,20 @@ const SmartTrader = () => {
             socket.current?.close();
         };
     }, [restore]);
+
+    useEffect(() => {
+        if (!memberAccess || !membershipEnforced) return;
+        const sendPresence = () => {
+            void fetch('/api/seven7/bot-presence', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ is_running: isRunning, account_id: account?.account_id || null }),
+            }).catch(() => undefined);
+        };
+        sendPresence();
+        const timer = window.setInterval(sendPresence, 25000);
+        return () => { window.clearInterval(timer); if (isRunning) void fetch('/api/seven7/bot-presence', { method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body:JSON.stringify({is_running:false,account_id:account?.account_id||null}) }).catch(() => undefined); };
+    }, [memberAccess, membershipEnforced, isRunning, account?.account_id]);
 
     useEffect(() => {
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
@@ -594,6 +672,7 @@ const SmartTrader = () => {
 
     const start = () => {
         setError('');
+        if (!memberAccess) { setError('An active SEVEN 7 membership is required to start Smart Trader Diamond.'); navigate('/member'); return; }
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) {
             setError('Connect your Deriv account first.');
             return;
@@ -692,6 +771,7 @@ const SmartTrader = () => {
 
     return (
         <main className='smart-trader'>
+            {!accessReady && <div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking SEVEN 7 membership</h2><p>Securing your member session…</p></section></div>}
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>SEVEN 7 · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
@@ -741,7 +821,7 @@ const SmartTrader = () => {
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
                     <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
                     <div className='smart-trader__actions'>
-                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected}>▶ START</button>
+                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !memberAccess || !accessReady}>▶ START</button>
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
                     <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Minimum stake 0.35 · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
