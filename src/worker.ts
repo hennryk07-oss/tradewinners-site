@@ -1,6 +1,75 @@
-interface Env { ASSETS: { fetch(request: Request): Promise<Response> } }
+interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
+interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
+interface D1Database { prepare(sql: string): D1Statement }
+interface Env { ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database }
+type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
+const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+const validAccountId = (value: unknown): value is string => typeof value === 'string' && /^[A-Z0-9]{3,32}$/.test(value);
+const validIsoDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)) && value.length <= 40;
+const readJson = async (request: Request, maxBytes = 16000): Promise<Record<string, unknown> | null> => {
+ try { const raw = await request.text(); if (raw.length > maxBytes) return null; const value = JSON.parse(raw); return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null; } catch { return null; }
+};
+async function verifyDerivAccount(request: Request, accountId: string): Promise<VerifiedDerivAccount | null> {
+ const authorization = request.headers.get('Authorization');
+ if (!authorization?.startsWith('Bearer ') || authorization.length > 8192) return null;
+ const token = authorization.slice(7).trim();
+ if (!token || /\s/.test(token)) return null;
+ try {
+  const upstream = await fetch('https://api.derivws.com/trading/v1/options/accounts', { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  if (!upstream.ok) return null;
+  const data = await upstream.json() as { data?: VerifiedDerivAccount[] };
+  const accounts = Array.isArray(data.data) ? data.data : [];
+  return accounts.find(item => item.account_id === accountId && (item.account_type === 'demo' || item.account_type === 'real')) || null;
+ } catch { return null; }
+}
+async function tradingApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (!url.pathname.startsWith('/api/trading/')) return null;
+ if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
+ const origin = request.headers.get('Origin');
+ if (origin && origin !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!env.TRADING_DB) return json({ error: 'Trading database is not configured.' }, 503);
+ if (url.pathname === '/api/trading/health') {
+  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+  try {
+   await env.TRADING_DB.prepare('SELECT 1 AS ok').first();
+   return json({ status: 'operational', persistence: 'connected', execution: 'not_enabled_by_health_check', timestamp: new Date().toISOString() });
+  } catch { return json({ status: 'degraded', persistence: 'unavailable' }, 503); }
+ }
+ if (!['GET','POST'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405);
+ const accountId = request.method === 'GET' ? url.searchParams.get('account_id') : undefined;
+ if (request.method === 'POST' && !origin) return json({ error: 'Origin header is required.' }, 403);
+ const body = request.method === 'POST' ? await readJson(request) : null;
+ const resolvedAccountId = request.method === 'GET' ? accountId : body?.account_id;
+ if (!validAccountId(resolvedAccountId)) return json({ error: 'A valid Deriv account_id is required.' }, 400);
+ const account = await verifyDerivAccount(request, resolvedAccountId);
+ if (!account) return json({ error: 'Deriv account authorization failed. Reconnect the account and try again.' }, 401);
+ try {
+  await env.TRADING_DB.prepare(`INSERT INTO trading_accounts (account_id, account_type, currency) VALUES (?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET account_type=excluded.account_type, currency=excluded.currency, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(account.account_id, account.account_type, account.currency).run();
+  if (url.pathname === '/api/trading/events' && request.method === 'POST') {
+   const eventId = body?.event_id, eventType = body?.event_type, details = body?.details ?? {};
+   if (typeof eventId !== 'string' || !/^[\w-]{8,128}$/.test(eventId) || typeof eventType !== 'string' || !TRADING_EVENT_TYPES.has(eventType) || !details || typeof details !== 'object' || Array.isArray(details)) return json({ error: 'Invalid or unsupported trading event.' }, 400);
+   const serialized = JSON.stringify(details);
+   if (serialized.length > 8000) return json({ error: 'Event details exceed the allowed size.' }, 413);
+   await env.TRADING_DB.prepare('INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)').bind(eventId, account.account_id, eventType, serialized).run();
+   return json({ accepted: true, event_id: eventId });
+  }
+  if (url.pathname === '/api/trading/trades' && request.method === 'POST') {
+   const contractId = body?.contract_id, contractType = body?.contract_type, symbol = body?.symbol, stake = Number(body?.stake), payout = body?.payout == null ? null : Number(body.payout), profit = body?.profit == null ? null : Number(body.profit), status = body?.status, openedAt = body?.opened_at, settledAt = body?.settled_at;
+   if ((typeof contractId !== 'string' && typeof contractId !== 'number') || !/^[\w-]{1,64}$/.test(String(contractId)) || typeof contractType !== 'string' || contractType.length > 40 || typeof symbol !== 'string' || !/^[A-Z0-9_]{2,32}$/.test(symbol) || !Number.isFinite(stake) || stake <= 0 || (payout !== null && (!Number.isFinite(payout) || payout < 0)) || (profit !== null && !Number.isFinite(profit)) || !['open','won','lost','sold','unknown'].includes(String(status)) || !validIsoDate(openedAt) || (settledAt != null && !validIsoDate(settledAt))) return json({ error: 'Invalid trade execution record.' }, 400);
+   const id = crypto.randomUUID();
+   await env.TRADING_DB.prepare(`INSERT INTO trade_executions (id,account_id,contract_id,contract_type,symbol,stake,payout,profit,currency,status,opened_at,settled_at,source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'deriv-client-event') ON CONFLICT(account_id,contract_id) DO UPDATE SET payout=COALESCE(excluded.payout,trade_executions.payout), profit=COALESCE(excluded.profit,trade_executions.profit), status=CASE WHEN excluded.status IN ('won','lost','sold') THEN excluded.status ELSE trade_executions.status END, settled_at=COALESCE(excluded.settled_at,trade_executions.settled_at), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(id,account.account_id,String(contractId),contractType,symbol,stake,payout,profit,account.currency,status,openedAt,settledAt ?? null).run();
+   return json({ accepted: true, contract_id: String(contractId), source: 'deriv-client-event-awaiting-server-reconciliation' });
+  }
+  if (url.pathname === '/api/trading/trades' && request.method === 'GET') {
+   const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') || 50)));
+   const result = await env.TRADING_DB.prepare('SELECT contract_id,contract_type,symbol,stake,payout,profit,currency,status,opened_at,settled_at,source FROM trade_executions WHERE account_id=? ORDER BY opened_at DESC LIMIT ?').bind(account.account_id,limit).all();
+   return json({ trades: result.results || [], source: 'deriv-client-event-awaiting-server-reconciliation' });
+  }
+  return json({ error: 'Unknown trading API endpoint.' }, 404);
+ } catch { return json({ error: 'Trading persistence is temporarily unavailable.' }, 503); }
+}
 
 export default {
  async fetch(request: Request, env: Env): Promise<Response> {
