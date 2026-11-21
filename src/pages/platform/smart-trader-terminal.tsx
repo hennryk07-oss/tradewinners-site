@@ -68,7 +68,7 @@ const SmartTrader = () => {
     const [contractType, setContractType] = useState('DIGITMATCH');
     const [prediction, setPrediction] = useState('5');
     const [stake, setStake] = useState('1.00');
-    const [duration, setDuration] = useState('7');
+    const [duration, setDuration] = useState('1');
     const [takeProfit, setTakeProfit] = useState('');
     const [stopLoss, setStopLoss] = useState('');
     const [maxTrades, setMaxTrades] = useState('20');
@@ -523,8 +523,8 @@ const SmartTrader = () => {
         pendingBuyId.current = 0;
         running.current = true;
         setIsRunning(true);
-        setSignal('Requesting a live Deriv quote now');
-        log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Requesting a fresh live quote for immediate purchase. Fixed stake only; no martingale.');
+        setSignal('Scanning digits 0–9 and validating a qualified Digit Match');
+        log('Digit Match scanner started on ' + (account?.account_type || 'unknown').toUpperCase() + '. It will only buy after the digit analysis, 18 background checks and live payout validation pass. Fixed stake only; no martingale.');
         // Request immediately on Start rather than waiting for another market tick.
         requestProposalRef.current();
     };
