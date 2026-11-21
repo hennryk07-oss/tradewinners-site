@@ -34,7 +34,7 @@ const MARKETS = [
     { value: '1HZ90V', label: 'Volatility 90 (1s)' },
     { value: '1HZ100V', label: 'Volatility 100 (1s)' },
 ];
-const CONTRACTS = [
+const CONTRACTS = ([
     ['HIGHER','Higher'],['LOWER','Lower'],['CALL','Rise'],['PUT','Fall'],
     ['DIGITOVER','Digit Over'],['DIGITUNDER','Digit Under'],['DIGITMATCH','Matches'],['DIGITDIFF','Differs'],['DIGITEVEN','Even'],['DIGITODD','Odd'],
     ['UPORDOWN','Up/Down'],['EXPIRYRANGE','Ends Between'],['EXPIRYRANGEE','Ends Outside'],['RANGE','Stays Between'],['ONETOUCH','Touch'],['NOTOUCH','No Touch'],
