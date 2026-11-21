@@ -17,6 +17,9 @@
   "migrations": [
     { "tag": "v1-bot-controller", "new_sqlite_classes": ["BotController"] }
   ],
+  "services": [
+    { "binding": "PYTHON_ENGINE", "service": "tradewinners-python-engine" }
+  ],
   "d1_databases": [
     {
       "binding": "TRADING_DB",
