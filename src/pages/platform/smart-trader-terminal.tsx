@@ -9,9 +9,12 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import {
     buildSmartTraderProposal,
     validateSmartTraderProposal,
+    analyzeDigitCandidates,
+    analyzeSmartTrader,
     type SmartTraderOptions,
     type SmartTraderTick,
 } from '@/flash-bot/intelligence/smart-trader-engine';
+import { evaluateBackgroundLayers } from '@/flash-bot/intelligence/background-analysis-layers';
 import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
@@ -34,12 +37,7 @@ const MARKETS = [
     { value: '1HZ100V', label: 'Volatility 100 (1s)' },
 ];
 const CONTRACTS = [
-    { value: 'DIGITUNDER', label: 'Digit Under' },
-    { value: 'DIGITOVER', label: 'Digit Over' },
-    { value: 'DIGITMATCH', label: 'Matches' },
-    { value: 'DIGITDIFF', label: 'Differs' },
-    { value: 'DIGITEVEN', label: 'Even' },
-    { value: 'DIGITODD', label: 'Odd' },
+    { value: 'DIGITMATCH', label: 'Digit Matches' },
 ];
 
 const digitFromQuote = (quote: number, pipSize: number) => {
@@ -60,6 +58,7 @@ const SmartTrader = () => {
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
+    const scanStartedAt = useRef(0);
     const accountRef = useRef<DerivAccount | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
     const [account, setAccount] = useState<DerivAccount | null>(null);
@@ -67,7 +66,7 @@ const SmartTrader = () => {
     const [connecting, setConnecting] = useState(false);
     const [status, setStatus] = useState('Not connected');
     const [market, setMarket] = useState('1HZ100V');
-    const [contractType, setContractType] = useState('DIGITUNDER');
+    const [contractType, setContractType] = useState('DIGITMATCH');
     const [prediction, setPrediction] = useState('5');
     const [stake, setStake] = useState('1.00');
     const [duration, setDuration] = useState('7');
@@ -121,21 +120,34 @@ const SmartTrader = () => {
     }, [log]);
 
     const requestProposal = useCallback(() => {
-        const current = latestOptions.current;
+        let current = latestOptions.current;
         if (!current || !running.current || pendingProposal.current || openTrade.current || !portfolioClearRef.current) return;
+        if (Date.now() - scanStartedAt.current >= 180000) {
+            stop('Three-minute signal window ended without a qualified Digit Match. No trade was forced.');
+            return;
+        }
         if (Date.now() - lastEntryAt.current < 12000) return;
         if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
             stop('Maximum trade count reached. Automation stopped.');
             return;
         }
+        if (current.contractType === 'DIGITMATCH') {
+            const scan = analyzeDigitCandidates(samples.current, 'DIGITMATCH', current.duration);
+            if (!scan.best) {
+                setSignal(scan.reason);
+                return;
+            }
+            current = { ...current, barrier: scan.best.barrier };
+            latestOptions.current = current;
+            setPrediction(scan.best.barrier);
+        }
         const id = ++reqId.current;
         try {
             const payload = buildSmartTraderProposal(current);
-            // Deriv requires a streaming proposal ID for a purchase.
             payload.subscribe = 1;
             pendingProposal.current = true;
             pendingProposalId.current = id;
-            setSignal('Checking live Deriv proposal');
+            setSignal('Checking the selected digit against a fresh Deriv proposal');
             send({ ...payload, req_id: id });
             window.setTimeout(() => {
                 if (pendingProposal.current && pendingProposalId.current === id && running.current) {
@@ -249,6 +261,35 @@ const SmartTrader = () => {
                 if (!validation.valid) {
                     setSignal(validation.reason);
                     return;
+                }
+                if (current.contractType === 'DIGITMATCH') {
+                    const evidence = analyzeSmartTrader(samples.current, current, Number(proposal.payout));
+                    if (evidence.decision !== 'TRADE') {
+                        setSignal('No trade: ' + evidence.reason);
+                        log('Digit ' + current.barrier + ' rejected by out-of-sample evidence. No purchase submitted.');
+                        return;
+                    }
+                    const latest = samples.current[samples.current.length - 1];
+                    const layers = evaluateBackgroundLayers({
+                        connected,
+                        portfolioReady: portfolioClearRef.current,
+                        selectedMarket: current.symbol,
+                        availableContracts: ['DIGITMATCH'],
+                        requiredContracts: ['DIGITMATCH'],
+                        latestEpoch: latest?.epoch ?? null,
+                        samples: samples.current,
+                        minimumSamples: 200,
+                        proposalFresh: true,
+                        proposalEdgeCleared: true,
+                        riskAllowed: Number(current.stake) > 0 && current.stake <= Number(balanceRef.current),
+                    });
+                    const blocked = layers.filter(layer => layer.status !== 'READY');
+                    if (blocked.length) {
+                        setSignal('No trade: background checks blocked entry (' + blocked.map(layer => layer.name).join(', ') + ').');
+                        log('18-layer engine blocked Digit Match purchase. No trade submitted.');
+                        return;
+                    }
+                    log('18 background layers ready. Digit ' + current.barrier + ' cleared the independent evidence and live payout checks.');
                 }
                 setSignal('Live proposal accepted · sending purchase');
                 if (openTrade.current) return;
@@ -449,7 +490,7 @@ const SmartTrader = () => {
             contractType,
             currency,
             stake: amount,
-            duration: ticks,
+            duration: contractType === 'DIGITMATCH' ? 1 : ticks,
             durationUnit: 't',
             ...(barrierRequired ? { barrier: prediction } : {}),
         };
@@ -460,6 +501,7 @@ const SmartTrader = () => {
             return;
         }
         latestOptions.current = options;
+        scanStartedAt.current = Date.now();
         sessionProfit.current = 0;
         setProfit(0);
         setTradeCount(0);
