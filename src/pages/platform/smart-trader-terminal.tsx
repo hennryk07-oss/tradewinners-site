@@ -316,6 +316,7 @@ const SmartTrader = () => {
             if (data.error) {
                 const message = data.error.message || 'Deriv returned an API error.';
                 const isBuyError = pendingBuyId.current > 0 && Number(data.req_id) === pendingBuyId.current;
+                if (isBuyError) recordTradingEvent('buy_failed', `diamond-buy-failed-${data.req_id}-${Date.now()}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', error: message, account_type: accountRef.current?.account_type || 'unknown', failed_at: new Date().toISOString() });
                 const isExpiredProposal = /proposal.*(expired|no longer valid|unavailable)|(?:expired|unavailable).*proposal/i.test(message);
                 if (isBuyError && isExpiredProposal) {
                     pendingBuyId.current = 0;
@@ -542,6 +543,7 @@ const SmartTrader = () => {
         };
         ws.onerror = () => {
             if (socket.current !== ws) return;
+            recordTradingEvent('connection_lost', `diamond-connection-error-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: 'Deriv WebSocket connection error', occurred_at: new Date().toISOString() });
             setConnected(false);
             setConnecting(false);
             stop('Deriv connection error. Automation stopped.');
@@ -549,6 +551,7 @@ const SmartTrader = () => {
         };
         ws.onclose = () => {
             if (socket.current !== ws) return;
+            recordTradingEvent('connection_lost', `diamond-connection-closed-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: 'Deriv WebSocket disconnected', occurred_at: new Date().toISOString() });
             setConnected(false);
             setConnecting(false);
             stop('Deriv disconnected. Automation stopped.');
