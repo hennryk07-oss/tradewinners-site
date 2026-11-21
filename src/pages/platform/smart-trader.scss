@@ -325,3 +325,35 @@
 .diamond-bot__settlement-result.even{background:#302918;border:1px solid #b58a3e;color:#f4d58c}
 .diamond-bot__confirm-close{color:#f5d98e!important}
 @media(max-width:640px){.smart-trader__brand-card{width:112px;min-width:96px;padding:8px}.smart-trader__chart-canvas{height:170px}.smart-trader__live-chart-card{padding:14px}.smart-trader__chart-foot{font-size:9px}}
+
+
+/* SEVEN 7 clockwise / counter-clockwise Diamond connection and settlement feedback */
+.seven-platform__launch-overlay,.diamond-bot__connection-backdrop{position:fixed;z-index:10050;inset:0;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 40%,#5b421b88,#070604f5 72%);backdrop-filter:blur(12px)}
+.seven-platform__launch-card,.diamond-bot__connection-card{position:relative;width:min(100%,390px);min-height:390px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:36px 24px;border:1px solid #b78c42;border-radius:28px;background:linear-gradient(145deg,#211b10,#100e09);box-shadow:0 28px 100px #000c,inset 0 1px #ffe5a522;text-align:center;color:#fff0c9}
+.seven-platform__launch-core,.diamond-bot__connection-core{position:relative;z-index:2;width:108px;height:108px;display:grid;place-items:center;border:1px solid #e8bd62;border-radius:50%;background:radial-gradient(circle,#5a411d,#171108 70%);box-shadow:0 0 35px #d6a84b55,inset 0 0 20px #d6a84b25;font-size:43px}
+.seven-platform__launch-core img{width:68px;height:auto;filter:drop-shadow(0 3px 10px #d6a84b66)}
+.seven-platform__launch-core strong{position:absolute;right:-8px;bottom:-5px;font-size:28px}
+.seven-platform__launch-card>small,.diamond-bot__connection-card>small{margin-top:28px;color:#e8bd62;font-size:9px;font-weight:900;letter-spacing:.18em}
+.seven-platform__launch-card h2,.diamond-bot__connection-card h2{margin:12px 0 7px;color:#f6d98e;font-size:22px}
+.seven-platform__launch-card p,.diamond-bot__connection-card p{margin:0;color:#c7b58c;font-size:12px;line-height:1.7}
+.seven-platform__launch-card>span,.diamond-bot__connection-card>span{margin-top:20px;color:#a98b54;font-size:8px;font-weight:900;letter-spacing:.16em}
+.seven-platform__launch-orbit,.diamond-bot__connection-orbit{position:absolute;top:91px;left:50%;width:154px;height:154px;margin-left:-77px;border:1px solid #d6a84b66;border-radius:50%;pointer-events:none}
+.seven-platform__launch-orbit:before,.diamond-bot__connection-orbit:before{content:'';position:absolute;inset:12px;border:1px dashed #d6a84b55;border-radius:50%}
+.seven-platform__launch-orbit i,.diamond-bot__connection-orbit i{position:absolute;top:12px;left:50%;width:9px;height:9px;border-radius:50%;background:#ffe6a1;box-shadow:0 0 14px #f4c45d}
+.seven-platform__launch-orbit--clockwise,.diamond-bot__connection-orbit--clockwise{animation:seven7-orbit 3s linear infinite}
+.seven-platform__launch-orbit--counterclockwise,.diamond-bot__connection-orbit--counterclockwise{width:184px;height:184px;margin-left:-92px;top:76px;border-color:#a87b32aa;animation:seven7-orbit-reverse 4.2s linear infinite}
+.seven-platform__launch-orbit--counterclockwise i,.diamond-bot__connection-orbit--counterclockwise i{top:auto;bottom:13px;left:20%}
+.seven-platform__launch-analysis,.diamond-bot__analysis-bars{display:flex;align-items:center;justify-content:center;gap:5px;height:24px;margin-top:18px}
+.seven-platform__launch-analysis i,.diamond-bot__analysis-bars i{display:block;width:4px;height:8px;border-radius:4px;background:#e8bd62;box-shadow:0 0 8px #d6a84b88;animation:seven7-analysis 850ms ease-in-out infinite alternate}
+.seven-platform__launch-analysis i:nth-child(2),.diamond-bot__analysis-bars i:nth-child(2){animation-delay:100ms}.seven-platform__launch-analysis i:nth-child(3),.diamond-bot__analysis-bars i:nth-child(3){animation-delay:200ms}.seven-platform__launch-analysis i:nth-child(4),.diamond-bot__analysis-bars i:nth-child(4){animation-delay:300ms}.seven-platform__launch-analysis i:nth-child(5),.diamond-bot__analysis-bars i:nth-child(5){animation-delay:400ms}.diamond-bot__analysis-bars i:nth-child(6){animation-delay:500ms}.diamond-bot__analysis-bars i:nth-child(7){animation-delay:600ms}
+.diamond-bot__connection-backdrop{z-index:10060}
+.diamond-bot__connection-card{min-height:380px}
+.diamond-bot__connection-core{margin:20px 0 0;animation:seven7-core-pulse 1.8s ease-in-out infinite}
+.diamond-bot__total-session-profit{width:100%;display:flex;flex-direction:column;gap:5px;padding:12px 15px;border:1px solid #42d995;border-radius:12px;background:linear-gradient(135deg,#103c2c,#0b281e)}
+.diamond-bot__total-session-profit small{font-size:9px;letter-spacing:.14em;color:#9cefc3}
+.diamond-bot__total-session-profit strong{font-size:22px;color:#8df0b8;font-variant-numeric:tabular-nums}
+@keyframes seven7-orbit{to{transform:rotate(360deg)}}
+@keyframes seven7-orbit-reverse{to{transform:rotate(-360deg)}}
+@keyframes seven7-analysis{to{height:22px;opacity:.55}}
+@keyframes seven7-core-pulse{50%{transform:scale(1.06);box-shadow:0 0 52px #d6a84b88,inset 0 0 24px #d6a84b55}}
+@media(prefers-reduced-motion:reduce){.seven-platform__launch-orbit,.diamond-bot__connection-orbit,.seven-platform__launch-analysis i,.diamond-bot__analysis-bars i,.diamond-bot__connection-core{animation:none}}
