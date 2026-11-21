@@ -64,6 +64,7 @@ const SmartTrader = () => {
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
     const accountRef = useRef<DerivAccount | null>(null);
+    const winAudioContext = useRef<AudioContext | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [connected, setConnected] = useState(false);
@@ -110,6 +111,30 @@ const SmartTrader = () => {
     balanceRef.current = balance;
     takeProfitRef.current = takeProfit;
     stopLossRef.current = stopLoss;
+
+    const playWinChime = useCallback(() => {
+        const context = winAudioContext.current;
+        if (!context) return;
+        const play = () => {
+            const startAt = context.currentTime + 0.02;
+            [659.25, 783.99, 987.77, 1318.51].forEach((frequency, index) => {
+                const at = startAt + index * 0.13;
+                const oscillator = context.createOscillator();
+                const gain = context.createGain();
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(frequency, at);
+                gain.gain.setValueAtTime(0.0001, at);
+                gain.gain.exponentialRampToValueAtTime(0.13, at + 0.025);
+                gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.48);
+                oscillator.connect(gain);
+                gain.connect(context.destination);
+                oscillator.start(at);
+                oscillator.stop(at + 0.5);
+            });
+        };
+        if (context.state === 'suspended') void context.resume().then(play).catch(() => {});
+        else play();
+    }, []);
 
     const log = useCallback((message: string) => {
         setLogs(previous => [new Date().toLocaleTimeString() + ' · ' + message, ...previous].slice(0, 30));
@@ -168,6 +193,7 @@ const SmartTrader = () => {
         socket.current = ws;
         accountRef.current = selected;
         setAccount(selected);
+        setConnecting(true);
         setStatus('Connecting securely to Deriv…');
         ws.onopen = () => {
             if (socket.current !== ws) return;
@@ -318,6 +344,7 @@ const SmartTrader = () => {
                 const contract = data.proposal_open_contract;
                 if (!openTrade.current || Number(contract.contract_id) !== openTrade.current.contract_id) return;
                 const pnl = Number(contract.profit || 0);
+                if (pnl > 0) playWinChime();
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
                 setProfit(sessionProfit.current);
@@ -356,11 +383,12 @@ const SmartTrader = () => {
             stop('Deriv disconnected. Automation stopped.');
             setStatus('Disconnected');
         };
-    }, [log, send, stop]);
+    }, [log, playWinChime, send, stop]);
 
     const restore = useCallback(async () => {
         const auth = getAuthInfo();
         if (!auth?.access_token) return;
+        setConnecting(true);
         try {
             let saved = DerivWSAccountsService.getStoredAccounts() || [];
             saved = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
@@ -371,6 +399,7 @@ const SmartTrader = () => {
             const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, chosen.account_id);
             connectSocket(url, chosen);
         } catch (e) {
+            setConnecting(false);
             setError(e instanceof Error ? e.message : 'Could not restore Deriv connection.');
         }
     }, [connectSocket]);
@@ -493,6 +522,10 @@ const SmartTrader = () => {
             setError(e instanceof Error ? e.message : 'Invalid trading parameters.');
             return;
         }
+        if (!winAudioContext.current && typeof window !== 'undefined' && 'AudioContext' in window) {
+            try { winAudioContext.current = new AudioContext(); } catch { /* Audio is optional; trading must remain available. */ }
+        }
+        if (winAudioContext.current?.state === 'suspended') void winAudioContext.current.resume().catch(() => {});
         latestOptions.current = options;
         sessionProfit.current = 0;
         setProfit(0);
@@ -513,6 +546,7 @@ const SmartTrader = () => {
 
     return (
         <main className='smart-trader'>
+            {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>SEVEN 7 · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
                     <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='SEVEN 7 Platform'/></div>
@@ -591,7 +625,7 @@ const SmartTrader = () => {
                         })}</div>
                         <b>Last digit: {contractConfirmation.digit}</b>
                     </div>
-                    {contractConfirmation.outcome ? <div className={'diamond-bot__settlement-result ' + contractConfirmation.outcome}><strong>{contractConfirmation.outcome === 'won' ? '🏆 WIN' : contractConfirmation.outcome === 'lost' ? 'LOSS' : 'BREAKEVEN'}</strong><span>{contractConfirmation.settledProfit !== undefined ? (contractConfirmation.settledProfit > 0 ? '+' : '') + contractConfirmation.settledProfit.toFixed(2) + ' ' + currency : ''}</span><small>Contract settled by Deriv</small></div> : <p className='diamond-bot__confirm-note'>Purchase accepted by Deriv. Payout and profit are potential amounts until Deriv settles the contract.</p>}
+                    {contractConfirmation.outcome ? <div className={'diamond-bot__settlement-result ' + contractConfirmation.outcome}><strong>{contractConfirmation.outcome === 'won' ? '🏆 WIN' : contractConfirmation.outcome === 'lost' ? 'LOSS' : 'BREAKEVEN'}</strong><span>{contractConfirmation.settledProfit !== undefined ? (contractConfirmation.settledProfit > 0 ? '+' : '') + contractConfirmation.settledProfit.toFixed(2) + ' ' + currency : ''}</span>{contractConfirmation.outcome === 'won' && <div className='diamond-bot__total-session-profit'><small>TOTAL SESSION PROFIT</small><strong>{profit > 0 ? '+' : ''}{profit.toFixed(2)} {currency}</strong></div>}<small>Contract settled by Deriv</small></div> : <p className='diamond-bot__confirm-note'>Purchase accepted by Deriv. Payout and profit are potential amounts until Deriv settles the contract.</p>}
                 </section>
             </div>}
 
