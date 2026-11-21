@@ -62,6 +62,8 @@ const SmartTrader = () => {
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
+    const sniperReady = useRef(false);
+    const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
     const winAudioContext = useRef<AudioContext | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
@@ -105,6 +107,8 @@ const SmartTrader = () => {
     const [latestQuote, setLatestQuote] = useState('--');
     const [chartValues, setChartValues] = useState<number[]>([]);
     const [lastDigit, setLastDigit] = useState('—');
+    const [scanCursorIndex, setScanCursorIndex] = useState(0);
+    const [sniperStatus, setSniperStatus] = useState('Sniper engine idle · waiting to start');
     const [signal, setSignal] = useState('Waiting for market history');
     const [logs, setLogs] = useState<string[]>([]);
     const [history, setHistory] = useState<TradeRow[]>([]);
@@ -123,6 +127,12 @@ const SmartTrader = () => {
     balanceRef.current = balance;
     takeProfitRef.current = takeProfit;
     stopLossRef.current = stopLoss;
+
+    useEffect(() => {
+        if (!isRunning) return;
+        const timer = window.setInterval(() => setScanCursorIndex(index => (index + 1) % 10), 180);
+        return () => window.clearInterval(timer);
+    }, [isRunning]);
 
     useEffect(() => {
         if (cooldownSeconds <= 0) return;
@@ -181,6 +191,7 @@ const SmartTrader = () => {
         running.current = false;
         pendingProposal.current = false;
         pendingProposalId.current = 0;
+        sniperReady.current = false;
         setIsRunning(false);
         setSignal(reason);
         log(reason);
@@ -191,6 +202,7 @@ const SmartTrader = () => {
         if (!current || !running.current || pendingProposal.current || openTrade.current || !portfolioClearRef.current) return;
         if (cooldownUntil.current > Date.now()) return;
         if (Date.now() - lastEntryAt.current < 12000) return;
+        if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType) && !sniperReady.current) return;
         if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
             stop('Maximum trade count reached. Automation stopped.');
             return;
@@ -202,7 +214,9 @@ const SmartTrader = () => {
             payload.subscribe = 1;
             pendingProposal.current = true;
             pendingProposalId.current = id;
-            setSignal('Checking live Deriv proposal');
+            if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType)) sniperReady.current = false;
+            setSniperStatus('Entry confirmed · validating a fresh Deriv quote');
+            setSignal('Sniper timing confirmed · checking live Deriv proposal');
             send({ ...payload, req_id: id });
             window.setTimeout(() => {
                 if (pendingProposal.current && pendingProposalId.current === id && running.current) {
@@ -304,6 +318,8 @@ const SmartTrader = () => {
                 const quote = Number(data.tick.quote);
                 const pip = Number(data.tick.pip_size || 2);
                 const digit = digitFromQuote(quote, pip);
+                const previousDigit = samples.current.length ? samples.current[samples.current.length - 1].digit : null;
+                previousLiveDigit.current = previousDigit;
                 const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
                 samples.current = [...samples.current, sample].slice(-600);
                 setTickCount(samples.current.length);
@@ -311,7 +327,33 @@ const SmartTrader = () => {
                 setLastDigit(String(digit));
                 setChartValues(values => [...values, quote].slice(-90));
                 if (openTrade.current) setContractConfirmation(current => current ? { ...current, quote: quote.toFixed(pip), digit: String(digit) } : current);
-                if (running.current && samples.current.length >= 200) requestProposalRef.current();
+                if (running.current && samples.current.length >= 200) {
+                    const current = latestOptions.current;
+                    if (current?.contractType === 'DIGITOVER' || current?.contractType === 'DIGITUNDER') {
+                        const threshold = Number(current.barrier);
+                        const setupDigits = current.contractType === 'DIGITOVER'
+                            ? [threshold - 1, threshold].filter(value => value >= 0 && value <= 9)
+                            : [threshold + 1, threshold + 2].filter(value => value >= 0 && value <= 9);
+                        const confirmationPassed = current.contractType === 'DIGITOVER' ? digit > threshold : digit < threshold;
+                        const setupMatched = previousDigit !== null && setupDigits.includes(previousDigit);
+                        if (setupMatched && confirmationPassed && !pendingProposal.current && !openTrade.current) {
+                            sniperReady.current = true;
+                            const message = current.contractType === 'DIGITOVER'
+                                ? `Over ${threshold}: setup digit ${previousDigit} confirmed by ${digit} · sniper entry armed`
+                                : `Under ${threshold}: setup digit ${previousDigit} confirmed by ${digit} · sniper entry armed`;
+                            setSniperStatus(message);
+                            setSignal(message);
+                            log(message);
+                            requestProposalRef.current();
+                        } else if (!pendingProposal.current && !openTrade.current) {
+                            setSniperStatus(current.contractType === 'DIGITOVER'
+                                ? `Scanning Over ${threshold} · setup ${setupDigits.join('/')} → confirmation ${Math.max(0, threshold + 1)}–9`
+                                : `Scanning Under ${threshold} · setup ${setupDigits.join('/')} → confirmation 0–${Math.max(0, threshold - 1)}`);
+                        }
+                    } else {
+                        requestProposalRef.current();
+                    }
+                }
             }
             if (data.msg_type === 'proposal' && pendingProposal.current && Number(data.req_id) === pendingProposalId.current) {
                 pendingProposal.current = false;
@@ -602,12 +644,15 @@ const SmartTrader = () => {
         pendingProposal.current = false;
         pendingProposalId.current = 0;
         pendingBuyId.current = 0;
+        sniperReady.current = false;
+        previousLiveDigit.current = samples.current.length ? samples.current[samples.current.length - 1].digit : null;
         running.current = true;
         setIsRunning(true);
-        setSignal('Requesting a live Deriv quote now');
+        setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine armed · waiting for setup and confirmation digits' : 'Requesting a live Deriv quote now');
+        setSniperStatus(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine active · scanning live 0–9 sequence' : 'Timing monitor active');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
-        // Request immediately on Start rather than waiting for another market tick.
-        requestProposalRef.current();
+        // Digit Over/Under waits for a live setup digit plus a confirming tick; it never buys immediately on Start.
+        if (!['DIGITOVER', 'DIGITUNDER'].includes(contractType)) requestProposalRef.current();
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
@@ -638,6 +683,7 @@ const SmartTrader = () => {
                     <section className='smart-trader__monitor'>
                         <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
                         <p className='smart-trader__trade-status'>{signal}</p>
+                        <div className='diamond-bot__sniper-panel' role='status'><div><small>SNIPER TIMING ENGINE</small><strong>{sniperStatus}</strong></div><div className='diamond-bot__scan-label'>LIVE DIGIT SCAN · 180ms</div><div className='diamond-bot__scan-row'>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={scanCursorIndex === digit ? 'is-scan-active' : ''}>{digit}</span>)}</div><small className='diamond-bot__scan-foot'>Animated scan cursor is separate from the actual live last digit: <b>{lastDigit}</b></small></div>
                         <div className='diamond-bot__status-line'><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span><span>Next stake: {nextStake.toFixed(2)} {currency}</span></div>
                         {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'LEVEL 4 · SAFETY PAUSE' : recoveryEnabled ? 'RECOVERY TRACKER' : 'LOSS TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
                     </section>
