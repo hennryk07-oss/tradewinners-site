@@ -172,11 +172,26 @@ const SmartTrader = () => {
             let data: any;
             try { data = JSON.parse(event.data); } catch { return; }
             if (data.error) {
+                const message = data.error.message || 'Deriv returned an API error.';
+                const isBuyError = pendingBuyId.current > 0 && Number(data.req_id) === pendingBuyId.current;
+                const isExpiredProposal = /proposal.*(expired|no longer valid|unavailable)|(?:expired|unavailable).*proposal/i.test(message);
+                if (isBuyError && isExpiredProposal) {
+                    pendingBuyId.current = 0;
+                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                    proposalSubscriptionId.current = null;
+                    setError('');
+                    setSignal('Quote expired · requesting a fresh live quote');
+                    log('Deriv expired the quote before purchase. No contract was opened; requesting a fresh proposal.');
+                    if (running.current) requestProposalRef.current();
+                    return;
+                }
                 pendingProposal.current = false;
                 pendingProposalId.current = 0;
                 pendingBuyId.current = 0;
-                setError(data.error.message || 'Deriv returned an API error.');
-                log(data.error.message || 'Deriv API error');
+                if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                proposalSubscriptionId.current = null;
+                setError(message);
+                log(message);
                 if (data.req_id && running.current) stop('Deriv rejected a request. Automation stopped safely.');
                 return;
             }
