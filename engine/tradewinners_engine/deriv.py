@@ -138,3 +138,48 @@ async def inspect_demo_account(*, access_token: str, account_id: str, app_id: st
     except (httpx.HTTPError, websockets.WebSocketException, asyncio.TimeoutError,
             ValueError, KeyError, TypeError):
         raise DerivConnectionError("Deriv connection failed or returned an invalid response. Please reconnect and retry.") from None
+
+
+async def monitor_demo_contract(*, access_token: str, account_id: str, app_id: str, contract_id: str) -> dict[str, Any]:
+    """Fetch one authoritative status snapshot for a contract on its verified demo account."""
+    if not re.fullmatch(r"[0-9]{1,24}", contract_id):
+        raise DerivConnectionError("Invalid broker contract ID.")
+    headers = {"Authorization": f"Bearer {access_token}", "Deriv-App-ID": app_id, "Accept": "application/json"}
+    timeout = httpx.Timeout(12.0, connect=6.0)
+    try:
+        async with httpx.AsyncClient(base_url="https://api.derivws.com", headers=headers, timeout=timeout, follow_redirects=False) as client:
+            response = await client.get("/trading/v1/options/accounts")
+            if response.status_code != 200:
+                raise DerivConnectionError("Could not verify the Deriv account for contract monitoring.")
+            payload = response.json()
+            accounts = payload.get("data", []) if isinstance(payload, dict) else []
+            account = next((item for item in accounts if item.get("account_id") == account_id), None)
+            if not account or account.get("account_type") != "demo":
+                raise DerivConnectionError("Contract monitoring is restricted to the verified demo account.")
+            otp_response = await client.post(f"/trading/v1/options/accounts/{account_id}/otp")
+            if otp_response.status_code != 200:
+                raise DerivConnectionError("Deriv could not issue a demo monitoring session.")
+            ws_url = otp_response.json().get("data", {}).get("url")
+            if not isinstance(ws_url, str) or not ws_url.startswith("wss://api.derivws.com/trading/v1/options/ws/demo?"):
+                raise DerivConnectionError("Deriv returned an unexpected demo WebSocket endpoint.")
+        async with websockets.connect(ws_url, open_timeout=8, close_timeout=3, ping_interval=20, ping_timeout=20, max_size=1_000_000) as ws:
+            await ws.send(json.dumps({"proposal_open_contract": 1, "contract_id": int(contract_id), "req_id": 4}))
+            message = await _receive_req(ws, 4)
+            contract = message.get("proposal_open_contract", {})
+            if not contract:
+                raise DerivConnectionError("Deriv returned no contract status.")
+            return {
+                "contract_id": str(contract.get("contract_id", contract_id)),
+                "status": contract.get("status"),
+                "is_sold": bool(contract.get("is_sold", False)),
+                "is_expired": bool(contract.get("is_expired", False)),
+                "profit": contract.get("profit"),
+                "payout": contract.get("payout"),
+                "buy_price": contract.get("buy_price"),
+                "sell_price": contract.get("sell_price"),
+                "currency": contract.get("currency"),
+            }
+    except DerivConnectionError:
+        raise
+    except (httpx.HTTPError, websockets.WebSocketException, asyncio.TimeoutError, ValueError, KeyError, TypeError):
+        raise DerivConnectionError("Contract status could not be retrieved. Reconnect and retry.") from None
