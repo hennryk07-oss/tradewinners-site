@@ -9,6 +9,7 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import {
     buildSmartTraderProposal,
     validateSmartTraderProposal,
+    hasReachedProfitTarget,
     type SmartTraderOptions,
     type SmartTraderTick,
 } from '@/flash-bot/intelligence/smart-trader-engine';
@@ -495,7 +496,7 @@ const SmartTrader = () => {
                 log('Contract settled: ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current);
                 const target = Number(takeProfitRef.current);
                 const lossLimit = Number(stopLossRef.current);
-                if (running.current && target > 0 && sessionProfit.current >= target) stop('Congratulations! Target Profit Reached. Trading stopped — don\'t overtrade. Thank you for trading with TradeWinners.');
+                if (running.current && hasReachedProfitTarget(sessionProfit.current, target)) stop('Congratulations! Target Profit Reached. Trading stopped — don\'t overtrade. Thank you for trading with TradeWinners.');
                 else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
                 else if (running.current && cooldownUntil.current > Date.now()) setSignal('Recovery limit exceeded · 30-second safety cooldown');
                 else if (running.current) setSignal('Trade settled · scanning for the next qualified signal');
@@ -515,7 +516,7 @@ const SmartTrader = () => {
             stop('Deriv disconnected. Automation stopped.');
             setStatus('Disconnected');
         };
-    }, [log, playWinChime, send, stop]);
+    }, [log, observeWithPython, playWinChime, send, stop]);
 
     const restore = useCallback(async () => {
         const auth = getAuthInfo();
