@@ -136,7 +136,7 @@ export function evaluateDigitMatchCandidates(input: DigitMatchEngineInput): Digi
         selectedMarket: input.symbol || null,
         availableContracts: input.availableContracts,
         requiredContracts: ['DIGITMATCH'],
-        latestEpoch: samples.at(-1)?.epoch ?? null,
+        latestEpoch: samples.length ? samples[samples.length - 1].epoch : null,
         samples,
         minimumSamples: minimum,
         proposalFresh: false,
