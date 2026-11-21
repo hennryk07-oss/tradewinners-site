@@ -229,7 +229,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     }
     if (url.pathname === '/api/seven7/public-stats' && method === 'GET') {
       const active = await env.TRADING_DB.prepare("SELECT COUNT(*) AS total FROM seven7_bot_presence WHERE is_running=1 AND last_seen_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds')").first<{total:number}>();
-      const pnl = await env.TRADING_DB.prepare("SELECT COUNT(*) AS trades,COALESCE(SUM(t.profit),0) AS net_profit,COUNT(DISTINCT a.member_id) AS members FROM trade_executions t JOIN trading_accounts a ON a.account_id=t.account_id WHERE a.account_type='real' AND a.member_id IS NOT NULL AND t.status IN ('won','lost','sold') AND t.profit IS NOT NULL AND t.strategy_id='smart-trader-diamond'").first<{trades:number;net_profit:number;members:number}>();
+      const pnl = await env.TRADING_DB.prepare("SELECT COUNT(*) AS trades,COALESCE(SUM(t.profit),0) AS net_profit,COUNT(DISTINCT a.member_id) AS members FROM trade_executions t JOIN trading_accounts a ON a.account_id=t.account_id WHERE a.account_type='real' AND a.member_id IS NOT NULL AND t.status IN ('won','lost','sold') AND t.profit IS NOT NULL AND t.currency='USD' AND t.strategy_id='smart-trader-diamond'").first<{trades:number;net_profit:number;members:number}>();
       const profitable = await env.TRADING_DB.prepare("SELECT COUNT(*) AS total FROM (SELECT a.member_id,SUM(t.profit) AS member_profit FROM trade_executions t JOIN trading_accounts a ON a.account_id=t.account_id WHERE a.account_type='real' AND a.member_id IS NOT NULL AND t.status IN ('won','lost','sold') AND t.profit IS NOT NULL AND t.strategy_id='smart-trader-diamond' GROUP BY a.member_id HAVING SUM(t.profit)>0)").first<{total:number}>();
       return json({ active_bots: Number(active?.total||0), real_account_trades: Number(pnl?.trades||0), recorded_real_net_profit: Number(pnl?.net_profit||0), real_account_members: Number(pnl?.members||0), profitable_real_members: Number(profitable?.total||0), source: 'SEVEN 7 recorded client trade events on linked Deriv real accounts; not independently reconciled' });
     }
@@ -262,7 +262,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     }
     if (url.pathname === '/api/seven7/admin/members' && method === 'GET') {
       if (member.role !== 'admin') return json({ error: 'Administrator access required.' },403);
-      const result = await env.TRADING_DB.prepare(`SELECT m.id,m.email,m.phone,m.email_verified,m.membership_status,m.created_at,
+      const result = await env.TRADING_DB.prepare(`SELECT m.id,m.email,m.phone,m.gender,m.email_verified,m.membership_status,m.created_at,
         COUNT(DISTINCT t.id) AS recorded_trades,COALESCE(SUM(t.profit),0) AS recorded_profit,
         COUNT(DISTINCT a.account_id) AS linked_accounts
         FROM seven7_members m LEFT JOIN trading_accounts a ON a.member_id=m.id
