@@ -142,6 +142,11 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
   const post = method === 'POST';
   if (post && !originOk(request, url) && url.pathname !== '/api/seven7/admin/bootstrap') return json({ error: 'Invalid request origin.' }, 403);
   try {
+    if (url.pathname === '/api/seven7/status' && method === 'GET') {
+      const admins = await env.TRADING_DB.prepare("SELECT COUNT(*) AS total FROM seven7_members WHERE role='admin'").first<{total:number}>();
+      const configured = Boolean(env.SEVEN7_SESSION_SECRET && env.SEVEN7_SESSION_SECRET.length >= 32 && env.SEVEN7_EMAIL_WEBHOOK_URL && env.SEVEN7_EMAIL_WEBHOOK_SECRET && Number(admins?.total || 0) > 0);
+      return json({ membership_enforced: configured, registration_email_ready: Boolean(env.SEVEN7_EMAIL_WEBHOOK_URL && env.SEVEN7_EMAIL_WEBHOOK_SECRET && env.SEVEN7_SESSION_SECRET) });
+    }
     if (url.pathname === '/api/seven7/admin/bootstrap' && post) {
       const expected = env.SEVEN7_BOOTSTRAP_SECRET || '';
       const supplied = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i,'');
