@@ -1,6 +1,7 @@
 import secrets
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
 from .integrations import framework_statuses
 from .models import StakeDecision, StakeRequest
 from .risk import evaluate_stake
@@ -10,8 +11,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
     engine_api_key: str = ""
     deriv_app_id: str = "351cxvdGd2hNjSeFppaO4"
+    database_path: str = "./data/tradewinners.sqlite3"
 
 settings = Settings()
+order_ledger = OrderLedger(settings.database_path)
 app = FastAPI(
     title="TradeWinners Python Engine", version="0.1.0",
     description="Risk-first orchestration and framework capability reporting. Live execution is disabled.",
@@ -37,6 +40,24 @@ def engines():
 @app.post("/v1/risk/preview", response_model=StakeDecision, dependencies=[Depends(require_api_key)])
 def risk_preview(request: StakeRequest) -> StakeDecision:
     return evaluate_stake(request)
+
+
+@app.post("/v1/orders/intents", dependencies=[Depends(require_api_key)])
+def create_order_intent(request: OrderIntent):
+    try:
+        order, created = order_ledger.prepare(request)
+        return {**order, "created": created, "execution_enabled": False,
+                "message": "Order intent persisted. No broker purchase was submitted."}
+    except IdempotencyConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/v1/orders/{order_id}", dependencies=[Depends(require_api_key)])
+def get_order(order_id: str):
+    order = order_ledger.get(order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return order
 
 
 @app.post("/v1/deriv/demo/inspect", dependencies=[Depends(require_api_key)])
