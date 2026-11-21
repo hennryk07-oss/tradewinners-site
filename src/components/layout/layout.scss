@@ -3,11 +3,16 @@
 .layout {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    // Let long trading pages grow naturally instead of trapping mobile users
+    // inside a fixed viewport-height flex container.
+    min-height: 100vh;
+    min-height: 100dvh;
+    height: auto;
 
     .deriv-header {
         background: var(--general-main-1);
-        height: 5.6rem;
+        min-height: 5.6rem;
+        flex: 0 0 auto;
     }
 
     &.quick-strategy-active {
@@ -18,7 +23,6 @@
         }
     }
 }
-
 
 .profitmax-whatsapp {
     position: fixed;
