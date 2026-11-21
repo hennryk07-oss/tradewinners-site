@@ -54,6 +54,7 @@ const digitFromQuote = (quote: number, pipSize: number) => {
 const SmartTrader = () => {
     const navigate = useNavigate();
     const [memberAccess, setMemberAccess] = useState(false);
+    const [membershipEnforced, setMembershipEnforced] = useState(false);
     const [accessReady, setAccessReady] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const reqId = useRef(20);
@@ -557,14 +558,21 @@ const SmartTrader = () => {
 
     const restore = useCallback(async () => {
         try {
-            const memberResponse = await fetch('/api/seven7/me', { credentials: 'same-origin' });
-            const memberData = memberResponse.ok ? await memberResponse.json() as { member?: { role?: string; membership_status?: string } } : null;
-            if (!memberData?.member || (memberData.member.role !== 'admin' && memberData.member.membership_status !== 'active')) {
-                setMemberAccess(false);
-                setAccessReady(true);
-                navigate('/member', { replace: true });
-                return;
+            const statusResponse = await fetch('/api/seven7/status', { credentials: 'same-origin' });
+            const status = statusResponse.ok ? await statusResponse.json() as { membership_enforced?: boolean } : { membership_enforced: false };
+            setMembershipEnforced(Boolean(status.membership_enforced));
+            if (status.membership_enforced) {
+                const memberResponse = await fetch('/api/seven7/me', { credentials: 'same-origin' });
+                const memberData = memberResponse.ok ? await memberResponse.json() as { member?: { role?: string; membership_status?: string } } : null;
+                if (!memberData?.member || (memberData.member.role !== 'admin' && memberData.member.membership_status !== 'active')) {
+                    setMemberAccess(false);
+                    setAccessReady(true);
+                    navigate('/member', { replace: true });
+                    return;
+                }
             }
+            // Keep the already-working bot available until the owner finishes configuring the mailer,
+            // session secrets and first administrator. Enforcement then switches on automatically.
             setMemberAccess(true);
             setAccessReady(true);
         } catch {
@@ -601,7 +609,7 @@ const SmartTrader = () => {
     }, [restore]);
 
     useEffect(() => {
-        if (!memberAccess) return;
+        if (!memberAccess || !membershipEnforced) return;
         const sendPresence = () => {
             void fetch('/api/seven7/bot-presence', {
                 method: 'POST', credentials: 'same-origin',
@@ -612,7 +620,7 @@ const SmartTrader = () => {
         sendPresence();
         const timer = window.setInterval(sendPresence, 25000);
         return () => { window.clearInterval(timer); if (isRunning) void fetch('/api/seven7/bot-presence', { method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body:JSON.stringify({is_running:false,account_id:account?.account_id||null}) }).catch(() => undefined); };
-    }, [memberAccess, isRunning, account?.account_id]);
+    }, [memberAccess, membershipEnforced, isRunning, account?.account_id]);
 
     useEffect(() => {
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
