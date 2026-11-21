@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '@/hooks/useStore';
 import { useApiBase } from '@/hooks/useApiBase';
 import { isDemoAccount } from '@/utils/account-helpers';
-import ChartWrapper from '@/pages/chart/chart-wrapper';
 import chart_api from '@/external/bot-skeleton/services/api/chart-api';
 import { api_base } from '@/external/bot-skeleton';
 import { buildAuthorizationUrl, SMART_TRADER_APP_ID, getSmartTraderRedirectUri } from '@/external/deriv-core';
@@ -374,7 +373,7 @@ const SmartTrader = () => {
             <div className='smart-trader__account-actions'><button className={isDemo ? 'active demo' : 'demo'} onClick={() => switchAccount(true)} disabled={!smartAuthReady || busy || !!openContractId.current}>DEMO</button><button className={!isDemo && !!activeLoginid ? 'active real' : 'real'} onClick={() => switchAccount(false)} disabled={!smartAuthReady || busy || !!openContractId.current}>REAL</button><b>{balance ?? '—'} {currency}</b></div>
         </section>
         <section className='smart-trader__workspace'>
-            <div className='smart-trader__chart-wrap'><div className='smart-trader__section-head'><div><small>MARKET VIEW</small><h2>Live market chart</h2></div><strong>{livePrice === null ? 'Waiting for price…' : livePrice.toFixed(5)}</strong></div><div className='smart-trader__chart'><ChartWrapper show_digits_stats={false}/></div></div>
+            <div className='smart-trader__chart-wrap'><div className='smart-trader__section-head'><div><small>MARKET VIEW</small><h2>Live market chart</h2></div><strong>{livePrice === null ? 'Waiting for price…' : livePrice.toFixed(5)}</strong></div><div className='smart-trader__market-ticker' role='status' aria-live='polite'><small>LIVE DERIV QUOTE</small><strong>{livePrice === null ? 'Waiting for market ticks…' : livePrice.toFixed(5)}</strong><span>{symbol}</span><p>The live market feed updates here. Trade controls and contract monitoring remain available below.</p></div></div>
             <aside className='smart-trader__ticket'>
                 <div className='smart-trader__ticket-head'><span>01</span><div><small>TRADE TICKET</small><h2>Set up your contract</h2></div></div>
                 <label>Market<select value={symbol} onChange={e => { setSymbol(e.target.value); setQuote(null); pendingOptions.current = null; }} disabled={busy || !!openContractId.current}>{SYMBOLS.map((item, index) => <option key={item + index} value={item}>{item}</option>)}</select></label>
