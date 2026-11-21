@@ -20,3 +20,182 @@
 .smart-trader__connect-btn{border:1px solid #9b8cff;background:linear-gradient(135deg,#5b4be7,#765ff2);color:#fff;border-radius:9px;padding:11px 15px;font-size:10px;font-weight:900;letter-spacing:.6px;cursor:pointer;box-shadow:0 8px 22px rgba(91,75,231,.22)}.smart-trader__connect-btn:hover{filter:brightness(1.08)}.smart-trader>[role=alert]{margin:10px 0;padding:10px 12px;border:1px solid #9b8cff;border-radius:8px;background:#221e43;color:#e2ddff;font-size:12px;line-height:1.5}
 
 .smart-trader__market-ticker{min-height:190px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px;padding:24px;border:1px solid #2c4262;border-radius:9px;background:radial-gradient(ellipse at 10% 0%,rgba(35,111,208,.2),transparent 55%),#0c1728;overflow-wrap:anywhere}.smart-trader__market-ticker small{font-size:10px;letter-spacing:1.5px;color:#8ca9d0;font-weight:900}.smart-trader__market-ticker strong{font-size:clamp(25px,5vw,42px);font-variant-numeric:tabular-nums;color:#75e4cb}.smart-trader__market-ticker span{font-size:12px;color:#dce9ff;font-weight:800}.smart-trader__market-ticker p{font-size:11px;line-height:1.6;color:#9eb0c8;margin:0}
+
+
+/* Deriv-inspired compact trading layout for TradeWinners SmartTrader */
+.smart-trader {
+  --st-ink: #33343a;
+  --st-muted: #777b82;
+  --st-panel: #ffffff;
+  --st-border: #e4e6e9;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px 14px 28px;
+  color: var(--st-ink);
+  background: #f5f6f8;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-family: Inter, Arial, sans-serif;
+}
+.smart-trader__hero {
+  padding: 10px 2px 14px;
+  border-bottom: 1px solid #e5e6e8;
+}
+.smart-trader__brand-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #343d70;
+  box-shadow: none;
+}
+.smart-trader__brand small,
+.smart-trader__section-head small,
+.smart-trader__ticket-head small,
+.smart-trader__monitor-head small {
+  color: #777b82;
+}
+.smart-trader__brand h1 {
+  color: #26282c;
+  font-size: 22px;
+  letter-spacing: .5px;
+}
+.smart-trader__brand p { color: #777b82; }
+.smart-trader__live-pill {
+  color: #087f68;
+  background: #e4f8f2;
+  border-color: #b8e9dc;
+}
+.smart-trader__account {
+  color: #303238;
+  background: #fff;
+  border: 1px solid #e6e7e9;
+  border-radius: 12px;
+  margin: 12px 0;
+  padding: 14px;
+}
+.smart-trader__account small,
+.smart-trader__account span { color: #73777e; }
+.smart-trader__account strong { color: #282a30; }
+.smart-trader__account-actions b { color: #282a30; }
+.smart-trader__account-actions button {
+  border: 1px solid #d9dce0;
+  background: #f7f8fa;
+  color: #555a61;
+}
+.smart-trader__account-actions button.active.demo {
+  background: #e5f8f2;
+  border-color: #00b58e;
+  color: #00866b;
+}
+.smart-trader__account-actions button.active.real {
+  background: #fff0f1;
+  border-color: #e84c64;
+  color: #d72f4c;
+}
+.smart-trader__workspace { display: flex; flex-direction: column; gap: 12px; }
+.smart-trader__chart-wrap,
+.smart-trader__ticket,
+.smart-trader__monitor,
+.smart-trader__history {
+  background: #fff;
+  color: #33363b;
+  border: 1px solid #e5e7ea;
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: none;
+}
+.smart-trader__section-head { margin-bottom: 10px; }
+.smart-trader__section-head h2,
+.smart-trader__ticket-head h2,
+.smart-trader__monitor-head h2 {
+  color: #34363b;
+  font-size: 17px;
+}
+.smart-trader__section-head strong { color: #34363b; }
+.smart-trader__market-ticker {
+  min-height: 82px;
+  padding: 14px;
+  background: #f8f9fa;
+  border: 1px solid #e5e7ea;
+  border-radius: 10px;
+}
+.smart-trader__market-ticker small,
+.smart-trader__market-ticker p { color: #777b82; }
+.smart-trader__market-ticker strong { color: #33363b; font-size: 27px; }
+.smart-trader__market-ticker span { color: #565b63; }
+.smart-trader__ticket label { color: #555a61; }
+.smart-trader__ticket input,
+.smart-trader__ticket select {
+  min-height: 54px;
+  border: 1px solid #e0e2e5;
+  border-radius: 10px;
+  background: #fff;
+  color: #33363b;
+  font-size: 16px;
+}
+.smart-trader__ticket-head { margin-bottom: 12px; }
+.smart-trader__ticket-head>span {
+  background: #f0f1f3;
+  color: #666b72;
+}
+.smart-trader__quote-btn,
+.smart-trader__buy-btn {
+  min-height: 52px;
+  border-radius: 10px;
+  background: #00b58e;
+  box-shadow: none;
+  color: #fff;
+  font-size: 14px;
+}
+.smart-trader__quote-status {
+  background: #f3f7fa;
+  border: 1px solid #dfe7ed;
+  color: #4f5963;
+  font-size: 12px;
+}
+.smart-trader__quote-card {
+  background: #fff;
+  border: 1px solid #dfe2e6;
+  border-radius: 12px;
+  color: #33363b;
+}
+.smart-trader__quote-card>div { border-color: #eceef0; }
+.smart-trader__quote-card>div b { color: #33363b; }
+.smart-trader__quote-card p { color: #777b82; }
+.smart-trader__monitor-head span {
+  background: #f0f1f3;
+  color: #666b72;
+}
+.smart-trader__contract-grid>div,
+.smart-trader__history-list>div {
+  background: #f8f9fa;
+  border-color: #e5e7ea;
+  color: #33363b;
+}
+.smart-trader__contract-grid b,
+.smart-trader__history-list b { color: #33363b; }
+.smart-trader__empty,
+.smart-trader__trade-status { color: #68717a; }
+.smart-trader__trade-status {
+  background: #f3f7fa;
+  border: 1px solid #e2e8ed;
+}
+.smart-trader__footer {
+  color: #777b82;
+  border-color: #e2e4e7;
+}
+@media (max-width: 600px) {
+  .smart-trader { padding: 8px 10px 24px; }
+  .smart-trader__hero { gap: 10px; }
+  .smart-trader__brand h1 { font-size: 20px; }
+  .smart-trader__account { flex-direction: row; align-items: center; }
+  .smart-trader__account-actions { width: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .smart-trader__account-actions b { width: 100%; text-align: right; }
+  .smart-trader__chart-wrap,
+  .smart-trader__ticket,
+  .smart-trader__monitor,
+  .smart-trader__history { padding: 12px; }
+  .smart-trader__chart { height: 190px; }
+  .smart-trader__two { grid-template-columns: 1fr 1fr; }
+}

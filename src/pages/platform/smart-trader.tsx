@@ -300,7 +300,7 @@ const SmartTrader = () => {
         proposalReq.current += 1;
         setBusy(true);
         setQuoteStatus('Requesting a fresh Deriv proposal…');
-        api.send({ ...request, subscribe: 0, req_id: proposalReq.current });
+        api.send({ ...request, req_id: proposalReq.current });
         if (reqTimer.current !== null) window.clearTimeout(reqTimer.current);
         const expected = proposalReq.current;
         reqTimer.current = window.setTimeout(() => {
