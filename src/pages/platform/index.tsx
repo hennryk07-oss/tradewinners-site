@@ -45,7 +45,7 @@ const Platform = () => {
   </section>
   <section className='seven-platform__markets' aria-label='Deriv Volatility Indices'>
    <div className='seven-platform__eyebrow'>DERIV MARKET SELECTION</div><h2>Volatility Indices available in Diamond.</h2>
-   <div className='seven-platform__market-chips'><span>Volatility 10</span><span>Volatility 25</span><span>Volatility 50</span><span>Volatility 75</span><span>Volatility 100</span><span>Volatility 10 (1s)</span><span>Volatility 25 (1s)</span><span>Volatility 50 (1s)</span><span>Volatility 75 (1s)</span><span>Volatility 100 (1s)</span><span>Volatility 250 (1s)</span></div>
+   <div className='seven-platform__market-chips'><span>Volatility 10 · 10%</span><span>Volatility 25 · 25%</span><span>Volatility 50 · 50%</span><span>Volatility 75 · 75%</span><span>Volatility 100 · 100%</span><span>Volatility 10 (1s) · 10%</span><span>Volatility 25 (1s) · 25%</span><span>Volatility 50 (1s) · 50%</span><span>Volatility 75 (1s) · 75%</span><span>Volatility 100 (1s) · 100%</span><span>Volatility 250 (1s) · 250%</span></div>
    <p>These numbers are the names of Deriv's predefined volatility levels, not SEVEN 7 win rates, expected returns or profit percentages. Index availability depends on the Deriv account and contract.</p>
   </section>
   <section className='seven-platform__tool-directory'>
