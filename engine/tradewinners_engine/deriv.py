@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from typing import Any
+
+import httpx
+import websockets
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
+
+
+class DerivDemoRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    access_token: SecretStr = Field(min_length=8, max_length=4096)
+    account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
+    symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
+    contract_type: str
+    stake: float = Field(gt=0, le=1000)
+    duration: int = Field(ge=1, le=365)
+    duration_unit: str
+
+    @field_validator("contract_type")
+    @classmethod
+    def validate_contract_type(cls, value: str) -> str:
+        if value not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD"}:
+            raise ValueError("Unsupported contract type for this demo preview.")
+        return value
+
+    @field_validator("duration_unit")
+    @classmethod
+    def validate_duration_unit(cls, value: str) -> str:
+        if value not in {"s", "m", "h", "d", "t"}:
+            raise ValueError("Duration unit must be s, m, h, d or t.")
+        return value
+
+
+class DerivConnectionError(Exception):
+    """Safe-to-display Deriv connectivity error; never contains credentials."""
+
+
+def proposal_payload(*, symbol: str, contract_type: str, stake: float,
+                     currency: str, duration: int, duration_unit: str) -> dict[str, Any]:
+    if not re.fullmatch(r"[A-Z0-9_]{2,30}", symbol):
+        raise ValueError("Invalid symbol.")
+    if contract_type not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD"}:
+        raise ValueError("Unsupported contract type.")
+    if not re.fullmatch(r"[A-Z0-9]{2,20}", currency):
+        raise ValueError("Invalid account currency.")
+    if not (0 < stake <= 1000 and 1 <= duration <= 365 and duration_unit in {"s", "m", "h", "d", "t"}):
+        raise ValueError("Invalid stake or duration.")
+    return {
+        "proposal": 1, "amount": stake, "basis": "stake",
+        "contract_type": contract_type, "currency": currency,
+        "duration": duration, "duration_unit": duration_unit,
+        "underlying_symbol": symbol, "req_id": 2,
+    }
+
+
+async def _receive_req(ws: Any, req_id: int) -> dict[str, Any]:
+    for _ in range(10):
+        raw = await asyncio.wait_for(ws.recv(), timeout=12)
+        message = json.loads(raw)
+        if message.get("req_id") == req_id:
+            if message.get("error"):
+                code = message["error"].get("code", "APIError")
+                raise DerivConnectionError(f"Deriv rejected the request ({code}).")
+            return message
+    raise DerivConnectionError("Deriv did not return a matching response.")
+
+
+async def inspect_demo_account(*, access_token: str, account_id: str, app_id: str,
+                               symbol: str, contract_type: str, stake: float,
+                               duration: int, duration_unit: str) -> dict[str, Any]:
+    """Short-lived token use only: verifies demo ownership, fetches balance and proposal."""
+    headers = {"Authorization": f"Bearer {access_token}", "Deriv-App-ID": app_id,
+               "Accept": "application/json"}
+    timeout = httpx.Timeout(12.0, connect=6.0)
+    try:
+        async with httpx.AsyncClient(base_url="https://api.derivws.com", headers=headers,
+                                     timeout=timeout, follow_redirects=False) as client:
+            response = await client.get("/trading/v1/options/accounts")
+            if response.status_code != 200:
+                raise DerivConnectionError("Could not verify the Deriv account. Check its authorization and trade scope.")
+            payload = response.json()
+            accounts = payload.get("data", []) if isinstance(payload, dict) else []
+            account = next((item for item in accounts if item.get("account_id") == account_id), None)
+            if not account:
+                raise DerivConnectionError("The selected account is not available to this authorization.")
+            if account.get("account_type") != "demo":
+                raise DerivConnectionError("This endpoint is demo-only. Real accounts are not permitted.")
+            currency = account.get("currency")
+            if not isinstance(currency, str):
+                raise DerivConnectionError("Deriv did not return the account currency.")
+            otp_response = await client.post(f"/trading/v1/options/accounts/{account_id}/otp")
+            if otp_response.status_code != 200:
+                raise DerivConnectionError("Deriv could not issue a demo WebSocket session.")
+            otp_data = otp_response.json().get("data", {})
+            ws_url = otp_data.get("url")
+            if not isinstance(ws_url, str) or not ws_url.startswith("wss://api.derivws.com/trading/v1/options/ws/demo?"):
+                raise DerivConnectionError("Deriv returned an unexpected demo WebSocket endpoint.")
+
+        async with websockets.connect(ws_url, open_timeout=8, close_timeout=3,
+                                       ping_interval=20, ping_timeout=20,
+                                       max_size=1_000_000) as ws:
+            await ws.send(json.dumps({"balance": 1, "req_id": 1}))
+            balance_message = await _receive_req(ws, 1)
+            balance_data = balance_message.get("balance", {})
+            if balance_data.get("currency") != currency:
+                raise DerivConnectionError("Deriv account currency did not match the verified account.")
+            balance = float(balance_data.get("balance", 0))
+            if balance <= 0:
+                raise DerivConnectionError("The demo account has no available balance.")
+            proposal = proposal_payload(
+                symbol=symbol, contract_type=contract_type, stake=stake,
+                currency=currency, duration=duration, duration_unit=duration_unit,
+            )
+            await ws.send(json.dumps(proposal))
+            proposal_message = await _receive_req(ws, 2)
+            quote = proposal_message.get("proposal", {})
+            if not quote.get("id"):
+                raise DerivConnectionError("Deriv did not return a valid price proposal.")
+            return {
+                "account_id": account_id, "account_type": "demo", "currency": currency,
+                "balance": balance,
+                "proposal": {
+                    "id": quote["id"], "ask_price": quote.get("ask_price"),
+                    "payout": quote.get("payout"), "spot": quote.get("spot"),
+                    "spot_time": quote.get("spot_time"), "symbol": symbol,
+                    "contract_type": contract_type, "stake": stake,
+                    "duration": duration, "duration_unit": duration_unit,
+                },
+                "execution_enabled": False,
+                "message": "Demo account verified and proposal retrieved. No trade was purchased.",
+            }
+    except DerivConnectionError:
+        raise
+    except (httpx.HTTPError, websockets.WebSocketException, asyncio.TimeoutError,
+            ValueError, KeyError, TypeError):
+        raise DerivConnectionError("Deriv connection failed or returned an invalid response. Please reconnect and retry.") from None
