@@ -412,9 +412,9 @@ const DiamondMatches = () => {
 
     useEffect(() => {
         void restore();
-        window.addEventListener('tw-smarttrader-authorized', restore);
+        window.addEventListener('tw-diamond-matches-authorized', restore);
         return () => {
-            window.removeEventListener('tw-smarttrader-authorized', restore);
+            window.removeEventListener('tw-diamond-matches-authorized', restore);
             running.current = false;
             socket.current?.close();
         };
