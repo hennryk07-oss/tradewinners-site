@@ -260,6 +260,12 @@ const SmartTrader = () => {
                 if (!current || !data.proposal) return;
                 proposalSubscriptionId.current = Number(data.subscription?.id) || null;
                 const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol };
+                if (current.contractType === 'DIGITMATCH' && Number(data.echo_req?.barrier) !== Number(current.barrier)) {
+                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                    proposalSubscriptionId.current = null;
+                    setSignal('No trade: Deriv proposal digit did not match the selected scanner digit.');
+                    return;
+                }
                 const validation = validateSmartTraderProposal(proposal, current);
                 if (!validation.valid) {
                     setSignal(validation.reason);
