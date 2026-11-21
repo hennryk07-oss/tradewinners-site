@@ -358,6 +358,7 @@ const SmartTrader = () => {
     useEffect(() => {
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
         samples.current = [];
+        setChartValues([]);
         setTickCount(0);
         send({ forget_all: 'ticks' });
         send({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: ++reqId.current });
