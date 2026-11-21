@@ -7,7 +7,6 @@ import {
 } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
-    analyzeSmartTrader,
     buildSmartTraderProposal,
     validateSmartTraderProposal,
     type SmartTraderOptions,
@@ -56,6 +55,7 @@ const SmartTrader = () => {
     const pendingProposal = useRef(false);
     const pendingProposalId = useRef(0);
     const pendingBuyId = useRef(0);
+    const proposalSubscriptionId = useRef<number | null>(null);
     const openTrade = useRef<OpenTrade | null>(null);
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
@@ -131,7 +131,8 @@ const SmartTrader = () => {
         const id = ++reqId.current;
         try {
             const payload = buildSmartTraderProposal(current);
-            delete payload.subscribe;
+            // Deriv's current API only allows streaming proposal IDs to be purchased.
+            // Keep subscribe: 1 and buy the ID from this live proposal response.
             pendingProposal.current = true;
             pendingProposalId.current = id;
             setSignal('Checking live Deriv proposal');
@@ -171,11 +172,26 @@ const SmartTrader = () => {
             let data: any;
             try { data = JSON.parse(event.data); } catch { return; }
             if (data.error) {
+                const apiMessage = data.error.message || 'Deriv returned an API error.';
+                const isCurrentBuyError = pendingBuyId.current > 0 && Number(data.req_id) === pendingBuyId.current;
+                const proposalExpired = /proposal.*(expired|no longer|unavailable)|(?:expired|unavailable).*proposal/i.test(apiMessage);
+                if (isCurrentBuyError && proposalExpired) {
+                    pendingBuyId.current = 0;
+                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                    proposalSubscriptionId.current = null;
+                    setError('The live quote expired before Deriv accepted the purchase. Requesting a fresh quote; no trade was opened.');
+                    setSignal('Refreshing expired proposal');
+                    log('Deriv expired the quote before purchase. Requesting a new streaming proposal; no purchase was made.');
+                    if (running.current) requestProposalRef.current();
+                    return;
+                }
                 pendingProposal.current = false;
                 pendingProposalId.current = 0;
                 pendingBuyId.current = 0;
-                setError(data.error.message || 'Deriv returned an API error.');
-                log(data.error.message || 'Deriv API error');
+                if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                proposalSubscriptionId.current = null;
+                setError(apiMessage);
+                log(apiMessage);
                 if (data.req_id && running.current) stop('Deriv rejected a request. Automation stopped safely.');
                 return;
             }
@@ -226,16 +242,14 @@ const SmartTrader = () => {
                 if (!running.current) return;
                 const current = latestOptions.current;
                 if (!current || !data.proposal) return;
+                proposalSubscriptionId.current = Number(data.subscription?.id) || null;
                 const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol };
                 const validation = validateSmartTraderProposal(proposal, current);
                 if (!validation.valid) {
                     setSignal(validation.reason);
                     return;
                 }
-                const decision = analyzeSmartTrader(samples.current, current, Number(proposal.payout));
-                setSignal('Live proposal accepted · ' + decision.reason);
-                // Start means automatic execution: do not silently stand aside on the statistical filter.
-                // The live Deriv proposal is still validated for market, contract, stake and freshness.
+                setSignal('Fresh live proposal validated · submitting purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (!Number.isFinite(amount) || amount > Number(balanceRef.current)) {
@@ -249,6 +263,8 @@ const SmartTrader = () => {
             }
             if (data.msg_type === 'buy' && data.buy?.contract_id && Number(data.req_id) === pendingBuyId.current) {
                 pendingBuyId.current = 0;
+                if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                proposalSubscriptionId.current = null;
                 portfolioClearRef.current = false;
                 openTrade.current = {
                     contract_id: Number(data.buy.contract_id),
@@ -443,8 +459,8 @@ const SmartTrader = () => {
         pendingBuyId.current = 0;
         running.current = true;
         setIsRunning(true);
-        setSignal('Collecting live evidence and waiting for a qualified setup');
-        log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Fixed stake only; no martingale. The strategy stands aside unless historical evidence clears the live payout break-even threshold.');
+        setSignal('Waiting for a fresh streaming Deriv proposal');
+        log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Fixed stake only; no martingale. Each purchase requires a fresh streaming Deriv proposal.');
         // The next live tick will trigger evaluation after the session state has reset.
     };
 
@@ -491,7 +507,7 @@ const SmartTrader = () => {
                         <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected}>▶ START</button>
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
-                    <p className='smart-trader__quote-status'>The bot requests a live proposal before each purchase and trades only when its out-of-sample probability estimate clears the proposal's break-even threshold. It uses a fixed stake and never increases it after a loss.</p>
+                    <p className='smart-trader__quote-status'>Before each purchase, Diamond Bot requests a fresh streaming Deriv proposal and uses its current proposal ID. If the quote expires before purchase, it requests a new quote. Fixed stake only; no martingale.</p>
                 </aside>
             </div>
             {contractConfirmation && <div className='diamond-bot__confirm-backdrop' role='dialog' aria-modal='true' aria-label='Contract confirmation'>
