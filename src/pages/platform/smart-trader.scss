@@ -357,3 +357,16 @@
 @keyframes seven7-analysis{to{height:22px;opacity:.55}}
 @keyframes seven7-core-pulse{50%{transform:scale(1.06);box-shadow:0 0 52px #d6a84b88,inset 0 0 24px #d6a84b55}}
 @media(prefers-reduced-motion:reduce){.seven-platform__launch-orbit,.diamond-bot__connection-orbit,.seven-platform__launch-analysis i,.diamond-bot__analysis-bars i,.diamond-bot__connection-core{animation:none}}
+
+
+/* Manual Martingale and Recovery controls */
+.smart-trader__toggle-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px 12px;padding:13px 14px;border:1px solid #765b2e;border-radius:12px;background:linear-gradient(135deg,#211b10,#100e09);color:#f5d98e!important}
+.smart-trader__toggle-row>span{font-size:12px;font-weight:900;letter-spacing:.07em}
+.smart-trader__toggle-row input[type=checkbox]{width:22px;height:22px;min-height:22px;accent-color:#d6a84b;cursor:pointer}
+.smart-trader__toggle-row small{grid-column:1/-1;color:#c4b58f;font-size:10px;line-height:1.5}
+.smart-trader__toggle-row:has(input:checked){border-color:#d6a84b;box-shadow:inset 0 0 0 1px #d6a84b33,0 0 18px #d6a84b12}
+.diamond-bot__recovery-status{display:flex;flex-direction:column;gap:5px;margin-top:12px;padding:12px 14px;border:1px solid #b58a3e;border-radius:12px;background:linear-gradient(120deg,#30230f,#171108);color:#f5d98e}
+.diamond-bot__recovery-status strong{font-size:11px;letter-spacing:.1em}
+.diamond-bot__recovery-status span{font-size:12px;color:#e5d1a1}
+.smart-trader__quote-status{line-height:1.65}
+@media(max-width:600px){.smart-trader__toggle-row{padding:11px}.diamond-bot__recovery-status{font-size:11px}}
