@@ -180,6 +180,37 @@ const SmartTrader = () => {
         setLogs(previous => [new Date().toLocaleTimeString() + ' · ' + message, ...previous].slice(0, 30));
     }, []);
 
+    const [pythonEngineStatus, setPythonEngineStatus] = useState('Standby · waiting for a trade proposal');
+
+    const observeWithPython = useCallback((options: SmartTraderOptions, accountType: 'demo' | 'real') => {
+        setPythonEngineStatus('Running background analysis…');
+        const payload = {
+            strategy_id: 'smart-trader-diamond',
+            account_type: accountType,
+            symbol: options.symbol,
+            contract_type: options.contractType,
+            currency: options.currency,
+            stake: options.stake,
+            ticks: samples.current.slice(-600).map(item => ({
+                quote: item.quote,
+                digit: item.digit,
+                epoch: item.epoch,
+            })),
+        };
+        // Shadow-only: this request never approves, rejects, delays or submits a Deriv order.
+        void fetch('/api/smart-trader/python-shadow', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+        }).then(async response => {
+            if (!response.ok) throw new Error('Python observer unavailable');
+            const result = await response.json() as { sample_count?: number; status?: string };
+            setPythonEngineStatus('Active · ' + Number(result.sample_count || 0) + ' tick samples');
+        }).catch(() => {
+            setPythonEngineStatus('Offline · local Diamond execution unaffected');
+        });
+    }, []);
+
     const send = useCallback((payload: Record<string, unknown>) => {
         const ws = socket.current;
         if (!ws || ws.readyState !== WebSocket.OPEN) return false;
@@ -368,6 +399,7 @@ const SmartTrader = () => {
                     setSignal(validation.reason);
                     return;
                 }
+                observeWithPython(current, accountRef.current?.account_type === 'real' ? 'real' : 'demo');
                 setSignal('Live proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
@@ -463,7 +495,7 @@ const SmartTrader = () => {
                 log('Contract settled: ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current);
                 const target = Number(takeProfitRef.current);
                 const lossLimit = Number(stopLossRef.current);
-                if (running.current && target > 0 && sessionProfit.current >= target) stop('Take Profit reached. New trades stopped.');
+                if (running.current && target > 0 && sessionProfit.current >= target) stop('Congratulations! Target Profit Reached. Trading stopped — don\'t overtrade. Thank you for trading with TradeWinners.');
                 else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
                 else if (running.current && cooldownUntil.current > Date.now()) setSignal('Recovery limit exceeded · 30-second safety cooldown');
                 else if (running.current) setSignal('Trade settled · scanning for the next qualified signal');
@@ -684,7 +716,7 @@ const SmartTrader = () => {
                         <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
                         <p className='smart-trader__trade-status'>{signal}</p>
                         <div className='diamond-bot__sniper-panel' role='status'><div><small>SNIPER TIMING ENGINE</small><strong>{sniperStatus}</strong></div><div className='diamond-bot__scan-label'>LIVE DIGIT SCAN · 180ms</div><div className='diamond-bot__scan-row'>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={scanCursorIndex === digit ? 'is-scan-active' : ''}>{digit}</span>)}</div><small className='diamond-bot__scan-foot'>Animated scan cursor is separate from the actual live last digit: <b>{lastDigit}</b></small></div>
-                        <div className='diamond-bot__status-line'><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span><span>Next stake: {nextStake.toFixed(2)} {currency}</span></div>
+                        <div className='diamond-bot__status-line'><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span><span>Next stake: {nextStake.toFixed(2)} {currency}</span><span>Python engine: {pythonEngineStatus}</span></div>
                         {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'LEVEL 4 · SAFETY PAUSE' : recoveryEnabled ? 'RECOVERY TRACKER' : 'LOSS TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
                     </section>
                 </section>
@@ -704,7 +736,7 @@ const SmartTrader = () => {
                     <label className='smart-trader__toggle-row'><span>RECOVERY MODE</span><input type='checkbox' disabled={isRunning} checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} /><small>{recoveryEnabled ? 'ON · manual recovery limit selected below' : 'OFF · not activated automatically'}</small></label>
                     {recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
                     <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>
-                    <label>TAKE PROFIT TARGET ({currency})<input type='number' min='0.01' step='0.01' placeholder='Enter your target' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
+                    <label>FIXED SESSION PROFIT TARGET ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
                     <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
                     <div className='smart-trader__actions'>
