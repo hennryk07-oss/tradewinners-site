@@ -1,7 +1,8 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-interface Env { ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+import { handleSeven7MemberApi, notifySeven7TradingEvent } from './seven7/member-api';
+interface Env { SEVEN7_SESSION_SECRET?: string; SEVEN7_BOOTSTRAP_SECRET?: string; SEVEN7_EMAIL_WEBHOOK_URL?: string; SEVEN7_EMAIL_WEBHOOK_SECRET?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -92,6 +93,7 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
    const serialized = JSON.stringify(details);
    if (serialized.length > 8000) return json({ error: 'Event details exceed the allowed size.' }, 413);
    await env.TRADING_DB.prepare('INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)').bind(eventId, account.account_id, eventType, serialized).run();
+   if (['buy_confirmed','contract_settled','risk_limit_reached','connection_lost','buy_failed'].includes(eventType)) await notifySeven7TradingEvent(env, account.account_id, eventId, eventType, details as Record<string, unknown>);
    return json({ accepted: true, event_id: eventId });
   }
   if (url.pathname === '/api/trading/trades' && request.method === 'POST') {
@@ -145,6 +147,10 @@ export default {
   }
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
+  const memberResponse = await handleSeven7MemberApi(request, env, url);
+  if (memberResponse) return memberResponse;
+  const tradingResponse = await tradingApi(request, env, url);
+  if (tradingResponse) return tradingResponse;
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
   if (!isPaymentApi) {
    const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);
