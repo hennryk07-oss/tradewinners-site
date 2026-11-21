@@ -63,7 +63,6 @@ const SmartTrader = () => {
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
     const sniperReady = useRef(false);
-    const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
     const winAudioContext = useRef<AudioContext | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
@@ -319,7 +318,6 @@ const SmartTrader = () => {
                 const pip = Number(data.tick.pip_size || 2);
                 const digit = digitFromQuote(quote, pip);
                 const previousDigit = samples.current.length ? samples.current[samples.current.length - 1].digit : null;
-                previousLiveDigit.current = previousDigit;
                 const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
                 samples.current = [...samples.current, sample].slice(-600);
                 setTickCount(samples.current.length);
@@ -336,7 +334,7 @@ const SmartTrader = () => {
                             : [threshold + 1, threshold + 2].filter(value => value >= 0 && value <= 9);
                         const confirmationPassed = current.contractType === 'DIGITOVER' ? digit > threshold : digit < threshold;
                         const setupMatched = previousDigit !== null && setupDigits.includes(previousDigit);
-                        if (setupMatched && confirmationPassed && !pendingProposal.current && !openTrade.current) {
+                        if (setupMatched && confirmationPassed && !pendingProposal.current && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now() && Date.now() - lastEntryAt.current >= 12000) {
                             sniperReady.current = true;
                             const message = current.contractType === 'DIGITOVER'
                                 ? `Over ${threshold}: setup digit ${previousDigit} confirmed by ${digit} · sniper entry armed`
@@ -645,7 +643,6 @@ const SmartTrader = () => {
         pendingProposalId.current = 0;
         pendingBuyId.current = 0;
         sniperReady.current = false;
-        previousLiveDigit.current = samples.current.length ? samples.current[samples.current.length - 1].digit : null;
         running.current = true;
         setIsRunning(true);
         setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine armed · waiting for setup and confirmation digits' : 'Requesting a live Deriv quote now');
