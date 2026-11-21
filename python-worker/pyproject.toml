@@ -1,0 +1,20 @@
+[project]
+name = "tradewinners-python-background-engine"
+version = "0.1.0"
+description = "Private, shadow-only Python observer for the TradeWinners Smart Trader Diamond bot"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115,<1",
+]
+
+[dependency-groups]
+dev = [
+    "workers-py",
+    "workers-runtime-sdk",
+    "pytest>=8.3,<9",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"

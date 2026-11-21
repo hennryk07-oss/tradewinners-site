@@ -2,12 +2,21 @@ import {
     analyzeDigitCandidates,
     analyzeSmartTrader,
     buildSmartTraderProposal,
+    hasReachedProfitTarget,
     validateSmartTraderProposal,
     wilsonLowerBound,
     type SmartTraderTick,
 } from './smart-trader-engine';
 
 describe('Smart Trader contract guards', () => {
+    it('stops only when net session profit reaches the configured fixed-currency target', () => {
+        expect(hasReachedProfitTarget(0.99, 1)).toBe(false);
+        expect(hasReachedProfitTarget(1, 1)).toBe(true);
+        expect(hasReachedProfitTarget(1.25, 1)).toBe(true);
+        expect(hasReachedProfitTarget(-1, 1)).toBe(false);
+        expect(hasReachedProfitTarget(10, 0)).toBe(false);
+    });
+
     const base = {
         symbol: 'R_100',
         contractType: 'CALL',
