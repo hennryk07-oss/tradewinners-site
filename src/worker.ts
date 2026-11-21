@@ -114,7 +114,7 @@ async function tradingApi(request: Request, env: Env, url: URL, ctx: WorkerExecu
 }
 
 export default {
- async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+ async fetch(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === '/api/deriv/oauth/token') {
    if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
