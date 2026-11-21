@@ -16,7 +16,7 @@ import {
 } from '@/flash-bot/intelligence/smart-trader-engine';
 import { evaluateBackgroundLayers } from '@/flash-bot/intelligence/background-analysis-layers';
 import { analyzeDigitMetrics, analyzeRepetitionPatterns, processDigitSamples, recognizeLastDigit } from '@/flash-bot/intelligence/digit-match-engine';
-import './smart-trader.scss';
+import './diamond-matches.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
 type TradeRow = { id: string; contract: string; market: string; pnl: number; status: string; time: string };
