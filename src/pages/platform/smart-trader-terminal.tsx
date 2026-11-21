@@ -138,11 +138,10 @@ const SmartTrader = () => {
             setLossStreak(0);
             if (running.current) {
                 setSignal('Recovery cooldown complete · returning to base stake');
-                log('30-second recovery cooldown complete. Returning to the base stake.');
                 requestProposalRef.current();
             }
         }
-    }, [cooldownSeconds, log]);
+    }, [cooldownSeconds]);
 
     const playWinChime = useCallback(() => {
         const context = winAudioContext.current;
