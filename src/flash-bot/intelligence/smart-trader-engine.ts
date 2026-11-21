@@ -309,8 +309,11 @@ export function validateSmartTraderProposal(
     if (Math.abs(Number(proposal.ask_price) - options.stake) > 0.000001) return { valid: false, reason: 'Proposal stake does not match the fixed configured stake.' };
     if (!Number.isFinite(Number(proposal.payout)) || Number(proposal.payout) <= options.stake) return { valid: false, reason: 'Proposal payout is invalid or not above the stake.' };
     const spotTime = Number(proposal.spot_time);
-    const validTo = Number(proposal.valid_to);
+    const validTo = proposal.valid_to === undefined || proposal.valid_to === null ? null : Number(proposal.valid_to);
     if (!Number.isFinite(spotTime) || spotTime > nowEpoch + 2 || nowEpoch - spotTime > 5) return { valid: false, reason: 'Proposal market timestamp is stale.' };
-    if (!Number.isFinite(validTo) || validTo <= nowEpoch) return { valid: false, reason: 'Proposal has expired.' };
-    return { valid: true, reason: 'Fresh proposal validated.' };
+    // Some current proposal response variants omit valid_to. A fresh spot_time
+    // plus a streaming proposal ID is the authoritative freshness check there.
+    // If Deriv supplies valid_to, still reject it once that expiry has passed.
+    if (validTo !== null && Number.isFinite(validTo) && validTo <= nowEpoch) return { valid: false, reason: 'Proposal has expired.' };
+    return { valid: true, reason: 'Fresh streaming proposal validated.' };
 }
