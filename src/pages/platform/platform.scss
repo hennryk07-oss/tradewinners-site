@@ -116,3 +116,7 @@
 .seven-platform__gold-tool-card{position:relative;overflow:hidden}
 .seven-platform__gold-tool-card:after{content:'7';position:absolute;right:12px;top:4px;font-size:150px;font-weight:1000;color:#d6a84b0c;pointer-events:none}
 @media(max-width:640px){.seven-platform__powered-card{gap:9px;padding:11px}.seven-platform__powered-card img{width:75px}.seven-platform__powered-card small{font-size:10px}}
+
+/* SEVEN 7 account menu: positioned on the left; admin entry is rendered only for a server-confirmed admin session. */
+.seven-platform__menu-button{margin-left:18px;flex:0 0 44px}.seven-platform__menu{left:0;right:auto}
+@media(max-width:680px){.seven-platform__menu-button{margin-left:12px}.seven-platform__menu{left:0;right:auto;top:65px}}
