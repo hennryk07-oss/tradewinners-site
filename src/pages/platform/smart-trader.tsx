@@ -5,6 +5,8 @@ import { isDemoAccount } from '@/utils/account-helpers';
 import ChartWrapper from '@/pages/chart/chart-wrapper';
 import chart_api from '@/external/bot-skeleton/services/api/chart-api';
 import { api_base } from '@/external/bot-skeleton';
+import { buildAuthorizationUrl, SMART_TRADER_APP_ID, getSmartTraderRedirectUri } from '@/external/deriv-core';
+import { getSmartTraderAuthInfo } from '@/external/deriv-core/auth/storage';
 import { buildSmartTraderProposal, validateSmartTraderProposal, type SmartTraderOptions } from '@/flash-bot/intelligence/smart-trader-engine';
 import './smart-trader.scss';
 
@@ -53,6 +55,8 @@ const SmartTrader = () => {
     const [apiReady, setApiReady] = useState(false);
     const [clock, setClock] = useState(new Date());
     const [stakeCurrency, setStakeCurrency] = useState('');
+    const [smartAuthReady, setSmartAuthReady] = useState(() => !!getSmartTraderAuthInfo());
+    const [authError, setAuthError] = useState(() => sessionStorage.getItem('tw_smarttrader_auth_error') || '');
     const proposalReq = useRef(8100);
     const contractsReq = useRef(7600);
     const pendingOptions = useRef<SmartTraderOptions|null>(null);
@@ -67,6 +71,33 @@ const SmartTrader = () => {
     const isDemo = demoLogin(String(activeLoginid || ''));
     const currency = String((api_base.account_info as any)?.currency || stakeCurrency || '');
     const selectedContract = useMemo(() => CONTRACTS.find(item => item.value === contractType) || CONTRACTS[0], [contractType]);
+
+    const connectSmartTrader = useCallback(async () => {
+        try {
+            setAuthError('');
+            sessionStorage.removeItem('tw_smarttrader_auth_error');
+            const url = await buildAuthorizationUrl({
+                clientId: SMART_TRADER_APP_ID,
+                redirectUri: getSmartTraderRedirectUri(),
+                scopes: 'trade',
+            });
+            sessionStorage.setItem('tw_smarttrader_oauth_pending', '1');
+            window.location.assign(url);
+        } catch (error) {
+            setAuthError(error instanceof Error ? error.message : 'Could not start secure Deriv authorization.');
+        }
+    }, []);
+
+    useEffect(() => {
+        const authorized = () => { setSmartAuthReady(true); setAuthError(''); };
+        const failed = () => setAuthError(sessionStorage.getItem('tw_smarttrader_auth_error') || 'Deriv authorization failed.');
+        window.addEventListener('tw-smarttrader-authorized', authorized);
+        window.addEventListener('tw-smarttrader-auth-failed', failed);
+        return () => {
+            window.removeEventListener('tw-smarttrader-authorized', authorized);
+            window.removeEventListener('tw-smarttrader-auth-failed', failed);
+        };
+    }, []);
 
     useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 1000); return () => window.clearInterval(timer); }, []);
     useEffect(() => {
@@ -335,9 +366,11 @@ const SmartTrader = () => {
         <header className='smart-trader__hero'>
             <div className='smart-trader__brand'><span className='smart-trader__brand-mark'>ST</span><div><small>TRADEWINNERS · DERIV TERMINAL</small><h1>SMART TRADER</h1><p>Live prices. Clear contract controls. Direct Deriv execution.</p></div></div>
             <div className='smart-trader__live-pill'><i/> LIVE DERIV WORKSPACE</div>
+            {!smartAuthReady && <button className='smart-trader__connect-btn' onClick={connectSmartTrader}>CONNECT DERIV ACCOUNT</button>}
         </header>
+        {authError && <div className='smart-trader__quote-status' role='alert'>{authError}</div>}
         <section className='smart-trader__account'>
-            <div><small>CONNECTED ACCOUNT</small><strong>{String(activeLoginid || 'NOT CONNECTED')}</strong><span>{isDemo ? 'DEMO MODE · PRACTICE FUNDS' : 'REAL ACCOUNT · LIVE FUNDS'}</span></div>
+            <div><small>CONNECTED ACCOUNT</small><strong>{smartAuthReady ? String(activeLoginid || 'CONNECTING…') : 'NOT CONNECTED'}</strong><span>{smartAuthReady ? (isDemo ? 'DEMO MODE · PRACTICE FUNDS' : 'REAL ACCOUNT · LIVE FUNDS') : 'AUTHORIZE THIS SMARTTRADER APP TO CONTINUE'}</span></div>
             <div className='smart-trader__account-actions'><button className={isDemo ? 'active demo' : 'demo'} onClick={() => switchAccount(true)} disabled={busy || !!openContractId.current}>DEMO</button><button className={!isDemo && !!activeLoginid ? 'active real' : 'real'} onClick={() => switchAccount(false)} disabled={busy || !!openContractId.current}>REAL</button><b>{balance ?? '—'} {currency}</b></div>
         </section>
         <section className='smart-trader__workspace'>
