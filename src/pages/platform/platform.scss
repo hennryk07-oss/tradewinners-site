@@ -76,3 +76,43 @@
 .seven-platform__tool-directory-foot a{font-size:11px;font-weight:850;color:var(--indigo);text-decoration:none}
 @media(max-width:1050px){.seven-platform__tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.seven-platform__tool-directory{padding-bottom:65px}.seven-platform__tool-grid{grid-template-columns:1fr}.seven-platform__tool-grid article{min-height:205px;padding:19px}.seven-platform__tool-directory-foot{align-items:flex-start;flex-direction:column}}
+
+
+/* SEVEN 7 gold identity */
+.seven-platform{--green:#d6a84b;--green-dark:#a8792c;--indigo:#f4d58c;--indigo-deep:#b88935;--sky:#e8bd62;--ink:#f8efd9;--muted:#c5b58f;--line:#5b4828;color:var(--ink);background:radial-gradient(ellipse at 12% 4%,#a8792c2b,transparent 34%),radial-gradient(ellipse at 90% 20%,#5e461d33,transparent 35%),#0e0c08}
+.seven-platform__nav{border-color:#5b4828}
+.seven-platform__brand img{filter:drop-shadow(0 5px 14px #0008)}
+.seven-platform__desktop-links a{color:#d4c39c}
+.seven-platform__nav-login{background:linear-gradient(135deg,#f6d98e,#b98736);color:#211708;box-shadow:0 8px 24px #d6a84b33}
+.seven-platform__hero h1{color:#f4d58c}
+.seven-platform__hero h1 em{color:#e5b95f}
+.seven-platform__hero-copy>p,.seven-platform__section-heading>p{color:#c5b58f}
+.seven-platform__eyebrow{color:#e6c477}
+.seven-platform__eyebrow i{background:#e6b958;box-shadow:0 0 0 5px #d6a84b25}
+.seven-platform__button--primary{background:linear-gradient(135deg,#f6d98e,#b98736);color:#211708;box-shadow:0 9px 24px #d6a84b35}
+.seven-platform__button--primary:hover{background:linear-gradient(135deg,#ffe8ae,#d6a84b);color:#211708}
+.seven-platform__button--light{background:#19150d;border-color:#73582c;color:#f4d58c}
+.seven-platform__trust-line{color:#c5b58f}
+.seven-platform__trust-line span{color:#e8bd62}
+.seven-platform__visual-glow{background:#b8893528}
+.seven-platform__preview,.seven-platform__tool-grid article{background:linear-gradient(145deg,#211b10,#141109);border:1px solid #765b2c;box-shadow:0 28px 70px #0008;color:#f8efd9}
+.seven-platform__preview-top{border-color:#5b4828}
+.seven-platform__preview-top span,.seven-platform__preview-title small{color:#e6c477}
+.seven-platform__preview-title{color:#f4d58c}
+.seven-platform__preview-chart{background:linear-gradient(180deg,#211b10,#100e09)}
+.seven-platform__preview-chart svg{filter:drop-shadow(0 0 5px #d6a84b66)}
+.seven-platform__preview-stats div{background:#2a2112}
+.seven-platform__preview-stats small{color:#c5b58f}
+.seven-platform__preview-stats b{color:#f4d58c}
+.seven-platform__section-heading h2{color:#f4d58c}
+.seven-platform__tool-grid article p{color:#c5b58f}
+.seven-platform__tool-grid article a{color:#e8bd62}
+.seven-platform__powered-card{display:flex;align-items:center;gap:13px;width:min(100%,390px);margin-top:30px;padding:13px 16px;border:1px solid #8a682f;border-radius:15px;background:linear-gradient(145deg,#241d11,#100e09);box-shadow:0 12px 30px #0007}
+.seven-platform__powered-card img{width:92px;height:auto}
+.seven-platform__powered-card span{display:grid;gap:4px;flex:1}
+.seven-platform__powered-card b{font-size:10px;letter-spacing:.12em;color:#f1d48d}
+.seven-platform__powered-card small{font-size:11px;color:#c5b58f}
+.seven-platform__powered-card>strong{font-size:28px;color:#e8bd62}
+.seven-platform__gold-tool-card{position:relative;overflow:hidden}
+.seven-platform__gold-tool-card:after{content:'7';position:absolute;right:12px;top:4px;font-size:150px;font-weight:1000;color:#d6a84b0c;pointer-events:none}
+@media(max-width:640px){.seven-platform__powered-card{gap:9px;padding:11px}.seven-platform__powered-card img{width:75px}.seven-platform__powered-card small{font-size:10px}}
