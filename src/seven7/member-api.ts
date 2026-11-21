@@ -7,7 +7,7 @@ type MemberEnv = {
   SEVEN7_EMAIL_WEBHOOK_URL?: string;
   SEVEN7_EMAIL_WEBHOOK_SECRET?: string;
 };
-type Member = { id: string; email: string; phone: string; role: 'member' | 'admin'; email_verified: number; email_notifications: number; membership_status: string };
+type Member = { id: string; email: string; phone: string; gender: string; role: 'member' | 'admin'; email_verified: number; email_notifications: number; membership_status: string };
 const COOKIE = 'seven7_session';
 const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const json = (body: unknown, status = 200, headers?: HeadersInit) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...Object.fromEntries(new Headers(headers).entries()) } });
@@ -70,11 +70,11 @@ async function currentMember(request: Request, env: MemberEnv): Promise<Member |
   const token = getCookie(request);
   if (!token || !env.SEVEN7_SESSION_SECRET || env.SEVEN7_SESSION_SECRET.length < 32) return null;
   const tokenHash = await hmac(token, env.SEVEN7_SESSION_SECRET);
-  return env.TRADING_DB.prepare(`SELECT m.id,m.email,m.phone,m.role,m.email_verified,m.email_notifications,m.membership_status
+  return env.TRADING_DB.prepare(`SELECT m.id,m.email,m.phone,m.gender,m.role,m.email_verified,m.email_notifications,m.membership_status
     FROM seven7_sessions s JOIN seven7_members m ON m.id=s.member_id
     WHERE s.token_hash=? AND s.expires_at>? AND m.email_verified=1`).bind(tokenHash, new Date().toISOString()).first<Member>();
 }
-const memberView = (member: Member) => ({ id: member.id, email: member.email, phone: member.phone, role: member.role, email_verified: !!member.email_verified, email_notifications: !!member.email_notifications, membership_status: member.membership_status });
+const memberView = (member: Member) => ({ id: member.id, email: member.email, phone: member.phone, gender: member.gender, role: member.role, email_verified: !!member.email_verified, email_notifications: !!member.email_notifications, membership_status: member.membership_status });
 async function issueOtp(env: MemberEnv, member: Member, purpose: 'verify_email' | 'reset_password') {
   const digits = String(new DataView(randomBytes(4).buffer).getUint32(0) % 1000000).padStart(6, '0');
   const secret = env.SEVEN7_SESSION_SECRET;
@@ -131,6 +131,25 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
   const post = method === 'POST';
   if (post && !originOk(request, url) && url.pathname !== '/api/seven7/admin/bootstrap') return json({ error: 'Invalid request origin.' }, 403);
   try {
+    if (url.pathname === '/api/seven7/public-stats' && method === 'GET') {
+      const totals = await env.TRADING_DB.prepare(`SELECT COUNT(DISTINCT m.id) AS active_members,
+        COUNT(DISTINCT CASE WHEN t.profit>0 THEN m.id END) AS profitable_members,
+        COUNT(t.id) AS settled_trades,
+        SUM(CASE WHEN t.profit>0 THEN 1 ELSE 0 END) AS winning_trades,
+        SUM(CASE WHEN t.profit<0 THEN 1 ELSE 0 END) AS losing_trades,
+        COALESCE(SUM(t.profit),0) AS recorded_profit
+        FROM seven7_members m JOIN trading_accounts a ON a.member_id=m.id AND a.account_type='real'
+        JOIN trade_executions t ON t.account_id=a.account_id AND t.status IN ('won','lost','sold') AND t.profit IS NOT NULL
+        WHERE m.membership_status='active'`).first<Record<string,number>>();
+      const markets = await env.TRADING_DB.prepare(`SELECT t.symbol,COUNT(*) AS trades,
+        SUM(CASE WHEN t.profit>0 THEN 1 ELSE 0 END) AS wins,
+        SUM(CASE WHEN t.profit<0 THEN 1 ELSE 0 END) AS losses,
+        ROUND(100.0*SUM(CASE WHEN t.profit>0 THEN 1 ELSE 0 END)/NULLIF(COUNT(*),0),1) AS win_rate
+        FROM seven7_members m JOIN trading_accounts a ON a.member_id=m.id AND a.account_type='real'
+        JOIN trade_executions t ON t.account_id=a.account_id AND t.status IN ('won','lost','sold') AND t.profit IS NOT NULL
+        WHERE m.membership_status='active' GROUP BY t.symbol ORDER BY trades DESC LIMIT 8`).all();
+      return json({ source: 'SEVEN 7 recorded settled trades from linked real accounts; client-reported and not independently reconciled by Deriv', totals: totals || {}, markets: markets.results || [] });
+    }
     if (url.pathname === '/api/seven7/admin/bootstrap' && post) {
       const expected = env.SEVEN7_BOOTSTRAP_SECRET || '';
       const supplied = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i,'');
@@ -144,15 +163,15 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
       return json({ ok: true, message: 'First SEVEN 7 administrator created. Sign in at /admin.' }, 201);
     }
     if (url.pathname === '/api/seven7/register' && post) {
-      const body = await readBody(request), email = normalizeEmail(body?.email), phone = body?.phone, password = body?.password;
-      if (!validEmail(email) || !validPhone(phone) || typeof password !== 'string' || password.length < 10 || password.length > 128) return json({ error: 'Enter a valid email, phone number, and password of at least 10 characters.' }, 400);
+      const body = await readBody(request), email = normalizeEmail(body?.email), phone = body?.phone, password = body?.password, gender = body?.gender;
+      if (!validEmail(email) || !validPhone(phone) || !['female','male','non_binary','prefer_not_to_say'].includes(String(gender)) || typeof password !== 'string' || password.length < 10 || password.length > 128) return json({ error: 'Enter a valid email, phone number, gender, and password of at least 10 characters.' }, 400);
       if (!await rateAllowed(env, request, `register:${email}`, 3)) return json({ error: 'Too many registration attempts. Try again later.' }, 429);
       if (!env.SEVEN7_EMAIL_WEBHOOK_URL || !env.SEVEN7_EMAIL_WEBHOOK_SECRET || !env.SEVEN7_SESSION_SECRET) return json({ error: 'Email verification is not configured yet. Please try again later.' }, 503);
       const existing = await env.TRADING_DB.prepare('SELECT id,email_verified FROM seven7_members WHERE email=?').bind(email).first<{id:string;email_verified:number}>();
       if (existing) return json({ error: existing.email_verified ? 'An account already exists for this email. Please log in.' : 'An account already exists. Use resend verification.' }, 409);
       const salt = randomBytes(16), id = crypto.randomUUID();
-      await env.TRADING_DB.prepare("INSERT INTO seven7_members (id,email,phone,password_salt,password_hash,email_notifications) VALUES (?,?,?,?,?,?)").bind(id,email,String(phone).trim(),b64(salt),await passwordHash(password,salt),body?.email_notifications === true ? 1 : 0).run();
-      const member = await env.TRADING_DB.prepare('SELECT id,email,phone,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE id=?').bind(id).first<Member>();
+      await env.TRADING_DB.prepare("undefined").bind(id,email,String(phone).trim(),String(gender),b64(salt),await passwordHash(password,salt),body?.email_notifications === true ? 1 : 0).run();
+      const member = await env.TRADING_DB.prepare('SELECT id,email,phone,gender,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE id=?').bind(id).first<Member>();
       try { await issueOtp(env, member!, 'verify_email'); }
       catch { return json({ error: 'Your account was saved, but the verification email could not be sent. Use resend verification after email service is configured.' }, 503); }
       return json({ ok: true, message: 'Verification code sent. Check your email.' }, 201);
@@ -160,7 +179,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     if (url.pathname === '/api/seven7/resend-otp' && post) {
       const body = await readBody(request), email = normalizeEmail(body?.email);
       if (!validEmail(email) || !await rateAllowed(env, request, `otp:${email}`, 3)) return json({ error: 'Too many requests or invalid email.' }, 429);
-      const member = await env.TRADING_DB.prepare('SELECT id,email,phone,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE email=?').bind(email).first<Member>();
+      const member = await env.TRADING_DB.prepare('SELECT id,email,phone,gender,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE email=?').bind(email).first<Member>();
       if (!member || member.email_verified) return json({ ok: true, message: 'If the account needs verification, a new code will be sent.' });
       await issueOtp(env, member, 'verify_email');
       return json({ ok: true, message: 'A new verification code was sent.' });
@@ -189,6 +208,28 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
       const salt = member ? Uint8Array.from(atob(member.password_salt.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)) : new Uint8Array(16);
       const calculated = await passwordHash(password,salt);
       if (!member || !safeEqual(calculated,member.password_hash) || !member.email_verified) return json({ error: 'Invalid email or password, or email not verified.' },401);
+      const challenge = String(new DataView(randomBytes(4).buffer).getUint32(0) % 1000000).padStart(6,'0');
+      const challengeHash = await hmac(`login:${email}:${challenge}`,env.SEVEN7_SESSION_SECRET || '');
+      await env.TRADING_DB.prepare("UPDATE seven7_login_challenges SET used_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE member_id=? AND used_at IS NULL").bind(member.id).run();
+      await env.TRADING_DB.prepare("INSERT INTO seven7_login_challenges (id,member_id,code_hash,expires_at) VALUES (?,?,?,?)").bind(crypto.randomUUID(),member.id,challengeHash,new Date(Date.now()+5*60*1000).toISOString()).run();
+      const textBody = `Your SEVEN 7 sign-in security code is ${challenge}. It expires in five minutes. Never share this code.`;
+      const htmlBody = `<div style="font-family:Arial;background:#f5faf7;padding:28px;color:#183528"><h2>SEVEN 7 sign-in verification</h2><p>Your one-time sign-in code:</p><div style="font-size:32px;letter-spacing:8px;font-weight:bold;color:#16834b">${challenge}</div><p>This code expires in five minutes. Never share it.</p></div>`;
+      try { await sendEmail(env,email,'SEVEN 7 sign-in security code',textBody,htmlBody); }
+      catch { return json({ error: 'We could not send your sign-in code. Please try again later.' },503); }
+      return json({ ok: true, requires_code: true, email_hint: email.replace(/^(.).+(@.*)$/,'$1••••$2'), message: 'A sign-in code has been sent to your verified email.' });
+    }
+    if (url.pathname === '/api/seven7/login/verify-code' && post) {
+      const body = await readBody(request), email = normalizeEmail(body?.email), code = String(body?.code || '');
+      if (!validEmail(email) || !/^\\d{6}$/.test(code) || !await rateAllowed(env,request,`login-code:${email}`,8)) return json({ error: 'Invalid code or too many attempts.' },429);
+      const member = await env.TRADING_DB.prepare('SELECT id,email,phone,gender,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE email=?').bind(email).first<Member>();
+      if (!member) return json({ error: 'Invalid or expired sign-in code.' },400);
+      const challenge = await env.TRADING_DB.prepare('SELECT id,code_hash,expires_at,attempts FROM seven7_login_challenges WHERE member_id=? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1').bind(member.id).first<{id:string;code_hash:string;expires_at:string;attempts:number}>();
+      const expected = await hmac(`login:${email}:${code}`,env.SEVEN7_SESSION_SECRET || '');
+      if (!challenge || Date.parse(challenge.expires_at)<Date.now() || challenge.attempts>=5 || !safeEqual(expected,challenge.code_hash)) {
+        if (challenge) await env.TRADING_DB.prepare('UPDATE seven7_login_challenges SET attempts=attempts+1 WHERE id=?').bind(challenge.id).run();
+        return json({ error: 'Invalid or expired sign-in code.' },400);
+      }
+      await env.TRADING_DB.prepare("UPDATE seven7_login_challenges SET used_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(challenge.id).run();
       const token = await createSession(env,member.id);
       return json({ ok: true, member: memberView(member) },200,{ 'set-cookie': cookieHeader(token,SESSION_SECONDS) });
     }
@@ -224,7 +265,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     }
     if (url.pathname === '/api/seven7/admin/members' && method === 'GET') {
       if (member.role !== 'admin') return json({ error: 'Administrator access required.' },403);
-      const result = await env.TRADING_DB.prepare(`SELECT m.id,m.email,m.phone,m.email_verified,m.membership_status,m.created_at,
+      const result = await env.TRADING_DB.prepare(`SELECT m.id,m.email,m.phone,m.gender,m.email_verified,m.membership_status,m.created_at,
         COUNT(DISTINCT t.id) AS recorded_trades,COALESCE(SUM(t.profit),0) AS recorded_profit,
         COUNT(DISTINCT a.account_id) AS linked_accounts
         FROM seven7_members m LEFT JOIN trading_accounts a ON a.member_id=m.id
