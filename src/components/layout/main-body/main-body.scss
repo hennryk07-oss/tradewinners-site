@@ -1,3 +1,8 @@
 .main-body {
-    flex-grow: 1;
+    // The route outlet must be allowed to extend beyond the viewport so the
+    // document, rather than a clipped inner panel, handles vertical scrolling.
+    flex: 1 0 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: visible;
 }
