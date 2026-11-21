@@ -89,13 +89,19 @@ async function issueOtp(env: MemberEnv, member: Member, purpose: 'verify_email' 
 async function sendTradeNotice(env: MemberEnv, memberId: string, eventKey: string, eventType: string, details: Record<string, unknown>) {
   const member = await env.TRADING_DB.prepare('SELECT id,email,email_notifications FROM seven7_members WHERE id=?').bind(memberId).first<{id:string;email:string;email_notifications:number}>();
   if (!member || !member.email_notifications) return;
-  const labels: Record<string,string> = { buy_confirmed: 'Contract purchased', contract_settled: 'Contract settled', risk_limit_reached: 'Session target reached', connection_lost: 'Trading connection issue', buy_failed: 'Trade execution issue' };
+  const labels: Record<string,string> = { buy_confirmed: 'Contract purchased', contract_settled: 'Contract settled', risk_limit_reached: 'Risk limit reached', target_profit_reached: 'Target profit reached', connection_lost: 'Trading connection issue', buy_failed: 'Trade execution issue' };
   const title = labels[eventType] || 'Trading activity update';
   const rows = Object.entries(details).filter(([key,value]) => /symbol|market|contract|stake|buy_price|payout|profit|currency|status|time|target|account_type|error/i.test(key) && ['string','number','boolean'].includes(typeof value)).slice(0,12);
   const lines = rows.map(([key,value]) => `${key.replace(/_/g,' ')}: ${String(value)}`);
   const textBody = `SEVEN 7 Trading Notifications\n${title}\n\n${lines.join('\n') || 'A trading event was recorded.'}\n\nThese details reflect SEVEN 7 recorded client events and may not represent a complete Deriv account statement.\nOpen your SEVEN 7 platform: ${'https://tradewinners-site.analyzetool708.workers.dev/'}`;
   const htmlRows = rows.map(([key,value]) => `<tr><td style="padding:9px;color:#cbb98f;border-bottom:1px solid #4b3a20">${escapeHtml(key.replace(/_/g,' '))}</td><td style="padding:9px;color:#fff0ce;border-bottom:1px solid #4b3a20;text-align:right">${escapeHtml(value)}</td></tr>`).join('');
   const htmlBody = `<div style="font-family:Arial,sans-serif;background:#100e09;padding:24px;color:#f8efd9"><div style="max-width:560px;margin:auto;background:#1b170f;border:1px solid #72572b;border-radius:16px;padding:24px"><div style="font-size:11px;letter-spacing:3px;color:#e8bd62;font-weight:bold">SEVEN 7 · TRADING NOTIFICATIONS</div><h2 style="color:#f6d98e">${escapeHtml(title)}</h2><table style="width:100%;border-collapse:collapse">${htmlRows}</table><p style="font-size:11px;line-height:1.7;color:#b9a77e">Based on SEVEN 7 recorded client events; this is not a complete Deriv account statement or independent server reconciliation.</p><a href="https://tradewinners-site.analyzetool708.workers.dev/" style="color:#f6d98e">Open SEVEN 7 platform</a></div></div>`;
+  if (eventType === 'connection_lost' || eventType === 'buy_failed') {
+    const recent = await env.TRADING_DB.prepare("SELECT id FROM seven7_email_outbox WHERE member_id=? AND event_type=? AND created_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 minutes') LIMIT 1").bind(memberId,eventType).first();
+    if (recent) return;
+  }
+  const existing = await env.TRADING_DB.prepare('SELECT id FROM seven7_email_outbox WHERE event_key=?').bind(eventKey).first();
+  if (existing) return;
   const id = crypto.randomUUID();
   const inserted = await env.TRADING_DB.prepare("INSERT OR IGNORE INTO seven7_email_outbox (id,member_id,event_key,event_type,recipient,subject,status) VALUES (?,?,?,?,?,?,'queued')").bind(id, memberId, eventKey, eventType, member.email, `SEVEN 7: ${title}`).run();
   if (inserted && (inserted as { meta?: { changes?: number } }).meta?.changes === 0) return;
