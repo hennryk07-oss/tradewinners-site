@@ -20,7 +20,6 @@ import { localize } from '@deriv-com/translations';
 import Audio from '../components/audio';
 import BlocklyLoading from '../components/blockly-loading';
 import BotStopped from '../components/bot-stopped';
-import FlashBot from '../flash-bot/FlashBot';
 import SmartTrader from '../pages/platform/smart-trader';
 import './app.scss';
 import '../components/bot-notification/bot-notification.scss';
@@ -196,7 +195,6 @@ const AppContent = observer(() => {
                         <div className='bot-dashboard bot' data-testid='dt_bot_dashboard'>
                             <Audio />
                             <SmartTrader />
-                            <FlashBot />
                             <BotStopped />
                             <TransactionDetailsModal />
                             <ToastContainer limit={3} draggable={false} />
