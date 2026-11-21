@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Link } from 'react-router';
 import './seven7-member.scss';
@@ -23,6 +23,7 @@ const MemberPortal = () => {
  const [message,setMessage] = useState('');
  const [error,setError] = useState('');
  const [busy,setBusy] = useState(false);
+ useEffect(() => { request('/api/seven7/me').then(data => setMember(data.member)).catch(() => setMember(null)); }, []);
  const run = async (task:()=>Promise<void>) => { setBusy(true);setError('');setMessage('');try{await task()}catch(e){setError(e instanceof Error?e.message:'Something went wrong.')}finally{setBusy(false)} };
  const submitLogin = () => run(async()=>{await request('/api/seven7/login',{email,password});setMode('login_code');setMessage('A secure sign-in code was sent to your verified email.');});
  const submitLoginCode = () => run(async()=>{const data=await request('/api/seven7/login/verify-code',{email,code});setMember(data.member);setMessage('Identity verified.');if(data.member.role==='admin')navigate('/admin');else if(data.member.membership_status==='active')navigate('/smart-trader');});
@@ -46,7 +47,7 @@ const MemberPortal = () => {
  {mode==='register'&&<label className="seven7-auth-check"><input type="checkbox" checked={notifications} onChange={e=>setNotifications(e.target.checked)}/> Email me SEVEN 7 trading activity notifications. I understand these reflect recorded platform events.</label>}
  <button type="submit" disabled={busy}>{busy?'Please wait…':mode==='verify'?'Verify email':mode==='login_code'?'Verify sign-in code':mode==='register'?'Create account':'Sign in'}</button>
  </form>
- {(mode==='verify'||mode==='login_code')&&<button className="seven7-auth-secondary" disabled={busy} onClick={()=>run(async()=>{await request('/api/seven7/resend-otp',{email});setMessage('A new verification code has been requested.')})}>Resend code</button>}
+ {(mode==='verify'||mode==='login_code')&&<button className="seven7-auth-secondary" disabled={busy} onClick={()=>run(async()=>{if(mode==='login_code'){await request('/api/seven7/login/resend-code',{email,password});setMessage('A new sign-in code was sent.');}else{await request('/api/seven7/resend-otp',{email});setMessage('A new verification code has been requested.')}})}>Resend code</button>}
  <p className="seven7-auth-legal">Passwords are securely hashed. SEVEN 7 does not request or store your Deriv password or private Deriv API token.</p>
  </>}
  {message&&<div className="seven7-auth-message">{message}</div>}{error&&<div className="seven7-auth-error" role="alert">{error}</div>}
