@@ -1,7 +1,7 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-interface Env { ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+interface Env { ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -24,6 +24,30 @@ async function verifyDerivAccount(request: Request, accountId: string): Promise<
   return accounts.find(item => item.account_id === accountId && (item.account_type === 'demo' || item.account_type === 'real')) || null;
  } catch { return null; }
 }
+
+async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (url.pathname !== '/api/smart-trader/python-shadow') return null;
+ if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ const body = await readJson(request, 24000);
+ if (!body || typeof body.strategy_id !== 'string' || body.strategy_id !== 'smart-trader-diamond' ||
+     !['demo', 'real'].includes(String(body.account_type)) ||
+     typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
+     typeof body.contract_type !== 'string' || !/^[A-Z_]{2,40}$/.test(body.contract_type) ||
+     typeof body.currency !== 'string' || !/^[A-Z_]{2,12}$/.test(body.currency) ||
+     !Number.isFinite(Number(body.stake)) || Number(body.stake) <= 0 ||
+     !Array.isArray(body.ticks) || body.ticks.length > 600) {
+  return json({ error: 'Invalid Python shadow-engine observation.' }, 400);
+ }
+ try {
+  const upstream = await env.PYTHON_ENGINE.fetch(new Request('https://python-engine/v1/smart-trader/observe', {
+   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }));
+  return new Response(upstream.body, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'Python background engine is temporarily unavailable.' }, 503); }
+}
+
 async function tradingApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (!url.pathname.startsWith('/api/trading/')) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
@@ -119,6 +143,8 @@ export default {
     });
    } catch { return json({ error: 'Deriv authentication is temporarily unavailable. Please try again.' }, 502); }
   }
+  const pythonResponse = await pythonShadowApi(request, env, url);
+  if (pythonResponse) return pythonResponse;
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
   if (!isPaymentApi) {
    const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);
