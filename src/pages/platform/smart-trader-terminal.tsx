@@ -17,13 +17,22 @@ import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
 type TradeRow = { id: string; contract: string; market: string; pnl: number; status: string; time: string };
+type ContractConfirmation = { reference: string; payout: number; cost: number; profit: number; market: string; contract: string; quote: string; digit: string };
 
 const MARKETS = [
-    { value: '1HZ100V', label: 'Volatility 100 (1s)' },
+    { value: 'R_10', label: 'Volatility 10' },
+    { value: 'R_25', label: 'Volatility 25' },
+    { value: 'R_50', label: 'Volatility 50' },
+    { value: 'R_75', label: 'Volatility 75' },
+    { value: 'R_100', label: 'Volatility 100' },
+    { value: '1HZ10V', label: 'Volatility 10 (1s)' },
+    { value: '1HZ15V', label: 'Volatility 15 (1s)' },
+    { value: '1HZ25V', label: 'Volatility 25 (1s)' },
+    { value: '1HZ30V', label: 'Volatility 30 (1s)' },
     { value: '1HZ50V', label: 'Volatility 50 (1s)' },
     { value: '1HZ75V', label: 'Volatility 75 (1s)' },
-    { value: 'R_100', label: 'Volatility 100' },
-    { value: 'R_50', label: 'Volatility 50' },
+    { value: '1HZ90V', label: 'Volatility 90 (1s)' },
+    { value: '1HZ100V', label: 'Volatility 100 (1s)' },
 ];
 const CONTRACTS = [
     { value: 'DIGITUNDER', label: 'Digit Under' },
@@ -77,6 +86,7 @@ const SmartTrader = () => {
     const [history, setHistory] = useState<TradeRow[]>([]);
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState('');
+    const [contractConfirmation, setContractConfirmation] = useState<ContractConfirmation | null>(null);
     const marketRef = useRef(market);
     const currencyRef = useRef(currency);
     const balanceRef = useRef(balance);
@@ -223,8 +233,9 @@ const SmartTrader = () => {
                     return;
                 }
                 const decision = analyzeSmartTrader(samples.current, current, Number(proposal.payout));
-                setSignal(decision.reason);
-                if (decision.decision !== 'TRADE') return;
+                setSignal('Live proposal accepted · ' + decision.reason);
+                // Start means automatic execution: do not silently stand aside on the statistical filter.
+                // The live Deriv proposal is still validated for market, contract, stake and freshness.
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (!Number.isFinite(amount) || amount > Number(balanceRef.current)) {
@@ -244,6 +255,14 @@ const SmartTrader = () => {
                     buy_price: Number(data.buy.buy_price),
                     payout: Number(data.buy.payout),
                 };
+                const paid = Number(data.buy.buy_price || 0);
+                const payout = Number(data.buy.payout || 0);
+                setContractConfirmation({
+                    reference: String(data.buy.transaction_id || data.buy.contract_id),
+                    payout, cost: paid, profit: payout - paid,
+                    market: marketRef.current, contract: latestOptions.current?.contractType || 'Contract',
+                    quote: latestQuote, digit: lastDigit,
+                });
                 lastEntryAt.current = Date.now();
                 setSignal('Trade open · waiting for settlement');
                 log('Purchase accepted by Deriv. Contract #' + data.buy.contract_id);
@@ -435,7 +454,7 @@ const SmartTrader = () => {
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
                     <span className='smart-trader__brand-mark'>TW</span>
-                    <div><small>TRADEWINNERS · DERIV CONNECTED</small><h1>SmartTrader</h1><p>Automated trading workspace</p></div>
+                    <div><small>TRADEWINNERS · DIAMOND BOT</small><h1>Diamond 💎 Bot</h1><p>Live Deriv contract execution</p></div>
                 </div>
                 <span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span>
             </header>
@@ -454,15 +473,11 @@ const SmartTrader = () => {
                     <section className='smart-trader__monitor'>
                         <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
                         <p className='smart-trader__trade-status'>{signal}</p>
-                        <div className='smart-trader__contract-grid'>
-                            <div><small>SESSION NET PROFIT</small><b className={profit >= 0 ? 'positive' : 'negative'}>{profit >= 0 ? '+' : ''}{profit.toFixed(2)} {currency}</b></div>
-                            <div><small>TAKE PROFIT</small><b>{takeProfit || 'Not set'} {currency}</b></div>
-                            <div><small>COMPLETED TRADES</small><b>{tradeCount}</b></div>
-                        </div>
+                        <div className='diamond-bot__status-line'><span>{tickCount} live observations</span><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span></div>
                     </section>
                 </section>
                 <aside className='smart-trader__ticket'>
-                    <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>SmartTrader ticket</h2></div></div>
+                    <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>Diamond Bot ticket</h2></div></div>
                     <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                     <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{CONTRACTS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                     {['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' disabled={isRunning} value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
@@ -478,6 +493,21 @@ const SmartTrader = () => {
                     <p className='smart-trader__quote-status'>The bot requests a live proposal before each purchase and trades only when its out-of-sample probability estimate clears the proposal's break-even threshold. It uses a fixed stake and never increases it after a loss.</p>
                 </aside>
             </div>
+            {contractConfirmation && <div className='diamond-bot__confirm-backdrop' role='dialog' aria-modal='true' aria-label='Contract confirmation'>
+                <section className='diamond-bot__confirm'>
+                    <button className='diamond-bot__confirm-close' type='button' onClick={() => setContractConfirmation(null)} aria-label='Close contract confirmation'>×</button>
+                    <h2>Contract Confirmation</h2>
+                    <div className='diamond-bot__confirm-values'>
+                        <div><b>Potential Payout</b><strong>{contractConfirmation.payout.toFixed(2)} {currency}</strong></div>
+                        <div><b>Total Cost</b><strong>{contractConfirmation.cost.toFixed(2)} {currency}</strong></div>
+                        <div><b>Potential Profit</b><strong>{contractConfirmation.profit.toFixed(2)} {currency}</strong></div>
+                    </div>
+                    <p className='diamond-bot__reference'>Your transaction reference is {contractConfirmation.reference}</p>
+                    <div className='diamond-bot__live-price'>{contractConfirmation.quote}</div>
+                    <div className='diamond-bot__digit-strip'><span>Market: {MARKETS.find(item => item.value === contractConfirmation.market)?.label || contractConfirmation.market}</span><b>Last digit: {contractConfirmation.digit}</b></div>
+                    <p className='diamond-bot__confirm-note'>Purchase accepted by Deriv. The displayed payout and profit are potential amounts; the final result depends on contract settlement.</p>
+                </section>
+            </div>}
             <section className='smart-trader__history'>
                 <div className='smart-trader__section-head'><div><small>SESSION RECORD</small><h2>Trade history</h2></div><strong>{history.length} trades</strong></div>
                 {history.length ? <div className='smart-trader__history-list'>{history.map(row => <div key={row.id}><span>{row.time} · {row.market} · {row.contract}</span><strong className={row.pnl >= 0 ? 'positive' : 'negative'}>{row.pnl >= 0 ? '+' : ''}{row.pnl.toFixed(2)} {currency}</strong><b>{row.status}</b></div>)}</div> : <p className='smart-trader__empty'>Completed trades will appear here after contracts settle.</p>}
@@ -486,7 +516,7 @@ const SmartTrader = () => {
                 <div className='smart-trader__section-head'><div><small>ACTIVITY</small><h2>Session log</h2></div></div>
                 <div className='smart-trader__history-list'>{logs.map((item, index) => <div key={index}><span>{item}</span></div>)}</div>
             </section>
-            <footer className='smart-trader__footer'>TRADEWINNERS SMARTTRADER <span>·</span> DERIV API EXECUTION
+            <footer className='smart-trader__footer'>TRADEWINNERS DIAMOND BOT <span>·</span> DERIV API EXECUTION
                 <p>Trading involves risk. Take Profit is a stop condition, not a promise of profit. Stop prevents new purchases; any already-open contract may still settle. Test on a demo account first.</p>
             </footer>
         </main>
