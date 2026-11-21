@@ -425,7 +425,7 @@ const SmartTrader = () => {
         setIsRunning(true);
         setSignal('Collecting live evidence and waiting for a qualified setup');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Fixed stake only; no martingale. The strategy stands aside unless historical evidence clears the live payout break-even threshold.');
-        if (samples.current.length >= 200) requestProposal();
+        // The next live tick will trigger evaluation after the session state has reset.
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
