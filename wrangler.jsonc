@@ -9,6 +9,14 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   },
+  "durable_objects": {
+    "bindings": [
+      { "name": "BOT_CONTROLLERS", "class_name": "BotController" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1-bot-controller", "new_sqlite_classes": ["BotController"] }
+  ],
   "d1_databases": [
     {
       "binding": "TRADING_DB",
