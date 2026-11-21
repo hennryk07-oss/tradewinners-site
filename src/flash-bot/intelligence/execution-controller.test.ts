@@ -21,11 +21,11 @@ describe('fixed stake execution controls', () => {
     const streamed = { ...validProposal, streamed: true };
     const quote = selectBestValidQuote(
       { 1: streamed, 2: { ...streamed, id: 'proposal-2', payout: 1.1 } },
-      { symbol: 'R_10', stake: 0.35, balance: 1 }
+      { symbol: 'R_10', stake: 0.35, balance: 1, digit: 5 }
     );
     expect(quote?.duration).toBe(1);
     expect(quote?.proposal.id).toBe('proposal-1');
-    expect(selectBestValidQuote({ 1: { ...streamed, streamed: false } }, { symbol: 'R_10', stake: 0.35, balance: 1 })).toBeNull();
+    expect(selectBestValidQuote({ 1: { ...streamed, streamed: false } }, { symbol: 'R_10', stake: 0.35, balance: 1, digit: 5 })).toBeNull();
   });
   test('selects only validated positive conservative expected value', () => {
     const quote = selectPositiveExpectedValueQuote(
@@ -56,15 +56,15 @@ describe('fixed stake execution controls', () => {
     expect(quote?.conservativeExpectedNet).toBeGreaterThan(0);
   });
   test('uses proposal IDs only for streamed quotes and direct parameters for unary quotes', () => {
-    const streamed = buildDerivBuyRequest({ proposal: { id: 'stream-id', streamed: true }, cost: 0.35, reqId: 10, stake: 0.35, symbol: '1HZ10V', currency: 'USD', duration: 1 });
+    const streamed = buildDerivBuyRequest({ proposal: { id: 'stream-id', streamed: true, contract_type: 'DIGITOVER', barrier: '2', underlying_symbol: '1HZ10V' }, cost: 0.35, reqId: 10, stake: 0.35, symbol: '1HZ10V', currency: 'USD', duration: 1, digit: 5 });
     expect(streamed).toMatchObject({ buy: 'stream-id', price: 0.35, req_id: 10 });
-    const unary = buildDerivBuyRequest({ proposal: { id: 'informational-id', streamed: false }, cost: 0.35, reqId: 11, stake: 0.35, symbol: 'R_10', currency: 'USD', duration: 2 });
+    const unary = buildDerivBuyRequest({ proposal: { id: 'informational-id', streamed: false, contract_type: 'DIGITOVER', barrier: '2', underlying_symbol: 'R_10' }, cost: 0.35, reqId: 11, stake: 0.35, symbol: 'R_10', currency: 'USD', duration: 2, digit: 5 });
     expect(unary.buy).toBe('1');
     expect(unary.parameters).toEqual({ amount: 0.35, basis: 'stake', contract_type: 'DIGITOVER', currency: 'USD', duration: 2, duration_unit: 't', underlying_symbol: 'R_10', barrier: '2' });
     expect(unary.price).toBe(0.35);
   });
   test('builds an Even/Odd recovery purchase without an Over 2 barrier', () => {
-    const request = buildDerivBuyRequest({ proposal: { id: 'parity-id', streamed: false }, cost: 0.35, reqId: 12, stake: 0.35, symbol: 'R_10', currency: 'USD', duration: 1, contractType: 'DIGITEVEN' });
+    const request = buildDerivBuyRequest({ proposal: { id: 'parity-id', streamed: false, contract_type: 'DIGITEVEN', underlying_symbol: 'R_10' }, cost: 0.35, reqId: 12, stake: 0.35, symbol: 'R_10', currency: 'USD', duration: 1, digit: 5, contractType: 'DIGITEVEN' });
     expect(request.parameters).toEqual({ amount: 0.35, basis: 'stake', contract_type: 'DIGITEVEN', currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol: 'R_10' });
   });
   test('prevents duplicate and overlapping signals', () => {
