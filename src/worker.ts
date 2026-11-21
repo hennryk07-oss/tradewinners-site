@@ -49,7 +49,7 @@ async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Re
  } catch { return json({ error: 'Python background engine is temporarily unavailable.' }, 503); }
 }
 
-async function tradingApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+async function tradingApi(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response | null> {
  if (!url.pathname.startsWith('/api/trading/')) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  const origin = request.headers.get('Origin');
@@ -93,7 +93,7 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
    const serialized = JSON.stringify(details);
    if (serialized.length > 8000) return json({ error: 'Event details exceed the allowed size.' }, 413);
    await env.TRADING_DB.prepare('INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)').bind(eventId, account.account_id, eventType, serialized).run();
-   if (['buy_confirmed','contract_settled','risk_limit_reached','connection_lost','buy_failed'].includes(eventType)) await notifySeven7TradingEvent(env, account.account_id, eventId, eventType, details as Record<string, unknown>);
+   if (['buy_confirmed','contract_settled','risk_limit_reached','connection_lost','buy_failed'].includes(eventType)) ctx.waitUntil(notifySeven7TradingEvent(env, account.account_id, eventId, eventType, details as Record<string, unknown>).catch(() => undefined));
    return json({ accepted: true, event_id: eventId });
   }
   if (url.pathname === '/api/trading/trades' && request.method === 'POST') {
@@ -113,7 +113,7 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
 }
 
 export default {
- async fetch(request: Request, env: Env): Promise<Response> {
+ async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === '/api/deriv/oauth/token') {
    if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -149,7 +149,7 @@ export default {
   if (pythonResponse) return pythonResponse;
   const memberResponse = await handleSeven7MemberApi(request, env, url);
   if (memberResponse) return memberResponse;
-  const tradingResponse = await tradingApi(request, env, url);
+  const tradingResponse = await tradingApi(request, env, url, ctx);
   if (tradingResponse) return tradingResponse;
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
   if (!isPaymentApi) {
