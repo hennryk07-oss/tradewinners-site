@@ -9,23 +9,23 @@ const evidence = (lowerBound: number, validated = true): DurationEvidence => ({
 describe('fixed stake execution controls', () => {
   const validProposal = { id: 'proposal-1', ask_price: 0.35, payout: 1.25, contract_type: 'DIGITOVER', barrier: '2', underlying_symbol: 'R_10', valid_to: 9999999999, spot_time: Math.floor(Date.now() / 1000) };
   test('accepts an exact fixed-stake Over 2 proposal', () => {
-    expect(validateProposal(validProposal, { symbol: 'R_10', stake: 0.35, balance: 1, digit: 5 }).valid).toBe(true);
+    expect(validateProposal(validProposal, { symbol: 'R_10', stake: 0.35, balance: 1 }).valid).toBe(true);
   });
   test('rejects stake changes, wrong barrier, wrong market and expired proposals', () => {
     expect(validateProposal({ ...validProposal, ask_price: 0.4 }, { symbol: 'R_10', stake: 0.35, balance: 1 }).valid).toBe(false);
     expect(validateProposal({ ...validProposal, barrier: '3' }, { symbol: 'R_10', stake: 0.35, balance: 1 }).valid).toBe(false);
     expect(validateProposal({ ...validProposal, underlying_symbol: 'R_25' }, { symbol: 'R_10', stake: 0.35, balance: 1 }).valid).toBe(false);
-    expect(validateProposal({ ...validProposal, valid_to: 1 }, { symbol: 'R_10', stake: 0.35, balance: 1, digit: 5, nowEpoch: 2 }).valid).toBe(false);
+    expect(validateProposal({ ...validProposal, valid_to: 1 }, { symbol: 'R_10', stake: 0.35, balance: 1, nowEpoch: 2 }).valid).toBe(false);
   });
   test('selects the best fresh streamed fixed-stake proposal without historical validation', () => {
     const streamed = { ...validProposal, streamed: true };
     const quote = selectBestValidQuote(
       { 1: streamed, 2: { ...streamed, id: 'proposal-2', payout: 1.1 } },
-      { symbol: 'R_10', stake: 0.35, balance: 1 }
+      { symbol: 'R_10', stake: 0.35, balance: 1, digit: 5 }
     );
     expect(quote?.duration).toBe(1);
     expect(quote?.proposal.id).toBe('proposal-1');
-    expect(selectBestValidQuote({ 1: { ...streamed, streamed: false } }, { symbol: 'R_10', stake: 0.35, balance: 1 })).toBeNull();
+    expect(selectBestValidQuote({ 1: { ...streamed, streamed: false } }, { symbol: 'R_10', stake: 0.35, balance: 1, digit: 5 })).toBeNull();
   });
   test('selects only validated positive conservative expected value', () => {
     const quote = selectPositiveExpectedValueQuote(
@@ -64,7 +64,7 @@ describe('fixed stake execution controls', () => {
     expect(unary.price).toBe(0.35);
   });
   test('builds an Even/Odd recovery purchase without an Over 2 barrier', () => {
-    const request = buildDerivBuyRequest({ proposal: { id: 'parity-id', streamed: false }, cost: 0.35, reqId: 12, stake: 0.35, symbol: 'R_10', currency: 'USD', duration: 1, digit: 5, contractType: 'DIGITEVEN' });
+    const request = buildDerivBuyRequest({ proposal: { id: 'parity-id', streamed: false, contract_type: 'DIGITEVEN', underlying_symbol: 'R_10' }, cost: 0.35, reqId: 12, stake: 0.35, symbol: 'R_10', currency: 'USD', duration: 1, digit: 5, contractType: 'DIGITEVEN' });
     expect(request.parameters).toEqual({ amount: 0.35, basis: 'stake', contract_type: 'DIGITEVEN', currency: 'USD', duration: 1, duration_unit: 't', underlying_symbol: 'R_10' });
   });
   test('prevents duplicate and overlapping signals', () => {
