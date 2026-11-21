@@ -33,6 +33,19 @@ jobs:
       - name: Build production assets
         run: npm run build
 
+      - name: Set up uv for the Python background engine
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: python-worker/pyproject.toml
+
+      - name: Deploy private Python background engine
+        working-directory: python-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: fde01fa2a0c6bbb206b62e3f6509497b
+        run: uv run pywrangler deploy
+
       - name: Apply trading database migrations
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
