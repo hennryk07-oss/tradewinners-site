@@ -3,20 +3,20 @@ import {
     getAuthInfo,
     initiateLogin,
     SMART_TRADER_APP_ID,
-    getDiamondMatchesRedirectUri,
+    getSmartTraderRedirectUri,
 } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
-    buildDiamondMatchesProposal,
-    validateDiamondMatchesProposal,
+    buildSmartTraderProposal,
+    validateSmartTraderProposal,
     analyzeDigitCandidates,
-    analyzeDiamondMatches,
-    type DiamondMatchesOptions,
-    type DiamondMatchesTick,
-} from '@/flash-bot/intelligence/diamond-matches-engine';
+    analyzeSmartTrader,
+    type SmartTraderOptions,
+    type SmartTraderTick,
+} from '@/flash-bot/intelligence/smart-trader-engine';
 import { evaluateBackgroundLayers } from '@/flash-bot/intelligence/background-analysis-layers';
 import { analyzeDigitMetrics, analyzeRepetitionPatterns, processDigitSamples, recognizeLastDigit } from '@/flash-bot/intelligence/digit-match-engine';
-import './diamond-matches.scss';
+import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
 type TradeRow = { id: string; contract: string; market: string; pnl: number; status: string; time: string };
@@ -47,14 +47,14 @@ const digitFromQuote = (quote: number, pipSize: number) =>
 const DiamondMatches = () => {
     const socket = useRef<WebSocket | null>(null);
     const reqId = useRef(20);
-    const samples = useRef<DiamondMatchesTick[]>([]);
+    const samples = useRef<SmartTraderTick[]>([]);
     const running = useRef(false);
     const pendingProposal = useRef(false);
     const pendingProposalId = useRef(0);
     const pendingBuyId = useRef(0);
     const proposalSubscriptionId = useRef<number | null>(null);
     const openTrade = useRef<OpenTrade | null>(null);
-    const latestOptions = useRef<DiamondMatchesOptions | null>(null);
+    const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
     const scanStartedAt = useRef(0);
@@ -134,7 +134,7 @@ const DiamondMatches = () => {
             const processedSamples = processDigitSamples(samples.current);
             const metrics = analyzeDigitMetrics(processedSamples);
             const repetition = analyzeRepetitionPatterns(processedSamples);
-            const scanTicks: DiamondMatchesTick[] = processedSamples.map(sample => ({ quote: sample.quote ?? 0, digit: sample.digit, epoch: sample.epoch }));
+            const scanTicks: SmartTraderTick[] = processedSamples.map(sample => ({ quote: sample.quote ?? 0, digit: sample.digit, epoch: sample.epoch }));
             const scan = analyzeDigitCandidates(scanTicks, 'DIGITMATCH', current.duration);
             if (!scan.best) {
                 setSignal(scan.reason);
@@ -147,7 +147,7 @@ const DiamondMatches = () => {
         }
         const id = ++reqId.current;
         try {
-            const payload = buildDiamondMatchesProposal(current);
+            const payload = buildSmartTraderProposal(current);
             payload.subscribe = 1;
             pendingProposal.current = true;
             pendingProposalId.current = id;
@@ -267,13 +267,13 @@ const DiamondMatches = () => {
                     setSignal('No trade: Deriv proposal digit did not match the selected scanner digit.');
                     return;
                 }
-                const validation = validateDiamondMatchesProposal(proposal, current);
+                const validation = validateSmartTraderProposal(proposal, current);
                 if (!validation.valid) {
                     setSignal(validation.reason);
                     return;
                 }
                 if (current.contractType === 'DIGITMATCH') {
-                    const evidence = analyzeDiamondMatches(samples.current, current, Number(proposal.payout));
+                    const evidence = analyzeSmartTrader(samples.current, current, Number(proposal.payout));
                     if (evidence.decision !== 'TRADE') {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                         proposalSubscriptionId.current = null;
@@ -437,7 +437,7 @@ const DiamondMatches = () => {
         try {
             await initiateLogin({
                 clientId: SMART_TRADER_APP_ID,
-                redirectUri: getDiamondMatchesRedirectUri(),
+                redirectUri: getSmartTraderRedirectUri(),
                 scopes: 'trade',
                 tokenExchangeUrl: '/api/deriv/oauth/token',
                 storageKey: 'diamond-matches',
@@ -499,7 +499,7 @@ const DiamondMatches = () => {
             setError('Collect at least 200 live and historical ticks before starting automatic digit selection.');
             return;
         }
-        const options: DiamondMatchesOptions = {
+        const options: SmartTraderOptions = {
             symbol: market,
             contractType,
             currency,
@@ -509,7 +509,7 @@ const DiamondMatches = () => {
             ...(barrierRequired ? { barrier: '0' } : {}),
         };
         try {
-            buildDiamondMatchesProposal(options);
+            buildSmartTraderProposal(options);
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Invalid trading parameters.');
             return;
