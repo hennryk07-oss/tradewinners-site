@@ -119,6 +119,7 @@ const SmartTrader = () => {
         const id = ++reqId.current;
         try {
             const payload = buildSmartTraderProposal(current);
+            delete payload.subscribe;
             pendingProposal.current = true;
             pendingProposalId.current = id;
             setSignal('Checking live Deriv proposal');
@@ -151,7 +152,6 @@ const SmartTrader = () => {
             setStatus('Connected · ' + selected.account_type.toUpperCase());
             ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: 1 }));
             ws.send(JSON.stringify({ portfolio: 1, req_id: 2 }));
-            ws.send(JSON.stringify({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: 3 }));
             log('Deriv session connected. Checking account and open positions.');
         };
         ws.onmessage = event => {
