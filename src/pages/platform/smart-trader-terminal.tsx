@@ -7,7 +7,6 @@ import {
 } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
-    analyzeSmartTrader,
     buildSmartTraderProposal,
     validateSmartTraderProposal,
     type SmartTraderOptions,
@@ -17,7 +16,7 @@ import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
 type TradeRow = { id: string; contract: string; market: string; pnl: number; status: string; time: string };
-type ContractConfirmation = { reference: string; payout: number; cost: number; profit: number; market: string; contract: string; quote: string; digit: string };
+type ContractConfirmation = { reference: string; payout: number; cost: number; profit: number; market: string; contract: string; barrier: string; quote: string; digit: string };
 
 const MARKETS = [
     { value: 'R_10', label: 'Volatility 10' },
@@ -56,6 +55,7 @@ const SmartTrader = () => {
     const pendingProposal = useRef(false);
     const pendingProposalId = useRef(0);
     const pendingBuyId = useRef(0);
+    const proposalSubscriptionId = useRef<number | null>(null);
     const openTrade = useRef<OpenTrade | null>(null);
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
@@ -131,7 +131,8 @@ const SmartTrader = () => {
         const id = ++reqId.current;
         try {
             const payload = buildSmartTraderProposal(current);
-            delete payload.subscribe;
+            // Deriv requires a streaming proposal ID for a purchase.
+            payload.subscribe = 1;
             pendingProposal.current = true;
             pendingProposalId.current = id;
             setSignal('Checking live Deriv proposal');
@@ -226,16 +227,14 @@ const SmartTrader = () => {
                 if (!running.current) return;
                 const current = latestOptions.current;
                 if (!current || !data.proposal) return;
+                proposalSubscriptionId.current = Number(data.subscription?.id) || null;
                 const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol };
                 const validation = validateSmartTraderProposal(proposal, current);
                 if (!validation.valid) {
                     setSignal(validation.reason);
                     return;
                 }
-                const decision = analyzeSmartTrader(samples.current, current, Number(proposal.payout));
-                setSignal('Live proposal accepted · ' + decision.reason);
-                // Start means automatic execution: do not silently stand aside on the statistical filter.
-                // The live Deriv proposal is still validated for market, contract, stake and freshness.
+                setSignal('Live proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (!Number.isFinite(amount) || amount > Number(balanceRef.current)) {
@@ -244,11 +243,13 @@ const SmartTrader = () => {
                 }
                 const buyReqId = ++reqId.current;
                 pendingBuyId.current = buyReqId;
-                setSignal('Qualified signal · submitting one purchase');
+                setSignal('Submitting purchase from the live Deriv quote');
                 send({ buy: proposal.id, price: amount, req_id: buyReqId });
             }
             if (data.msg_type === 'buy' && data.buy?.contract_id && Number(data.req_id) === pendingBuyId.current) {
                 pendingBuyId.current = 0;
+                if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                proposalSubscriptionId.current = null;
                 portfolioClearRef.current = false;
                 openTrade.current = {
                     contract_id: Number(data.buy.contract_id),
@@ -261,6 +262,7 @@ const SmartTrader = () => {
                     reference: String(data.buy.transaction_id || data.buy.contract_id),
                     payout, cost: paid, profit: payout - paid,
                     market: marketRef.current, contract: latestOptions.current?.contractType || 'Contract',
+                    barrier: latestOptions.current?.barrier || '',
                     quote: samples.current.length ? samples.current[samples.current.length - 1].quote.toString() : '--',
                     digit: samples.current.length ? String(samples.current[samples.current.length - 1].digit) : '—',
                 });
@@ -443,9 +445,10 @@ const SmartTrader = () => {
         pendingBuyId.current = 0;
         running.current = true;
         setIsRunning(true);
-        setSignal('Collecting live evidence and waiting for a qualified setup');
-        log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Fixed stake only; no martingale. The strategy stands aside unless historical evidence clears the live payout break-even threshold.');
-        // The next live tick will trigger evaluation after the session state has reset.
+        setSignal('Requesting a live Deriv quote now');
+        log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Requesting a fresh live quote for immediate purchase. Fixed stake only; no martingale.');
+        // Request immediately on Start rather than waiting for another market tick.
+        requestProposalRef.current();
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
@@ -491,7 +494,7 @@ const SmartTrader = () => {
                         <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected}>▶ START</button>
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
-                    <p className='smart-trader__quote-status'>The bot requests a live proposal before each purchase and trades only when its out-of-sample probability estimate clears the proposal's break-even threshold. It uses a fixed stake and never increases it after a loss.</p>
+                    <p className='smart-trader__quote-status'>Press Start to request a fresh live Deriv quote and submit the purchase automatically. Fixed stake only; no martingale.</p>
                 </aside>
             </div>
             {contractConfirmation && <div className='diamond-bot__confirm-backdrop' role='dialog' aria-modal='true' aria-label='Contract confirmation'>
@@ -505,21 +508,28 @@ const SmartTrader = () => {
                     </div>
                     <p className='diamond-bot__reference'>Your transaction reference is {contractConfirmation.reference}</p>
                     <div className='diamond-bot__live-price'>{contractConfirmation.quote}</div>
-                    <div className='diamond-bot__digit-strip'><span>Market: {MARKETS.find(item => item.value === contractConfirmation.market)?.label || contractConfirmation.market}</span><b>Last digit: {contractConfirmation.digit}</b></div>
+                    <div className='diamond-bot__digit-strip' aria-label='Digit outcome display'>
+                        <div className='diamond-bot__digit-market'>Market: {MARKETS.find(item => item.value === contractConfirmation.market)?.label || contractConfirmation.market}</div>
+                        <div className='diamond-bot__digit-row'>{Array.from({ length: 10 }, (_, digit) => {
+                            const type = contractConfirmation.contract;
+                            const barrier = Number(contractConfirmation.barrier);
+                            const wins = type === 'DIGITOVER' ? digit > barrier
+                                : type === 'DIGITUNDER' ? digit < barrier
+                                : type === 'DIGITMATCH' ? digit === barrier
+                                : type === 'DIGITDIFF' ? digit !== barrier
+                                : type === 'DIGITEVEN' ? digit % 2 === 0
+                                : type === 'DIGITODD' ? digit % 2 === 1 : false;
+                            const landed = Number(contractConfirmation.digit) === digit;
+                            return <span key={digit} className={'diamond-bot__digit-cell' + (wins ? ' is-winning' : '') + (landed ? ' is-landed' : '')}>
+                                {digit}{landed && <small>1/1</small>}
+                            </span>;
+                        })}</div>
+                        <b>Last digit: {contractConfirmation.digit}</b>
+                    </div>
                     <p className='diamond-bot__confirm-note'>Purchase accepted by Deriv. The displayed payout and profit are potential amounts; the final result depends on contract settlement.</p>
                 </section>
             </div>}
-            <section className='smart-trader__history'>
-                <div className='smart-trader__section-head'><div><small>SESSION RECORD</small><h2>Trade history</h2></div><strong>{history.length} trades</strong></div>
-                {history.length ? <div className='smart-trader__history-list'>{history.map(row => <div key={row.id}><span>{row.time} · {row.market} · {row.contract}</span><strong className={row.pnl >= 0 ? 'positive' : 'negative'}>{row.pnl >= 0 ? '+' : ''}{row.pnl.toFixed(2)} {currency}</strong><b>{row.status}</b></div>)}</div> : <p className='smart-trader__empty'>Completed trades will appear here after contracts settle.</p>}
-            </section>
-            <section className='smart-trader__history'>
-                <div className='smart-trader__section-head'><div><small>ACTIVITY</small><h2>Session log</h2></div></div>
-                <div className='smart-trader__history-list'>{logs.map((item, index) => <div key={index}><span>{item}</span></div>)}</div>
-            </section>
-            <footer className='smart-trader__footer'>TRADEWINNERS DIAMOND BOT <span>·</span> DERIV API EXECUTION
-                <p>Trading involves risk. Take Profit is a stop condition, not a promise of profit. Stop prevents new purchases; any already-open contract may still settle. Test on a demo account first.</p>
-            </footer>
+
         </main>
     );
 };
