@@ -1,7 +1,7 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-interface Env { ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database }
+interface Env { ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -30,6 +30,21 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
  const origin = request.headers.get('Origin');
  if (origin && origin !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  if (!env.TRADING_DB) return json({ error: 'Trading database is not configured.' }, 503);
+
+  const botAction = url.pathname.match(/^\/api\/trading\/bot\/(start|stop|emergency-stop|status)$/);
+  if (botAction) {
+   if (!['GET','POST'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405);
+   const botBody = request.method === 'POST' ? await readJson(request) : null;
+   const botAccountId = request.method === 'GET' ? url.searchParams.get('account_id') : botBody?.account_id;
+   if (!validAccountId(botAccountId)) return json({ error: 'A valid Deriv account_id is required.' }, 400);
+   if (request.method === 'POST' && !origin) return json({ error: 'Origin header is required.' }, 403);
+   const verified = await verifyDerivAccount(request, botAccountId);
+   if (!verified) return json({ error: 'Deriv account authorization failed.' }, 401);
+   if (verified.account_type !== 'demo') return json({ error: 'The background bot controller is restricted to demo accounts.' }, 403);
+   const id = env.BOT_CONTROLLERS.idFromName(verified.account_id);
+   const controller = env.BOT_CONTROLLERS.get(id);
+   return controller.fetch(new Request(`https://bot-controller/${botAction[1]}`, { method: request.method, headers: { 'content-type': 'application/json' }, body: request.method === 'POST' ? JSON.stringify({ account_id: verified.account_id }) : undefined }));
+  }
  if (url.pathname === '/api/trading/health') {
   if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
   try {
@@ -143,3 +158,6 @@ export default {
   } catch{return json({error:'Deriv services are temporarily unavailable. Please try again.'},502);}
  }
 };
+
+
+export { BotController } from './trading/bot-controller';
