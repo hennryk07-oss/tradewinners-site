@@ -103,7 +103,7 @@ function App() {
                 ? ['auth_info', 'deriv_accounts', 'active_loginid', 'account_type'].map(key => [key, localStorage.getItem(key)] as const)
                 : null;
             try {
-                const authInfo = await handleOAuthCallback(window.location.href, smartTraderAuthorizationPending ?
+                const authInfo = await handleOAuthCallback(window.location.href, smartTraderAuthorizationPending ? {
                     clientId: SMART_TRADER_APP_ID,
                     redirectUri: getSmartTraderRedirectUri(),
                     scopes: 'trade',
