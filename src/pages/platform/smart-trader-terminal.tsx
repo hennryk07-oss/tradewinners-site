@@ -210,7 +210,7 @@ const SmartTrader = () => {
             if (data.msg_type === 'contracts_for' && data.contracts_for) {
                 const types = (data.contracts_for.available || []).map((item: any) => item.contract_type).filter((value: unknown): value is string => typeof value === 'string');
                 setAvailableContractTypes(types);
-                if (types.length && !types.includes(contractType)) setContractType(types[0]);
+                if (types.length) setContractType(current => types.includes(current) ? current : types[0]);
             }
             if (data.msg_type === 'balance' && data.balance) {
                 const amount = Number(data.balance.balance);
