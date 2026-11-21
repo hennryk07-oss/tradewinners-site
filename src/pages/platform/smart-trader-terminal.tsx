@@ -203,7 +203,7 @@ const SmartTrader = () => {
         void fetch('/api/trading/trades', {
             method: 'POST',
             headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
-            body: JSON.stringify({ account_id: linked.account_id, ...record }),
+            body: JSON.stringify({ account_id: linked.account_id, strategy_id: 'smart-trader-diamond', ...record }),
         }).catch(() => undefined);
     }, []);
 
