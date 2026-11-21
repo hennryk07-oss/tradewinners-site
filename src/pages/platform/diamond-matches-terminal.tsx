@@ -440,7 +440,6 @@ const DiamondMatches = () => {
                 redirectUri: getSmartTraderRedirectUri(),
                 scopes: 'trade',
                 tokenExchangeUrl: '/api/deriv/oauth/token',
-                storageKey: 'diamond-matches',
             });
         } catch (e) {
             sessionStorage.removeItem('tw_diamond_matches_oauth_pending');
