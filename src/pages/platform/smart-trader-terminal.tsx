@@ -390,15 +390,19 @@ const SmartTrader = () => {
                     consecutiveLosses.current += 1;
                     const losses = consecutiveLosses.current;
                     setLossStreak(losses);
-                    const maxRecoveryLosses = recoveryEnabledRef.current ? recoveryLevelRef.current : 3;
-                    if (losses > maxRecoveryLosses) {
+                    if (recoveryEnabledRef.current && losses > recoveryLevelRef.current) {
                         currentStake.current = baseStake.current;
                         if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
                         setNextStake(baseStake.current);
                         cooldownUntil.current = Date.now() + 30000;
                         setCooldownSeconds(30);
                         setSignal('Recovery limit exceeded · 30-second safety cooldown');
-                        log('Recovery level ' + maxRecoveryLosses + ' exceeded. Trading paused for 30 seconds; stake reset to base.');
+                        log('Recovery level ' + recoveryLevelRef.current + ' exceeded. Trading paused for 30 seconds; stake reset to base.');
+                    } else if (!recoveryEnabledRef.current && losses > 3) {
+                        currentStake.current = baseStake.current;
+                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
+                        setNextStake(baseStake.current);
+                        stop('Three consecutive losses reached the safety cap. Automation stopped; review settings before restarting.');
                     } else if (martingaleEnabledRef.current) {
                         currentStake.current = Number((currentStake.current * 1.5).toFixed(2));
                         if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: currentStake.current };
@@ -645,7 +649,7 @@ const SmartTrader = () => {
                         <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
                         <p className='smart-trader__trade-status'>{signal}</p>
                         <div className='diamond-bot__status-line'><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span><span>Next stake: {nextStake.toFixed(2)} {currency}</span></div>
-                        {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'LEVEL 4 · SAFETY PAUSE' : 'RECOVERY TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
+                        {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'LEVEL 4 · SAFETY PAUSE' : recoveryEnabled ? 'RECOVERY TRACKER' : 'LOSS TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
                     </section>
                 </section>
                 <aside className='smart-trader__ticket'>
