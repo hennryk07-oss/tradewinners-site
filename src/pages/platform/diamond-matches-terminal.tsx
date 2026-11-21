@@ -48,6 +48,7 @@ const DiamondMatches = () => {
     const socket = useRef<WebSocket | null>(null);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
+    const historyPrices = useRef<{ prices: number[]; times: number[] } | null>(null);
     const running = useRef(false);
     const pendingProposal = useRef(false);
     const pendingProposalId = useRef(0);
@@ -230,20 +231,31 @@ const DiamondMatches = () => {
             if (data.msg_type === 'history' && data.history) {
                 const prices: number[] = data.history.prices || [];
                 const times: number[] = data.history.times || [];
-                const pip = 2;
-                samples.current = prices.map((price, index) => ({
-                    quote: Number(price),
-                    digit: digitFromQuote(Number(price), pip),
-                    epoch: Number(times[index] || 0),
-                })).filter(item => Number.isFinite(item.quote)).slice(-600);
-                setTickCount(samples.current.length);
+                // Deriv's history payload may not include quote precision. Keep raw
+                // prices until the first live tick supplies the market's pip_size.
+                historyPrices.current = { prices, times };
+                samples.current = [];
+                setTickCount(0);
                 send({ ticks: marketRef.current, subscribe: 1, req_id: ++reqId.current });
-                setSignal('History loaded · waiting for live ticks');
-                log('Loaded ' + samples.current.length + ' historical ticks for the selected market.');
+                setSignal('History received · confirming market precision from live tick');
+                log('Received ' + prices.length + ' historical prices. Waiting for the live market precision before digit analysis.');
             }
             if (data.msg_type === 'tick' && data.tick) {
                 const quote = Number(data.tick.quote);
-                const pip = Number(data.tick.pip_size || 2);
+                const pip = Number(data.tick.pip_size);
+                if (!Number.isInteger(pip) || pip < 0 || pip > 10) {
+                    stop('Deriv did not provide valid quote precision. Automation stopped without trading.');
+                    return;
+                }
+                if (historyPrices.current) {
+                    const historical = historyPrices.current;
+                    samples.current = historical.prices.map((price, index) => ({
+                        quote: Number(price),
+                        digit: digitFromQuote(Number(price), pip),
+                        epoch: Number(historical.times[index] || 0),
+                    })).filter(item => Number.isFinite(item.quote)).slice(-600);
+                    historyPrices.current = null;
+                }
                 const digit = digitFromQuote(quote, pip);
                 const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
                 samples.current = [...samples.current, sample].slice(-600);
@@ -423,6 +435,7 @@ const DiamondMatches = () => {
     useEffect(() => {
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
         samples.current = [];
+        historyPrices.current = null;
         setTickCount(0);
         send({ forget_all: 'ticks' });
         send({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: ++reqId.current });
