@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timezone
 
 from tradewinners_engine.order_ledger import (
     IdempotencyConflict, InvalidOrderTransition, OrderIntent, OrderLedger,
@@ -72,3 +73,35 @@ def test_invalid_state_transition_is_rejected(tmp_path):
     order, _ = ledger.prepare(intent())
     with pytest.raises(InvalidOrderTransition):
         ledger.record_settled(order["order_id"], {"status": "won"})
+
+
+def test_risk_context_counts_unresolved_orders_and_realized_daily_profit(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    as_of = datetime.now(timezone.utc)
+
+    open_order, _ = ledger.prepare(intent(idempotency_key="stable-open-0001"))
+    assert ledger.claim_submission(open_order["order_id"])
+    ledger.record_open(open_order["order_id"], "123456")
+
+    unknown_order, _ = ledger.prepare(intent(idempotency_key="stable-unknown-01"))
+    assert ledger.claim_submission(unknown_order["order_id"])
+    ledger.record_unknown(unknown_order["order_id"], "response lost")
+
+    settled_order, _ = ledger.prepare(intent(idempotency_key="stable-settled-01"))
+    assert ledger.claim_submission(settled_order["order_id"])
+    ledger.record_open(settled_order["order_id"], "123457")
+    ledger.record_settled(settled_order["order_id"], {"status": "won", "profit": 0.27})
+
+    prepared_order, _ = ledger.prepare(intent(idempotency_key="stable-prepared-01"))
+
+    context = ledger.risk_context("VRTC123456", as_of=as_of)
+    assert context["trades_today"] == 3
+    assert context["open_trades"] == 2  # UNKNOWN is conservatively treated as exposure.
+    assert context["realized_daily_pnl"] == pytest.approx(0.27)
+    assert context["timezone"] == "UTC"
+
+
+def test_risk_context_rejects_naive_clock(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    with pytest.raises(ValueError, match="timezone-aware"):
+        ledger.risk_context("VRTC123456", as_of=datetime(2026, 11, 21))
