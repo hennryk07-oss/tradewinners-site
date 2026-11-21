@@ -80,7 +80,20 @@ const SmartTrader = () => {
     const [selectedTick, setSelectedTick] = useState('5');
     const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm' | 'h' | 'd'>('t');
     const [prediction, setPrediction] = useState('5');
-    const [stake, setStake] = useState('1.00');
+    const [stake, setStake] = useState('0.35');
+    const [martingaleEnabled, setMartingaleEnabled] = useState(false);
+    const [recoveryEnabled, setRecoveryEnabled] = useState(false);
+    const [recoveryLevel, setRecoveryLevel] = useState('3');
+    const [lossStreak, setLossStreak] = useState(0);
+    const [nextStake, setNextStake] = useState(0.35);
+    const [cooldownSeconds, setCooldownSeconds] = useState(0);
+    const baseStake = useRef(0.35);
+    const currentStake = useRef(0.35);
+    const consecutiveLosses = useRef(0);
+    const martingaleEnabledRef = useRef(false);
+    const recoveryEnabledRef = useRef(false);
+    const recoveryLevelRef = useRef(3);
+    const cooldownUntil = useRef(0);
     const [duration, setDuration] = useState('7');
     const [takeProfit, setTakeProfit] = useState('');
     const [stopLoss, setStopLoss] = useState('');
@@ -111,6 +124,25 @@ const SmartTrader = () => {
     balanceRef.current = balance;
     takeProfitRef.current = takeProfit;
     stopLossRef.current = stopLoss;
+
+    useEffect(() => {
+        if (cooldownSeconds <= 0) return;
+        const timer = window.setInterval(() => setCooldownSeconds(value => Math.max(0, value - 1)), 1000);
+        return () => window.clearInterval(timer);
+    }, [cooldownSeconds]);
+
+    useEffect(() => {
+        if (cooldownSeconds === 0 && cooldownUntil.current > 0 && Date.now() >= cooldownUntil.current) {
+            cooldownUntil.current = 0;
+            consecutiveLosses.current = 0;
+            setLossStreak(0);
+            if (running.current) {
+                setSignal('Recovery cooldown complete · returning to base stake');
+                log('30-second recovery cooldown complete. Returning to the base stake.');
+                requestProposalRef.current();
+            }
+        }
+    }, [cooldownSeconds, log]);
 
     const playWinChime = useCallback(() => {
         const context = winAudioContext.current;
@@ -159,6 +191,7 @@ const SmartTrader = () => {
     const requestProposal = useCallback(() => {
         const current = latestOptions.current;
         if (!current || !running.current || pendingProposal.current || openTrade.current || !portfolioClearRef.current) return;
+        if (cooldownUntil.current > Date.now()) return;
         if (Date.now() - lastEntryAt.current < 12000) return;
         if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
             stop('Maximum trade count reached. Automation stopped.');
@@ -347,6 +380,40 @@ const SmartTrader = () => {
                 if (pnl > 0) playWinChime();
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
+                if (pnl >= 0) {
+                    consecutiveLosses.current = 0;
+                    currentStake.current = baseStake.current;
+                    if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
+                    setLossStreak(0);
+                    setNextStake(baseStake.current);
+                } else {
+                    consecutiveLosses.current += 1;
+                    const losses = consecutiveLosses.current;
+                    setLossStreak(losses);
+                    if (recoveryEnabledRef.current && losses > recoveryLevelRef.current) {
+                        currentStake.current = baseStake.current;
+                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
+                        setNextStake(baseStake.current);
+                        cooldownUntil.current = Date.now() + 30000;
+                        setCooldownSeconds(30);
+                        setSignal('Recovery limit exceeded · 30-second safety cooldown');
+                        log('Recovery level ' + recoveryLevelRef.current + ' exceeded. Trading paused for 30 seconds; stake reset to base.');
+                    } else if (!recoveryEnabledRef.current && losses > 3) {
+                        currentStake.current = baseStake.current;
+                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
+                        setNextStake(baseStake.current);
+                        stop('Three consecutive losses reached the safety cap. Automation stopped; review settings before restarting.');
+                    } else if (martingaleEnabledRef.current) {
+                        currentStake.current = Number((currentStake.current * 1.5).toFixed(2));
+                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: currentStake.current };
+                        setNextStake(currentStake.current);
+                        log('Loss ' + losses + ': Martingale 1.5× set the next stake to ' + currentStake.current.toFixed(2) + ' ' + currencyRef.current + '.');
+                    } else {
+                        currentStake.current = baseStake.current;
+                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
+                        setNextStake(baseStake.current);
+                    }
+                }
                 setProfit(sessionProfit.current);
                 setTradeCount(value => value + 1);
                 setHistory(rows => [{
@@ -366,6 +433,7 @@ const SmartTrader = () => {
                 const lossLimit = Number(stopLossRef.current);
                 if (running.current && target > 0 && sessionProfit.current >= target) stop('Take Profit reached. New trades stopped.');
                 else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
+                else if (running.current && cooldownUntil.current > Date.now()) setSignal('Recovery limit exceeded · 30-second safety cooldown');
                 else if (running.current) setSignal('Trade settled · scanning for the next qualified signal');
             }
         };
@@ -470,8 +538,8 @@ const SmartTrader = () => {
         const target = Number(takeProfit);
         const lossLimit = Number(stopLoss);
         const ticks = Number(duration);
-        if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(target) || target <= 0 || !Number.isInteger(ticks) || ticks < 1) {
-            setError('Enter a positive stake, a Take Profit target, and a whole-number duration.');
+        if (!Number.isFinite(amount) || amount < 0.35 || !Number.isFinite(target) || target <= 0 || !Number.isInteger(ticks) || ticks < 1) {
+            setError('Minimum stake is 0.35. Enter a valid stake, Take Profit target, and whole-number duration.');
             return;
         }
         if (stopLoss.trim() && (!Number.isFinite(lossLimit) || lossLimit <= 0)) {
@@ -526,6 +594,16 @@ const SmartTrader = () => {
             try { winAudioContext.current = new AudioContext(); } catch { /* Audio is optional; trading must remain available. */ }
         }
         if (winAudioContext.current?.state === 'suspended') void winAudioContext.current.resume().catch(() => {});
+        baseStake.current = amount;
+        currentStake.current = amount;
+        consecutiveLosses.current = 0;
+        martingaleEnabledRef.current = martingaleEnabled;
+        recoveryEnabledRef.current = recoveryEnabled;
+        recoveryLevelRef.current = Number(recoveryLevel);
+        cooldownUntil.current = 0;
+        setCooldownSeconds(0);
+        setLossStreak(0);
+        setNextStake(amount);
         latestOptions.current = options;
         sessionProfit.current = 0;
         setProfit(0);
@@ -537,7 +615,7 @@ const SmartTrader = () => {
         running.current = true;
         setIsRunning(true);
         setSignal('Requesting a live Deriv quote now');
-        log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Requesting a fresh live quote for immediate purchase. Fixed stake only; no martingale.');
+        log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
         // Request immediately on Start rather than waiting for another market tick.
         requestProposalRef.current();
     };
@@ -566,11 +644,12 @@ const SmartTrader = () => {
                 <section className='smart-trader__chart-wrap'>
                     <div className='smart-trader__section-head'><div><small>LIVE MARKET</small><h2>{MARKETS.find(item => item.value === market)?.label || market}</h2></div><strong>{latestQuote}</strong></div>
                     <div className='smart-trader__live-chart-card'><div className='smart-trader__chart-title'><div><small>DERIV LIVE PRICE CHART</small><h3>{MARKETS.find(item => item.value === market)?.label || market}</h3></div><strong>{latestQuote}</strong></div><div className='smart-trader__chart-canvas'>{chartValues.length > 1 ? <svg viewBox='0 0 720 210' preserveAspectRatio='none' role='img' aria-label='Live Deriv tick price chart'><defs><linearGradient id='seven7-chart-fill' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stopColor='#e8bd62' stopOpacity='.32'/><stop offset='100%' stopColor='#e8bd62' stopOpacity='0'/></linearGradient></defs><polyline points={chartValues.map((value, index) => `${(index / Math.max(chartValues.length - 1, 1)) * 720},${190 - ((value - Math.min(...chartValues)) / Math.max(Math.max(...chartValues) - Math.min(...chartValues), Math.abs(Math.max(...chartValues)) * 0.000001, 0.0000001)) * 170}`).join(' ')} fill='none' stroke='#e8bd62' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'/></svg> : <div className='smart-trader__chart-empty'>Connect Deriv to load live market ticks and draw the chart.</div>}</div><div className='smart-trader__chart-foot'><span>● LIVE DERIV TICKS</span><span>{chartValues.length} plotted points</span></div></div>
-                    <div className='smart-trader__market-ticker'><small>LIVE LAST DIGIT</small><strong>{lastDigit}</strong><span>{tickCount} historical/live observations collected</span><p>Market ticks are used to evaluate historical outcomes. A signal is not a guarantee of future results.</p></div>
+                    <div className='smart-trader__market-ticker'><small>LIVE LAST DIGIT</small><strong>{lastDigit}</strong></div>
                     <section className='smart-trader__monitor'>
                         <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
                         <p className='smart-trader__trade-status'>{signal}</p>
-                        <div className='diamond-bot__status-line'><span>{tickCount} live observations</span><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span></div>
+                        <div className='diamond-bot__status-line'><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span><span>Next stake: {nextStake.toFixed(2)} {currency}</span></div>
+                        {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'LEVEL 4 · SAFETY PAUSE' : recoveryEnabled ? 'RECOVERY TRACKER' : 'LOSS TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
                     </section>
                 </section>
                 <aside className='smart-trader__ticket'>
@@ -584,7 +663,10 @@ const SmartTrader = () => {
                     {contractType === 'ACCU' && <label>ACCUMULATOR GROWTH RATE<input type='number' min='0.001' step='0.001' disabled={isRunning} value={growthRate} onChange={e => setGrowthRate(e.target.value)} /></label>}
                     {['TICKHIGH','TICKLOW'].includes(contractType) && <label>PREDICTED TICK NUMBER<input type='number' min='1' step='1' disabled={isRunning} value={selectedTick} onChange={e => setSelectedTick(e.target.value)} /></label>}
                     <label>DURATION UNIT<select value={durationUnit} disabled={isRunning} onChange={e => setDurationUnit(e.target.value as 't' | 's' | 'm' | 'h' | 'd')}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option><option value='h'>Hours</option><option value='d'>Days</option></select></label>
-                    <label>STAKE ({currency})<input type='number' min='0.35' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
+                    <label>BASE STAKE ({currency})<input type='number' min='0.35' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
+                    <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' disabled={isRunning} checked={martingaleEnabled} onChange={e => setMartingaleEnabled(e.target.checked)} /><small>{martingaleEnabled ? 'ON · next stake increases after a loss' : 'OFF · fixed base stake'}</small></label>
+                    <label className='smart-trader__toggle-row'><span>RECOVERY MODE</span><input type='checkbox' disabled={isRunning} checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} /><small>{recoveryEnabled ? 'ON · manual recovery limit selected below' : 'OFF · not activated automatically'}</small></label>
+                    {recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
                     <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>
                     <label>TAKE PROFIT TARGET ({currency})<input type='number' min='0.01' step='0.01' placeholder='Enter your target' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
@@ -593,7 +675,7 @@ const SmartTrader = () => {
                         <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected}>▶ START</button>
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
-                    <p className='smart-trader__quote-status'>Press Start to request a fresh live Deriv quote and submit the purchase automatically. Fixed stake only; no martingale.</p>
+                    <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Minimum stake 0.35 · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
                 </aside>
             </div>
             {contractConfirmation && <div className={'diamond-bot__confirm-backdrop' + (contractConfirmation.outcome ? ' has-settled ' + contractConfirmation.outcome : '')} role='dialog' aria-modal='true' aria-label='Contract confirmation'>
