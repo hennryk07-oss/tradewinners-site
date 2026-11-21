@@ -75,6 +75,18 @@ const SmartTrader = () => {
     const [history, setHistory] = useState<TradeRow[]>([]);
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState('');
+    const marketRef = useRef(market);
+    const currencyRef = useRef(currency);
+    const balanceRef = useRef(balance);
+    const takeProfitRef = useRef(takeProfit);
+    const stopLossRef = useRef(stopLoss);
+    const requestProposalRef = useRef<() => void>(() => {});
+    const portfolioClearRef = useRef(false);
+    marketRef.current = market;
+    currencyRef.current = currency;
+    balanceRef.current = balance;
+    takeProfitRef.current = takeProfit;
+    stopLossRef.current = stopLoss;
 
     const log = useCallback((message: string) => {
         setLogs(previous => [new Date().toLocaleTimeString() + ' · ' + message, ...previous].slice(0, 30));
@@ -96,7 +108,7 @@ const SmartTrader = () => {
 
     const requestProposal = useCallback(() => {
         const current = latestOptions.current;
-        if (!current || !running.current || pendingProposal.current || openTrade.current) return;
+        if (!current || !running.current || pendingProposal.current || openTrade.current || !portfolioClearRef.current) return;
         if (Date.now() - lastEntryAt.current < 12000) return;
         if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
             stop('Maximum trade count reached. Automation stopped.');
@@ -108,6 +120,13 @@ const SmartTrader = () => {
             pendingProposal.current = true;
             setSignal('Checking live Deriv proposal');
             send({ ...payload, req_id: id });
+            window.setTimeout(() => {
+                if (pendingProposal.current && running.current) {
+                    pendingProposal.current = false;
+                    setSignal('Proposal timed out. Waiting for the next live tick.');
+                    log('Proposal request timed out; no purchase was submitted.');
+                }
+            }, 12000);
         } catch (e) {
             stop(e instanceof Error ? e.message : 'Trading settings are invalid.');
         }
@@ -115,6 +134,7 @@ const SmartTrader = () => {
 
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
         socket.current?.close();
+        portfolioClearRef.current = false;
         const ws = new WebSocket(url);
         socket.current = ws;
         accountRef.current = selected;
@@ -127,7 +147,7 @@ const SmartTrader = () => {
             setStatus('Connected · ' + selected.account_type.toUpperCase());
             ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: 1 }));
             ws.send(JSON.stringify({ portfolio: 1, req_id: 2 }));
-            ws.send(JSON.stringify({ ticks_history: market, count: 500, end: 'latest', style: 'ticks', req_id: 3 }));
+            ws.send(JSON.stringify({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: 3 }));
             log('Deriv session connected. Checking account and open positions.');
         };
         ws.onmessage = event => {
@@ -149,8 +169,10 @@ const SmartTrader = () => {
             if (data.msg_type === 'portfolio') {
                 const contracts = data.portfolio && data.portfolio.contracts;
                 if (Array.isArray(contracts) && contracts.length === 0) {
+                    portfolioClearRef.current = true;
                     setStatus('Connected · account clear');
                 } else if (Array.isArray(contracts) && contracts.length > 0) {
+                    portfolioClearRef.current = false;
                     setStatus('Connected · existing open contracts');
                     log('Existing open contracts detected. Automation will wait until the account is clear.');
                 }
@@ -158,14 +180,14 @@ const SmartTrader = () => {
             if (data.msg_type === 'history' && data.history) {
                 const prices: number[] = data.history.prices || [];
                 const times: number[] = data.history.times || [];
-                const pip = Number(data.echo_req?.ticks_history === market ? 2 : 2);
+                const pip = 2;
                 samples.current = prices.map((price, index) => ({
                     quote: Number(price),
                     digit: digitFromQuote(Number(price), pip),
                     epoch: Number(times[index] || 0),
                 })).filter(item => Number.isFinite(item.quote)).slice(-600);
                 setTickCount(samples.current.length);
-                send({ ticks: market, subscribe: 1, req_id: ++reqId.current });
+                send({ ticks: marketRef.current, subscribe: 1, req_id: ++reqId.current });
                 setSignal('History loaded · waiting for live ticks');
                 log('Loaded ' + samples.current.length + ' historical ticks for the selected market.');
             }
@@ -178,7 +200,7 @@ const SmartTrader = () => {
                 setTickCount(samples.current.length);
                 setLatestQuote(quote.toFixed(pip));
                 setLastDigit(String(digit));
-                if (running.current && samples.current.length >= 200) requestProposal();
+                if (running.current && samples.current.length >= 200) requestProposalRef.current();
             }
             if (data.msg_type === 'proposal' && pendingProposal.current) {
                 pendingProposal.current = false;
@@ -195,7 +217,7 @@ const SmartTrader = () => {
                 if (decision.decision !== 'TRADE') return;
                 if (openTrade.current) return;
                 const amount = Number(data.proposal.ask_price);
-                if (!Number.isFinite(amount) || amount > Number(balance)) {
+                if (!Number.isFinite(amount) || amount > Number(balanceRef.current)) {
                     stop('Insufficient balance for the proposed stake. Automation stopped.');
                     return;
                 }
@@ -230,9 +252,9 @@ const SmartTrader = () => {
                     time: new Date().toLocaleTimeString(),
                 }, ...rows].slice(0, 50));
                 openTrade.current = null;
-                log('Contract settled: ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currency);
-                const target = Number(takeProfit);
-                const lossLimit = Number(stopLoss);
+                log('Contract settled: ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current);
+                const target = Number(takeProfitRef.current);
+                const lossLimit = Number(stopLossRef.current);
                 if (running.current && target > 0 && sessionProfit.current >= target) stop('Take Profit reached. New trades stopped.');
                 else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
                 else if (running.current) setSignal('Trade settled · scanning for the next qualified signal');
@@ -252,7 +274,7 @@ const SmartTrader = () => {
             stop('Deriv disconnected. Automation stopped.');
             setStatus('Disconnected');
         };
-    }, [balance, currency, log, market, requestProposal, send, stop, stopLoss, takeProfit]);
+    }, [log, send, stop]);
 
     const restore = useCallback(async () => {
         const auth = getAuthInfo();
@@ -261,8 +283,8 @@ const SmartTrader = () => {
             let saved = DerivWSAccountsService.getStoredAccounts() || [];
             saved = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
             setAccounts(saved);
-            const chosen = saved.find(item => item.account_id === localStorage.getItem('active_loginid'))
-                || saved.find(item => item.account_type === 'demo') || saved[0];
+            const chosen = saved.find(item => item.account_type === 'demo')
+                || saved.find(item => item.account_id === localStorage.getItem('active_loginid')) || saved[0];
             if (!chosen) return;
             const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, chosen.account_id);
             connectSocket(url, chosen);
@@ -286,8 +308,10 @@ const SmartTrader = () => {
         samples.current = [];
         setTickCount(0);
         send({ forget_all: 'ticks' });
-        send({ ticks_history: market, count: 500, end: 'latest', style: 'ticks', req_id: ++reqId.current });
+        send({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: ++reqId.current });
     }, [market, connected, send]);
+
+    requestProposalRef.current = requestProposal;
 
     const connect = async () => {
         setError('');
@@ -343,6 +367,10 @@ const SmartTrader = () => {
         }
         if (Number(balance) > 0 && amount > Number(balance)) {
             setError('Stake is greater than the available account balance.');
+            return;
+        }
+        if (!portfolioClearRef.current) {
+            setError('Deriv has not confirmed that the account is clear of open contracts. Wait for the portfolio check.');
             return;
         }
         if (openTrade.current) {
