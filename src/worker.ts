@@ -1,6 +1,7 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
+type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void };
 import { handleSeven7MemberApi, notifySeven7TradingEvent } from './seven7/member-api';
 interface Env { SEVEN7_SESSION_SECRET?: string; SEVEN7_BOOTSTRAP_SECRET?: string; SEVEN7_EMAIL_WEBHOOK_URL?: string; SEVEN7_EMAIL_WEBHOOK_SECRET?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
@@ -49,7 +50,7 @@ async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Re
  } catch { return json({ error: 'Python background engine is temporarily unavailable.' }, 503); }
 }
 
-async function tradingApi(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response | null> {
+async function tradingApi(request: Request, env: Env, url: URL, ctx: WorkerExecutionContext): Promise<Response | null> {
  if (!url.pathname.startsWith('/api/trading/')) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  const origin = request.headers.get('Origin');
