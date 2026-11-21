@@ -265,13 +265,15 @@ const SmartTrader = () => {
                 if (current.contractType === 'DIGITMATCH') {
                     const evidence = analyzeSmartTrader(samples.current, current, Number(proposal.payout));
                     if (evidence.decision !== 'TRADE') {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
                         setSignal('No trade: ' + evidence.reason);
                         log('Digit ' + current.barrier + ' rejected by out-of-sample evidence. No purchase submitted.');
                         return;
                     }
                     const latest = samples.current[samples.current.length - 1];
                     const layers = evaluateBackgroundLayers({
-                        connected,
+                        connected: socket.current?.readyState === WebSocket.OPEN,
                         portfolioReady: portfolioClearRef.current,
                         selectedMarket: current.symbol,
                         availableContracts: ['DIGITMATCH'],
@@ -285,6 +287,8 @@ const SmartTrader = () => {
                     });
                     const blocked = layers.filter(layer => layer.status !== 'READY');
                     if (blocked.length) {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
                         setSignal('No trade: background checks blocked entry (' + blocked.map(layer => layer.name).join(', ') + ').');
                         log('18-layer engine blocked Digit Match purchase. No trade submitted.');
                         return;
@@ -502,6 +506,11 @@ const SmartTrader = () => {
         }
         latestOptions.current = options;
         scanStartedAt.current = Date.now();
+        window.setTimeout(() => {
+            if (running.current && Date.now() - scanStartedAt.current >= 180000) {
+                stop('Three-minute signal window ended without a qualified Digit Match. No trade was forced.');
+            }
+        }, 180000);
         sessionProfit.current = 0;
         setProfit(0);
         setTradeCount(0);
