@@ -371,7 +371,7 @@ const SmartTrader = () => {
         {authError && <div className='smart-trader__quote-status' role='alert'>{authError}</div>}
         <section className='smart-trader__account'>
             <div><small>CONNECTED ACCOUNT</small><strong>{smartAuthReady ? String(activeLoginid || 'CONNECTING…') : 'NOT CONNECTED'}</strong><span>{smartAuthReady ? (isDemo ? 'DEMO MODE · PRACTICE FUNDS' : 'REAL ACCOUNT · LIVE FUNDS') : 'AUTHORIZE THIS SMARTTRADER APP TO CONTINUE'}</span></div>
-            <div className='smart-trader__account-actions'><button className={isDemo ? 'active demo' : 'demo'} onClick={() => switchAccount(true)} disabled={busy || !!openContractId.current}>DEMO</button><button className={!isDemo && !!activeLoginid ? 'active real' : 'real'} onClick={() => switchAccount(false)} disabled={busy || !!openContractId.current}>REAL</button><b>{balance ?? '—'} {currency}</b></div>
+            <div className='smart-trader__account-actions'><button className={isDemo ? 'active demo' : 'demo'} onClick={() => switchAccount(true)} disabled={!smartAuthReady || busy || !!openContractId.current}>DEMO</button><button className={!isDemo && !!activeLoginid ? 'active real' : 'real'} onClick={() => switchAccount(false)} disabled={!smartAuthReady || busy || !!openContractId.current}>REAL</button><b>{balance ?? '—'} {currency}</b></div>
         </section>
         <section className='smart-trader__workspace'>
             <div className='smart-trader__chart-wrap'><div className='smart-trader__section-head'><div><small>MARKET VIEW</small><h2>Live market chart</h2></div><strong>{livePrice === null ? 'Waiting for price…' : livePrice.toFixed(5)}</strong></div><div className='smart-trader__chart'><ChartWrapper show_digits_stats={false}/></div></div>
