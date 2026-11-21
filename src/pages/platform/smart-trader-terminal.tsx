@@ -45,6 +45,8 @@ const SmartTrader = () => {
     const samples = useRef<SmartTraderTick[]>([]);
     const running = useRef(false);
     const pendingProposal = useRef(false);
+    const pendingProposalId = useRef(0);
+    const pendingBuyId = useRef(0);
     const openTrade = useRef<OpenTrade | null>(null);
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
@@ -118,11 +120,13 @@ const SmartTrader = () => {
         try {
             const payload = buildSmartTraderProposal(current);
             pendingProposal.current = true;
+            pendingProposalId.current = id;
             setSignal('Checking live Deriv proposal');
             send({ ...payload, req_id: id });
             window.setTimeout(() => {
-                if (pendingProposal.current && running.current) {
+                if (pendingProposal.current && pendingProposalId.current === id && running.current) {
                     pendingProposal.current = false;
+                    pendingProposalId.current = 0;
                     setSignal('Proposal timed out. Waiting for the next live tick.');
                     log('Proposal request timed out; no purchase was submitted.');
                 }
@@ -156,6 +160,8 @@ const SmartTrader = () => {
             try { data = JSON.parse(event.data); } catch { return; }
             if (data.error) {
                 pendingProposal.current = false;
+                pendingProposalId.current = 0;
+                pendingBuyId.current = 0;
                 setError(data.error.message || 'Deriv returned an API error.');
                 log(data.error.message || 'Deriv API error');
                 if (data.req_id && running.current) stop('Deriv rejected a request. Automation stopped safely.');
@@ -202,8 +208,9 @@ const SmartTrader = () => {
                 setLastDigit(String(digit));
                 if (running.current && samples.current.length >= 200) requestProposalRef.current();
             }
-            if (data.msg_type === 'proposal' && pendingProposal.current) {
+            if (data.msg_type === 'proposal' && pendingProposal.current && Number(data.req_id) === pendingProposalId.current) {
                 pendingProposal.current = false;
+                pendingProposalId.current = 0;
                 if (!running.current) return;
                 const current = latestOptions.current;
                 if (!current || !data.proposal) return;
@@ -223,10 +230,12 @@ const SmartTrader = () => {
                     return;
                 }
                 const buyReqId = ++reqId.current;
+                pendingBuyId.current = buyReqId;
                 setSignal('Qualified signal · submitting one purchase');
                 send({ buy: proposal.id, price: amount, req_id: buyReqId });
             }
-            if (data.msg_type === 'buy' && data.buy?.contract_id) {
+            if (data.msg_type === 'buy' && data.buy?.contract_id && Number(data.req_id) === pendingBuyId.current) {
+                pendingBuyId.current = 0;
                 portfolioClearRef.current = false;
                 openTrade.current = {
                     contract_id: Number(data.buy.contract_id),
@@ -408,6 +417,8 @@ const SmartTrader = () => {
         setTradeCount(0);
         setHistory([]);
         pendingProposal.current = false;
+        pendingProposalId.current = 0;
+        pendingBuyId.current = 0;
         running.current = true;
         setIsRunning(true);
         setSignal('Collecting live evidence and waiting for a qualified setup');
