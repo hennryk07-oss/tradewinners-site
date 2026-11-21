@@ -8,6 +8,7 @@ import {
   getCodeVerifier,
   clearCodeVerifier,
   storeAuthInfo,
+  storeSmartTraderAuthInfo,
   clearAllAuthData,
 } from './storage';
 import { getAuthBaseUrl } from '../config/urls';
@@ -151,20 +152,38 @@ export function validateCallback(params: CallbackParams, redirectUri: string): s
 /**
  * Exchange authorization code for access and refresh tokens.
  */
-export async function exchangeCodeForTokens(params: TokenExchangeParams): Promise<AuthInfo> {
-  const body = new URLSearchParams({
-    grant_type: 'authorization_code',
-    code: params.code,
-    client_id: params.clientId,
-    redirect_uri: params.redirectUri,
-    code_verifier: params.codeVerifier,
-  });
-
-  const response = await fetch(`${getAuthBaseUrl()}/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
+export async function exchangeCodeForTokens(
+  params: TokenExchangeParams,
+  options: { tokenExchangeUrl?: string; storageKey?: 'default' | 'smart-trader' } = {}
+): Promise<AuthInfo> {
+  let response: Response;
+  if (options.tokenExchangeUrl) {
+    // SmartTrader exchanges the one-time code on our same-origin Worker.
+    // The Worker pins the client ID and redirect URI before contacting Deriv.
+    response = await fetch(options.tokenExchangeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: params.code,
+        clientId: params.clientId,
+        redirectUri: params.redirectUri,
+        codeVerifier: params.codeVerifier,
+      }),
+    });
+  } else {
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: params.code,
+      client_id: params.clientId,
+      redirect_uri: params.redirectUri,
+      code_verifier: params.codeVerifier,
+    });
+    response = await fetch(`${getAuthBaseUrl()}/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+  }
 
   if (!response.ok) {
     const errorBody = await response.text();
@@ -181,7 +200,8 @@ export async function exchangeCodeForTokens(params: TokenExchangeParams): Promis
     refresh_token: tokenData.refresh_token,
   };
 
-  storeAuthInfo(authInfo);
+  if (options.storageKey === 'smart-trader') storeSmartTraderAuthInfo(authInfo);
+  else storeAuthInfo(authInfo);
   clearCodeVerifier();
 
   return authInfo;
@@ -246,7 +266,7 @@ export async function handleOAuthCallback(
     clientId: config.clientId,
     redirectUri: config.redirectUri,
     codeVerifier,
-  });
+  }, { tokenExchangeUrl: config.tokenExchangeUrl, storageKey: config.storageKey });
 
   cleanupUrl(config.redirectUri);
   return authInfo;
