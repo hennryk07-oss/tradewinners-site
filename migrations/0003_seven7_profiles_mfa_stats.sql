@@ -22,3 +22,6 @@ CREATE TABLE IF NOT EXISTS seven7_bot_presence (
   last_seen_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS idx_seven7_bot_presence_seen ON seven7_bot_presence(is_running,last_seen_at);
+
+ALTER TABLE trade_executions ADD COLUMN strategy_id TEXT NOT NULL DEFAULT 'unknown';
+CREATE INDEX IF NOT EXISTS idx_trade_executions_strategy_status ON trade_executions(strategy_id,status);
