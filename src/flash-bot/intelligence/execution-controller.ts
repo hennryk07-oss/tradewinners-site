@@ -22,8 +22,15 @@ export function buildDerivBuyRequest(args: {
   symbol: string;
   currency: string;
   duration: 1 | 2;
+  digit: number;
   contractType?: 'DIGITOVER' | 'DIGITEVEN' | 'DIGITODD';
 }): Record<string, unknown> {
+  if (!Number.isInteger(args.digit) || args.digit < 3 || args.digit > 9) {
+    throw new Error('Over 2 execution blocked: entry digit must be an integer from 3 through 9.');
+  }
+  if (args.proposal.contract_type !== 'DIGITOVER' || String(args.proposal.barrier) !== '2' || (args.proposal.underlying_symbol || args.proposal.underlying) !== args.symbol) {
+    throw new Error('Over 2 execution blocked: proposal must confirm DIGITOVER, barrier 2, and the selected market.');
+  }
   if (args.proposal.streamed) return { buy: args.proposal.id, price: args.cost, req_id: args.reqId };
   const contractType = args.contractType ?? 'DIGITOVER';
   return {
@@ -101,12 +108,13 @@ export function selectPositiveExpectedValueQuote(
  * historical win-rate model to approve the signal. This is not a profitability guarantee. */
 export function selectBestValidQuote(
   quotes: Partial<Record<1 | 2, DerivProposal>>,
-  expected: { symbol: string; stake: number; balance: number; nowEpoch?: number }
+  expected: { symbol: string; stake: number; balance: number; digit: number; nowEpoch?: number }
 ): ValidatedQuote | null {
+  if (!Number.isInteger(expected.digit) || expected.digit < 3 || expected.digit > 9) return null;
   const candidates: ValidatedQuote[] = [];
   ([1, 2] as const).forEach(duration => {
     const proposal = quotes[duration];
-    if (!proposal || proposal.streamed !== true) return;
+    if (!proposal || proposal.streamed !== true || proposal.contract_type !== 'DIGITOVER' || String(proposal.barrier) !== '2' || (proposal.underlying_symbol || proposal.underlying) !== expected.symbol) return;
     const validation = validateProposal(proposal, { ...expected, contractType: 'DIGITOVER' });
     if (!validation.valid || validation.cost === undefined || validation.payout === undefined) return;
     candidates.push({

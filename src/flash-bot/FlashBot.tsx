@@ -281,7 +281,7 @@ export default function FlashBot() {
                             logRef.current('Entry rejected: only digits 3–9 are eligible.');
                             return;
                         }
-                        const quoteSelection=selectBestValidQuote(signal.quotes as Record<1|2,any>,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current});
+                        const quoteSelection=selectBestValidQuote(signal.quotes as Record<1|2,any>,{symbol:signal.symbol,stake:signal.stake,balance:balanceRef.current,digit:signal.digit});
                         if(!quoteSelection){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
@@ -302,7 +302,7 @@ export default function FlashBot() {
                         const buyId=++req.current;signal.reqId=buyId;
                         setEngine('EXECUTING');setAnalysis(false);
                         logRef.current('Validated signal. One fixed-stake purchase only. Conservative out-of-sample expected net: '+quoteSelection.conservativeExpectedNet.toFixed(4)+' '+currencyRef.current+'.');
-                        const buyPayload=buildDerivBuyRequest({proposal:quote,cost:quoteSelection.cost,reqId:buyId,stake:signal.stake,symbol:signal.symbol,currency:currencyRef.current,duration:quoteSelection.duration});
+                        const buyPayload=buildDerivBuyRequest({proposal:quote,cost:quoteSelection.cost,reqId:buyId,stake:signal.stake,symbol:signal.symbol,currency:currencyRef.current,duration:quoteSelection.duration,digit:signal.digit});
                         if(!send(buyPayload)){
                             signalGate.current.finish(signal.signalKey);pending.current=null;batchSubmitting.current=false;
                             busy.current=batchOpen.current>0;
@@ -362,7 +362,7 @@ export default function FlashBot() {
         if(!risk.allowed){log('Capital guardian blocked entry: '+risk.reason);return;}
         if(accountType==='real'&&!realConfirmed.current){halt('Real account confirmation is required.');return;}
         if(!signalGate.current.begin(signalKey))return;
-        busy.current=true;setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('REGIME STABLE · DIGIT 3–9');setOutcome('Checking live proposal…');
+        busy.current=true;setAnalysis(false);setEngine('SIGNAL');setEntryDigit(String(digit));setMarket('AI-selected market');setMarketDirection('REGIME STABLE');setOutcome('Checking live proposal…');
         const validatedDurations=([1,2] as const);
         const quoteReqIds:Record<number,number>={};
         validatedDurations.forEach(duration=>{quoteReqIds[duration]=++req.current;});
@@ -459,7 +459,7 @@ export default function FlashBot() {
         <header className="seven-topbar"><div className="seven-brand"><img className="seven-topbar-logo" src="/seven7-logo.svg" alt="SEVEN 7" /><div><h1>SEVEN 7 BOT</h1><p>SEVEN 7 PLATFORM WORKSPACE</p></div></div><nav className="seven-topbar-links" aria-label="Platform navigation"><a href="/">Platform Home</a><a href="/funds">Account &amp; Funds</a></nav><div className="seven-status"><i className={connected?'online':''}/>{connected?'CONNECTED':'OFFLINE'}</div></header>
         <main className="seven-dashboard">
             <section className="seven-overview">
-                <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Entry trigger · Last digit 3–9 · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
+                <div className="seven-overview-heading"><div><small>TRADING TERMINAL</small><h2>Over 2 Strategy</h2><p>Entry trigger · Barrier Over 2</p></div><div className="seven-mode">{accountType.toUpperCase()}</div></div>
                 <div className="seven-balance"><small>{accountType.toUpperCase()} ACCOUNT BALANCE</small><div><strong>{balance}</strong><b>{currency}</b></div><span>◈</span></div>
                 <div className="seven-account">
                     <div className="seven-account-switch"><button className={accountType==='demo'?'selected':''} onClick={()=>switchAccount('demo')}>DEMO ACCOUNT</button><button className={accountType==='real'?'selected real':''} onClick={()=>switchAccount('real')}>REAL ACCOUNT</button></div>
@@ -487,7 +487,7 @@ export default function FlashBot() {
                 </div>
                 <div className="seven-last-pl"><div><small>LAST TRADE P/L</small><b className={lastPL.startsWith('-')&&lastPL!=='---'?'seven-red':'seven-green'}>{lastPL}</b></div><span>{lastPL==='---'?'—':lastPL.startsWith('-')?'LOSS':'WIN'}</span></div>
                 <div className="seven-profit-strip"><div><small>TOTAL PROFIT</small><b className={profit>=0?'seven-green':'seven-red'}>{profit>=0?'+':''}{profit.toFixed(2)} {currency}</b></div></div>
-                <div className="seven-trade-grid"><div><small>MARKET DIRECTION</small><b>{marketDirection}</b></div><div><small>ENTRY FILTER</small><b>DIGITS 3–9 ONLY</b></div></div>
+                <div className="seven-trade-grid"><div><small>MARKET DIRECTION</small><b>{marketDirection}</b></div></div>
                 {quoteMetrics&&<div className="seven-profit-strip"><div><small>LIVE PROPOSAL · GROSS PAYOUT / NET IF WON</small><b>{quoteMetrics.payout.toFixed(2)} / {quoteMetrics.netProfit.toFixed(2)} {currency}</b></div></div>}
                 {strategyStats&&<div className="seven-profit-strip"><div><small>SETTLED STRATEGY · {strategyStats.validated?'OUT-OF-SAMPLE VALIDATED':'EVIDENCE INSUFFICIENT'} · {strategyStats.observations} CONTRACTS</small><b>Win rate {(strategyStats.winRate*100).toFixed(1)}% · Net {strategyStats.netPnl.toFixed(2)} · Return/stake {(strategyStats.netReturnPerStake*100).toFixed(1)}% · Drawdown {strategyStats.maxDrawdown.toFixed(2)}</b></div></div>}
                 
