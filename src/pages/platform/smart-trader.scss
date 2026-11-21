@@ -255,3 +255,15 @@
 .diamond-bot__digit-strip{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px;margin:18px 0;padding:12px;border-radius:12px;background:linear-gradient(90deg,#e5f7ff,#ecebff);color:#455a9b;font-size:12px}
 .diamond-bot__confirm-note{margin:18px 0 0;color:#747d91;font-size:11px;line-height:1.6}
 @media(max-width:480px){.diamond-bot__confirm{padding:26px 12px 18px;border-radius:18px}.diamond-bot__confirm-values{gap:4px}.diamond-bot__reference{font-size:12px;margin:22px 0 14px}}
+
+
+/* Diamond Bot SmartTrader-style live digit outcome strip */
+.diamond-bot__digit-strip{display:flex;flex-direction:column;align-items:center;gap:14px;margin:18px 0;padding:14px 10px;border-radius:12px;background:#fff}
+.diamond-bot__digit-market{font-size:12px;color:#66749a}
+.diamond-bot__digit-row{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));width:100%;max-width:520px;border:1px solid #d8dce5;border-radius:7px;overflow:visible}
+.diamond-bot__digit-cell{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;height:48px;border-right:1px solid #d8dce5;background:#fff;color:#c7cbd2;font-size:clamp(16px,3.6vw,24px);font-weight:700}
+.diamond-bot__digit-cell:last-child{border-right:0}
+.diamond-bot__digit-cell.is-winning{background:#e1fbf3;color:#09b98f}
+.diamond-bot__digit-cell.is-landed{z-index:1;outline:3px solid #343a46;outline-offset:0;border-radius:4px}
+.diamond-bot__digit-cell small{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);padding:5px 8px;border-radius:5px;background:#343a46;color:#fff;font-size:11px;white-space:nowrap;line-height:1}
+.diamond-bot__digit-strip>b{font-size:12px;color:#4e5f93}
