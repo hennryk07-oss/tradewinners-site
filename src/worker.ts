@@ -5,7 +5,7 @@ import { handleSeven7MemberApi, notifySeven7TradingEvent } from './seven7/member
 interface Env { SEVEN7_SESSION_SECRET?: string; SEVEN7_BOOTSTRAP_SECRET?: string; SEVEN7_EMAIL_WEBHOOK_URL?: string; SEVEN7_EMAIL_WEBHOOK_SECRET?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
-const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
+const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const validAccountId = (value: unknown): value is string => typeof value === 'string' && /^[A-Z0-9]{3,32}$/.test(value);
 const validIsoDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)) && value.length <= 40;
@@ -93,7 +93,7 @@ async function tradingApi(request: Request, env: Env, url: URL, ctx: ExecutionCo
    const serialized = JSON.stringify(details);
    if (serialized.length > 8000) return json({ error: 'Event details exceed the allowed size.' }, 413);
    await env.TRADING_DB.prepare('INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)').bind(eventId, account.account_id, eventType, serialized).run();
-   if (['buy_confirmed','contract_settled','risk_limit_reached','connection_lost','buy_failed'].includes(eventType)) ctx.waitUntil(notifySeven7TradingEvent(env, account.account_id, eventId, eventType, details as Record<string, unknown>).catch(() => undefined));
+   if (['buy_confirmed','contract_settled','target_profit_reached','risk_limit_reached','connection_lost','buy_failed'].includes(eventType)) ctx.waitUntil(notifySeven7TradingEvent(env, account.account_id, eventId, eventType, details as Record<string, unknown>).catch(() => undefined));
    return json({ accepted: true, event_id: eventId });
   }
   if (url.pathname === '/api/trading/trades' && request.method === 'POST') {
