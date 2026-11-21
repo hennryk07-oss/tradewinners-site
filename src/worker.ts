@@ -30,7 +30,7 @@ async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Re
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- const body = await readJson(request, 24000);
+ const body = await readJson(request, 80000);
  if (!body || typeof body.strategy_id !== 'string' || body.strategy_id !== 'smart-trader-diamond' ||
      !['demo', 'real'].includes(String(body.account_type)) ||
      typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
