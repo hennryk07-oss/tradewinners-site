@@ -24,7 +24,7 @@ In Cloudflare Dashboard → Workers & Pages → tradewinners-site → Settings �
 - `SEVEN7_EMAIL_WEBHOOK_SECRET`: exactly the same value as Apps Script's `SEVEN7_MAILER_SECRET`.
 - `SEVEN7_EMAIL_WEBHOOK_URL`: the deployed Apps Script `/exec` URL.
 
-After adding or changing secrets, redeploy the Worker.
+After adding or changing secrets, redeploy the Worker. Membership enforcement remains off during setup so the existing Diamond bot is not unexpectedly locked. It switches on automatically only after the email sender, session secret and first administrator are all configured.
 
 ## First administrator
 After deployment, send a POST request to `/api/seven7/admin/bootstrap` with JSON `{ "email": "your-admin-email", "password": "a-unique-strong-password" }` and header `Authorization: Bearer YOUR_SEVEN7_BOOTSTRAP_SECRET`. This endpoint can create the first admin only and permanently refuses to bootstrap another admin once one exists. Do not send the bootstrap secret in a public issue or chat. Remove/rotate the bootstrap secret after setup.
