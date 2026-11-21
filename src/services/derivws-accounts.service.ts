@@ -47,6 +47,12 @@ interface OTPResponse {
  * - Promise caching to handle concurrent requests
  */
 export class DerivWSAccountsService {
+    private static getAccountsStorageKey(): string {
+        const path = typeof window !== 'undefined' ? window.location.pathname : '';
+        return path === '/smart-trader' || path === '/en/logged_inws.html'
+            ? 'tw_smarttrader_deriv_accounts'
+            : 'deriv_accounts';
+    }
     // Singleton instance for promise caching
     private static accountsFetchPromise: Promise<DerivAccount[]> | null = null;
     private static otpFetchPromises: Map<string, Promise<string>> = new Map();
@@ -73,7 +79,7 @@ export class DerivWSAccountsService {
      * @param accounts Array of DerivAccount objects
      */
     static storeAccounts(accounts: DerivAccount[]): void {
-        sessionStorage.setItem('deriv_accounts', JSON.stringify(accounts));
+        sessionStorage.setItem(this.getAccountsStorageKey(), JSON.stringify(accounts));
     }
 
     /**
@@ -82,7 +88,7 @@ export class DerivWSAccountsService {
      */
     static getStoredAccounts(): DerivAccount[] | null {
         try {
-            const accountsStr = sessionStorage.getItem('deriv_accounts');
+            const accountsStr = sessionStorage.getItem(this.getAccountsStorageKey());
             if (!accountsStr) {
                 return null;
             }
@@ -109,7 +115,7 @@ export class DerivWSAccountsService {
      * Clears stored accounts from sessionStorage
      */
     static clearStoredAccounts(): void {
-        sessionStorage.removeItem('deriv_accounts');
+        sessionStorage.removeItem(this.getAccountsStorageKey());
     }
 
     /**
