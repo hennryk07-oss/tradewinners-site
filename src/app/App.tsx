@@ -41,6 +41,8 @@ const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
 const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
 const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader'));
+const Seven7Member = lazyWithChunkRecovery(() => import('../pages/platform/seven7-member'));
+const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7-admin'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -72,6 +74,8 @@ const router = createBrowserRouter(
             }
         >
             <Route index element={<Platform />} />
+            <Route path='member' element={<Seven7Member />} />
+            <Route path='admin' element={<Seven7Admin />} />
             <Route path='funds' element={<FundsDashboard />} />
             <Route path='tools' element={<Navigate to='/bots' replace />} />
             <Route path='tools/*' element={<Navigate to='/bots' replace />} />
@@ -138,6 +142,9 @@ function App() {
                 if (accounts && accounts.length > 0) {
                     DerivWSAccountsService.storeAccounts(accounts);
                     const firstAccount = accounts.find(account => account.account_type === 'demo') || accounts[0];
+                    // Link this Deriv account to the currently signed-in SEVEN 7 member when a member session exists.
+                    // Failure is intentionally non-blocking and never affects Deriv authorization or trade execution.
+                    fetch('/api/seven7/link-deriv', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', Authorization: `Bearer ${authInfo.access_token}` }, body: JSON.stringify({ account_id: firstAccount.account_id }) }).catch(() => undefined);
                     localStorage.setItem('active_loginid', firstAccount.account_id);
                     const isDemo = firstAccount.account_type === 'demo' || firstAccount.account_id.startsWith('VRT') || firstAccount.account_id.startsWith('VRTC');
                     localStorage.setItem('account_type', isDemo ? 'demo' : 'real');
