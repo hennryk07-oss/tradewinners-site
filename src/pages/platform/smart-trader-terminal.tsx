@@ -261,7 +261,8 @@ const SmartTrader = () => {
                     reference: String(data.buy.transaction_id || data.buy.contract_id),
                     payout, cost: paid, profit: payout - paid,
                     market: marketRef.current, contract: latestOptions.current?.contractType || 'Contract',
-                    quote: latestQuote, digit: lastDigit,
+                    quote: samples.current.length ? samples.current[samples.current.length - 1].quote.toString() : '--',
+                    digit: samples.current.length ? String(samples.current[samples.current.length - 1].digit) : '—',
                 });
                 lastEntryAt.current = Date.now();
                 setSignal('Trade open · waiting for settlement');
