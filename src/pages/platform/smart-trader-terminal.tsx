@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import {
     getAuthInfo,
     initiateLogin,
@@ -51,6 +52,9 @@ const digitFromQuote = (quote: number, pipSize: number) => {
 };
 
 const SmartTrader = () => {
+    const navigate = useNavigate();
+    const [memberAccess, setMemberAccess] = useState(false);
+    const [accessReady, setAccessReady] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
@@ -519,6 +523,22 @@ const SmartTrader = () => {
     }, [log, observeWithPython, playWinChime, send, stop]);
 
     const restore = useCallback(async () => {
+        try {
+            const memberResponse = await fetch('/api/seven7/me', { credentials: 'same-origin' });
+            const memberData = memberResponse.ok ? await memberResponse.json() as { member?: { role?: string; membership_status?: string } } : null;
+            if (!memberData?.member || (memberData.member.role !== 'admin' && memberData.member.membership_status !== 'active')) {
+                setMemberAccess(false);
+                setAccessReady(true);
+                navigate('/member', { replace: true });
+                return;
+            }
+            setMemberAccess(true);
+            setAccessReady(true);
+        } catch {
+            setAccessReady(true);
+            navigate('/member', { replace: true });
+            return;
+        }
         const auth = getAuthInfo();
         if (!auth?.access_token) return;
         setConnecting(true);
@@ -546,6 +566,20 @@ const SmartTrader = () => {
             socket.current?.close();
         };
     }, [restore]);
+
+    useEffect(() => {
+        if (!memberAccess) return;
+        const sendPresence = () => {
+            void fetch('/api/seven7/bot-presence', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ is_running: isRunning, account_id: account?.account_id || null }),
+            }).catch(() => undefined);
+        };
+        sendPresence();
+        const timer = window.setInterval(sendPresence, 25000);
+        return () => { window.clearInterval(timer); if (isRunning) void fetch('/api/seven7/bot-presence', { method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body:JSON.stringify({is_running:false,account_id:account?.account_id||null}) }).catch(() => undefined); };
+    }, [memberAccess, isRunning, account?.account_id]);
 
     useEffect(() => {
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
@@ -594,6 +628,7 @@ const SmartTrader = () => {
 
     const start = () => {
         setError('');
+        if (!memberAccess) { setError('An active SEVEN 7 membership is required to start Smart Trader Diamond.'); navigate('/member'); return; }
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) {
             setError('Connect your Deriv account first.');
             return;
@@ -692,6 +727,7 @@ const SmartTrader = () => {
 
     return (
         <main className='smart-trader'>
+            {!accessReady && <div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking SEVEN 7 membership</h2><p>Securing your member session…</p></section></div>}
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>SEVEN 7 · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
@@ -741,7 +777,7 @@ const SmartTrader = () => {
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
                     <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
                     <div className='smart-trader__actions'>
-                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected}>▶ START</button>
+                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !memberAccess || !accessReady}>▶ START</button>
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
                     <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Minimum stake 0.35 · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
