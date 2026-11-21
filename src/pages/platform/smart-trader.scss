@@ -199,3 +199,22 @@
   .smart-trader__chart { height: 190px; }
   .smart-trader__two { grid-template-columns: 1fr 1fr; }
 }
+
+
+.smart-trader__actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.smart-trader__actions button{min-height:48px;border:0;border-radius:9px;color:#fff;font-size:12px;font-weight:1000;letter-spacing:1px;cursor:pointer}
+.smart-trader__actions button:disabled{opacity:.45;cursor:not-allowed}
+.smart-trader__start-btn{background:linear-gradient(110deg,#079b7c,#20bd91);box-shadow:0 8px 20px #079b7c33}
+.smart-trader__stop-btn{background:linear-gradient(110deg,#a83248,#e04d60);box-shadow:0 8px 20px #e04d6033}
+.smart-trader__account-actions select{max-width:220px;min-width:140px;border:1px solid #536482;border-radius:8px;padding:10px;background:#0a1527;color:#edf4ff;font-size:11px}
+.smart-trader__market-ticker span{font-size:11px;color:#a9bbd4}
+.smart-trader__market-ticker p{margin:0;font-size:11px;line-height:1.5;color:#9eb0c8}
+.smart-trader__ticket input:disabled,.smart-trader__ticket select:disabled{opacity:.65;cursor:not-allowed}
+.smart-trader__history-list>div{overflow-wrap:anywhere}
+.smart-trader__history-list>div b{font-size:10px;color:#a9bbd4}
+@media(max-width:600px){
+  .smart-trader__account-actions{width:100%;justify-content:space-between}
+  .smart-trader__account-actions select{flex:1;max-width:none}
+  .smart-trader__market-ticker{min-height:160px;padding:16px}
+  .smart-trader__actions button{min-height:46px}
+}
