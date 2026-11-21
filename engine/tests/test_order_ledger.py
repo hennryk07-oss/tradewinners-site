@@ -77,8 +77,6 @@ def test_invalid_state_transition_is_rejected(tmp_path):
 
 def test_risk_context_counts_unresolved_orders_and_realized_daily_profit(tmp_path):
     ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
-    as_of = datetime.now(timezone.utc)
-
     open_order, _ = ledger.prepare(intent(idempotency_key="stable-open-0001"))
     assert ledger.claim_submission(open_order["order_id"])
     ledger.record_open(open_order["order_id"], "123456")
@@ -93,6 +91,7 @@ def test_risk_context_counts_unresolved_orders_and_realized_daily_profit(tmp_pat
     ledger.record_settled(settled_order["order_id"], {"status": "won", "profit": 0.27})
 
     prepared_order, _ = ledger.prepare(intent(idempotency_key="stable-prepared-01"))
+    as_of = datetime.now(timezone.utc)
 
     context = ledger.risk_context("VRTC123456", as_of=as_of)
     assert context["trades_today"] == 3
