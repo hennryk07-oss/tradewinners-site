@@ -74,4 +74,4 @@ export type {
 } from './types';
 
 // Config
-export { getAuthBaseUrl, getApiBaseUrl, getPublicWsUrl } from './config';
+export { getAuthBaseUrl, getApiBaseUrl, getPublicWsUrl, SMART_TRADER_APP_ID, SMART_TRADER_REDIRECT_PATH, getSmartTraderRedirectUri } from './config';

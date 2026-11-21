@@ -3,6 +3,7 @@ import type { AuthInfo, DerivAccount, StoredCSRFToken, StoredCodeVerifier } from
 const CSRF_TOKEN_KEY = 'oauth_csrf_token';
 const CODE_VERIFIER_KEY = 'oauth_code_verifier';
 const AUTH_INFO_KEY = 'auth_info';
+const SMART_TRADER_AUTH_INFO_KEY = 'tw_smarttrader_auth_info';
 const DERIV_ACCOUNTS_KEY = 'deriv_accounts';
 const ACTIVE_LOGINID_KEY = 'active_loginid';
 const ACCOUNT_TYPE_KEY = 'account_type';
@@ -61,7 +62,30 @@ export function storeAuthInfo(authInfo: AuthInfo): void {
   localStorage.setItem(AUTH_INFO_KEY, JSON.stringify(authInfo));
 }
 
+export function storeSmartTraderAuthInfo(authInfo: AuthInfo): void {
+  sessionStorage.setItem(SMART_TRADER_AUTH_INFO_KEY, JSON.stringify(authInfo));
+}
+
+export function getSmartTraderAuthInfo(): AuthInfo | null {
+  const raw = sessionStorage.getItem(SMART_TRADER_AUTH_INFO_KEY);
+  if (!raw) return null;
+  const authInfo: AuthInfo = JSON.parse(raw);
+  if (authInfo.expires_at && Date.now() > authInfo.expires_at * 1000) {
+    clearSmartTraderAuthInfo();
+    return null;
+  }
+  return authInfo;
+}
+
+export function clearSmartTraderAuthInfo(): void {
+  sessionStorage.removeItem(SMART_TRADER_AUTH_INFO_KEY);
+}
+
 export function getAuthInfo(): AuthInfo | null {
+  const isSmartTrader = typeof window !== 'undefined' &&
+    (window.location.pathname === '/smart-trader' || window.location.pathname === '/en/logged_inws.html');
+  if (isSmartTrader) return getSmartTraderAuthInfo();
+
   const raw = localStorage.getItem(AUTH_INFO_KEY);
   if (!raw) return null;
 
@@ -73,7 +97,10 @@ export function getAuthInfo(): AuthInfo | null {
 }
 
 export function clearAuthInfo(): void {
-  localStorage.removeItem(AUTH_INFO_KEY);
+  const isSmartTrader = typeof window !== 'undefined' &&
+    (window.location.pathname === '/smart-trader' || window.location.pathname === '/en/logged_inws.html');
+  if (isSmartTrader) clearSmartTraderAuthInfo();
+  else localStorage.removeItem(AUTH_INFO_KEY);
 }
 
 // --- Deriv Accounts ---

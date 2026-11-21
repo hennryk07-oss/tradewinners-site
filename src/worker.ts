@@ -5,6 +5,36 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 export default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  if (url.pathname === '/api/deriv/oauth/token') {
+   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+   if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+   let payload: { code?: unknown; clientId?: unknown; redirectUri?: unknown; codeVerifier?: unknown };
+   try { payload = await request.json(); } catch { return json({ error: 'Invalid JSON request body.' }, 400); }
+   const expectedRedirect = `${url.origin}/en/logged_inws.html`;
+   if (payload.clientId !== '351cxvdGd2hNjSeFppaO4' || payload.redirectUri !== expectedRedirect ||
+       typeof payload.code !== 'string' || payload.code.length < 8 || payload.code.length > 4096 ||
+       typeof payload.codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(payload.codeVerifier)) {
+    return json({ error: 'Invalid SmartTrader authorization exchange request.' }, 400);
+   }
+   const form = new URLSearchParams({
+    grant_type: 'authorization_code',
+    client_id: '351cxvdGd2hNjSeFppaO4',
+    code: payload.code,
+    code_verifier: payload.codeVerifier,
+    redirect_uri: expectedRedirect,
+   });
+   try {
+    const upstream = await fetch('https://auth.deriv.com/oauth2/token', {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+     body: form.toString(),
+    });
+    return new Response(await upstream.text(), {
+     status: upstream.status,
+     headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' },
+    });
+   } catch { return json({ error: 'Deriv authentication is temporarily unavailable. Please try again.' }, 502); }
+  }
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
   if (!isPaymentApi) {
    const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);
