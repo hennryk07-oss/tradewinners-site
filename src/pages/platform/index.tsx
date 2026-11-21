@@ -1,9 +1,28 @@
 import { Link } from 'react-router';
 import './platform.scss';
+
 const Platform = () => (
  <main className='seven-platform'>
-  <header className='seven-platform__nav'><Link to='/' className='seven-platform__brand'><img src='/seven7-logo.svg' alt='SEVEN 7'/></Link><nav className='seven-platform__desktop-links'><Link to='/bots'>Diamond Matches</Link><Link to='/smart-trader'>SmartTrader Diamond</Link></nav><div className='seven-platform__nav-actions'><Link className='seven-platform__nav-login' to='/smart-trader'>Open SmartTrader Diamond ↗</Link></div></header>
-  <section className='seven-platform__hero' id='platform'><div className='seven-platform__hero-copy'><div className='seven-platform__eyebrow'><i/> SEVEN 7 · DERIV WORKSPACE</div><h1>TRADE WITH<br/><em>LIVE MARKET INTELLIGENCE.</em></h1><p>Choose Diamond Matches for automatic Digit Match selection, or open your separate SmartTrader Diamond workspace.</p><div className='seven-platform__hero-actions'><Link to='/bots' className='seven-platform__button seven-platform__button--primary'>Explore Diamond Matches ↗</Link><Link to='/smart-trader' className='seven-platform__button'>Open SmartTrader Diamond</Link></div><div className='seven-platform__trust-line'><span>✓</span> Secure Deriv authorization · Demo testing first</div></div></section>
-  <section className='seven-platform__tool-directory'><div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>YOUR WORKSPACE</div><h2>Two separate Diamond products.</h2></div><p>Independent dashboards · Deriv connection · Risk controls</p></div><div className='seven-platform__tool-grid'><article><span>01 / DIAMOND MATCHES</span><div className='tool-mark'>💎</div><h3>Diamond Matches</h3><p>Automatically analyses digits 0–9 and selects its own eligible Digit Match number in the background.</p><Link to='/diamond-matches'>Open Diamond Matches ↗</Link></article><article><span>SMARTTRADER DIAMOND / EXISTING</span><div className='tool-mark'>ST</div><h3>SmartTrader Diamond</h3><p>Your existing SmartTrader Diamond workspace remains separate.</p><Link to='/smart-trader'>Open SmartTrader Diamond ↗</Link></article></div></section>
- </main>);
+  <header className='seven-platform__nav'>
+   <Link to='/' className='seven-platform__brand'><img src='/seven7-logo.svg' alt='SEVEN 7'/></Link>
+   <nav className='seven-platform__desktop-links'><Link to='/smart-trader'>SmartTrader Diamond</Link></nav>
+   <div className='seven-platform__nav-actions'><Link className='seven-platform__nav-login' to='/smart-trader'>Open SmartTrader Diamond ↗</Link></div>
+  </header>
+  <section className='seven-platform__hero' id='platform'>
+   <div className='seven-platform__hero-copy'>
+    <div className='seven-platform__eyebrow'><i/> SEVEN 7 · DERIV WORKSPACE</div>
+    <h1>TRADE WITH<br/><em>LIVE MARKET INTELLIGENCE.</em></h1>
+    <p>Open your original SmartTrader Diamond workspace for live Deriv market analysis and automated trading controls.</p>
+    <div className='seven-platform__hero-actions'><Link to='/smart-trader' className='seven-platform__button seven-platform__button--primary'>Open SmartTrader Diamond ↗</Link></div>
+    <div className='seven-platform__trust-line'><span>✓</span> Secure Deriv authorization · Demo testing first</div>
+   </div>
+  </section>
+  <section className='seven-platform__tool-directory'>
+   <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>YOUR WORKSPACE</div><h2>SmartTrader Diamond.</h2></div><p>Your original Diamond trading workspace</p></div>
+   <div className='seven-platform__tool-grid'>
+    <article><span>ORIGINAL SMARTTRADER DIAMOND</span><div className='tool-mark'>💎</div><h3>SmartTrader Diamond</h3><p>Your original SmartTrader dashboard, Deriv connection, settings and trade execution controls.</p><Link to='/smart-trader'>Open SmartTrader Diamond ↗</Link></article>
+   </div>
+  </section>
+ </main>
+);
 export default Platform;
