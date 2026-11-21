@@ -429,6 +429,7 @@ const SmartTrader = () => {
                 const lossLimit = Number(stopLossRef.current);
                 if (running.current && target > 0 && sessionProfit.current >= target) stop('Take Profit reached. New trades stopped.');
                 else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
+                else if (running.current && cooldownUntil.current > Date.now()) setSignal('Recovery limit exceeded · 30-second safety cooldown');
                 else if (running.current) setSignal('Trade settled · scanning for the next qualified signal');
             }
         };
