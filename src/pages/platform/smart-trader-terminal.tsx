@@ -16,7 +16,7 @@ import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
 type TradeRow = { id: string; contract: string; market: string; pnl: number; status: string; time: string };
-type ContractConfirmation = { reference: string; payout: number; cost: number; profit: number; market: string; contract: string; barrier: string; quote: string; digit: string };
+type ContractConfirmation = { reference: string; payout: number; cost: number; profit: number; market: string; contract: string; barrier: string; quote: string; digit: string; outcome?: 'won' | 'lost' | 'even'; settledProfit?: number };
 
 const MARKETS = [
     { value: 'R_10', label: 'Volatility 10' },
@@ -79,6 +79,7 @@ const SmartTrader = () => {
     const [tradeCount, setTradeCount] = useState(0);
     const [tickCount, setTickCount] = useState(0);
     const [latestQuote, setLatestQuote] = useState('--');
+    const [chartValues, setChartValues] = useState<number[]>([]);
     const [lastDigit, setLastDigit] = useState('—');
     const [signal, setSignal] = useState('Waiting for market history');
     const [logs, setLogs] = useState<string[]>([]);
@@ -220,6 +221,7 @@ const SmartTrader = () => {
                     epoch: Number(times[index] || 0),
                 })).filter(item => Number.isFinite(item.quote)).slice(-600);
                 setTickCount(samples.current.length);
+                setChartValues(prices.map(Number).filter(Number.isFinite).slice(-90));
                 send({ ticks: marketRef.current, subscribe: 1, req_id: ++reqId.current });
                 setSignal('History loaded · waiting for live ticks');
                 log('Loaded ' + samples.current.length + ' historical ticks for the selected market.');
@@ -233,6 +235,8 @@ const SmartTrader = () => {
                 setTickCount(samples.current.length);
                 setLatestQuote(quote.toFixed(pip));
                 setLastDigit(String(digit));
+                setChartValues(values => [...values, quote].slice(-90));
+                if (openTrade.current) setContractConfirmation(current => current ? { ...current, quote: quote.toFixed(pip), digit: String(digit) } : current);
                 if (running.current && samples.current.length >= 200) requestProposalRef.current();
             }
             if (data.msg_type === 'proposal' && pendingProposal.current && Number(data.req_id) === pendingProposalId.current) {
@@ -289,6 +293,7 @@ const SmartTrader = () => {
                 const contract = data.proposal_open_contract;
                 if (!openTrade.current || Number(contract.contract_id) !== openTrade.current.contract_id) return;
                 const pnl = Number(contract.profit || 0);
+                setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
                 setProfit(sessionProfit.current);
                 setTradeCount(value => value + 1);
@@ -358,6 +363,7 @@ const SmartTrader = () => {
     useEffect(() => {
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
         samples.current = [];
+        setChartValues([]);
         setTickCount(0);
         send({ forget_all: 'ticks' });
         send({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: ++reqId.current });
@@ -471,8 +477,8 @@ const SmartTrader = () => {
         <main className='smart-trader'>
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
-                    <span className='smart-trader__brand-mark'>TW</span>
-                    <div><small>TRADEWINNERS · DIAMOND BOT</small><h1>Diamond 💎 Bot</h1><p>Live Deriv contract execution</p></div>
+                    <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='SEVEN 7 Platform'/></div>
+                    <div><small>SEVEN 7 · SMARTTRADER DIAMOND</small><h1>Diamond 💎 Bot</h1><p>Premium trading workspace · Powered by Deriv</p></div>
                 </div>
                 <span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span>
             </header>
@@ -487,6 +493,7 @@ const SmartTrader = () => {
             <div className='smart-trader__workspace'>
                 <section className='smart-trader__chart-wrap'>
                     <div className='smart-trader__section-head'><div><small>LIVE MARKET</small><h2>{MARKETS.find(item => item.value === market)?.label || market}</h2></div><strong>{latestQuote}</strong></div>
+                    <div className='smart-trader__live-chart-card'><div className='smart-trader__chart-title'><div><small>DERIV LIVE PRICE CHART</small><h3>{MARKETS.find(item => item.value === market)?.label || market}</h3></div><strong>{latestQuote}</strong></div><div className='smart-trader__chart-canvas'>{chartValues.length > 1 ? <svg viewBox='0 0 720 210' preserveAspectRatio='none' role='img' aria-label='Live Deriv tick price chart'><defs><linearGradient id='seven7-chart-fill' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stopColor='#e8bd62' stopOpacity='.32'/><stop offset='100%' stopColor='#e8bd62' stopOpacity='0'/></linearGradient></defs><polyline points={chartValues.map((value, index) => `${(index / Math.max(chartValues.length - 1, 1)) * 720},${190 - ((value - Math.min(...chartValues)) / Math.max(Math.max(...chartValues) - Math.min(...chartValues), Math.abs(Math.max(...chartValues)) * 0.000001, 0.0000001)) * 170}`).join(' ')} fill='none' stroke='#e8bd62' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'/></svg> : <div className='smart-trader__chart-empty'>Connect Deriv to load live market ticks and draw the chart.</div>}</div><div className='smart-trader__chart-foot'><span>● LIVE DERIV TICKS</span><span>{chartValues.length} plotted points</span></div></div>
                     <div className='smart-trader__market-ticker'><small>LIVE LAST DIGIT</small><strong>{lastDigit}</strong><span>{tickCount} historical/live observations collected</span><p>Market ticks are used to evaluate historical outcomes. A signal is not a guarantee of future results.</p></div>
                     <section className='smart-trader__monitor'>
                         <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
@@ -511,8 +518,8 @@ const SmartTrader = () => {
                     <p className='smart-trader__quote-status'>Press Start to request a fresh live Deriv quote and submit the purchase automatically. Fixed stake only; no martingale.</p>
                 </aside>
             </div>
-            {contractConfirmation && <div className='diamond-bot__confirm-backdrop' role='dialog' aria-modal='true' aria-label='Contract confirmation'>
-                <section className='diamond-bot__confirm'>
+            {contractConfirmation && <div className={'diamond-bot__confirm-backdrop' + (contractConfirmation.outcome ? ' has-settled ' + contractConfirmation.outcome : '')} role='dialog' aria-modal='true' aria-label='Contract confirmation'>
+                <section className={'diamond-bot__confirm' + (contractConfirmation.outcome ? ' is-' + contractConfirmation.outcome : '')}>
                     <button className='diamond-bot__confirm-close' type='button' onClick={() => setContractConfirmation(null)} aria-label='Close contract confirmation'>×</button>
                     <h2>Contract Confirmation</h2>
                     <div className='diamond-bot__confirm-values'>
@@ -540,7 +547,7 @@ const SmartTrader = () => {
                         })}</div>
                         <b>Last digit: {contractConfirmation.digit}</b>
                     </div>
-                    <p className='diamond-bot__confirm-note'>Purchase accepted by Deriv. The displayed payout and profit are potential amounts; the final result depends on contract settlement.</p>
+                    {contractConfirmation.outcome ? <div className={'diamond-bot__settlement-result ' + contractConfirmation.outcome}><strong>{contractConfirmation.outcome === 'won' ? '🏆 WIN' : contractConfirmation.outcome === 'lost' ? 'LOSS' : 'BREAKEVEN'}</strong><span>{contractConfirmation.settledProfit !== undefined ? (contractConfirmation.settledProfit > 0 ? '+' : '') + contractConfirmation.settledProfit.toFixed(2) + ' ' + currency : ''}</span><small>Contract settled by Deriv</small></div> : <p className='diamond-bot__confirm-note'>Purchase accepted by Deriv. Payout and profit are potential amounts until Deriv settles the contract.</p>}
                 </section>
             </div>}
 

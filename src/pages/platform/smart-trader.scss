@@ -267,3 +267,61 @@
 .diamond-bot__digit-cell.is-landed{z-index:1;outline:3px solid #343a46;outline-offset:0;border-radius:4px}
 .diamond-bot__digit-cell small{position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);padding:5px 8px;border-radius:5px;background:#343a46;color:#fff;font-size:11px;white-space:nowrap;line-height:1}
 .diamond-bot__digit-strip>b{font-size:12px;color:#4e5f93}
+
+
+/* SEVEN 7 premium gold trading workspace */
+.smart-trader{--st-ink:#fff8e8;--st-muted:#c4b58f;--st-panel:#1d1a13;--st-border:#5a4828;max-width:1540px;margin:18px auto;padding:clamp(14px,2.4vw,28px);color:var(--st-ink);background:radial-gradient(ellipse at 8% 0%,rgba(214,168,75,.22),transparent 34%),radial-gradient(ellipse at 94% 8%,rgba(139,99,31,.18),transparent 32%),#0d0c09;border:1px solid #80632f;border-radius:24px;box-shadow:0 24px 80px rgba(0,0,0,.42)}
+.smart-trader__hero{border-color:#5a4828;align-items:center}
+.smart-trader__brand-card{width:156px;min-width:120px;padding:10px 12px;border:1px solid #b88b3d;border-radius:16px;background:linear-gradient(145deg,#282012,#100e09);box-shadow:inset 0 1px rgba(255,239,190,.12),0 10px 28px #0008}
+.smart-trader__brand-card img{display:block;width:100%;height:auto}
+.smart-trader__brand h1{color:#f4d58c;letter-spacing:.02em}
+.smart-trader__brand p{color:#c4b58f}
+.smart-trader__brand small,.smart-trader__section-head small,.smart-trader__ticket-head small,.smart-trader__monitor-head small{color:#d5b46b}
+.smart-trader__live-pill{border-color:#a57b32;background:#29200f;color:#f4d58c}
+.smart-trader__account,.smart-trader__ticket,.smart-trader__chart-wrap,.smart-trader__monitor{background:linear-gradient(145deg,#211c12,#15120c);border:1px solid #574523;color:#fff5dd;box-shadow:0 12px 35px #0005}
+.smart-trader__account strong,.smart-trader__section-head strong{color:#f5d78f}
+.smart-trader__account small,.smart-trader__account span,.smart-trader__trade-status,.smart-trader__quote-status{color:#c4b58f}
+.smart-trader__connect-btn,.smart-trader__start-btn{background:linear-gradient(135deg,#f6d98e,#bd8731);color:#211708;border:1px solid #ffdf91;box-shadow:0 8px 22px #d6a84b33}
+.smart-trader__connect-btn:hover,.smart-trader__start-btn:hover{background:linear-gradient(135deg,#ffe9ae,#d6a84b)}
+.smart-trader__stop-btn{background:#421d1b;border:1px solid #a64b43;color:#ffd8d1}
+.smart-trader__ticket label{color:#d8c18e}
+.smart-trader__ticket input,.smart-trader__ticket select,.smart-trader__account select{background:#100e09;border:1px solid #6c542b;color:#fff4d7}
+.smart-trader__ticket input:focus,.smart-trader__ticket select:focus{border-color:#e7bc61;box-shadow:0 0 0 3px #d6a84b25}
+.smart-trader__ticket-head>span{background:linear-gradient(135deg,#f6d98e,#a87325);color:#24190a}
+.smart-trader__market-ticker{background:linear-gradient(135deg,#2b2110,#15120c);border:1px solid #6c542b;color:#f8e7bb}
+.smart-trader__market-ticker strong{color:#f6d98e}
+.smart-trader__market-ticker p,.smart-trader__market-ticker span{color:#c4b58f}
+.smart-trader__monitor-head span{color:#c9b98e}
+.smart-trader__monitor-head span.open{color:#6ee7a5}
+.smart-trader__monitor-head span.open:before{background:#39d98a;box-shadow:0 0 12px #39d98a}
+.smart-trader__live-chart-card{margin:0 0 18px;padding:18px 20px;border:1px solid #745a2d;border-radius:18px;background:linear-gradient(145deg,#201b11,#100e09);box-shadow:0 12px 32px #0005}
+.smart-trader__chart-title{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.smart-trader__chart-title small{font-size:10px;font-weight:900;letter-spacing:1.6px;color:#d8b76c}
+.smart-trader__chart-title h3{margin:5px 0 0;color:#fff0c9;font-size:17px}
+.smart-trader__chart-title strong{font-size:clamp(20px,3vw,28px);color:#f4d58c;font-variant-numeric:tabular-nums}
+.smart-trader__chart-canvas{height:220px;margin-top:12px;border-radius:12px;background:repeating-linear-gradient(to bottom,transparent 0,transparent 52px,#c39a4a18 53px),repeating-linear-gradient(to right,transparent 0,transparent 89px,#c39a4a12 90px),#100e09;overflow:hidden}
+.smart-trader__chart-canvas svg{width:100%;height:100%;display:block}
+.smart-trader__chart-empty{height:100%;display:grid;place-items:center;padding:20px;text-align:center;color:#c4b58f;font-size:13px}
+.smart-trader__chart-foot{display:flex;justify-content:space-between;gap:12px;margin-top:10px;color:#bba477;font-size:10px;font-weight:800;letter-spacing:.08em}
+.smart-trader__chart-foot span:first-child{color:#65dfa1}
+.diamond-bot__confirm{background:linear-gradient(150deg,#211b10,#100e09);border:1px solid #b58a3e!important;color:#fff4d8!important;box-shadow:0 28px 90px #000b,inset 0 1px #ffe6a522!important}
+.diamond-bot__confirm h2{color:#f4d58c!important}
+.diamond-bot__confirm-values>div{background:#2b2315!important;border:1px solid #72572b!important;border-radius:12px}
+.diamond-bot__confirm-values b{color:#d6c08e!important}
+.diamond-bot__confirm-values strong{color:#f5d98e!important}
+.diamond-bot__reference,.diamond-bot__confirm-note{color:#cbb98e!important}
+.diamond-bot__live-price{color:#fff1c8!important}
+.diamond-bot__digit-cell{transition:background-color 90ms ease,color 90ms ease,transform 90ms ease,border-color 90ms ease}
+.diamond-bot__digit-cell.is-landed{border:2px solid #f2ca70!important;box-shadow:0 0 0 3px #d6a84b28,0 0 18px #e9bc5a66!important;transform:translateY(-3px);z-index:2}
+.diamond-bot__digit-cell.is-winning{background:#164c37!important;color:#9ff2c5!important}
+.diamond-bot__confirm.is-won{border-color:#2ecb83!important}
+.diamond-bot__confirm.is-lost{border-color:#ed625b!important}
+.diamond-bot__settlement-result{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;margin:20px 0 8px;padding:16px;border-radius:14px;font-weight:900}
+.diamond-bot__settlement-result strong{font-size:20px;letter-spacing:.06em}
+.diamond-bot__settlement-result span{font-size:18px;font-variant-numeric:tabular-nums}
+.diamond-bot__settlement-result small{width:100%;text-align:center;font-size:11px;font-weight:600;opacity:.82}
+.diamond-bot__settlement-result.won{background:#103b2b;border:1px solid #2ecb83;color:#83f0b6}
+.diamond-bot__settlement-result.lost{background:#461d1d;border:1px solid #ed625b;color:#ffaaa4}
+.diamond-bot__settlement-result.even{background:#302918;border:1px solid #b58a3e;color:#f4d58c}
+.diamond-bot__confirm-close{color:#f5d98e!important}
+@media(max-width:640px){.smart-trader__brand-card{width:112px;min-width:96px;padding:8px}.smart-trader__chart-canvas{height:170px}.smart-trader__live-chart-card{padding:14px}.smart-trader__chart-foot{font-size:9px}}
