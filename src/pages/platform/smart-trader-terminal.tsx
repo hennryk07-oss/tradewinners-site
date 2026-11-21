@@ -16,7 +16,7 @@ import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
 type TradeRow = { id: string; contract: string; market: string; pnl: number; status: string; time: string };
-type ContractConfirmation = { reference: string; payout: number; cost: number; profit: number; market: string; contract: string; barrier: string; quote: string; digit: string };
+type ContractConfirmation = { reference: string; payout: number; cost: number; profit: number; market: string; contract: string; barrier: string; quote: string; digit: string; result?: 'won' | 'lost' };
 
 const MARKETS = [
     { value: 'R_10', label: 'Volatility 10' },
@@ -234,6 +234,7 @@ const SmartTrader = () => {
                 setTickCount(samples.current.length);
                 setLatestQuote(quote.toFixed(pip));
                 setLastDigit(String(digit));
+                setContractConfirmation(previous => previous && !previous.result ? { ...previous, quote: quote.toFixed(pip), digit: String(digit) } : previous);
                 if (running.current && samples.current.length >= 200) requestProposalRef.current();
             }
             if (data.msg_type === 'proposal' && pendingProposal.current && Number(data.req_id) === pendingProposalId.current) {
@@ -290,6 +291,14 @@ const SmartTrader = () => {
                 const contract = data.proposal_open_contract;
                 if (!openTrade.current || Number(contract.contract_id) !== openTrade.current.contract_id) return;
                 const pnl = Number(contract.profit || 0);
+                const settledDisplay = String(contract.exit_tick_display ?? '');
+                const settledDigits = settledDisplay.replace(/[^0-9]/g, '');
+                const settledDigit = settledDigits ? settledDigits.slice(-1) : null;
+                setContractConfirmation(previous => previous ? {
+                    ...previous,
+                    ...(settledDigit !== null ? { digit: settledDigit } : {}),
+                    result: pnl > 0 ? 'won' : 'lost',
+                } : previous);
                 sessionProfit.current += pnl;
                 setProfit(sessionProfit.current);
                 setTradeCount(value => value + 1);
@@ -535,8 +544,8 @@ const SmartTrader = () => {
                                 : type === 'DIGITEVEN' ? digit % 2 === 0
                                 : type === 'DIGITODD' ? digit % 2 === 1 : false;
                             const landed = Number(contractConfirmation.digit) === digit;
-                            return <span key={digit} className={'diamond-bot__digit-cell' + (wins ? ' is-winning' : '') + (landed ? ' is-landed' : '')}>
-                                {digit}{landed && <small>1/1</small>}
+                            return <span key={digit} className={'diamond-bot__digit-cell' + (wins ? ' is-winning' : '') + (landed ? ' is-landed' : '') + (landed && contractConfirmation.result === 'won' ? ' is-won' : '') + (landed && contractConfirmation.result === 'lost' ? ' is-lost' : '')}>
+                                {digit}{landed && <small>{contractConfirmation.result === 'won' ? 'WIN' : contractConfirmation.result === 'lost' ? 'LOSS' : 'LIVE'}</small>}
                             </span>;
                         })}</div>
                         <b>Last digit: {contractConfirmation.digit}</b>
