@@ -33,6 +33,11 @@ jobs:
       - name: Build production assets
         run: npm run build
 
+      - name: Set up Python for the background engine
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
       - name: Set up uv for the Python background engine
         uses: astral-sh/setup-uv@v6
         with:
