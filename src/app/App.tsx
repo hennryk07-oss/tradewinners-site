@@ -44,6 +44,25 @@ const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-
 const Seven7Member = lazyWithChunkRecovery(() => import('../pages/platform/seven7-member'));
 const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7-admin'));
 
+const SmartTraderGate = () => {
+    const [access, setAccess] = React.useState<'checking' | 'allowed' | 'denied'>('checking');
+    React.useEffect(() => {
+        let active = true;
+        fetch('/api/seven7/me', { credentials: 'same-origin', cache: 'no-store' })
+            .then(response => response.ok ? response.json() : null)
+            .then(data => {
+                if (!active) return;
+                const member = data?.member;
+                setAccess(member && (member.role === 'admin' || member.membership_status === 'active') ? 'allowed' : 'denied');
+            })
+            .catch(() => { if (active) setAccess('denied'); });
+        return () => { active = false; };
+    }, []);
+    if (access === 'checking') return <ChunkLoader message='Checking your SEVEN 7 membership access' />;
+    if (access === 'denied') return <Navigate to='/member' replace />;
+    return <SmartTrader />;
+};
+
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
     return <>{children}</>;
@@ -83,7 +102,7 @@ const router = createBrowserRouter(
             <Route path='deriv' element={<AppRoot />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
-            <Route path='smart-trader' element={<SmartTrader />} />
+            <Route path='smart-trader' element={<SmartTraderGate />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
             <Route path='bot' element={<AppRoot />} />
