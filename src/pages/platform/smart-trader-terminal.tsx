@@ -34,12 +34,15 @@ const MARKETS = [
     { value: '1HZ100V', label: 'Volatility 100 (1s)' },
 ];
 const CONTRACTS = [
-    { value: 'DIGITUNDER', label: 'Digit Under' },
-    { value: 'DIGITOVER', label: 'Digit Over' },
-    { value: 'DIGITDIFF', label: 'Differs' },
-    { value: 'DIGITEVEN', label: 'Even' },
-    { value: 'DIGITODD', label: 'Odd' },
-];
+    ['HIGHER','Higher'],['LOWER','Lower'],['CALL','Rise'],['PUT','Fall'],
+    ['DIGITOVER','Digit Over'],['DIGITUNDER','Digit Under'],['DIGITMATCH','Matches'],['DIGITDIFF','Differs'],['DIGITEVEN','Even'],['DIGITODD','Odd'],
+    ['UPORDOWN','Up/Down'],['EXPIRYRANGE','Ends Between'],['EXPIRYRANGEE','Ends Outside'],['RANGE','Stays Between'],['ONETOUCH','Touch'],['NOTOUCH','No Touch'],
+    ['MULTUP','Multiplier Up'],['MULTDOWN','Multiplier Down'],['ACCU','Accumulator'],
+    ['ASIAND','Asian Down'],['ASIANU','Asian Up'],['CALLE','Call'],['PUTE','Put'],
+    ['TICKHIGH','Highest Tick'],['TICKLOW','Lowest Tick'],['RESETCALL','Reset Call'],['RESETPUT','Reset Put'],
+    ['RUNHIGH','Runs High'],['RUNLOW','Runs Low'],['EXPIRYMISS','Expiry Miss'],['EXPIRYMISSE','Expiry Miss (Extended)'],
+    ['VANILLALONGCALL','Vanilla Call'],['VANILLALONGPUT','Vanilla Put'],['TURBOSLONG','Turbos Long'],['TURBOSSHORT','Turbos Short'],
+].map(([value, label]) => ({ value, label }));
 
 const digitFromQuote = (quote: number, pipSize: number) => {
     const fixed = quote.toFixed(Math.max(0, Math.min(10, pipSize)));
@@ -67,6 +70,13 @@ const SmartTrader = () => {
     const [status, setStatus] = useState('Not connected');
     const [market, setMarket] = useState('1HZ100V');
     const [contractType, setContractType] = useState('DIGITUNDER');
+    const [availableContractTypes, setAvailableContractTypes] = useState<string[]>([]);
+    const [barrier, setBarrier] = useState('');
+    const [barrier2, setBarrier2] = useState('');
+    const [multiplier, setMultiplier] = useState('10');
+    const [growthRate, setGrowthRate] = useState('0.01');
+    const [selectedTick, setSelectedTick] = useState('5');
+    const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm' | 'h' | 'd'>('t');
     const [prediction, setPrediction] = useState('5');
     const [stake, setStake] = useState('1.00');
     const [duration, setDuration] = useState('7');
@@ -165,6 +175,7 @@ const SmartTrader = () => {
             setStatus('Connected · ' + selected.account_type.toUpperCase());
             ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: 1 }));
             ws.send(JSON.stringify({ portfolio: 1, req_id: 2 }));
+            ws.send(JSON.stringify({ contracts_for: marketRef.current, req_id: ++reqId.current }));
             log('Deriv session connected. Checking account and open positions.');
         };
         ws.onmessage = event => {
@@ -194,6 +205,11 @@ const SmartTrader = () => {
                 log(message);
                 if (data.req_id && running.current) stop('Deriv rejected a request. Automation stopped safely.');
                 return;
+            }
+            if (data.msg_type === 'contracts_for' && data.contracts_for) {
+                const types = (data.contracts_for.available || []).map((item: any) => item.contract_type).filter((value: unknown): value is string => typeof value === 'string');
+                setAvailableContractTypes(types);
+                if (types.length && !types.includes(contractType)) setContractType(types[0]);
             }
             if (data.msg_type === 'balance' && data.balance) {
                 const amount = Number(data.balance.balance);
@@ -367,6 +383,7 @@ const SmartTrader = () => {
         setTickCount(0);
         send({ forget_all: 'ticks' });
         send({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: ++reqId.current });
+        send({ contracts_for: marketRef.current, req_id: ++reqId.current });
     }, [market, connected, send]);
 
     requestProposalRef.current = requestProposal;
@@ -435,8 +452,16 @@ const SmartTrader = () => {
             setError('A purchase is still open or being confirmed. Wait for it to settle before starting again.');
             return;
         }
-        const barrierRequired = ['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType);
-        if (barrierRequired && (!/^[0-9]$/.test(prediction))) {
+        const digitBarrier = ['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType);
+        const rangeBarrier = ['EXPIRYRANGE', 'EXPIRYRANGEE', 'RANGE'].includes(contractType);
+        const singleBarrier = ['HIGHER', 'LOWER', 'ONETOUCH', 'NOTOUCH'].includes(contractType);
+        const barrierRequired = digitBarrier || rangeBarrier || singleBarrier;
+        if (rangeBarrier && (!barrier || !barrier2 || Number(barrier) >= Number(barrier2))) { setError('Enter a lower and upper barrier; the lower barrier must be smaller.'); return; }
+        if (singleBarrier && !barrier.trim()) { setError('Enter the contract price barrier.'); return; }
+        if (['MULTUP','MULTDOWN'].includes(contractType) && Number(multiplier) <= 0) { setError('Enter a positive multiplier.'); return; }
+        if (contractType === 'ACCU' && Number(growthRate) <= 0) { setError('Enter a positive accumulator growth rate.'); return; }
+        if (['TICKHIGH','TICKLOW'].includes(contractType) && (!Number.isInteger(Number(selectedTick)) || Number(selectedTick) < 1)) { setError('Enter the predicted tick number.'); return; }
+        if (digitBarrier && (!/^[0-9]$/.test(prediction))) {
             setError('Choose a prediction digit from 0 to 9.');
             return;
         }
@@ -446,8 +471,13 @@ const SmartTrader = () => {
             currency,
             stake: amount,
             duration: ticks,
-            durationUnit: 't',
-            ...(barrierRequired ? { barrier: prediction } : {}),
+            durationUnit,
+            ...(digitBarrier ? { barrier: prediction } : {}),
+            ...(singleBarrier || rangeBarrier ? { barrier } : {}),
+            ...(rangeBarrier ? { barrier2 } : {}),
+            ...(['MULTUP','MULTDOWN'].includes(contractType) ? { multiplier: Number(multiplier) } : {}),
+            ...(contractType === 'ACCU' ? { growthRate: Number(growthRate) } : {}),
+            ...(['TICKHIGH','TICKLOW'].includes(contractType) ? { selectedTick: Number(selectedTick) } : {}),
         };
         try {
             buildSmartTraderProposal(options);
@@ -506,6 +536,12 @@ const SmartTrader = () => {
                     <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                     <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{CONTRACTS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                     {['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' disabled={isRunning} value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
+                    {['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType) && <label>PRICE BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} placeholder='Enter price barrier' /></label>}
+                    {['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(contractType) && <><label>LOWER BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} /></label><label>UPPER BARRIER<input type='number' disabled={isRunning} value={barrier2} onChange={e => setBarrier2(e.target.value)} /></label></>}
+                    {['MULTUP','MULTDOWN'].includes(contractType) && <label>MULTIPLIER<input type='number' min='1' step='1' disabled={isRunning} value={multiplier} onChange={e => setMultiplier(e.target.value)} /></label>}
+                    {contractType === 'ACCU' && <label>ACCUMULATOR GROWTH RATE<input type='number' min='0.001' step='0.001' disabled={isRunning} value={growthRate} onChange={e => setGrowthRate(e.target.value)} /></label>}
+                    {['TICKHIGH','TICKLOW'].includes(contractType) && <label>PREDICTED TICK NUMBER<input type='number' min='1' step='1' disabled={isRunning} value={selectedTick} onChange={e => setSelectedTick(e.target.value)} /></label>}
+                    <label>DURATION UNIT<select value={durationUnit} disabled={isRunning} onChange={e => setDurationUnit(e.target.value as 't' | 's' | 'm' | 'h' | 'd')}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option><option value='h'>Hours</option><option value='d'>Days</option></select></label>
                     <label>STAKE ({currency})<input type='number' min='0.35' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
                     <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>
                     <label>TAKE PROFIT TARGET ({currency})<input type='number' min='0.01' step='0.01' placeholder='Enter your target' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
