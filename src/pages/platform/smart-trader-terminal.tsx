@@ -9,9 +9,13 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import {
     buildSmartTraderProposal,
     validateSmartTraderProposal,
+    analyzeDigitCandidates,
+    analyzeSmartTrader,
     type SmartTraderOptions,
     type SmartTraderTick,
 } from '@/flash-bot/intelligence/smart-trader-engine';
+import { evaluateBackgroundLayers } from '@/flash-bot/intelligence/background-analysis-layers';
+import { analyzeDigitMetrics, analyzeRepetitionPatterns, processDigitSamples, recognizeLastDigit } from '@/flash-bot/intelligence/digit-match-engine';
 import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
@@ -34,18 +38,11 @@ const MARKETS = [
     { value: '1HZ100V', label: 'Volatility 100 (1s)' },
 ];
 const CONTRACTS = [
-    { value: 'DIGITUNDER', label: 'Digit Under' },
-    { value: 'DIGITOVER', label: 'Digit Over' },
-    { value: 'DIGITMATCH', label: 'Matches' },
-    { value: 'DIGITDIFF', label: 'Differs' },
-    { value: 'DIGITEVEN', label: 'Even' },
-    { value: 'DIGITODD', label: 'Odd' },
+    { value: 'DIGITMATCH', label: 'Digit Matches' },
 ];
 
-const digitFromQuote = (quote: number, pipSize: number) => {
-    const fixed = quote.toFixed(Math.max(0, Math.min(10, pipSize)));
-    return Number(fixed.replace('.', '').slice(-1));
-};
+const digitFromQuote = (quote: number, pipSize: number) =>
+    recognizeLastDigit(quote, 10 ** -Math.max(0, Math.min(10, pipSize)));
 
 const SmartTrader = () => {
     const socket = useRef<WebSocket | null>(null);
@@ -60,6 +57,7 @@ const SmartTrader = () => {
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
+    const scanStartedAt = useRef(0);
     const accountRef = useRef<DerivAccount | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
     const [account, setAccount] = useState<DerivAccount | null>(null);
@@ -67,10 +65,10 @@ const SmartTrader = () => {
     const [connecting, setConnecting] = useState(false);
     const [status, setStatus] = useState('Not connected');
     const [market, setMarket] = useState('1HZ100V');
-    const [contractType, setContractType] = useState('DIGITUNDER');
+    const [contractType, setContractType] = useState('DIGITMATCH');
     const [prediction, setPrediction] = useState('5');
     const [stake, setStake] = useState('1.00');
-    const [duration, setDuration] = useState('7');
+    const [duration, setDuration] = useState('1');
     const [takeProfit, setTakeProfit] = useState('');
     const [stopLoss, setStopLoss] = useState('');
     const [maxTrades, setMaxTrades] = useState('20');
@@ -121,21 +119,38 @@ const SmartTrader = () => {
     }, [log]);
 
     const requestProposal = useCallback(() => {
-        const current = latestOptions.current;
+        let current = latestOptions.current;
         if (!current || !running.current || pendingProposal.current || openTrade.current || !portfolioClearRef.current) return;
+        if (Date.now() - scanStartedAt.current >= 180000) {
+            stop('Three-minute signal window ended without a qualified Digit Match. No trade was forced.');
+            return;
+        }
         if (Date.now() - lastEntryAt.current < 12000) return;
         if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
             stop('Maximum trade count reached. Automation stopped.');
             return;
         }
+        if (current.contractType === 'DIGITMATCH') {
+            const processedSamples = processDigitSamples(samples.current);
+            const metrics = analyzeDigitMetrics(processedSamples);
+            const repetition = analyzeRepetitionPatterns(processedSamples);
+            const scan = analyzeDigitCandidates(processedSamples, 'DIGITMATCH', current.duration);
+            if (!scan.best) {
+                setSignal(scan.reason);
+                return;
+            }
+            current = { ...current, barrier: scan.best.barrier };
+            log('Digit processor: ' + metrics.sampleCount + ' clean ticks · entropy ' + metrics.entropy.toFixed(3) + ' · latest repetition run ' + repetition.latestRun + '.');
+            latestOptions.current = current;
+            setPrediction(scan.best.barrier);
+        }
         const id = ++reqId.current;
         try {
             const payload = buildSmartTraderProposal(current);
-            // Deriv requires a streaming proposal ID for a purchase.
             payload.subscribe = 1;
             pendingProposal.current = true;
             pendingProposalId.current = id;
-            setSignal('Checking live Deriv proposal');
+            setSignal('Checking the selected digit against a fresh Deriv proposal');
             send({ ...payload, req_id: id });
             window.setTimeout(() => {
                 if (pendingProposal.current && pendingProposalId.current === id && running.current) {
@@ -245,10 +260,49 @@ const SmartTrader = () => {
                 if (!current || !data.proposal) return;
                 proposalSubscriptionId.current = Number(data.subscription?.id) || null;
                 const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol };
+                if (current.contractType === 'DIGITMATCH' && Number(data.echo_req?.barrier) !== Number(current.barrier)) {
+                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                    proposalSubscriptionId.current = null;
+                    setSignal('No trade: Deriv proposal digit did not match the selected scanner digit.');
+                    return;
+                }
                 const validation = validateSmartTraderProposal(proposal, current);
                 if (!validation.valid) {
                     setSignal(validation.reason);
                     return;
+                }
+                if (current.contractType === 'DIGITMATCH') {
+                    const evidence = analyzeSmartTrader(samples.current, current, Number(proposal.payout));
+                    if (evidence.decision !== 'TRADE') {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
+                        setSignal('No trade: ' + evidence.reason);
+                        log('Digit ' + current.barrier + ' rejected by out-of-sample evidence. No purchase submitted.');
+                        return;
+                    }
+                    const latest = samples.current[samples.current.length - 1];
+                    const layers = evaluateBackgroundLayers({
+                        connected: socket.current?.readyState === WebSocket.OPEN,
+                        portfolioReady: portfolioClearRef.current,
+                        selectedMarket: current.symbol,
+                        availableContracts: ['DIGITMATCH'],
+                        requiredContracts: ['DIGITMATCH'],
+                        latestEpoch: latest?.epoch ?? null,
+                        samples: samples.current,
+                        minimumSamples: 200,
+                        proposalFresh: true,
+                        proposalEdgeCleared: true,
+                        riskAllowed: Number(current.stake) > 0 && current.stake <= Number(balanceRef.current),
+                    });
+                    const blocked = layers.filter(layer => layer.status !== 'READY');
+                    if (blocked.length) {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
+                        setSignal('No trade: background checks blocked entry (' + blocked.map(layer => layer.name).join(', ') + ').');
+                        log('18-layer engine blocked Digit Match purchase. No trade submitted.');
+                        return;
+                    }
+                    log('18 background layers ready. Digit ' + current.barrier + ' cleared the independent evidence and live payout checks.');
                 }
                 setSignal('Live proposal accepted · sending purchase');
                 if (openTrade.current) return;
@@ -449,7 +503,7 @@ const SmartTrader = () => {
             contractType,
             currency,
             stake: amount,
-            duration: ticks,
+            duration: contractType === 'DIGITMATCH' ? 1 : ticks,
             durationUnit: 't',
             ...(barrierRequired ? { barrier: prediction } : {}),
         };
@@ -460,6 +514,12 @@ const SmartTrader = () => {
             return;
         }
         latestOptions.current = options;
+        scanStartedAt.current = Date.now();
+        window.setTimeout(() => {
+            if (running.current && Date.now() - scanStartedAt.current >= 180000) {
+                stop('Three-minute signal window ended without a qualified Digit Match. No trade was forced.');
+            }
+        }, 180000);
         sessionProfit.current = 0;
         setProfit(0);
         setTradeCount(0);
@@ -469,8 +529,8 @@ const SmartTrader = () => {
         pendingBuyId.current = 0;
         running.current = true;
         setIsRunning(true);
-        setSignal('Requesting a live Deriv quote now');
-        log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Requesting a fresh live quote for immediate purchase. Fixed stake only; no martingale.');
+        setSignal('Scanning digits 0–9 and validating a qualified Digit Match');
+        log('Digit Match scanner started on ' + (account?.account_type || 'unknown').toUpperCase() + '. It will only buy after the digit analysis, 18 background checks and live payout validation pass. Fixed stake only; no martingale.');
         // Request immediately on Start rather than waiting for another market tick.
         requestProposalRef.current();
     };
