@@ -78,8 +78,8 @@ const router = createBrowserRouter(
             <Route path='tools/*' element={<Navigate to='/bots' replace />} />
             <Route path='bots' element={<BotHub />} />
             <Route path='deriv' element={<AppRoot />} />
-            <Route path='bots/over2' element={<Navigate to='/smart-trader' replace />} />
-            <Route path='bots/:strategyId' element={<Navigate to='/smart-trader' replace />} />
+            <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
+            <Route path='bots/:strategyId' element={<StrategyTerminal />} />
             <Route path='smart-trader' element={<SmartTrader />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
