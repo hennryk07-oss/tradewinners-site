@@ -155,3 +155,9 @@
 .seven-platform__final-cta .seven-platform__eyebrow{color:#d9f1df}
 .seven-platform__footer{border-color:#dce7df}.seven-platform__footer p{color:#718076}
 @media(max-width:760px){.seven-platform__community-heading{display:block}.seven-platform__community-heading>p{margin-top:12px}.seven-platform__community-grid{grid-template-columns:1fr}.seven-platform__video{grid-template-columns:1fr;gap:22px;padding:25px 0 65px}}
+
+.seven-platform__markets{padding:0 0 76px}.seven-platform__markets h2{color:#145c38;font-size:clamp(24px,3vw,34px);margin:10px 0 18px}
+.seven-platform__market-chips{display:flex;flex-wrap:wrap;gap:9px}.seven-platform__market-chips span{padding:10px 14px;border:1px solid #cfe0d4;border-radius:999px;background:#fff;color:#145c38;font-size:11px;font-weight:800}
+.seven-platform__markets>p{font-size:10px;line-height:1.7;color:#758278;margin-top:14px}
+.seven-platform__video-copy ul{padding-left:18px;color:#52675a;font-size:11px;line-height:1.9;margin:12px 0 20px}
+@media(max-width:680px){.seven-platform__markets{padding-bottom:55px}.seven-platform__market-chips{gap:7px}.seven-platform__market-chips span{font-size:10px;padding:9px 11px}}
