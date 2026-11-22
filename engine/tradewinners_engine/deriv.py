@@ -224,3 +224,114 @@ async def monitor_demo_contract(*, access_token: str, account_id: str, app_id: s
         access_token=access_token, account_id=account_id, app_id=app_id,
         contract_id=contract_id, account_type="demo",
     )
+
+
+async def fetch_deriv_reconciliation_preview(*, access_token: str, account_id: str,
+                                              app_id: str, account_type: str,
+                                              date_from: int, date_to: int,
+                                              max_records: int = 10000) -> dict[str, Any]:
+    """Read-only broker snapshot: open portfolio plus paginated closed-trade profit table."""
+    if account_type not in {"demo", "real"}:
+        raise DerivConnectionError("Account type must be demo or real.")
+    if not (0 <= date_from <= date_to <= 4102444800):
+        raise DerivConnectionError("Invalid reconciliation date range.")
+    if max_records < 1 or max_records > 10000:
+        raise DerivConnectionError("Invalid reconciliation record limit.")
+
+    headers = {"Authorization": f"Bearer {access_token}", "Deriv-App-ID": app_id,
+               "Accept": "application/json"}
+    timeout = httpx.Timeout(12.0, connect=6.0)
+    try:
+        async with httpx.AsyncClient(base_url="https://api.derivws.com", headers=headers,
+                                     timeout=timeout, follow_redirects=False) as client:
+            response = await client.get("/trading/v1/options/accounts")
+            if response.status_code != 200:
+                raise DerivConnectionError("Could not verify the Deriv account for reconciliation.")
+            payload = response.json()
+            accounts = payload.get("data", []) if isinstance(payload, dict) else []
+            account = next((item for item in accounts if item.get("account_id") == account_id), None)
+            if not account or account.get("account_type") != account_type:
+                raise DerivConnectionError("The selected account does not match the requested reconciliation mode.")
+            otp_response = await client.post(f"/trading/v1/options/accounts/{account_id}/otp")
+            if otp_response.status_code != 200:
+                raise DerivConnectionError("Deriv could not issue the selected account reconciliation session.")
+            ws_url = otp_response.json().get("data", {}).get("url")
+            expected_prefix = f"wss://api.derivws.com/trading/v1/options/ws/{account_type}?"
+            if not isinstance(ws_url, str) or not ws_url.startswith(expected_prefix):
+                raise DerivConnectionError("Deriv returned an unexpected account WebSocket endpoint.")
+
+        open_contracts: list[dict[str, Any]] = []
+        closed_trades: list[dict[str, Any]] = []
+        offset = 0
+        page_limit = 500
+        complete = False
+        async with websockets.connect(ws_url, open_timeout=8, close_timeout=3,
+                                       ping_interval=20, ping_timeout=20,
+                                       max_size=1_000_000) as ws:
+            await ws.send(json.dumps({"portfolio": 1, "req_id": 4101}))
+            portfolio_message = await _receive_req(ws, 4101)
+            portfolio = portfolio_message.get("portfolio", {})
+            contracts = portfolio.get("contracts", []) if isinstance(portfolio, dict) else []
+            if not isinstance(contracts, list):
+                raise DerivConnectionError("Deriv returned an invalid open-positions response.")
+            portfolio_fields = {
+                "contract_id", "transaction_id", "contract_type", "currency",
+                "buy_price", "payout", "purchase_time", "date_start", "expiry_time",
+                "underlying_symbol", "shortcode", "longcode", "auto_run_id",
+            }
+            for item in contracts:
+                if isinstance(item, dict):
+                    open_contracts.append({k: item[k] for k in portfolio_fields if k in item})
+
+            while offset < max_records:
+                req_id = 4200 + offset // page_limit
+                request = {
+                    "profit_table": 1, "description": 1, "limit": page_limit,
+                    "offset": offset, "sort": "DESC",
+                    "date_from": str(date_from), "date_to": str(date_to),
+                    "req_id": req_id,
+                }
+                await ws.send(json.dumps(request))
+                message = await _receive_req(ws, req_id)
+                table = message.get("profit_table", {})
+                transactions = table.get("transactions", []) if isinstance(table, dict) else []
+                if not isinstance(transactions, list):
+                    raise DerivConnectionError("Deriv returned an invalid profit-history response.")
+                fields = {
+                    "contract_id", "transaction_id", "contract_type", "buy_price",
+                    "sell_price", "payout", "purchase_time", "sell_time",
+                    "underlying_symbol", "shortcode", "longcode", "duration_type",
+                    "auto_run_id",
+                }
+                page = [{k: item[k] for k in fields if k in item}
+                        for item in transactions if isinstance(item, dict)]
+                closed_trades.extend(page)
+                offset += len(transactions)
+                if len(transactions) < page_limit:
+                    complete = True
+                    break
+                if not transactions:
+                    complete = True
+                    break
+
+        return {
+            "account_id": account_id,
+            "account_type": account_type,
+            "source": "deriv_broker",
+            "date_from": date_from,
+            "date_to": date_to,
+            "fetched_at": int(asyncio.get_running_loop().time()),
+            "open_contracts": open_contracts,
+            "closed_trades": closed_trades,
+            "profit_table_records": len(closed_trades),
+            "profit_table_complete": complete,
+            "profit_table_truncated": not complete,
+            "execution_enabled": False,
+            "order_submitted": False,
+            "message": "Read-only Deriv broker snapshot retrieved. No orders were submitted and no ledger records were changed.",
+        }
+    except DerivConnectionError:
+        raise
+    except (httpx.HTTPError, websockets.WebSocketException, asyncio.TimeoutError,
+            ValueError, KeyError, TypeError):
+        raise DerivConnectionError("Deriv reconciliation data could not be retrieved. Reconnect and retry.") from None
