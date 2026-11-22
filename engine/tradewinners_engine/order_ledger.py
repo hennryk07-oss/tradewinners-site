@@ -25,7 +25,7 @@ class OrderIntent(BaseModel):
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
-    contract_type: str = Field(pattern=r"^(CALL|PUT|HIGHER|LOWER)$")
+    contract_type: str = Field(pattern=r"^(CALL|PUT|HIGHER|LOWER|DIGITEVEN|DIGITODD|DIGITOVER|DIGITUNDER|DIGITMATCH|DIGITDIFF)$")
     stake: float = Field(gt=0, le=1000)
     proposal_id: str = Field(min_length=1, max_length=160)
 
