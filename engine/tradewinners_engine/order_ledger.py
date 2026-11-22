@@ -115,6 +115,41 @@ class OrderLedger:
                 "CREATE INDEX IF NOT EXISTS idx_orders_account_type_status "
                 "ON orders(account_type, account_id, status)"
             )
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS broker_reconciliation_snapshots (
+                    snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    account_type TEXT NOT NULL CHECK(account_type IN ('demo','real')),
+                    account_id TEXT NOT NULL,
+                    date_from INTEGER NOT NULL,
+                    date_to INTEGER NOT NULL,
+                    fetched_at INTEGER NOT NULL,
+                    open_count INTEGER NOT NULL,
+                    closed_count INTEGER NOT NULL,
+                    profit_table_complete INTEGER NOT NULL CHECK(profit_table_complete IN (0,1)),
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_broker_snapshots_account
+                    ON broker_reconciliation_snapshots(account_type,account_id,snapshot_id);
+                CREATE TABLE IF NOT EXISTS broker_contracts (
+                    account_type TEXT NOT NULL CHECK(account_type IN ('demo','real')),
+                    account_id TEXT NOT NULL,
+                    contract_id TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('open','closed')),
+                    transaction_id TEXT,
+                    purchase_time INTEGER,
+                    sell_time INTEGER,
+                    buy_price REAL,
+                    sell_price REAL,
+                    payout REAL,
+                    profit REAL,
+                    record_json TEXT NOT NULL,
+                    first_seen_at TEXT NOT NULL,
+                    last_seen_at TEXT NOT NULL,
+                    PRIMARY KEY(account_type,account_id,contract_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_broker_contracts_account_state
+                    ON broker_contracts(account_type,account_id,state);
+            """)
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_orders_account_type_created "
                 "ON orders(account_type, account_id, created_at)"
@@ -288,3 +323,139 @@ class OrderLedger:
             row = conn.execute("SELECT * FROM orders WHERE order_id=?", (order_id,)).fetchone()
             conn.commit()
             return self._row(row)
+
+
+    def import_broker_reconciliation(self, snapshot: dict[str, Any]) -> dict[str, Any]:
+        """Idempotently persist broker contracts and snapshot metadata without changing order states."""
+        account_id = snapshot.get("account_id")
+        account_type = snapshot.get("account_type")
+        if not isinstance(account_id, str) or not 3 <= len(account_id) <= 32:
+            raise ValueError("A valid broker account ID is required.")
+        if account_type not in {"demo", "real"}:
+            raise ValueError("account_type must be demo or real.")
+        open_contracts = snapshot.get("open_contracts")
+        closed_trades = snapshot.get("closed_trades")
+        if not isinstance(open_contracts, list) or not isinstance(closed_trades, list):
+            raise ValueError("Broker contract collections must be arrays.")
+        fetched_at = snapshot.get("fetched_at")
+        date_from, date_to = snapshot.get("date_from"), snapshot.get("date_to")
+        complete = snapshot.get("profit_table_complete") is True
+        if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0
+                   for v in (fetched_at, date_from, date_to)) or date_from > date_to:
+            raise ValueError("Invalid broker snapshot timestamps.")
+
+        normalized: dict[str, tuple[str, dict[str, Any]]] = {}
+        for state, records in (("open", open_contracts), ("closed", closed_trades)):
+            for record in records:
+                if not isinstance(record, dict):
+                    continue
+                raw_id = record.get("contract_id")
+                if raw_id is None or isinstance(raw_id, bool):
+                    continue
+                contract_id = str(raw_id)
+                if not contract_id or len(contract_id) > 100:
+                    continue
+                safe_fields = (
+                    "contract_id", "transaction_id", "contract_type", "currency",
+                    "buy_price", "sell_price", "payout", "purchase_time", "date_start",
+                    "expiry_time", "sell_time", "underlying_symbol", "shortcode",
+                    "longcode", "duration_type", "auto_run_id",
+                )
+                safe = {key: record[key] for key in safe_fields if key in record}
+                normalized[contract_id] = (state, safe)
+
+        now = _now()
+        matched = []
+        external = []
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """INSERT INTO broker_reconciliation_snapshots
+                   (account_type,account_id,date_from,date_to,fetched_at,open_count,
+                    closed_count,profit_table_complete,created_at)
+                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                (account_type, account_id, date_from, date_to, fetched_at,
+                 len(open_contracts), len(closed_trades), int(complete), now),
+            )
+            for contract_id, (state, data) in normalized.items():
+                buy_price = data.get("buy_price")
+                sell_price = data.get("sell_price")
+                profit = None
+                if state == "closed" and isinstance(buy_price, (int, float)) and isinstance(sell_price, (int, float)):
+                    profit = float(sell_price) - float(buy_price)
+                transaction_id = data.get("transaction_id")
+                conn.execute(
+                    """INSERT INTO broker_contracts
+                       (account_type,account_id,contract_id,state,transaction_id,purchase_time,
+                        sell_time,buy_price,sell_price,payout,profit,record_json,first_seen_at,last_seen_at)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                       ON CONFLICT(account_type,account_id,contract_id) DO UPDATE SET
+                         state=CASE WHEN excluded.state='closed' THEN 'closed' ELSE broker_contracts.state END,
+                         transaction_id=COALESCE(excluded.transaction_id,broker_contracts.transaction_id),
+                         purchase_time=COALESCE(excluded.purchase_time,broker_contracts.purchase_time),
+                         sell_time=COALESCE(excluded.sell_time,broker_contracts.sell_time),
+                         buy_price=COALESCE(excluded.buy_price,broker_contracts.buy_price),
+                         sell_price=COALESCE(excluded.sell_price,broker_contracts.sell_price),
+                         payout=COALESCE(excluded.payout,broker_contracts.payout),
+                         profit=COALESCE(excluded.profit,broker_contracts.profit),
+                         record_json=excluded.record_json,last_seen_at=excluded.last_seen_at""",
+                    (account_type, account_id, contract_id, state,
+                     str(transaction_id) if transaction_id is not None else None,
+                     data.get("purchase_time"), data.get("sell_time"), buy_price,
+                     sell_price, data.get("payout"), profit,
+                     json.dumps(data, sort_keys=True), now, now),
+                )
+                local = conn.execute(
+                    """SELECT order_id,status FROM orders
+                       WHERE account_type=? AND account_id=? AND contract_id=?""",
+                    (account_type, account_id, contract_id),
+                ).fetchone()
+                item = {"contract_id": contract_id, "broker_state": state}
+                if local:
+                    item.update({"local_order_id": local["order_id"], "local_status": local["status"]})
+                    if (state == "open" and local["status"] == "SETTLED") or (
+                        state == "closed" and local["status"] == "OPEN"
+                    ):
+                        item["discrepancy"] = "broker_local_status_mismatch"
+                    matched.append(item)
+                else:
+                    item["discrepancy"] = "broker_contract_not_in_local_order_ledger"
+                    external.append(item)
+            conn.commit()
+
+        return {
+            "account_id": account_id,
+            "account_type": account_type,
+            "snapshot_saved": True,
+            "broker_contracts_upserted": len(normalized),
+            "matched_local_orders": len(matched),
+            "external_broker_contracts": len(external),
+            "matched": matched,
+            "external": external,
+            "profit_table_complete": complete,
+            "risk_context_updated": False,
+            "note": "Broker records are durably stored and deduplicated by account type, account ID and contract ID. Local order states and risk calculations are not changed automatically.",
+        }
+
+    def broker_reconciliation_summary(self, account_id: str, *, account_type: str) -> dict[str, Any]:
+        if account_type not in {"demo", "real"}:
+            raise ValueError("account_type must be demo or real.")
+        with self._connection() as conn:
+            counts = conn.execute(
+                """SELECT state,COUNT(*) AS total FROM broker_contracts
+                   WHERE account_type=? AND account_id=? GROUP BY state""",
+                (account_type, account_id),
+            ).fetchall()
+            latest = conn.execute(
+                """SELECT date_from,date_to,fetched_at,open_count,closed_count,
+                          profit_table_complete,created_at
+                   FROM broker_reconciliation_snapshots
+                   WHERE account_type=? AND account_id=? ORDER BY snapshot_id DESC LIMIT 1""",
+                (account_type, account_id),
+            ).fetchone()
+        result = {"account_id": account_id, "account_type": account_type,
+                  "open_contracts": 0, "closed_contracts": 0}
+        for row in counts:
+            result[f"{row['state']}_contracts"] = row["total"]
+        result["latest_snapshot"] = dict(latest) if latest else None
+        return result
