@@ -160,6 +160,10 @@ const SmartTrader = () => {
         }
     }, [cooldownSeconds]);
 
+    const log = useCallback((message: string) => {
+        setLogs(previous => [new Date().toLocaleTimeString() + ' · ' + message, ...previous].slice(0, 30));
+    }, []);
+
     const playWinChime = useCallback(() => {
         const audio = winAudio.current;
         if (!audio) return;
@@ -168,10 +172,6 @@ const SmartTrader = () => {
             log('Win audio could not play in this browser session.');
         });
     }, [log]);
-
-    const log = useCallback((message: string) => {
-        setLogs(previous => [new Date().toLocaleTimeString() + ' · ' + message, ...previous].slice(0, 30));
-    }, []);
 
     const recordTradingEvent = useCallback((eventType: string, eventId: string, details: Record<string, unknown>) => {
         const auth = getAuthInfo();
