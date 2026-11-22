@@ -129,6 +129,9 @@ async function pythonBrokerReconciliationApi(request: Request, env: Env, url: UR
  if (!verified || verified.account_type !== accountType) return json({ error: 'Selected Deriv account does not match the requested Demo/Real mode.' }, 401);
  const now = Math.floor(Date.now() / 1000);
  const utcMidnight = Math.floor(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) / 1000);
+ // Extend the requested upper bound slightly so the immediately following preflight
+ // falls inside the captured UTC window despite network and Deriv round-trip latency.
+ const reconciliationDateTo = now + 300;
  let upstreamUrl: URL;
  try {
   upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
@@ -141,7 +144,7 @@ async function pythonBrokerReconciliationApi(request: Request, env: Env, url: UR
   const upstream = await fetch(upstreamUrl.toString(), {
    method: 'POST',
    headers: { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` },
-   body: JSON.stringify({ account_id: body.account_id, access_token: accessToken, date_from: utcMidnight, date_to: now }),
+   body: JSON.stringify({ account_id: body.account_id, access_token: accessToken, date_from: utcMidnight, date_to: reconciliationDateTo }),
    signal: AbortSignal.timeout(25000),
   });
   const responseBody = await upstream.text();
