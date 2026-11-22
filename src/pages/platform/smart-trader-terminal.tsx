@@ -293,6 +293,7 @@ const SmartTrader = () => {
     }, [maxTrades, send, stop, tradeCount]);
 
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
+        if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
         socket.current?.close();
         portfolioClearRef.current = false;
         const ws = new WebSocket(url);
@@ -669,6 +670,8 @@ const SmartTrader = () => {
     };
 
     const switchAccount = async (id: string) => {
+        if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
+        reconnectAttempts.current = 0;
         const chosen = accounts.find(item => item.account_id === id);
         const auth = getAuthInfo();
         if (!chosen || !auth?.access_token) return;
