@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 from typing import Any
 
 import httpx
@@ -320,7 +321,7 @@ async def fetch_deriv_reconciliation_preview(*, access_token: str, account_id: s
             "source": "deriv_broker",
             "date_from": date_from,
             "date_to": date_to,
-            "fetched_at": int(asyncio.get_running_loop().time()),
+            "fetched_at": int(time.time()),
             "open_contracts": open_contracts,
             "closed_trades": closed_trades,
             "profit_table_records": len(closed_trades),
