@@ -6,7 +6,7 @@ from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
 from .integrations import framework_statuses
 from .models import AccountSnapshot, RiskContext, RiskProfile, StakeDecision, StakeRequest
 from .risk import evaluate_stake
-from .deriv import DerivDemoRequest, inspect_demo_account, monitor_demo_contract, DerivConnectionError
+from .deriv import DerivDemoRequest, inspect_demo_account, inspect_deriv_account, monitor_demo_contract, DerivConnectionError
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -22,7 +22,7 @@ settings = Settings()
 order_ledger = OrderLedger(settings.database_path)
 app = FastAPI(
     title="TradeWinners Python Engine", version="0.1.0",
-    description="Risk-first orchestration and framework capability reporting. Live execution is disabled.",
+    description="Risk-first orchestration for explicitly selected demo and real accounts. Broker order submission is not enabled.",
 )
 
 def require_api_key(authorization: str | None = Header(default=None)) -> None:
@@ -144,3 +144,48 @@ async def preflight_deriv_demo_trade(request: DerivDemoRequest):
         "order_submitted": False,
         "message": "Demo account and proposal checked. Risk limits evaluated. No order was submitted.",
     }
+
+@app.post("/v1/deriv/preflight/{account_type}", dependencies=[Depends(require_api_key)])
+async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
+    """Verify the explicitly selected demo or real account and evaluate risk; never buys."""
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    try:
+        snapshot = await inspect_deriv_account(
+            access_token=request.access_token.get_secret_value(),
+            account_id=request.account_id,
+            app_id=settings.deriv_app_id,
+            symbol=request.symbol,
+            contract_type=request.contract_type,
+            stake=request.stake,
+            duration=request.duration,
+            duration_unit=request.duration_unit,
+            account_type=account_type,
+        )
+    except DerivConnectionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    context = order_ledger.risk_context(request.account_id)
+    decision = evaluate_stake(StakeRequest(
+        account=AccountSnapshot(
+            account_id=request.account_id,
+            account_type=account_type,
+            currency=snapshot["currency"],
+            balance=snapshot["balance"],
+            available_balance=snapshot["balance"],
+        ),
+        profile=RiskProfile(),
+        context=RiskContext(
+            realized_daily_pnl=context["realized_daily_pnl"],
+            trades_today=context["trades_today"],
+            open_trades=context["open_trades"],
+        ),
+        requested_stake=request.stake,
+    ))
+    return {
+        **snapshot,
+        "risk": decision.model_dump(),
+        "order_submitted": False,
+        "message": f"{account_type.title()} account verified and risk limits evaluated. No order was submitted.",
+    }
+
