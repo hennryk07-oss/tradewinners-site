@@ -155,6 +155,8 @@ def test_existing_legacy_database_migrates_orders_to_demo(tmp_path):
             'R_100','CALL',0.5,'proposal-legacy','PREPARED',NULL,NULL,
             '2026-11-22T00:00:00+00:00','2026-11-22T00:00:00+00:00'
         );
+        INSERT INTO order_events(order_id,event_type,details_json,created_at)
+        VALUES('legacy-order','LEGACY_EVENT','{}','2026-11-22T00:00:00+00:00');
     """)
     conn.commit()
     conn.close()
@@ -180,6 +182,9 @@ def test_existing_legacy_database_migrates_orders_to_demo(tmp_path):
 
     with ledger._connection() as migrated:
         assert migrated.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert migrated.execute(
+            "SELECT COUNT(*) FROM order_events WHERE order_id='legacy-order'"
+        ).fetchone()[0] == 1
 
 
 
