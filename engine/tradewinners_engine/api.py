@@ -6,13 +6,23 @@ from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
 from .integrations import framework_statuses
 from .models import AccountSnapshot, RiskContext, RiskProfile, StakeDecision, StakeRequest
 from .risk import evaluate_stake
-from .deriv import DerivDemoRequest, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, DerivConnectionError
+from .deriv import DerivDemoRequest, DerivReconciliationRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, DerivConnectionError
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
     engine_api_key: str = ""
     deriv_app_id: str = "351cxvdGd2hNjSeFppaO4"
     database_path: str = "./data/tradewinners.sqlite3"
+
+
+
+class DerivReconciliationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    access_token: SecretStr = Field(min_length=8, max_length=4096)
+    account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
+    date_from: int = Field(ge=0, le=4102444800)
+    date_to: int = Field(ge=0, le=4102444800)
+
 
 class DerivMonitorRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -213,3 +223,23 @@ async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
         "message": f"{account_type.title()} account verified and risk limits evaluated. No order was submitted.",
     }
 
+
+
+@app.post("/v1/deriv/{account_type}/reconciliation/preview", dependencies=[Depends(require_api_key)])
+async def preview_deriv_reconciliation(account_type: str, request: DerivReconciliationRequest):
+    """Read-only broker reconciliation preview for the explicitly selected Demo or Real account."""
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    if request.date_from > request.date_to:
+        raise HTTPException(status_code=422, detail="date_from must not be later than date_to.")
+    try:
+        return await fetch_deriv_reconciliation_preview(
+            access_token=request.access_token.get_secret_value(),
+            account_id=request.account_id,
+            app_id=settings.deriv_app_id,
+            account_type=account_type,
+            date_from=request.date_from,
+            date_to=request.date_to,
+        )
+    except DerivConnectionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
