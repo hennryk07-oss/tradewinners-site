@@ -1,7 +1,7 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -41,6 +41,48 @@ async function smartTraderOwnerAccessApi(request: Request, env: Env, url: URL): 
  if (typeof body?.code !== 'string' || !constantTimeEqual(body.code, env.SMART_TRADER_OWNER_ACCESS_CODE)) return json({ error: 'Incorrect owner access code.' }, 401);
  return json({ ok: true, authorized: true }, 200, { 'set-cookie': `${OWNER_COOKIE}=${env.SMART_TRADER_OWNER_ACCESS_CODE}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800` });
 }
+async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const match = url.pathname.match(/^\\/api\\/smart-trader\\/python-preflight\\/(demo|real)$/);
+ if (!match) return null;
+ if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python risk engine connection is not configured yet.' }, 503);
+ const authorization = request.headers.get('Authorization') || '';
+ const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before running preflight.' }, 401);
+ const body = await readJson(request, 12000);
+ const accountType = match[1];
+ if (!body || !validAccountId(body.account_id) ||
+     typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
+     typeof body.contract_type !== 'string' || !/^(CALL|PUT|HIGHER|LOWER|DIGITEVEN|DIGITODD)$/.test(body.contract_type) ||
+     !Number.isFinite(Number(body.stake)) || Number(body.stake) <= 0 || Number(body.stake) > 1000 ||
+     !Number.isInteger(body.duration) || Number(body.duration) < 1 || Number(body.duration) > 365 ||
+     typeof body.duration_unit !== 'string' || !/^[smhdt]$/.test(body.duration_unit)) {
+  return json({ error: 'Invalid selected-account Python preflight request.' }, 400);
+ }
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python risk engine URL must use HTTPS.' }, 503);
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\\/$/, '') + '/v1/deriv/preflight/' + accountType;
+  upstreamUrl.search = '';
+  upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python risk engine URL is invalid.' }, 503); }
+ try {
+  const upstream = await fetch(upstreamUrl.toString(), {
+   method: 'POST',
+   headers: { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` },
+   body: JSON.stringify({ ...body, access_token: accessToken }),
+   signal: AbortSignal.timeout(20000),
+  });
+  const responseBody = await upstream.text();
+  if (responseBody.length > 20000) return json({ error: 'Python risk engine returned an oversized response.' }, 502);
+  return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'Python risk engine is unavailable. The existing JavaScript executor has not been changed.' }, 503); }
+}
+
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-shadow') return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
@@ -162,7 +204,7 @@ export default {
   }
   const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
   if (ownerAccessResponse) return ownerAccessResponse;
-  const pythonResponse = await pythonShadowApi(request, env, url);
+  const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);\n  if (pythonPreflightResponse) return pythonPreflightResponse;\n  const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
   if (url.pathname.startsWith('/api/seven7/')) return json({ error: 'SEVEN 7 account login and email services have been retired.' }, 410);
   const tradingResponse = await tradingApi(request, env, url);
