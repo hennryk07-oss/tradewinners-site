@@ -66,7 +66,8 @@ const SmartTrader = () => {
     const pendingProposalId = useRef(0);
     const pendingBuyId = useRef(0);
     const proposalSubscriptionId = useRef<number | null>(null);
-    const openTrade = useRef<OpenTrade | null>(null);\n    const pythonOrderRef = useRef<{ order_id: string; account_type: 'demo' | 'real'; account_id: string } | null>(null);
+    const openTrade = useRef<OpenTrade | null>(null);
+    const pythonOrderRef = useRef<{ order_id: string; account_type: 'demo' | 'real'; account_id: string } | null>(null);
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
@@ -601,7 +602,8 @@ const SmartTrader = () => {
                         }
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                         proposalSubscriptionId.current = null;
-                        if (execution.order?.order_id) pythonOrderRef.current = { order_id: execution.order.order_id, account_type: selectedType, account_id: selected.account_id };\n                        const contractId = Number(execution.contract_id);
+                        if (execution.order?.order_id) pythonOrderRef.current = { order_id: execution.order.order_id, account_type: selectedType, account_id: selected.account_id };
+                        const contractId = Number(execution.contract_id);
                         const paid = Number(execution.buy_price || amount);
                         const payout = Number(execution.payout || 0);
                         openTrade.current = { contract_id: contractId, buy_price: paid, payout };
