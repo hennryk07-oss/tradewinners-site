@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
 from .integrations import framework_statuses
-from .models import StakeDecision, StakeRequest
+from .models import AccountSnapshot, RiskContext, RiskProfile, StakeDecision, StakeRequest
 from .risk import evaluate_stake
 from .deriv import DerivDemoRequest, inspect_demo_account, monitor_demo_contract, DerivConnectionError
 
@@ -102,3 +102,45 @@ async def inspect_deriv_demo(request: DerivDemoRequest):
         )
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/v1/deriv/demo/preflight", dependencies=[Depends(require_api_key)])
+async def preflight_deriv_demo_trade(request: DerivDemoRequest):
+    """Verify a demo account, fetch a fresh proposal, and evaluate risk without placing an order."""
+    try:
+        snapshot = await inspect_demo_account(
+            access_token=request.access_token.get_secret_value(),
+            account_id=request.account_id,
+            app_id=settings.deriv_app_id,
+            symbol=request.symbol,
+            contract_type=request.contract_type,
+            stake=request.stake,
+            duration=request.duration,
+            duration_unit=request.duration_unit,
+        )
+    except DerivConnectionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    context = order_ledger.risk_context(request.account_id)
+    decision = evaluate_stake(StakeRequest(
+        account=AccountSnapshot(
+            account_id=request.account_id,
+            account_type="demo",
+            currency=snapshot["currency"],
+            balance=snapshot["balance"],
+            available_balance=snapshot["balance"],
+        ),
+        profile=RiskProfile(),
+        context=RiskContext(
+            realized_daily_pnl=context["realized_daily_pnl"],
+            trades_today=context["trades_today"],
+            open_trades=context["open_trades"],
+        ),
+        requested_stake=request.stake,
+    ))
+    return {
+        **snapshot,
+        "risk": decision.model_dump(),
+        "order_submitted": False,
+        "message": "Demo account and proposal checked. Risk limits evaluated. No order was submitted.",
+    }

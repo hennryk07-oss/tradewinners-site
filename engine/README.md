@@ -44,3 +44,12 @@ No compute host, API key, Deriv trading token, or deployment credentials are pre
 - Deriv Direct Execution: deliberately disabled. A server-side Deriv adapter, contract reconciliation, persistent idempotency, account authorization, demo end-to-end tests and explicit live-trading approval are still required.
 
 Do not describe any framework as integrated or any trade as executed until those adapters and tests exist.
+
+
+## Demo preflight endpoint
+
+The authenticated `POST /v1/deriv/demo/preflight` endpoint combines the existing demo-account verification and fresh proposal lookup with the persistent order-ledger risk context. It evaluates the requested stake against the default risk profile (2% risk budget, $0.35 minimum stake, $10 maximum stake, 5% daily-loss limit, 20 trades/day and one open trade).
+
+The response includes the fresh proposal and a structured risk decision. This is a **preflight only**: it never submits an order, and `order_submitted` is always false. A rejected stake is not silently resized or increased. A $1 balance will normally be rejected because the configured risk budget is below the $0.35 minimum.
+
+This endpoint is useful for validating account authorization, proposal availability and risk gating before any separate demo execution work is considered. The existing inspection endpoint remains available for proposal inspection without ledger-aware risk evaluation.
