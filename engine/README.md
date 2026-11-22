@@ -117,7 +117,7 @@ SmartTrader now requests the Python account preflight before it asks Deriv for t
 
 The integration deliberately preserves the existing JavaScript Deriv BUY executor. If the Python host is not configured (503), or the preflight service is unavailable, SmartTrader reports the condition and continues through the existing JavaScript path rather than permanently blocking trading. Other contract types not yet modeled by this Python preflight also continue through the existing JavaScript path and are marked as not preflighted.
 
-**Important current limitation:** the Python SQLite order ledger is not yet synchronized with the existing Cloudflare D1 JavaScript trade journal. Therefore the current preflight's account balance/stake checks are available, but its daily P/L, trade-count and open-contract context may not include contracts opened by the JavaScript executor. Do not treat this as a complete account-wide risk gate until that journal synchronization is implemented and tested.
+**Important current limitation:** the Python SQLite order ledger is supplemented by the Cloudflare D1 JavaScript trade journal at preflight time (see the D1 supplement below). D1 rows are authenticated browser-reported events, not independently verified broker records, so the combined context is more complete than the Python ledger alone but is not a complete authoritative account-wide risk gate.
 
 The Python service must be deployed and both Worker settings configured before successful preflight responses can occur. This integration has not yet been verified against live Demo or Real accounts.
 
