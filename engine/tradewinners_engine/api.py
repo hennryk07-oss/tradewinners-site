@@ -6,7 +6,7 @@ from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
 from .integrations import framework_statuses
 from .models import AccountSnapshot, RiskContext, RiskProfile, StakeDecision, StakeRequest
 from .risk import evaluate_stake
-from .deriv import DerivDemoRequest, DerivReconciliationRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, execute_deriv_order, DerivConnectionError
+from .deriv import DerivDemoRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, execute_deriv_order, DerivConnectionError
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
