@@ -13,6 +13,7 @@ import {
     type SmartTraderOptions,
     type SmartTraderTick,
 } from '@/flash-bot/intelligence/smart-trader-engine';
+import { DIAMOND_WIN_SOUND } from '@/flash-bot/intelligence/diamond-win-sound';
 import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
@@ -736,7 +737,7 @@ const SmartTrader = () => {
         }
         if (!winAudioElement.current && typeof window !== 'undefined') {
             try {
-                const audio = new Audio(`${window.__webpack_public_path__}assets/media/diamond-win.mp3`);
+                const audio = new Audio(DIAMOND_WIN_SOUND);
                 audio.preload = 'auto';
                 winAudioElement.current = audio;
             } catch { /* Audio is optional; trading must remain available. */ }
