@@ -311,7 +311,7 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
             barrier=request.barrier, before_buy=before_buy,
             on_open=on_open, on_failure=on_failure,
         )
-    except ValueError as exc:
+    except (ValueError, IdempotencyConflict) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
