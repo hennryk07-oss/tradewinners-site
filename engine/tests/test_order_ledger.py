@@ -337,14 +337,20 @@ def test_fresh_broker_closed_contract_resolves_matching_local_open_exposure(tmp_
     order, _ = ledger.prepare(intent())
     assert ledger.claim_submission(order["order_id"])
     ledger.record_open(order["order_id"], "998877")
-    ledger.import_broker_reconciliation(broker_snapshot(closed_trades=[{
-        "contract_id": "998877", "buy_price": 0.5, "sell_price": 0.9,
-        "profit": 0.4, "purchase_time": 1795330000, "sell_time": 1795330060,
-    }]))
-    context = ledger.broker_risk_context(
-        "VRTC123456", account_type="demo",
-        as_of=datetime.fromtimestamp(1795340100, tz=timezone.utc),
-    )
+    now = datetime.now(timezone.utc)
+    now_epoch = int(now.timestamp())
+    day_start_epoch = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    ledger.import_broker_reconciliation({
+        "account_id": "VRTC123456", "account_type": "demo",
+        "date_from": day_start_epoch, "date_to": now_epoch + 300,
+        "fetched_at": now_epoch, "profit_table_complete": True,
+        "open_contracts": [],
+        "closed_trades": [{
+            "contract_id": "998877", "buy_price": 0.5, "sell_price": 0.9,
+            "profit": 0.4, "purchase_time": now_epoch - 120, "sell_time": now_epoch - 60,
+        }],
+    })
+    context = ledger.broker_risk_context("VRTC123456", account_type="demo", as_of=now)
     assert context["eligible"] is True
     assert context["open_trades"] == 0
     assert context["trades_today"] == 1
