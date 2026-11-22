@@ -145,6 +145,9 @@ async def preflight_deriv_demo_trade(request: DerivDemoRequest):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     context = order_ledger.risk_context(request.account_id, account_type="demo")
+    broker_context = order_ledger.broker_risk_context(request.account_id, account_type="demo")
+    if broker_context.get("eligible"):
+        context = broker_context
     context["trades_today"] = max(context["trades_today"], request.d1_trades_today)
     context["open_trades"] = max(context["open_trades"], request.d1_open_trades)
     context["realized_daily_pnl"] = min(context["realized_daily_pnl"], request.d1_realized_daily_loss)
@@ -168,8 +171,15 @@ async def preflight_deriv_demo_trade(request: DerivDemoRequest):
         **snapshot,
         "risk": decision.model_dump(),
         "order_submitted": False,
-        "risk_context_sources": ["python_sqlite_ledger", "cloudflare_d1_client_reported_journal"],
-        "risk_context_note": "D1 trade events are authenticated client reports, not an authoritative Deriv statement. Trade counts/open exposure use the more conservative source; only reported D1 losses are applied, and reported profits never offset losses.",
+        "risk_context_sources": (["python_sqlite_ledger"] +
+                                  (["fresh_complete_deriv_reconciliation"] if broker_context.get("eligible") else []) +
+                                  ["cloudflare_d1_client_reported_journal"]),
+        "broker_risk_context": {
+            "eligible": bool(broker_context.get("eligible")),
+            "reason": broker_context.get("reason"),
+            "snapshot_age_seconds": broker_context.get("snapshot_age_seconds"),
+        },
+        "risk_context_note": "A broker snapshot contributes only when it is complete, covers the full current UTC day, and is no more than five minutes old. Matching contract IDs are deduplicated against the Python ledger. D1 trade events remain authenticated client reports; counts use the larger source and realized P/L uses the more negative source, so reported profits never offset losses.",
         "message": "Demo account and proposal checked. Risk limits evaluated. No order was submitted.",
     }
 
@@ -195,6 +205,9 @@ async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     context = order_ledger.risk_context(request.account_id, account_type=account_type)
+    broker_context = order_ledger.broker_risk_context(request.account_id, account_type=account_type)
+    if broker_context.get("eligible"):
+        context = broker_context
     context["trades_today"] = max(context["trades_today"], request.d1_trades_today)
     context["open_trades"] = max(context["open_trades"], request.d1_open_trades)
     context["realized_daily_pnl"] = min(context["realized_daily_pnl"], request.d1_realized_daily_loss)
@@ -218,8 +231,15 @@ async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
         **snapshot,
         "risk": decision.model_dump(),
         "order_submitted": False,
-        "risk_context_sources": ["python_sqlite_ledger", "cloudflare_d1_client_reported_journal"],
-        "risk_context_note": "D1 trade events are authenticated client reports, not an authoritative Deriv statement. Trade counts/open exposure use the more conservative source; only reported D1 losses are applied, and reported profits never offset losses.",
+        "risk_context_sources": (["python_sqlite_ledger"] +
+                                  (["fresh_complete_deriv_reconciliation"] if broker_context.get("eligible") else []) +
+                                  ["cloudflare_d1_client_reported_journal"]),
+        "broker_risk_context": {
+            "eligible": bool(broker_context.get("eligible")),
+            "reason": broker_context.get("reason"),
+            "snapshot_age_seconds": broker_context.get("snapshot_age_seconds"),
+        },
+        "risk_context_note": "A broker snapshot contributes only when it is complete, covers the full current UTC day, and is no more than five minutes old. Matching contract IDs are deduplicated against the Python ledger. D1 trade events remain authenticated client reports; counts use the larger source and realized P/L uses the more negative source, so reported profits never offset losses.",
         "message": f"{account_type.title()} account verified and risk limits evaluated. No order was submitted.",
     }
 
