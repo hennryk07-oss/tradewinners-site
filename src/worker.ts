@@ -195,7 +195,7 @@ async function pythonContractRefreshApi(request: Request, env: Env, url: URL): P
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python execution host is not configured.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
- if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account.' }, 401);
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account.' }, 401);
  const body = await readJson(request, 2048);
  const accountType = match[1];
  if (!body || !validAccountId(body.account_id) || typeof body.order_id !== 'string' ||
