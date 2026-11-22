@@ -18,7 +18,7 @@ def _now() -> str:
 
 
 class OrderIntent(BaseModel):
-    """A durable, non-executable order instruction. Never contains credentials."""
+    """A durable order intent. Credentials are never persisted."""
     model_config = ConfigDict(extra="forbid")
     account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
     account_type: str = Field(default="demo", pattern=r"^(demo|real)$")
