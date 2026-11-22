@@ -204,7 +204,9 @@ export default {
   }
   const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
   if (ownerAccessResponse) return ownerAccessResponse;
-  const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);\n  if (pythonPreflightResponse) return pythonPreflightResponse;\n  const pythonResponse = await pythonShadowApi(request, env, url);
+  const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
+  if (pythonPreflightResponse) return pythonPreflightResponse;
+  const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
   if (url.pathname.startsWith('/api/seven7/')) return json({ error: 'SEVEN 7 account login and email services have been retired.' }, 410);
   const tradingResponse = await tradingApi(request, env, url);
