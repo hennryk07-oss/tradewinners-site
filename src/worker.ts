@@ -123,7 +123,7 @@ async function pythonExecuteApi(request: Request, env: Env, url: URL): Promise<R
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python execution host is not configured.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
- if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before execution.' }, 401);
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before execution.' }, 401);
  const body = await readJson(request, 12000);
  const accountType = match[1];
  if (!body || !validAccountId(body.account_id) ||
@@ -165,7 +165,7 @@ async function pythonExecuteApi(request: Request, env: Env, url: URL): Promise<R
  try {
   upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
   if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python risk engine URL must use HTTPS.' }, 503);
-  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\\/$/, '') + '/v1/deriv/' + accountType + '/execute';
+  upstreamUrl.pathname = (upstreamUrl.pathname.endsWith('/') ? upstreamUrl.pathname.slice(0, -1) : upstreamUrl.pathname) + '/v1/deriv/' + accountType + '/execute';
   upstreamUrl.search = ''; upstreamUrl.hash = '';
  } catch { return json({ error: 'Python risk engine URL is invalid.' }, 503); }
  try {
