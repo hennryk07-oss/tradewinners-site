@@ -1,0 +1,37 @@
+services:
+  engine:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      TRADEWINNERS_DATABASE_PATH: /var/lib/tradewinners/tradewinners.sqlite3
+    volumes:
+      - engine-data:/var/lib/tradewinners
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in engine/.env}
+    restart: unless-stopped
+    depends_on:
+      engine:
+        condition: service_healthy
+    profiles:
+      - tunnel
+
+volumes:
+  engine-data:
