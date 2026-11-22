@@ -185,6 +185,42 @@ async function pythonExecuteApi(request: Request, env: Env, url: URL): Promise<R
  }
 }
 
+
+async function pythonContractRefreshApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const match = url.pathname.match(/^\/api\/smart-trader\/python-contract-refresh\/(demo|real)$/);
+ if (!match) return null;
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python execution host is not configured.' }, 503);
+ const authorization = request.headers.get('Authorization') || '';
+ const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account.' }, 401);
+ const body = await readJson(request, 2048);
+ const accountType = match[1];
+ if (!body || !validAccountId(body.account_id) || typeof body.order_id !== 'string' ||
+     !/^[0-9a-f-]{36}$/i.test(body.order_id)) return json({ error: 'A valid Python order and account are required.' }, 400);
+ const verified = await verifyDerivAccount(request, body.account_id);
+ if (!verified || verified.account_type !== accountType) return json({ error: 'Selected Deriv account does not match the requested Demo/Real mode.' }, 401);
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python risk engine URL must use HTTPS.' }, 503);
+  upstreamUrl.pathname = (upstreamUrl.pathname.endsWith('/') ? upstreamUrl.pathname.slice(0, -1) : upstreamUrl.pathname) +
+    '/v1/deriv/' + accountType + '/contracts/' + body.order_id + '/refresh';
+  upstreamUrl.search = ''; upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python risk engine URL is invalid.' }, 503); }
+ try {
+  const upstream = await fetch(upstreamUrl.toString(), {
+   method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` },
+   body: JSON.stringify({ access_token: accessToken }), signal: AbortSignal.timeout(20000),
+  });
+  const responseBody = await upstream.text();
+  if (responseBody.length > 12000) return json({ error: 'Python contract refresh response was oversized.' }, 502);
+  return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'Python contract settlement could not be confirmed. Reconcile the selected Deriv account.' }, 502); }
+}
+
 async function pythonBrokerReconciliationApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  const match = url.pathname.match(/^\/api\/smart-trader\/python-reconciliation\/(demo|real)$/);
  if (!match) return null;
@@ -365,7 +401,7 @@ export default {
   if (ownerAccessResponse) return ownerAccessResponse;
   const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
   if (pythonPreflightResponse) return pythonPreflightResponse;
-  const pythonExecutionResponse = await pythonExecuteApi(request, env, url);\n  if (pythonExecutionResponse) return pythonExecutionResponse;\n  const pythonReconciliationResponse = await pythonBrokerReconciliationApi(request, env, url);
+  const pythonContractRefreshResponse = await pythonContractRefreshApi(request, env, url);\n  if (pythonContractRefreshResponse) return pythonContractRefreshResponse;\n  const pythonExecutionResponse = await pythonExecuteApi(request, env, url);\n  if (pythonExecutionResponse) return pythonExecutionResponse;\n  const pythonReconciliationResponse = await pythonBrokerReconciliationApi(request, env, url);
   if (pythonReconciliationResponse) return pythonReconciliationResponse;
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
