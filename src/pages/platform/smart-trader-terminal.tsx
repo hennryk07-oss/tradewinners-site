@@ -73,7 +73,7 @@ const SmartTrader = () => {
     const sniperReady = useRef(false);
     const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
-    const winAudioContext = useRef<AudioContext | null>(null);
+    const winAudio = useRef<HTMLAudioElement | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [connected, setConnected] = useState(false);
@@ -161,28 +161,13 @@ const SmartTrader = () => {
     }, [cooldownSeconds]);
 
     const playWinChime = useCallback(() => {
-        const context = winAudioContext.current;
-        if (!context) return;
-        const play = () => {
-            const startAt = context.currentTime + 0.02;
-            [659.25, 783.99, 987.77, 1318.51].forEach((frequency, index) => {
-                const at = startAt + index * 0.13;
-                const oscillator = context.createOscillator();
-                const gain = context.createGain();
-                oscillator.type = 'sine';
-                oscillator.frequency.setValueAtTime(frequency, at);
-                gain.gain.setValueAtTime(0.0001, at);
-                gain.gain.exponentialRampToValueAtTime(0.13, at + 0.025);
-                gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.48);
-                oscillator.connect(gain);
-                gain.connect(context.destination);
-                oscillator.start(at);
-                oscillator.stop(at + 0.5);
-            });
-        };
-        if (context.state !== 'running') void context.resume().then(play).catch(() => {});
-        else play();
-    }, []);
+        const audio = winAudio.current;
+        if (!audio) return;
+        audio.currentTime = 0;
+        void audio.play().catch(() => {
+            log('Win audio could not play in this browser session.');
+        });
+    }, [log]);
 
     const log = useCallback((message: string) => {
         setLogs(previous => [new Date().toLocaleTimeString() + ' · ' + message, ...previous].slice(0, 30));
@@ -748,10 +733,25 @@ const SmartTrader = () => {
             setError(e instanceof Error ? e.message : 'Invalid trading parameters.');
             return;
         }
-        if (!winAudioContext.current && typeof window !== 'undefined' && 'AudioContext' in window) {
-            try { winAudioContext.current = new AudioContext(); } catch { /* Audio is optional; trading must remain available. */ }
+        if (typeof window !== 'undefined') {
+            try {
+                if (!winAudio.current) {
+                    const audio = new Audio('/sounds/win.mp3');
+                    audio.preload = 'auto';
+                    audio.volume = 0.8;
+                    winAudio.current = audio;
+                }
+                // Prime the media element during the user's START gesture so later
+                // settlement playback is allowed by mobile browser audio policies.
+                const audio = winAudio.current;
+                audio.muted = true;
+                void audio.play().then(() => {
+                    audio.pause();
+                    audio.currentTime = 0;
+                    audio.muted = false;
+                }).catch(() => { audio.muted = false; });
+            } catch { /* Audio is optional; trading must remain available. */ }
         }
-        if (winAudioContext.current?.state === 'suspended') void winAudioContext.current.resume().catch(() => {});
         baseStake.current = amount;
         currentStake.current = amount;
         consecutiveLosses.current = 0;
