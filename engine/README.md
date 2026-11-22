@@ -110,3 +110,13 @@ an eligible proposal is purchased, then apply its structured risk result without
 silently changing the user's stake. Until that UI integration and end-to-end account
 tests are complete, this endpoint is an integration seam only—not proof that the
 Python engine is executing trades.
+
+## SmartTrader preflight integration
+
+SmartTrader now requests the Python account preflight before it asks Deriv for the final streaming proposal for supported contracts: CALL, PUT, DIGITEVEN, DIGITODD, DIGITOVER, DIGITUNDER, DIGITMATCH and DIGITDIFF. Digit contracts pass their selected 0–9 barrier through the authenticated Worker proxy to the Python proposal lookup. A rejected risk decision stops that entry; no stake is silently increased or resized.
+
+The integration deliberately preserves the existing JavaScript Deriv BUY executor. If the Python host is not configured (503), or the preflight service is unavailable, SmartTrader reports the condition and continues through the existing JavaScript path rather than permanently blocking trading. Other contract types not yet modeled by this Python preflight also continue through the existing JavaScript path and are marked as not preflighted.
+
+**Important current limitation:** the Python SQLite order ledger is not yet synchronized with the existing Cloudflare D1 JavaScript trade journal. Therefore the current preflight's account balance/stake checks are available, but its daily P/L, trade-count and open-contract context may not include contracts opened by the JavaScript executor. Do not treat this as a complete account-wide risk gate until that journal synchronization is implemented and tested.
+
+The Python service must be deployed and both Worker settings configured before successful preflight responses can occur. This integration has not yet been verified against live Demo or Real accounts.
