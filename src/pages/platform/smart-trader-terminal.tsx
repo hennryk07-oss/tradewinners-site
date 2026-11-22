@@ -74,6 +74,7 @@ const SmartTrader = () => {
     const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
     const winAudioContext = useRef<AudioContext | null>(null);
+    const winAudioElement = useRef<HTMLAudioElement | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [connected, setConnected] = useState(false);
@@ -161,27 +162,12 @@ const SmartTrader = () => {
     }, [cooldownSeconds]);
 
     const playWinChime = useCallback(() => {
-        const context = winAudioContext.current;
-        if (!context) return;
-        const play = () => {
-            const startAt = context.currentTime + 0.02;
-            [659.25, 783.99, 987.77, 1318.51].forEach((frequency, index) => {
-                const at = startAt + index * 0.13;
-                const oscillator = context.createOscillator();
-                const gain = context.createGain();
-                oscillator.type = 'sine';
-                oscillator.frequency.setValueAtTime(frequency, at);
-                gain.gain.setValueAtTime(0.0001, at);
-                gain.gain.exponentialRampToValueAtTime(0.13, at + 0.025);
-                gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.48);
-                oscillator.connect(gain);
-                gain.connect(context.destination);
-                oscillator.start(at);
-                oscillator.stop(at + 0.5);
-            });
-        };
-        if (context.state !== 'running') void context.resume().then(play).catch(() => {});
-        else play();
+        const audio = winAudioElement.current;
+        if (!audio) return;
+        audio.currentTime = 0;
+        void audio.play().catch(() => {
+            // Sound is optional; a playback restriction must never affect trade settlement.
+        });
     }, []);
 
     const log = useCallback((message: string) => {
@@ -747,6 +733,13 @@ const SmartTrader = () => {
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Invalid trading parameters.');
             return;
+        }
+        if (!winAudioElement.current && typeof window !== 'undefined') {
+            try {
+                const audio = new Audio(`${window.__webpack_public_path__}assets/media/diamond-win.mp3`);
+                audio.preload = 'auto';
+                winAudioElement.current = audio;
+            } catch { /* Audio is optional; trading must remain available. */ }
         }
         if (!winAudioContext.current && typeof window !== 'undefined' && 'AudioContext' in window) {
             try { winAudioContext.current = new AudioContext(); } catch { /* Audio is optional; trading must remain available. */ }
