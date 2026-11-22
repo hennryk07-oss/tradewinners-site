@@ -55,7 +55,7 @@ def proposal_payload(*, symbol: str, contract_type: str, stake: float,
     payload = {
         "proposal": 1, "amount": stake, "basis": "stake",
         "contract_type": contract_type, "currency": currency,
-        "duration": duration, "duration_unit": duration_unit, "barrier": barrier,
+        "duration": duration, "duration_unit": duration_unit,
         "underlying_symbol": symbol, "req_id": 2,
     }
     if contract_type in {"DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF"}:
