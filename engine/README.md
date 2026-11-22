@@ -27,6 +27,7 @@ Authenticated endpoints:
 - GET /v1/engines
 - POST /v1/risk/preview
 - POST /v1/deriv/preflight/{account_type} (`demo` or `real`)
+- POST /v1/deriv/{account_type}/contracts/{order_id}/refresh (`demo` or `real`)
 
 Send Authorization: Bearer <TRADEWINNERS_ENGINE_API_KEY> to authenticated endpoints.
 
@@ -62,4 +63,11 @@ The authenticated `POST /v1/deriv/preflight/{account_type}` endpoint supports th
 
 The existing `POST /v1/deriv/demo/preflight` endpoint remains for backward compatibility. The risk evaluator no longer rejects real-account snapshots merely because they are real; the same configured risk checks apply to either account type. Real-money use still requires explicit user authorization and independent safeguards.
 
-**Remaining before the Python engine can be called operational:** broker order submission, persistent submission/reconciliation workflow, account-scoped contract monitoring for both account types, SmartTrader-to-Python service integration, a deployed Python runtime, and end-to-end verification. This PR does not claim those pieces are complete.
+**Remaining before the Python engine can be called operational:** broker order submission, persistent submission/reconciliation workflow, account-type-verified contract monitoring for both account types, account-type persistence in the order ledger, SmartTrader-to-Python service integration, a deployed Python runtime, and end-to-end verification. This PR does not claim those pieces are complete.
+
+
+## Dual-account contract monitoring
+
+The authenticated `POST /v1/deriv/{account_type}/contracts/{order_id}/refresh` route supports explicitly selected `demo` and `real` monitoring. Before requesting a contract snapshot, the service verifies that the authorized Deriv account ID exists and its broker-reported account type matches the requested mode, then checks that the short-lived WebSocket URL belongs to that same mode. The legacy `POST /v1/deriv/demo/contracts/{order_id}/refresh` route remains as a Demo compatibility wrapper.
+
+A settled broker snapshot is recorded in the existing order journal. This is monitoring/reconciliation only; it does not create or submit a broker order. The current journal schema still keys records by account ID and does not persist account type on each order, so a follow-up migration is required before claiming full account-type isolation for historical order/risk accounting.

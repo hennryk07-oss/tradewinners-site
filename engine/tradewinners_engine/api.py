@@ -6,7 +6,7 @@ from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
 from .integrations import framework_statuses
 from .models import AccountSnapshot, RiskContext, RiskProfile, StakeDecision, StakeRequest
 from .risk import evaluate_stake
-from .deriv import DerivDemoRequest, inspect_demo_account, inspect_deriv_account, monitor_demo_contract, DerivConnectionError
+from .deriv import DerivDemoRequest, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, DerivConnectionError
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -65,18 +65,21 @@ def get_order(order_id: str):
     return order
 
 
-@app.post("/v1/deriv/demo/contracts/{order_id}/refresh", dependencies=[Depends(require_api_key)])
-async def refresh_demo_contract(order_id: str, request: DerivMonitorRequest):
+@app.post("/v1/deriv/{account_type}/contracts/{order_id}/refresh", dependencies=[Depends(require_api_key)])
+async def refresh_deriv_contract(account_type: str, order_id: str, request: DerivMonitorRequest):
+    """Refresh an open contract only after verifying the explicitly selected account type."""
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
     order = order_ledger.get(order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
     if order["status"] != "OPEN" or not order.get("contract_id"):
         raise HTTPException(status_code=409, detail="Only a confirmed open contract can be refreshed.")
     try:
-        snapshot = await monitor_demo_contract(
+        snapshot = await monitor_deriv_contract(
             access_token=request.access_token.get_secret_value(),
             account_id=order["account_id"], app_id=settings.deriv_app_id,
-            contract_id=order["contract_id"],
+            contract_id=order["contract_id"], account_type=account_type,
         )
         if snapshot["is_sold"]:
             order_ledger.record_settled(order_id, snapshot)
@@ -84,6 +87,12 @@ async def refresh_demo_contract(order_id: str, request: DerivMonitorRequest):
         return {**snapshot, "order_status": "OPEN"}
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/v1/deriv/demo/contracts/{order_id}/refresh", dependencies=[Depends(require_api_key)])
+async def refresh_demo_contract(order_id: str, request: DerivMonitorRequest):
+    """Backward-compatible demo monitoring route."""
+    return await refresh_deriv_contract("demo", order_id, request)
 
 
 @app.post("/v1/deriv/demo/inspect", dependencies=[Depends(require_api_key)])

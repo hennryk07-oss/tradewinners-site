@@ -155,8 +155,11 @@ async def inspect_demo_account(*, access_token: str, account_id: str, app_id: st
     )
 
 
-async def monitor_demo_contract(*, access_token: str, account_id: str, app_id: str, contract_id: str) -> dict[str, Any]:
-    """Fetch one authoritative status snapshot for a contract on its verified demo account."""
+async def monitor_deriv_contract(*, access_token: str, account_id: str, app_id: str,
+                                 contract_id: str, account_type: str = "demo") -> dict[str, Any]:
+    """Fetch contract status only after verifying the selected account and its account-type session."""
+    if account_type not in {"demo", "real"}:
+        raise DerivConnectionError("Account type must be demo or real.")
     if not re.fullmatch(r"[0-9]{1,24}", contract_id):
         raise DerivConnectionError("Invalid broker contract ID.")
     headers = {"Authorization": f"Bearer {access_token}", "Deriv-App-ID": app_id, "Accept": "application/json"}
@@ -169,22 +172,28 @@ async def monitor_demo_contract(*, access_token: str, account_id: str, app_id: s
             payload = response.json()
             accounts = payload.get("data", []) if isinstance(payload, dict) else []
             account = next((item for item in accounts if item.get("account_id") == account_id), None)
-            if not account or account.get("account_type") != "demo":
-                raise DerivConnectionError("Contract monitoring is restricted to the verified demo account.")
+            if not account or account.get("account_type") != account_type:
+                raise DerivConnectionError("The selected account does not match the requested monitoring mode.")
             otp_response = await client.post(f"/trading/v1/options/accounts/{account_id}/otp")
             if otp_response.status_code != 200:
-                raise DerivConnectionError("Deriv could not issue a demo monitoring session.")
+                raise DerivConnectionError("Deriv could not issue the selected account monitoring session.")
             ws_url = otp_response.json().get("data", {}).get("url")
-            if not isinstance(ws_url, str) or not ws_url.startswith("wss://api.derivws.com/trading/v1/options/ws/demo?"):
-                raise DerivConnectionError("Deriv returned an unexpected demo WebSocket endpoint.")
+            expected_prefix = f"wss://api.derivws.com/trading/v1/options/ws/{account_type}?"
+            if not isinstance(ws_url, str) or not ws_url.startswith(expected_prefix):
+                raise DerivConnectionError("Deriv returned an unexpected account WebSocket endpoint.")
         async with websockets.connect(ws_url, open_timeout=8, close_timeout=3, ping_interval=20, ping_timeout=20, max_size=1_000_000) as ws:
             await ws.send(json.dumps({"proposal_open_contract": 1, "contract_id": int(contract_id), "req_id": 4}))
             message = await _receive_req(ws, 4)
             contract = message.get("proposal_open_contract", {})
             if not contract:
                 raise DerivConnectionError("Deriv returned no contract status.")
+            returned_id = str(contract.get("contract_id", contract_id))
+            if returned_id != contract_id:
+                raise DerivConnectionError("Deriv returned a different contract than the requested contract.")
             return {
-                "contract_id": str(contract.get("contract_id", contract_id)),
+                "account_id": account_id,
+                "account_type": account_type,
+                "contract_id": returned_id,
                 "status": contract.get("status"),
                 "is_sold": bool(contract.get("is_sold", False)),
                 "is_expired": bool(contract.get("is_expired", False)),
@@ -198,3 +207,11 @@ async def monitor_demo_contract(*, access_token: str, account_id: str, app_id: s
         raise
     except (httpx.HTTPError, websockets.WebSocketException, asyncio.TimeoutError, ValueError, KeyError, TypeError):
         raise DerivConnectionError("Contract status could not be retrieved. Reconnect and retry.") from None
+
+
+async def monitor_demo_contract(*, access_token: str, account_id: str, app_id: str, contract_id: str) -> dict[str, Any]:
+    """Backward-compatible demo-only contract monitoring wrapper."""
+    return await monitor_deriv_contract(
+        access_token=access_token, account_id=account_id, app_id=app_id,
+        contract_id=contract_id, account_type="demo",
+    )
