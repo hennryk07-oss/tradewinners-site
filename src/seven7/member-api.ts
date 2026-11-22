@@ -295,6 +295,17 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     return json({ error: 'Unknown SEVEN 7 endpoint.' },404);
   } catch (error) {
     const code = error instanceof Error ? error.message : 'request_failed';
+    const safeMessage = (error instanceof Error ? error.message : 'Unknown error')
+      .slice(0, 240)
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[redacted-email]')
+      .replace(/Bearer\\s+[^\\s]+/gi, 'Bearer [redacted]')
+      .replace(/\\b[A-Za-z0-9_-]{24,}\\b/g, '[redacted]');
+    console.error('[SEVEN7] Member API request failed', {
+      path: url.pathname,
+      method,
+      errorName: error instanceof Error ? error.name : 'NonError',
+      errorMessage: safeMessage,
+    });
     if (code === 'email_not_configured' || code === 'session_secret_not_configured') return json({ error: 'SEVEN 7 email or session service is not configured.' },503);
     return json({ error: 'SEVEN 7 service is temporarily unavailable.' },503);
   }
