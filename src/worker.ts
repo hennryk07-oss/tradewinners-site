@@ -111,6 +111,60 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
  } catch { return json({ error: 'Python risk engine is unavailable. The existing JavaScript executor has not been changed.' }, 503); }
 }
 
+async function pythonBrokerReconciliationApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const match = url.pathname.match(/^\/api\/smart-trader\/python-reconciliation\/(demo|real)$/);
+ if (!match) return null;
+ if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python risk engine connection is not configured yet.' }, 503);
+ const authorization = request.headers.get('Authorization') || '';
+ const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before reconciliation.' }, 401);
+ const body = await readJson(request, 2048);
+ const accountType = match[1];
+ if (!body || !validAccountId(body.account_id)) return json({ error: 'A valid selected Deriv account is required.' }, 400);
+ const verified = await verifyDerivAccount(request, body.account_id);
+ if (!verified || verified.account_type !== accountType) return json({ error: 'Selected Deriv account does not match the requested Demo/Real mode.' }, 401);
+ const now = Math.floor(Date.now() / 1000);
+ const utcMidnight = Math.floor(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()) / 1000);
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python risk engine URL must use HTTPS.' }, 503);
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/deriv/' + accountType + '/reconciliation/preview';
+  upstreamUrl.search = '';
+  upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python risk engine URL is invalid.' }, 503); }
+ try {
+  const upstream = await fetch(upstreamUrl.toString(), {
+   method: 'POST',
+   headers: { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` },
+   body: JSON.stringify({ account_id: body.account_id, access_token: accessToken, date_from: utcMidnight, date_to: now }),
+   signal: AbortSignal.timeout(25000),
+  });
+  const responseBody = await upstream.text();
+  if (responseBody.length > 2500000) return json({ error: 'Python reconciliation response exceeded the allowed size.' }, 502);
+  if (!upstream.ok) return new Response(responseBody.slice(0, 12000), { status: upstream.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  let result: Record<string, unknown>;
+  try { result = JSON.parse(responseBody) as Record<string, unknown>; }
+  catch { return json({ error: 'Python reconciliation returned invalid JSON.' }, 502); }
+  const imported = result.ledger_import && typeof result.ledger_import === 'object' ? result.ledger_import as Record<string, unknown> : {};
+  return json({
+   account_id: body.account_id,
+   account_type: accountType,
+   snapshot_saved: imported.snapshot_saved === true,
+   profit_table_complete: result.profit_table_complete === true,
+   profit_table_truncated: result.profit_table_truncated === true,
+   profit_table_records: Number(result.profit_table_records) || 0,
+   broker_contracts_upserted: Number(imported.broker_contracts_upserted) || 0,
+   external_broker_contracts: Number(imported.external_broker_contracts) || 0,
+   fetched_at: Number(result.fetched_at) || now,
+  }, 200);
+ } catch { return json({ error: 'Python broker reconciliation is unavailable.' }, 503); }
+}
+
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-shadow') return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
@@ -234,6 +288,8 @@ export default {
   if (ownerAccessResponse) return ownerAccessResponse;
   const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
   if (pythonPreflightResponse) return pythonPreflightResponse;
+  const pythonReconciliationResponse = await pythonBrokerReconciliationApi(request, env, url);
+  if (pythonReconciliationResponse) return pythonReconciliationResponse;
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
   if (url.pathname.startsWith('/api/seven7/')) return json({ error: 'SEVEN 7 account login and email services have been retired.' }, 410);
