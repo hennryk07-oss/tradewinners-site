@@ -443,7 +443,7 @@ class OrderLedger:
             "external": external,
             "profit_table_complete": complete,
             "risk_context_updated": False,
-            "note": "Broker records are durably stored and deduplicated by account type, account ID and contract ID. Local order states and risk calculations are not changed automatically.",
+            "note": "Broker records are durably stored and deduplicated by account type, account ID and contract ID. Local order states are never changed by import; preflight may consume the snapshot only when it is complete, full-day, and fresh.",
         }
 
 
