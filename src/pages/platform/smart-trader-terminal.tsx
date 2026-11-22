@@ -198,6 +198,68 @@ const SmartTrader = () => {
     }, []);
 
     const [pythonEngineStatus, setPythonEngineStatus] = useState('Standby · waiting for a trade proposal');
+    const [reconciliationBusy, setReconciliationBusy] = useState(false);
+    const [reconciliationResult, setReconciliationResult] = useState('');
+    
+    const refreshBrokerReconciliation = useCallback(async () => {
+        const selectedAccount = accountRef.current;
+        const auth = getAuthInfo();
+        if (!selectedAccount || !auth?.access_token || !socket.current || socket.current.readyState !== WebSocket.OPEN) {
+            setReconciliationResult('Reconnect the selected Deriv account before reconciliation.');
+            return;
+        }
+        if (running.current || reconciliationBusy) return;
+        const accountType = selectedAccount.account_type === 'real' ? 'real' : 'demo';
+        setReconciliationBusy(true);
+        setReconciliationResult('Reading the selected account portfolio and transaction history from Deriv…');
+        setPythonEngineStatus('Refreshing broker reconciliation · ' + accountType.toUpperCase());
+        try {
+            const response = await fetch('/api/smart-trader/python-reconciliation/' + accountType, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
+                body: JSON.stringify({ account_id: selectedAccount.account_id }),
+            });
+            const result = await response.json().catch(() => ({})) as {
+                account_id?: string;
+                account_type?: string;
+                snapshot_saved?: boolean;
+                profit_table_complete?: boolean;
+                profit_table_truncated?: boolean;
+                profit_table_records?: number;
+                broker_contracts_upserted?: number;
+                external_broker_contracts?: number;
+                error?: string;
+            };
+            if (!response.ok) throw new Error(result.error || 'Broker reconciliation unavailable (' + response.status + ').');
+            if (result.account_id !== selectedAccount.account_id || result.account_type !== accountType) {
+                throw new Error('Reconciliation response did not match the selected Deriv account.');
+            }
+            const complete = result.snapshot_saved === true && result.profit_table_complete === true && result.profit_table_truncated !== true;
+            brokerReconciliationRef.current = {
+                key: accountType + ':' + selectedAccount.account_id,
+                attemptedAt: Date.now(),
+                complete,
+            };
+            if (!complete) {
+                setReconciliationResult('Deriv returned an incomplete history snapshot. The execution lock remains in place; do not retry.');
+                setPythonEngineStatus('Reconciliation incomplete · ' + accountType.toUpperCase());
+                return;
+            }
+            const imported = Number(result.broker_contracts_upserted || 0);
+            const external = Number(result.external_broker_contracts || 0);
+            setReconciliationResult('Complete broker snapshot for ' + accountType.toUpperCase() + ' ' + selectedAccount.account_id + ': ' + Number(result.profit_table_records || 0) + ' history records read, ' + imported + ' contracts synchronized, ' + external + ' external contracts identified. Check Deriv open positions and transaction history to match the uncertain attempt. This result alone does not authorize another BUY.');
+            setPythonEngineStatus('Broker history reconciled · ' + accountType.toUpperCase() + ' · execution remains paused');
+            log('Read-only Deriv broker reconciliation completed for ' + accountType.toUpperCase() + ' ' + selectedAccount.account_id + '. Execution remains paused pending confirmation of the uncertain order.');
+        } catch (reconciliationError) {
+            const message = reconciliationError instanceof Error ? reconciliationError.message : 'Broker reconciliation failed.';
+            setReconciliationResult(message + ' Execution remains paused; do not retry.');
+            setPythonEngineStatus('Reconciliation failed · execution paused');
+            log(message);
+        } finally {
+            setReconciliationBusy(false);
+        }
+    }, [log, reconciliationBusy]);
 
     const observeWithPython = useCallback((options: SmartTraderOptions, accountType: 'demo' | 'real') => {
         setPythonEngineStatus('Running background analysis…');
@@ -1044,6 +1106,12 @@ const SmartTrader = () => {
                         <p className='smart-trader__trade-status'>{signal}</p>
                         <div className='diamond-bot__sniper-panel' role='status'><div><small>SNIPER TIMING ENGINE</small><strong>{sniperStatus}</strong></div><div className='diamond-bot__scan-label'>LIVE DIGIT SCAN · 180ms</div><div className='diamond-bot__scan-row'>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={scanCursorIndex === digit ? 'is-scan-active' : ''}>{digit}</span>)}</div><small className='diamond-bot__scan-foot'>Animated scan cursor is separate from the actual live last digit: <b>{lastDigit}</b></small></div>
                         <div className='diamond-bot__status-line'><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span><span>Next stake: {nextStake.toFixed(2)} {currency}</span><span>Python engine: {pythonEngineStatus}</span></div>
+                        <div className='diamond-bot__reconciliation' role='status' aria-live='polite'>
+                            <button type='button' className='smart-trader__connect-btn' onClick={() => void refreshBrokerReconciliation()} disabled={!connected || !account || isRunning || reconciliationBusy}>
+                                {reconciliationBusy ? 'RECONCILING…' : 'REFRESH DERIV RECONCILIATION'}
+                            </button>
+                            {reconciliationResult && <p>{reconciliationResult}</p>}
+                        </div>
                         {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'LEVEL 4 · SAFETY PAUSE' : recoveryEnabled ? 'RECOVERY TRACKER' : 'LOSS TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
                     </section>
                 </section>
