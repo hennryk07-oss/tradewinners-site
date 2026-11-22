@@ -19,11 +19,12 @@ class DerivDemoRequest(BaseModel):
     stake: float = Field(gt=0, le=1000)
     duration: int = Field(ge=1, le=365)
     duration_unit: str
+    barrier: int | None = Field(default=None, ge=0, le=9)
 
     @field_validator("contract_type")
     @classmethod
     def validate_contract_type(cls, value: str) -> str:
-        if value not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD"}:
+        if value not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD", "DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF"}:
             raise ValueError("Unsupported contract type for this demo preview.")
         return value
 
@@ -132,7 +133,7 @@ async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: s
                     "payout": quote.get("payout"), "spot": quote.get("spot"),
                     "spot_time": quote.get("spot_time"), "symbol": symbol,
                     "contract_type": contract_type, "stake": stake,
-                    "duration": duration, "duration_unit": duration_unit,
+                    "duration": duration, "duration_unit": duration_unit, "barrier": barrier,
                 },
                 "execution_enabled": False,
                 "message": f"{account_type.title()} account verified and proposal retrieved. No trade was purchased.",
@@ -146,12 +147,12 @@ async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: s
 
 async def inspect_demo_account(*, access_token: str, account_id: str, app_id: str,
                                symbol: str, contract_type: str, stake: float,
-                               duration: int, duration_unit: str) -> dict[str, Any]:
+                               duration: int, duration_unit: str, barrier: int | None = None) -> dict[str, Any]:
     """Backward-compatible demo-only inspection wrapper."""
     return await inspect_deriv_account(
         access_token=access_token, account_id=account_id, app_id=app_id,
         symbol=symbol, contract_type=contract_type, stake=stake,
-        duration=duration, duration_unit=duration_unit, account_type="demo",
+        duration=duration, duration_unit=duration_unit, barrier=barrier, account_type="demo",
     )
 
 
