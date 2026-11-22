@@ -243,3 +243,80 @@ def test_broker_reconciliation_rejects_account_mode_mismatch(tmp_path):
         ledger.import_broker_reconciliation(
             broker_snapshot(account_type="live")
         )
+
+
+def test_broker_risk_context_uses_fresh_complete_snapshot_and_deduplicates_local_orders(tmp_path):
+    from datetime import datetime, timezone
+
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    as_of = datetime(2026, 11, 22, 9, 34, tzinfo=timezone.utc)
+    order, _ = ledger.prepare(intent())
+    ledger.claim_submission(order["order_id"])
+    ledger.record_open(order["order_id"], "123456")
+    with ledger._connection() as conn:
+        conn.execute(
+            "UPDATE orders SET created_at=? WHERE order_id=?",
+            ("2026-11-22T09:00:00+00:00", order["order_id"]),
+        )
+
+    ledger.import_broker_reconciliation(broker_snapshot(
+        open_contracts=[{
+            "contract_id": 123456, "buy_price": 0.5,
+            "purchase_time": 1795330000,
+        }],
+        closed_trades=[{
+            "contract_id": 654321, "buy_price": 0.5, "sell_price": 0.9,
+            "profit": 0.4, "purchase_time": 1795330100, "sell_time": 1795330160,
+        }],
+    ))
+
+    context = ledger.broker_risk_context("VRTC123456", account_type="demo", as_of=as_of)
+    assert context["eligible"] is True
+    assert context["trades_today"] == 2
+    assert context["open_trades"] == 1
+    assert context["realized_daily_pnl"] == pytest.approx(0.4)
+
+
+def test_broker_risk_context_ignores_incomplete_or_stale_snapshots(tmp_path):
+    from datetime import datetime, timezone
+
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    as_of = datetime(2026, 11, 22, 12, 0, tzinfo=timezone.utc)
+    incomplete = broker_snapshot(closed_trades=[{
+        "contract_id": 654321, "buy_price": 0.5, "sell_price": 0.9,
+        "purchase_time": 1795330100, "sell_time": 1795330160,
+    }])
+    incomplete["profit_table_complete"] = False
+    ledger.import_broker_reconciliation(incomplete)
+    result = ledger.broker_risk_context("VRTC123456", account_type="demo", as_of=as_of)
+    assert result["eligible"] is False
+    assert result["reason"] == "snapshot_incomplete_stale_or_not_full_day"
+
+    stale = broker_snapshot(closed_trades=[{
+        "contract_id": 654322, "buy_price": 0.5, "sell_price": 0.9,
+        "purchase_time": 1795330100, "sell_time": 1795330160,
+    }])
+    stale["fetched_at"] = 1795340000
+    ledger.import_broker_reconciliation(stale)
+    result = ledger.broker_risk_context("VRTC123456", account_type="demo", as_of=as_of)
+    assert result["eligible"] is False
+    assert result["reason"] == "snapshot_incomplete_stale_or_not_full_day"
+
+
+def test_broker_risk_context_isolated_by_account_type(tmp_path):
+    from datetime import datetime, timezone
+
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    as_of = datetime(2026, 11, 22, 9, 34, tzinfo=timezone.utc)
+    ledger.import_broker_reconciliation(broker_snapshot(
+        account_type="demo",
+        closed_trades=[{
+            "contract_id": 654321, "buy_price": 0.5, "sell_price": 0.1,
+            "profit": -0.4, "purchase_time": 1795330100, "sell_time": 1795330160,
+        }],
+    ))
+    demo = ledger.broker_risk_context("VRTC123456", account_type="demo", as_of=as_of)
+    real = ledger.broker_risk_context("VRTC123456", account_type="real", as_of=as_of)
+    assert demo["eligible"] is True
+    assert demo["realized_daily_pnl"] == pytest.approx(-0.4)
+    assert real["eligible"] is False

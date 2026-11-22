@@ -145,11 +145,15 @@ class OrderLedger:
                     record_json TEXT NOT NULL,
                     first_seen_at TEXT NOT NULL,
                     last_seen_at TEXT NOT NULL,
+                    last_seen_snapshot_id INTEGER,
                     PRIMARY KEY(account_type,account_id,contract_id)
                 );
                 CREATE INDEX IF NOT EXISTS idx_broker_contracts_account_state
                     ON broker_contracts(account_type,account_id,state);
             """)
+            broker_columns = {row["name"] for row in conn.execute("PRAGMA table_info(broker_contracts)").fetchall()}
+            if "last_seen_snapshot_id" not in broker_columns:
+                conn.execute("ALTER TABLE broker_contracts ADD COLUMN last_seen_snapshot_id INTEGER")
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_orders_account_type_created "
                 "ON orders(account_type, account_id, created_at)"
@@ -357,7 +361,7 @@ class OrderLedger:
                     continue
                 safe_fields = (
                     "contract_id", "transaction_id", "contract_type", "currency",
-                    "buy_price", "sell_price", "payout", "purchase_time", "date_start",
+                    "buy_price", "sell_price", "payout", "profit", "purchase_time", "date_start",
                     "expiry_time", "sell_time", "underlying_symbol", "shortcode",
                     "longcode", "duration_type", "auto_run_id",
                 )
@@ -369,7 +373,7 @@ class OrderLedger:
         external = []
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            conn.execute(
+            cursor = conn.execute(
                 """INSERT INTO broker_reconciliation_snapshots
                    (account_type,account_id,date_from,date_to,fetched_at,open_count,
                     closed_count,profit_table_complete,created_at)
@@ -377,18 +381,22 @@ class OrderLedger:
                 (account_type, account_id, date_from, date_to, fetched_at,
                  len(open_contracts), len(closed_trades), int(complete), now),
             )
+            snapshot_id = cursor.lastrowid
             for contract_id, (state, data) in normalized.items():
                 buy_price = data.get("buy_price")
                 sell_price = data.get("sell_price")
                 profit = None
-                if state == "closed" and isinstance(buy_price, (int, float)) and isinstance(sell_price, (int, float)):
+                reported_profit = data.get("profit")
+                if state == "closed" and isinstance(reported_profit, (int, float)) and not isinstance(reported_profit, bool) and math.isfinite(reported_profit):
+                    profit = float(reported_profit)
+                elif state == "closed" and isinstance(buy_price, (int, float)) and not isinstance(buy_price, bool) and isinstance(sell_price, (int, float)) and not isinstance(sell_price, bool) and math.isfinite(buy_price) and math.isfinite(sell_price):
                     profit = float(sell_price) - float(buy_price)
                 transaction_id = data.get("transaction_id")
                 conn.execute(
                     """INSERT INTO broker_contracts
                        (account_type,account_id,contract_id,state,transaction_id,purchase_time,
-                        sell_time,buy_price,sell_price,payout,profit,record_json,first_seen_at,last_seen_at)
-                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                        sell_time,buy_price,sell_price,payout,profit,record_json,first_seen_at,last_seen_at,last_seen_snapshot_id)
+                       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                        ON CONFLICT(account_type,account_id,contract_id) DO UPDATE SET
                          state=CASE WHEN excluded.state='closed' THEN 'closed' ELSE broker_contracts.state END,
                          transaction_id=COALESCE(excluded.transaction_id,broker_contracts.transaction_id),
@@ -398,12 +406,13 @@ class OrderLedger:
                          sell_price=COALESCE(excluded.sell_price,broker_contracts.sell_price),
                          payout=COALESCE(excluded.payout,broker_contracts.payout),
                          profit=COALESCE(excluded.profit,broker_contracts.profit),
-                         record_json=excluded.record_json,last_seen_at=excluded.last_seen_at""",
+                         record_json=excluded.record_json,last_seen_at=excluded.last_seen_at,
+                         last_seen_snapshot_id=excluded.last_seen_snapshot_id""",
                     (account_type, account_id, contract_id, state,
                      str(transaction_id) if transaction_id is not None else None,
                      data.get("purchase_time"), data.get("sell_time"), buy_price,
                      sell_price, data.get("payout"), profit,
-                     json.dumps(data, sort_keys=True), now, now),
+                     json.dumps(data, sort_keys=True), now, now, snapshot_id),
                 )
                 local = conn.execute(
                     """SELECT order_id,status FROM orders
@@ -434,7 +443,115 @@ class OrderLedger:
             "external": external,
             "profit_table_complete": complete,
             "risk_context_updated": False,
-            "note": "Broker records are durably stored and deduplicated by account type, account ID and contract ID. Local order states and risk calculations are not changed automatically.",
+            "note": "Broker records are durably stored and deduplicated by account type, account ID and contract ID. Local order states are never changed by import; preflight may consume the snapshot only when it is complete, full-day, and fresh.",
+        }
+
+
+    def broker_risk_context(
+        self, account_id: str, *, account_type: str,
+        as_of: datetime | None = None, max_age_seconds: int = 300,
+    ) -> dict[str, Any]:
+        """Use only a fresh, complete, full-UTC-day broker snapshot; otherwise decline it."""
+        if account_type not in {"demo", "real"}:
+            raise ValueError("account_type must be demo or real.")
+        if max_age_seconds < 0:
+            raise ValueError("max_age_seconds cannot be negative.")
+        moment = as_of or datetime.now(timezone.utc)
+        if moment.tzinfo is None:
+            raise ValueError("as_of must be timezone-aware.")
+        moment = moment.astimezone(timezone.utc)
+        day_start = moment.replace(hour=0, minute=0, second=0, microsecond=0)
+        day_start_epoch = int(day_start.timestamp())
+        moment_epoch = int(moment.timestamp())
+        day_start_iso, moment_iso = day_start.isoformat(), moment.isoformat()
+        with self._connection() as conn:
+            latest = conn.execute(
+                """SELECT snapshot_id,date_from,date_to,fetched_at,profit_table_complete
+                   FROM broker_reconciliation_snapshots
+                   WHERE account_type=? AND account_id=?
+                   ORDER BY snapshot_id DESC LIMIT 1""",
+                (account_type, account_id),
+            ).fetchone()
+            if not latest:
+                return {"eligible": False, "reason": "no_broker_snapshot"}
+            age = moment_epoch - latest["fetched_at"]
+            if (not latest["profit_table_complete"] or latest["date_from"] > day_start_epoch
+                    or latest["date_to"] < moment_epoch or age < 0 or age > max_age_seconds):
+                return {
+                    "eligible": False,
+                    "reason": "snapshot_incomplete_stale_or_not_full_day",
+                    "snapshot_age_seconds": age,
+                    "profit_table_complete": bool(latest["profit_table_complete"]),
+                }
+
+            broker_rows = conn.execute(
+                """SELECT contract_id,state,purchase_time,sell_time,profit
+                   FROM broker_contracts
+                   WHERE account_type=? AND account_id=? AND last_seen_snapshot_id=?""",
+                (account_type, account_id, latest["snapshot_id"]),
+            ).fetchall()
+            local_rows = conn.execute(
+                """SELECT order_id,contract_id,status,created_at,updated_at,result_json
+                   FROM orders WHERE account_type=? AND account_id=?
+                   AND created_at>=? AND created_at<=?""",
+                (account_type, account_id, day_start_iso, moment_iso),
+            ).fetchall()
+            local_settled = conn.execute(
+                """SELECT contract_id,result_json FROM orders
+                   WHERE account_type=? AND account_id=? AND status='SETTLED'
+                   AND updated_at>=? AND updated_at<=?""",
+                (account_type, account_id, day_start_iso, moment_iso),
+            ).fetchall()
+
+        broker_ids = {row["contract_id"] for row in broker_rows}
+        broker_trades = {
+            row["contract_id"] for row in broker_rows
+            if isinstance(row["purchase_time"], int)
+            and day_start_epoch <= row["purchase_time"] <= moment_epoch
+        }
+        local_trades = {
+            row["contract_id"] or f"local:{row['order_id']}"
+            for row in local_rows
+            if row["status"] != "PREPARED"
+            and row["contract_id"] not in broker_ids
+        }
+        broker_open = {row["contract_id"] for row in broker_rows if row["state"] == "open"}
+        local_open = {
+            row["contract_id"] or f"local:{row['order_id']}"
+            for row in local_rows
+            if row["status"] in {"SUBMITTING", "OPEN", "UNKNOWN"}
+        }
+        open_ids = broker_open | local_open
+
+        realized = 0.0
+        for row in broker_rows:
+            if row["state"] != "closed" or not isinstance(row["sell_time"], int):
+                continue
+            if day_start_epoch <= row["sell_time"] <= moment_epoch:
+                if isinstance(row["profit"], (int, float)) and not isinstance(row["profit"], bool) and math.isfinite(row["profit"]):
+                    realized += float(row["profit"])
+        for row in local_settled:
+            if row["contract_id"] in broker_ids:
+                continue
+            try:
+                value = json.loads(row["result_json"] or "{}").get("profit")
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+                    realized += float(value)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+        return {
+            "eligible": True,
+            "account_id": account_id,
+            "account_type": account_type,
+            "realized_daily_pnl": realized,
+            "trades_today": len(broker_trades | local_trades),
+            "open_trades": len(open_ids),
+            "as_of": moment_iso,
+            "timezone": "UTC",
+            "snapshot_age_seconds": age,
+            "snapshot_id": latest["snapshot_id"],
+            "broker_contracts_in_snapshot": len(broker_rows),
+            "risk_context_source": "fresh_complete_deriv_snapshot_plus_unmatched_python_ledger",
         }
 
     def broker_reconciliation_summary(self, account_id: str, *, account_type: str) -> dict[str, Any]:

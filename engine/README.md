@@ -154,4 +154,13 @@ The import response reports locally matched contracts, broker contracts absent f
 
 Use authenticated `GET /v1/deriv/{account_type}/reconciliation/summary/{account_id}` to retrieve persisted open/closed broker-contract counts and the latest snapshot metadata.
 
-**Risk-gate limitation remains intentional:** imported broker records are not yet merged into `risk_context`. In particular, a truncated Profit Table snapshot must never be treated as complete account history, and overlapping local/broker records must be deduplicated before any account-wide daily loss or trade-count calculation is enabled. This PR does not claim an authoritative broker-backed risk gate or live account verification.
+**Risk-gate limitation:** broker records are consumed by preflight only when the latest snapshot is complete, covers the full current UTC day, and is no more than five minutes old. A truncated or partial snapshot is never treated as complete account history. Matching local and broker contracts are deduplicated by contract ID. This improves the risk context but does not claim a fully authoritative risk gate or live account verification.
+
+
+## Fresh broker-backed risk context
+
+Python preflight can now use imported Deriv reconciliation records only when the latest snapshot is marked complete, covers the current UTC day from midnight through the preflight time, and is no more than five minutes old. Each imported contract records the snapshot in which it was last observed, so an old open position is not mistaken for a currently open position after a newer portfolio read. Contract IDs are unioned with matching local ledger records to avoid counting the same contract twice; unresolved local orders remain counted conservatively when broker and local status disagree.
+
+Daily realized P/L uses broker-reported profit when present (otherwise sell price minus buy price) for closed contracts sold during the UTC day, plus settled local orders that have no matching broker contract ID. The broker snapshot is ignored for risk calculations when it is stale, incomplete, or does not cover the required UTC interval; the existing local-ledger and D1 supplement remain in use. Demo and Real are queried independently.
+
+This improves broker-backed risk context but is not a guarantee of perfect account-wide reconciliation: it depends on a complete Deriv Profit Table response, a current Portfolio response, correct broker timestamps, and a deployed Python service with persistent storage. No BUY/SELL execution behavior is added or changed. Tests are added for freshness, completeness, contract deduplication, and Demo/Real isolation, but must be run in CI or a local Python environment before release.
