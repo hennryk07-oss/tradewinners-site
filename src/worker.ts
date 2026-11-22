@@ -32,7 +32,8 @@ const ownerCookieValue = (request: Request) => (request.headers.get('Cookie') ||
 const hasDiamondOwnerAccess = (request: Request, env: Env) => Boolean(env.SMART_TRADER_OWNER_ACCESS_CODE && env.SMART_TRADER_OWNER_ACCESS_CODE.length >= 32 && constantTimeEqual(ownerCookieValue(request), env.SMART_TRADER_OWNER_ACCESS_CODE));
 async function smartTraderOwnerAccessApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/access') return null;
- if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ const origin = request.headers.get('Origin');
+ if ((origin && origin !== url.origin) || (request.method !== 'GET' && origin !== url.origin)) return json({ error: 'Invalid request origin.' }, 403);
  if (!env.SMART_TRADER_OWNER_ACCESS_CODE || env.SMART_TRADER_OWNER_ACCESS_CODE.length < 32) return json({ error: 'Owner access is not configured. Contact the site owner.' }, 503);
  if (request.method === 'GET') return json({ authorized: hasDiamondOwnerAccess(request, env) });
  if (request.method === 'DELETE') return json({ ok: true }, 200, { 'set-cookie': `${OWNER_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` });
