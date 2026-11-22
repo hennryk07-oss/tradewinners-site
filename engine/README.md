@@ -80,7 +80,7 @@ A settled broker snapshot is recorded in the existing order journal. This is mon
 
 ### Account-type-scoped order ledger
 
-Order intents now persist an explicit \`account_type\` (\`demo\` by default for backward compatibility). Existing SQLite databases are migrated in place: legacy rows are classified as Demo, and new risk-context queries are scoped by both account type and account ID. Contract refresh rejects a route whose selected account type does not match the journaled order. This separates Demo and Real trade counts, unresolved exposure, and realized daily P/L when account IDs coincide. The legacy SQLite uniqueness constraint remains stricter than the new account-type scope for reusing an identical idempotency key across account modes; use distinct keys across Demo and Real.
+Order intents now persist an explicit \`account_type\` (\`demo\` by default for backward compatibility). Existing SQLite databases are migrated in place: legacy rows are classified as Demo, and new risk-context queries are scoped by both account type and account ID. Contract refresh rejects a route whose selected account type does not match the journaled order. This separates Demo and Real trade counts, unresolved exposure, and realized daily P/L when account IDs coincide. The SQLite idempotency key is scoped by account type and account ID, so Demo and Real can safely use the same key even when their account IDs coincide. Existing databases are migrated in place by rebuilding the order table while preserving order events and existing order records.
 
 ## Cloudflare-to-Python preflight bridge
 
