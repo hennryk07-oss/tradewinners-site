@@ -42,7 +42,7 @@ async function smartTraderOwnerAccessApi(request: Request, env: Env, url: URL): 
  return json({ ok: true, authorized: true }, 200, { 'set-cookie': `${OWNER_COOKIE}=${env.SMART_TRADER_OWNER_ACCESS_CODE}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800` });
 }
 async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Promise<Response | null> {
- const match = url.pathname.match(/^\\/api\\/smart-trader\\/python-preflight\\/(demo|real)$/);
+ const match = url.pathname.match(/^\/api\/smart-trader\/python-preflight\/(demo|real)$/);
  if (!match) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -51,7 +51,7 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python risk engine connection is not configured yet.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
- if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before running preflight.' }, 401);
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before running preflight.' }, 401);
  const body = await readJson(request, 12000);
  const accountType = match[1];
  if (!body || !validAccountId(body.account_id) ||
@@ -66,7 +66,7 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
  try {
   upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
   if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python risk engine URL must use HTTPS.' }, 503);
-  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\\/$/, '') + '/v1/deriv/preflight/' + accountType;
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/deriv/preflight/' + accountType;
   upstreamUrl.search = '';
   upstreamUrl.hash = '';
  } catch { return json({ error: 'Python risk engine URL is invalid.' }, 503); }
