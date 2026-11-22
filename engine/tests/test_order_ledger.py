@@ -165,6 +165,22 @@ def test_existing_legacy_database_migrates_orders_to_demo(tmp_path):
     assert ledger.risk_context("VRTC123456", account_type="demo")["trades_today"] == 0
     assert ledger.risk_context("VRTC123456", account_type="real")["trades_today"] == 0
 
+    # The migrated database must allow the same idempotency key in the other
+    # account mode while continuing to deduplicate within Demo.
+    real, created = ledger.prepare(intent(
+        idempotency_key="legacy-key-0001", account_type="real"
+    ))
+    assert created is True
+    assert real["account_type"] == "real"
+    repeated_demo, demo_created = ledger.prepare(intent(
+        idempotency_key="legacy-key-0001", account_type="demo"
+    ))
+    assert demo_created is False
+    assert repeated_demo["order_id"] == legacy["order_id"]
+
+    with ledger._connection() as migrated:
+        assert migrated.execute("PRAGMA foreign_key_check").fetchall() == []
+
 
 
 def broker_snapshot(*, account_type="demo", account_id="VRTC123456", open_contracts=None, closed_trades=None):
@@ -355,3 +371,30 @@ def test_fresh_broker_closed_contract_resolves_matching_local_open_exposure(tmp_
     assert context["open_trades"] == 0
     assert context["trades_today"] == 1
     assert context["realized_daily_pnl"] == pytest.approx(0.4)
+
+
+def test_same_idempotency_key_is_independent_between_demo_and_real(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    demo, demo_created = ledger.prepare(intent(
+        idempotency_key="shared-account-key-001", account_type="demo"
+    ))
+    real, real_created = ledger.prepare(intent(
+        idempotency_key="shared-account-key-001", account_type="real"
+    ))
+
+    assert demo_created is True
+    assert real_created is True
+    assert demo["order_id"] != real["order_id"]
+    assert demo["account_type"] == "demo"
+    assert real["account_type"] == "real"
+
+    repeated_demo, demo_recreated = ledger.prepare(intent(
+        idempotency_key="shared-account-key-001", account_type="demo"
+    ))
+    repeated_real, real_recreated = ledger.prepare(intent(
+        idempotency_key="shared-account-key-001", account_type="real"
+    ))
+    assert demo_recreated is False
+    assert real_recreated is False
+    assert repeated_demo["order_id"] == demo["order_id"]
+    assert repeated_real["order_id"] == real["order_id"]
