@@ -15,8 +15,6 @@ def evaluate_stake(request: StakeRequest) -> StakeDecision:
             can_trade=False,
         )
 
-    if account.account_type.value != "demo":
-        return reject("Live-account execution is disabled in this engine build.")
     if context.realized_daily_pnl <= -daily_loss_limit:
         return reject("Daily loss limit reached; new entries are blocked.")
     if context.trades_today >= profile.max_trades_per_day:
@@ -40,6 +38,6 @@ def evaluate_stake(request: StakeRequest) -> StakeDecision:
         requested_stake=request.requested_stake,
         approved_stake=request.requested_stake,
         risk_budget=round(risk_budget, 8),
-        reason="Stake is within demo-account balance and configured risk limits.",
+        reason=f"Stake is within {account.account_type.value}-account balance and configured risk limits.",
         can_trade=True,
     )
