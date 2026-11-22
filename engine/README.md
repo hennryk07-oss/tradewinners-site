@@ -76,3 +76,37 @@ A settled broker snapshot is recorded in the existing order journal. This is mon
 ### Account-type-scoped order ledger
 
 Order intents now persist an explicit \`account_type\` (\`demo\` by default for backward compatibility). Existing SQLite databases are migrated in place: legacy rows are classified as Demo, and new risk-context queries are scoped by both account type and account ID. Contract refresh rejects a route whose selected account type does not match the journaled order. This separates Demo and Real trade counts, unresolved exposure, and realized daily P/L when account IDs coincide. The legacy SQLite uniqueness constraint remains stricter than the new account-type scope for reusing an identical idempotency key across account modes; use distinct keys across Demo and Real.
+
+## Cloudflare-to-Python preflight bridge
+
+The Worker now exposes an authenticated server-to-server proxy at
+`POST /api/smart-trader/python-preflight/demo` and
+`POST /api/smart-trader/python-preflight/real`. It forwards the selected account,
+proposal parameters, and the user's short-lived Deriv access token to the separately
+hosted FastAPI engine. The engine API key stays in a Cloudflare Worker secret and is
+never sent to the browser. The Python service independently verifies the selected
+Deriv account type before returning a risk decision.
+
+Configure the Worker only after deploying this FastAPI service to an HTTPS Python
+host:
+
+- Set the Worker variable `PYTHON_RISK_ENGINE_URL` to the service base URL, for
+  example `https://your-python-service.example` (no trailing API path required).
+- Set the Worker secret `TRADEWINNERS_ENGINE_API_KEY` to the exact same strong
+  value as the Python host's `TRADEWINNERS_ENGINE_API_KEY`.
+- Keep the Python host's SQLite database on persistent storage; an ephemeral
+  container filesystem would lose the risk ledger after a restart.
+
+For Cloudflare, use the Workers settings UI or Wrangler:
+`wrangler secret put TRADEWINNERS_ENGINE_API_KEY`. Configure
+`PYTHON_RISK_ENGINE_URL` as a Worker variable. Never place either value in
+frontend code, a committed `.env` file, or a public build variable.
+
+The bridge is intentionally **not yet wired into the JavaScript BUY path**. It does
+not change or disable the existing JavaScript executor, does not submit a Python
+BUY, and does not make Demo or Real execution depend on an unconfigured Python
+host. The next integration step is to call this preflight from SmartTrader before
+an eligible proposal is purchased, then apply its structured risk result without
+silently changing the user's stake. Until that UI integration and end-to-end account
+tests are complete, this endpoint is an integration seam only—not proof that the
+Python engine is executing trades.
