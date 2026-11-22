@@ -45,3 +45,46 @@ def test_proposal_rejects_unknown_symbol_format():
             symbol="R 100", contract_type="CALL", stake=1,
             currency="USD", duration=1, duration_unit="m",
         )
+
+def test_digit_contract_proposal_includes_required_barrier():
+    payload = proposal_payload(
+        symbol="1HZ100V", contract_type="DIGITUNDER", stake=0.35,
+        currency="USD", duration=7, duration_unit="t", barrier=5,
+    )
+    assert payload["contract_type"] == "DIGITUNDER"
+    assert payload["barrier"] == 5
+    assert payload["amount"] == 0.35
+
+
+def test_digit_contract_proposal_requires_barrier():
+    with pytest.raises(ValueError):
+        proposal_payload(
+            symbol="1HZ100V", contract_type="DIGITUNDER", stake=0.35,
+            currency="USD", duration=7, duration_unit="t",
+        )
+
+
+def test_digit_contract_request_validates_barrier_range():
+    request = DerivDemoRequest(
+        access_token="temporary-secret-token",
+        account_id="CR123456",
+        symbol="1HZ100V",
+        contract_type="DIGITUNDER",
+        stake=0.35,
+        duration=7,
+        duration_unit="t",
+        barrier=5,
+    )
+    assert request.barrier == 5
+
+    with pytest.raises(ValidationError):
+        DerivDemoRequest(
+            access_token="temporary-secret-token",
+            account_id="CR123456",
+            symbol="1HZ100V",
+            contract_type="DIGITUNDER",
+            stake=0.35,
+            duration=7,
+            duration_unit="t",
+            barrier=10,
+        )

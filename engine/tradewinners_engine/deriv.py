@@ -19,11 +19,12 @@ class DerivDemoRequest(BaseModel):
     stake: float = Field(gt=0, le=1000)
     duration: int = Field(ge=1, le=365)
     duration_unit: str
+    barrier: int | None = Field(default=None, ge=0, le=9)
 
     @field_validator("contract_type")
     @classmethod
     def validate_contract_type(cls, value: str) -> str:
-        if value not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD"}:
+        if value not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD", "DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF"}:
             raise ValueError("Unsupported contract type for this demo preview.")
         return value
 
@@ -40,21 +41,26 @@ class DerivConnectionError(Exception):
 
 
 def proposal_payload(*, symbol: str, contract_type: str, stake: float,
-                     currency: str, duration: int, duration_unit: str) -> dict[str, Any]:
+                     currency: str, duration: int, duration_unit: str, barrier: int | None = None) -> dict[str, Any]:
     if not re.fullmatch(r"[A-Z0-9_]{2,30}", symbol):
         raise ValueError("Invalid symbol.")
-    if contract_type not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD"}:
+    if contract_type not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD", "DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF"}:
         raise ValueError("Unsupported contract type.")
     if not re.fullmatch(r"[A-Z0-9]{2,20}", currency):
         raise ValueError("Invalid account currency.")
     if not (0 < stake <= 1000 and 1 <= duration <= 365 and duration_unit in {"s", "m", "h", "d", "t"}):
         raise ValueError("Invalid stake or duration.")
-    return {
+    if contract_type in {"DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF"} and barrier is None:
+        raise ValueError("A digit barrier from 0 to 9 is required for this contract.")
+    payload = {
         "proposal": 1, "amount": stake, "basis": "stake",
         "contract_type": contract_type, "currency": currency,
         "duration": duration, "duration_unit": duration_unit,
         "underlying_symbol": symbol, "req_id": 2,
     }
+    if contract_type in {"DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF"}:
+        payload["barrier"] = barrier
+    return payload
 
 
 async def _receive_req(ws: Any, req_id: int) -> dict[str, Any]:
@@ -71,7 +77,7 @@ async def _receive_req(ws: Any, req_id: int) -> dict[str, Any]:
 
 async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: str,
                                 symbol: str, contract_type: str, stake: float,
-                                duration: int, duration_unit: str,
+                                duration: int, duration_unit: str, barrier: int | None = None,
                                 account_type: str = "demo") -> dict[str, Any]:
     """Short-lived token use only: verifies selected account type, balance and proposal."""
     if account_type not in {"demo", "real"}:
@@ -114,10 +120,10 @@ async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: s
                 raise DerivConnectionError("Deriv account currency did not match the verified account.")
             balance = float(balance_data.get("balance", 0))
             if balance <= 0:
-                raise DerivConnectionError("The demo account has no available balance.")
+                raise DerivConnectionError("The selected account has no available balance.")
             proposal = proposal_payload(
                 symbol=symbol, contract_type=contract_type, stake=stake,
-                currency=currency, duration=duration, duration_unit=duration_unit,
+                currency=currency, duration=duration, duration_unit=duration_unit, barrier=barrier,
             )
             await ws.send(json.dumps(proposal))
             proposal_message = await _receive_req(ws, 2)
@@ -132,7 +138,7 @@ async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: s
                     "payout": quote.get("payout"), "spot": quote.get("spot"),
                     "spot_time": quote.get("spot_time"), "symbol": symbol,
                     "contract_type": contract_type, "stake": stake,
-                    "duration": duration, "duration_unit": duration_unit,
+                    "duration": duration, "duration_unit": duration_unit, "barrier": barrier,
                 },
                 "execution_enabled": False,
                 "message": f"{account_type.title()} account verified and proposal retrieved. No trade was purchased.",
@@ -146,12 +152,12 @@ async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: s
 
 async def inspect_demo_account(*, access_token: str, account_id: str, app_id: str,
                                symbol: str, contract_type: str, stake: float,
-                               duration: int, duration_unit: str) -> dict[str, Any]:
+                               duration: int, duration_unit: str, barrier: int | None = None) -> dict[str, Any]:
     """Backward-compatible demo-only inspection wrapper."""
     return await inspect_deriv_account(
         access_token=access_token, account_id=account_id, app_id=app_id,
         symbol=symbol, contract_type=contract_type, stake=stake,
-        duration=duration, duration_unit=duration_unit, account_type="demo",
+        duration=duration, duration_unit=duration_unit, barrier=barrier, account_type="demo",
     )
 
 
