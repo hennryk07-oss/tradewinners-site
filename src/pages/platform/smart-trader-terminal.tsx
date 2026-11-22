@@ -544,8 +544,92 @@ const SmartTrader = () => {
                 }
                 const buyReqId = ++reqId.current;
                 pendingBuyId.current = buyReqId;
-                setSignal('Submitting purchase from the live Deriv quote');
-                send({ buy: proposal.id, price: amount, req_id: buyReqId });
+                const selected = accountRef.current;
+                const authInfo = getAuthInfo();
+                const selectedType = selected?.account_type === 'real' ? 'real' : 'demo';
+                if (!selected || !authInfo?.access_token) {
+                    pendingBuyId.current = 0;
+                    stop('Selected Deriv account authorization is unavailable. No purchase was submitted.');
+                    return;
+                }
+                setPythonEngineStatus('Submitting one idempotent Python BUY · ' + selectedType.toUpperCase());
+                setSignal('Python is submitting the fresh, risk-approved Deriv proposal');
+                void (async () => {
+                    try {
+                        const executionResponse = await fetch('/api/smart-trader/python-execute/' + selectedType, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + authInfo.access_token },
+                            body: JSON.stringify({
+                                account_id: selected.account_id,
+                                symbol: current.symbol,
+                                contract_type: current.contractType,
+                                stake: current.stake,
+                                duration: current.duration,
+                                duration_unit: current.durationUnit,
+                                ...(digitContract ? { barrier: Number(current.barrier) } : {}),
+                                idempotency_key: 'diamond-' + selectedType + '-' + selected.account_id + '-' + crypto.randomUUID(),
+                                signal_id: 'diamond-signal-' + crypto.randomUUID(),
+                            }),
+                        });
+                        if (executionResponse.status === 503) {
+                            pendingBuyId.current = 0;
+                            setPythonEngineStatus('Python host not configured · using existing JavaScript executor');
+                            setSignal('Python unavailable · submitting the validated live quote through the existing executor');
+                            send({ buy: proposal.id, price: amount, req_id: buyReqId });
+                            return;
+                        }
+                        if (!executionResponse.ok) {
+                            const failure = await executionResponse.json().catch(() => ({})) as { error?: string; detail?: string };
+                            throw new Error(failure.detail || failure.error || 'Python execution failed (' + executionResponse.status + '). Reconcile Deriv before retrying.');
+                        }
+                        const execution = await executionResponse.json() as {
+                            order_submitted?: boolean; contract_id?: string; transaction_id?: string;
+                            buy_price?: number; payout?: number; message?: string;
+                            order?: { status?: string; order_id?: string };
+                        };
+                        pendingBuyId.current = 0;
+                        if (!execution.order_submitted || !execution.contract_id) {
+                            if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                            proposalSubscriptionId.current = null;
+                            setPythonEngineStatus('Python execution not confirmed · ' + (execution.order?.status || 'unknown'));
+                            stop(execution.message || 'Python did not confirm a BUY. Reconcile the selected Deriv account before retrying.');
+                            return;
+                        }
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
+                        const contractId = Number(execution.contract_id);
+                        const paid = Number(execution.buy_price || amount);
+                        const payout = Number(execution.payout || 0);
+                        openTrade.current = { contract_id: contractId, buy_price: paid, payout };
+                        portfolioClearRef.current = false;
+                        setContractConfirmation({
+                            reference: String(execution.transaction_id || execution.contract_id),
+                            payout, cost: paid, profit: payout - paid,
+                            market: marketRef.current, contract: current.contractType,
+                            barrier: current.barrier || '',
+                            quote: samples.current.length ? samples.current[samples.current.length - 1].quote.toString() : '--',
+                            digit: samples.current.length ? String(samples.current[samples.current.length - 1].digit) : '—',
+                        });
+                        lastEntryAt.current = Date.now();
+                        setPythonEngineStatus('Python BUY confirmed · ' + selectedType.toUpperCase());
+                        setSignal('Trade open · Python BUY confirmed by Deriv · waiting for settlement');
+                        log('Python submitted and Deriv confirmed contract #' + execution.contract_id);
+                        const boughtAt = new Date().toISOString();
+                        recordTrade({ contract_id: String(execution.contract_id), contract_type: current.contractType, symbol: current.symbol, stake: paid, payout, profit: null, status: 'open', opened_at: boughtAt });
+                        recordTradingEvent('buy_confirmed', 'diamond-python-buy-' + execution.contract_id, {
+                            market: current.symbol, contract_type: current.contractType, stake: paid, buy_price: paid,
+                            payout, account_type: selectedType, purchase_time: boughtAt, execution_engine: 'python',
+                        });
+                        send({ proposal_open_contract: 1, contract_id: contractId, subscribe: 1, req_id: ++reqId.current });
+                    } catch (executionError) {
+                        pendingBuyId.current = 0;
+                        const message = executionError instanceof Error ? executionError.message : 'Python execution outcome is unknown.';
+                        setPythonEngineStatus('Python execution uncertain · reconcile before retry');
+                        log(message);
+                        stop('Python execution was not confirmed. Do not retry until the selected Deriv account has been reconciled.');
+                    }
+                })();
             }
             if (data.msg_type === 'buy' && data.buy?.contract_id && Number(data.req_id) === pendingBuyId.current) {
                 pendingBuyId.current = 0;
