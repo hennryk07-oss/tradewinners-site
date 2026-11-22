@@ -6,7 +6,7 @@ from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
 from .integrations import framework_statuses
 from .models import AccountSnapshot, RiskContext, RiskProfile, StakeDecision, StakeRequest
 from .risk import evaluate_stake
-from .deriv import DerivDemoRequest, DerivReconciliationRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, DerivConnectionError
+from .deriv import DerivDemoRequest, DerivReconciliationRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, execute_deriv_order, DerivConnectionError
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -32,7 +32,7 @@ settings = Settings()
 order_ledger = OrderLedger(settings.database_path)
 app = FastAPI(
     title="TradeWinners Python Engine", version="0.1.0",
-    description="Risk-first orchestration for explicitly selected demo and real accounts. Broker order submission is not enabled.",
+    description="Risk-first orchestration for explicitly selected demo and real accounts, with idempotent Deriv order execution.",
 )
 
 def require_api_key(authorization: str | None = Header(default=None)) -> None:
@@ -243,6 +243,78 @@ async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
         "message": f"{account_type.title()} account verified and risk limits evaluated. No order was submitted.",
     }
 
+
+
+
+
+class DerivExecutionRequest(DerivDemoRequest):
+    idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+@app.post("/v1/deriv/{account_type}/execute", dependencies=[Depends(require_api_key)])
+async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest):
+    """Risk-check, journal, and submit one BUY for the explicitly selected Deriv account."""
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+
+    def before_buy(snapshot: dict):
+        context = order_ledger.risk_context(request.account_id, account_type=account_type)
+        broker_context = order_ledger.broker_risk_context(request.account_id, account_type=account_type)
+        if broker_context.get("eligible"):
+            context = broker_context
+        context["trades_today"] = max(context["trades_today"], request.d1_trades_today)
+        context["open_trades"] = max(context["open_trades"], request.d1_open_trades)
+        context["realized_daily_pnl"] = min(context["realized_daily_pnl"], request.d1_realized_daily_loss)
+        decision = evaluate_stake(StakeRequest(
+            account=AccountSnapshot(account_id=request.account_id, account_type=account_type,
+                                    currency=snapshot["currency"], balance=snapshot["balance"],
+                                    available_balance=snapshot["balance"]),
+            profile=RiskProfile(),
+            context=RiskContext(realized_daily_pnl=context["realized_daily_pnl"],
+                                trades_today=context["trades_today"],
+                                open_trades=context["open_trades"]),
+            requested_stake=request.stake,
+        ))
+        if not decision.can_trade:
+            raise ValueError(decision.reason or "The selected account did not pass risk limits.")
+        intent = OrderIntent(
+            account_id=request.account_id, account_type=account_type,
+            idempotency_key=request.idempotency_key, signal_id=request.signal_id,
+            symbol=request.symbol, contract_type=request.contract_type,
+            stake=request.stake, proposal_id=snapshot["proposal"]["id"],
+        )
+        order, created = order_ledger.prepare(intent)
+        if not created:
+            if order["status"] == "PREPARED" and order_ledger.claim_submission(order["order_id"]):
+                return {"submit": True, "order_id": order["order_id"], "order": order}
+            return {"submit": False, "order": order}
+        if not order_ledger.claim_submission(order["order_id"]):
+            return {"submit": False, "order": order_ledger.get(order["order_id"])}
+        return {"submit": True, "order_id": order["order_id"], "order": order}
+
+    def on_open(order_id: str, contract_id: str):
+        return order_ledger.record_open(order_id, contract_id)
+
+    def on_failure(order_id: str, state: str, reason: str):
+        if state == "REJECTED":
+            return order_ledger.record_rejected(order_id, reason)
+        return order_ledger.record_unknown(order_id, reason)
+
+    try:
+        return await execute_deriv_order(
+            access_token=request.access_token.get_secret_value(),
+            account_id=request.account_id, app_id=settings.deriv_app_id,
+            account_type=account_type, symbol=request.symbol,
+            contract_type=request.contract_type, stake=request.stake,
+            duration=request.duration, duration_unit=request.duration_unit,
+            barrier=request.barrier, before_buy=before_buy,
+            on_open=on_open, on_failure=on_failure,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except DerivConnectionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.post("/v1/deriv/{account_type}/reconciliation/preview", dependencies=[Depends(require_api_key)])
