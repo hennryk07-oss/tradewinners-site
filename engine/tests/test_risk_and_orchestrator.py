@@ -18,9 +18,11 @@ def test_rejects_one_dollar_account_when_minimum_exceeds_risk_budget():
     result = evaluate_stake(make_request(balance=1, stake=0.35))
     assert result.decision == RiskDecision.REJECTED and "too small" in result.reason.lower()
 
-def test_rejects_live_account():
-    result = evaluate_stake(make_request(account_type=AccountType.REAL))
-    assert result.decision == RiskDecision.REJECTED and "disabled" in result.reason.lower()
+def test_approves_real_account_when_stake_is_within_risk_budget():
+    result = evaluate_stake(make_request(account_type=AccountType.REAL, balance=100, stake=1))
+    assert result.decision == RiskDecision.APPROVED
+    assert result.approved_stake == 1
+    assert "real-account" in result.reason.lower()
 
 def test_rejects_daily_loss_limit():
     result = evaluate_stake(make_request(balance=100, stake=1, realized_daily_pnl=-5))

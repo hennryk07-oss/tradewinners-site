@@ -69,10 +69,13 @@ async def _receive_req(ws: Any, req_id: int) -> dict[str, Any]:
     raise DerivConnectionError("Deriv did not return a matching response.")
 
 
-async def inspect_demo_account(*, access_token: str, account_id: str, app_id: str,
-                               symbol: str, contract_type: str, stake: float,
-                               duration: int, duration_unit: str) -> dict[str, Any]:
-    """Short-lived token use only: verifies demo ownership, fetches balance and proposal."""
+async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: str,
+                                symbol: str, contract_type: str, stake: float,
+                                duration: int, duration_unit: str,
+                                account_type: str = "demo") -> dict[str, Any]:
+    """Short-lived token use only: verifies selected account type, balance and proposal."""
+    if account_type not in {"demo", "real"}:
+        raise DerivConnectionError("Account type must be demo or real.")
     headers = {"Authorization": f"Bearer {access_token}", "Deriv-App-ID": app_id,
                "Accept": "application/json"}
     timeout = httpx.Timeout(12.0, connect=6.0)
@@ -87,8 +90,8 @@ async def inspect_demo_account(*, access_token: str, account_id: str, app_id: st
             account = next((item for item in accounts if item.get("account_id") == account_id), None)
             if not account:
                 raise DerivConnectionError("The selected account is not available to this authorization.")
-            if account.get("account_type") != "demo":
-                raise DerivConnectionError("This endpoint is demo-only. Real accounts are not permitted.")
+            if account.get("account_type") != account_type:
+                raise DerivConnectionError("The selected Deriv account type does not match the requested mode.")
             currency = account.get("currency")
             if not isinstance(currency, str):
                 raise DerivConnectionError("Deriv did not return the account currency.")
@@ -97,8 +100,9 @@ async def inspect_demo_account(*, access_token: str, account_id: str, app_id: st
                 raise DerivConnectionError("Deriv could not issue a demo WebSocket session.")
             otp_data = otp_response.json().get("data", {})
             ws_url = otp_data.get("url")
-            if not isinstance(ws_url, str) or not ws_url.startswith("wss://api.derivws.com/trading/v1/options/ws/demo?"):
-                raise DerivConnectionError("Deriv returned an unexpected demo WebSocket endpoint.")
+            expected_ws_prefix = f"wss://api.derivws.com/trading/v1/options/ws/{account_type}?"
+            if not isinstance(ws_url, str) or not ws_url.startswith(expected_ws_prefix):
+                raise DerivConnectionError("Deriv returned an unexpected account WebSocket endpoint.")
 
         async with websockets.connect(ws_url, open_timeout=8, close_timeout=3,
                                        ping_interval=20, ping_timeout=20,
@@ -121,7 +125,7 @@ async def inspect_demo_account(*, access_token: str, account_id: str, app_id: st
             if not quote.get("id"):
                 raise DerivConnectionError("Deriv did not return a valid price proposal.")
             return {
-                "account_id": account_id, "account_type": "demo", "currency": currency,
+                "account_id": account_id, "account_type": account_type, "currency": currency,
                 "balance": balance,
                 "proposal": {
                     "id": quote["id"], "ask_price": quote.get("ask_price"),
@@ -131,13 +135,24 @@ async def inspect_demo_account(*, access_token: str, account_id: str, app_id: st
                     "duration": duration, "duration_unit": duration_unit,
                 },
                 "execution_enabled": False,
-                "message": "Demo account verified and proposal retrieved. No trade was purchased.",
+                "message": f"{account_type.title()} account verified and proposal retrieved. No trade was purchased.",
             }
     except DerivConnectionError:
         raise
     except (httpx.HTTPError, websockets.WebSocketException, asyncio.TimeoutError,
             ValueError, KeyError, TypeError):
         raise DerivConnectionError("Deriv connection failed or returned an invalid response. Please reconnect and retry.") from None
+
+
+async def inspect_demo_account(*, access_token: str, account_id: str, app_id: str,
+                               symbol: str, contract_type: str, stake: float,
+                               duration: int, duration_unit: str) -> dict[str, Any]:
+    """Backward-compatible demo-only inspection wrapper."""
+    return await inspect_deriv_account(
+        access_token=access_token, account_id=account_id, app_id=app_id,
+        symbol=symbol, contract_type=contract_type, stake=stake,
+        duration=duration, duration_unit=duration_unit, account_type="demo",
+    )
 
 
 async def monitor_demo_contract(*, access_token: str, account_id: str, app_id: str, contract_id: str) -> dict[str, Any]:
