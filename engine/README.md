@@ -143,7 +143,7 @@ The service verifies the selected account ID and Deriv-reported account type, ob
 
 Profit Table's documented maximum page size is 500. The reader advances `offset` until a short page is returned, with a hard 10,000-record ceiling. If that ceiling is reached while a full page is still being returned, the response marks `profit_table_complete: false` and `profit_table_truncated: true`; callers must not treat that snapshot as complete history.
 
-This endpoint is intentionally read-only. It returns normalized broker records but does not write them into SQLite, modify D1, create order intents, or submit BUY/SELL requests. It is a reconciliation preview, not yet an authoritative merged risk ledger. Durable idempotent import, broker-vs-local discrepancy handling, Worker proxy wiring, and Demo/Real end-to-end verification remain separate work. Access tokens and OTP WebSocket URLs are not returned in the response.
+This endpoint is read-only with respect to Deriv trading: it does not create or submit BUY/SELL requests. After the verified broker read succeeds, the returned snapshot is imported into the Python SQLite reconciliation tables. It does not modify D1 or local order statuses. The Worker proxy and SmartTrader refresh flow are documented below. Access tokens and OTP WebSocket URLs are not returned in the response.
 
 
 ## Durable broker reconciliation import
@@ -164,3 +164,17 @@ Python preflight can now use imported Deriv reconciliation records only when the
 Daily realized P/L uses broker-reported profit when present (otherwise sell price minus buy price) for closed contracts sold during the UTC day, plus settled local orders that have no matching broker contract ID. The broker snapshot is ignored for risk calculations when it is stale, incomplete, or does not cover the required UTC interval; the existing local-ledger and D1 supplement remain in use. Demo and Real are queried independently.
 
 This improves broker-backed risk context but is not a guarantee of perfect account-wide reconciliation: it depends on a complete Deriv Profit Table response, a current Portfolio response, correct broker timestamps, and a deployed Python service with persistent storage. No BUY/SELL execution behavior is added or changed. Tests are added for freshness, completeness, contract deduplication, and Demo/Real isolation, but must be run in CI or a local Python environment before release.
+
+
+## SmartTrader broker reconciliation bridge
+
+The Cloudflare Worker exposes authenticated, same-origin routes:
+
+- `POST /api/smart-trader/python-reconciliation/demo`
+- `POST /api/smart-trader/python-reconciliation/real`
+
+The browser sends only the selected `account_id` and its short-lived Deriv bearer token in the Authorization header. The Worker requires the existing SmartTrader owner-access cookie, independently verifies that Deriv reports the selected account type, and forwards the request to the configured Python host using the server-side engine API key. The Worker chooses the current UTC midnight as `date_from` and a short future upper bound as `date_to` so network latency does not make the snapshot appear to end before the subsequent preflight. The response exposed to the browser contains only import counts and completeness metadata, not the full trade history.
+
+SmartTrader attempts this reconciliation before the selected-account Python preflight. A complete snapshot is refreshed at most once every four minutes per selected account; failed or incomplete attempts are retried after one minute. Demo and Real use separate cache keys. Reconciliation failure is logged and does not disable the existing JavaScript executor; the following preflight still runs and can use its available Python SQLite/D1 context. A successful broker snapshot is eligible for broker-backed risk only while it remains within the Python engine's five-minute freshness window and passes the full-UTC-day completeness checks.
+
+This bridge does not add Python BUY/SELL execution, does not change the JavaScript BUY executor, and does not disable Real accounts. It requires the separate Python FastAPI host and Worker variables/secrets described above. No live Demo/Real run or deployment verification is claimed by this change.
