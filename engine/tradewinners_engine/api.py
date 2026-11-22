@@ -46,7 +46,13 @@ def require_api_key(authorization: str | None = Header(default=None)) -> None:
 
 @app.get("/health")
 def health() -> dict[str, str | bool]:
-    return {"service": "tradewinners-python-engine", "status": "healthy", "live_execution": False}
+    return {
+        "service": "tradewinners-python-engine",
+        "status": "healthy",
+        "python_buy_endpoint": True,
+        "execution_unlocked": bool(settings.engine_api_key),
+        "execution_mode": "risk_gated_deriv_buy" if settings.engine_api_key else "locked",
+    }
 
 @app.get("/v1/engines", dependencies=[Depends(require_api_key)])
 def engines():
