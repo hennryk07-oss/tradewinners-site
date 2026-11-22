@@ -261,17 +261,80 @@ const SmartTrader = () => {
             pendingProposal.current = true;
             pendingProposalId.current = id;
             if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType)) sniperReady.current = false;
-            setSniperStatus('Entry confirmed · validating a fresh Deriv quote');
-            setSignal('Sniper timing confirmed · checking live Deriv proposal');
-            send({ ...payload, req_id: id });
-            window.setTimeout(() => {
-                if (pendingProposal.current && pendingProposalId.current === id && running.current) {
+            setSniperStatus('Entry confirmed · checking selected-account risk');
+            setSignal('Checking Python account preflight before requesting a fresh Deriv quote');
+
+            const dispatchProposal = () => {
+                if (!running.current || !pendingProposal.current || pendingProposalId.current !== id) return;
+                setSignal('Risk preflight complete · requesting a fresh Deriv quote');
+                if (!send({ ...payload, req_id: id })) {
                     pendingProposal.current = false;
                     pendingProposalId.current = 0;
-                    setSignal('Proposal timed out. Waiting for the next live tick.');
-                    log('Proposal request timed out; no purchase was submitted.');
+                    setSignal('Deriv connection is unavailable · no purchase submitted');
+                    return;
                 }
-            }, 12000);
+                window.setTimeout(() => {
+                    if (pendingProposal.current && pendingProposalId.current === id && running.current) {
+                        pendingProposal.current = false;
+                        pendingProposalId.current = 0;
+                        setSignal('Proposal timed out. Waiting for the next live tick.');
+                        log('Proposal request timed out; no purchase was submitted.');
+                    }
+                }, 12000);
+            };
+
+            const selectedAccount = accountRef.current;
+            const accountType = selectedAccount?.account_type === 'real' ? 'real' : 'demo';
+            const preflightSupported = ['CALL', 'PUT', 'DIGITEVEN', 'DIGITODD', 'DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(current.contractType);
+            const auth = getAuthInfo();
+            if (!preflightSupported || !selectedAccount || !auth?.access_token) {
+                setPythonEngineStatus('Preflight unavailable for this contract/session · existing executor continues');
+                dispatchProposal();
+                return;
+            }
+
+            setPythonEngineStatus('Checking Python risk preflight · ' + accountType.toUpperCase());
+            const digitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(current.contractType);
+            void fetch('/api/smart-trader/python-preflight/' + accountType, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
+                body: JSON.stringify({
+                    account_id: selectedAccount.account_id,
+                    symbol: current.symbol,
+                    contract_type: current.contractType,
+                    stake: current.stake,
+                    duration: current.duration,
+                    duration_unit: current.durationUnit,
+                    ...(digitContract ? { barrier: Number(current.barrier) } : {}),
+                }),
+            }).then(async response => {
+                if (!running.current || pendingProposalId.current !== id) return;
+                if (response.status === 503) {
+                    setPythonEngineStatus('Python host not configured · existing executor continues');
+                    dispatchProposal();
+                    return;
+                }
+                if (!response.ok) throw new Error('Python preflight unavailable (' + response.status + ')');
+                const result = await response.json() as { risk?: { can_trade?: boolean; reason?: string; decision?: string } };
+                if (typeof result.risk?.can_trade !== 'boolean') throw new Error('Python preflight returned an invalid risk decision.');
+                if (!result.risk.can_trade) {
+                    pendingProposal.current = false;
+                    pendingProposalId.current = 0;
+                    const reason = result.risk.reason || 'The selected account did not pass the Python risk limits.';
+                    setPythonEngineStatus('Risk rejected · ' + reason);
+                    setError(reason);
+                    stop('Python risk preflight rejected this trade. Review the stake and account risk limits.');
+                    return;
+                }
+                setPythonEngineStatus('Risk approved · ' + accountType.toUpperCase() + ' · ' + current.stake.toFixed(2) + ' ' + current.currency);
+                dispatchProposal();
+            }).catch(error => {
+                if (!running.current || pendingProposalId.current !== id) return;
+                setPythonEngineStatus('Python preflight unavailable · existing executor continues');
+                log(error instanceof Error ? error.message : 'Python preflight unavailable; using the existing executor.');
+                dispatchProposal();
+            });
         } catch (e) {
             stop(e instanceof Error ? e.message : 'Trading settings are invalid.');
         }
