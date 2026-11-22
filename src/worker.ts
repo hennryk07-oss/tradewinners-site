@@ -5,7 +5,7 @@ interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; ASSETS: { fetch(request
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+const json = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extraHeaders } });
 const validAccountId = (value: unknown): value is string => typeof value === 'string' && /^[A-Z0-9]{3,32}$/.test(value);
 const validIsoDate = (value: unknown): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)) && value.length <= 40;
 const readJson = async (request: Request, maxBytes = 16000): Promise<Record<string, unknown> | null> => {
