@@ -41,21 +41,26 @@ class DerivConnectionError(Exception):
 
 
 def proposal_payload(*, symbol: str, contract_type: str, stake: float,
-                     currency: str, duration: int, duration_unit: str) -> dict[str, Any]:
+                     currency: str, duration: int, duration_unit: str, barrier: int | None = None) -> dict[str, Any]:
     if not re.fullmatch(r"[A-Z0-9_]{2,30}", symbol):
         raise ValueError("Invalid symbol.")
-    if contract_type not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD"}:
+    if contract_type not in {"CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD", "DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF"}:
         raise ValueError("Unsupported contract type.")
     if not re.fullmatch(r"[A-Z0-9]{2,20}", currency):
         raise ValueError("Invalid account currency.")
     if not (0 < stake <= 1000 and 1 <= duration <= 365 and duration_unit in {"s", "m", "h", "d", "t"}):
         raise ValueError("Invalid stake or duration.")
-    return {
+    if contract_type in {"DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF"} and barrier is None:
+        raise ValueError("A digit barrier from 0 to 9 is required for this contract.")
+    payload = {
         "proposal": 1, "amount": stake, "basis": "stake",
         "contract_type": contract_type, "currency": currency,
-        "duration": duration, "duration_unit": duration_unit,
+        "duration": duration, "duration_unit": duration_unit, "barrier": barrier,
         "underlying_symbol": symbol, "req_id": 2,
     }
+    if contract_type in {"DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF"}:
+        payload["barrier"] = barrier
+    return payload
 
 
 async def _receive_req(ws: Any, req_id: int) -> dict[str, Any]:
