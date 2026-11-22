@@ -124,3 +124,9 @@ The Python service must be deployed and both Worker settings configured before s
 ## Follow-up validation fix
 
 The Cloudflare Worker proxy validates the same ten contract types supported by the Python preflight, including Digit Over, Under, Matches and Differs. It also rejects missing or out-of-range (0–9) barriers for those four contracts before forwarding the request. This keeps the Worker boundary aligned with the Python request model.
+
+## Cloudflare D1 risk-context supplement
+
+The Worker now queries the selected account's Cloudflare D1 `trade_executions` journal before forwarding a Python preflight request. It passes today's UTC trade count, current open/unknown count, and negative realized P/L for the selected Demo or Real account. Python combines these with its SQLite ledger conservatively: trade and open counts use the larger source, and realized P/L uses the more negative value. Positive D1-reported profit never offsets a loss. The Worker returns 503 if it cannot read the D1 journal, allowing the existing frontend's documented fallback behavior.
+
+**Important trust limitation:** D1 trade rows are currently written from authenticated browser-reported Deriv events (`source='deriv-client-event'`). They are not independently verified against a complete Deriv statement. This supplement improves continuity between the JavaScript executor and Python preflight, but it is not an authoritative account-wide risk ledger and must not be represented as one. Broker-side reconciliation of all trades, settlements, and open contracts remains required. Demo and Real rows are filtered by the verified account ID and account type.
