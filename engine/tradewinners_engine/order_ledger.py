@@ -87,7 +87,7 @@ class OrderLedger:
                     result_json TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
-                    UNIQUE(account_id, idempotency_key)
+                    UNIQUE(account_type, account_id, idempotency_key)
                 );
                 CREATE INDEX IF NOT EXISTS idx_orders_account_status
                     ON orders(account_id, status);
@@ -111,6 +111,78 @@ class OrderLedger:
                     "ALTER TABLE orders ADD COLUMN account_type TEXT NOT NULL DEFAULT 'demo' "
                     "CHECK(account_type IN ('demo','real'))"
                 )
+            # Older databases used UNIQUE(account_id, idempotency_key), which
+            # accidentally coupled Demo and Real idempotency when their account IDs
+            # matched. Rebuild the table with the selected account mode in the key.
+            unique_scopes = []
+            for index in conn.execute("PRAGMA index_list(orders)").fetchall():
+                if index["unique"]:
+                    index_name = str(index["name"]).replace('"', '""')
+                    columns_for_index = conn.execute(
+                        f'PRAGMA index_info("{index_name}")'
+                    ).fetchall()
+                    unique_scopes.append(tuple(column["name"] for column in columns_for_index))
+            legacy_scope = ("account_id", "idempotency_key")
+            correct_scope = ("account_type", "account_id", "idempotency_key")
+            if legacy_scope in unique_scopes and correct_scope not in unique_scopes:
+                conn.execute("PRAGMA foreign_keys=OFF")
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.execute("""
+                        CREATE TABLE orders_new (
+                            order_id TEXT PRIMARY KEY,
+                            account_id TEXT NOT NULL,
+                            account_type TEXT NOT NULL DEFAULT 'demo'
+                                CHECK(account_type IN ('demo','real')),
+                            idempotency_key TEXT NOT NULL,
+                            request_hash TEXT NOT NULL,
+                            signal_id TEXT NOT NULL,
+                            symbol TEXT NOT NULL,
+                            contract_type TEXT NOT NULL,
+                            stake REAL NOT NULL CHECK(stake > 0),
+                            proposal_id TEXT NOT NULL,
+                            status TEXT NOT NULL CHECK(status IN
+                                ('PREPARED','SUBMITTING','OPEN','UNKNOWN','SETTLED','REJECTED')),
+                            contract_id TEXT,
+                            result_json TEXT,
+                            created_at TEXT NOT NULL,
+                            updated_at TEXT NOT NULL,
+                            UNIQUE(account_type, account_id, idempotency_key)
+                        )
+                    """)
+                    conn.execute("""
+                        INSERT INTO orders_new (
+                            order_id, account_id, account_type, idempotency_key,
+                            request_hash, signal_id, symbol, contract_type, stake,
+                            proposal_id, status, contract_id, result_json, created_at, updated_at
+                        )
+                        SELECT
+                            order_id, account_id, account_type, idempotency_key,
+                            request_hash, signal_id, symbol, contract_type, stake,
+                            proposal_id, status, contract_id, result_json, created_at, updated_at
+                        FROM orders
+                    """)
+                    conn.execute("DROP TABLE orders")
+                    conn.execute("ALTER TABLE orders_new RENAME TO orders")
+                    conn.execute(
+                        "CREATE INDEX idx_orders_account_status ON orders(account_id, status)"
+                    )
+                    conn.execute(
+                        "CREATE INDEX idx_orders_account_created ON orders(account_id, created_at)"
+                    )
+                    conn.execute(
+                        "CREATE INDEX idx_orders_account_updated ON orders(account_id, updated_at)"
+                    )
+                    conn.execute(
+                        "CREATE INDEX idx_orders_account_type_status "
+                        "ON orders(account_type, account_id, status)"
+                    )
+                    conn.commit()
+                except Exception:
+                    conn.rollback()
+                    raise
+                finally:
+                    conn.execute("PRAGMA foreign_keys=ON")
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_orders_account_type_status "
                 "ON orders(account_type, account_id, status)"
