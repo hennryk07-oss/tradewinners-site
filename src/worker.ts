@@ -41,6 +41,41 @@ async function smartTraderOwnerAccessApi(request: Request, env: Env, url: URL): 
  if (typeof body?.code !== 'string' || !constantTimeEqual(body.code, env.SMART_TRADER_OWNER_ACCESS_CODE)) return json({ error: 'Incorrect owner access code.' }, 401);
  return json({ ok: true, authorized: true }, 200, { 'set-cookie': `${OWNER_COOKIE}=${env.SMART_TRADER_OWNER_ACCESS_CODE}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800` });
 }
+async function pythonConnectionHealthApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (url.pathname !== '/api/smart-trader/python-connection') return null;
+ if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+ const origin = request.headers.get('Origin');
+ if (origin && origin !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required. Sign in and unlock SmartTrader first.' }, 401);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ connected: false, error: 'Python engine URL or API key is not configured.' }, 503);
+ let healthUrl: URL;
+ try {
+  healthUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (healthUrl.protocol !== 'https:') return json({ connected: false, error: 'Python engine URL must use HTTPS.' }, 503);
+  healthUrl.pathname = healthUrl.pathname.replace(/\\/$/, '') + '/health';
+  healthUrl.search = '';
+  healthUrl.hash = '';
+ } catch { return json({ connected: false, error: 'Python engine URL is invalid.' }, 503); }
+ try {
+  const upstream = await fetch(healthUrl.toString(), { method: 'GET', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+  const raw = await upstream.text();
+  if (raw.length > 12000) return json({ connected: false, error: 'Python health response was unexpectedly large.' }, 502);
+  if (!upstream.ok) return json({ connected: false, upstream_status: upstream.status, error: 'Python health endpoint returned an error.' }, 502);
+  let health: Record<string, unknown>;
+  try { health = JSON.parse(raw) as Record<string, unknown>; }
+  catch { return json({ connected: false, error: 'Python health endpoint did not return valid JSON.' }, 502); }
+  return json({
+   connected: health.status === 'healthy',
+   service: typeof health.service === 'string' ? health.service : 'unknown',
+   status: typeof health.status === 'string' ? health.status : 'unknown',
+   python_buy_endpoint: health.python_buy_endpoint === true,
+   execution_unlocked: health.execution_unlocked === true,
+   execution_mode: typeof health.execution_mode === 'string' ? health.execution_mode : 'unknown',
+   checked_via: 'cloudflare-worker-to-render',
+  }, health.status === 'healthy' ? 200 : 503);
+ } catch { return json({ connected: false, error: 'Cloudflare could not reach the Python engine. It may be waking from sleep; retry shortly.' }, 502); }
+}
+
 async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  const match = url.pathname.match(/^\/api\/smart-trader\/python-preflight\/(demo|real)$/);
  if (!match) return null;
@@ -399,7 +434,7 @@ export default {
   }
   const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
   if (ownerAccessResponse) return ownerAccessResponse;
-  const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
+  const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);\n  if (pythonConnectionHealthResponse) return pythonConnectionHealthResponse;\n  const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
   if (pythonPreflightResponse) return pythonPreflightResponse;
   const pythonContractRefreshResponse = await pythonContractRefreshApi(request, env, url);
   if (pythonContractRefreshResponse) return pythonContractRefreshResponse;
