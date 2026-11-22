@@ -57,6 +57,8 @@ const SmartTrader = () => {
     const [ownerCodeBusy, setOwnerCodeBusy] = useState(false);
     const [accessReady, setAccessReady] = useState(false);
     const socket = useRef<WebSocket | null>(null);
+    const reconnectTimer = useRef<number | null>(null);
+    const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
     const running = useRef(false);
@@ -291,6 +293,7 @@ const SmartTrader = () => {
     }, [maxTrades, send, stop, tradeCount]);
 
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
+        if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
         socket.current?.close();
         portfolioClearRef.current = false;
         const ws = new WebSocket(url);
@@ -301,9 +304,13 @@ const SmartTrader = () => {
         setStatus('Connecting securely to Deriv…');
         ws.onopen = () => {
             if (socket.current !== ws) return;
+            const wasReconnect = reconnectAttempts.current > 0;
+            reconnectAttempts.current = 0;
+            if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
             setConnected(true);
             setConnecting(false);
-            setStatus('Connected · ' + selected.account_type.toUpperCase());
+            setStatus(wasReconnect ? 'Reconnected · automation remains stopped' : 'Connected · ' + selected.account_type.toUpperCase());
+            if (wasReconnect) log('Deriv connection restored. Automation remains stopped; review the account and press START when ready.');
             ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: 1 }));
             ws.send(JSON.stringify({ portfolio: 1, req_id: 2 }));
             ws.send(JSON.stringify({ contracts_for: marketRef.current, req_id: ++reqId.current }));
@@ -541,22 +548,47 @@ const SmartTrader = () => {
                 else if (running.current) setSignal('Trade settled · scanning for the next qualified signal');
             }
         };
-        ws.onerror = () => {
-            if (socket.current !== ws) return;
-            recordTradingEvent('connection_lost', `diamond-connection-error-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: 'Deriv WebSocket connection error', occurred_at: new Date().toISOString() });
+        let disconnectHandled = false;
+        const scheduleReconnect = () => {
+            if (reconnectTimer.current !== null) return;
+            if (reconnectAttempts.current >= 5) {
+                setStatus('Disconnected · automatic retries paused');
+                setError('Deriv could not reconnect after five attempts. Tap RECONNECT to authorize a fresh session.');
+                return;
+            }
+            const attempt = ++reconnectAttempts.current;
+            const delay = Math.min(30000, 1000 * (2 ** (attempt - 1)));
+            setStatus(`Connection lost · retry ${attempt}/5 in ${Math.ceil(delay / 1000)}s`);
+            reconnectTimer.current = window.setTimeout(() => {
+                reconnectTimer.current = null;
+                void (async () => {
+                    const auth = getAuthInfo();
+                    if (!auth?.access_token) throw new Error('Deriv login expired. Tap RECONNECT to authorize again.');
+                    const freshAccounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+                    const refreshedAccount = freshAccounts.find(item => item.account_id === selected.account_id);
+                    if (!refreshedAccount) throw new Error('The selected Deriv account is no longer available.');
+                    const freshUrl = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, refreshedAccount.account_id);
+                    connectSocket(freshUrl, refreshedAccount);
+                })().catch(error => {
+                    setError(error instanceof Error ? error.message : 'Unable to restore the Deriv connection.');
+                    scheduleReconnect();
+                });
+            }, delay);
+        };
+        const handleDisconnect = (reason: string, eventType: 'connection_lost') => {
+            if (socket.current !== ws || disconnectHandled) return;
+            disconnectHandled = true;
+            socket.current = null;
+            recordTradingEvent(eventType, `diamond-connection-lost-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: reason, occurred_at: new Date().toISOString() });
             setConnected(false);
             setConnecting(false);
-            stop('Deriv connection error. Automation stopped.');
-            setStatus('Connection error');
+            stop(reason + ' Automation stopped; reconnecting.');
+            setStatus('Disconnected · reconnecting');
+            try { ws.close(); } catch { /* The socket may already be closed. */ }
+            scheduleReconnect();
         };
-        ws.onclose = () => {
-            if (socket.current !== ws) return;
-            recordTradingEvent('connection_lost', `diamond-connection-closed-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: 'Deriv WebSocket disconnected', occurred_at: new Date().toISOString() });
-            setConnected(false);
-            setConnecting(false);
-            stop('Deriv disconnected. Automation stopped.');
-            setStatus('Disconnected');
-        };
+        ws.onerror = () => handleDisconnect('Deriv connection error.', 'connection_lost');
+        ws.onclose = () => handleDisconnect('Deriv disconnected.', 'connection_lost');
     }, [log, observeWithPython, playWinChime, recordTrade, recordTradingEvent, send, stop]);
 
     const restore = useCallback(async () => {
@@ -578,8 +610,9 @@ const SmartTrader = () => {
             let saved = DerivWSAccountsService.getStoredAccounts() || [];
             saved = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
             setAccounts(saved);
-            const chosen = saved.find(item => item.account_type === 'demo')
-                || saved.find(item => item.account_id === localStorage.getItem('active_loginid')) || saved[0];
+            const activeLoginId = localStorage.getItem('active_loginid');
+            const chosen = saved.find(item => item.account_id === activeLoginId)
+                || saved.find(item => item.account_type === 'demo') || saved[0];
             if (!chosen) { setConnecting(false); return; }
             const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, chosen.account_id);
             connectSocket(url, chosen);
@@ -595,7 +628,11 @@ const SmartTrader = () => {
         return () => {
             window.removeEventListener('tw-smarttrader-authorized', restore);
             running.current = false;
-            socket.current?.close();
+            if (reconnectTimer.current !== null) window.clearTimeout(reconnectTimer.current);
+            reconnectTimer.current = null;
+            const activeSocket = socket.current;
+            socket.current = null;
+            activeSocket?.close();
         };
     }, [restore]);
 
@@ -613,6 +650,8 @@ const SmartTrader = () => {
 
     const connect = async () => {
         setError('');
+        reconnectAttempts.current = 0;
+        if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
         setConnecting(true);
         sessionStorage.setItem('tw_smarttrader_oauth_pending', '1');
         try {
@@ -631,6 +670,8 @@ const SmartTrader = () => {
     };
 
     const switchAccount = async (id: string) => {
+        if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
+        reconnectAttempts.current = 0;
         const chosen = accounts.find(item => item.account_id === id);
         const auth = getAuthInfo();
         if (!chosen || !auth?.access_token) return;
