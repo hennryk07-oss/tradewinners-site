@@ -27,6 +27,7 @@ Authenticated endpoints:
 - GET /v1/engines
 - POST /v1/risk/preview
 - POST /v1/deriv/preflight/{account_type} (`demo` or `real`)
+- POST /v1/deriv/{account_type}/execute (`demo` or `real`; risk-gated, idempotent BUY)
 - POST /v1/deriv/{account_type}/contracts/{order_id}/refresh (`demo` or `real`)
 
 Send Authorization: Bearer <TRADEWINNERS_ENGINE_API_KEY> to authenticated endpoints.
