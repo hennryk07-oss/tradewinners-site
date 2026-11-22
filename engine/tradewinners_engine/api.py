@@ -245,3 +245,13 @@ async def preview_deriv_reconciliation(account_type: str, request: DerivReconcil
         return {**snapshot, "ledger_import": imported}
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/v1/deriv/{account_type}/reconciliation/summary/{account_id}", dependencies=[Depends(require_api_key)])
+def get_deriv_reconciliation_summary(account_type: str, account_id: str):
+    """Return stored broker reconciliation counts for one explicitly selected account."""
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    if not 3 <= len(account_id) <= 32 or not account_id.isalnum() or account_id.upper() != account_id:
+        raise HTTPException(status_code=422, detail="Invalid Deriv account ID.")
+    return order_ledger.broker_reconciliation_summary(account_id, account_type=account_type)
