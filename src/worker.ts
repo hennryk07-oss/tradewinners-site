@@ -56,10 +56,12 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
  const accountType = match[1];
  if (!body || !validAccountId(body.account_id) ||
      typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
-     typeof body.contract_type !== 'string' || !/^(CALL|PUT|HIGHER|LOWER|DIGITEVEN|DIGITODD)$/.test(body.contract_type) ||
+     typeof body.contract_type !== 'string' || !/^(CALL|PUT|HIGHER|LOWER|DIGITEVEN|DIGITODD|DIGITOVER|DIGITUNDER|DIGITMATCH|DIGITDIFF)$/.test(body.contract_type) ||
      !Number.isFinite(Number(body.stake)) || Number(body.stake) <= 0 || Number(body.stake) > 1000 ||
      !Number.isInteger(body.duration) || Number(body.duration) < 1 || Number(body.duration) > 365 ||
-     typeof body.duration_unit !== 'string' || !/^[smhdt]$/.test(body.duration_unit)) {
+     typeof body.duration_unit !== 'string' || !/^[smhdt]$/.test(body.duration_unit) ||
+     (['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(String(body.contract_type)) &&
+      (!Number.isInteger(body.barrier) || Number(body.barrier) < 0 || Number(body.barrier) > 9))) {
   return json({ error: 'Invalid selected-account Python preflight request.' }, 400);
  }
  let upstreamUrl: URL;

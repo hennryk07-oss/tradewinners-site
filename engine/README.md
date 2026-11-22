@@ -120,3 +120,7 @@ The integration deliberately preserves the existing JavaScript Deriv BUY executo
 **Important current limitation:** the Python SQLite order ledger is not yet synchronized with the existing Cloudflare D1 JavaScript trade journal. Therefore the current preflight's account balance/stake checks are available, but its daily P/L, trade-count and open-contract context may not include contracts opened by the JavaScript executor. Do not treat this as a complete account-wide risk gate until that journal synchronization is implemented and tested.
 
 The Python service must be deployed and both Worker settings configured before successful preflight responses can occur. This integration has not yet been verified against live Demo or Real accounts.
+
+## Follow-up validation fix
+
+The Cloudflare Worker proxy validates the same ten contract types supported by the Python preflight, including Digit Over, Under, Matches and Differs. It also rejects missing or out-of-range (0–9) barriers for those four contracts before forwarding the request. This keeps the Worker boundary aligned with the Python request model.
