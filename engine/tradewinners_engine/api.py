@@ -109,7 +109,7 @@ async def inspect_deriv_demo(request: DerivDemoRequest):
             contract_type=request.contract_type,
             stake=request.stake,
             duration=request.duration,
-            duration_unit=request.duration_unit,
+            duration_unit=request.duration_unit,\n            barrier=request.barrier,
         )
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -127,7 +127,7 @@ async def preflight_deriv_demo_trade(request: DerivDemoRequest):
             contract_type=request.contract_type,
             stake=request.stake,
             duration=request.duration,
-            duration_unit=request.duration_unit,
+            duration_unit=request.duration_unit,\n            barrier=request.barrier,
         )
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -170,7 +170,7 @@ async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
             contract_type=request.contract_type,
             stake=request.stake,
             duration=request.duration,
-            duration_unit=request.duration_unit,
+            duration_unit=request.duration_unit,\n            barrier=request.barrier,
             account_type=account_type,
         )
     except DerivConnectionError as exc:
