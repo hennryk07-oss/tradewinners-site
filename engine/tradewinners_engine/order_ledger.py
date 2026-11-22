@@ -123,8 +123,7 @@ class OrderLedger:
                     ).fetchall()
                     unique_scopes.append(tuple(column["name"] for column in columns_for_index))
             legacy_scope = ("account_id", "idempotency_key")
-            correct_scope = ("account_type", "account_id", "idempotency_key")
-            if legacy_scope in unique_scopes and correct_scope not in unique_scopes:
+            if legacy_scope in unique_scopes:
                 conn.execute("PRAGMA foreign_keys=OFF")
                 try:
                     conn.execute("BEGIN IMMEDIATE")
