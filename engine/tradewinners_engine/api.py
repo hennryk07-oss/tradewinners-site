@@ -158,6 +158,8 @@ async def preflight_deriv_demo_trade(request: DerivDemoRequest):
         **snapshot,
         "risk": decision.model_dump(),
         "order_submitted": False,
+        "risk_context_sources": ["python_sqlite_ledger", "cloudflare_d1_client_reported_journal"],
+        "risk_context_note": "D1 trade events are authenticated client reports, not an authoritative Deriv statement. Trade counts/open exposure use the more conservative source; only reported D1 losses are applied, and reported profits never offset losses.",
         "message": "Demo account and proposal checked. Risk limits evaluated. No order was submitted.",
     }
 
