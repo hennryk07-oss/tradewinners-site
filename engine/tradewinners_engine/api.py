@@ -233,7 +233,7 @@ async def preview_deriv_reconciliation(account_type: str, request: DerivReconcil
     if request.date_from > request.date_to:
         raise HTTPException(status_code=422, detail="date_from must not be later than date_to.")
     try:
-        return await fetch_deriv_reconciliation_preview(
+        snapshot = await fetch_deriv_reconciliation_preview(
             access_token=request.access_token.get_secret_value(),
             account_id=request.account_id,
             app_id=settings.deriv_app_id,
@@ -241,5 +241,7 @@ async def preview_deriv_reconciliation(account_type: str, request: DerivReconcil
             date_from=request.date_from,
             date_to=request.date_to,
         )
+        imported = order_ledger.import_broker_reconciliation(snapshot)
+        return {**snapshot, "ledger_import": imported}
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
