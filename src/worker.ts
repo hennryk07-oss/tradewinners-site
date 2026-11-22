@@ -1,7 +1,6 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void };
 interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
@@ -66,7 +65,7 @@ async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Re
  } catch { return json({ error: 'Python background engine is temporarily unavailable.' }, 503); }
 }
 
-async function tradingApi(request: Request, env: Env, url: URL, ctx: WorkerExecutionContext): Promise<Response | null> {
+async function tradingApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (!url.pathname.startsWith('/api/trading/')) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  const origin = request.headers.get('Origin');
@@ -129,7 +128,7 @@ async function tradingApi(request: Request, env: Env, url: URL, ctx: WorkerExecu
 }
 
 export default {
- async fetch(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
+ async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === '/api/deriv/oauth/token') {
    if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -166,7 +165,7 @@ export default {
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
   if (url.pathname.startsWith('/api/seven7/')) return json({ error: 'SEVEN 7 account login and email services have been retired.' }, 410);
-  const tradingResponse = await tradingApi(request, env, url, ctx);
+  const tradingResponse = await tradingApi(request, env, url);
   if (tradingResponse) return tradingResponse;
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
   if (!isPaymentApi) {
