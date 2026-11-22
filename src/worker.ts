@@ -52,7 +52,7 @@ async function pythonConnectionHealthApi(request: Request, env: Env, url: URL): 
  try {
   healthUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
   if (healthUrl.protocol !== 'https:') return json({ connected: false, error: 'Python engine URL must use HTTPS.' }, 503);
-  healthUrl.pathname = healthUrl.pathname.replace(/\\/$/, '') + '/health';
+  healthUrl.pathname = healthUrl.pathname.replace(/\/$/, '') + '/health';
   healthUrl.search = '';
   healthUrl.hash = '';
  } catch { return json({ connected: false, error: 'Python engine URL is invalid.' }, 503); }
@@ -434,7 +434,9 @@ export default {
   }
   const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
   if (ownerAccessResponse) return ownerAccessResponse;
-  const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);\n  if (pythonConnectionHealthResponse) return pythonConnectionHealthResponse;\n  const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
+  const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
+  if (pythonConnectionHealthResponse) return pythonConnectionHealthResponse;
+  const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
   if (pythonPreflightResponse) return pythonPreflightResponse;
   const pythonContractRefreshResponse = await pythonContractRefreshApi(request, env, url);
   if (pythonContractRefreshResponse) return pythonContractRefreshResponse;
