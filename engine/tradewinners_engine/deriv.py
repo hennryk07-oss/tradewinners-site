@@ -77,7 +77,7 @@ async def _receive_req(ws: Any, req_id: int) -> dict[str, Any]:
 
 async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: str,
                                 symbol: str, contract_type: str, stake: float,
-                                duration: int, duration_unit: str,
+                                duration: int, duration_unit: str, barrier: int | None = None,
                                 account_type: str = "demo") -> dict[str, Any]:
     """Short-lived token use only: verifies selected account type, balance and proposal."""
     if account_type not in {"demo", "real"}:
@@ -120,10 +120,10 @@ async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: s
                 raise DerivConnectionError("Deriv account currency did not match the verified account.")
             balance = float(balance_data.get("balance", 0))
             if balance <= 0:
-                raise DerivConnectionError("The demo account has no available balance.")
+                raise DerivConnectionError("The selected account has no available balance.")
             proposal = proposal_payload(
                 symbol=symbol, contract_type=contract_type, stake=stake,
-                currency=currency, duration=duration, duration_unit=duration_unit,
+                currency=currency, duration=duration, duration_unit=duration_unit, barrier=barrier,
             )
             await ws.send(json.dumps(proposal))
             proposal_message = await _receive_req(ws, 2)
