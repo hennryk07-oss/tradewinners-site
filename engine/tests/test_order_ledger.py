@@ -164,3 +164,82 @@ def test_existing_legacy_database_migrates_orders_to_demo(tmp_path):
     assert legacy["account_type"] == "demo"
     assert ledger.risk_context("VRTC123456", account_type="demo")["trades_today"] == 0
     assert ledger.risk_context("VRTC123456", account_type="real")["trades_today"] == 0
+
+
+
+def broker_snapshot(*, account_type="demo", account_id="VRTC123456", open_contracts=None, closed_trades=None):
+    return {
+        "account_id": account_id,
+        "account_type": account_type,
+        "date_from": 1795305600,
+        "date_to": 1795391999,
+        "fetched_at": 1795340000,
+        "open_contracts": open_contracts or [],
+        "closed_trades": closed_trades or [],
+        "profit_table_complete": True,
+    }
+
+
+def test_broker_reconciliation_import_is_idempotent_and_updates_open_to_closed(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    opened = {"contract_id": 123456, "buy_price": 0.5, "payout": 0.9,
+              "purchase_time": 1795330000, "contract_type": "CALL"}
+    first = ledger.import_broker_reconciliation(
+        broker_snapshot(open_contracts=[opened])
+    )
+    second = ledger.import_broker_reconciliation(
+        broker_snapshot(closed_trades=[{
+            "contract_id": 123456, "buy_price": 0.5, "sell_price": 0.9,
+            "payout": 0.9, "purchase_time": 1795330000, "sell_time": 1795330060,
+            "contract_type": "CALL",
+        }])
+    )
+    assert first["broker_contracts_upserted"] == 1
+    assert second["broker_contracts_upserted"] == 1
+    assert second["external_broker_contracts"] == 1
+    summary = ledger.broker_reconciliation_summary("VRTC123456", account_type="demo")
+    assert summary["open_contracts"] == 0
+    assert summary["closed_contracts"] == 1
+    assert summary["latest_snapshot"]["profit_table_complete"] == 1
+
+
+def test_broker_contracts_are_isolated_between_demo_and_real(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    record = {"contract_id": 7654321, "buy_price": 1.0, "payout": 1.8,
+              "purchase_time": 1795330000}
+    ledger.import_broker_reconciliation(
+        broker_snapshot(account_type="demo", open_contracts=[record])
+    )
+    ledger.import_broker_reconciliation(
+        broker_snapshot(account_type="real", closed_trades=[{
+            **record, "sell_price": 1.8, "sell_time": 1795330060,
+        }])
+    )
+    demo = ledger.broker_reconciliation_summary("VRTC123456", account_type="demo")
+    real = ledger.broker_reconciliation_summary("VRTC123456", account_type="real")
+    assert demo["open_contracts"] == 1
+    assert demo["closed_contracts"] == 0
+    assert real["open_contracts"] == 0
+    assert real["closed_contracts"] == 1
+
+
+def test_broker_reconciliation_matches_local_order_without_changing_it(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    order, _ = ledger.prepare(intent())
+    ledger.claim_submission(order["order_id"])
+    ledger.record_open(order["order_id"], "998877")
+    result = ledger.import_broker_reconciliation(
+        broker_snapshot(open_contracts=[{"contract_id": 998877, "buy_price": 0.5}])
+    )
+    assert result["matched_local_orders"] == 1
+    assert result["external_broker_contracts"] == 0
+    assert ledger.get(order["order_id"])["status"] == "OPEN"
+    assert result["risk_context_updated"] is False
+
+
+def test_broker_reconciliation_rejects_account_mode_mismatch(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    with pytest.raises(ValueError, match="account_type"):
+        ledger.import_broker_reconciliation(
+            broker_snapshot(account_type="live")
+        )

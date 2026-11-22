@@ -144,3 +144,14 @@ The service verifies the selected account ID and Deriv-reported account type, ob
 Profit Table's documented maximum page size is 500. The reader advances `offset` until a short page is returned, with a hard 10,000-record ceiling. If that ceiling is reached while a full page is still being returned, the response marks `profit_table_complete: false` and `profit_table_truncated: true`; callers must not treat that snapshot as complete history.
 
 This endpoint is intentionally read-only. It returns normalized broker records but does not write them into SQLite, modify D1, create order intents, or submit BUY/SELL requests. It is a reconciliation preview, not yet an authoritative merged risk ledger. Durable idempotent import, broker-vs-local discrepancy handling, Worker proxy wiring, and Demo/Real end-to-end verification remain separate work. Access tokens and OTP WebSocket URLs are not returned in the response.
+
+
+## Durable broker reconciliation import
+
+A successful authenticated `POST /v1/deriv/{account_type}/reconciliation/preview` now imports the returned broker snapshot into SQLite after Deriv account verification and retrieval succeed. The schema adds `broker_reconciliation_snapshots` and `broker_contracts`; broker contract rows are deduplicated by `(account_type, account_id, contract_id)`. Repeated snapshots update the existing broker contract, and a later closed Profit Table record advances an earlier open portfolio record to `closed`.
+
+The import response reports locally matched contracts, broker contracts absent from the Python order ledger, and obvious broker/local status mismatches. These are reconciliation observations only: the importer does not silently change local order states, mark unmatched orders settled, or submit BUY/SELL requests. Broker snapshots are kept separate for Demo and Real even if account IDs happen to match.
+
+Use authenticated `GET /v1/deriv/{account_type}/reconciliation/summary/{account_id}` to retrieve persisted open/closed broker-contract counts and the latest snapshot metadata.
+
+**Risk-gate limitation remains intentional:** imported broker records are not yet merged into `risk_context`. In particular, a truncated Profit Table snapshot must never be treated as complete account history, and overlapping local/broker records must be deduplicated before any account-wide daily loss or trade-count calculation is enabled. This PR does not claim an authoritative broker-backed risk gate or live account verification.

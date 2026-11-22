@@ -233,7 +233,7 @@ async def preview_deriv_reconciliation(account_type: str, request: DerivReconcil
     if request.date_from > request.date_to:
         raise HTTPException(status_code=422, detail="date_from must not be later than date_to.")
     try:
-        return await fetch_deriv_reconciliation_preview(
+        snapshot = await fetch_deriv_reconciliation_preview(
             access_token=request.access_token.get_secret_value(),
             account_id=request.account_id,
             app_id=settings.deriv_app_id,
@@ -241,5 +241,17 @@ async def preview_deriv_reconciliation(account_type: str, request: DerivReconcil
             date_from=request.date_from,
             date_to=request.date_to,
         )
+        imported = order_ledger.import_broker_reconciliation(snapshot)
+        return {**snapshot, "ledger_import": imported}
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/v1/deriv/{account_type}/reconciliation/summary/{account_id}", dependencies=[Depends(require_api_key)])
+def get_deriv_reconciliation_summary(account_type: str, account_id: str):
+    """Return stored broker reconciliation counts for one explicitly selected account."""
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    if not 3 <= len(account_id) <= 32 or not account_id.isalnum() or account_id.upper() != account_id:
+        raise HTTPException(status_code=422, detail="Invalid Deriv account ID.")
+    return order_ledger.broker_reconciliation_summary(account_id, account_type=account_type)
