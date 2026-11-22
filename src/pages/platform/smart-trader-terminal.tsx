@@ -1,867 +1,209 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
-import {
-    getAuthInfo,
-    initiateLogin,
-    SMART_TRADER_APP_ID,
-    getSmartTraderRedirectUri,
-} from '@/external/deriv-core';
-import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
-import {
-    buildSmartTraderProposal,
-    validateSmartTraderProposal,
-    hasReachedProfitTarget,
-    type SmartTraderOptions,
-    type SmartTraderTick,
-} from '@/flash-bot/intelligence/smart-trader-engine';
-import './smart-trader.scss';
+import { lazy, Suspense } from 'react';
+import React from 'react';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from 'react-router';
+import { cleanupUrl, handleOAuthCallback, SMART_TRADER_APP_ID, getSmartTraderRedirectUri } from '@/external/deriv-core';
+import ChunkLoader from '@/components/loader/chunk-loader';
+import LocalStorageSyncWrapper from '@/components/localStorage-sync-wrapper';
+import RoutePromptDialog from '@/components/route-prompt-dialog';
+import { useAccountSwitching } from '@/hooks/useAccountSwitching';
+import { useLanguageFromURL } from '@/hooks/useLanguageFromURL';
+import { StoreProvider } from '@/hooks/useStore';
+import { isPreviewMode, PREVIEW_BASE_PATH } from '@/utils/is-preview-mode';
+import { localize, TranslationProvider } from '@deriv-com/translations';
+import CoreStoreProvider from './CoreStoreProvider';
+import i18nInstance from './i18n';
+import './app-root.scss';
 
-type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
-type TradeRow = { id: string; contract: string; market: string; pnl: number; status: string; time: string };
-type ContractConfirmation = { reference: string; payout: number; cost: number; profit: number; market: string; contract: string; barrier: string; quote: string; digit: string; outcome?: 'won' | 'lost' | 'even'; settledProfit?: number };
+// Recover once from stale hashed chunks after a deployment. The per-chunk
+// session key prevents infinite reloads if the asset is genuinely unavailable.
+const lazyWithChunkRecovery = <T extends React.ComponentType<any>>(loader: () => Promise<{ default: T }>) =>
+    lazy(async () => {
+        try {
+            return await loader();
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            const retryKey = 'seven7-chunk-retry:' + window.location.pathname + ':' + message;
+            let alreadyRetried = false;
+            try {
+                alreadyRetried = sessionStorage.getItem(retryKey) === '1';
+                if (!alreadyRetried) sessionStorage.setItem(retryKey, '1');
+            } catch {
+                alreadyRetried = true;
+            }
+            if (!alreadyRetried) window.location.reload();
+            throw error;
+        }
+    });
 
-const MARKETS = [
-    { value: 'R_10', label: 'Volatility 10' },
-    { value: 'R_25', label: 'Volatility 25' },
-    { value: 'R_50', label: 'Volatility 50' },
-    { value: 'R_75', label: 'Volatility 75' },
-    { value: 'R_100', label: 'Volatility 100' },
-    { value: '1HZ10V', label: 'Volatility 10 (1s)' },
-    { value: '1HZ15V', label: 'Volatility 15 (1s)' },
-    { value: '1HZ25V', label: 'Volatility 25 (1s)' },
-    { value: '1HZ30V', label: 'Volatility 30 (1s)' },
-    { value: '1HZ50V', label: 'Volatility 50 (1s)' },
-    { value: '1HZ75V', label: 'Volatility 75 (1s)' },
-    { value: '1HZ90V', label: 'Volatility 90 (1s)' },
-    { value: '1HZ100V', label: 'Volatility 100 (1s)' },
-];
-const CONTRACTS = ([
-    ['HIGHER','Higher'],['LOWER','Lower'],['CALL','Rise'],['PUT','Fall'],
-    ['DIGITOVER','Digit Over'],['DIGITUNDER','Digit Under'],['DIGITMATCH','Matches'],['DIGITDIFF','Differs'],['DIGITEVEN','Even'],['DIGITODD','Odd'],
-    ['UPORDOWN','Up/Down'],['EXPIRYRANGE','Ends Between'],['EXPIRYRANGEE','Ends Outside'],['RANGE','Stays Between'],['ONETOUCH','Touch'],['NOTOUCH','No Touch'],
-    ['MULTUP','Multiplier Up'],['MULTDOWN','Multiplier Down'],['ACCU','Accumulator'],
-    ['ASIAND','Asian Down'],['ASIANU','Asian Up'],['CALLE','Call'],['PUTE','Put'],
-    ['TICKHIGH','Highest Tick'],['TICKLOW','Lowest Tick'],['RESETCALL','Reset Call'],['RESETPUT','Reset Put'],
-    ['RUNHIGH','Runs High'],['RUNLOW','Runs Low'],['EXPIRYMISS','Expiry Miss'],['EXPIRYMISSE','Expiry Miss (Extended)'],
-    ['VANILLALONGCALL','Vanilla Call'],['VANILLALONGPUT','Vanilla Put'],['TURBOSLONG','Turbos Long'],['TURBOSSHORT','Turbos Short'],
-] as const).map(([value, label]) => ({ value, label }));
+const Layout = lazyWithChunkRecovery(() => import('../components/layout'));
+const AppRoot = lazyWithChunkRecovery(() => import('./app-root'));
+const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
+const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
+const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
+const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader'));
+const Seven7Member = lazyWithChunkRecovery(() => import('../pages/platform/seven7-member'));
+const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7-admin'));
 
-const digitFromQuote = (quote: number, pipSize: number) => {
-    const fixed = quote.toFixed(Math.max(0, Math.min(10, pipSize)));
-    return Number(fixed.replace('.', '').slice(-1));
+const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
+    useLanguageFromURL();
+    return <>{children}</>;
 };
 
-const SmartTrader = () => {
-    const navigate = useNavigate();
-    const [memberAccess, setMemberAccess] = useState(false);
-    const [membershipEnforced, setMembershipEnforced] = useState(false);
-    const [accessReady, setAccessReady] = useState(false);
-    const socket = useRef<WebSocket | null>(null);
-    const reqId = useRef(20);
-    const samples = useRef<SmartTraderTick[]>([]);
-    const running = useRef(false);
-    const pendingProposal = useRef(false);
-    const pendingProposalId = useRef(0);
-    const pendingBuyId = useRef(0);
-    const proposalSubscriptionId = useRef<number | null>(null);
-    const openTrade = useRef<OpenTrade | null>(null);
-    const latestOptions = useRef<SmartTraderOptions | null>(null);
-    const sessionProfit = useRef(0);
-    const lastEntryAt = useRef(0);
-    const sniperReady = useRef(false);
-    const previousLiveDigit = useRef<number | null>(null);
-    const accountRef = useRef<DerivAccount | null>(null);
-    const winAudioContext = useRef<AudioContext | null>(null);
-    const [accounts, setAccounts] = useState<DerivAccount[]>([]);
-    const [account, setAccount] = useState<DerivAccount | null>(null);
-    const [connected, setConnected] = useState(false);
-    const [connecting, setConnecting] = useState(false);
-    const [status, setStatus] = useState('Not connected');
-    const [market, setMarket] = useState('1HZ100V');
-    const [contractType, setContractType] = useState('DIGITUNDER');
-    const [availableContractTypes, setAvailableContractTypes] = useState<string[]>([]);
-    const [barrier, setBarrier] = useState('');
-    const [barrier2, setBarrier2] = useState('');
-    const [multiplier, setMultiplier] = useState('10');
-    const [growthRate, setGrowthRate] = useState('0.01');
-    const [selectedTick, setSelectedTick] = useState('5');
-    const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm' | 'h' | 'd'>('t');
-    const [prediction, setPrediction] = useState('5');
-    const [stake, setStake] = useState('0.35');
-    const [martingaleEnabled, setMartingaleEnabled] = useState(false);
-    const [recoveryEnabled, setRecoveryEnabled] = useState(false);
-    const [recoveryLevel, setRecoveryLevel] = useState('3');
-    const [lossStreak, setLossStreak] = useState(0);
-    const [nextStake, setNextStake] = useState(0.35);
-    const [cooldownSeconds, setCooldownSeconds] = useState(0);
-    const baseStake = useRef(0.35);
-    const currentStake = useRef(0.35);
-    const consecutiveLosses = useRef(0);
-    const martingaleEnabledRef = useRef(false);
-    const recoveryEnabledRef = useRef(false);
-    const recoveryLevelRef = useRef(3);
-    const cooldownUntil = useRef(0);
-    const [duration, setDuration] = useState('7');
-    const [takeProfit, setTakeProfit] = useState('');
-    const [stopLoss, setStopLoss] = useState('');
-    const [maxTrades, setMaxTrades] = useState('20');
-    const [balance, setBalance] = useState('--');
-    const [currency, setCurrency] = useState('USD');
-    const [profit, setProfit] = useState(0);
-    const [tradeCount, setTradeCount] = useState(0);
-    const [tickCount, setTickCount] = useState(0);
-    const [latestQuote, setLatestQuote] = useState('--');
-    const [chartValues, setChartValues] = useState<number[]>([]);
-    const [lastDigit, setLastDigit] = useState('—');
-    const [scanCursorIndex, setScanCursorIndex] = useState(0);
-    const [sniperStatus, setSniperStatus] = useState('Sniper engine idle · waiting to start');
-    const [signal, setSignal] = useState('Waiting for market history');
-    const [logs, setLogs] = useState<string[]>([]);
-    const [history, setHistory] = useState<TradeRow[]>([]);
-    const [isRunning, setIsRunning] = useState(false);
-    const [error, setError] = useState('');
-    const [contractConfirmation, setContractConfirmation] = useState<ContractConfirmation | null>(null);
-    const marketRef = useRef(market);
-    const currencyRef = useRef(currency);
-    const balanceRef = useRef(balance);
-    const takeProfitRef = useRef(takeProfit);
-    const stopLossRef = useRef(stopLoss);
-    const requestProposalRef = useRef<() => void>(() => {});
-    const portfolioClearRef = useRef(false);
-    marketRef.current = market;
-    currencyRef.current = currency;
-    balanceRef.current = balance;
-    takeProfitRef.current = takeProfit;
-    stopLossRef.current = stopLoss;
+const routerBasename = isPreviewMode() ? PREVIEW_BASE_PATH : undefined;
+const DERIV_APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 
-    useEffect(() => {
-        if (!isRunning) return;
-        const timer = window.setInterval(() => setScanCursorIndex(index => (index + 1) % 10), 180);
-        return () => window.clearInterval(timer);
-    }, [isRunning]);
-
-    useEffect(() => {
-        if (cooldownSeconds <= 0) return;
-        const timer = window.setInterval(() => setCooldownSeconds(value => Math.max(0, value - 1)), 1000);
-        return () => window.clearInterval(timer);
-    }, [cooldownSeconds]);
-
-    useEffect(() => {
-        if (cooldownSeconds === 0 && cooldownUntil.current > 0 && Date.now() >= cooldownUntil.current) {
-            cooldownUntil.current = 0;
-            consecutiveLosses.current = 0;
-            setLossStreak(0);
-            if (running.current) {
-                setSignal('Recovery cooldown complete · returning to base stake');
-                requestProposalRef.current();
+const router = createBrowserRouter(
+    createRoutesFromElements(
+        <Route
+            path='/'
+            element={
+                <Suspense fallback={<ChunkLoader message={localize('Please wait as we connect you to SEVEN 7 platform')} />}>
+                    <TranslationProvider defaultLang='EN' i18nInstance={i18nInstance}>
+                        <LanguageHandler>
+                            <StoreProvider>
+                                <LocalStorageSyncWrapper>
+                                    <RoutePromptDialog />
+                                    <CoreStoreProvider>
+                                        <Layout />
+                                    </CoreStoreProvider>
+                                </LocalStorageSyncWrapper>
+                            </StoreProvider>
+                        </LanguageHandler>
+                    </TranslationProvider>
+                </Suspense>
             }
-        }
-    }, [cooldownSeconds]);
+        >
+            <Route index element={<Platform />} />
+            <Route path='member' element={<Navigate to='/smart-trader' replace />} />
+            <Route path='admin' element={<Navigate to='/smart-trader' replace />} />
+            <Route path='funds' element={<FundsDashboard />} />
+            <Route path='tools' element={<Navigate to='/bots' replace />} />
+            <Route path='tools/*' element={<Navigate to='/bots' replace />} />
+            <Route path='bots' element={<BotHub />} />
+            <Route path='deriv' element={<AppRoot />} />
+            <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
+            <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
+            <Route path='smart-trader' element={<SmartTrader />} />
+            <Route path='en/logged_inws.html' element={<Platform />} />
+            <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
+            <Route path='bot' element={<AppRoot />} />
+            <Route path='preview' element={<AppRoot />} />
+        </Route>
+    ),
+    { basename: routerBasename }
+);
 
-    const playWinChime = useCallback(() => {
-        const context = winAudioContext.current;
-        if (!context) return;
-        const play = () => {
-            const startAt = context.currentTime + 0.02;
-            [659.25, 783.99, 987.77, 1318.51].forEach((frequency, index) => {
-                const at = startAt + index * 0.13;
-                const oscillator = context.createOscillator();
-                const gain = context.createGain();
-                oscillator.type = 'sine';
-                oscillator.frequency.setValueAtTime(frequency, at);
-                gain.gain.setValueAtTime(0.0001, at);
-                gain.gain.exponentialRampToValueAtTime(0.13, at + 0.025);
-                gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.48);
-                oscillator.connect(gain);
-                gain.connect(context.destination);
-                oscillator.start(at);
-                oscillator.stop(at + 0.5);
-            });
-        };
-        if (context.state !== 'running') void context.resume().then(play).catch(() => {});
-        else play();
-    }, []);
+function App() {
+    useAccountSwitching();
 
-    const log = useCallback((message: string) => {
-        setLogs(previous => [new Date().toLocaleTimeString() + ' · ' + message, ...previous].slice(0, 30));
-    }, []);
+    React.useEffect(() => {
+        const urlParams = new URLSearchParams(window.location.search);
+        if (!urlParams.has('code') && !urlParams.has('error')) return;
 
-    const recordTradingEvent = useCallback((eventType: string, eventId: string, details: Record<string, unknown>) => {
-        const auth = getAuthInfo();
-        const linked = accountRef.current;
-        if (!auth?.access_token || !linked) return;
-        void fetch('/api/trading/events', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
-            body: JSON.stringify({ account_id: linked.account_id, event_id: eventId, event_type: eventType, details }),
-        }).catch(() => undefined);
-    }, []);
-
-    const recordTrade = useCallback((record: Record<string, unknown>) => {
-        const auth = getAuthInfo();
-        const linked = accountRef.current;
-        if (!auth?.access_token || !linked) return;
-        void fetch('/api/trading/trades', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
-            body: JSON.stringify({ account_id: linked.account_id, strategy_id: 'smart-trader-diamond', ...record }),
-        }).catch(() => undefined);
-    }, []);
-
-    const [pythonEngineStatus, setPythonEngineStatus] = useState('Standby · waiting for a trade proposal');
-
-    const observeWithPython = useCallback((options: SmartTraderOptions, accountType: 'demo' | 'real') => {
-        setPythonEngineStatus('Running background analysis…');
-        const payload = {
-            strategy_id: 'smart-trader-diamond',
-            account_type: accountType,
-            symbol: options.symbol,
-            contract_type: options.contractType,
-            currency: options.currency,
-            stake: options.stake,
-            ticks: samples.current.slice(-600).map(item => ({
-                quote: item.quote,
-                digit: item.digit,
-                epoch: item.epoch,
-            })),
-        };
-        // Shadow-only: this request never approves, rejects, delays or submits a Deriv order.
-        void fetch('/api/smart-trader/python-shadow', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(payload),
-        }).then(async response => {
-            if (!response.ok) throw new Error('Python observer unavailable');
-            const result = await response.json() as { sample_count?: number; status?: string };
-            setPythonEngineStatus('Active · ' + Number(result.sample_count || 0) + ' tick samples');
-        }).catch(() => {
-            setPythonEngineStatus('Offline · local Diamond execution unaffected');
-        });
-    }, []);
-
-    const send = useCallback((payload: Record<string, unknown>) => {
-        const ws = socket.current;
-        if (!ws || ws.readyState !== WebSocket.OPEN) return false;
-        ws.send(JSON.stringify(payload));
-        return true;
-    }, []);
-
-    const stop = useCallback((reason: string) => {
-        running.current = false;
-        pendingProposal.current = false;
-        pendingProposalId.current = 0;
-        sniperReady.current = false;
-        setIsRunning(false);
-        setSignal(reason);
-        log(reason);
-    }, [log]);
-
-    const requestProposal = useCallback(() => {
-        const current = latestOptions.current;
-        if (!current || !running.current || pendingProposal.current || openTrade.current || !portfolioClearRef.current) return;
-        if (cooldownUntil.current > Date.now()) return;
-        if (Date.now() - lastEntryAt.current < 12000) return;
-        if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType) && !sniperReady.current) return;
-        if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
-            stop('Maximum trade count reached. Automation stopped.');
-            return;
-        }
-        const id = ++reqId.current;
-        try {
-            const payload = buildSmartTraderProposal(current);
-            // Deriv requires a streaming proposal ID for a purchase.
-            payload.subscribe = 1;
-            pendingProposal.current = true;
-            pendingProposalId.current = id;
-            if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType)) sniperReady.current = false;
-            setSniperStatus('Entry confirmed · validating a fresh Deriv quote');
-            setSignal('Sniper timing confirmed · checking live Deriv proposal');
-            send({ ...payload, req_id: id });
-            window.setTimeout(() => {
-                if (pendingProposal.current && pendingProposalId.current === id && running.current) {
-                    pendingProposal.current = false;
-                    pendingProposalId.current = 0;
-                    setSignal('Proposal timed out. Waiting for the next live tick.');
-                    log('Proposal request timed out; no purchase was submitted.');
-                }
-            }, 12000);
-        } catch (e) {
-            stop(e instanceof Error ? e.message : 'Trading settings are invalid.');
-        }
-    }, [maxTrades, send, stop, tradeCount]);
-
-    const connectSocket = useCallback((url: string, selected: DerivAccount) => {
-        socket.current?.close();
-        portfolioClearRef.current = false;
-        const ws = new WebSocket(url);
-        socket.current = ws;
-        accountRef.current = selected;
-        setAccount(selected);
-        setConnecting(true);
-        setStatus('Connecting securely to Deriv…');
-        ws.onopen = () => {
-            if (socket.current !== ws) return;
-            setConnected(true);
-            setConnecting(false);
-            setStatus('Connected · ' + selected.account_type.toUpperCase());
-            ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: 1 }));
-            ws.send(JSON.stringify({ portfolio: 1, req_id: 2 }));
-            ws.send(JSON.stringify({ contracts_for: marketRef.current, req_id: ++reqId.current }));
-            log('Deriv session connected. Checking account and open positions.');
-        };
-        ws.onmessage = event => {
-            if (socket.current !== ws) return;
-            let data: any;
-            try { data = JSON.parse(event.data); } catch { return; }
-            if (data.error) {
-                const message = data.error.message || 'Deriv returned an API error.';
-                const isBuyError = pendingBuyId.current > 0 && Number(data.req_id) === pendingBuyId.current;
-                if (isBuyError) recordTradingEvent('buy_failed', `diamond-buy-failed-${data.req_id}-${Date.now()}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', error: message, account_type: accountRef.current?.account_type || 'unknown', failed_at: new Date().toISOString() });
-                const isExpiredProposal = /proposal.*(expired|no longer valid|unavailable)|(?:expired|unavailable).*proposal/i.test(message);
-                if (isBuyError && isExpiredProposal) {
-                    pendingBuyId.current = 0;
-                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
-                    proposalSubscriptionId.current = null;
-                    setError('');
-                    setSignal('Quote expired · requesting a fresh live quote');
-                    log('Deriv expired the quote before purchase. No contract was opened; requesting a fresh proposal.');
-                    if (running.current) requestProposalRef.current();
-                    return;
-                }
-                pendingProposal.current = false;
-                pendingProposalId.current = 0;
-                pendingBuyId.current = 0;
-                if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
-                proposalSubscriptionId.current = null;
-                setError(message);
-                log(message);
-                if (data.req_id && running.current) stop('Deriv rejected a request. Automation stopped safely.');
-                return;
-            }
-            if (data.msg_type === 'contracts_for' && data.contracts_for) {
-                const types = (data.contracts_for.available || []).map((item: any) => item.contract_type).filter((value: unknown): value is string => typeof value === 'string');
-                setAvailableContractTypes(types);
-                if (types.length) setContractType(current => types.includes(current) ? current : types[0]);
-            }
-            if (data.msg_type === 'balance' && data.balance) {
-                const amount = Number(data.balance.balance);
-                if (Number.isFinite(amount)) setBalance(amount.toFixed(2));
-                setCurrency(data.balance.currency || selected.currency || 'USD');
-            }
-            if (data.msg_type === 'portfolio') {
-                const contracts = data.portfolio && data.portfolio.contracts;
-                if (Array.isArray(contracts) && contracts.length === 0) {
-                    portfolioClearRef.current = true;
-                    setStatus('Connected · account clear');
-                } else if (Array.isArray(contracts) && contracts.length > 0) {
-                    portfolioClearRef.current = false;
-                    setStatus('Connected · existing open contracts');
-                    log('Existing open contracts detected. Automation will wait until the account is clear.');
-                }
-            }
-            if (data.msg_type === 'history' && data.history) {
-                const prices: number[] = data.history.prices || [];
-                const times: number[] = data.history.times || [];
-                const pip = 2;
-                samples.current = prices.map((price, index) => ({
-                    quote: Number(price),
-                    digit: digitFromQuote(Number(price), pip),
-                    epoch: Number(times[index] || 0),
-                })).filter(item => Number.isFinite(item.quote)).slice(-600);
-                setTickCount(samples.current.length);
-                setChartValues(prices.map(Number).filter(Number.isFinite).slice(-90));
-                send({ ticks: marketRef.current, subscribe: 1, req_id: ++reqId.current });
-                setSignal('History loaded · waiting for live ticks');
-                log('Loaded ' + samples.current.length + ' historical ticks for the selected market.');
-            }
-            if (data.msg_type === 'tick' && data.tick) {
-                const quote = Number(data.tick.quote);
-                const pip = Number(data.tick.pip_size || 2);
-                const digit = digitFromQuote(quote, pip);
-                const previousDigit = previousLiveDigit.current;
-                previousLiveDigit.current = digit;
-                const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
-                samples.current = [...samples.current, sample].slice(-600);
-                setTickCount(samples.current.length);
-                setLatestQuote(quote.toFixed(pip));
-                setLastDigit(String(digit));
-                setChartValues(values => [...values, quote].slice(-90));
-                if (openTrade.current) setContractConfirmation(current => current ? { ...current, quote: quote.toFixed(pip), digit: String(digit) } : current);
-                if (running.current && samples.current.length >= 200) {
-                    const current = latestOptions.current;
-                    if (current?.contractType === 'DIGITOVER' || current?.contractType === 'DIGITUNDER') {
-                        const threshold = Number(current.barrier);
-                        const setupDigits = current.contractType === 'DIGITOVER'
-                            ? [threshold - 1, threshold].filter(value => value >= 0 && value <= 9)
-                            : [threshold + 1, threshold + 2].filter(value => value >= 0 && value <= 9);
-                        const confirmationPassed = current.contractType === 'DIGITOVER' ? digit > threshold : digit < threshold;
-                        const setupMatched = previousDigit !== null && setupDigits.includes(previousDigit);
-                        if (setupMatched && confirmationPassed && !pendingProposal.current && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now() && Date.now() - lastEntryAt.current >= 12000) {
-                            sniperReady.current = true;
-                            const message = current.contractType === 'DIGITOVER'
-                                ? `Over ${threshold}: setup digit ${previousDigit} confirmed by ${digit} · sniper entry armed`
-                                : `Under ${threshold}: setup digit ${previousDigit} confirmed by ${digit} · sniper entry armed`;
-                            setSniperStatus(message);
-                            setSignal(message);
-                            log(message);
-                            requestProposalRef.current();
-                        } else if (!pendingProposal.current && !openTrade.current) {
-                            setSniperStatus(current.contractType === 'DIGITOVER'
-                                ? `Scanning Over ${threshold} · setup ${setupDigits.join('/')} → confirmation ${Math.max(0, threshold + 1)}–9`
-                                : `Scanning Under ${threshold} · setup ${setupDigits.join('/')} → confirmation 0–${Math.max(0, threshold - 1)}`);
-                        }
-                    } else {
-                        requestProposalRef.current();
-                    }
-                }
-            }
-            if (data.msg_type === 'proposal' && pendingProposal.current && Number(data.req_id) === pendingProposalId.current) {
-                pendingProposal.current = false;
-                pendingProposalId.current = 0;
-                if (!running.current) return;
-                const current = latestOptions.current;
-                if (!current || !data.proposal) return;
-                proposalSubscriptionId.current = Number(data.subscription?.id) || null;
-                const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol };
-                const validation = validateSmartTraderProposal(proposal, current);
-                if (!validation.valid) {
-                    setSignal(validation.reason);
-                    return;
-                }
-                observeWithPython(current, accountRef.current?.account_type === 'real' ? 'real' : 'demo');
-                setSignal('Live proposal accepted · sending purchase');
-                if (openTrade.current) return;
-                const amount = Number(proposal.ask_price);
-                if (!Number.isFinite(amount) || amount > Number(balanceRef.current)) {
-                    stop('Insufficient balance for the proposed stake. Automation stopped.');
-                    return;
-                }
-                const buyReqId = ++reqId.current;
-                pendingBuyId.current = buyReqId;
-                setSignal('Submitting purchase from the live Deriv quote');
-                send({ buy: proposal.id, price: amount, req_id: buyReqId });
-            }
-            if (data.msg_type === 'buy' && data.buy?.contract_id && Number(data.req_id) === pendingBuyId.current) {
-                pendingBuyId.current = 0;
-                if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
-                proposalSubscriptionId.current = null;
-                portfolioClearRef.current = false;
-                openTrade.current = {
-                    contract_id: Number(data.buy.contract_id),
-                    buy_price: Number(data.buy.buy_price),
-                    payout: Number(data.buy.payout),
-                };
-                const paid = Number(data.buy.buy_price || 0);
-                const payout = Number(data.buy.payout || 0);
-                setContractConfirmation({
-                    reference: String(data.buy.transaction_id || data.buy.contract_id),
-                    payout, cost: paid, profit: payout - paid,
-                    market: marketRef.current, contract: latestOptions.current?.contractType || 'Contract',
-                    barrier: latestOptions.current?.barrier || '',
-                    quote: samples.current.length ? samples.current[samples.current.length - 1].quote.toString() : '--',
-                    digit: samples.current.length ? String(samples.current[samples.current.length - 1].digit) : '—',
+        const handleCallback = async () => {
+            const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1';
+            const smartTraderAuthorizationPending = sessionStorage.getItem('tw_smarttrader_oauth_pending') === '1';
+            const preservedBotAuth = paymentAuthorizationPending
+                ? ['auth_info', 'deriv_accounts', 'active_loginid', 'account_type'].map(key => [key, localStorage.getItem(key)] as const)
+                : null;
+            try {
+                const authInfo = await handleOAuthCallback(window.location.href, smartTraderAuthorizationPending ? {
+                    clientId: SMART_TRADER_APP_ID,
+                    redirectUri: getSmartTraderRedirectUri(),
+                    scopes: 'trade',
+                    tokenExchangeUrl: '/api/deriv/oauth/token',
+                    storageKey: 'smart-trader',
+                } : {
+                    clientId: DERIV_APP_ID,
+                    redirectUri: window.location.origin,
+                    scopes: 'trade',
                 });
-                lastEntryAt.current = Date.now();
-                setSignal('Trade open · waiting for settlement');
-                log('Purchase accepted by Deriv. Contract #' + data.buy.contract_id);
-                const boughtAt = new Date().toISOString();
-                const boughtStake = Number(data.buy.buy_price || latestOptions.current?.stake || 0);
-                recordTrade({ contract_id: String(data.buy.contract_id), contract_type: latestOptions.current?.contractType || 'UNKNOWN', symbol: marketRef.current, stake: boughtStake, payout: Number(data.buy.payout || 0), profit: null, status: 'open', opened_at: boughtAt });
-                recordTradingEvent('buy_confirmed', `diamond-buy-${data.buy.contract_id}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', stake: boughtStake, buy_price: boughtStake, payout: Number(data.buy.payout || 0), account_type: accountRef.current?.account_type || 'unknown', purchase_time: boughtAt });
-                send({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1, req_id: ++reqId.current });
-            }
-            if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract?.is_sold) {
-                const contract = data.proposal_open_contract;
-                if (!openTrade.current || Number(contract.contract_id) !== openTrade.current.contract_id) return;
-                const pnl = Number(contract.profit || 0);
-                const settledAt = new Date().toISOString();
-                const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
-                recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
-                recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
-                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing SEVEN 7 win chime.'); }
-                setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
-                sessionProfit.current += pnl;
-                if (pnl >= 0) {
-                    consecutiveLosses.current = 0;
-                    currentStake.current = baseStake.current;
-                    if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
-                    setLossStreak(0);
-                    setNextStake(baseStake.current);
-                } else {
-                    consecutiveLosses.current += 1;
-                    const losses = consecutiveLosses.current;
-                    setLossStreak(losses);
-                    if (recoveryEnabledRef.current && losses > recoveryLevelRef.current) {
-                        currentStake.current = baseStake.current;
-                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
-                        setNextStake(baseStake.current);
-                        cooldownUntil.current = Date.now() + 30000;
-                        setCooldownSeconds(30);
-                        setSignal('Recovery limit exceeded · 30-second safety cooldown');
-                        log('Recovery level ' + recoveryLevelRef.current + ' exceeded. Trading paused for 30 seconds; stake reset to base.');
-                    } else if (!recoveryEnabledRef.current && losses > 3) {
-                        currentStake.current = baseStake.current;
-                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
-                        setNextStake(baseStake.current);
-                        stop('Three consecutive losses reached the safety cap. Automation stopped; review settings before restarting.');
-                    } else if (martingaleEnabledRef.current) {
-                        currentStake.current = Number((currentStake.current * 1.5).toFixed(2));
-                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: currentStake.current };
-                        setNextStake(currentStake.current);
-                        log('Loss ' + losses + ': Martingale 1.5× set the next stake to ' + currentStake.current.toFixed(2) + ' ' + currencyRef.current + '.');
-                    } else {
-                        currentStake.current = baseStake.current;
-                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current };
-                        setNextStake(baseStake.current);
-                    }
-                }
-                setProfit(sessionProfit.current);
-                setTradeCount(value => value + 1);
-                setHistory(rows => [{
-                    id: String(contract.contract_id),
-                    contract: contract.contract_type || contract.shortcode || 'Contract',
-                    market: contract.underlying || market,
-                    pnl,
-                    status: pnl >= 0 ? 'Won' : 'Lost',
-                    time: new Date().toLocaleTimeString(),
-                }, ...rows].slice(0, 50));
-                openTrade.current = null;
-                portfolioClearRef.current = false;
-                send({ portfolio: 1, req_id: ++reqId.current });
-                send({ balance: 1, subscribe: 1, req_id: ++reqId.current });
-                log('Contract settled: ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current);
-                const target = Number(takeProfitRef.current);
-                const lossLimit = Number(stopLossRef.current);
-                if (running.current && hasReachedProfitTarget(sessionProfit.current, target)) {
-                    recordTradingEvent('target_profit_reached', `diamond-target-${Date.now()}`, { session_profit: sessionProfit.current, target_profit: target, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', trading_stopped: true, reached_at: new Date().toISOString() });
-                    stop('Congratulations! Target Profit Reached. Trading stopped — don\'t overtrade. Thank you for trading with TradeWinners.');
-                }
-                else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
-                else if (running.current && cooldownUntil.current > Date.now()) setSignal('Recovery limit exceeded · 30-second safety cooldown');
-                else if (running.current) setSignal('Trade settled · scanning for the next qualified signal');
-            }
-        };
-        ws.onerror = () => {
-            if (socket.current !== ws) return;
-            recordTradingEvent('connection_lost', `diamond-connection-error-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: 'Deriv WebSocket connection error', occurred_at: new Date().toISOString() });
-            setConnected(false);
-            setConnecting(false);
-            stop('Deriv connection error. Automation stopped.');
-            setStatus('Connection error');
-        };
-        ws.onclose = () => {
-            if (socket.current !== ws) return;
-            recordTradingEvent('connection_lost', `diamond-connection-closed-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: 'Deriv WebSocket disconnected', occurred_at: new Date().toISOString() });
-            setConnected(false);
-            setConnecting(false);
-            stop('Deriv disconnected. Automation stopped.');
-            setStatus('Disconnected');
-        };
-    }, [log, observeWithPython, playWinChime, recordTrade, recordTradingEvent, send, stop]);
 
-    const restore = useCallback(async () => {
-        try {
-            const statusResponse = await fetch('/api/seven7/status', { credentials: 'same-origin' });
-            const status = statusResponse.ok ? await statusResponse.json() as { membership_enforced?: boolean } : { membership_enforced: false };
-            setMembershipEnforced(Boolean(status.membership_enforced));
-            if (status.membership_enforced) {
-                const memberResponse = await fetch('/api/seven7/me', { credentials: 'same-origin' });
-                const memberData = memberResponse.ok ? await memberResponse.json() as { member?: { role?: string; membership_status?: string } } : null;
-                if (!memberData?.member || (memberData.member.role !== 'admin' && memberData.member.membership_status !== 'active')) {
-                    setMemberAccess(false);
-                    setAccessReady(true);
-                    navigate('/member', { replace: true });
+                if (paymentAuthorizationPending) {
+                    sessionStorage.removeItem('seven7_payment_auth_pending');
+                    if (!authInfo.scope?.split(/[ ,]+/).includes('payment')) {
+                        sessionStorage.setItem('seven7_payment_auth_error', 'Deriv did not grant the payment permission. Ask the Deriv application owner to enable the payment OAuth scope, then reconnect.');
+                        window.dispatchEvent(new Event('seven7-payment-auth-failed'));
+                    } else {
+                        sessionStorage.setItem('seven7_payment_access_token', authInfo.access_token);
+                        sessionStorage.removeItem('seven7_payment_auth_error');
+                        window.dispatchEvent(new Event('seven7-payment-authorized'));
+                    }
+                    const returnTo = sessionStorage.getItem('seven7_payment_return_to') || '/#payment-agents';
+                    sessionStorage.removeItem('seven7_payment_return_to');
+                    window.history.replaceState({}, '', returnTo);
+                    window.dispatchEvent(new PopStateEvent('popstate'));
                     return;
                 }
+
+                const { DerivWSAccountsService } = await import('@/services/derivws-accounts.service');
+                const accounts = await DerivWSAccountsService.fetchAccountsList(authInfo.access_token);
+
+                if (accounts && accounts.length > 0) {
+                    DerivWSAccountsService.storeAccounts(accounts);
+                    const firstAccount = accounts.find(account => account.account_type === 'demo') || accounts[0];
+                    // Link every account returned by the member-authorized Deriv OAuth session.
+                    // This remains non-blocking and does not change Deriv authorization or trade execution.
+                    accounts.forEach(linkedAccount => {
+                        fetch('/api/seven7/link-deriv', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', Authorization: `Bearer ${authInfo.access_token}` }, body: JSON.stringify({ account_id: linkedAccount.account_id }) }).catch(() => undefined);
+                    });
+                    localStorage.setItem('active_loginid', firstAccount.account_id);
+                    const isDemo = firstAccount.account_type === 'demo' || firstAccount.account_id.startsWith('VRT') || firstAccount.account_id.startsWith('VRTC');
+                    localStorage.setItem('account_type', isDemo ? 'demo' : 'real');
+
+                    if (smartTraderAuthorizationPending) {
+                        sessionStorage.removeItem('tw_smarttrader_oauth_pending');
+                        sessionStorage.removeItem('tw_smarttrader_auth_error');
+                        const { api_base } = await import('@/external/bot-skeleton');
+                        await api_base.init(true);
+                        window.history.replaceState({}, '', '/smart-trader');
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                        window.dispatchEvent(new Event('tw-smarttrader-authorized'));
+                        return;
+                    }
+
+                    const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
+                    const primeReturnTo = sessionStorage.getItem('seven7_prime_return_to');
+                    sessionStorage.removeItem('seven7_strategy_return_to');
+                    sessionStorage.removeItem('seven7_prime_return_to');
+                    if (!strategyReturnTo && !primeReturnTo) {
+                        const { api_base } = await import('@/external/bot-skeleton');
+                        await api_base.init(true);
+                    }
+                    window.history.replaceState({}, '', strategyReturnTo || primeReturnTo || '/bots');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                    window.dispatchEvent(new Event('seven7-deriv-authorized'));
+                } else {
+                    throw new Error('Deriv did not return any active trading accounts for this application.');
+                }
+            } catch (error) {
+                if (smartTraderAuthorizationPending) {
+                    sessionStorage.removeItem('tw_smarttrader_oauth_pending');
+                    sessionStorage.setItem('tw_smarttrader_auth_error', error instanceof Error ? error.message : 'SmartTrader authorization failed.');
+                    window.history.replaceState({}, '', '/smart-trader');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                    window.dispatchEvent(new Event('tw-smarttrader-auth-failed'));
+                }
+                if (sessionStorage.getItem('seven7_payment_auth_pending') === '1') {
+                    sessionStorage.removeItem('seven7_payment_auth_pending');
+                    sessionStorage.setItem('seven7_payment_auth_error', error instanceof Error ? error.message : 'Deriv payment authorization failed.');
+                    window.dispatchEvent(new Event('seven7-payment-auth-failed'));
+                }
+                console.error('OAuth callback error:', error);
+            } finally {
+                // Payment-only OAuth must never replace or clear the bot's existing trade session.
+                preservedBotAuth?.forEach(([key, value]) => {
+                    if (value === null) localStorage.removeItem(key);
+                    else localStorage.setItem(key, value);
+                });
+                cleanupUrl(smartTraderAuthorizationPending ? getSmartTraderRedirectUri() : window.location.origin);
             }
-            // Keep the already-working bot available until the owner finishes configuring the mailer,
-            // session secrets and first administrator. Enforcement then switches on automatically.
-            setMemberAccess(true);
-            setAccessReady(true);
-        } catch {
-            setAccessReady(true);
-            navigate('/member', { replace: true });
-            return;
-        }
-        const auth = getAuthInfo();
-        if (!auth?.access_token) return;
-        setConnecting(true);
-        try {
-            let saved = DerivWSAccountsService.getStoredAccounts() || [];
-            saved = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
-            setAccounts(saved);
-            const chosen = saved.find(item => item.account_type === 'demo')
-                || saved.find(item => item.account_id === localStorage.getItem('active_loginid')) || saved[0];
-            if (!chosen) { setConnecting(false); return; }
-            const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, chosen.account_id);
-            connectSocket(url, chosen);
-        } catch (e) {
-            setConnecting(false);
-            setError(e instanceof Error ? e.message : 'Could not restore Deriv connection.');
-        }
-    }, [connectSocket]);
-
-    useEffect(() => {
-        void restore();
-        window.addEventListener('tw-smarttrader-authorized', restore);
-        return () => {
-            window.removeEventListener('tw-smarttrader-authorized', restore);
-            running.current = false;
-            socket.current?.close();
         };
-    }, [restore]);
 
-    useEffect(() => {
-        if (!memberAccess || !membershipEnforced) return;
-        const sendPresence = () => {
-            void fetch('/api/seven7/bot-presence', {
-                method: 'POST', credentials: 'same-origin',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ is_running: isRunning, account_id: account?.account_id || null }),
-            }).catch(() => undefined);
-        };
-        sendPresence();
-        const timer = window.setInterval(sendPresence, 25000);
-        return () => { window.clearInterval(timer); if (isRunning) void fetch('/api/seven7/bot-presence', { method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body:JSON.stringify({is_running:false,account_id:account?.account_id||null}) }).catch(() => undefined); };
-    }, [memberAccess, membershipEnforced, isRunning, account?.account_id]);
+        handleCallback();
+    }, []);
 
-    useEffect(() => {
-        if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
-        samples.current = [];
-        setChartValues([]);
-        setTickCount(0);
-        send({ forget_all: 'ticks' });
-        send({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: ++reqId.current });
-        send({ contracts_for: marketRef.current, req_id: ++reqId.current });
-    }, [market, connected, send]);
+    return <RouterProvider router={router} />;
+}
 
-    requestProposalRef.current = requestProposal;
-
-    const connect = async () => {
-        setError('');
-        setConnecting(true);
-        sessionStorage.setItem('tw_smarttrader_oauth_pending', '1');
-        try {
-            await initiateLogin({
-                clientId: SMART_TRADER_APP_ID,
-                redirectUri: getSmartTraderRedirectUri(),
-                scopes: 'trade',
-                tokenExchangeUrl: '/api/deriv/oauth/token',
-                storageKey: 'smart-trader',
-            });
-        } catch (e) {
-            sessionStorage.removeItem('tw_smarttrader_oauth_pending');
-            setConnecting(false);
-            setError(e instanceof Error ? e.message : 'Unable to start Deriv login.');
-        }
-    };
-
-    const switchAccount = async (id: string) => {
-        const chosen = accounts.find(item => item.account_id === id);
-        const auth = getAuthInfo();
-        if (!chosen || !auth?.access_token) return;
-        stop('Account changed. Automation stopped.');
-        try {
-            localStorage.setItem('active_loginid', chosen.account_id);
-            const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, chosen.account_id);
-            connectSocket(url, chosen);
-        } catch (e) {
-            setError(e instanceof Error ? e.message : 'Could not switch account.');
-        }
-    };
-
-    const start = () => {
-        setError('');
-        if (!memberAccess) { setError('An active SEVEN 7 membership is required to start Smart Trader Diamond.'); navigate('/member'); return; }
-        if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) {
-            setError('Connect your Deriv account first.');
-            return;
-        }
-        if (account?.account_type === 'real' && !window.confirm('REAL MONEY WARNING: automated trades can lose your deposited funds. Confirm that you want to start on your real account.')) return;
-        const amount = Number(stake);
-        const target = Number(takeProfit);
-        const lossLimit = Number(stopLoss);
-        const ticks = Number(duration);
-        if (!Number.isFinite(amount) || amount < 0.35 || !Number.isFinite(target) || target <= 0 || !Number.isInteger(ticks) || ticks < 1) {
-            setError('Minimum stake is 0.35. Enter a valid stake, Take Profit target, and whole-number duration.');
-            return;
-        }
-        if (stopLoss.trim() && (!Number.isFinite(lossLimit) || lossLimit <= 0)) {
-            setError('Stop Loss must be a positive amount, or left blank.');
-            return;
-        }
-        if (Number(balance) > 0 && amount > Number(balance)) {
-            setError('Stake is greater than the available account balance.');
-            return;
-        }
-        if (!portfolioClearRef.current) {
-            setError('Deriv has not confirmed that the account is clear of open contracts. Wait for the portfolio check.');
-            return;
-        }
-        if (openTrade.current || pendingBuyId.current) {
-            setError('A purchase is still open or being confirmed. Wait for it to settle before starting again.');
-            return;
-        }
-        const digitBarrier = ['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType);
-        const rangeBarrier = ['EXPIRYRANGE', 'EXPIRYRANGEE', 'RANGE'].includes(contractType);
-        const singleBarrier = ['HIGHER', 'LOWER', 'ONETOUCH', 'NOTOUCH'].includes(contractType);
-        if (rangeBarrier && (!barrier || !barrier2 || Number(barrier) >= Number(barrier2))) { setError('Enter a lower and upper barrier; the lower barrier must be smaller.'); return; }
-        if (singleBarrier && !barrier.trim()) { setError('Enter the contract price barrier.'); return; }
-        if (['MULTUP','MULTDOWN'].includes(contractType) && Number(multiplier) <= 0) { setError('Enter a positive multiplier.'); return; }
-        if (contractType === 'ACCU' && Number(growthRate) <= 0) { setError('Enter a positive accumulator growth rate.'); return; }
-        if (['TICKHIGH','TICKLOW'].includes(contractType) && (!Number.isInteger(Number(selectedTick)) || Number(selectedTick) < 1)) { setError('Enter the predicted tick number.'); return; }
-        if (digitBarrier && (!/^[0-9]$/.test(prediction))) {
-            setError('Choose a prediction digit from 0 to 9.');
-            return;
-        }
-        const options: SmartTraderOptions = {
-            symbol: market,
-            contractType,
-            currency,
-            stake: amount,
-            duration: ticks,
-            durationUnit,
-            ...(digitBarrier ? { barrier: prediction } : {}),
-            ...(singleBarrier || rangeBarrier ? { barrier } : {}),
-            ...(rangeBarrier ? { barrier2 } : {}),
-            ...(['MULTUP','MULTDOWN'].includes(contractType) ? { multiplier: Number(multiplier) } : {}),
-            ...(contractType === 'ACCU' ? { growthRate: Number(growthRate) } : {}),
-            ...(['TICKHIGH','TICKLOW'].includes(contractType) ? { selectedTick: Number(selectedTick) } : {}),
-        };
-        try {
-            buildSmartTraderProposal(options);
-        } catch (e) {
-            setError(e instanceof Error ? e.message : 'Invalid trading parameters.');
-            return;
-        }
-        if (!winAudioContext.current && typeof window !== 'undefined' && 'AudioContext' in window) {
-            try { winAudioContext.current = new AudioContext(); } catch { /* Audio is optional; trading must remain available. */ }
-        }
-        if (winAudioContext.current?.state === 'suspended') void winAudioContext.current.resume().catch(() => {});
-        baseStake.current = amount;
-        currentStake.current = amount;
-        consecutiveLosses.current = 0;
-        martingaleEnabledRef.current = martingaleEnabled;
-        recoveryEnabledRef.current = recoveryEnabled;
-        recoveryLevelRef.current = Number(recoveryLevel);
-        cooldownUntil.current = 0;
-        setCooldownSeconds(0);
-        setLossStreak(0);
-        setNextStake(amount);
-        latestOptions.current = options;
-        sessionProfit.current = 0;
-        setProfit(0);
-        setTradeCount(0);
-        setHistory([]);
-        pendingProposal.current = false;
-        pendingProposalId.current = 0;
-        pendingBuyId.current = 0;
-        sniperReady.current = false;
-        previousLiveDigit.current = null;
-        running.current = true;
-        setIsRunning(true);
-        setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine armed · waiting for setup and confirmation digits' : 'Requesting a live Deriv quote now');
-        setSniperStatus(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine active · scanning live 0–9 sequence' : 'Timing monitor active');
-        log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
-        // Digit Over/Under waits for a live setup digit plus a confirming tick; it never buys immediately on Start.
-        if (!['DIGITOVER', 'DIGITUNDER'].includes(contractType)) requestProposalRef.current();
-    };
-
-    const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
-
-    return (
-        <main className='smart-trader'>
-            {!accessReady && <div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking SEVEN 7 membership</h2><p>Securing your member session…</p></section></div>}
-            {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>SEVEN 7 · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
-            <header className='smart-trader__hero'>
-                <div className='smart-trader__brand'>
-                    <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='SEVEN 7 Platform'/></div>
-                    <div><small>SEVEN 7 · SMARTTRADER DIAMOND</small><h1>Diamond 💎 Bot</h1><p>Premium trading workspace · Powered by Deriv</p></div>
-                </div>
-                <span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span>
-            </header>
-            <section className='smart-trader__account'>
-                <div><small>ACCOUNT BALANCE</small><strong>{balance} {currency}</strong><span>{account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'Connect a Deriv account'}</span></div>
-                <div className='smart-trader__account-actions'>
-                    {account && <select aria-label='Deriv account' value={account.account_id} onChange={e => void switchAccount(e.target.value)}>{accounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_type.toUpperCase()} · {item.account_id}</option>)}</select>}
-                    <button className='smart-trader__connect-btn' onClick={connect} disabled={connecting}>{connecting ? 'CONNECTING…' : connected ? 'RECONNECT' : 'CONNECT DERIV'}</button>
-                </div>
-            </section>
-            {error && <p role='alert'>{error}</p>}
-            <div className='smart-trader__workspace'>
-                <section className='smart-trader__chart-wrap'>
-                    <div className='smart-trader__section-head'><div><small>LIVE MARKET</small><h2>{MARKETS.find(item => item.value === market)?.label || market}</h2></div><strong>{latestQuote}</strong></div>
-                    <div className='smart-trader__live-chart-card'><div className='smart-trader__chart-title'><div><small>DERIV LIVE PRICE CHART</small><h3>{MARKETS.find(item => item.value === market)?.label || market}</h3></div><strong>{latestQuote}</strong></div><div className='smart-trader__chart-canvas'>{chartValues.length > 1 ? <svg viewBox='0 0 720 210' preserveAspectRatio='none' role='img' aria-label='Live Deriv tick price chart'><defs><linearGradient id='seven7-chart-fill' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stopColor='#e8bd62' stopOpacity='.32'/><stop offset='100%' stopColor='#e8bd62' stopOpacity='0'/></linearGradient></defs><polyline points={chartValues.map((value, index) => `${(index / Math.max(chartValues.length - 1, 1)) * 720},${190 - ((value - Math.min(...chartValues)) / Math.max(Math.max(...chartValues) - Math.min(...chartValues), Math.abs(Math.max(...chartValues)) * 0.000001, 0.0000001)) * 170}`).join(' ')} fill='none' stroke='#e8bd62' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'/></svg> : <div className='smart-trader__chart-empty'>Connect Deriv to load live market ticks and draw the chart.</div>}</div><div className='smart-trader__chart-foot'><span>● LIVE DERIV TICKS</span><span>{chartValues.length} plotted points</span></div></div>
-                    <div className='smart-trader__market-ticker'><small>LIVE LAST DIGIT</small><strong>{lastDigit}</strong></div>
-                    <section className='smart-trader__monitor'>
-                        <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
-                        <p className='smart-trader__trade-status'>{signal}</p>
-                        <div className='diamond-bot__sniper-panel' role='status'><div><small>SNIPER TIMING ENGINE</small><strong>{sniperStatus}</strong></div><div className='diamond-bot__scan-label'>LIVE DIGIT SCAN · 180ms</div><div className='diamond-bot__scan-row'>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={scanCursorIndex === digit ? 'is-scan-active' : ''}>{digit}</span>)}</div><small className='diamond-bot__scan-foot'>Animated scan cursor is separate from the actual live last digit: <b>{lastDigit}</b></small></div>
-                        <div className='diamond-bot__status-line'><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span><span>Next stake: {nextStake.toFixed(2)} {currency}</span><span>Python engine: {pythonEngineStatus}</span></div>
-                        {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'LEVEL 4 · SAFETY PAUSE' : recoveryEnabled ? 'RECOVERY TRACKER' : 'LOSS TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
-                    </section>
-                </section>
-                <aside className='smart-trader__ticket'>
-                    <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>Diamond Bot ticket</h2></div></div>
-                    <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-                    <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{CONTRACTS.filter(item => !availableContractTypes.length || availableContractTypes.includes(item.value)).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-                    {['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' disabled={isRunning} value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
-                    {['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType) && <label>PRICE BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} placeholder='Enter price barrier' /></label>}
-                    {['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(contractType) && <><label>LOWER BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} /></label><label>UPPER BARRIER<input type='number' disabled={isRunning} value={barrier2} onChange={e => setBarrier2(e.target.value)} /></label></>}
-                    {['MULTUP','MULTDOWN'].includes(contractType) && <label>MULTIPLIER<input type='number' min='1' step='1' disabled={isRunning} value={multiplier} onChange={e => setMultiplier(e.target.value)} /></label>}
-                    {contractType === 'ACCU' && <label>ACCUMULATOR GROWTH RATE<input type='number' min='0.001' step='0.001' disabled={isRunning} value={growthRate} onChange={e => setGrowthRate(e.target.value)} /></label>}
-                    {['TICKHIGH','TICKLOW'].includes(contractType) && <label>PREDICTED TICK NUMBER<input type='number' min='1' step='1' disabled={isRunning} value={selectedTick} onChange={e => setSelectedTick(e.target.value)} /></label>}
-                    <label>DURATION UNIT<select value={durationUnit} disabled={isRunning} onChange={e => setDurationUnit(e.target.value as 't' | 's' | 'm' | 'h' | 'd')}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option><option value='h'>Hours</option><option value='d'>Days</option></select></label>
-                    <label>BASE STAKE ({currency})<input type='number' min='0.35' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
-                    <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' disabled={isRunning} checked={martingaleEnabled} onChange={e => setMartingaleEnabled(e.target.checked)} /><small>{martingaleEnabled ? 'ON · next stake increases after a loss' : 'OFF · fixed base stake'}</small></label>
-                    <label className='smart-trader__toggle-row'><span>RECOVERY MODE</span><input type='checkbox' disabled={isRunning} checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} /><small>{recoveryEnabled ? 'ON · manual recovery limit selected below' : 'OFF · not activated automatically'}</small></label>
-                    {recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
-                    <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>
-                    <label>FIXED SESSION PROFIT TARGET ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
-                    <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
-                    <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
-                    <div className='smart-trader__actions'>
-                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !memberAccess || !accessReady}>▶ START</button>
-                        <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
-                    </div>
-                    <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Minimum stake 0.35 · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
-                </aside>
-            </div>
-            {contractConfirmation && <div className={'diamond-bot__confirm-backdrop' + (contractConfirmation.outcome ? ' has-settled ' + contractConfirmation.outcome : '')} role='dialog' aria-modal='true' aria-label='Contract confirmation'>
-                <section className={'diamond-bot__confirm' + (contractConfirmation.outcome ? ' is-' + contractConfirmation.outcome : '')}>
-                    <button className='diamond-bot__confirm-close' type='button' onClick={() => setContractConfirmation(null)} aria-label='Close contract confirmation'>×</button>
-                    <h2>Contract Confirmation</h2>
-                    <div className='diamond-bot__confirm-values'>
-                        <div><b>Potential Payout</b><strong>{contractConfirmation.payout.toFixed(2)} {currency}</strong></div>
-                        <div><b>Total Cost</b><strong>{contractConfirmation.cost.toFixed(2)} {currency}</strong></div>
-                        <div><b>Potential Profit</b><strong>{contractConfirmation.profit.toFixed(2)} {currency}</strong></div>
-                    </div>
-                    <p className='diamond-bot__reference'>Your transaction reference is {contractConfirmation.reference}</p>
-                    <div className='diamond-bot__live-price'>{contractConfirmation.quote}</div>
-                    <div className='diamond-bot__digit-strip' aria-label='Digit outcome display'>
-                        <div className='diamond-bot__digit-market'>Market: {MARKETS.find(item => item.value === contractConfirmation.market)?.label || contractConfirmation.market}</div>
-                        <div className='diamond-bot__digit-row'>{Array.from({ length: 10 }, (_, digit) => {
-                            const type = contractConfirmation.contract;
-                            const barrier = Number(contractConfirmation.barrier);
-                            const wins = type === 'DIGITOVER' ? digit > barrier
-                                : type === 'DIGITUNDER' ? digit < barrier
-                                : type === 'DIGITMATCH' ? digit === barrier
-                                : type === 'DIGITDIFF' ? digit !== barrier
-                                : type === 'DIGITEVEN' ? digit % 2 === 0
-                                : type === 'DIGITODD' ? digit % 2 === 1 : false;
-                            const landed = Number(contractConfirmation.digit) === digit;
-                            return <span key={digit} className={'diamond-bot__digit-cell' + (wins ? ' is-winning' : '') + (landed ? ' is-landed' : '')}>
-                                {digit}{landed && <small>1/1</small>}
-                            </span>;
-                        })}</div>
-                        <b>Last digit: {contractConfirmation.digit}</b>
-                    </div>
-                    {contractConfirmation.outcome ? <div className={'diamond-bot__settlement-result ' + contractConfirmation.outcome}><strong>{contractConfirmation.outcome === 'won' ? '🏆 WIN' : contractConfirmation.outcome === 'lost' ? 'LOSS' : 'BREAKEVEN'}</strong><span>{contractConfirmation.settledProfit !== undefined ? (contractConfirmation.settledProfit > 0 ? '+' : '') + contractConfirmation.settledProfit.toFixed(2) + ' ' + currency : ''}</span>{contractConfirmation.outcome === 'won' && <div className='diamond-bot__total-session-profit'><small>TOTAL SESSION PROFIT</small><strong>{profit > 0 ? '+' : ''}{profit.toFixed(2)} {currency}</strong></div>}<small>Contract settled by Deriv</small></div> : <p className='diamond-bot__confirm-note'>Purchase accepted by Deriv. Payout and profit are potential amounts until Deriv settles the contract.</p>}
-                </section>
-            </div>}
-
-        </main>
-    );
-};
-
-export default SmartTrader;
+export default App;
