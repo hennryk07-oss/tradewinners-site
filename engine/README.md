@@ -1,11 +1,11 @@
 # TradeWinners Python Engine — Phase 1
 
-This is the Python service foundation for TradeWinners SmartTrader. It is intentionally **not a live trading bot** and cannot submit Deriv BUY requests.
+This is the Python service foundation for TradeWinners SmartTrader. It supports account-aware market/risk preparation for explicitly selected Deriv demo and real accounts. It does **not yet submit Deriv BUY requests**.
 
 ## Included
 
 - FastAPI service with a locked-by-default API (TRADEWINNERS_ENGINE_API_KEY).
-- Risk/stake preview that refuses live accounts, enforces broker minimums, balance, daily-loss, trade-count and open-trade limits, and never rounds a stake up.
+- Risk/stake preview for demo and real account snapshots; enforces broker minimums, balance, daily-loss, trade-count and open-trade limits, and never rounds a stake up.
 - Session coordinator with stop and latched emergency-stop behavior.
 - Runtime capability detection for NautilusTrader, Freqtrade, Backtrader and QuantConnect LEAN. Detection is not an integration claim.
 - Docker image for a separate Python compute host.
@@ -26,6 +26,7 @@ Health endpoint: GET /health
 Authenticated endpoints:
 - GET /v1/engines
 - POST /v1/risk/preview
+- POST /v1/deriv/preflight/{account_type} (`demo` or `real`)
 
 Send Authorization: Bearer <TRADEWINNERS_ENGINE_API_KEY> to authenticated endpoints.
 
@@ -53,3 +54,12 @@ The authenticated `POST /v1/deriv/demo/preflight` endpoint combines the existing
 The response includes the fresh proposal and a structured risk decision. This is a **preflight only**: it never submits an order, and `order_submitted` is always false. A rejected stake is not silently resized or increased. A $1 balance will normally be rejected because the configured risk budget is below the $0.35 minimum.
 
 This endpoint is useful for validating account authorization, proposal availability and risk gating before any separate demo execution work is considered. The existing inspection endpoint remains available for proposal inspection without ledger-aware risk evaluation.
+
+
+## Dual-account preflight
+
+The authenticated `POST /v1/deriv/preflight/{account_type}` endpoint supports the user's explicit `demo` or `real` selection. It verifies that the selected account ID belongs to the requested account type, obtains a short-lived account OTP, checks the account balance, requests a fresh proposal, and applies the persistent ledger's account-specific risk context. The response states `order_submitted: false`; this endpoint never places a trade.
+
+The existing `POST /v1/deriv/demo/preflight` endpoint remains for backward compatibility. The risk evaluator no longer rejects real-account snapshots merely because they are real; the same configured risk checks apply to either account type. Real-money use still requires explicit user authorization and independent safeguards.
+
+**Remaining before the Python engine can be called operational:** broker order submission, persistent submission/reconciliation workflow, account-scoped contract monitoring for both account types, SmartTrader-to-Python service integration, a deployed Python runtime, and end-to-end verification. This PR does not claim those pieces are complete.
