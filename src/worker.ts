@@ -401,7 +401,11 @@ export default {
   if (ownerAccessResponse) return ownerAccessResponse;
   const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
   if (pythonPreflightResponse) return pythonPreflightResponse;
-  const pythonContractRefreshResponse = await pythonContractRefreshApi(request, env, url);\n  if (pythonContractRefreshResponse) return pythonContractRefreshResponse;\n  const pythonExecutionResponse = await pythonExecuteApi(request, env, url);\n  if (pythonExecutionResponse) return pythonExecutionResponse;\n  const pythonReconciliationResponse = await pythonBrokerReconciliationApi(request, env, url);
+  const pythonContractRefreshResponse = await pythonContractRefreshApi(request, env, url);
+  if (pythonContractRefreshResponse) return pythonContractRefreshResponse;
+  const pythonExecutionResponse = await pythonExecuteApi(request, env, url);
+  if (pythonExecutionResponse) return pythonExecutionResponse;
+  const pythonReconciliationResponse = await pythonBrokerReconciliationApi(request, env, url);
   if (pythonReconciliationResponse) return pythonReconciliationResponse;
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
