@@ -73,6 +73,7 @@ const SmartTrader = () => {
     const sniperReady = useRef(false);
     const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
+    const brokerReconciliationRef = useRef<{ key: string; attemptedAt: number; complete: boolean } | null>(null);
     const winAudio = useRef<HTMLAudioElement | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
     const [account, setAccount] = useState<DerivAccount | null>(null);
@@ -293,22 +294,71 @@ const SmartTrader = () => {
                 return;
             }
 
-            setPythonEngineStatus('Checking Python risk preflight · ' + accountType.toUpperCase());
             const digitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(current.contractType);
-            void fetch('/api/smart-trader/python-preflight/' + accountType, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
-                body: JSON.stringify({
-                    account_id: selectedAccount.account_id,
-                    symbol: current.symbol,
-                    contract_type: current.contractType,
-                    stake: current.stake,
-                    duration: current.duration,
-                    duration_unit: current.durationUnit,
-                    ...(digitContract ? { barrier: Number(current.barrier) } : {}),
-                }),
-            }).then(async response => {
+            void (async () => {
+                const reconciliationKey = accountType + ':' + selectedAccount.account_id;
+                const previousReconciliation = brokerReconciliationRef.current;
+                const refreshInterval = previousReconciliation?.complete ? 240000 : 60000;
+                const shouldReconcile = !previousReconciliation ||
+                    previousReconciliation.key !== reconciliationKey ||
+                    Date.now() - previousReconciliation.attemptedAt >= refreshInterval;
+                if (shouldReconcile) {
+                    brokerReconciliationRef.current = {
+                        key: reconciliationKey,
+                        attemptedAt: Date.now(),
+                        complete: false,
+                    };
+                    setPythonEngineStatus('Refreshing Deriv broker reconciliation · ' + accountType.toUpperCase());
+                    try {
+                        const reconciliationResponse = await fetch('/api/smart-trader/python-reconciliation/' + accountType, {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
+                            body: JSON.stringify({ account_id: selectedAccount.account_id }),
+                        });
+                        if (!reconciliationResponse.ok) throw new Error('Broker reconciliation unavailable (' + reconciliationResponse.status + ')');
+                        const reconciliation = await reconciliationResponse.json() as {
+                            snapshot_saved?: boolean;
+                            profit_table_complete?: boolean;
+                            broker_contracts_upserted?: number;
+                            external_broker_contracts?: number;
+                        };
+                        const complete = reconciliation.snapshot_saved === true && reconciliation.profit_table_complete === true;
+                        brokerReconciliationRef.current = {
+                            key: reconciliationKey,
+                            attemptedAt: Date.now(),
+                            complete,
+                        };
+                        if (complete) {
+                            log('Deriv broker reconciliation refreshed · ' + Number(reconciliation.broker_contracts_upserted || 0) + ' contracts · ' + accountType.toUpperCase());
+                        } else {
+                            log('Deriv reconciliation returned an incomplete snapshot; Python preflight will ignore it for broker-backed risk.');
+                        }
+                    } catch (reconciliationError) {
+                        brokerReconciliationRef.current = {
+                            key: reconciliationKey,
+                            attemptedAt: Date.now(),
+                            complete: false,
+                        };
+                        log(reconciliationError instanceof Error ? reconciliationError.message : 'Broker reconciliation unavailable; using existing risk context.');
+                    }
+                }
+                if (!running.current || pendingProposalId.current !== id) return;
+                setPythonEngineStatus('Checking Python risk preflight · ' + accountType.toUpperCase());
+                const response = await fetch('/api/smart-trader/python-preflight/' + accountType, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
+                    body: JSON.stringify({
+                        account_id: selectedAccount.account_id,
+                        symbol: current.symbol,
+                        contract_type: current.contractType,
+                        stake: current.stake,
+                        duration: current.duration,
+                        duration_unit: current.durationUnit,
+                        ...(digitContract ? { barrier: Number(current.barrier) } : {}),
+                    }),
+                });
                 if (!running.current || pendingProposalId.current !== id) return;
                 if (response.status === 503) {
                     setPythonEngineStatus('Python host not configured · existing executor continues');
@@ -316,7 +366,7 @@ const SmartTrader = () => {
                     return;
                 }
                 if (!response.ok) throw new Error('Python preflight unavailable (' + response.status + ')');
-                const result = await response.json() as { risk?: { can_trade?: boolean; reason?: string; decision?: string } };
+                const result = await response.json() as { risk?: { can_trade?: boolean; reason?: string; decision?: string }; broker_risk_context?: { eligible?: boolean } };
                 if (typeof result.risk?.can_trade !== 'boolean') throw new Error('Python preflight returned an invalid risk decision.');
                 if (!result.risk.can_trade) {
                     pendingProposal.current = false;
@@ -327,9 +377,10 @@ const SmartTrader = () => {
                     stop('Python risk preflight rejected this trade. Review the stake and account risk limits.');
                     return;
                 }
-                setPythonEngineStatus('Risk approved · ' + accountType.toUpperCase() + ' · ' + current.stake.toFixed(2) + ' ' + current.currency);
+                const brokerRiskStatus = result.broker_risk_context?.eligible ? ' · broker reconciled' : ' · local risk context';
+                setPythonEngineStatus('Risk approved · ' + accountType.toUpperCase() + brokerRiskStatus + ' · ' + current.stake.toFixed(2) + ' ' + current.currency);
                 dispatchProposal();
-            }).catch(error => {
+            })().catch(error => {
                 if (!running.current || pendingProposalId.current !== id) return;
                 setPythonEngineStatus('Python preflight unavailable · existing executor continues');
                 log(error instanceof Error ? error.message : 'Python preflight unavailable; using the existing executor.');
