@@ -111,6 +111,116 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
  } catch { return json({ error: 'Python risk engine is unavailable. The existing JavaScript executor has not been changed.' }, 503); }
 }
 
+
+async function pythonExecuteApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const match = url.pathname.match(/^\/api\/smart-trader\/python-execute\/(demo|real)$/);
+ if (!match) return null;
+ if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ // This is the only 503 that the browser may safely interpret as "Python execution is not configured".
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python execution host is not configured.' }, 503);
+ const authorization = request.headers.get('Authorization') || '';
+ const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before execution.' }, 401);
+ const body = await readJson(request, 12000);
+ const accountType = match[1];
+ if (!body || !validAccountId(body.account_id) ||
+     typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
+     typeof body.contract_type !== 'string' || !/^(CALL|PUT|HIGHER|LOWER|DIGITEVEN|DIGITODD|DIGITOVER|DIGITUNDER|DIGITMATCH|DIGITDIFF)$/.test(body.contract_type) ||
+     !Number.isFinite(Number(body.stake)) || Number(body.stake) <= 0 || Number(body.stake) > 1000 ||
+     !Number.isInteger(body.duration) || Number(body.duration) < 1 || Number(body.duration) > 365 ||
+     typeof body.duration_unit !== 'string' || !/^[smhdt]$/.test(body.duration_unit) ||
+     typeof body.idempotency_key !== 'string' || !/^[A-Za-z0-9_-]{12,128}$/.test(body.idempotency_key) ||
+     typeof body.signal_id !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(body.signal_id) ||
+     (['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(String(body.contract_type)) &&
+      (!Number.isInteger(body.barrier) || Number(body.barrier) < 0 || Number(body.barrier) > 9))) {
+  return json({ error: 'Invalid selected-account Python execution request.' }, 400);
+ }
+ const verified = await verifyDerivAccount(request, body.account_id);
+ if (!verified || verified.account_type !== accountType) return json({ error: 'Selected Deriv account does not match the requested Demo/Real mode.' }, 401);
+ const now = new Date();
+ const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+ const dayEnd = new Date(Date.parse(dayStart) + 24 * 60 * 60 * 1000).toISOString();
+ let d1Risk: { trades_today: number; open_trades: number; realized_daily_loss: number };
+ try {
+  const journal = await env.TRADING_DB.prepare(
+   `SELECT
+      COALESCE(SUM(CASE WHEN t.opened_at >= ? AND t.opened_at < ? THEN 1 ELSE 0 END), 0) AS trades_today,
+      COALESCE(SUM(CASE WHEN t.status IN ('open','unknown') THEN 1 ELSE 0 END), 0) AS open_trades,
+      COALESCE(SUM(CASE WHEN t.settled_at >= ? AND t.settled_at < ? AND t.status IN ('won','lost','sold') AND t.profit < 0 THEN t.profit ELSE 0 END), 0) AS realized_daily_loss
+    FROM trade_executions t
+    INNER JOIN trading_accounts a ON a.account_id = t.account_id
+    WHERE t.account_id = ? AND a.account_type = ?`
+  ).bind(dayStart, dayEnd, dayStart, dayEnd, body.account_id, accountType)
+   .first<{ trades_today: number; open_trades: number; realized_daily_loss: number }>();
+  d1Risk = {
+   trades_today: Math.max(0, Math.min(100000, Number(journal?.trades_today) || 0)),
+   open_trades: Math.max(0, Math.min(100000, Number(journal?.open_trades) || 0)),
+   realized_daily_loss: Math.min(0, Number(journal?.realized_daily_loss) || 0),
+  };
+ } catch { return json({ error: 'The account trading journal could not be checked. No Python BUY was requested.' }, 503); }
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python risk engine URL must use HTTPS.' }, 503);
+  upstreamUrl.pathname = (upstreamUrl.pathname.endsWith('/') ? upstreamUrl.pathname.slice(0, -1) : upstreamUrl.pathname) + '/v1/deriv/' + accountType + '/execute';
+  upstreamUrl.search = ''; upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python risk engine URL is invalid.' }, 503); }
+ try {
+  const upstream = await fetch(upstreamUrl.toString(), {
+   method: 'POST',
+   headers: { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` },
+   body: JSON.stringify({ ...body, access_token: accessToken, d1_trades_today: d1Risk.trades_today,
+     d1_open_trades: d1Risk.open_trades, d1_realized_daily_loss: d1Risk.realized_daily_loss }),
+   signal: AbortSignal.timeout(35000),
+  });
+  const responseBody = await upstream.text();
+  if (responseBody.length > 20000) return json({ error: 'Python execution returned an oversized response. Reconcile the selected Deriv account before retrying.' }, 502);
+  return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch {
+  // A timeout may happen after Deriv accepted the BUY. Never trigger the JS executor as a fallback.
+  return json({ error: 'Python execution response was lost. The BUY outcome may be unknown; reconcile Deriv before retrying.' }, 502);
+ }
+}
+
+
+async function pythonContractRefreshApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const match = url.pathname.match(/^\/api\/smart-trader\/python-contract-refresh\/(demo|real)$/);
+ if (!match) return null;
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python execution host is not configured.' }, 503);
+ const authorization = request.headers.get('Authorization') || '';
+ const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account.' }, 401);
+ const body = await readJson(request, 2048);
+ const accountType = match[1];
+ if (!body || !validAccountId(body.account_id) || typeof body.order_id !== 'string' ||
+     !/^[0-9a-f-]{36}$/i.test(body.order_id)) return json({ error: 'A valid Python order and account are required.' }, 400);
+ const verified = await verifyDerivAccount(request, body.account_id);
+ if (!verified || verified.account_type !== accountType) return json({ error: 'Selected Deriv account does not match the requested Demo/Real mode.' }, 401);
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python risk engine URL must use HTTPS.' }, 503);
+  upstreamUrl.pathname = (upstreamUrl.pathname.endsWith('/') ? upstreamUrl.pathname.slice(0, -1) : upstreamUrl.pathname) +
+    '/v1/deriv/' + accountType + '/contracts/' + body.order_id + '/refresh';
+  upstreamUrl.search = ''; upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python risk engine URL is invalid.' }, 503); }
+ try {
+  const upstream = await fetch(upstreamUrl.toString(), {
+   method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` },
+   body: JSON.stringify({ access_token: accessToken }), signal: AbortSignal.timeout(20000),
+  });
+  const responseBody = await upstream.text();
+  if (responseBody.length > 12000) return json({ error: 'Python contract refresh response was oversized.' }, 502);
+  return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'Python contract settlement could not be confirmed. Reconcile the selected Deriv account.' }, 502); }
+}
+
 async function pythonBrokerReconciliationApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  const match = url.pathname.match(/^\/api\/smart-trader\/python-reconciliation\/(demo|real)$/);
  if (!match) return null;
@@ -291,7 +401,7 @@ export default {
   if (ownerAccessResponse) return ownerAccessResponse;
   const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
   if (pythonPreflightResponse) return pythonPreflightResponse;
-  const pythonReconciliationResponse = await pythonBrokerReconciliationApi(request, env, url);
+  const pythonContractRefreshResponse = await pythonContractRefreshApi(request, env, url);\n  if (pythonContractRefreshResponse) return pythonContractRefreshResponse;\n  const pythonExecutionResponse = await pythonExecuteApi(request, env, url);\n  if (pythonExecutionResponse) return pythonExecutionResponse;\n  const pythonReconciliationResponse = await pythonBrokerReconciliationApi(request, env, url);
   if (pythonReconciliationResponse) return pythonReconciliationResponse;
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;

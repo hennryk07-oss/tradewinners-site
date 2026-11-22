@@ -320,3 +320,38 @@ def test_broker_risk_context_isolated_by_account_type(tmp_path):
     assert demo["eligible"] is True
     assert demo["realized_daily_pnl"] == pytest.approx(-0.4)
     assert real["eligible"] is False
+
+
+
+@pytest.mark.parametrize("contract_type", [
+    "CALL", "PUT", "HIGHER", "LOWER", "DIGITEVEN", "DIGITODD",
+    "DIGITOVER", "DIGITUNDER", "DIGITMATCH", "DIGITDIFF",
+])
+def test_order_intent_accepts_supported_deriv_contract_types(contract_type):
+    saved = intent(contract_type=contract_type)
+    assert saved.contract_type == contract_type
+
+
+def test_fresh_broker_closed_contract_resolves_matching_local_open_exposure(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    order, _ = ledger.prepare(intent())
+    assert ledger.claim_submission(order["order_id"])
+    ledger.record_open(order["order_id"], "998877")
+    now = datetime.now(timezone.utc)
+    now_epoch = int(now.timestamp())
+    day_start_epoch = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    ledger.import_broker_reconciliation({
+        "account_id": "VRTC123456", "account_type": "demo",
+        "date_from": day_start_epoch, "date_to": now_epoch + 300,
+        "fetched_at": now_epoch, "profit_table_complete": True,
+        "open_contracts": [],
+        "closed_trades": [{
+            "contract_id": "998877", "buy_price": 0.5, "sell_price": 0.9,
+            "profit": 0.4, "purchase_time": now_epoch - 120, "sell_time": now_epoch - 60,
+        }],
+    })
+    context = ledger.broker_risk_context("VRTC123456", account_type="demo", as_of=now)
+    assert context["eligible"] is True
+    assert context["open_trades"] == 0
+    assert context["trades_today"] == 1
+    assert context["realized_daily_pnl"] == pytest.approx(0.4)

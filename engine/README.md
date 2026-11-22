@@ -1,6 +1,6 @@
-# TradeWinners Python Engine — Phase 1
+# TradeWinners Python Engine — Risk-Gated Execution
 
-This is the Python service foundation for TradeWinners SmartTrader. It supports account-aware market/risk preparation for explicitly selected Deriv demo and real accounts. It does **not yet submit Deriv BUY requests**.
+This Python service supports account-aware risk checks, broker reconciliation, contract monitoring, and a risk-gated Deriv BUY endpoint for explicitly selected Demo and Real accounts. The BUY route is implemented but is not operational until this service is deployed with persistent storage and the Worker secrets/variables are configured and verified.
 
 ## Included
 
@@ -43,7 +43,7 @@ No compute host, API key, Deriv trading token, or deployment credentials are pre
 - Freqtrade: runtime discovery only; Deriv is not a native exchange integration and requires a purpose-built adapter.
 - Backtrader: research/backtesting role only; not a live order router.
 - QuantConnect LEAN: CLI discovery only; LEAN is a separate .NET engine and needs a compatible brokerage integration.
-- Deriv Direct Execution: deliberately disabled. A server-side Deriv adapter, contract reconciliation, persistent idempotency, account authorization, demo end-to-end tests and explicit live-trading approval are still required.
+- Deriv Direct Execution: a risk-gated, account-verified Python BUY endpoint and SmartTrader route are implemented. Production activation still requires a deployed Python runtime with persistent storage, Worker secrets/variables, automated tests, and verified Demo end-to-end execution before any deliberate Real-account use.
 
 Do not describe any framework as integrated or any trade as executed until those adapters and tests exist.
 
@@ -63,7 +63,7 @@ The authenticated `POST /v1/deriv/preflight/{account_type}` endpoint supports th
 
 The existing `POST /v1/deriv/demo/preflight` endpoint remains for backward compatibility. The risk evaluator no longer rejects real-account snapshots merely because they are real; the same configured risk checks apply to either account type. Real-money use still requires explicit user authorization and independent safeguards.
 
-**Remaining before the Python engine can be called operational:** broker order submission, persistent submission/reconciliation workflow, account-type-verified contract monitoring for both account types, account-type persistence in the order ledger, SmartTrader-to-Python service integration, a deployed Python runtime, and end-to-end verification. This PR does not claim those pieces are complete.
+**Remaining before the Python engine can be called operational:** deploy the Python runtime with persistent storage, configure Worker variables/secrets and the matching host API key, run automated tests, and verify a complete Demo execution/settlement/reconciliation cycle. Real remains selectable but should not be used for verification until Demo is confirmed.
 
 
 ## Dual-account contract monitoring
@@ -102,20 +102,13 @@ For Cloudflare, use the Workers settings UI or Wrangler:
 `PYTHON_RISK_ENGINE_URL` as a Worker variable. Never place either value in
 frontend code, a committed `.env` file, or a public build variable.
 
-The bridge is intentionally **not yet wired into the JavaScript BUY path**. It does
-not change or disable the existing JavaScript executor, does not submit a Python
-BUY, and does not make Demo or Real execution depend on an unconfigured Python
-host. The next integration step is to call this preflight from SmartTrader before
-an eligible proposal is purchased, then apply its structured risk result without
-silently changing the user's stake. Until that UI integration and end-to-end account
-tests are complete, this endpoint is an integration seam only—not proof that the
-Python engine is executing trades.
+The preflight bridge is called by SmartTrader before an eligible proposal is purchased. The later Python execution route obtains its own fresh proposal and repeats the risk check immediately before submission. If the Worker explicitly reports that the Python host is not configured, SmartTrader may use the existing JavaScript executor; ambiguous execution outcomes and other errors never trigger a second BUY. Deployment and end-to-end verification are still required before claiming production Python execution.
 
 ## SmartTrader preflight integration
 
 SmartTrader now requests the Python account preflight before it asks Deriv for the final streaming proposal for supported contracts: CALL, PUT, DIGITEVEN, DIGITODD, DIGITOVER, DIGITUNDER, DIGITMATCH and DIGITDIFF. Digit contracts pass their selected 0–9 barrier through the authenticated Worker proxy to the Python proposal lookup. A rejected risk decision stops that entry; no stake is silently increased or resized.
 
-The integration deliberately preserves the existing JavaScript Deriv BUY executor. If the Python host is not configured (503), or the preflight service is unavailable, SmartTrader reports the condition and continues through the existing JavaScript path rather than permanently blocking trading. Other contract types not yet modeled by this Python preflight also continue through the existing JavaScript path and are marked as not preflighted.
+The integration preserves the existing JavaScript Deriv BUY executor as a controlled fallback only when the Worker explicitly reports that the Python host is not configured. A Python execution timeout, uncertain outcome, account mismatch, risk rejection, or other failure never falls through to JavaScript, preventing duplicate purchases. Contract types not modeled by Python preflight continue through the existing JavaScript path and are marked as not preflighted.
 
 **Important current limitation:** the Python SQLite order ledger is supplemented by the Cloudflare D1 JavaScript trade journal at preflight time (see the D1 supplement below). D1 rows are authenticated browser-reported events, not independently verified broker records, so the combined context is more complete than the Python ledger alone but is not a complete authoritative account-wide risk gate.
 
@@ -163,7 +156,7 @@ Python preflight can now use imported Deriv reconciliation records only when the
 
 Daily realized P/L uses broker-reported profit when present (otherwise sell price minus buy price) for closed contracts sold during the UTC day, plus settled local orders that have no matching broker contract ID. The broker snapshot is ignored for risk calculations when it is stale, incomplete, or does not cover the required UTC interval; the existing local-ledger and D1 supplement remain in use. Demo and Real are queried independently.
 
-This improves broker-backed risk context but is not a guarantee of perfect account-wide reconciliation: it depends on a complete Deriv Profit Table response, a current Portfolio response, correct broker timestamps, and a deployed Python service with persistent storage. No BUY/SELL execution behavior is added or changed. Tests are added for freshness, completeness, contract deduplication, and Demo/Real isolation, but must be run in CI or a local Python environment before release.
+This improves broker-backed risk context but is not a guarantee of perfect account-wide reconciliation: it depends on a complete Deriv Profit Table response, a current Portfolio response, correct broker timestamps, and a deployed Python service with persistent storage. The reconciliation feature itself is read-only. Tests are added for freshness, completeness, contract deduplication, and Demo/Real isolation, but must be run in CI or a local Python environment before release.
 
 
 ## SmartTrader broker reconciliation bridge
@@ -177,4 +170,15 @@ The browser sends only the selected `account_id` and its short-lived Deriv beare
 
 SmartTrader attempts this reconciliation before the selected-account Python preflight. A complete snapshot is refreshed at most once every four minutes per selected account; failed or incomplete attempts are retried after one minute. Demo and Real use separate cache keys. Reconciliation failure is logged and does not disable the existing JavaScript executor; the following preflight still runs and can use its available Python SQLite/D1 context. A successful broker snapshot is eligible for broker-backed risk only while it remains within the Python engine's five-minute freshness window and passes the full-UTC-day completeness checks.
 
-This bridge does not add Python BUY/SELL execution, does not change the JavaScript BUY executor, and does not disable Real accounts. It requires the separate Python FastAPI host and Worker variables/secrets described above. No live Demo/Real run or deployment verification is claimed by this change.
+This reconciliation bridge does not itself submit BUY/SELL orders. Python BUY submission is implemented separately through the authenticated execution endpoint documented below. The JavaScript executor remains available only as the explicit not-configured fallback; Demo and Real remain selectable. The integration requires the separate Python FastAPI host and Worker variables/secrets described above. No live Demo/Real run or deployment verification is claimed.
+
+
+## Python BUY execution and duplicate protection
+
+The authenticated `POST /v1/deriv/{account_type}/execute` endpoint supports the explicitly selected `demo` or `real` account. The Cloudflare Worker exposes matching same-origin routes `/api/smart-trader/python-execute/demo` and `/api/smart-trader/python-execute/real`. The browser forwards the selected account's short-lived Deriv token to the Worker; the Worker verifies the account mode and forwards the token server-to-server with the private engine API key.
+
+Python opens a single selected-account OTP WebSocket session, checks the account balance, requests a fresh proposal, applies the account-scoped risk gate, persists an order intent, and atomically claims its idempotency key before sending one BUY. The broker-confirmed contract ID is saved to the Python order ledger. Supported contract types include CALL, PUT, HIGHER, LOWER and the supported Digit contracts.
+
+A repeated idempotency key never sends a second BUY. A confirmed broker rejection is journaled REJECTED. If the BUY may have reached Deriv but its response is lost, the order is journaled UNKNOWN and is not retried automatically; reconcile the selected account before taking further action. SmartTrader uses the existing JavaScript BUY executor only when the Worker explicitly reports that the Python host is not configured. A timeout, uncertain response, risk rejection, account mismatch, or other execution error never falls through to a second JavaScript BUY.
+
+The Python endpoint and UI integration are code changes only. They do not deploy the Python FastAPI service, provision a free host, configure Worker secrets, or prove a live trade. Before enabling Python execution, deploy the service on a Python-capable host with persistent SQLite storage, configure `PYTHON_RISK_ENGINE_URL` and `TRADEWINNERS_ENGINE_API_KEY` in Cloudflare and the matching engine secret, then verify Demo end-to-end. Only after Demo verification should Real be deliberately selected and tested with a minimal acceptable stake. No profitability is guaranteed.
