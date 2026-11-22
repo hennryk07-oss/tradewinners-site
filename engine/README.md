@@ -154,7 +154,7 @@ The import response reports locally matched contracts, broker contracts absent f
 
 Use authenticated `GET /v1/deriv/{account_type}/reconciliation/summary/{account_id}` to retrieve persisted open/closed broker-contract counts and the latest snapshot metadata.
 
-**Risk-gate limitation remains intentional:** imported broker records are not yet merged into `risk_context`. In particular, a truncated Profit Table snapshot must never be treated as complete account history, and overlapping local/broker records must be deduplicated before any account-wide daily loss or trade-count calculation is enabled. This PR does not claim an authoritative broker-backed risk gate or live account verification.
+**Risk-gate limitation:** broker records are consumed by preflight only when the latest snapshot is complete, covers the full current UTC day, and is no more than five minutes old. A truncated or partial snapshot is never treated as complete account history. Matching local and broker contracts are deduplicated by contract ID. This improves the risk context but does not claim a fully authoritative risk gate or live account verification.
 
 
 ## Fresh broker-backed risk context
