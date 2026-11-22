@@ -117,10 +117,16 @@ SmartTrader now requests the Python account preflight before it asks Deriv for t
 
 The integration deliberately preserves the existing JavaScript Deriv BUY executor. If the Python host is not configured (503), or the preflight service is unavailable, SmartTrader reports the condition and continues through the existing JavaScript path rather than permanently blocking trading. Other contract types not yet modeled by this Python preflight also continue through the existing JavaScript path and are marked as not preflighted.
 
-**Important current limitation:** the Python SQLite order ledger is not yet synchronized with the existing Cloudflare D1 JavaScript trade journal. Therefore the current preflight's account balance/stake checks are available, but its daily P/L, trade-count and open-contract context may not include contracts opened by the JavaScript executor. Do not treat this as a complete account-wide risk gate until that journal synchronization is implemented and tested.
+**Important current limitation:** the Python SQLite order ledger is supplemented by the Cloudflare D1 JavaScript trade journal at preflight time (see the D1 supplement below). D1 rows are authenticated browser-reported events, not independently verified broker records, so the combined context is more complete than the Python ledger alone but is not a complete authoritative account-wide risk gate.
 
 The Python service must be deployed and both Worker settings configured before successful preflight responses can occur. This integration has not yet been verified against live Demo or Real accounts.
 
 ## Follow-up validation fix
 
 The Cloudflare Worker proxy validates the same ten contract types supported by the Python preflight, including Digit Over, Under, Matches and Differs. It also rejects missing or out-of-range (0–9) barriers for those four contracts before forwarding the request. This keeps the Worker boundary aligned with the Python request model.
+
+## Cloudflare D1 risk-context supplement
+
+The Worker now queries the selected account's Cloudflare D1 `trade_executions` journal before forwarding a Python preflight request. It passes today's UTC trade count, current open/unknown count, and negative realized P/L for the selected Demo or Real account. Python combines these with its SQLite ledger conservatively: trade and open counts use the larger source, and realized P/L uses the more negative value. Positive D1-reported profit never offsets a loss. The Worker returns 503 if it cannot read the D1 journal, allowing the existing frontend's documented fallback behavior.
+
+**Important trust limitation:** D1 trade rows are currently written from authenticated browser-reported Deriv events (`source='deriv-client-event'`). They are not independently verified against a complete Deriv statement. This supplement improves continuity between the JavaScript executor and Python preflight, but it is not an authoritative account-wide risk ledger and must not be represented as one. Broker-side reconciliation of all trades, settlements, and open contracts remains required. Demo and Real rows are filtered by the verified account ID and account type.

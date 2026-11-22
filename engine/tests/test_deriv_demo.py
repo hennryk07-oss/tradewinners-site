@@ -88,3 +88,48 @@ def test_digit_contract_request_validates_barrier_range():
             duration_unit="t",
             barrier=10,
         )
+
+def test_preflight_d1_risk_context_accepts_only_conservative_values():
+    request = DerivDemoRequest(
+        access_token="temporary-secret-token",
+        account_id="CR123456",
+        symbol="R_100",
+        contract_type="CALL",
+        stake=0.35,
+        duration=1,
+        duration_unit="m",
+        d1_trades_today=4,
+        d1_open_trades=1,
+        d1_realized_daily_loss=-0.75,
+    )
+    assert request.d1_trades_today == 4
+    assert request.d1_open_trades == 1
+    assert request.d1_realized_daily_loss == -0.75
+
+
+def test_preflight_d1_risk_context_rejects_positive_reported_profit():
+    with pytest.raises(ValidationError):
+        DerivDemoRequest(
+            access_token="temporary-secret-token",
+            account_id="CR123456",
+            symbol="R_100",
+            contract_type="CALL",
+            stake=0.35,
+            duration=1,
+            duration_unit="m",
+            d1_realized_daily_loss=0.50,
+        )
+
+
+def test_preflight_d1_risk_context_rejects_unbounded_counts():
+    with pytest.raises(ValidationError):
+        DerivDemoRequest(
+            access_token="temporary-secret-token",
+            account_id="CR123456",
+            symbol="R_100",
+            contract_type="CALL",
+            stake=0.35,
+            duration=1,
+            duration_unit="m",
+            d1_trades_today=100001,
+        )

@@ -135,6 +135,9 @@ async def preflight_deriv_demo_trade(request: DerivDemoRequest):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     context = order_ledger.risk_context(request.account_id, account_type="demo")
+    context["trades_today"] = max(context["trades_today"], request.d1_trades_today)
+    context["open_trades"] = max(context["open_trades"], request.d1_open_trades)
+    context["realized_daily_pnl"] = min(context["realized_daily_pnl"], request.d1_realized_daily_loss)
     decision = evaluate_stake(StakeRequest(
         account=AccountSnapshot(
             account_id=request.account_id,
@@ -155,6 +158,8 @@ async def preflight_deriv_demo_trade(request: DerivDemoRequest):
         **snapshot,
         "risk": decision.model_dump(),
         "order_submitted": False,
+        "risk_context_sources": ["python_sqlite_ledger", "cloudflare_d1_client_reported_journal"],
+        "risk_context_note": "D1 trade events are authenticated client reports, not an authoritative Deriv statement. Trade counts/open exposure use the more conservative source; only reported D1 losses are applied, and reported profits never offset losses.",
         "message": "Demo account and proposal checked. Risk limits evaluated. No order was submitted.",
     }
 
@@ -180,6 +185,9 @@ async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     context = order_ledger.risk_context(request.account_id, account_type=account_type)
+    context["trades_today"] = max(context["trades_today"], request.d1_trades_today)
+    context["open_trades"] = max(context["open_trades"], request.d1_open_trades)
+    context["realized_daily_pnl"] = min(context["realized_daily_pnl"], request.d1_realized_daily_loss)
     decision = evaluate_stake(StakeRequest(
         account=AccountSnapshot(
             account_id=request.account_id,
@@ -200,6 +208,8 @@ async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
         **snapshot,
         "risk": decision.model_dump(),
         "order_submitted": False,
+        "risk_context_sources": ["python_sqlite_ledger", "cloudflare_d1_client_reported_journal"],
+        "risk_context_note": "D1 trade events are authenticated client reports, not an authoritative Deriv statement. Trade counts/open exposure use the more conservative source; only reported D1 losses are applied, and reported profits never offset losses.",
         "message": f"{account_type.title()} account verified and risk limits evaluated. No order was submitted.",
     }
 

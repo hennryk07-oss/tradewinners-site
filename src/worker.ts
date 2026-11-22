@@ -64,6 +64,32 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
       (!Number.isInteger(body.barrier) || Number(body.barrier) < 0 || Number(body.barrier) > 9))) {
   return json({ error: 'Invalid selected-account Python preflight request.' }, 400);
  }
+ // Supplement the Python ledger with account-scoped D1 activity. These rows originate
+ // from authenticated browser events, so losses are used conservatively and this
+ // snapshot is explicitly not treated as a broker-authoritative statement.
+ const now = new Date();
+ const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+ const dayEnd = new Date(Date.parse(dayStart) + 24 * 60 * 60 * 1000).toISOString();
+ let d1Risk: { trades_today: number; open_trades: number; realized_daily_loss: number };
+ try {
+  const journal = await env.TRADING_DB.prepare(
+   `SELECT
+      COALESCE(SUM(CASE WHEN t.opened_at >= ? AND t.opened_at < ? THEN 1 ELSE 0 END), 0) AS trades_today,
+      COALESCE(SUM(CASE WHEN t.status IN ('open','unknown') THEN 1 ELSE 0 END), 0) AS open_trades,
+      COALESCE(SUM(CASE WHEN t.settled_at >= ? AND t.settled_at < ? AND t.status IN ('won','lost','sold') AND t.profit < 0 THEN t.profit ELSE 0 END), 0) AS realized_daily_loss
+    FROM trade_executions t
+    INNER JOIN trading_accounts a ON a.account_id = t.account_id
+    WHERE t.account_id = ? AND a.account_type = ?`
+  ).bind(dayStart, dayEnd, dayStart, dayEnd, body.account_id, accountType)
+   .first<{ trades_today: number; open_trades: number; realized_daily_loss: number }>();
+  d1Risk = {
+   trades_today: Math.max(0, Math.min(100000, Number(journal?.trades_today) || 0)),
+   open_trades: Math.max(0, Math.min(100000, Number(journal?.open_trades) || 0)),
+   realized_daily_loss: Math.min(0, Number(journal?.realized_daily_loss) || 0),
+  };
+ } catch {
+  return json({ error: 'The account trading journal could not be checked for risk context.' }, 503);
+ }
  let upstreamUrl: URL;
  try {
   upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
@@ -76,7 +102,7 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
   const upstream = await fetch(upstreamUrl.toString(), {
    method: 'POST',
    headers: { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` },
-   body: JSON.stringify({ ...body, access_token: accessToken }),
+   body: JSON.stringify({ ...body, access_token: accessToken, d1_trades_today: d1Risk.trades_today, d1_open_trades: d1Risk.open_trades, d1_realized_daily_loss: d1Risk.realized_daily_loss }),
    signal: AbortSignal.timeout(20000),
   });
   const responseBody = await upstream.text();
