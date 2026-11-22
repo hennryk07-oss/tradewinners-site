@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
 import {
     getAuthInfo,
     initiateLogin,
@@ -52,9 +51,10 @@ const digitFromQuote = (quote: number, pipSize: number) => {
 };
 
 const SmartTrader = () => {
-    const navigate = useNavigate();
-    const [memberAccess, setMemberAccess] = useState(false);
-    const [membershipEnforced, setMembershipEnforced] = useState(false);
+    const [ownerAccess, setOwnerAccess] = useState(false);
+    const [ownerCode, setOwnerCode] = useState('');
+    const [ownerCodeError, setOwnerCodeError] = useState('');
+    const [ownerCodeBusy, setOwnerCodeBusy] = useState(false);
     const [accessReady, setAccessReady] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const reqId = useRef(20);
@@ -561,26 +561,14 @@ const SmartTrader = () => {
 
     const restore = useCallback(async () => {
         try {
-            const statusResponse = await fetch('/api/seven7/status', { credentials: 'same-origin' });
-            const status = statusResponse.ok ? await statusResponse.json() as { membership_enforced?: boolean } : { membership_enforced: false };
-            setMembershipEnforced(Boolean(status.membership_enforced));
-            if (status.membership_enforced) {
-                const memberResponse = await fetch('/api/seven7/me', { credentials: 'same-origin' });
-                const memberData = memberResponse.ok ? await memberResponse.json() as { member?: { role?: string; membership_status?: string } } : null;
-                if (!memberData?.member || (memberData.member.role !== 'admin' && memberData.member.membership_status !== 'active')) {
-                    setMemberAccess(false);
-                    setAccessReady(true);
-                    navigate('/member', { replace: true });
-                    return;
-                }
-            }
-            // Keep the already-working bot available until the owner finishes configuring the mailer,
-            // session secrets and first administrator. Enforcement then switches on automatically.
-            setMemberAccess(true);
+            const response = await fetch('/api/smart-trader/access', { credentials: 'same-origin' });
+            const status = response.ok ? await response.json() as { authorized?: boolean } : { authorized: false };
+            setOwnerAccess(Boolean(status.authorized));
             setAccessReady(true);
+            if (!status.authorized) return;
         } catch {
+            setOwnerAccess(false);
             setAccessReady(true);
-            navigate('/member', { replace: true });
             return;
         }
         const auth = getAuthInfo();
@@ -610,20 +598,6 @@ const SmartTrader = () => {
             socket.current?.close();
         };
     }, [restore]);
-
-    useEffect(() => {
-        if (!memberAccess || !membershipEnforced) return;
-        const sendPresence = () => {
-            void fetch('/api/seven7/bot-presence', {
-                method: 'POST', credentials: 'same-origin',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ is_running: isRunning, account_id: account?.account_id || null }),
-            }).catch(() => undefined);
-        };
-        sendPresence();
-        const timer = window.setInterval(sendPresence, 25000);
-        return () => { window.clearInterval(timer); if (isRunning) void fetch('/api/seven7/bot-presence', { method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body:JSON.stringify({is_running:false,account_id:account?.account_id||null}) }).catch(() => undefined); };
-    }, [memberAccess, membershipEnforced, isRunning, account?.account_id]);
 
     useEffect(() => {
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
@@ -672,7 +646,6 @@ const SmartTrader = () => {
 
     const start = () => {
         setError('');
-        if (!memberAccess) { setError('An active SEVEN 7 membership is required to start Smart Trader Diamond.'); navigate('/member'); return; }
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) {
             setError('Connect your Deriv account first.');
             return;
@@ -768,10 +741,22 @@ const SmartTrader = () => {
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
+    const unlockOwner = async (event: React.FormEvent) => {
+        event.preventDefault(); setOwnerCodeError(''); setOwnerCodeBusy(true);
+        try {
+            const response = await fetch('/api/smart-trader/access', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: ownerCode }) });
+            const result = await response.json().catch(() => ({})) as { error?: string; authorized?: boolean };
+            if (!response.ok || !result.authorized) throw new Error(result.error || 'Owner access could not be verified.');
+            setOwnerAccess(true); setOwnerCode(''); setAccessReady(true); void restore();
+        } catch (error) { setOwnerCodeError(error instanceof Error ? error.message : 'Unable to unlock Smart Trader Diamond.'); }
+        finally { setOwnerCodeBusy(false); }
+    };
+
+    if (!accessReady) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking private access</h2><p>Securing Smart Trader Diamond…</p></section></div></main>;
+    if (!ownerAccess) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop'><section className='diamond-bot__connection-card' style={{ maxWidth: 440, padding: 28 }}><div className='diamond-bot__connection-core'>🔐</div><small>SEVEN 7 · OWNER ONLY</small><h2>Smart Trader Diamond is locked</h2><p>Enter your private owner access code to open this trading workspace.</p><form onSubmit={unlockOwner} style={{ display: 'grid', gap: 12 }}><input aria-label='Owner access code' type='password' autoComplete='off' value={ownerCode} onChange={event => setOwnerCode(event.target.value)} required minLength={32} placeholder='Enter private owner code' style={{ padding: 14, borderRadius: 8, width: '100%' }} /><button type='submit' disabled={ownerCodeBusy || !ownerCode}>{ownerCodeBusy ? 'VERIFYING…' : 'UNLOCK DIAMOND'}</button></form>{ownerCodeError && <p role='alert'>{ownerCodeError}</p>}<p style={{ opacity: .7, fontSize: 12 }}>This private code is separate from your Deriv login. Keep it secret.</p></section></div></main>;
 
     return (
         <main className='smart-trader'>
-            {!accessReady && <div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking SEVEN 7 membership</h2><p>Securing your member session…</p></section></div>}
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>SEVEN 7 · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
@@ -821,7 +806,7 @@ const SmartTrader = () => {
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
                     <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
                     <div className='smart-trader__actions'>
-                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !memberAccess || !accessReady}>▶ START</button>
+                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !ownerAccess || !accessReady}>▶ START</button>
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
                     <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Minimum stake 0.35 · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>

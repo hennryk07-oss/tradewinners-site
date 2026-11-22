@@ -1,9 +1,7 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void };
-import { handleSeven7MemberApi, notifySeven7TradingEvent } from './seven7/member-api';
-interface Env { SEVEN7_SESSION_SECRET?: string; SEVEN7_BOOTSTRAP_SECRET?: string; SEVEN7_EMAIL_WEBHOOK_URL?: string; SEVEN7_EMAIL_WEBHOOK_SECRET?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -27,9 +25,26 @@ async function verifyDerivAccount(request: Request, accountId: string): Promise<
  } catch { return null; }
 }
 
+const OWNER_COOKIE = 'diamond_owner_access';
+const constantTimeEqual = (a: string, b: string) => { let diff = a.length ^ b.length; const size = Math.max(a.length, b.length); for (let i = 0; i < size; i++) diff |= (a.charCodeAt(i % (a.length || 1)) || 0) ^ (b.charCodeAt(i % (b.length || 1)) || 0); return diff === 0; };
+const ownerCookieValue = (request: Request) => (request.headers.get('Cookie') || '').split(';').map(part => part.trim()).find(part => part.startsWith(`${OWNER_COOKIE}=`))?.slice(OWNER_COOKIE.length + 1) || '';
+const hasDiamondOwnerAccess = (request: Request, env: Env) => Boolean(env.SMART_TRADER_OWNER_ACCESS_CODE && env.SMART_TRADER_OWNER_ACCESS_CODE.length >= 32 && constantTimeEqual(ownerCookieValue(request), env.SMART_TRADER_OWNER_ACCESS_CODE));
+async function smartTraderOwnerAccessApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (url.pathname !== '/api/smart-trader/access') return null;
+ const origin = request.headers.get('Origin');
+ if ((origin && origin !== url.origin) || (request.method !== 'GET' && origin !== url.origin)) return json({ error: 'Invalid request origin.' }, 403);
+ if (!env.SMART_TRADER_OWNER_ACCESS_CODE || env.SMART_TRADER_OWNER_ACCESS_CODE.length < 32) return json({ error: 'Owner access is not configured. Contact the site owner.' }, 503);
+ if (request.method === 'GET') return json({ authorized: hasDiamondOwnerAccess(request, env) });
+ if (request.method === 'DELETE') return json({ ok: true }, 200, { 'set-cookie': `${OWNER_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` });
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ const body = await readJson(request, 2048);
+ if (typeof body?.code !== 'string' || !constantTimeEqual(body.code, env.SMART_TRADER_OWNER_ACCESS_CODE)) return json({ error: 'Incorrect owner access code.' }, 401);
+ return json({ ok: true, authorized: true }, 200, { 'set-cookie': `${OWNER_COOKIE}=${env.SMART_TRADER_OWNER_ACCESS_CODE}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800` });
+}
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-shadow') return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
+ if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  const body = await readJson(request, 80000);
@@ -50,7 +65,7 @@ async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Re
  } catch { return json({ error: 'Python background engine is temporarily unavailable.' }, 503); }
 }
 
-async function tradingApi(request: Request, env: Env, url: URL, ctx: WorkerExecutionContext): Promise<Response | null> {
+async function tradingApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (!url.pathname.startsWith('/api/trading/')) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  const origin = request.headers.get('Origin');
@@ -94,7 +109,6 @@ async function tradingApi(request: Request, env: Env, url: URL, ctx: WorkerExecu
    const serialized = JSON.stringify(details);
    if (serialized.length > 8000) return json({ error: 'Event details exceed the allowed size.' }, 413);
    await env.TRADING_DB.prepare('INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)').bind(eventId, account.account_id, eventType, serialized).run();
-   if (['buy_confirmed','contract_settled','target_profit_reached','risk_limit_reached','connection_lost','buy_failed'].includes(eventType)) ctx.waitUntil(notifySeven7TradingEvent(env, account.account_id, eventId, eventType, details as Record<string, unknown>).catch(() => undefined));
    return json({ accepted: true, event_id: eventId });
   }
   if (url.pathname === '/api/trading/trades' && request.method === 'POST') {
@@ -114,7 +128,7 @@ async function tradingApi(request: Request, env: Env, url: URL, ctx: WorkerExecu
 }
 
 export default {
- async fetch(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
+ async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === '/api/deriv/oauth/token') {
    if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -146,11 +160,12 @@ export default {
     });
    } catch { return json({ error: 'Deriv authentication is temporarily unavailable. Please try again.' }, 502); }
   }
+  const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
+  if (ownerAccessResponse) return ownerAccessResponse;
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
-  const memberResponse = await handleSeven7MemberApi(request, env, url);
-  if (memberResponse) return memberResponse;
-  const tradingResponse = await tradingApi(request, env, url, ctx);
+  if (url.pathname.startsWith('/api/seven7/')) return json({ error: 'SEVEN 7 account login and email services have been retired.' }, 410);
+  const tradingResponse = await tradingApi(request, env, url);
   if (tradingResponse) return tradingResponse;
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
   if (!isPaymentApi) {
