@@ -20,6 +20,9 @@ class DerivDemoRequest(BaseModel):
     duration: int = Field(ge=1, le=365)
     duration_unit: str
     barrier: int | None = Field(default=None, ge=0, le=9)
+    d1_trades_today: int = Field(default=0, ge=0, le=100000)
+    d1_open_trades: int = Field(default=0, ge=0, le=100000)
+    d1_realized_daily_loss: float = Field(default=0, le=0, ge=-1000000000)
 
     @field_validator("contract_type")
     @classmethod
