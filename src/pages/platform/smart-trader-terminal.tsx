@@ -572,18 +572,21 @@ const SmartTrader = () => {
                                 signal_id: 'diamond-signal-' + crypto.randomUUID(),
                             }),
                         });
-                        if (executionResponse.status === 503) {
+                        const executionBody = await executionResponse.json().catch(() => ({})) as { error?: string; detail?: string };
+                        const hostNotConfigured = executionResponse.status === 503 &&
+                            (executionBody.error === 'Python execution host is not configured.' ||
+                             (typeof executionBody.detail === 'string' && executionBody.detail.startsWith('Engine API is locked')));
+                        if (hostNotConfigured) {
                             pendingBuyId.current = 0;
                             setPythonEngineStatus('Python host not configured · using existing JavaScript executor');
-                            setSignal('Python unavailable · submitting the validated live quote through the existing executor');
+                            setSignal('Python host not configured · submitting the validated live quote through the existing executor');
                             send({ buy: proposal.id, price: amount, req_id: buyReqId });
                             return;
                         }
                         if (!executionResponse.ok) {
-                            const failure = await executionResponse.json().catch(() => ({})) as { error?: string; detail?: string };
-                            throw new Error(failure.detail || failure.error || 'Python execution failed (' + executionResponse.status + '). Reconcile Deriv before retrying.');
+                            throw new Error(executionBody.detail || executionBody.error || 'Python execution failed (' + executionResponse.status + '). Reconcile Deriv before retrying.');
                         }
-                        const execution = await executionResponse.json() as {
+                        const execution = executionBody as {
                             order_submitted?: boolean; contract_id?: string; transaction_id?: string;
                             buy_price?: number; payout?: number; message?: string;
                             order?: { status?: string; order_id?: string };
