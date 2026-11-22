@@ -66,7 +66,7 @@ const SmartTrader = () => {
     const pendingProposalId = useRef(0);
     const pendingBuyId = useRef(0);
     const proposalSubscriptionId = useRef<number | null>(null);
-    const openTrade = useRef<OpenTrade | null>(null);
+    const openTrade = useRef<OpenTrade | null>(null);\n    const pythonOrderRef = useRef<{ order_id: string; account_type: 'demo' | 'real'; account_id: string } | null>(null);
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
@@ -601,7 +601,7 @@ const SmartTrader = () => {
                         }
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                         proposalSubscriptionId.current = null;
-                        const contractId = Number(execution.contract_id);
+                        if (execution.order?.order_id) pythonOrderRef.current = { order_id: execution.order.order_id, account_type: selectedType, account_id: selected.account_id };\n                        const contractId = Number(execution.contract_id);
                         const paid = Number(execution.buy_price || amount);
                         const payout = Number(execution.payout || 0);
                         openTrade.current = { contract_id: contractId, buy_price: paid, payout };
@@ -671,6 +671,23 @@ const SmartTrader = () => {
                 const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
                 recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
                 recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
+                const pythonOrder = pythonOrderRef.current;
+                const settlementAuth = getAuthInfo();
+                if (pythonOrder && settlementAuth?.access_token && pythonOrder.account_id === accountRef.current?.account_id &&
+                    pythonOrder.account_type === accountRef.current?.account_type) {
+                    void fetch('/api/smart-trader/python-contract-refresh/' + pythonOrder.account_type, {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + settlementAuth.access_token },
+                        body: JSON.stringify({ account_id: pythonOrder.account_id, order_id: pythonOrder.order_id }),
+                    }).then(async response => {
+                        if (!response.ok) throw new Error('Python order settlement sync failed (' + response.status + ')');
+                        const result = await response.json() as { order_status?: string };
+                        if (result.order_status === 'SETTLED') {
+                            pythonOrderRef.current = null;
+                            log('Python order ledger synchronized with Deriv settlement.');
+                        }
+                    }).catch(error => log(error instanceof Error ? error.message : 'Python settlement sync is pending broker reconciliation.'));
+                }
                 if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing SEVEN 7 win chime.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
