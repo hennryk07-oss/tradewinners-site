@@ -277,7 +277,7 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
             requested_stake=request.stake,
         ))
         if not decision.can_trade:
-            raise ValueError(decision.reason or "The selected account did not pass risk limits.")
+            raise HTTPException(status_code=409, detail=decision.reason or "The selected account did not pass risk limits.")
         intent = OrderIntent(
             account_id=request.account_id, account_type=account_type,
             idempotency_key=request.idempotency_key, signal_id=request.signal_id,
