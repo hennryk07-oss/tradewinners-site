@@ -520,6 +520,7 @@ class OrderLedger:
             row["contract_id"] or f"local:{row['order_id']}"
             for row in local_rows
             if row["status"] in {"SUBMITTING", "OPEN", "UNKNOWN"}
+            and (not row["contract_id"] or row["contract_id"] not in broker_ids)
         }
         open_ids = broker_open | local_open
 
