@@ -130,3 +130,17 @@ The Cloudflare Worker proxy validates the same ten contract types supported by t
 The Worker now queries the selected account's Cloudflare D1 `trade_executions` journal before forwarding a Python preflight request. It passes today's UTC trade count, current open/unknown count, and negative realized P/L for the selected Demo or Real account. Python combines these with its SQLite ledger conservatively: trade and open counts use the larger source, and realized P/L uses the more negative value. Positive D1-reported profit never offsets a loss. The Worker returns 503 if it cannot read the D1 journal, allowing the existing frontend's documented fallback behavior.
 
 **Important trust limitation:** D1 trade rows are currently written from authenticated browser-reported Deriv events (`source='deriv-client-event'`). They are not independently verified against a complete Deriv statement. This supplement improves continuity between the JavaScript executor and Python preflight, but it is not an authoritative account-wide risk ledger and must not be represented as one. Broker-side reconciliation of all trades, settlements, and open contracts remains required. Demo and Real rows are filtered by the verified account ID and account type.
+
+
+## Read-only Deriv broker reconciliation preview
+
+The authenticated `POST /v1/deriv/{account_type}/reconciliation/preview` endpoint retrieves a broker-side snapshot for the explicitly selected `demo` or `real` account. Its request contains `access_token`, `account_id`, and UTC epoch-second `date_from` / `date_to` values.
+
+The service verifies the selected account ID and Deriv-reported account type, obtains a short-lived OTP WebSocket URL, checks that URL's Demo/Real mode, then reads:
+
+- `portfolio: 1` for currently open positions;
+- `profit_table: 1` for closed-trade profit records, with `description: 1`, `sort: "DESC"`, and `limit: 500` per page.
+
+Profit Table's documented maximum page size is 500. The reader advances `offset` until a short page is returned, with a hard 10,000-record ceiling. If that ceiling is reached while a full page is still being returned, the response marks `profit_table_complete: false` and `profit_table_truncated: true`; callers must not treat that snapshot as complete history.
+
+This endpoint is intentionally read-only. It returns normalized broker records but does not write them into SQLite, modify D1, create order intents, or submit BUY/SELL requests. It is a reconciliation preview, not yet an authoritative merged risk ledger. Durable idempotent import, broker-vs-local discrepancy handling, Worker proxy wiring, and Demo/Real end-to-end verification remain separate work. Access tokens and OTP WebSocket URLs are not returned in the response.
