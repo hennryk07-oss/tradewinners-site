@@ -253,6 +253,11 @@ def test_broker_risk_context_uses_fresh_complete_snapshot_and_deduplicates_local
     order, _ = ledger.prepare(intent())
     ledger.claim_submission(order["order_id"])
     ledger.record_open(order["order_id"], "123456")
+    with ledger._connection() as conn:
+        conn.execute(
+            "UPDATE orders SET created_at=? WHERE order_id=?",
+            ("2026-11-22T09:00:00+00:00", order["order_id"]),
+        )
 
     ledger.import_broker_reconciliation(broker_snapshot(
         open_contracts=[{
