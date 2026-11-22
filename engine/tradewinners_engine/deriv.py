@@ -103,7 +103,7 @@ async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: s
                 raise DerivConnectionError("Deriv did not return the account currency.")
             otp_response = await client.post(f"/trading/v1/options/accounts/{account_id}/otp")
             if otp_response.status_code != 200:
-                raise DerivConnectionError("Deriv could not issue a demo WebSocket session.")
+                raise DerivConnectionError(f"Deriv could not issue the selected {account_type} WebSocket session.")
             otp_data = otp_response.json().get("data", {})
             ws_url = otp_data.get("url")
             expected_ws_prefix = f"wss://api.derivws.com/trading/v1/options/ws/{account_type}?"
