@@ -21,6 +21,7 @@ class OrderIntent(BaseModel):
     """A durable, non-executable order instruction. Never contains credentials."""
     model_config = ConfigDict(extra="forbid")
     account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
+    account_type: str = Field(default="demo", pattern=r"^(demo|real)$")
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
@@ -72,6 +73,7 @@ class OrderLedger:
                 CREATE TABLE IF NOT EXISTS orders (
                     order_id TEXT PRIMARY KEY,
                     account_id TEXT NOT NULL,
+                    account_type TEXT NOT NULL DEFAULT 'demo' CHECK(account_type IN ('demo','real')),
                     idempotency_key TEXT NOT NULL,
                     request_hash TEXT NOT NULL,
                     signal_id TEXT NOT NULL,
@@ -103,6 +105,20 @@ class OrderLedger:
                 CREATE INDEX IF NOT EXISTS idx_order_events_order
                     ON order_events(order_id, event_id);
             """)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(orders)").fetchall()}
+            if "account_type" not in columns:
+                conn.execute(
+                    "ALTER TABLE orders ADD COLUMN account_type TEXT NOT NULL DEFAULT 'demo' "
+                    "CHECK(account_type IN ('demo','real'))"
+                )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_orders_account_type_status "
+                "ON orders(account_type, account_id, status)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_orders_account_type_created "
+                "ON orders(account_type, account_id, created_at)"
+            )
 
     @staticmethod
     def _request_data(intent: OrderIntent) -> dict[str, Any]:
@@ -123,8 +139,8 @@ class OrderLedger:
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             existing = conn.execute(
-                "SELECT * FROM orders WHERE account_id=? AND idempotency_key=?",
-                (intent.account_id, intent.idempotency_key),
+                "SELECT * FROM orders WHERE account_type=? AND account_id=? AND idempotency_key=?",
+                (intent.account_type, intent.account_id, intent.idempotency_key),
             ).fetchone()
             if existing:
                 if existing["request_hash"] != digest:
@@ -133,10 +149,10 @@ class OrderLedger:
                 conn.commit()
                 return self._row(existing), False
             conn.execute("""
-                INSERT INTO orders(order_id,account_id,idempotency_key,request_hash,signal_id,
+                INSERT INTO orders(order_id,account_id,account_type,idempotency_key,request_hash,signal_id,
                     symbol,contract_type,stake,proposal_id,status,created_at,updated_at)
-                VALUES(?,?,?,?,?,?,?,?,?,'PREPARED',?,?)
-            """, (order_id, intent.account_id, intent.idempotency_key, digest,
+                VALUES(?,?,?,?,?,?,?,?,?,?, 'PREPARED',?,?)
+            """, (order_id, intent.account_id, intent.account_type, intent.idempotency_key, digest,
                   intent.signal_id, intent.symbol, intent.contract_type, intent.stake,
                   intent.proposal_id, now, now))
             self._append_event(conn, order_id, "INTENT_PREPARED")
@@ -167,13 +183,15 @@ class OrderLedger:
             ]
             return item
 
-    def risk_context(self, account_id: str, *, as_of: datetime | None = None) -> dict[str, Any]:
+    def risk_context(self, account_id: str, *, account_type: str = "demo", as_of: datetime | None = None) -> dict[str, Any]:
         """Derive daily trade counts, unresolved exposure and realized P/L from the journal.
 
         UNKNOWN is deliberately counted as open exposure because a broker submission may
         have succeeded even when its response was lost. PREPARED intents are not trades.
         All day boundaries and comparisons use UTC.
         """
+        if account_type not in {"demo", "real"}:
+            raise ValueError("account_type must be demo or real.")
         moment = as_of or datetime.now(timezone.utc)
         if moment.tzinfo is None:
             raise ValueError("as_of must be timezone-aware.")
@@ -183,8 +201,8 @@ class OrderLedger:
         with self._connection() as conn:
             rows = conn.execute(
                 """SELECT status, created_at, updated_at, result_json
-                   FROM orders WHERE account_id=? AND created_at>=? AND created_at<=?""",
-                (account_id, day_start, moment_iso),
+                   FROM orders WHERE account_type=? AND account_id=? AND created_at>=? AND created_at<=?""",
+                (account_type, account_id, day_start, moment_iso),
             ).fetchall()
             trades_today = sum(1 for row in rows if row["status"] != "PREPARED")
             open_trades = sum(
@@ -192,8 +210,8 @@ class OrderLedger:
             )
             settled = conn.execute(
                 """SELECT result_json FROM orders
-                   WHERE account_id=? AND status='SETTLED' AND updated_at>=? AND updated_at<=?""",
-                (account_id, day_start, moment_iso),
+                   WHERE account_type=? AND account_id=? AND status='SETTLED' AND updated_at>=? AND updated_at<=?""",
+                (account_type, account_id, day_start, moment_iso),
             ).fetchall()
         realized_daily_pnl = 0.0
         for row in settled:
@@ -205,6 +223,7 @@ class OrderLedger:
                 continue
         return {
             "account_id": account_id,
+            "account_type": account_type,
             "realized_daily_pnl": realized_daily_pnl,
             "trades_today": trades_today,
             "open_trades": open_trades,

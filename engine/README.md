@@ -71,3 +71,8 @@ The existing `POST /v1/deriv/demo/preflight` endpoint remains for backward compa
 The authenticated `POST /v1/deriv/{account_type}/contracts/{order_id}/refresh` route supports explicitly selected `demo` and `real` monitoring. Before requesting a contract snapshot, the service verifies that the authorized Deriv account ID exists and its broker-reported account type matches the requested mode, then checks that the short-lived WebSocket URL belongs to that same mode. The legacy `POST /v1/deriv/demo/contracts/{order_id}/refresh` route remains as a Demo compatibility wrapper.
 
 A settled broker snapshot is recorded in the existing order journal. This is monitoring/reconciliation only; it does not create or submit a broker order. The current journal schema still keys records by account ID and does not persist account type on each order, so a follow-up migration is required before claiming full account-type isolation for historical order/risk accounting.
+
+
+### Account-type-scoped order ledger
+
+Order intents now persist an explicit \`account_type\` (\`demo\` by default for backward compatibility). Existing SQLite databases are migrated in place: legacy rows are classified as Demo, and new risk-context queries are scoped by both account type and account ID. Contract refresh rejects a route whose selected account type does not match the journaled order. This separates Demo and Real trade counts, unresolved exposure, and realized daily P/L when account IDs coincide. The legacy SQLite uniqueness constraint remains stricter than the new account-type scope for reusing an identical idempotency key across account modes; use distinct keys across Demo and Real.

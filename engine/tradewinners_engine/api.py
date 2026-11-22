@@ -73,6 +73,8 @@ async def refresh_deriv_contract(account_type: str, order_id: str, request: Deri
     order = order_ledger.get(order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
+    if order.get("account_type", "demo") != account_type:
+        raise HTTPException(status_code=409, detail="Order account type does not match the explicitly selected account.")
     if order["status"] != "OPEN" or not order.get("contract_id"):
         raise HTTPException(status_code=409, detail="Only a confirmed open contract can be refreshed.")
     try:
@@ -130,7 +132,7 @@ async def preflight_deriv_demo_trade(request: DerivDemoRequest):
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    context = order_ledger.risk_context(request.account_id)
+    context = order_ledger.risk_context(request.account_id, account_type="demo")
     decision = evaluate_stake(StakeRequest(
         account=AccountSnapshot(
             account_id=request.account_id,
@@ -174,7 +176,7 @@ async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    context = order_ledger.risk_context(request.account_id)
+    context = order_ledger.risk_context(request.account_id, account_type=account_type)
     decision = evaluate_stake(StakeRequest(
         account=AccountSnapshot(
             account_id=request.account_id,
