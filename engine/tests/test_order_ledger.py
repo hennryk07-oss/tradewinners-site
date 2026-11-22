@@ -104,3 +104,63 @@ def test_risk_context_rejects_naive_clock(tmp_path):
     ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
     with pytest.raises(ValueError, match="timezone-aware"):
         ledger.risk_context("VRTC123456", as_of=datetime(2026, 11, 21))
+
+
+
+def test_demo_and_real_order_history_are_isolated_for_same_account_id(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    demo, _ = ledger.prepare(intent(idempotency_key="demo-order-key-001", account_type="demo"))
+    real, _ = ledger.prepare(intent(idempotency_key="real-order-key-001", account_type="real"))
+    assert demo["account_type"] == "demo"
+    assert real["account_type"] == "real"
+
+    assert ledger.claim_submission(demo["order_id"])
+    ledger.record_open(demo["order_id"], "demo-contract-1")
+    ledger.record_settled(demo["order_id"], {"status": "won", "profit": 0.40})
+
+    assert ledger.claim_submission(real["order_id"])
+    ledger.record_unknown(real["order_id"], "real response lost")
+
+    demo_context = ledger.risk_context("VRTC123456", account_type="demo")
+    real_context = ledger.risk_context("VRTC123456", account_type="real")
+    assert demo_context["trades_today"] == 1
+    assert demo_context["open_trades"] == 0
+    assert demo_context["realized_daily_pnl"] == pytest.approx(0.40)
+    assert real_context["trades_today"] == 1
+    assert real_context["open_trades"] == 1
+    assert real_context["realized_daily_pnl"] == 0
+
+
+def test_existing_legacy_database_migrates_orders_to_demo(tmp_path):
+    import sqlite3
+
+    path = str(tmp_path / "legacy.sqlite3")
+    conn = sqlite3.connect(path)
+    conn.executescript("""
+        CREATE TABLE orders (
+            order_id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
+            idempotency_key TEXT NOT NULL, request_hash TEXT NOT NULL,
+            signal_id TEXT NOT NULL, symbol TEXT NOT NULL, contract_type TEXT NOT NULL,
+            stake REAL NOT NULL, proposal_id TEXT NOT NULL, status TEXT NOT NULL,
+            contract_id TEXT, result_json TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+            UNIQUE(account_id, idempotency_key)
+        );
+        CREATE TABLE order_events (
+            event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id TEXT NOT NULL REFERENCES orders(order_id),
+            event_type TEXT NOT NULL, details_json TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        INSERT INTO orders VALUES(
+            'legacy-order','VRTC123456','legacy-key-0001','hash','signal-legacy',
+            'R_100','CALL',0.5,'proposal-legacy','PREPARED',NULL,NULL,
+            '2026-11-22T00:00:00+00:00','2026-11-22T00:00:00+00:00'
+        );
+    """)
+    conn.commit()
+    conn.close()
+
+    ledger = OrderLedger(path)
+    legacy = ledger.get("legacy-order")
+    assert legacy["account_type"] == "demo"
+    assert ledger.risk_context("VRTC123456", account_type="demo")["trades_today"] == 0
+    assert ledger.risk_context("VRTC123456", account_type="real")["trades_today"] == 0
