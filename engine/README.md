@@ -11,6 +11,10 @@ This Python service supports account-aware risk checks, broker reconciliation, c
 - Docker image for a separate Python compute host.
 - Unit tests for risk and session invariants.
 
+## No-cost deployment
+
+A persistent OCI Always Free VM deployment with Docker Compose and an optional Cloudflare Tunnel is documented in [deploy/oci-always-free.md](deploy/oci-always-free.md). The Compose setup keeps SQLite on a persistent Docker volume and does not expose the engine port publicly.
+
 ## Run locally
 
     cd engine
