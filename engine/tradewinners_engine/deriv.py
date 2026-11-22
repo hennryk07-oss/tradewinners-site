@@ -336,3 +336,111 @@ async def fetch_deriv_reconciliation_preview(*, access_token: str, account_id: s
     except (httpx.HTTPError, websockets.WebSocketException, asyncio.TimeoutError,
             ValueError, KeyError, TypeError):
         raise DerivConnectionError("Deriv reconciliation data could not be retrieved. Reconnect and retry.") from None
+
+
+async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str,
+                               account_type: str, symbol: str, contract_type: str,
+                               stake: float, duration: int, duration_unit: str,
+                               barrier: int | None, before_buy, on_open, on_failure) -> dict[str, Any]:
+    """Request a fresh proposal and submit exactly one BUY on the same authenticated WS session.
+
+    Callbacks persist/claim the order before the network BUY. An uncertain response is
+    journaled UNKNOWN and is never automatically retried.
+    """
+    if account_type not in {"demo", "real"}:
+        raise DerivConnectionError("Account type must be demo or real.")
+    headers = {"Authorization": f"Bearer {access_token}", "Deriv-App-ID": app_id,
+               "Accept": "application/json"}
+    timeout = httpx.Timeout(12.0, connect=6.0)
+    try:
+        async with httpx.AsyncClient(base_url="https://api.derivws.com", headers=headers,
+                                     timeout=timeout, follow_redirects=False) as client:
+            response = await client.get("/trading/v1/options/accounts")
+            if response.status_code != 200:
+                raise DerivConnectionError("Could not verify the Deriv account before execution.")
+            payload = response.json()
+            accounts = payload.get("data", []) if isinstance(payload, dict) else []
+            account = next((item for item in accounts if item.get("account_id") == account_id), None)
+            if not account or account.get("account_type") != account_type:
+                raise DerivConnectionError("The selected Deriv account does not match the requested execution mode.")
+            currency = account.get("currency")
+            if not isinstance(currency, str):
+                raise DerivConnectionError("Deriv did not return the selected account currency.")
+            otp_response = await client.post(f"/trading/v1/options/accounts/{account_id}/otp")
+            if otp_response.status_code != 200:
+                raise DerivConnectionError("Deriv could not issue the selected account execution session.")
+            ws_url = otp_response.json().get("data", {}).get("url")
+            expected_prefix = f"wss://api.derivws.com/trading/v1/options/ws/{account_type}?"
+            if not isinstance(ws_url, str) or not ws_url.startswith(expected_prefix):
+                raise DerivConnectionError("Deriv returned an unexpected account execution endpoint.")
+
+        async with websockets.connect(ws_url, open_timeout=8, close_timeout=3,
+                                       ping_interval=20, ping_timeout=20,
+                                       max_size=1_000_000) as ws:
+            await ws.send(json.dumps({"balance": 1, "req_id": 1}))
+            balance_message = await _receive_req(ws, 1)
+            balance_data = balance_message.get("balance", {})
+            if balance_data.get("currency") != currency:
+                raise DerivConnectionError("Deriv account currency did not match the verified account.")
+            balance = float(balance_data.get("balance", 0))
+            if not math.isfinite(balance) or balance <= 0:
+                raise DerivConnectionError("The selected account has no available balance.")
+            await ws.send(json.dumps(proposal_payload(
+                symbol=symbol, contract_type=contract_type, stake=stake,
+                currency=currency, duration=duration, duration_unit=duration_unit, barrier=barrier,
+            )))
+            proposal_message = await _receive_req(ws, 2)
+            quote = proposal_message.get("proposal", {})
+            proposal_id = quote.get("id")
+            ask_price = quote.get("ask_price")
+            if not isinstance(proposal_id, (str, int)) or not str(proposal_id):
+                raise DerivConnectionError("Deriv did not return a valid fresh proposal.")
+            if not isinstance(ask_price, (int, float)) or isinstance(ask_price, bool) or not math.isfinite(float(ask_price)):
+                raise DerivConnectionError("Deriv returned an invalid proposal price.")
+            if float(ask_price) > balance:
+                raise DerivConnectionError("The fresh proposal price exceeds the selected account balance.")
+            snapshot = {"account_id": account_id, "account_type": account_type,
+                        "currency": currency, "balance": balance,
+                        "proposal": {"id": str(proposal_id), "ask_price": float(ask_price),
+                                     "payout": quote.get("payout"), "symbol": symbol,
+                                     "contract_type": contract_type, "stake": stake,
+                                     "duration": duration, "duration_unit": duration_unit,
+                                     "barrier": barrier}}
+            claim = before_buy(snapshot)
+            if not claim.get("submit"):
+                return {"order_submitted": False, "order": claim.get("order"),
+                        "message": "This idempotency key already has a journaled order; no second BUY was sent."}
+            order_id = claim["order_id"]
+            try:
+                await ws.send(json.dumps({"buy": str(proposal_id), "price": float(ask_price), "req_id": 3}))
+                buy_message = await _receive_req(ws, 3)
+                buy = buy_message.get("buy", {})
+                contract_id = buy.get("contract_id")
+                if not contract_id:
+                    raise asyncio.TimeoutError("Deriv returned no contract identifier.")
+                saved = on_open(order_id, str(contract_id))
+                return {
+                    "order_submitted": True, "order": saved,
+                    "account_id": account_id, "account_type": account_type,
+                    "contract_id": str(contract_id), "transaction_id": buy.get("transaction_id"),
+                    "buy_price": buy.get("buy_price"), "payout": buy.get("payout"),
+                    "currency": currency, "proposal": snapshot["proposal"],
+                    "message": "Deriv confirmed the BUY. Contract monitoring can now refresh this order.",
+                }
+            except DerivConnectionError as exc:
+                reason = str(exc)
+                if reason.startswith("Deriv rejected the request"):
+                    saved = on_failure(order_id, "REJECTED", reason)
+                    return {"order_submitted": False, "order": saved, "message": reason}
+                saved = on_failure(order_id, "UNKNOWN", reason)
+                return {"order_submitted": False, "order": saved,
+                        "message": "BUY outcome is unknown. The order will not be retried automatically; reconcile with Deriv."}
+            except (asyncio.TimeoutError, websockets.WebSocketException, OSError) as exc:
+                saved = on_failure(order_id, "UNKNOWN", type(exc).__name__)
+                return {"order_submitted": False, "order": saved,
+                        "message": "BUY outcome is unknown. The order will not be retried automatically; reconcile with Deriv."}
+    except DerivConnectionError:
+        raise
+    except (httpx.HTTPError, websockets.WebSocketException, asyncio.TimeoutError,
+            ValueError, KeyError, TypeError, OSError):
+        raise DerivConnectionError("Deriv execution session failed before a confirmed BUY. Reconcile the account before retrying.") from None
