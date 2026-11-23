@@ -68,7 +68,7 @@ def analyze_parity_history(payload: dict[str, Any]) -> dict[str, Any]:
 
     blocked = sum(1 for item in layers if item["status"] == "BLOCK")
     return {
-        "service": "tradewinners-python-engine",
+        "service": "tradewinners-even-odd-python",
         "strategy": strategy,
         "symbol": payload.get("symbol"),
         "account_type": payload.get("account_type"),
