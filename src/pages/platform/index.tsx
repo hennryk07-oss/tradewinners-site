@@ -44,11 +44,11 @@ const Platform = () => {
      </div>
     </article>
     <article className='seven-platform__bot-card seven-platform__bot-card--evenodd'>
-     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Even and odd number spheres with Python analysis chart artwork'/><span className='seven-platform__bot-art-label'>PYTHON ANALYSIS ENGINE</span></div>
+     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Even and odd number spheres with Python analysis chart artwork'/><span className='seven-platform__bot-art-label'>DERIV EVEN/ODD EXECUTION</span></div>
      <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · PARITY ANALYSIS SERIES</span><h3>Even/Odd Bot</h3>
-      <p>A separate Python-powered analysis system for Even/Odd digit contracts. Its 18-layer diagnostic engine evaluates incoming digit samples and reports parity insights; it is currently analysis-only.</p>
-      <ul><li>18-layer Python parity diagnostics</li><li>Digit-sample analysis and monitoring</li><li>Even/Odd analysis results</li><li>Execution is currently disabled</li></ul>
-      <Link to='/even-odd' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd'>OPEN EVEN/ODD DASHBOARD <span>→</span></Link>
+      <p>An independent Deriv Even/Odd bot that evaluates both parity contracts, checks fresh proposals and risk limits, and can execute a qualified Demo or explicitly confirmed Real trade.</p>
+      <ul><li>Compares DIGITEVEN and DIGITODD</li><li>Background scanning across supported Volatility Indices</li><li>Demo and Real account connection</li><li>Stake, stop-loss and target-profit controls</li></ul>
+      <Link to='/even-odd' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd'>OPEN EVEN/ODD FLASH BOT <span>→</span></Link>
      </div>
     </article>
    </div>
