@@ -32,6 +32,11 @@ const Platform = () => {
     <div className='seven-platform__trust-line'><span>✓</span> Secure Deriv authorization · Demo testing first</div><div className='seven-platform__powered-card'><img src='/seven7-logo.svg' alt='SEVEN 7'/><span><b>SEVEN 7 PLATFORM</b><small>Trading technology powered by Deriv</small></span><strong>7</strong></div>
    </div>
   </section>
+  <section className='seven-platform__bot-demo' aria-labelledby='seven7-bot-demo-title'>
+   <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 · RECORDED TRADING SESSION</div><h2 id='seven7-bot-demo-title'>See the bots in action.</h2></div><p>A recorded Deriv session showing market screens, contract confirmations and settled results.</p></div>
+   <div className='seven-platform__bot-demo-frame'><video controls playsInline preload='metadata' poster='/bot-demo-poster.jpg' aria-label='Recorded Deriv trading session demonstration'><source src='/bot-demo.mp4' type='video/mp4'/>Your browser does not support embedded video.</video></div>
+   <p className='seven-platform__bot-demo-note'>Recorded account activity is an example only. Results vary, losses are possible, and past outcomes do not guarantee future performance.</p>
+  </section>
   <section className='seven-platform__tool-directory' aria-labelledby='seven7-bots-heading'>
    <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 · BOT COLLECTION</div><h2 id='seven7-bots-heading'>Choose your trading bot.</h2></div><p>Two independent workspaces, each with its own purpose, tools and dashboard.</p></div>
    <div className='seven-platform__tool-grid seven-platform__tool-grid--featured'>
@@ -44,15 +49,15 @@ const Platform = () => {
      </div>
     </article>
     <article className='seven-platform__bot-card seven-platform__bot-card--evenodd'>
-     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Even and odd number spheres with parity trading artwork'/><span className='seven-platform__bot-art-label'>DERIV EVEN/ODD EXECUTION</span></div>
-     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · PARITY EXECUTION SERIES</span><h3>Even/Odd Bot</h3>
-      <p>An independent Deriv Even/Odd bot that evaluates both parity contracts, checks fresh proposals and risk limits, and can execute a qualified Demo or explicitly confirmed Real trade.</p>
-      <ul><li>Compares DIGITEVEN and DIGITODD</li><li>Background scanning across supported Volatility Indices</li><li>Demo and Real account connection</li><li>Stake, stop-loss and target-profit controls</li></ul>
-      <Link to='/even-odd' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd'>OPEN EVEN/ODD FLASH BOT <span>→</span></Link>
+     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Even and odd number spheres with parity trading artwork'/><span className='seven-platform__bot-art-label'>DERIV MULTI-CONTRACT EXECUTION</span></div>
+     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · PARITY EXECUTION SERIES</span><h3>Flash AI Bot</h3>
+      <p>An independent Deriv engine that evaluates Digit Over 2, Digit Under 8 and Rise/Fall opportunities on Volatility 10 (1s), then checks fresh quotes and risk limits before any purchase.</p>
+      <ul><li>AI compares Over 2, Under 8 and Rise/Fall</li><li>Volatility 10 (1s) market only</li><li>Demo and explicitly authorized Real accounts</li><li>Stake, stop-loss, target-profit and loss-streak controls</li></ul>
+      <Link to='/even-odd' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd'>OPEN FLASH AI BOT <span>→</span></Link>
      </div>
     </article>
    </div>
-   <p className='seven-platform__bot-separation'>Each bot has its own workspace. SmartTrader Diamond remains unchanged and independent from the Even/Odd analysis engine.</p>
+   <p className='seven-platform__bot-separation'>Each bot has its own workspace. SmartTrader Diamond remains unchanged and independent from the Flash AI engine.</p>
   </section>
   {openingDiamond && <div className='seven-platform__launch-overlay' role='status' aria-live='polite'><div className='seven-platform__launch-card'><div className='seven-platform__launch-orbit seven-platform__launch-orbit--clockwise'><i /></div><div className='seven-platform__launch-orbit seven-platform__launch-orbit--counterclockwise'><i /></div><div className='seven-platform__launch-core'><img src='/seven7-logo.svg' alt='SEVEN 7'/><strong>💎</strong></div><small>SEVEN 7 · SMARTTRADER DIAMOND</small><h2>Preparing your Diamond Bot</h2><p>Connecting you to your SEVEN 7 trading workspace…</p><div className='seven-platform__launch-analysis'><i/><i/><i/><i/><i/></div><span>SECURE WORKSPACE INITIALIZATION</span></div></div>}
  </main>
