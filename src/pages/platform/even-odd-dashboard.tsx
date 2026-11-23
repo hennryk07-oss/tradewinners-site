@@ -216,7 +216,6 @@ export default function EvenOddDashboard() {
   const canStart = Boolean(tradeAuthorized && snapshot.connected && snapshot.portfolioReady && snapshot.balance !== null &&
     !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId);
   const modeAccounts = accounts.filter(item => item.account_type === accountMode);
-  const phaseLabel = snapshot.phase.replace(/_/g, ' ');
   const currency = snapshot.currency || account?.currency || 'USD';
 
   return (
