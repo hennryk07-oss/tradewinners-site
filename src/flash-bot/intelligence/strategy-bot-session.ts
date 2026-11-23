@@ -430,6 +430,7 @@ export class StrategyBotSession {
         this.lastReason = 'Requesting fresh proposals for the strategy-specific contract family.';
         const sent = [...byContract.values()].every(request => this.send(request));
         if (!sent) {
+            if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
             this.forgetProposalSubscriptions(this.pending);
             this.pending = null;
             this.phase = 'SCANNING';
