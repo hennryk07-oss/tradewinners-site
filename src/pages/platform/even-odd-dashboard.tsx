@@ -267,11 +267,6 @@ export default function EvenOddDashboard() {
             <article><small>SESSION NET P/L</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {currency}</strong></article>
             <article><small>OPEN CONTRACT</small><strong>{snapshot.openContractId || 'None'}</strong></article>
           </div>
-          <div className="seven-even-odd__decision">
-            <div><small>ENGINE DECISION</small><strong>{snapshot.phase === 'BUYING' ? 'BUY REQUEST SUBMITTED' : snapshot.phase === 'OPEN_CONTRACT' ? 'CONTRACT OPEN · SETTLEMENT PENDING' : snapshot.active ? 'EVALUATING EVEN AND ODD' : 'READY WHEN ACCOUNT CHECKS PASS'}</strong></div>
-            <div><small>MARKET SELECTED BY ENGINE</small><strong>{snapshot.selectedMarket || 'Waiting for a verified market'}</strong></div>
-            <p>{snapshot.lastReason}</p>
-          </div>
           <div className="seven-even-odd__actions">
             <button type="button" onClick={startBot} disabled={!canStart}>▶ START BOT</button>
             <button type="button" className="secondary" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
@@ -280,22 +275,7 @@ export default function EvenOddDashboard() {
           <p className="seven-even-odd__hint">The engine evaluates both DIGITEVEN and DIGITODD proposals, then may buy at most one contract when its historical holdout, fresh-price and risk checks all pass. It can also stand aside. STOP blocks new purchases; an already accepted contract must still settle.</p>
         </section>
 
-        <section className="seven-even-odd__history">
-          <div className="seven-even-odd__history-head"><div><small>TRADE RECORD</small><h2>Recent contract results</h2></div><b>{snapshot.history.length} RESULTS</b></div>
-          {snapshot.history.length ? snapshot.history.map(item => (
-            <div className="seven-even-odd__history-row" key={item.contractId}>
-              <span><b>{item.status.toUpperCase()}</b> · {item.contractType} · {item.symbol}</span>
-              <strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {currency}</strong>
-            </div>
-          )) : <p className="seven-even-odd__empty">No settled contracts yet. Start with the Demo account and review each result.</p>}
-        </section>
-
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
-        <div className="seven-even-odd__status-line">{status}</div>
-        <aside className="seven-even-odd__safety">
-          <b>EXECUTION & RISK CONTROLS</b>
-          <p>One open contract at a time. The bot uses fixed stake by default, stops at the configured session loss or profit target, and blocks a stake that could exceed the remaining loss budget. Optional 1.5× Martingale progression is bounded by the consecutive-loss limit and session loss budget. These limits are local to this bot session, not shared with other bots; do not run another bot on the same Deriv account at the same time. No outcome is guaranteed. Real mode requires a separate confirmation before starting.</p>
-        </aside>
         <Link className="seven-even-odd__back" to="/">← Back to SEVEN 7 homepage</Link>
       </div>
 
