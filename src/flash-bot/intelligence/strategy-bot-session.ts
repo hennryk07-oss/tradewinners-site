@@ -74,7 +74,8 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
 };
 const MINIMUM_SAMPLES = 100;
 const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
-const COOLDOWN_MS = 12000;
+const COOLDOWN_MS = 2000;
+const EXECUTION_PULSE_MS = 1000;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
 
 /**
@@ -96,6 +97,7 @@ export class StrategyBotSession {
     private requestSequence = 81000;
     private pending: PendingProposal | null = null;
     private proposalTimeout: ReturnType<typeof setTimeout> | null = null;
+    private executionTimer: ReturnType<typeof setInterval> | null = null;
     private activeContract: ActiveContract | null = null;
     private lastProposalAt = 0;
     private completedTrades = 0;
@@ -192,12 +194,14 @@ export class StrategyBotSession {
         this.phase = 'SCANNING';
         this.lastReason = 'Background scanner started for the selected account. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
         this.scanner.start(this.send);
+        this.startExecutionClock();
         this.publish();
         return { started: true, reason: this.lastReason };
     }
 
     stop(reason = 'Bot stopped. Any open contract will continue to settle normally.'): void {
         this.active = false;
+        this.stopExecutionClock();
         this.scanner.stop(this.send);
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
@@ -330,6 +334,23 @@ export class StrategyBotSession {
         this.publish();
     }
 
+    /** A lightweight one-second scheduler keeps eligible execution moving even between tick callbacks. */
+    private startExecutionClock(): void {
+        this.stopExecutionClock();
+        this.executionTimer = setInterval(() => {
+            if (!this.active) {
+                this.stopExecutionClock();
+                return;
+            }
+            if (this.phase === 'SCANNING') this.tryRequestProposal();
+        }, EXECUTION_PULSE_MS);
+    }
+
+    private stopExecutionClock(): void {
+        if (this.executionTimer) clearInterval(this.executionTimer);
+        this.executionTimer = null;
+    }
+
     private reject(reason: string): { started: false; reason: string } {
         this.lastReason = reason;
         this.publish();
@@ -427,7 +448,7 @@ export class StrategyBotSession {
         if (this.proposalTimeout) clearTimeout(this.proposalTimeout);
         this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), PROPOSAL_RESPONSE_TIMEOUT_MS);
         this.phase = 'REQUESTING_QUOTES';
-        this.lastReason = 'Requesting fresh proposals for the strategy-specific contract family.';
+        this.lastReason = 'Checking live executable quotes for the selected strategy.';
         const sent = [...byContract.values()].every(request => this.send(request));
         if (!sent) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
@@ -584,7 +605,10 @@ export class StrategyBotSession {
                 ? 'Contract settled. The optional 1.5× progression is bounded by the consecutive-loss limit; waiting for the next validated opportunity.'
                 : 'Contract settled. Fixed stake retained; waiting for the next independently validated opportunity.';
         }
-        if (!this.active) this.scanner.stop(this.send);
+        if (!this.active) {
+            this.stopExecutionClock();
+            this.scanner.stop(this.send);
+        }
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
         this.publish();
     }
