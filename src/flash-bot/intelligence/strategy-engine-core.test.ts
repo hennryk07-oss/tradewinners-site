@@ -12,6 +12,11 @@ const quote = (contract_type: string, extra: Partial<StrategyQuote> = {}): Strat
 });
 
 describe('SEVEN 7 independent strategy engines', () => {
+    it('rejects other markets and durations for the Flash AI engine', () => {
+        expect(() => buildStrategyProposalRequests('flash-combo', { symbol: 'R_10', stake: 0.35, currency: 'USD' })).toThrow(/1HZ10V/);
+        expect(() => buildStrategyProposalRequests('flash-combo', { symbol: '1HZ10V', stake: 0.35, currency: 'USD', durationTicks: 2 })).toThrow(/one-tick/);
+    });
+
     it('builds the Flash AI proposal pool with fixed digit barriers', () => {
         const requests = buildStrategyProposalRequests('flash-combo', { symbol: '1HZ10V', stake: 0.35, currency: 'USD' });
         expect(requests.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT']);
