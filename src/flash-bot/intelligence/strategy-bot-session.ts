@@ -511,7 +511,7 @@ export class StrategyBotSession {
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
         this.completedTrades += 1;
         this.history = [{
-            contractId: active.id, contractType: active.contractType, pnl, status, symbol: 'AI-selected market',
+            contractId: active.id, contractType: active.contractType, pnl, status, symbol: active.symbol,
         }, ...this.history].slice(0, 50);
         this.activeContract = null;
         if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) {
