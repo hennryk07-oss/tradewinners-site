@@ -394,6 +394,7 @@ export class StrategyBotSession {
             }
         } catch (error) {
             this.active = false;
+            this.scanner.stop(this.send);
             this.phase = 'STOPPED';
             this.lastReason = error instanceof Error ? error.message : 'Strategy proposal configuration is invalid.';
             return;
@@ -450,6 +451,7 @@ export class StrategyBotSession {
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)))) {
             this.lastReason = 'Strategy contract firewall blocked a mismatched contract. No purchase was sent.';
             this.active = false;
+            this.scanner.stop(this.send);
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
             this.phase = 'STOPPED';
