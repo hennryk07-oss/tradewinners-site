@@ -5,7 +5,7 @@ from parity_analysis import analyze_parity_history
 MAX_BODY_CHARS = 100_000
 
 
-def json_response(payload, 200):
+def json_response(payload, status=200):
     return Response(json.dumps(payload), {
         "status": status,
         "headers": {"content-type": "application/json; charset=utf-8", "cache-control": "no-store"},
