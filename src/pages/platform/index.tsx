@@ -5,6 +5,7 @@ import './platform.scss';
 const Platform = () => {
  const navigate = useNavigate();
  const [openingDiamond, setOpeningDiamond] = useState(false);
+ const [flashComingSoon, setFlashComingSoon] = useState(false);
  const [menuOpen, setMenuOpen] = useState(false);
  const [isAdmin, setIsAdmin] = useState(false);
  useEffect(() => { fetch('/api/seven7/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => setIsAdmin(data?.member?.role === 'admin')).catch(() => setIsAdmin(false)); }, []);
@@ -38,8 +39,8 @@ const Platform = () => {
    <p className='seven-platform__bot-demo-note'>Recorded account activity is an example only. Results vary, losses are possible, and past outcomes do not guarantee future performance.</p>
   </section>
   <section className='seven-platform__tool-directory' aria-labelledby='seven7-bots-heading'>
-   <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 · BOT COLLECTION</div><h2 id='seven7-bots-heading'>Choose your trading bot.</h2></div><p>Two independent workspaces, each with its own purpose, tools and dashboard.</p></div>
-   <div className='seven-platform__tool-grid seven-platform__tool-grid--featured'>
+   <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 · BOT COLLECTION</div><h2 id='seven7-bots-heading'>Your trading workspace.</h2></div><p>SmartTrader Diamond is currently available. Flash AI Bot will return when it is ready.</p></div>
+   <div className='seven-platform__tool-grid seven-platform__tool-grid--featured seven-platform__tool-grid--diamond-only'>
     <article className='seven-platform__bot-card seven-platform__bot-card--diamond'>
      <div className='seven-platform__bot-art'><img src='/smarttrader-diamond-card.svg' alt='Glowing blue and purple diamond with trading chart artwork'/><span className='seven-platform__bot-art-label'>PREMIUM DERIV BOT</span></div>
      <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>01 · SMARTTRADER SERIES</span><h3>SmartTrader Diamond 💎</h3>
@@ -48,16 +49,17 @@ const Platform = () => {
       <Link to='/smart-trader' onClick={openDiamond} className='seven-platform__bot-cta'>OPEN SMARTTRADER DIAMOND <span>→</span></Link>
      </div>
     </article>
-    <article className='seven-platform__bot-card seven-platform__bot-card--evenodd'>
-     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Flash AI multi-contract trading artwork'/><span className='seven-platform__bot-art-label'>DERIV MULTI-CONTRACT EXECUTION</span></div>
-     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · FLASH AI EXECUTION SERIES</span><h3>Flash AI Bot</h3>
-      <p>An independent Deriv engine that evaluates Digit Over 2, Digit Under 8 and Rise/Fall opportunities on Volatility 10 (1s), then checks fresh quotes and risk limits before any purchase.</p>
-      <ul><li>AI compares Over 2, Under 8 and Rise/Fall</li><li>Volatility 10 (1s) market only</li><li>Demo and explicitly authorized Real accounts</li><li>Stake, stop-loss, target-profit and loss-streak controls</li></ul>
-      <Link to='/even-odd' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd'>OPEN FLASH AI BOT <span>→</span></Link>
+    <article className='seven-platform__bot-card seven-platform__bot-card--evenodd seven-platform__bot-card--coming-soon' aria-label='Flash AI Bot coming soon'>
+     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Flash AI bot artwork'/><span className='seven-platform__bot-art-label'>COMING SOON</span></div>
+     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · IN DEVELOPMENT</span><h3>Flash AI Bot</h3>
+      <p>Flash AI Bot is temporarily unavailable while we focus on the SmartTrader Diamond experience. It will be reopened when it is ready.</p>
+      <ul><li>Workspace temporarily closed</li><li>Not available for trading</li><li>SmartTrader Diamond remains available</li></ul>
+      <button type='button' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd' onClick={() => setFlashComingSoon(true)}>FLASH AI BOT · COMING SOON <span>…</span></button>
+      {flashComingSoon && <p className='seven-platform__coming-soon-message' role='status'>Coming soon. For now, please use SmartTrader Diamond 💎.</p>}
      </div>
     </article>
    </div>
-   <p className='seven-platform__bot-separation'>Each bot has its own workspace. SmartTrader Diamond remains unchanged and independent from the Flash AI engine.</p>
+   <p className='seven-platform__bot-separation'>Only SmartTrader Diamond is available at this time. Flash AI Bot is displayed as coming soon and cannot be opened.</p>
   </section>
   {openingDiamond && <div className='seven-platform__launch-overlay' role='status' aria-live='polite'><div className='seven-platform__launch-card'><div className='seven-platform__launch-orbit seven-platform__launch-orbit--clockwise'><i /></div><div className='seven-platform__launch-orbit seven-platform__launch-orbit--counterclockwise'><i /></div><div className='seven-platform__launch-core'><img src='/seven7-logo.svg' alt='SEVEN 7'/><strong>💎</strong></div><small>SEVEN 7 · SMARTTRADER DIAMOND</small><h2>Preparing your Diamond Bot</h2><p>Connecting you to your SEVEN 7 trading workspace…</p><div className='seven-platform__launch-analysis'><i/><i/><i/><i/><i/></div><span>SECURE WORKSPACE INITIALIZATION</span></div></div>}
  </main>
