@@ -460,17 +460,19 @@ export class StrategyBotSession {
         }
         const risk = this.risk.canOpen(candidate.stake, this.balance ?? 0);
         if (!risk.allowed) {
-            this.lastReason = 'Capital protection blocked entry: ' + risk.reason;
+            this.active = false;
+            this.lastReason = 'Capital protection stopped the bot: ' + risk.reason;
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
-            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.phase = 'STOPPED';
             return;
         }
         if (candidate.askPrice > (this.balance ?? 0)) {
-            this.lastReason = `${this.accountType.toUpperCase()} balance is insufficient for the validated proposal.`;
+            this.active = false;
+            this.lastReason = `${this.accountType.toUpperCase()} balance is insufficient for the validated proposal. Bot stopped; review the stake and balance.`;
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
-            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.phase = 'STOPPED';
             return;
         }
         const reqId = ++this.requestSequence;
