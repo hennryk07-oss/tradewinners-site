@@ -883,7 +883,6 @@ const SmartTrader = () => {
                     <button className='smart-trader__connect-btn' onClick={connect} disabled={connecting}>{connecting ? 'CONNECTING…' : connected ? 'RECONNECT' : 'CONNECT DERIV'}</button>
                 </div>
             </section>
-            {error && <p role='alert'>{error}</p>}
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
                     <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>Diamond Bot ticket</h2></div></div>
