@@ -443,7 +443,7 @@ export class StrategyBotSession {
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
             (this.strategyId === 'parity' &&
-                (!['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) ||
+                ((candidate.contractType !== 'DIGITEVEN' && candidate.contractType !== 'DIGITODD') ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
