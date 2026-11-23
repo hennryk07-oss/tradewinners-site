@@ -190,3 +190,21 @@
 
 
 .seven-platform__bot-demo{padding:0 0 86px}.seven-platform__bot-demo-frame{max-width:920px;margin:0 auto;border:1px solid #e4e8f0;border-radius:20px;overflow:hidden;background:#0b1024;box-shadow:0 24px 70px #25234d18}.seven-platform__bot-demo-frame video{display:block;width:100%;max-height:720px;aspect-ratio:16/9;object-fit:contain;background:#090d1c}.seven-platform__bot-demo-note{max-width:920px;margin:13px auto 0;color:#858da0;font-size:10px;line-height:1.7}@media(max-width:680px){.seven-platform__bot-demo{padding-bottom:62px}.seven-platform__bot-demo-frame{border-radius:14px}.seven-platform__bot-demo-frame video{aspect-ratio:9/16;max-height:75vh}}
+
+
+/* SEVEN 7 FREE OFFER — homepage-only promotion card */
+.seven7-free-offer{display:grid;grid-template-columns:minmax(220px,.85fr) minmax(0,1.15fr);align-items:center;gap:clamp(18px,4vw,44px);max-width:1080px;margin:28px auto 0;padding:clamp(17px,3vw,30px);border:1px solid #d9b45d;border-radius:24px;background:radial-gradient(circle at 10% 15%,#fff4d4,transparent 45%),linear-gradient(130deg,#fff,#fff9e9);box-shadow:0 18px 48px #8a64221b;overflow:hidden}
+.seven7-free-offer__art{display:grid;place-items:center;min-width:0}
+.seven7-free-offer__art img{display:block;width:100%;max-width:440px;height:auto;object-fit:contain;filter:drop-shadow(0 14px 20px #7b571d25);animation:seven7-gift-float 4.2s ease-in-out infinite}
+.seven7-free-offer__copy{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.seven7-free-offer__eyebrow{font-size:9px;font-weight:950;letter-spacing:.17em;color:#98702a}
+.seven7-free-offer__copy h2{margin:0;color:#173c2a;font-size:clamp(21px,3vw,31px);letter-spacing:-.04em;line-height:1.15}
+.seven7-free-offer__copy p{margin:0;color:#667368;font-size:12px;line-height:1.7}
+.seven7-free-offer__timer{font-variant-numeric:tabular-nums;font-size:clamp(30px,5vw,43px);letter-spacing:.08em;color:#a66b16;font-weight:950;text-shadow:0 3px 0 #f5e4bd}
+.seven7-free-offer__price{font-size:11px;color:#657267}.seven7-free-offer__price b{display:inline-block;margin-left:7px;color:#145c38;font-size:19px}
+.seven7-free-offer__copy small{color:#7b887e;font-size:9px}
+.seven7-free-offer__button{display:inline-flex;align-items:center;justify-content:center;margin-top:4px;padding:12px 18px;border-radius:999px;background:linear-gradient(120deg,#e8c16e,#b98736);color:#211708;text-decoration:none;font-size:10px;font-weight:950;letter-spacing:.08em;box-shadow:0 8px 20px #b9873633}
+.seven7-free-offer__button:hover{color:#211708;transform:translateY(-2px)}
+@keyframes seven7-gift-float{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-9px) rotate(1deg)}}
+@media(max-width:680px){.seven7-free-offer{grid-template-columns:1fr;gap:8px;margin:17px 0 0;padding:16px;border-radius:18px}.seven7-free-offer__art img{max-width:310px;max-height:210px}.seven7-free-offer__copy{align-items:center;text-align:center}.seven7-free-offer__copy h2{font-size:23px}.seven7-free-offer__copy p{font-size:11px}.seven7-free-offer__timer{font-size:34px}}
+@media(prefers-reduced-motion:reduce){.seven7-free-offer__art img{animation:none}.seven7-free-offer__button:hover{transform:none}}

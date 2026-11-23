@@ -59,9 +59,6 @@ const SmartTrader = () => {
     const [customerCodeBusy, setCustomerCodeBusy] = useState(false);
     const [customerExpiresAt, setCustomerExpiresAt] = useState('');
     const [customerRemaining, setCustomerRemaining] = useState(0);
-    const [ownerAdminCustomers, setOwnerAdminCustomers] = useState<Array<{id:string;status:string;expires_at:string|null}>>([]);
-    const [adminCode, setAdminCode] = useState('');
-    const [adminMessage, setAdminMessage] = useState('');
     const [ownerCode, setOwnerCode] = useState('');
     const [ownerCodeError, setOwnerCodeError] = useState('');
     const [ownerCodeBusy, setOwnerCodeBusy] = useState(false);
@@ -867,18 +864,6 @@ const SmartTrader = () => {
         } catch (error) { setCustomerCodeError(error instanceof Error ? error.message : 'Unable to redeem customer code.'); }
         finally { setCustomerCodeBusy(false); }
     };
-    const runCustomerAdmin = async (action:'create'|'renew'|'suspend'|'revoke', customerId?:string) => {
-        if (action==='renew' && !window.confirm('Confirm you have manually received and verified the KES 2,500 renewal payment before issuing this code.')) return;
-        setAdminMessage('');
-        try {
-            const response=await fetch('/api/smart-trader/customer-access/admin',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action,...(customerId?{customer_id:customerId}:{})})});
-            const result=await response.json().catch(()=>({})) as {error?:string;code?:string;customer_id?:string};
-            if(!response.ok) throw new Error(result.error||'Admin action failed.');
-            if(result.code) setAdminCode(result.code);
-            setAdminMessage(result.code ? 'Copy this one-time code now. It will not be shown again.' : 'Customer access updated.');
-            await restore();
-        } catch(error) { setAdminMessage(error instanceof Error?error.message:'Admin action failed.'); }
-    };
     useEffect(() => {
         if (!customerAccess || !customerExpiresAt) return;
         const update=()=>setCustomerRemaining(Math.max(0,Date.parse(customerExpiresAt)-Date.now()));
@@ -895,7 +880,7 @@ const SmartTrader = () => {
     return (
         <main className='smart-trader'>
             {customerAccess && !ownerAccess && <div role='status' style={{padding:'10px 16px',background:'#132b24',color:'#d8fbe8',textAlign:'center'}}>Customer access remaining: {formatAccessTime(customerRemaining)}{customerRemaining<=60*60*1000?' · Dear user, your code will expire soon. Kindly inbox admin for new login.':''}</div>}
-            {ownerAccess && <section style={{margin:'16px auto',maxWidth:1000,padding:16,border:'1px solid #b88b3a',borderRadius:12}}><h3>Diamond Customer Access · {ownerAdminCustomers.length}/20 allocated</h3><p>Customer capacity is private to the owner and is not shown on the FREE OFFER sticker. Confirm manual KES 2,500 payment before issuing a renewal code.</p><button type='button' onClick={()=>runCustomerAdmin('create')}>ISSUE NEW CUSTOMER CODE</button><div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}><input aria-label='Customer ID for renewal' placeholder='Customer ID for renewal' id='diamond-renew-customer-id' style={{padding:10,minWidth:240}}/><button type='button' onClick={()=>{const el=document.getElementById('diamond-renew-customer-id') as HTMLInputElement|null;if(el?.value)void runCustomerAdmin('renew',el.value.trim());}}>ISSUE RENEWAL CODE</button></div>{adminCode&&<p><strong>One-time code (copy now):</strong> <code>{adminCode}</code></p>}{adminMessage&&<p role='status'>{adminMessage}</p>}<ul>{ownerAdminCustomers.map(customer=><li key={customer.id}><code>{customer.id}</code> · {customer.status} · {customer.expires_at||'Not activated'} <button type='button' onClick={()=>runCustomerAdmin('suspend',customer.id)}>Suspend</button><button type='button' onClick={()=>runCustomerAdmin('revoke',customer.id)}>Revoke</button></li>)}</ul></section>}
+            
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>

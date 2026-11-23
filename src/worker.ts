@@ -383,6 +383,22 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
  } catch { return json({ error: 'Trading persistence is temporarily unavailable.' }, 503); }
 }
 
+
+async function seven7PromotionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (url.pathname !== '/api/seven7/promotion') return null;
+ if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ try {
+  const startedAt = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 14 * 60 * 60 * 1000).toISOString();
+  await env.TRADING_DB.prepare('INSERT OR IGNORE INTO seven7_promotion_campaign (id, started_at, expires_at) VALUES (1, ?, ?)').bind(startedAt, expiresAt).run();
+  const campaign = await env.TRADING_DB.prepare('SELECT started_at, expires_at FROM seven7_promotion_campaign WHERE id=1').first<{started_at:string;expires_at:string}>();
+  if (!campaign) return json({ active: false, remaining_ms: 0 }, 503);
+  const remaining = Math.max(0, Date.parse(campaign.expires_at) - Date.now());
+  return json({ active: remaining > 0, remaining_ms: remaining, expires_at: campaign.expires_at });
+ } catch { return json({ active: false, remaining_ms: 0, error: 'Promotion timer is temporarily unavailable.' }, 503); }
+}
+
 export default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
@@ -416,6 +432,8 @@ export default {
     });
    } catch { return json({ error: 'Deriv authentication is temporarily unavailable. Please try again.' }, 502); }
   }
+  const promotionResponse = await seven7PromotionApi(request, env, url);
+  if (promotionResponse) return promotionResponse;
   const customerAccessResponse = await smartTraderCustomerAccessApi(request, env, url, hasDiamondOwnerAccess(request, env));
    if (customerAccessResponse) return customerAccessResponse;
    const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);

@@ -8,7 +8,30 @@ const Platform = () => {
  const [flashComingSoon, setFlashComingSoon] = useState(false);
  const [menuOpen, setMenuOpen] = useState(false);
  const [isAdmin, setIsAdmin] = useState(false);
+ const [offerRemaining, setOfferRemaining] = useState(0);
+ const [offerActive, setOfferActive] = useState(false);
  useEffect(() => { fetch('/api/seven7/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => setIsAdmin(data?.member?.role === 'admin')).catch(() => setIsAdmin(false)); }, []);
+ useEffect(() => {
+  let timer: number | undefined;
+  let live = true;
+  fetch('/api/seven7/promotion', { credentials: 'same-origin', cache: 'no-store' })
+   .then(response => response.ok ? response.json() : null)
+   .then(data => {
+    if (!live || !data?.active) return;
+    setOfferActive(true);
+    setOfferRemaining(Math.max(0, Number(data.remaining_ms) || 0));
+    timer = window.setInterval(() => setOfferRemaining(value => {
+     const next = Math.max(0, value - 1000);
+     if (next === 0) { setOfferActive(false); if (timer) window.clearInterval(timer); }
+     return next;
+    }), 1000);
+   }).catch(() => setOfferActive(false));
+  return () => { live = false; if (timer) window.clearInterval(timer); };
+ }, []);
+ const offerClock = (ms: number) => {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 3600).toString().padStart(2,'0')}:${Math.floor((seconds % 3600) / 60).toString().padStart(2,'0')}:${(seconds % 60).toString().padStart(2,'0')}`;
+ };
  const openDiamond = (event: React.MouseEvent<HTMLAnchorElement>) => {
   event.preventDefault();
   if (openingDiamond) return;
@@ -24,6 +47,7 @@ const Platform = () => {
    <nav className='seven-platform__desktop-links'><Link to='/smart-trader' onClick={openDiamond}>SmartTrader Diamond</Link></nav>
    <div className='seven-platform__nav-actions'><Link className='seven-platform__nav-login' to='/smart-trader' onClick={openDiamond}>Explore Diamond 💎 Bot</Link></div>
   </header>
+  {offerActive && offerRemaining > 0 && <section className='seven7-free-offer' aria-label='SEVEN 7 free offer promotion'><div className='seven7-free-offer__art'><img src='/free-offer.png' alt='FREE OFFER gift promotion'/></div><div className='seven7-free-offer__copy'><span className='seven7-free-offer__eyebrow'>LIMITED SEVEN 7 PROMOTION</span><h2>Your SmartTrader Diamond gift is waiting 🎁</h2><p>Enjoy 14 hours of customer access. When your personal code expires, contact admin for a new login.</p><strong className='seven7-free-offer__timer' aria-live='off'>{offerClock(offerRemaining)}</strong><div className='seven7-free-offer__price'>Renewal after expiry <b>KES 2,500</b></div><small>Manual payment to admin · No online payment collected here</small><Link to='/smart-trader' onClick={openDiamond} className='seven7-free-offer__button'>OPEN YOUR OFFER</Link></div></section>}
   <section className='seven-platform__hero' id='platform'>
    <div className='seven-platform__hero-copy'>
     <div className='seven-platform__eyebrow'><i/> SEVEN 7 · PREMIUM GOLD TRADING PLATFORM</div>
