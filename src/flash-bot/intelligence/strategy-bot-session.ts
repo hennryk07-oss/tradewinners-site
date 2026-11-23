@@ -21,6 +21,7 @@ export type StrategyBotConfig = {
     maxDailyLoss: number;
     maxConsecutiveLosses: number;
     maxDailyProfit?: number;
+    maxTrades?: number;
     martingale?: boolean;
     barriers?: InOutBarrierConfig;
 };
@@ -160,6 +161,7 @@ export class StrategyBotSession {
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) return this.reject('Target profit must be a positive amount.');
+        if (config.maxTrades !== undefined && (!Number.isInteger(config.maxTrades) || config.maxTrades < 1 || config.maxTrades > 100)) return this.reject('Number of runs must be a whole number between 1 and 100.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
             return this.reject('Consecutive-loss limit must be between one and three.');
         }
@@ -184,6 +186,7 @@ export class StrategyBotSession {
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
+        this.completedTrades = 0;
         this.selectedMarket = null;
         this.active = true;
         this.phase = 'SCANNING';
@@ -554,6 +557,9 @@ export class StrategyBotSession {
         } else if (this.config?.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
             this.active = false;
             this.lastReason = 'Target profit reached. New purchases are blocked.';
+        } else if (this.config?.maxTrades !== undefined && this.completedTrades >= this.config.maxTrades) {
+            this.active = false;
+            this.lastReason = 'Configured number of runs completed. New purchases are blocked.';
         } else {
             this.lastReason = this.config?.martingale
                 ? 'Contract settled. The optional 1.5× progression is bounded by the consecutive-loss limit; waiting for the next validated opportunity.'
