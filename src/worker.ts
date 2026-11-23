@@ -224,7 +224,7 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
  if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
- if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before analysis.' }, 401);
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before analysis.' }, 401);
  const body = await readJson(request, 100000);
  if (!body || !validAccountId(body.account_id) || !['demo','real'].includes(String(body.account_type)) ||
      !['even','odd'].includes(String(body.strategy)) || typeof body.symbol !== 'string' ||
