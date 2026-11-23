@@ -691,3 +691,41 @@
 .diamond-bot__ai-orbit{min-height:170px;border-color:#e6eaf0;background:radial-gradient(circle at center,#f3e8ff 0,#faf8ff 48%,#fff 78%);box-shadow:none}.diamond-bot__ai-orbit-ring{border-color:#a78bfa77}.diamond-bot__ai-orbit-ring--clockwise{border-top-color:#7c3aed;border-right-color:#a78bfa}.diamond-bot__ai-orbit-ring--counter{border-bottom-color:#10b981;border-left-color:#a78bfa}.diamond-bot__ai-orbit-core{background:radial-gradient(circle,#a78bfa,#7c3aed 60%,#312e81);border-color:#ddd6fe}.diamond-bot__ai-orbit-caption,.diamond-bot__scan-label,.diamond-bot__scan-foot{color:#77708f}.diamond-bot__scan-row span{background:#fff;border-color:#e3def3;color:#756a91}.diamond-bot__scan-row span.is-scan-active{background:linear-gradient(145deg,#c084fc,#7c3aed);color:#fff;border-color:#7c3aed;box-shadow:0 0 14px #a78bfa66}.diamond-bot__scan-row span.is-scan-target{outline-color:#10b981}.diamond-bot__reconciliation button{background:linear-gradient(110deg,#6254d9,#2475c9);color:#fff}.diamond-bot__reconciliation p{color:#657086;font-size:11px}.diamond-bot__recovery-status{background:#f4f0ff;border-color:#d9ccff;color:#45356e}.diamond-bot__recovery-status span{color:#65558b}
 .diamond-dashboard__history{padding:22px}.diamond-dashboard__history-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}.diamond-dashboard__history-head small{font-size:10px;letter-spacing:.12em;color:#9ba1af}.diamond-dashboard__history-head h2{margin:5px 0 0;font-size:22px}.diamond-dashboard__history-head>strong{font-size:11px;color:#858da0}.diamond-dashboard__history-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 2px;border-top:1px solid #edf0f4}.diamond-dashboard__history-row span{display:grid;gap:5px;min-width:0}.diamond-dashboard__history-row b{font-size:13px;color:#263247}.diamond-dashboard__history-row small{font-size:10px;color:#9299a8;overflow-wrap:anywhere}.diamond-dashboard__history-row>strong{font-size:14px;white-space:nowrap}.diamond-dashboard__history-row .positive{color:#0da879}.diamond-dashboard__history-row .negative{color:#d93645}.diamond-dashboard__empty{font-size:12px;color:#858da0;line-height:1.6}.diamond-dashboard__back{display:inline-block;margin-top:20px;color:#c5d0ff;font-size:11px;font-weight:800;text-decoration:none}
 @media(max-width:600px){.smart-trader{padding:0 14px 38px}.smart-trader__hero{min-height:62px;align-items:flex-start}.smart-trader__brand-card{width:52px;height:52px}.smart-trader__brand h1{font-size:27px}.diamond-dashboard__nav{gap:7px;flex-direction:column;align-items:flex-end}.diamond-dashboard__nav>a{font-size:9px}.diamond-dashboard__purple{padding:15px 13px;border-radius:21px}.smart-trader__account{min-height:120px;padding:17px;border-radius:19px}.smart-trader__account strong{font-size:34px}.smart-trader__account-actions{flex-direction:column;max-width:45%}.smart-trader__account-actions button,.smart-trader__account-actions select{font-size:8px;padding:9px}.diamond-dashboard__configuration{padding:16px 12px}.smart-trader__ticket{gap:12px 9px}.smart-trader__ticket>label{font-size:8px}.smart-trader__ticket input:not([type=checkbox]),.smart-trader__ticket select{height:54px;padding:0 10px;font-size:15px}.diamond-dashboard__run-controls{gap:9px;margin:13px 0}.smart-trader__actions button{height:58px;font-size:12px}.diamond-dashboard__tabs button{font-size:11px}.diamond-dashboard__stats article{padding:18px 4px}.diamond-dashboard__stats small{font-size:8px}.smart-trader__chart-wrap{padding:13px}.diamond-dashboard__history{padding:15px}}
+
+/* Diamond market and contract selectors: first row of the configuration panel. */
+.diamond-dashboard__market-pickers {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  padding: 14px;
+  border: 1px solid rgba(196, 181, 253, .24);
+  border-radius: 16px;
+  background: rgba(17, 22, 45, .72);
+}
+.diamond-dashboard__market-pickers label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: #c4b5fd;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .08em;
+}
+.diamond-dashboard__market-pickers select {
+  width: 100%;
+  min-width: 0;
+  height: 58px;
+  padding: 0 14px;
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 13px;
+  background: #11162d;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+}
+.diamond-dashboard__market-pickers select:disabled { opacity: .65; }
+@media (max-width: 600px) {
+  .diamond-dashboard__market-pickers { gap: 10px; padding: 11px; }
+  .diamond-dashboard__market-pickers select { height: 54px; padding: 0 9px; font-size: 13px; }
+}
