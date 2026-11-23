@@ -1,13 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 148" role="img" aria-labelledby="title desc">
-<title id="title">TradeWinners Pro</title>
-<desc id="desc">TradeWinners Pro platinum diamond mark and wordmark</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-labelledby="title desc">
+<title id="title">SEVEN 7 Diamond</title>
+<desc id="desc">SEVEN 7 electric-blue and gold diamond emblem with a central seven</desc>
 <defs>
-  <linearGradient id="diamond" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffffff"/><stop offset=".48" stop-color="#b9ddf5"/><stop offset="1" stop-color="#718fb4"/></linearGradient>
-  <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#8bb6d6" flood-opacity=".28"/></filter>
+ <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#35c5ff"/><stop offset=".55" stop-color="#b9eaff"/><stop offset="1" stop-color="#e7bd65"/></linearGradient>
+ <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#eaf8ff"/><stop offset=".42" stop-color="#55caff"/><stop offset="1" stop-color="#12518a"/></linearGradient>
+ <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
-<rect x="5" y="5" width="138" height="138" rx="38" fill="#102238" stroke="#9bc9e8" stroke-width="4" filter="url(#soft)"/>
-<path d="M74 22 119 68 74 124 29 68z" fill="url(#diamond)" stroke="#eaf7ff" stroke-width="3" stroke-linejoin="round"/>
-<path d="M29 68h90M74 22 58 68l16 56 16-56z" fill="none" stroke="#54799b" stroke-width="3" opacity=".9"/>
-<text x="166" y="75" font-family="Arial,Helvetica,sans-serif" font-size="54" font-weight="900" letter-spacing="1" fill="#edf8ff">TradeWinners</text>
-<text x="169" y="119" font-family="Arial,Helvetica,sans-serif" font-size="32" font-weight="900" letter-spacing="4" fill="#a9cbe7">PRO</text>
+<rect x="5" y="5" width="150" height="150" rx="38" fill="#080e1b" stroke="url(#frame)" stroke-width="4"/>
+<path d="M80 20 132 70 80 137 28 70Z" fill="#0b1c32" stroke="url(#frame)" stroke-width="4" stroke-linejoin="round" filter="url(#glow)"/>
+<path d="M28 70h104M80 20 61 70l19 67 19-67Z" fill="none" stroke="#6bcfff" stroke-width="2" opacity=".8"/>
+<path d="M57 54h48L75 105" fill="none" stroke="url(#gem)" stroke-width="10" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M105 115h-1" stroke="#e7bd65" stroke-width="7" stroke-linecap="round"/>
+<path d="M63 120h34" stroke="#e7bd65" stroke-width="3" stroke-linecap="round" opacity=".95"/>
 </svg>
