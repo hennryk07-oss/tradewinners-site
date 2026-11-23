@@ -204,6 +204,47 @@ async function pythonBrokerReconciliationApi(request: Request, env: Env, url: UR
  } catch { return json({ error: 'Python broker reconciliation is unavailable.' }, 503); }
 }
 
+async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (url.pathname !== '/api/even-odd/python-analysis') return null;
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python analysis engine is not configured.' }, 503);
+ const authorization = request.headers.get('Authorization') || '';
+ const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before analysis.' }, 401);
+ const body = await readJson(request, 100000);
+ if (!body || !validAccountId(body.account_id) || !['demo','real'].includes(String(body.account_type)) ||
+     !['even','odd'].includes(String(body.strategy)) || typeof body.symbol !== 'string' ||
+     !/^[A-Z0-9_]{2,30}$/.test(body.symbol) || !Array.isArray(body.ticks) || body.ticks.length > 600 ||
+     body.ticks.some((tick: any) => !tick || !Number.isFinite(Number(tick.quote)) || Number(tick.quote) <= 0 ||
+       !Number.isInteger(tick.digit) || tick.digit < 0 || tick.digit > 9 ||
+       !Number.isInteger(tick.epoch) || tick.epoch < 0)) {
+  return json({ error: 'Invalid Even/Odd Python analysis request.' }, 400);
+ }
+ const verified = await verifyDerivAccount(request, body.account_id);
+ if (!verified || verified.account_type !== body.account_type) return json({ error: 'Selected Deriv account does not match the requested account mode.' }, 401);
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python engine URL must use HTTPS.' }, 503);
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/parity/analyze';
+  upstreamUrl.search = '';
+  upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python engine URL is invalid.' }, 503); }
+ try {
+  const upstream = await fetch(upstreamUrl.toString(), {
+   method: 'POST',
+   headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
+   body: JSON.stringify(body),
+   signal: AbortSignal.timeout(20000),
+  });
+  const responseBody = await upstream.text();
+  if (responseBody.length > 40000) return json({ error: 'Python parity analysis response was too large.' }, 502);
+  return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'Python parity analysis engine is temporarily unavailable.' }, 503); }
+}
+
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-shadow') return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
@@ -331,6 +372,8 @@ export default {
   if (pythonPreflightResponse) return pythonPreflightResponse;
   const pythonReconciliationResponse = await pythonBrokerReconciliationApi(request, env, url);
   if (pythonReconciliationResponse) return pythonReconciliationResponse;
+  const evenOddPythonAnalysisResponse = await evenOddPythonAnalysisApi(request, env, url);
+  if (evenOddPythonAnalysisResponse) return evenOddPythonAnalysisResponse;
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
   if (url.pathname.startsWith('/api/seven7/')) return json({ error: 'SEVEN 7 account login and email services have been retired.' }, 410);
