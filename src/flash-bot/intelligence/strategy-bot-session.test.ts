@@ -29,6 +29,42 @@ const makeStableRiseFallPrices = (): number[] => {
 };
 
 describe('StrategyBotSession account-mode execution guard', () => {
+    it('scans only Volatility 10 (1s) and requests the four fixed Flash AI contracts', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('flash-combo', socket, () => undefined, 'CR-DEMO-FLASH');
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', config).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [
+            { underlying_symbol: '1HZ10V', pip_size: 0.01 },
+            { underlying_symbol: 'R_10', pip_size: 0.01 },
+            { underlying_symbol: '1HZ25V', pip_size: 0.01 },
+        ] });
+        const availability = sent.filter(item => item.contracts_for);
+        expect(availability.map(item => item.contracts_for)).toEqual(['1HZ10V']);
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability[0]?.req_id, contracts_for: { available: [
+            { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            { contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' },
+            { contract_type: 'PUT', min_contract_duration: '1t', max_contract_duration: '10t' },
+        ] } });
+        const prices = Array.from({ length: 120 }, (_, index) => Number((100 + (3 + (index % 7)) / 100).toFixed(2)));
+        const history = sent.find(item => item.ticks_history);
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices, times: prices.map((_, i) => now - prices.length + i) } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-ticks' }, tick: { symbol: '1HZ10V', quote: prices[prices.length - 1], epoch: now, pip_size: 2 } });
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT']);
+        expect(proposals.find(item => item.contract_type === 'DIGITOVER')?.barrier).toBe('2');
+        expect(proposals.find(item => item.contract_type === 'DIGITUNDER')?.barrier).toBe('8');
+        expect(proposals.every(item => item.underlying_symbol === '1HZ10V' && item.duration === 1)).toBe(true);
+        expect(sent.some(item => 'buy' in item)).toBe(false);
+        session.stop();
+    });
+
     it('allows a real account to start only after balance and empty-portfolio reconciliation', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-1');
