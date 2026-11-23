@@ -111,9 +111,15 @@ export function validateStrategyQuote(
     if (quote.contract_type !== contractType) return { valid: false, reason: 'Proposal contract type does not match the selected strategy signal.' };
     if (quote.underlying_symbol !== expected.symbol) return { valid: false, reason: 'Proposal market does not match the verified market.' };
     const now = expected.nowEpoch ?? Math.floor(Date.now() / 1000);
-    const spotTime = Number(quote.spot_time), validTo = Number(quote.valid_to);
+    const spotTime = Number(quote.spot_time);
+    const hasValidTo = quote.valid_to !== undefined && quote.valid_to !== null && quote.valid_to !== '';
+    const validTo = hasValidTo ? Number(quote.valid_to) : null;
     if (!Number.isFinite(spotTime) || spotTime > now + 2 || now - spotTime > 5) return { valid: false, reason: 'Proposal is missing a fresh server timestamp.' };
-    if (!Number.isFinite(validTo) || validTo <= now) return { valid: false, reason: 'Proposal has expired or has no valid-to timestamp.' };
+    // Deriv proposal streams may omit valid_to. A fresh spot_time and streamed
+    // proposal ID remain mandatory; when valid_to is supplied, validate it.
+    if (hasValidTo && (!Number.isFinite(validTo) || validTo! <= now)) {
+        return { valid: false, reason: Number.isFinite(validTo) ? 'Proposal has expired.' : 'Proposal has an invalid valid-to timestamp.' };
+    }
     if (isInOut(contractType)) {
         if (!expected.barriers ||
             Number(quote.barrier) !== expected.barriers.lowerBarrier ||
