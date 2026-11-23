@@ -36,6 +36,7 @@ export default function EvenOddDashboard() {
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [tradeAuthorized, setTradeAuthorized] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('Connect a Deriv account to begin.');
   const socketRef = useRef<WebSocket | null>(null);
@@ -122,11 +123,6 @@ export default function EvenOddDashboard() {
 
   const authorizeAccount = useCallback(async () => {
     setError('');
-    const auth = getAuthInfo();
-    if (auth?.access_token) {
-      await restoreSession();
-      return;
-    }
     try {
       sessionStorage.setItem('seven7_strategy_return_to', '/even-odd');
       setConnecting(true);
@@ -141,10 +137,17 @@ export default function EvenOddDashboard() {
 
   useEffect(() => {
     void restoreSession();
-    const onAuthorized = () => void restoreSession();
+    try { setTradeAuthorized(localStorage.getItem('seven7_even_odd_trade_authorized') === '1'); } catch { setTradeAuthorized(false); }
+    const onAuthorized = () => {
+      try { setTradeAuthorized(localStorage.getItem('seven7_even_odd_trade_authorized') === '1'); } catch { setTradeAuthorized(false); }
+      void restoreSession();
+    };
+    const onAuthFailed = () => setTradeAuthorized(false);
     window.addEventListener('seven7-deriv-authorized', onAuthorized);
+    window.addEventListener('seven7-even-odd-auth-failed', onAuthFailed);
     return () => {
       window.removeEventListener('seven7-deriv-authorized', onAuthorized);
+      window.removeEventListener('seven7-even-odd-auth-failed', onAuthFailed);
       sessionRef.current?.stop('Flash Bot dashboard closed. Any open contract will settle normally.');
       socketRef.current?.close();
       socketRef.current = null;
@@ -168,6 +171,10 @@ export default function EvenOddDashboard() {
   };
 
   const startBot = () => {
+    if (!tradeAuthorized) {
+      setError('Deriv Trade permission is required. Press AUTHORIZE TRADE ACCESS and approve the Trade permission before starting.');
+      return;
+    }
     if (!account || account.account_type !== accountMode || !sessionRef.current) {
       setError('Connect the selected Deriv account before starting the bot.');
       return;
@@ -201,7 +208,7 @@ export default function EvenOddDashboard() {
     setStatus('BOT STOPPED');
   };
 
-  const canStart = Boolean(snapshot.connected && snapshot.portfolioReady && snapshot.balance !== null &&
+  const canStart = Boolean(tradeAuthorized && snapshot.connected && snapshot.portfolioReady && snapshot.balance !== null &&
     !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId);
   const modeAccounts = accounts.filter(item => item.account_type === accountMode);
   const phaseLabel = snapshot.phase.replace(/_/g, ' ');
@@ -238,7 +245,7 @@ export default function EvenOddDashboard() {
               const auth = getAuthInfo();
               if (selected && auth?.access_token) void connectAccount(selected, auth.access_token);
             }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
-            <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : account ? 'RECONNECT' : 'CONNECT DERIV'}</button>
+            <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : tradeAuthorized ? 'REAUTHORIZE TRADE' : 'AUTHORIZE TRADE ACCESS'}</button>
           </div>
         </section>
 
