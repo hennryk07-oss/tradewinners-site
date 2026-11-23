@@ -6,10 +6,11 @@ MAX_BODY_CHARS = 100_000
 
 
 def json_response(payload, status=200):
-    return Response(json.dumps(payload), {
-        "status": status,
-        "headers": {"content-type": "application/json; charset=utf-8", "cache-control": "no-store"},
-    })
+    return Response(
+        json.dumps(payload),
+        status=status,
+        headers={"content-type": "application/json; charset=utf-8", "cache-control": "no-store"},
+    )
 
 class Default(WorkerEntrypoint):
     async def fetch(self, request):
