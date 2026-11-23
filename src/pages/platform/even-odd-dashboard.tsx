@@ -302,4 +302,4 @@ export default function EvenOddDashboard() {
       <Link className="flash-home" to="/">← Back to SEVEN 7 homepage</Link>
     </main>
   );
-}}
+}
