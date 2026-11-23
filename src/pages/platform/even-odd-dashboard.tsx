@@ -294,7 +294,7 @@ export default function EvenOddDashboard() {
         <div className="seven-even-odd__status-line">{status}</div>
         <aside className="seven-even-odd__safety">
           <b>EXECUTION & RISK CONTROLS</b>
-          <p>One open contract at a time. The bot uses fixed stake by default, stops at the configured session loss or profit target, and blocks a stake that could exceed the remaining loss budget. Optional 1.5× Martingale progression is bounded by the consecutive-loss limit and session loss budget. No outcome is guaranteed. Real mode requires a separate confirmation before starting.</p>
+          <p>One open contract at a time. The bot uses fixed stake by default, stops at the configured session loss or profit target, and blocks a stake that could exceed the remaining loss budget. Optional 1.5× Martingale progression is bounded by the consecutive-loss limit and session loss budget. These limits are local to this bot session, not shared with other bots; do not run another bot on the same Deriv account at the same time. No outcome is guaranteed. Real mode requires a separate confirmation before starting.</p>
         </aside>
         <Link className="seven-even-odd__back" to="/">← Back to SEVEN 7 homepage</Link>
       </div>
