@@ -18,6 +18,7 @@ type BotSettings = {
   targetProfit: string;
   maxConsecutiveLosses: string;
   martingale: boolean;
+  numberOfRuns: string;
 };
 
 const defaultSettings: BotSettings = {
@@ -26,6 +27,7 @@ const defaultSettings: BotSettings = {
   targetProfit: '5.00',
   maxConsecutiveLosses: '3',
   martingale: false,
+  numberOfRuns: '10',
 };
 
 export default function EvenOddDashboard() {
@@ -37,7 +39,7 @@ export default function EvenOddDashboard() {
   const [accounts, setAccounts] = useState<DerivAccount[]>([]);
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'bot' | 'history'>('bot');
   const [connecting, setConnecting] = useState(false);
   const [tradeAuthorized, setTradeAuthorized] = useState(false);
   const [error, setError] = useState('');
@@ -190,11 +192,13 @@ export default function EvenOddDashboard() {
       maxDailyProfit: Number(settings.targetProfit),
       maxConsecutiveLosses: Number(settings.maxConsecutiveLosses),
       martingale: settings.martingale,
+      maxTrades: Number(settings.numberOfRuns),
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
         !Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 ||
         !Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0 ||
-        !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
+        !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3 ||
+        !Number.isInteger(config.maxTrades) || config.maxTrades < 1 || config.maxTrades > 100) {
       setError('Check your stake, stop-loss, target-profit and consecutive-loss settings.');
       return;
     }
@@ -215,79 +219,87 @@ export default function EvenOddDashboard() {
   const canStart = Boolean(tradeAuthorized && snapshot.connected && snapshot.portfolioReady && snapshot.balance !== null &&
     !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId);
   const modeAccounts = accounts.filter(item => item.account_type === accountMode);
-  const phaseLabel = snapshot.phase.replace(/_/g, ' ');
+  const phaseLabel = snapshot.active ? 'Running' : snapshot.phase === 'OFFLINE' ? 'Offline' : 'Idle';
   const currency = snapshot.currency || account?.currency || 'USD';
+  const latestTrade = snapshot.history[0];
+  const currentStake = Number(settings.stake) * (settings.martingale ? Math.pow(1.5, Math.min(snapshot.consecutiveLosses, 2)) : 1);
+  const progress = Math.min(100, snapshot.completedTrades / Math.max(1, Number(settings.numberOfRuns)) * 100);
 
   return (
     <main className="seven-even-odd">
-      <header className="seven-even-odd__topbar">
-        <Link to="/" className="seven-even-odd__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>INDEPENDENT BOT WORKSPACE</small></span></Link>
-        <nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav>
-      </header>
+      <section className="flash-purple">
+        <header className="flash-header">
+          <div className="flash-brand"><span className="flash-bolt">ϟ</span><div><h1>Flash Bot</h1><p><i className={snapshot.connected ? 'online' : ''}/> {snapshot.connected ? 'ONLINE' : 'OFFLINE'}</p></div></div>
+          <div className="flash-status"><small>STATUS</small><strong>{phaseLabel}</strong></div>
+        </header>
 
-      <div className="seven-even-odd__content">
-        <div className="seven-even-odd__eyebrow">SEVEN 7 · INDEPENDENT PARITY EXECUTION</div>
-        <div className="seven-even-odd__heading">
-          <div><h1>Even/Odd Flash Bot</h1><p>Dual-outcome analysis with controlled Deriv execution</p></div>
-          <span className={'seven-even-odd__status ' + (snapshot.connected ? 'online' : '')}>{snapshot.connected ? '● DERIV CONNECTED' : connecting ? '● CONNECTING' : '● NOT CONNECTED'}</span>
+        <div className="flash-timers">
+          <article><small>COOLDOWN</small><strong><span>◷</span>0m 0s</strong></article>
+          <article><small>SESSION RESET</small><strong><span>↻</span>{snapshot.completedTrades}/{settings.numberOfRuns} runs</strong></article>
         </div>
 
-        <section className="seven-even-odd__botcard">
-          <div className="seven-even-odd__bothead">
-            <div><span className="seven-even-odd__live-dot"/><span>EVEN ↔ ODD · AUTOMATIC CONTRACT SELECTION</span></div>
-            <span className="seven-even-odd__stake">Base stake: {Number(settings.stake || 0).toFixed(2)} {currency}</span>
-          </div>
-          <div className="seven-even-odd__metrics">
-            <article><small>BOT STATUS</small><strong>{phaseLabel}</strong></article>
-            <article><small>MARKET CANDIDATES READY</small><strong>{snapshot.eligibleMarkets}/13</strong></article>
-            <article><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></article>
-            <article><small>CONSECUTIVE LOSSES</small><strong>{snapshot.consecutiveLosses}/{settings.maxConsecutiveLosses}</strong></article>
-            <article><small>SESSION NET P/L</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {currency}</strong></article>
-            <article><small>OPEN CONTRACT</small><strong>{snapshot.openContractId || 'None'}</strong></article>
-          </div>
-          <div className="seven-even-odd__actions">
-            <button type="button" onClick={startBot} disabled={!canStart}>▶ START BOT</button>
-            <button type="button" className="secondary" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
-            <button type="button" className="secondary settings-trigger" onClick={() => setSettingsOpen(true)}>⚙ SETTINGS</button>
-          </div>
-          <p className="seven-even-odd__hint">The engine evaluates both DIGITEVEN and DIGITODD proposals, then may buy at most one contract when its historical holdout, fresh-price and risk checks all pass. It can also stand aside. STOP blocks new purchases; an already accepted contract must still settle.</p>
-        </section>
+        <div className="flash-tabs">
+          <button className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button>
+          <button className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button>
+        </div>
 
-        <p className="seven-even-odd__hint" role="status" aria-live="polite">
-          Engine detail: {snapshot.lastReason} · Latest history: {snapshot.sampleCount} ticks · Selected market: {snapshot.selectedMarket || 'Waiting for eligible market'}.
-        </p>
+        {activeTab === 'bot' ? <>
+          <section className="flash-balance">
+            <div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)}</strong><span>{currency}</span></div>
+            <b className="wallet-icon">▣</b>
+          </section>
 
-        {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
-        <Link className="seven-even-odd__back" to="/">← Back to SEVEN 7 homepage</Link>
+          <section className="flash-config">
+            <h2>CONFIGURATION</h2>
+            <div className="flash-account">
+              <div><small>DERIV ACCOUNT</small><strong>{account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'NOT CONNECTED'}</strong></div>
+              <div className="flash-mode">
+                <button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || Boolean(snapshot.openContractId)}>DEMO</button>
+                <button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || Boolean(snapshot.openContractId)}>REAL</button>
+              </div>
+              {modeAccounts.length > 1 && <select aria-label="Deriv account" value={account?.account_id || ''} onChange={event => { const selected = modeAccounts.find(item => item.account_id === event.target.value); const auth = getAuthInfo(); if (selected && auth?.access_token) void connectAccount(selected, auth.access_token); }} disabled={snapshot.active || Boolean(snapshot.openContractId)}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
+              {(!tradeAuthorized || !account) && <button className="flash-authorize" type="button" onClick={() => void authorizeAccount()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'AUTHORIZE DERIV'}</button>}
+            </div>
+            <div className="flash-fields">
+              <label>STAKE ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || Boolean(snapshot.openContractId)}/></label>
+              <label>NUMBER OF RUNS<input type="number" min="1" max="100" step="1" value={settings.numberOfRuns} onChange={event => updateSetting('numberOfRuns', event.target.value)} disabled={snapshot.active || Boolean(snapshot.openContractId)}/></label>
+              <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || Boolean(snapshot.openContractId)}/></label>
+              <label>MARTINGALE<select value={settings.martingale ? '1.5x' : 'off'} onChange={event => updateSetting('martingale', event.target.value === '1.5x')} disabled={snapshot.active || Boolean(snapshot.openContractId)}><option value="off">OFF</option><option value="1.5x">1.5x</option></select></label>
+              <label className="wide">MAX CONSECUTIVE LOSSES<select value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || Boolean(snapshot.openContractId)}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+            </div>
+            <p className="flash-risk-note">Fixed stake and loss protection remain active. Martingale progression, when enabled, is capped at 1.5× and by your loss limit.</p>
+          </section>
+        </> : <section className="flash-config flash-history">
+          <h2>TRADING HISTORY</h2>
+          {snapshot.history.length ? snapshot.history.map((trade, index) => <div className="flash-history-row" key={trade.contractId + index}><span><b>{trade.contractType}</b><small>{trade.symbol} · {trade.status}</small></span><strong className={trade.pnl >= 0 ? 'positive' : 'negative'}>{trade.pnl >= 0 ? '+' : ''}{trade.pnl.toFixed(2)} {currency}</strong></div>) : <p>No completed trades yet.</p>}
+        </section>}
+      </section>
+
+      <div className="flash-controls">
+        <button type="button" className="flash-start" onClick={startBot} disabled={!canStart}>▷ Start Bot</button>
+        <button type="button" className="flash-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ Stop Bot</button>
       </div>
 
-      {settingsOpen && <div className="seven-even-odd__settings-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
-        <section className="seven-even-odd__settings" role="dialog" aria-modal="true" aria-label="Even/Odd Flash Bot settings">
-          <div className="seven-even-odd__settings-head"><div><small>EXECUTION RISK CONTROLS</small><h2>Bot Settings</h2></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
-          <div className="seven-even-odd__account-actions">
-            <small>DERIV ACCOUNT · {account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'NOT CONNECTED'}</small>
-            <div className="seven-even-odd__account-modes">
-              <button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button>
-              <button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button>
-            </div>
-            {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} onChange={event => {
-              const selected = modeAccounts.find(item => item.account_id === event.target.value);
-              const auth = getAuthInfo();
-              if (selected && auth?.access_token) void connectAccount(selected, auth.access_token);
-            }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
-            <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : tradeAuthorized ? 'REAUTHORIZE TRADE' : 'AUTHORIZE TRADE ACCESS'}</button>
-            <small>{snapshot.portfolioReady ? 'Balance synced · no open contracts' : snapshot.connected ? 'Checking balance and open contracts…' : 'Secure Deriv authorization required'}</small>
-            <small className={tradeAuthorized ? 'trade-ready' : 'trade-required'}>{tradeAuthorized ? 'Trade permission confirmed' : 'Trade permission required'}</small>
-          </div>
-          <label>Stake per trade ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-          <label>Session stop-loss ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-          <label>Session target profit ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-          <label>Maximum consecutive losses<select value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active}><option value="1">1 loss</option><option value="2">2 losses</option><option value="3">3 losses</option></select></label>
-          <label className="seven-even-odd__toggle"><span>Martingale progression · 1.5×</span><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/><small>{settings.martingale ? 'ON' : 'OFF'}</small></label>
-          <p>When enabled, the next stake increases by 1.5× after a loss and resets after a win. Progression is capped by the selected consecutive-loss limit and the daily loss budget. Settings cannot be changed while the bot is running. Risk limits are tracked within this bot session, not as a broker-wide account limit.</p>
-          <button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>SAVE SETTINGS</button>
-        </section>
-      </div>}
+      <section className="flash-white">
+        <div className="flash-progress"><small>SESSION PROGRESS</small><strong>{snapshot.completedTrades} / {settings.numberOfRuns}</strong><div><span style={{width: progress + '%'}}/></div></div>
+        <div className="flash-summary">
+          <article><small>CURRENT STAKE</small><strong>{currentStake.toFixed(2)} {currency}</strong></article>
+          <article><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {currency}</strong></article>
+        </div>
+        <div className="flash-details">
+          <article><small>MARKET</small><strong>{snapshot.selectedMarket || 'Continuous Indices'}</strong></article>
+          <article><small>VOLATILITY</small><strong>{snapshot.active ? 'Scanning…' : snapshot.connected ? 'Ready' : 'Offline'}</strong></article>
+          <article><small>TRADE TYPE</small><strong>Digit Parity</strong></article>
+          <article><small>CONTRACT</small><strong>{latestTrade?.contractType || 'EVEN ↔ ODD'}</strong></article>
+          <article><small>PREDICTION</small><strong className="prediction">{snapshot.phase === 'BUYING' ? 'Submitting…' : snapshot.active ? 'Evaluating…' : 'Waiting…'}</strong></article>
+          <article><small>OUTCOME</small><strong>{latestTrade ? latestTrade.status.toUpperCase() : 'Waiting…'}</strong></article>
+          <article className="wide"><small>PROFIT / LOSS</small><strong className={latestTrade ? (latestTrade.pnl >= 0 ? 'positive' : 'negative') : ''}>{latestTrade ? (latestTrade.pnl >= 0 ? '+' : '') + latestTrade.pnl.toFixed(2) + ' ' + currency : '---'}</strong></article>
+        </div>
+      </section>
+
+      {error && <div className="flash-error" role="alert">{error}</div>}
+      <p className="flash-footer-status" role="status" aria-live="polite">{status}</p>
+      <Link className="flash-home" to="/">← Back to SEVEN 7 homepage</Link>
     </main>
   );
-}
+}}
