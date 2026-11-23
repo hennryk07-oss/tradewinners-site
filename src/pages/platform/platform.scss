@@ -187,3 +187,6 @@
 .seven-platform__bot-status span{display:inline-block;width:7px;height:7px;border-radius:50%;background:#0d9c89;margin-right:8px;box-shadow:0 0 0 4px #0d9c891c}
 .seven-platform__bot-separation{margin:17px 0 0;color:#718076;font-size:10px;line-height:1.7}
 @media(max-width:760px){.seven-platform__tool-grid--featured{grid-template-columns:1fr;gap:17px}.seven-platform__bot-art{height:205px}.seven-platform__bot-copy{padding:20px}.seven-platform__bot-copy h3{font-size:22px}}
+
+
+.seven-platform__bot-demo{padding:0 0 86px}.seven-platform__bot-demo-frame{max-width:920px;margin:0 auto;border:1px solid #e4e8f0;border-radius:20px;overflow:hidden;background:#0b1024;box-shadow:0 24px 70px #25234d18}.seven-platform__bot-demo-frame video{display:block;width:100%;max-height:720px;aspect-ratio:16/9;object-fit:contain;background:#090d1c}.seven-platform__bot-demo-note{max-width:920px;margin:13px auto 0;color:#858da0;font-size:10px;line-height:1.7}@media(max-width:680px){.seven-platform__bot-demo{padding-bottom:62px}.seven-platform__bot-demo-frame{border-radius:14px}.seven-platform__bot-demo-frame video{aspect-ratio:9/16;max-height:75vh}}

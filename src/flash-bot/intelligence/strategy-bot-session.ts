@@ -36,6 +36,7 @@ export type StrategyBotSnapshot = {
     sampleCount: number;
     latestDigit?: number | null;
     latestParity?: 'EVEN' | 'ODD' | null;
+    selectedContractType?: string | null;
     eligibleMarkets: number;
     marketScan?: { candidates: number; discovered: number; contractVerified: number; dataReady: number; unavailable: number };
     selectedMarket: string | null;
@@ -72,6 +73,7 @@ type PendingProposal = {
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
+    'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -82,6 +84,13 @@ const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 500;
 const EXECUTION_PULSE_MS = 250;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
+
+function marketHasRequiredContracts(strategyId: NewStrategyId, available: string[]): boolean {
+    const required = CONTRACTS[strategyId];
+    return strategyId === 'flash-combo'
+        ? required.every(type => available.includes(type))
+        : required.some(type => available.includes(type));
+}
 
 /**
  * Account-scoped parity execution coordinator. It never handles OAuth tokens;
@@ -113,6 +122,7 @@ export class StrategyBotSession {
     private risk = new CapitalEfficiencyGuardian();
     private config: StrategyBotConfig | null = null;
     private selectedMarket: string | null = null;
+    private selectedContractType: string | null = null;
     private marketCursor = 0;
     private readonly accountId: string;
     private readonly accountType: 'demo' | 'real';
@@ -136,7 +146,7 @@ export class StrategyBotSession {
             socket.send(JSON.stringify(payload));
             return true;
         };
-        const symbols = DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
+        const symbols = strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
         this.scanner = new StrategyMarketScanner(strategyId, symbols);
     }
 
@@ -382,12 +392,12 @@ export class StrategyBotSession {
         const minimumSamples = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
-                CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)))
+                marketHasRequiredContracts(this.strategyId, item.availableContracts))
             .sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.length ? markets[this.marketCursor % markets.length] : undefined;
         if (market) this.marketCursor = (this.marketCursor + 1) % markets.length;
         if (!market) {
-            const verified = allMarkets.filter(item => CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
+            const verified = allMarkets.filter(item => marketHasRequiredContracts(this.strategyId, item.availableContracts));
             const checked = allMarkets.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length;
             const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
@@ -400,7 +410,7 @@ export class StrategyBotSession {
         // Parity has its own expiry-aligned out-of-sample evidence gate below.
         // The generic price-volatility classifier is not an appropriate entry
         // gate for Even/Odd digit outcomes.
-        if (this.strategyId !== 'parity') {
+        if (this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
             if (!regimeGate.allowed) {
                 this.phase = 'SCANNING';
@@ -414,6 +424,19 @@ export class StrategyBotSession {
         let requests: Record<string, unknown>[];
         try {
             requests = buildStrategyProposalRequests(this.strategyId, engineConfig);
+            // Flash Combo is isolated to Volatility 10 (1s) and its four fixed contracts.
+            if (this.strategyId === 'flash-combo') {
+                const expected = ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'];
+                const actual = requests.map(request => String(request.contract_type));
+                const barriersValid = requests.every(request =>
+                    request.contract_type === 'DIGITOVER' ? String(request.barrier) === '2' && !('barrier2' in request) :
+                    request.contract_type === 'DIGITUNDER' ? String(request.barrier) === '8' && !('barrier2' in request) :
+                    !('barrier' in request) && !('barrier2' in request));
+                if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
+                    requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't') || !barriersValid || market.symbol !== '1HZ10V') {
+                    throw new Error('Flash Bot safety lock: only one-tick Over 2, Under 8, CALL and PUT proposals on 1HZ10V are permitted.');
+                }
+            }
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
             // Never allow a digit contract or an Over 2 barrier into this session.
             if (this.strategyId === 'parity') {
@@ -485,7 +508,7 @@ export class StrategyBotSession {
         const latestSamples = this.scanner.getSamples(pending.symbol);
         // Other strategy families retain the generic regime re-check. Parity
         // relies on its own holdout evidence and fresh streamed proposals.
-        if (this.strategyId !== 'parity') {
+        if (this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(latestSamples));
             if (!regimeGate.allowed) {
                 this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
@@ -515,6 +538,8 @@ export class StrategyBotSession {
         const candidate = evaluation.candidate;
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
+            (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
+                !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'parity' &&
                 ((candidate.contractType !== 'DIGITEVEN' && candidate.contractType !== 'DIGITODD') ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
@@ -566,10 +591,11 @@ export class StrategyBotSession {
             return;
         }
         const reqId = ++this.requestSequence;
+        this.selectedContractType = candidate.contractType;
         pending.candidate = candidate;
         pending.buyRequestId = reqId;
         this.phase = 'BUYING';
-        this.lastReason = `Even/Odd evidence, fresh proposal and risk checks passed. Submitting one ${this.accountType.toUpperCase()} buy.`;
+        this.lastReason = `${candidate.contractType} evidence, fresh Deriv proposal and risk checks passed. Submitting one ${this.accountType.toUpperCase()} buy.`;
         if (!this.send(buildStrategyBuyRequest(candidate, reqId))) {
             this.forgetProposalSubscriptions(pending);
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
@@ -676,7 +702,7 @@ export class StrategyBotSession {
         const snapshots = this.scanner.snapshot();
         const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
-            item.sampleCount >= minimum && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
+            item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts));
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
             || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
@@ -705,11 +731,12 @@ export class StrategyBotSession {
             marketScan: {
                 candidates: snapshots.length,
                 discovered: snapshots.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length,
-                contractVerified: snapshots.filter(item => CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+                contractVerified: snapshots.filter(item => marketHasRequiredContracts(this.strategyId, item.availableContracts)).length,
                 dataReady: readyMarkets.length,
                 unavailable: snapshots.filter(item => item.connection === 'UNAVAILABLE').length,
             },
             selectedMarket: this.selectedMarket,
+            selectedContractType: this.activeContract?.contractType ?? this.selectedContractType,
             openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades,
             consecutiveLosses: this.consecutiveLosses,
@@ -725,7 +752,7 @@ export class StrategyBotSession {
         const snapshots = this.scanner.snapshot();
         const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
-            item.sampleCount >= minimum && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
+            item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts));
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
             || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
@@ -754,7 +781,8 @@ export class StrategyBotSession {
                 dataReady: readyMarkets.length,
                 unavailable: snapshots.filter(item => item.connection === 'UNAVAILABLE').length,
             },
-            selectedMarket: this.selectedMarket, openContractId: this.activeContract?.id ?? null,
+            selectedMarket: this.selectedMarket, selectedContractType: this.activeContract?.contractType ?? this.selectedContractType,
+            openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
             ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),

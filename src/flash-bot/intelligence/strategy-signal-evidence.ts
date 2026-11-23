@@ -1,7 +1,7 @@
 import type { TickSample } from '../engine';
 import type { StrategyId } from './strategy-registry';
 
-export type StrategyContractType = 'DIGITEVEN' | 'DIGITODD' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
+export type StrategyContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
 export type StrategyRegime = 'STABLE' | 'CHANGING' | 'INSUFFICIENT';
 export type StrategyEvidence = {
     strategyId: StrategyId;
@@ -42,10 +42,12 @@ function mean(values: number[]): number {
 
 function regimeFor(strategyId: StrategyId, samples: TickSample[]): StrategyRegime {
     if (samples.length < 100) return 'INSUFFICIENT';
-    if (strategyId === 'parity') {
+    if (strategyId === 'parity' || strategyId === 'flash-combo') {
         const counts = (window: TickSample[]) => {
-            const even = window.filter(item => item.digit % 2 === 0).length;
-            return even / window.length;
+            const matching = strategyId === 'parity'
+                ? window.filter(item => item.digit % 2 === 0).length
+                : window.filter(item => item.digit > 2).length;
+            return matching / window.length;
         };
         const drift = Math.abs(counts(samples.slice(-50)) - counts(samples.slice(-100, -50)));
         return drift > 0.20 ? 'CHANGING' : 'STABLE';
@@ -69,6 +71,8 @@ function outcome(input: StrategyEvidenceInput, index: number): boolean | null {
     const start = samples[index];
     const end = samples[index + durationTicks];
     if (!start || !end) return null;
+    if (contractType === 'DIGITOVER') return end.digit > 2;
+    if (contractType === 'DIGITUNDER') return end.digit < 8;
     if (contractType === 'DIGITEVEN') return end.digit % 2 === 0;
     if (contractType === 'DIGITODD') return end.digit % 2 === 1;
 
@@ -108,6 +112,7 @@ export function evaluateStrategyEvidence(input: StrategyEvidenceInput): Strategy
     const wins = { ...empty };
     const observations = { ...empty };
     const validContract = (
+        input.strategyId === 'flash-combo' && ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(input.contractType) ||
         input.strategyId === 'parity' && ['DIGITEVEN', 'DIGITODD'].includes(input.contractType) ||
         input.strategyId === 'rise-fall' && ['CALL', 'PUT'].includes(input.contractType) ||
         input.strategyId === 'asian' && ['ASIANU', 'ASIAND'].includes(input.contractType) ||
