@@ -54,6 +54,36 @@ def health() -> dict[str, str | bool]:
         "execution_mode": "risk_gated_deriv_buy" if settings.engine_api_key else "locked",
     }
 
+from .parity_analysis import analyze_parity_history
+
+class ParityTick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quote: float = Field(gt=0, allow_inf_nan=False)
+    digit: int = Field(ge=0, le=9)
+    epoch: int = Field(ge=0, le=4102444800)
+
+
+class ParityAnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    strategy: str = Field(pattern=r"^(even|odd)$")
+    account_type: str = Field(pattern=r"^(demo|real)$")
+    account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
+    symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
+    ticks: list[ParityTick] = Field(max_length=600)
+
+
+@app.post("/v1/parity/analyze", dependencies=[Depends(require_api_key)])
+def analyze_parity(request: ParityAnalysisRequest):
+    """Read-only Python parity diagnostics; never creates or submits an order."""
+    return analyze_parity_history({
+        "strategy": request.strategy,
+        "account_type": request.account_type,
+        "account_id": request.account_id,
+        "symbol": request.symbol,
+        "ticks": [tick.model_dump() for tick in request.ticks],
+    })
+
+
 @app.get("/v1/engines", dependencies=[Depends(require_api_key)])
 def engines():
     return {"engines": [item.model_dump() for item in framework_statuses()]}
