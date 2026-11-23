@@ -1,7 +1,7 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -205,14 +205,26 @@ async function pythonBrokerReconciliationApi(request: Request, env: Env, url: UR
 }
 
 async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (url.pathname === '/api/even-odd/python-health') {
+  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+  if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+  if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+  try {
+   const upstream = await env.EVEN_ODD_PYTHON.fetch(new Request('https://even-odd-python.internal/health', { method: 'GET' }));
+   const raw = await upstream.text();
+   if (raw.length > 8000) return json({ connected: false, error: 'Python health response was too large.' }, 502);
+   let health: Record<string, unknown>;
+   try { health = JSON.parse(raw) as Record<string, unknown>; } catch { return json({ connected: false, error: 'Invalid Python health response.' }, 502); }
+   return json({ connected: upstream.ok && health.status === 'healthy', service: health.service, status: health.status, runtime: 'cloudflare-python-worker', execution_enabled: false }, upstream.ok && health.status === 'healthy' ? 200 : 503);
+  } catch { return json({ connected: false, error: 'Cloudflare Python analysis Worker is unavailable.' }, 503); }
+ }
  if (url.pathname !== '/api/even-odd/python-analysis') return null;
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
- if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python analysis engine is not configured.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
- if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before analysis.' }, 401);
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before analysis.' }, 401);
  const body = await readJson(request, 100000);
  if (!body || !validAccountId(body.account_id) || !['demo','real'].includes(String(body.account_type)) ||
      !['even','odd'].includes(String(body.strategy)) || typeof body.symbol !== 'string' ||
@@ -223,26 +235,17 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
   return json({ error: 'Invalid Even/Odd Python analysis request.' }, 400);
  }
  const verified = await verifyDerivAccount(request, body.account_id);
- if (!verified || verified.account_type !== body.account_type) return json({ error: 'Selected Deriv account does not match the requested account mode.' }, 401);
- let upstreamUrl: URL;
+ if (!verified || verified.account_type !== body.account_type) return json({ error: 'Selected Deriv account does not match the requested Demo/Real mode.' }, 401);
  try {
-  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
-  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python engine URL must use HTTPS.' }, 503);
-  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/parity/analyze';
-  upstreamUrl.search = '';
-  upstreamUrl.hash = '';
- } catch { return json({ error: 'Python engine URL is invalid.' }, 503); }
- try {
-  const upstream = await fetch(upstreamUrl.toString(), {
+  const upstream = await env.EVEN_ODD_PYTHON.fetch(new Request('https://even-odd-python.internal/v1/parity/analyze', {
    method: 'POST',
-   headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
+   headers: { 'content-type': 'application/json', 'accept': 'application/json' },
    body: JSON.stringify(body),
-   signal: AbortSignal.timeout(20000),
-  });
+  }));
   const responseBody = await upstream.text();
   if (responseBody.length > 40000) return json({ error: 'Python parity analysis response was too large.' }, 502);
   return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
- } catch { return json({ error: 'Python parity analysis engine is temporarily unavailable.' }, 503); }
+ } catch { return json({ error: 'Cloudflare Python parity analysis is temporarily unavailable.' }, 503); }
 }
 
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
