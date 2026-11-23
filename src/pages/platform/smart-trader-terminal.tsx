@@ -75,6 +75,7 @@ const SmartTrader = () => {
     const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
     const winAudio = useRef<HTMLAudioElement | null>(null);
+    const lossAudio = useRef<HTMLAudioElement | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [connected, setConnected] = useState(false);
@@ -163,9 +164,20 @@ const SmartTrader = () => {
     const playWinChime = useCallback(() => {
         const audio = winAudio.current;
         if (!audio) return;
+        audio.volume = 1;
         audio.currentTime = 0;
         void audio.play().catch(() => {
             log('Win audio could not play in this browser session.');
+        });
+    }, [log]);
+
+    const playLossSound = useCallback(() => {
+        const audio = lossAudio.current;
+        if (!audio) return;
+        audio.volume = 1;
+        audio.currentTime = 0;
+        void audio.play().catch(() => {
+            log('Loss audio could not play in this browser session.');
         });
     }, [log]);
 
@@ -457,6 +469,7 @@ const SmartTrader = () => {
                 recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
                 recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
                 if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing TradeWinners Pro win chime.'); }
+                else if (pnl < 0) { playLossSound(); log('LOSS confirmed by Deriv settlement · playing the Diamond loss sound.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
                 if (pnl >= 0) {
@@ -561,7 +574,7 @@ const SmartTrader = () => {
         };
         ws.onerror = () => handleDisconnect('Deriv connection error.', 'connection_lost');
         ws.onclose = () => handleDisconnect('Deriv disconnected.', 'connection_lost');
-    }, [log, playWinChime, recordTrade, recordTradingEvent, send, stop]);
+    }, [log, playWinChime, playLossSound, recordTrade, recordTradingEvent, send, stop]);
 
     const restore = useCallback(async () => {
         try {
@@ -727,18 +740,26 @@ const SmartTrader = () => {
                 if (!winAudio.current) {
                     const audio = new Audio('/sounds/win.mp3');
                     audio.preload = 'auto';
-                    audio.volume = 0.8;
+                    audio.volume = 1;
                     winAudio.current = audio;
                 }
-                // Prime the media element during the user's START gesture so later
+                if (!lossAudio.current) {
+                    const audio = new Audio('/sounds/loss.mp3');
+                    audio.preload = 'auto';
+                    audio.volume = 1;
+                    lossAudio.current = audio;
+                }
+                // Prime both media elements during the user's START gesture so later
                 // settlement playback is allowed by mobile browser audio policies.
-                const audio = winAudio.current;
-                audio.muted = true;
-                void audio.play().then(() => {
-                    audio.pause();
-                    audio.currentTime = 0;
-                    audio.muted = false;
-                }).catch(() => { audio.muted = false; });
+                for (const audio of [winAudio.current, lossAudio.current]) {
+                    if (!audio) continue;
+                    audio.muted = true;
+                    void audio.play().then(() => {
+                        audio.pause();
+                        audio.currentTime = 0;
+                        audio.muted = false;
+                    }).catch(() => { audio.muted = false; });
+                }
             } catch { /* Audio is optional; trading must remain available. */ }
         }
         baseStake.current = amount;
