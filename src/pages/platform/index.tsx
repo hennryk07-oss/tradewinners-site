@@ -7,9 +7,7 @@ const Platform = () => {
  const [openingDiamond, setOpeningDiamond] = useState(false);
  const [menuOpen, setMenuOpen] = useState(false);
  const [isAdmin, setIsAdmin] = useState(false);
- const [communityStats, setCommunityStats] = useState<{active_bots:number;recorded_real_net_profit:number;real_account_trades:number;profitable_real_members:number;source:string}|null>(null);
  useEffect(() => { fetch('/api/seven7/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => setIsAdmin(data?.member?.role === 'admin')).catch(() => setIsAdmin(false)); }, []);
- useEffect(() => { const load = () => fetch('/api/seven7/public-stats').then(response => response.ok ? response.json() : null).then(data => { if (data) setCommunityStats(data); }).catch(() => undefined); void load(); const timer = window.setInterval(load, 30000); return () => window.clearInterval(timer); }, []);
  const openDiamond = (event: React.MouseEvent<HTMLAnchorElement>) => {
   event.preventDefault();
   if (openingDiamond) return;
@@ -34,15 +32,6 @@ const Platform = () => {
     <div className='seven-platform__trust-line'><span>✓</span> Secure Deriv authorization · Demo testing first</div><div className='seven-platform__powered-card'><img src='/seven7-logo.svg' alt='SEVEN 7'/><span><b>SEVEN 7 PLATFORM</b><small>Trading technology powered by Deriv</small></span><strong>7</strong></div>
    </div>
   </section>
-  <section className='seven-platform__community' aria-label='SEVEN 7 live community activity'>
-   <div className='seven-platform__community-heading'><div><div className='seven-platform__eyebrow'>LIVE PLATFORM ACTIVITY</div><h2>Real activity. Recorded results.</h2></div><p>Live member bot sessions and aggregated Real-account settlements recorded by SEVEN 7.</p></div>
-   <div className='seven-platform__community-grid'>
-    <article><span className='seven-platform__community-icon'>●</span><small>BOT SESSIONS RUNNING NOW</small><strong>{communityStats ? communityStats.active_bots.toLocaleString() : '—'}</strong><p>Active member sessions reporting a heartbeat in the last 90 seconds.</p></article>
-    <article><span className='seven-platform__community-icon'>↗</span><small>MEMBERS WITH POSITIVE RECORDED REAL P/L</small><strong>{communityStats ? communityStats.profitable_real_members.toLocaleString() : '—'}</strong><p>Members whose linked Real-account recorded settlements currently total above zero.</p></article>
-    <article><span className='seven-platform__community-icon'>$</span><small>AGGREGATED REAL-ACCOUNT NET P/L · USD</small><strong>{communityStats && communityStats.real_account_trades > 0 ? '$' + (communityStats.recorded_real_net_profit >= 0 ? '+' : '') + communityStats.recorded_real_net_profit.toFixed(2) : 'Awaiting records'}</strong><p>{communityStats && communityStats.real_account_trades > 0 ? communityStats.real_account_trades.toLocaleString() + ' recorded settled trades' : 'No settled USD Real-account Diamond records are available yet.'}</p></article>
-   </div>
-   <p className='seven-platform__community-disclaimer'>Figures are aggregated from SEVEN 7 recorded client events on linked Deriv Real accounts. They are not independently audited or guaranteed, may be incomplete, and can include losses. Demo results are excluded. Never interpret past results as a promise of future returns.</p>
-  </section>
   <section className='seven-platform__tool-directory' aria-labelledby='seven7-bots-heading'>
    <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 · BOT COLLECTION</div><h2 id='seven7-bots-heading'>Choose your trading bot.</h2></div><p>Two independent workspaces, each with its own purpose, tools and dashboard.</p></div>
    <div className='seven-platform__tool-grid seven-platform__tool-grid--featured'>
@@ -59,7 +48,7 @@ const Platform = () => {
      <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · PARITY ANALYSIS SERIES</span><h3>Even/Odd Bot</h3>
       <p>A separate Python-powered analysis system for Even/Odd digit contracts. Its 18-layer diagnostic engine evaluates incoming digit samples and reports parity insights; it is currently analysis-only.</p>
       <ul><li>18-layer Python parity diagnostics</li><li>Digit-sample analysis and monitoring</li><li>Even/Odd analysis results</li><li>Execution is currently disabled</li></ul>
-      <div className='seven-platform__bot-status'><span/> SEPARATE DASHBOARD · ANALYSIS ONLY</div>
+      <Link to='/even-odd' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd'>OPEN EVEN/ODD DASHBOARD <span>→</span></Link>
      </div>
     </article>
    </div>
