@@ -876,7 +876,7 @@ const SmartTrader = () => {
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
-                    <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='SEVEN 7 Platform'/></div>
+                    <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='TradeWinners Pro'/></div>
                     <div><small>TRADEWINNERS PRO · SMARTTRADER DIAMOND</small><h1>Diamond 💎 Bot</h1><p>Premium trading workspace · Powered by Deriv</p></div>
                 </div>
                 <span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span>
