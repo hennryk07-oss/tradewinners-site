@@ -53,13 +53,6 @@ const digitFromQuote = (quote: number, pipSize: number) => {
 
 const SmartTrader = () => {
     const [ownerAccess, setOwnerAccess] = useState(false);
-    const [customerAccess, setCustomerAccess] = useState(false);
-    const [customerCode, setCustomerCode] = useState('');
-    const [customerCodeError, setCustomerCodeError] = useState('');
-    const [customerCodeBusy, setCustomerCodeBusy] = useState(false);
-    const [customerExpiresAt, setCustomerExpiresAt] = useState('');
-    const [customerRemaining, setCustomerRemaining] = useState(0);
-    const [accessReady, setAccessReady] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const portfolioPollTimer = useRef<number | null>(null);
     const reconnectTimer = useRef<number | null>(null);
@@ -606,20 +599,11 @@ const SmartTrader = () => {
 
     const restore = useCallback(async () => {
         let ownerAuthorized = false;
-        let customerAuthorized = false;
         try {
-            const [ownerResponse, customerResponse] = await Promise.all([
-                fetch('/api/smart-trader/access', { credentials: 'same-origin' }),
-                fetch('/api/smart-trader/customer-access/status', { credentials: 'same-origin' }),
-            ]);
+            const ownerResponse = await fetch('/api/smart-trader/access', { credentials: 'same-origin' });
             const ownerStatus = ownerResponse.ok ? await ownerResponse.json() as { authorized?: boolean } : { authorized: false };
-            const customerStatus = customerResponse.ok ? await customerResponse.json() as { authorized?: boolean; expires_at?: string; remaining_ms?: number } : { authorized: false };
             ownerAuthorized = Boolean(ownerStatus.authorized);
-            customerAuthorized = Boolean(customerStatus.authorized);
             setOwnerAccess(ownerAuthorized);
-            setCustomerAccess(customerAuthorized);
-            setCustomerExpiresAt(customerStatus.expires_at || '');
-            setCustomerRemaining(customerStatus.remaining_ms || 0);
             if (ownerAuthorized) {
                 const adminResponse = await fetch('/api/smart-trader/customer-access/admin', { credentials: 'same-origin' });
                 if (adminResponse.ok) {
@@ -627,12 +611,8 @@ const SmartTrader = () => {
                     setOwnerAdminCustomers(adminData.customers || []);
                 }
             }
-            setAccessReady(true);
-            if (!ownerAuthorized && !customerAuthorized) return;
         } catch {
             setOwnerAccess(false);
-            setCustomerAccess(false);
-            setAccessReady(true);
             return;
         }
         const auth = getAuthInfo();
@@ -839,33 +819,9 @@ const SmartTrader = () => {
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
-    const redeemCustomer = async (event: React.FormEvent) => {
-        event.preventDefault(); setCustomerCodeError(''); setCustomerCodeBusy(true);
-        try {
-            const response = await fetch('/api/smart-trader/customer-access/redeem', { method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body:JSON.stringify({code:customerCode}) });
-            const result = await response.json().catch(()=>({})) as {error?:string;expires_at?:string};
-            if (!response.ok) throw new Error(result.error || 'Customer code could not be verified.');
-            setCustomerCode(''); setCustomerAccess(true); setCustomerExpiresAt(result.expires_at || '');
-            await restore();
-        } catch (error) { setCustomerCodeError(error instanceof Error ? error.message : 'Unable to redeem customer code.'); }
-        finally { setCustomerCodeBusy(false); }
-    };
-    useEffect(() => {
-        if (!customerAccess || !customerExpiresAt) return;
-        const update=()=>setCustomerRemaining(Math.max(0,Date.parse(customerExpiresAt)-Date.now()));
-        update();
-        const timer=window.setInterval(update,1000);
-        return ()=>window.clearInterval(timer);
-    },[customerAccess,customerExpiresAt]);
-    const formatAccessTime=(milliseconds:number)=>{const total=Math.max(0,Math.floor(milliseconds/1000));return `${Math.floor(total/3600).toString().padStart(2,'0')}:${Math.floor((total%3600)/60).toString().padStart(2,'0')}:${(total%60).toString().padStart(2,'0')}`;};
-    const accessGranted=ownerAccess || (customerAccess && customerRemaining>0);
-
-    if (!accessReady) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking private access</h2><p>Securing Smart Trader Diamond…</p></section></div></main>;
-    if (!accessGranted) return <main className='smart-trader' style={{ minHeight: '100vh', backgroundImage: "url('/smart-trader-lock-card.jpg')", backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', display: 'grid', placeItems: 'center', padding: 20 }}><form onSubmit={redeemCustomer} aria-label='SmartTrader customer invitation access' style={{ width: 'min(100%, 360px)', display: 'grid', gap: 12, padding: 16, background: 'rgba(3, 10, 20, .68)', border: '1px solid rgba(139, 182, 214, .65)', borderRadius: 14, backdropFilter: 'blur(8px)' }}><input aria-label='Customer invitation code' type='password' autoComplete='off' value={customerCode} onChange={event=>setCustomerCode(event.target.value)} required placeholder='Enter customer invitation code' style={{padding:14,borderRadius:8,width:'100%',background:'#fff',color:'#111'}}/><button type='submit' disabled={customerCodeBusy||!customerCode}>{customerCodeBusy?'VERIFYING…':'UNLOCK'}</button>{customerCodeError&&<p role='alert' style={{color:'#fff',margin:0}}>{customerCodeError}</p>}</form></main>;
 
     return (
         <main className='smart-trader'>
-            {customerAccess && !ownerAccess && <div role='status' style={{padding:'10px 16px',background:'#132b24',color:'#d8fbe8',textAlign:'center'}}>Customer access remaining: {formatAccessTime(customerRemaining)}{customerRemaining<=60*60*1000?' · Dear user, your code will expire soon. Kindly inbox admin for new login.':''}</div>}
             
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
@@ -910,7 +866,7 @@ const SmartTrader = () => {
             </div>
             <div className='diamond-dashboard__run-controls'>
                 <div className='smart-trader__actions'>
-                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !accessGranted || !accessReady}>▶ START</button>
+                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected}>▶ START</button>
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
             </div>
