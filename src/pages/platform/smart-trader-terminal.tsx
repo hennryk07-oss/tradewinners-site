@@ -897,8 +897,15 @@ const SmartTrader = () => {
                     <section className='smart-trader__monitor'>
                         <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
                         <p className='smart-trader__trade-status'>{signal}</p>
-                        <div className='diamond-bot__sniper-panel' role='status'><div><small>SNIPER TIMING ENGINE</small><strong>{sniperStatus}</strong></div><div className='diamond-bot__scan-label'>LIVE LAST-DIGIT TRACKER · 0–9</div><div className='diamond-bot__scan-row' aria-label={'Live last digit is ' + lastDigit}>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={Number(lastDigit) === digit ? 'is-scan-active' : ''} aria-current={Number(lastDigit) === digit ? 'true' : undefined}>{digit}</span>)}</div><small className='diamond-bot__scan-foot'>Highlighted digit is read from the latest Deriv tick: <b>{lastDigit}</b></small></div>
-                        <div className='diamond-bot__status-line'><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span><span>Next stake: {nextStake.toFixed(2)} {currency}</span><span>Python engine: {pythonEngineStatus}</span></div>
+                        <div className='diamond-bot__ai-orbit' role='img' aria-label='AI market analysis animation with clockwise and anticlockwise rotating rings'>
+                            <div className='diamond-bot__ai-orbit-ring diamond-bot__ai-orbit-ring--clockwise'><i /><i /><i /></div>
+                            <div className='diamond-bot__ai-orbit-ring diamond-bot__ai-orbit-ring--counter'><i /><i /><i /></div>
+                            <div className='diamond-bot__ai-orbit-core'><span>AI</span><small>MARKET SCAN</small></div>
+                            <div className='diamond-bot__ai-orbit-caption'>MULTI-TOOL MARKET ANALYSIS</div>
+                        </div>
+                        <div className='diamond-bot__scan-label'>LIVE LAST-DIGIT TRACKER · 0–9</div>
+                        <div className='diamond-bot__scan-row' aria-label={'Live last digit is ' + lastDigit}>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={Number(lastDigit) === digit ? 'is-scan-active' : ''} aria-current={Number(lastDigit) === digit ? 'true' : undefined}>{digit}</span>)}</div>
+                        <small className='diamond-bot__scan-foot'>Highlighted digit is read from the latest Deriv tick: <b>{lastDigit}</b></small>
                         <div className='diamond-bot__reconciliation' role='status' aria-live='polite'>
                             <button type='button' className='smart-trader__connect-btn' onClick={() => void refreshBrokerReconciliation()} disabled={!connected || !account || isRunning || reconciliationBusy}>
                                 {reconciliationBusy ? 'RECONCILING…' : 'REFRESH DERIV RECONCILIATION'}
