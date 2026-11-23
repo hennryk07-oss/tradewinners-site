@@ -2,6 +2,7 @@ interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boole
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
 interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+import { hasSmartTraderAccess, smartTraderCustomerAccessApi } from './smart-trader/customer-access';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -46,7 +47,7 @@ async function pythonConnectionHealthApi(request: Request, env: Env, url: URL): 
  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
  const origin = request.headers.get('Origin');
  if (origin && origin !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required. Sign in and unlock SmartTrader first.' }, 401);
+ if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required. Unlock SmartTrader first.' }, 401);
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ connected: false, error: 'Python engine URL or API key is not configured.' }, 503);
  let healthUrl: URL;
  try {
@@ -82,7 +83,7 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python risk engine connection is not configured yet.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
@@ -153,7 +154,7 @@ async function pythonBrokerReconciliationApi(request: Request, env: Env, url: UR
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python risk engine connection is not configured yet.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
@@ -220,7 +221,7 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
  if (url.pathname === '/api/even-odd/python-self-test') {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
-  if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required. Sign in and unlock SmartTrader first.' }, 401);
+  if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required. Unlock SmartTrader first.' }, 401);
   const now = Math.floor(Date.now() / 1000);
   const ticks = Array.from({ length: 120 }, (_, index) => ({
    quote: 1000 + index * 0.01,
@@ -268,7 +269,7 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
  if (url.pathname !== '/api/even-odd/python-analysis') return null;
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
  if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before analysis.' }, 401);
@@ -298,7 +299,7 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-shadow') return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
- if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
+ if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  const body = await readJson(request, 80000);
@@ -414,7 +415,9 @@ export default {
     });
    } catch { return json({ error: 'Deriv authentication is temporarily unavailable. Please try again.' }, 502); }
   }
-  const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
+  const customerAccessResponse = await smartTraderCustomerAccessApi(request, env, url, hasDiamondOwnerAccess(request, env));
+   if (customerAccessResponse) return customerAccessResponse;
+   const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
   if (ownerAccessResponse) return ownerAccessResponse;
   const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
   if (pythonConnectionHealthResponse) return pythonConnectionHealthResponse;
