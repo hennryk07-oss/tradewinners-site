@@ -53,6 +53,15 @@ const digitFromQuote = (quote: number, pipSize: number) => {
 
 const SmartTrader = () => {
     const [ownerAccess, setOwnerAccess] = useState(false);
+    const [customerAccess, setCustomerAccess] = useState(false);
+    const [customerCode, setCustomerCode] = useState('');
+    const [customerCodeError, setCustomerCodeError] = useState('');
+    const [customerCodeBusy, setCustomerCodeBusy] = useState(false);
+    const [customerExpiresAt, setCustomerExpiresAt] = useState('');
+    const [customerRemaining, setCustomerRemaining] = useState(0);
+    const [ownerAdminCustomers, setOwnerAdminCustomers] = useState<Array<{id:string;status:string;expires_at:string|null}>>([]);
+    const [adminCode, setAdminCode] = useState('');
+    const [adminMessage, setAdminMessage] = useState('');
     const [ownerCode, setOwnerCode] = useState('');
     const [ownerCodeError, setOwnerCodeError] = useState('');
     const [ownerCodeBusy, setOwnerCodeBusy] = useState(false);
@@ -602,14 +611,33 @@ const SmartTrader = () => {
     }, [log, playWinChime, playLossSound, recordTrade, recordTradingEvent, send, stop]);
 
     const restore = useCallback(async () => {
+        let ownerAuthorized = false;
+        let customerAuthorized = false;
         try {
-            const response = await fetch('/api/smart-trader/access', { credentials: 'same-origin' });
-            const status = response.ok ? await response.json() as { authorized?: boolean } : { authorized: false };
-            setOwnerAccess(Boolean(status.authorized));
+            const [ownerResponse, customerResponse] = await Promise.all([
+                fetch('/api/smart-trader/access', { credentials: 'same-origin' }),
+                fetch('/api/smart-trader/customer-access/status', { credentials: 'same-origin' }),
+            ]);
+            const ownerStatus = ownerResponse.ok ? await ownerResponse.json() as { authorized?: boolean } : { authorized: false };
+            const customerStatus = customerResponse.ok ? await customerResponse.json() as { authorized?: boolean; expires_at?: string; remaining_ms?: number } : { authorized: false };
+            ownerAuthorized = Boolean(ownerStatus.authorized);
+            customerAuthorized = Boolean(customerStatus.authorized);
+            setOwnerAccess(ownerAuthorized);
+            setCustomerAccess(customerAuthorized);
+            setCustomerExpiresAt(customerStatus.expires_at || '');
+            setCustomerRemaining(customerStatus.remaining_ms || 0);
+            if (ownerAuthorized) {
+                const adminResponse = await fetch('/api/smart-trader/customer-access/admin', { credentials: 'same-origin' });
+                if (adminResponse.ok) {
+                    const adminData = await adminResponse.json() as { customers?: Array<{id:string;status:string;expires_at:string|null}> };
+                    setOwnerAdminCustomers(adminData.customers || []);
+                }
+            }
             setAccessReady(true);
-            if (!status.authorized) return;
+            if (!ownerAuthorized && !customerAuthorized) return;
         } catch {
             setOwnerAccess(false);
+            setCustomerAccess(false);
             setAccessReady(true);
             return;
         }
@@ -828,11 +856,45 @@ const SmartTrader = () => {
         finally { setOwnerCodeBusy(false); }
     };
 
+    const redeemCustomer = async (event: React.FormEvent) => {
+        event.preventDefault(); setCustomerCodeError(''); setCustomerCodeBusy(true);
+        try {
+            const response = await fetch('/api/smart-trader/customer-access/redeem', { method:'POST', credentials:'same-origin', headers:{'content-type':'application/json'}, body:JSON.stringify({code:customerCode}) });
+            const result = await response.json().catch(()=>({})) as {error?:string;expires_at?:string};
+            if (!response.ok) throw new Error(result.error || 'Customer code could not be verified.');
+            setCustomerCode(''); setCustomerAccess(true); setCustomerExpiresAt(result.expires_at || '');
+            await restore();
+        } catch (error) { setCustomerCodeError(error instanceof Error ? error.message : 'Unable to redeem customer code.'); }
+        finally { setCustomerCodeBusy(false); }
+    };
+    const runCustomerAdmin = async (action:'create'|'renew'|'suspend'|'revoke', customerId?:string) => {
+        setAdminMessage('');
+        try {
+            const response=await fetch('/api/smart-trader/customer-access/admin',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action,...(customerId?{customer_id:customerId}:{})})});
+            const result=await response.json().catch(()=>({})) as {error?:string;code?:string;customer_id?:string};
+            if(!response.ok) throw new Error(result.error||'Admin action failed.');
+            if(result.code) setAdminCode(result.code);
+            setAdminMessage(result.code ? 'Copy this one-time code now. It will not be shown again.' : 'Customer access updated.');
+            await restore();
+        } catch(error) { setAdminMessage(error instanceof Error?error.message:'Admin action failed.'); }
+    };
+    useEffect(() => {
+        if (!customerAccess || !customerExpiresAt) return;
+        const update=()=>setCustomerRemaining(Math.max(0,Date.parse(customerExpiresAt)-Date.now()));
+        update();
+        const timer=window.setInterval(update,1000);
+        return ()=>window.clearInterval(timer);
+    },[customerAccess,customerExpiresAt]);
+    const formatAccessTime=(milliseconds:number)=>{const total=Math.max(0,Math.floor(milliseconds/1000));return `${Math.floor(total/3600).toString().padStart(2,'0')}:${Math.floor((total%3600)/60).toString().padStart(2,'0')}:${(total%60).toString().padStart(2,'0')}`;};
+    const accessGranted=ownerAccess || (customerAccess && customerRemaining>0);
+
     if (!accessReady) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking private access</h2><p>Securing Smart Trader Diamond…</p></section></div></main>;
-    if (!ownerAccess) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop'><section className='diamond-bot__connection-card' style={{ maxWidth: 440, padding: 28 }}><div className='diamond-bot__connection-core'>🔐</div><small>TRADEWINNERS PRO · OWNER ONLY</small><h2>Smart Trader Diamond is locked</h2><p>Enter your private owner access code to open this trading workspace.</p><form onSubmit={unlockOwner} style={{ display: 'grid', gap: 12 }}><input aria-label='Owner access code' type='password' autoComplete='off' value={ownerCode} onChange={event => setOwnerCode(event.target.value)} required minLength={32} placeholder='Enter private owner code' style={{ padding: 14, borderRadius: 8, width: '100%' }} /><button type='submit' disabled={ownerCodeBusy || !ownerCode}>{ownerCodeBusy ? 'VERIFYING…' : 'UNLOCK DIAMOND'}</button></form>{ownerCodeError && <p role='alert'>{ownerCodeError}</p>}<p style={{ opacity: .7, fontSize: 12 }}>This private code is separate from your Deriv login. Keep it secret.</p></section></div></main>;
+    if (!accessGranted) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop'><section className='diamond-bot__connection-card' style={{ maxWidth: 460, padding: 28 }}><div className='diamond-bot__connection-core'>🔐</div><small>TRADEWINNERS PRO · SMARTTRADER DIAMOND</small><h2>Smart Trader Diamond is locked</h2>{customerRemaining<=0 && customerExpiresAt && <><p>Your 14-hour access has expired.</p><h3>Pay for New Code · KES 2,500</h3><p>Payment is manual. Contact the admin to arrange payment and receive your renewal code. No M-Pesa payment is collected on this page.</p></>}<p>Enter your customer invitation or renewal code.</p><form onSubmit={redeemCustomer} style={{display:'grid',gap:12}}><input aria-label='Customer access code' type='password' autoComplete='off' value={customerCode} onChange={event=>setCustomerCode(event.target.value)} required placeholder='Enter customer access code' style={{padding:14,borderRadius:8,width:'100%'}}/><button type='submit' disabled={customerCodeBusy||!customerCode}>{customerCodeBusy?'VERIFYING…':'UNLOCK SMARTTRADER'}</button></form>{customerCodeError&&<p role='alert'>{customerCodeError}</p>}<hr/><small>OWNER SIGN IN</small><form onSubmit={unlockOwner} style={{display:'grid',gap:12}}><input aria-label='Owner access code' type='password' autoComplete='off' value={ownerCode} onChange={event=>setOwnerCode(event.target.value)} required minLength={32} placeholder='Private owner code' style={{padding:14,borderRadius:8,width:'100%'}}/><button type='submit' disabled={ownerCodeBusy||!ownerCode}>{ownerCodeBusy?'VERIFYING…':'OWNER UNLOCK'}</button></form>{ownerCodeError&&<p role='alert'>{ownerCodeError}</p>}</section></div></main>;
 
     return (
         <main className='smart-trader'>
+            {customerAccess && !ownerAccess && <div role='status' style={{padding:'10px 16px',background:'#132b24',color:'#d8fbe8',textAlign:'center'}}>Customer access remaining: {formatAccessTime(customerRemaining)}{customerRemaining<=60*60*1000?' · Dear user, your code will expire soon. Kindly inbox admin for new login.':''}</div>}
+            {ownerAccess && <section style={{margin:'16px auto',maxWidth:1000,padding:16,border:'1px solid #b88b3a',borderRadius:12}}><h3>Diamond Customer Access · {ownerAdminCustomers.length}/20 allocated</h3><p>Customer capacity is private to the owner and is not shown on the FREE OFFER sticker. Confirm manual KES 2,500 payment before issuing a renewal code.</p><button type='button' onClick={()=>runCustomerAdmin('create')}>ISSUE NEW CUSTOMER CODE</button><div style={{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}}><input aria-label='Customer ID for renewal' value={adminMessage.startsWith('Customer ID')?'':undefined} placeholder='Customer ID for renewal' id='diamond-renew-customer-id' style={{padding:10,minWidth:240}}/><button type='button' onClick={()=>{const el=document.getElementById('diamond-renew-customer-id') as HTMLInputElement|null;if(el?.value)void runCustomerAdmin('renew',el.value.trim());}}>ISSUE RENEWAL CODE</button></div>{adminCode&&<p><strong>One-time code (copy now):</strong> <code>{adminCode}</code></p>}{adminMessage&&<p role='status'>{adminMessage}</p>}<ul>{ownerAdminCustomers.map(customer=><li key={customer.id}><code>{customer.id}</code> · {customer.status} · {customer.expires_at||'Not activated'} <button type='button' onClick={()=>runCustomerAdmin('suspend',customer.id)}>Suspend</button><button type='button' onClick={()=>runCustomerAdmin('revoke',customer.id)}>Revoke</button></li>)}</ul></section>}
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
@@ -876,7 +938,7 @@ const SmartTrader = () => {
             </div>
             <div className='diamond-dashboard__run-controls'>
                 <div className='smart-trader__actions'>
-                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !ownerAccess || !accessReady}>▶ START</button>
+                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !accessGranted || !accessReady}>▶ START</button>
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
             </div>
