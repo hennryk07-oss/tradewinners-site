@@ -42,6 +42,7 @@ export default function EvenOddDashboard() {
   const [tradeAuthorized, setTradeAuthorized] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('Connect a Deriv account to begin.');
+  const [activeTab, setActiveTab] = useState<'bot' | 'history'>('bot');
   const socketRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const restoringRef = useRef(false);
@@ -220,74 +221,44 @@ export default function EvenOddDashboard() {
 
   return (
     <main className="seven-even-odd">
-      <header className="seven-even-odd__topbar">
-        <Link to="/" className="seven-even-odd__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>INDEPENDENT BOT WORKSPACE</small></span></Link>
-        <nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav>
-      </header>
-
+      <header className="seven-even-odd__topbar"><Link to="/" className="seven-even-odd__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>INDEPENDENT BOT WORKSPACE</small></span></Link><nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav></header>
       <div className="seven-even-odd__content">
-        <div className="seven-even-odd__eyebrow">SEVEN 7 · INDEPENDENT PARITY EXECUTION</div>
-        <div className="seven-even-odd__heading">
-          <div><h1>Even/Odd Flash Bot</h1><p>Dual-outcome analysis with controlled Deriv execution</p></div>
-          <span className={'seven-even-odd__status ' + (snapshot.connected ? 'online' : '')}>{snapshot.connected ? '● DERIV CONNECTED' : connecting ? '● CONNECTING' : '● NOT CONNECTED'}</span>
-        </div>
-
-        <section className="seven-even-odd__botcard">
-          <div className="seven-even-odd__bothead">
-            <div><span className="seven-even-odd__live-dot"/><span>EVEN ↔ ODD · AUTOMATIC CONTRACT SELECTION</span></div>
-            <span className="seven-even-odd__stake">Base stake: {Number(settings.stake || 0).toFixed(2)} {currency}</span>
-          </div>
-          <div className="seven-even-odd__metrics">
-            <article><small>BOT STATUS</small><strong>{phaseLabel}</strong></article>
-            <article><small>MARKET CANDIDATES READY</small><strong>{snapshot.eligibleMarkets}/13</strong></article>
-            <article><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></article>
-            <article><small>CONSECUTIVE LOSSES</small><strong>{snapshot.consecutiveLosses}/{settings.maxConsecutiveLosses}</strong></article>
-            <article><small>SESSION NET P/L</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {currency}</strong></article>
-            <article><small>OPEN CONTRACT</small><strong>{snapshot.openContractId || 'None'}</strong></article>
-          </div>
-          <div className="seven-even-odd__actions">
-            <button type="button" onClick={startBot} disabled={!canStart}>▶ START BOT</button>
-            <button type="button" className="secondary" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
-            <button type="button" className="secondary settings-trigger" onClick={() => setSettingsOpen(true)}>⚙ SETTINGS</button>
-          </div>
-          <p className="seven-even-odd__hint">The engine evaluates both DIGITEVEN and DIGITODD proposals, then may buy at most one contract when its historical holdout, fresh-price and risk checks all pass. It can also stand aside. STOP blocks new purchases; an already accepted contract must still settle.</p>
+        <section className="seven-even-odd__purple">
+          <div className="seven-even-odd__flash-head"><div className="seven-even-odd__flash-title"><span className="seven-even-odd__flash-icon">ϟ</span><div><h1>Flash Bot</h1><span className={'seven-even-odd__connection ' + (snapshot.connected ? 'is-online' : '')}>{snapshot.connected ? '● ONLINE' : connecting ? '● CONNECTING' : '● OFFLINE'}</span></div></div><div className="seven-even-odd__bot-status"><small>STATUS</small><strong>{snapshot.active ? 'Running' : snapshot.phase === 'BUYING' ? 'Buying' : snapshot.phase === 'OPEN_CONTRACT' ? 'In Trade' : 'Idle'}</strong></div></div>
+          <div className="seven-even-odd__balance-card"><div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : '$' + snapshot.balance.toFixed(2)}</strong><span>{currency}</span></div><span className="seven-even-odd__wallet-icon">▣</span></div>
+          <section className="seven-even-odd__configuration" aria-labelledby="even-odd-config-title"><div className="seven-even-odd__configuration-head"><h2 id="even-odd-config-title">CONFIGURATION</h2><button type="button" onClick={() => setSettingsOpen(true)}>ACCOUNT SETTINGS ⚙</button></div>
+            <div className="seven-even-odd__config-grid">
+              <label>STAKE ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>SESSION STOP-LOSS ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label className="seven-even-odd__martingale-field">MARTINGALE <span className="seven-even-odd__martingale-value">{settings.martingale ? '1.5× ON' : 'OFF'}</span><input className="seven-even-odd__martingale-toggle" type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES<select value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+            </div>
+          </section>
+          <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
-
-        <p className="seven-even-odd__hint" role="status" aria-live="polite">
-          Engine detail: {snapshot.lastReason} · Latest history: {snapshot.sampleCount} ticks · Selected market: {snapshot.selectedMarket || 'Waiting for eligible market'}.
-        </p>
-
+        <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button></div>
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
+        <section className="seven-even-odd__white-panel">
+          <div className="seven-even-odd__tabs" role="tablist" aria-label="Flash Bot views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
+          {activeTab === 'bot' ? <>
+            <div className="seven-even-odd__primary-stat"><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></div>
+            <div className="seven-even-odd__primary-stat"><small>CURRENT STAKE</small><strong>{'$' + Number(settings.stake || 0).toFixed(2)}</strong></div>
+            <div className="seven-even-odd__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
+            <div className="seven-even-odd__detail-grid">
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket || 'Scanning markets'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>TRADE TYPE</small><strong>Digit Parity</strong></article><article><small>CONTRACT</small><strong>{snapshot.openContractId ? 'OPEN · ' + snapshot.openContractId : 'EVEN ↔ ODD'}</strong></article><article><small>PREDICTION</small><strong>{snapshot.active ? 'Evaluating live signals' : 'Waiting for signal'}</strong></article><article><small>OUTCOME</small><strong>{snapshot.openContractId ? 'Contract running' : 'Waiting…'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
+            </div>
+          </> : <div className="seven-even-odd__history-view"><div className="seven-even-odd__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.length ? snapshot.history.map(item => <div className="seven-even-odd__history-row" key={item.contractId}><span><b>{item.contractType}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + '$' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-even-odd__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
+        </section>
         <Link className="seven-even-odd__back" to="/">← Back to SEVEN 7 homepage</Link>
       </div>
-
-      {settingsOpen && <div className="seven-even-odd__settings-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
-        <section className="seven-even-odd__settings" role="dialog" aria-modal="true" aria-label="Even/Odd Flash Bot settings">
-          <div className="seven-even-odd__settings-head"><div><small>EXECUTION RISK CONTROLS</small><h2>Bot Settings</h2></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
-          <div className="seven-even-odd__account-actions">
-            <small>DERIV ACCOUNT · {account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'NOT CONNECTED'}</small>
-            <div className="seven-even-odd__account-modes">
-              <button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button>
-              <button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button>
-            </div>
-            {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} onChange={event => {
-              const selected = modeAccounts.find(item => item.account_id === event.target.value);
-              const auth = getAuthInfo();
-              if (selected && auth?.access_token) void connectAccount(selected, auth.access_token);
-            }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
-            <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : tradeAuthorized ? 'REAUTHORIZE TRADE' : 'AUTHORIZE TRADE ACCESS'}</button>
-            <small>{snapshot.portfolioReady ? 'Balance synced · no open contracts' : snapshot.connected ? 'Checking balance and open contracts…' : 'Secure Deriv authorization required'}</small>
-            <small className={tradeAuthorized ? 'trade-ready' : 'trade-required'}>{tradeAuthorized ? 'Trade permission confirmed' : 'Trade permission required'}</small>
-          </div>
-          <label>Stake per trade ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-          <label>Session stop-loss ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-          <label>Session target profit ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-          <label>Maximum consecutive losses<select value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active}><option value="1">1 loss</option><option value="2">2 losses</option><option value="3">3 losses</option></select></label>
-          <label className="seven-even-odd__toggle"><span>Martingale progression · 1.5×</span><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/><small>{settings.martingale ? 'ON' : 'OFF'}</small></label>
-          <p>When enabled, the next stake increases by 1.5× after a loss and resets after a win. Progression is capped by the selected consecutive-loss limit and the daily loss budget. Settings cannot be changed while the bot is running. Risk limits are tracked within this bot session, not as a broker-wide account limit.</p>
-          <button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>SAVE SETTINGS</button>
-        </section>
-      </div>}
+      {settingsOpen && <div className="seven-even-odd__settings-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSettingsOpen(false); }}><section className="seven-even-odd__settings" role="dialog" aria-modal="true" aria-label="Deriv account settings">
+        <div className="seven-even-odd__settings-head"><div><small>SECURE ACCOUNT CONNECTION</small><h2>Account Settings</h2></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
+        <div className="seven-even-odd__account-actions"><small>DERIV ACCOUNT · {account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'NOT CONNECTED'}</small><div className="seven-even-odd__account-modes"><button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button><button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button></div>
+          {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} onChange={event => { const selected = modeAccounts.find(item => item.account_id === event.target.value); const auth = getAuthInfo(); if (selected && auth?.access_token) void connectAccount(selected, auth.access_token); }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
+          <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : tradeAuthorized ? 'REAUTHORIZE TRADE' : 'AUTHORIZE TRADE ACCESS'}</button><small>{snapshot.portfolioReady ? 'Balance synced · no open contracts' : snapshot.connected ? 'Checking balance and open contracts…' : 'Secure Deriv authorization required'}</small><small className={tradeAuthorized ? 'trade-ready' : 'trade-required'}>{tradeAuthorized ? 'Trade permission confirmed' : 'Trade permission required'}</small></div>
+        <p>Connect through Deriv secure authorization. No API token is entered or displayed. Keep Demo selected while verifying execution.</p><button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>DONE</button>
+      </section></div>}
     </main>
   );
 }
