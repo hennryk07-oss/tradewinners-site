@@ -161,3 +161,29 @@
 .seven-platform__markets>p{font-size:10px;line-height:1.7;color:#758278;margin-top:14px}
 .seven-platform__video-copy ul{padding-left:18px;color:#52675a;font-size:11px;line-height:1.9;margin:12px 0 20px}
 @media(max-width:680px){.seven-platform__markets{padding-bottom:55px}.seven-platform__market-chips{gap:7px}.seven-platform__market-chips span{font-size:10px;padding:9px 11px}}
+
+
+/* SEVEN 7 dual bot directory — separate visual identities and workspaces */
+.seven-platform__tool-grid--featured{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-items:stretch}
+.seven-platform__bot-card{overflow:hidden;border:1px solid #dce7df;border-radius:22px;background:#fff;box-shadow:0 18px 48px #173b2510;display:flex;flex-direction:column;min-width:0}
+.seven-platform__bot-art{height:220px;position:relative;overflow:hidden;display:grid;place-items:center;background:radial-gradient(circle at 50% 55%,#33208a 0,#10132f 48%,#070b1d 100%)}
+.seven-platform__bot-art img{width:100%;height:100%;object-fit:cover;display:block}
+.seven-platform__bot-art-label{position:absolute;top:16px;left:17px;padding:8px 11px;border:1px solid #9a7cff88;border-radius:999px;background:#130d35c9;color:#e8ddff;font-size:8px;font-weight:900;letter-spacing:.15em}
+.seven-platform__bot-card--evenodd .seven-platform__bot-art{background:radial-gradient(circle at 50% 55%,#075c66 0,#062c3b 48%,#041725 100%)}
+.seven-platform__bot-card--evenodd .seven-platform__bot-art-label{border-color:#4be4d188;background:#042d36d9;color:#c7fff5}
+.seven-platform__bot-copy{padding:23px 25px 25px;display:flex;flex-direction:column;flex:1}
+.seven-platform__bot-kicker{font-size:8px;font-weight:900;letter-spacing:.16em;color:#6850d7}
+.seven-platform__bot-card--evenodd .seven-platform__bot-kicker{color:#078d89}
+.seven-platform__bot-copy h3{font-size:24px;line-height:1.2;letter-spacing:-.04em;color:#182044;margin:10px 0}
+.seven-platform__bot-copy p{font-size:12px;line-height:1.8;color:#637087;margin:0 0 13px}
+.seven-platform__bot-copy ul{list-style:none;padding:0;margin:0 0 18px;display:grid;gap:8px}
+.seven-platform__bot-copy li{font-size:11px;color:#46536b;line-height:1.5;padding-left:20px;position:relative}
+.seven-platform__bot-copy li:before{content:'✓';position:absolute;left:0;top:0;color:#5b46d6;font-weight:900}
+.seven-platform__bot-card--evenodd .seven-platform__bot-copy li:before{color:#078d89}
+.seven-platform__bot-cta{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;border-radius:11px;background:linear-gradient(110deg,#6d28d9,#2563eb);color:#fff;text-decoration:none;font-size:10px;font-weight:900;letter-spacing:.06em}
+.seven-platform__bot-cta span{font-size:18px;line-height:1}
+.seven-platform__bot-cta:hover{color:#fff;transform:translateY(-2px);box-shadow:0 10px 24px #4f46e544}
+.seven-platform__bot-status{margin-top:auto;padding:14px 15px;border:1px solid #bde8e0;border-radius:11px;background:#f0fbf8;color:#08776f;font-size:9px;font-weight:900;letter-spacing:.08em}
+.seven-platform__bot-status span{display:inline-block;width:7px;height:7px;border-radius:50%;background:#0d9c89;margin-right:8px;box-shadow:0 0 0 4px #0d9c891c}
+.seven-platform__bot-separation{margin:17px 0 0;color:#718076;font-size:10px;line-height:1.7}
+@media(max-width:760px){.seven-platform__tool-grid--featured{grid-template-columns:1fr;gap:17px}.seven-platform__bot-art{height:205px}.seven-platform__bot-copy{padding:20px}.seven-platform__bot-copy h3{font-size:22px}}
