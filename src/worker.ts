@@ -208,7 +208,6 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
  if (url.pathname === '/api/even-odd/python-health') {
   if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
   if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
-  if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required.' }, 401);
   try {
    const upstream = await env.EVEN_ODD_PYTHON.fetch(new Request('https://even-odd-python.internal/health', { method: 'GET' }));
    const raw = await upstream.text();
