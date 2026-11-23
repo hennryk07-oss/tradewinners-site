@@ -905,7 +905,7 @@ const SmartTrader = () => {
                     <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
                     <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Minimum stake 0.35 · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
                 </div>
-            </section>
+            </div>
             <div className='diamond-dashboard__run-controls'>
                 <div className='smart-trader__actions'>
                         <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !ownerAccess || !accessReady}>▶ START</button>
@@ -913,6 +913,7 @@ const SmartTrader = () => {
                     </div>
             </div>
             {error && <p className='diamond-dashboard__error' role='alert'>{error}</p>}
+            </section>
             <section className='diamond-dashboard__white-panel'>
                 <div className='diamond-dashboard__tabs' role='tablist' aria-label='SmartTrader Diamond views'>
                     <button type='button' role='tab' aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button>
