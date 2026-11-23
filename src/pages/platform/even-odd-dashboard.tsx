@@ -41,7 +41,7 @@ export default function EvenOddDashboard() {
   const [connecting, setConnecting] = useState(false);
   const [tradeAuthorized, setTradeAuthorized] = useState(false);
   const [error, setError] = useState('');
-  const [status, setStatus] = useState('Connect a Deriv account to begin.');
+  const [, setStatus] = useState('Connect a Deriv account to begin.');
   const [activeTab, setActiveTab] = useState<'bot' | 'history'>('bot');
   const socketRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StrategyBotSession | null>(null);
