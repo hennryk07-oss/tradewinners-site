@@ -3,90 +3,61 @@ import { Link, useNavigate } from 'react-router';
 import './platform.scss';
 
 const Platform = () => {
- const navigate = useNavigate();
- const [openingDiamond, setOpeningDiamond] = useState(false);
- const [flashComingSoon, setFlashComingSoon] = useState(false);
- const [menuOpen, setMenuOpen] = useState(false);
- const [isAdmin, setIsAdmin] = useState(false);
- const [offerRemaining, setOfferRemaining] = useState(0);
- const [offerActive, setOfferActive] = useState(false);
- useEffect(() => { fetch('/api/seven7/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => setIsAdmin(data?.member?.role === 'admin')).catch(() => setIsAdmin(false)); }, []);
- useEffect(() => {
-  let timer: number | undefined;
-  let live = true;
-  fetch('/api/seven7/promotion', { credentials: 'same-origin', cache: 'no-store' })
-   .then(response => response.ok ? response.json() : null)
-   .then(data => {
-    if (!live || !data?.active) return;
-    setOfferActive(true);
-    setOfferRemaining(Math.max(0, Number(data.remaining_ms) || 0));
-    timer = window.setInterval(() => setOfferRemaining(value => {
-     const next = Math.max(0, value - 1000);
-     if (next === 0) { setOfferActive(false); if (timer) window.clearInterval(timer); }
-     return next;
-    }), 1000);
-   }).catch(() => setOfferActive(false));
-  return () => { live = false; if (timer) window.clearInterval(timer); };
- }, []);
- const offerClock = (ms: number) => {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(seconds / 3600).toString().padStart(2,'0')}:${Math.floor((seconds % 3600) / 60).toString().padStart(2,'0')}:${(seconds % 60).toString().padStart(2,'0')}`;
- };
- const openDiamond = (event: React.MouseEvent<HTMLAnchorElement>) => {
-  event.preventDefault();
-  if (openingDiamond) return;
-  setOpeningDiamond(true);
-  window.setTimeout(() => navigate('/smart-trader'), 1450);
- };
- return (
- <main className='seven-platform'>
-  <header className='seven-platform__nav'>
-   <Link to='/' className='seven-platform__brand'><img src='/seven7-logo.svg' alt='SEVEN 7'/></Link>
-   <button type='button' className={`seven-platform__menu-button ${menuOpen ? 'is-open' : ''}`} aria-label='Open SEVEN 7 menu' aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}><span/><span/><span/></button>
-   {menuOpen && <div className='seven-platform__menu'><Link to='/member' onClick={() => setMenuOpen(false)}><span className='seven-platform__menu-icon'>♙</span><span><b>Member access</b><small>Sign in or create your SEVEN 7 account</small></span></Link>{isAdmin && <Link to='/admin' onClick={() => setMenuOpen(false)}><span className='seven-platform__menu-icon'>⚙</span><span><b>Admin control centre</b><small>Private membership and trading overview</small></span></Link>}</div>}
-   <nav className='seven-platform__desktop-links'><Link to='/smart-trader' onClick={openDiamond}>SmartTrader Diamond</Link></nav>
-   <div className='seven-platform__nav-actions'><Link className='seven-platform__nav-login' to='/smart-trader' onClick={openDiamond}>Explore Diamond 💎 Bot</Link></div>
+ const navigate=useNavigate();
+ const [openingDiamond,setOpeningDiamond]=useState(false);
+ const [menuOpen,setMenuOpen]=useState(false);
+ const [isAdmin,setIsAdmin]=useState(false);
+ const [offerRemaining,setOfferRemaining]=useState(0);
+ const [offerActive,setOfferActive]=useState(false);
+ useEffect(()=>{fetch('/api/seven7/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(d=>setIsAdmin(d?.member?.role==='admin')).catch(()=>setIsAdmin(false));},[]);
+ useEffect(()=>{
+  let interval:number|undefined;let live=true;
+  fetch('/api/seven7/promotion',{credentials:'same-origin',cache:'no-store'})
+   .then(r=>r.ok?r.json():null).then(data=>{
+    if(!live||!data?.active)return;
+    setOfferActive(true);setOfferRemaining(Math.max(0,Number(data.remaining_ms)||0));
+    interval=window.setInterval(()=>setOfferRemaining(value=>{const next=Math.max(0,value-1000);if(next===0){setOfferActive(false);if(interval)window.clearInterval(interval);}return next;}),1000);
+   }).catch(()=>setOfferActive(false));
+  return()=>{live=false;if(interval)window.clearInterval(interval);};
+ },[]);
+ const clock=(ms:number)=>{const n=Math.max(0,Math.floor(ms/1000));return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,'0')).join(':');};
+ const openDiamond=(event:React.MouseEvent<HTMLAnchorElement>)=>{event.preventDefault();if(openingDiamond)return;setOpeningDiamond(true);window.setTimeout(()=>navigate('/smart-trader'),900);};
+ return <main className='classic-platform'>
+  <header className='classic-nav'>
+   <Link to='/' className='classic-brand'><img src='/seven7-logo.svg' alt='SEVEN 7'/><span><b>SEVEN 7</b><small>CLASSIC PLATFORM</small></span></Link>
+   <button className={`classic-menu-toggle ${menuOpen?'is-open':''}`} type='button' aria-label='Toggle navigation' aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><i/><i/><i/></button>
+   <nav className={menuOpen?'classic-links is-open':'classic-links'}><Link to='/member'>MEMBER ACCESS</Link>{isAdmin&&<Link to='/admin'>ADMIN CENTRE</Link>}<a href='#systems' onClick={()=>setMenuOpen(false)}>BOT SYSTEMS</a></nav>
+   <Link to='/smart-trader' onClick={openDiamond} className='classic-nav-cta'>ENTER DIAMOND <span>↗</span></Link>
   </header>
-  {offerActive && offerRemaining > 0 && <section className='seven7-free-offer' aria-label='SEVEN 7 free offer promotion'><div className='seven7-free-offer__art'><img src='/free-offer.png' alt='FREE OFFER gift promotion'/></div><div className='seven7-free-offer__copy'><span className='seven7-free-offer__eyebrow'>LIMITED SEVEN 7 PROMOTION</span><h2>Your SmartTrader Diamond gift is waiting 🎁</h2><p>Enjoy 14 hours of customer access. When your personal code expires, contact admin for a new login.</p><strong className='seven7-free-offer__timer' aria-live='off'>{offerClock(offerRemaining)}</strong><div className='seven7-free-offer__price'>Renewal after expiry <b>KES 2,500</b></div><small>Manual payment to admin · No online payment collected here</small><Link to='/smart-trader' onClick={openDiamond} className='seven7-free-offer__button'>OPEN YOUR OFFER</Link></div></section>}
-  <section className='seven-platform__hero' id='platform'>
-   <div className='seven-platform__hero-copy'>
-    <div className='seven-platform__eyebrow'><i/> SEVEN 7 · PREMIUM GOLD TRADING PLATFORM</div>
-    <h1>TRADE WITH<br/><em>GOLD-STANDARD INTELLIGENCE.</em></h1>
-    <p>A premium SEVEN 7 trading experience with your SmartTrader Diamond execution workspace, live Deriv market data and a clear view of every contract.</p>
-    <div className='seven-platform__hero-actions'><Link to='/smart-trader' onClick={openDiamond} className='seven-platform__button seven-platform__button--primary'>Explore Diamond 💎 Bot</Link></div>
-    <div className='seven-platform__trust-line'><span>✓</span> Secure Deriv authorization · Demo testing first</div><div className='seven-platform__powered-card'><img src='/seven7-logo.svg' alt='SEVEN 7'/><span><b>SEVEN 7 PLATFORM</b><small>Trading technology powered by Deriv</small></span><strong>7</strong></div>
+  <section className='classic-hero'>
+   <div className='classic-hero-grid'/>
+   <div className='classic-hero-copy'>
+    <div className='classic-overline'><span/> AUTONOMOUS TRADING TECHNOLOGY <span className='classic-overline-line'/></div>
+    <h1>SEVEN 7<br/><em>CLASSIC</em><br/>PLATFORM<span className='classic-period'>.</span></h1>
+    <p className='classic-lede'>A next-generation trading command centre. Precision interfaces, intelligent market tools and a focused Deriv workspace — engineered for clarity.</p>
+    <div className='classic-hero-actions'><Link to='/smart-trader' onClick={openDiamond} className='classic-primary-cta'>LAUNCH SMARTTRADER <span>↗</span></Link><a href='#systems' className='classic-secondary-cta'>EXPLORE SYSTEMS <span>↓</span></a></div>
+    <div className='classic-trust'><span className='classic-status-dot'/> SECURE DERIV CONNECTION <i/> DEMO TESTING FIRST <i/> RISK CONTROLS</div>
    </div>
-  </section>
-  <section className='seven-platform__bot-demo' aria-labelledby='seven7-bot-demo-title'>
-   <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 · RECORDED TRADING SESSION</div><h2 id='seven7-bot-demo-title'>See the bots in action.</h2></div><p>A recorded Deriv session showing market screens, contract confirmations and settled results.</p></div>
-   <div className='seven-platform__bot-demo-frame'><video controls playsInline preload='metadata' aria-label='Recorded Deriv trading session demonstration'><source src='/bot-demo.mp4' type='video/mp4'/>Your browser does not support embedded video.</video></div>
-   <p className='seven-platform__bot-demo-note'>Recorded account activity is an example only. Results vary, losses are possible, and past outcomes do not guarantee future performance.</p>
-  </section>
-  <section className='seven-platform__tool-directory' aria-labelledby='seven7-bots-heading'>
-   <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 · BOT COLLECTION</div><h2 id='seven7-bots-heading'>Your trading workspace.</h2></div><p>SmartTrader Diamond is currently available. Flash AI Bot will return when it is ready.</p></div>
-   <div className='seven-platform__tool-grid seven-platform__tool-grid--featured seven-platform__tool-grid--diamond-only'>
-    <article className='seven-platform__bot-card seven-platform__bot-card--diamond'>
-     <div className='seven-platform__bot-art'><img src='/smarttrader-diamond-card.svg' alt='Glowing blue and purple diamond with trading chart artwork'/><span className='seven-platform__bot-art-label'>PREMIUM DERIV BOT</span></div>
-     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>01 · SMARTTRADER SERIES</span><h3>SmartTrader Diamond 💎</h3>
-      <p>An advanced Deriv trading workspace with live market monitoring, a real-time digit tracker, contract confirmation and risk-managed BUY execution.</p>
-      <ul><li>Live digit and market tracking</li><li>Smart signals and contract checks</li><li>Stake, duration and risk controls</li><li>Deriv account connection and execution</li></ul>
-      <Link to='/smart-trader' onClick={openDiamond} className='seven-platform__bot-cta'>OPEN SMARTTRADER DIAMOND <span>→</span></Link>
-     </div>
-    </article>
-    <article className='seven-platform__bot-card seven-platform__bot-card--evenodd seven-platform__bot-card--coming-soon' aria-label='Flash AI Bot coming soon'>
-     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Flash AI bot artwork'/><span className='seven-platform__bot-art-label'>COMING SOON</span></div>
-     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · IN DEVELOPMENT</span><h3>Flash AI Bot</h3>
-      <p>Flash AI Bot is temporarily unavailable while we focus on the SmartTrader Diamond experience. It will be reopened when it is ready.</p>
-      <ul><li>Workspace temporarily closed</li><li>Not available for trading</li><li>SmartTrader Diamond remains available</li></ul>
-      <button type='button' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd' onClick={() => setFlashComingSoon(true)}>FLASH AI BOT · COMING SOON <span>…</span></button>
-      {flashComingSoon && <p className='seven-platform__coming-soon-message' role='status'>Coming soon. For now, please use SmartTrader Diamond 💎.</p>}
-     </div>
-    </article>
+   <div className='classic-robot-stage' aria-label='Abstract robotic intelligence illustration'>
+    <div className='classic-orbit classic-orbit-a'/><div className='classic-orbit classic-orbit-b'/><div className='classic-orbit classic-orbit-c'/>
+    <div className='classic-robot-halo'/><div className='classic-robot'><div className='classic-robot-ear left'/><div className='classic-robot-ear right'/><div className='classic-robot-head'><div className='classic-robot-topline'/><div className='classic-robot-eyes'><i/><i/></div><div className='classic-robot-mouth'/><div className='classic-robot-cheek left'/><div className='classic-robot-cheek right'/></div><div className='classic-robot-neck'/><div className='classic-robot-body'><div className='classic-robot-core'>7</div><div className='classic-robot-body-line'/></div><div className='classic-robot-arm left'/><div className='classic-robot-arm right'/></div>
+    <div className='classic-float-card classic-float-card--top'><small>SYSTEM STATUS</small><b><span/> ONLINE</b></div><div className='classic-float-card classic-float-card--bottom'><small>SEVEN 7 CORE</small><b>INTELLIGENCE <span>◆</span></b></div><div className='classic-coordinate'>S7 / CORE-01<br/>MARKET INTERFACE</div>
    </div>
-   <p className='seven-platform__bot-separation'>Only SmartTrader Diamond is available at this time. Flash AI Bot is displayed as coming soon and cannot be opened.</p>
+   <div className='classic-hero-index'><span>01</span><i/> DIGITAL TRADING ECOSYSTEM</div>
   </section>
-  {openingDiamond && <div className='seven-platform__launch-overlay' role='status' aria-live='polite'><div className='seven-platform__launch-card'><div className='seven-platform__launch-orbit seven-platform__launch-orbit--clockwise'><i /></div><div className='seven-platform__launch-orbit seven-platform__launch-orbit--counterclockwise'><i /></div><div className='seven-platform__launch-core'><img src='/seven7-logo.svg' alt='SEVEN 7'/><strong>💎</strong></div><small>SEVEN 7 · SMARTTRADER DIAMOND</small><h2>Preparing your Diamond Bot</h2><p>Connecting you to your SEVEN 7 trading workspace…</p><div className='seven-platform__launch-analysis'><i/><i/><i/><i/><i/></div><span>SECURE WORKSPACE INITIALIZATION</span></div></div>}
- </main>
- );
+  {offerActive&&offerRemaining>0&&<section className='classic-offer' aria-label='SEVEN 7 FREE OFFER promotion'>
+   <div className='classic-offer-art'><img src='/free-offer.png' alt='FREE OFFER gift promotion'/></div>
+   <div className='classic-offer-copy'><span className='classic-kicker'>A LIMITED-TIME CUSTOMER GIFT</span><h2>Your Diamond access starts here.</h2><p>Enjoy 14 hours of customer access. Before expiry, inbox admin for a new login code.</p><div className='classic-countdown-label'>OFFER COUNTDOWN</div><strong className='classic-countdown'>{clock(offerRemaining)}</strong><div className='classic-renewal'>RENEWAL <b>KES 2,500</b><small>Manual payment to admin · No online payment</small></div><Link to='/smart-trader' onClick={openDiamond} className='classic-primary-cta'>CLAIM YOUR OFFER <span>↗</span></Link></div>
+  </section>}
+  <section className='classic-strip'><div><b>01</b><span>SMART MARKET TOOLS</span></div><div><b>02</b><span>LIVE DERIV WORKSPACE</span></div><div><b>03</b><span>RISK-AWARE EXECUTION</span></div><div><b>04</b><span>BUILT FOR CLARITY</span></div></section>
+  <section className='classic-systems' id='systems'>
+   <div className='classic-section-head'><div><span className='classic-kicker'>THE SEVEN 7 ECOSYSTEM / 01</span><h2>Command your<br/><em>trading workspace.</em></h2></div><p>Purpose-built digital systems designed to bring market monitoring, trade decisions and account controls into one focused experience.</p></div>
+   <article className='classic-diamond-card'><div className='classic-diamond-art'><div className='classic-diamond-grid'/><img src='/smarttrader-diamond-card.svg' alt='SmartTrader Diamond trading workspace artwork'/><span>PREMIUM SYSTEM / 001</span></div><div className='classic-diamond-copy'><span className='classic-kicker'>SEVEN 7 · ACTIVE SYSTEM</span><h3>SmartTrader<br/><em>Diamond.</em> 💎</h3><p>Your dedicated Deriv trading workspace with live market monitoring, digit tracking, contract confirmation and risk-managed BUY execution.</p><ul><li>Live digit and market tracking</li><li>Smart signals and contract checks</li><li>Stake, duration and risk controls</li><li>Deriv account connection and execution</li></ul><Link to='/smart-trader' onClick={openDiamond} className='classic-primary-cta'>ENTER SMARTTRADER DIAMOND <span>↗</span></Link><small className='classic-risk-note'>Trading involves risk. Losses are possible. No profit is guaranteed.</small></div></article>
+   <div className='classic-coming-card'><div className='classic-coming-icon'>✳</div><div><span className='classic-kicker'>SYSTEM / 002 · IN DEVELOPMENT</span><h3>Flash AI Bot</h3><p>Under development. This system remains closed until it is ready for release.</p></div><span className='classic-coming-status'>COMING SOON</span></div>
+  </section>
+  <section className='classic-demo'><div className='classic-section-head'><div><span className='classic-kicker'>FIELD RECORDING / 02</span><h2>See the system<br/><em>in operation.</em></h2></div><p>A recorded demonstration of trading screens, contract confirmations and settled results. This is illustrative only, not a promise of future performance.</p></div><div className='classic-video-frame'><div className='classic-video-label'>SEVEN 7 / RECORDED SESSION</div><video controls playsInline preload='metadata' aria-label='Recorded Deriv trading session demonstration'><source src='/bot-demo.mp4' type='video/mp4'/>Your browser does not support embedded video.</video></div></section>
+  <footer className='classic-footer'><Link to='/' className='classic-brand'><img src='/seven7-logo.svg' alt='SEVEN 7'/><span><b>SEVEN 7</b><small>CLASSIC PLATFORM</small></span></Link><span>INTELLIGENCE IN MOTION. CONTROL IN YOUR HANDS.</span><a href='#platform'>BACK TO TOP ↑</a></footer>
+  {openingDiamond&&<div className='classic-launch' role='status' aria-live='polite'><div className='classic-launch-orbit'/><img src='/seven7-logo.svg' alt='SEVEN 7'/><b>INITIALIZING DIAMOND WORKSPACE</b><small>SECURE SYSTEM TRANSFER…</small></div>}
+ </main>;
 };
 export default Platform;
