@@ -59,9 +59,6 @@ const SmartTrader = () => {
     const [customerCodeBusy, setCustomerCodeBusy] = useState(false);
     const [customerExpiresAt, setCustomerExpiresAt] = useState('');
     const [customerRemaining, setCustomerRemaining] = useState(0);
-    const [ownerCode, setOwnerCode] = useState('');
-    const [ownerCodeError, setOwnerCodeError] = useState('');
-    const [ownerCodeBusy, setOwnerCodeBusy] = useState(false);
     const [accessReady, setAccessReady] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const portfolioPollTimer = useRef<number | null>(null);
@@ -842,22 +839,6 @@ const SmartTrader = () => {
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
-    const unlockOwner = async (event: React.FormEvent) => {
-        event.preventDefault(); setOwnerCodeError(''); setOwnerCodeBusy(true);
-        try {
-            const ownerResponse = await fetch('/api/smart-trader/access', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: ownerCode }) });
-            const ownerResult = await ownerResponse.json().catch(() => ({})) as { error?: string; authorized?: boolean };
-            if (ownerResponse.ok && ownerResult.authorized) {
-                setOwnerAccess(true); setOwnerCode(''); setAccessReady(true); void restore(); return;
-            }
-            const customerResponse = await fetch('/api/smart-trader/customer-access/redeem', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: ownerCode }) });
-            const customerResult = await customerResponse.json().catch(() => ({})) as { error?: string; expires_at?: string };
-            if (!customerResponse.ok) throw new Error('Password or invitation code was not accepted.');
-            setOwnerCode(''); setCustomerAccess(true); setCustomerExpiresAt(customerResult.expires_at || ''); await restore();
-        } catch (error) { setOwnerCodeError(error instanceof Error ? error.message : 'Unable to unlock Smart Trader Diamond.'); }
-        finally { setOwnerCodeBusy(false); }
-    };
-
     const redeemCustomer = async (event: React.FormEvent) => {
         event.preventDefault(); setCustomerCodeError(''); setCustomerCodeBusy(true);
         try {
@@ -880,7 +861,7 @@ const SmartTrader = () => {
     const accessGranted=ownerAccess || (customerAccess && customerRemaining>0);
 
     if (!accessReady) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking private access</h2><p>Securing Smart Trader Diamond…</p></section></div></main>;
-    if (!accessGranted) return <main className='smart-trader' style={{ minHeight: '100vh', backgroundImage: "url('/smart-trader-lock-card.jpg')", backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', display: 'grid', placeItems: 'center', padding: 20 }}><form onSubmit={unlockOwner} aria-label='SmartTrader access' style={{ width: 'min(100%, 360px)', display: 'grid', gap: 12, padding: 16, background: 'rgba(3, 10, 20, .68)', border: '1px solid rgba(139, 182, 214, .65)', borderRadius: 14, backdropFilter: 'blur(8px)' }}><input aria-label='Access password or invitation code' type='password' autoComplete='off' value={ownerCode} onChange={event=>setOwnerCode(event.target.value)} required placeholder='Enter password' style={{padding:14,borderRadius:8,width:'100%',background:'#fff',color:'#111'}}/><button type='submit' disabled={ownerCodeBusy||!ownerCode}>{ownerCodeBusy?'VERIFYING…':'UNLOCK'}</button>{ownerCodeError&&<p role='alert' style={{color:'#fff',margin:0}}>{ownerCodeError}</p>}</form></main>;
+    if (!accessGranted) return <main className='smart-trader' style={{ minHeight: '100vh', backgroundImage: "url('/smart-trader-lock-card.jpg')", backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', display: 'grid', placeItems: 'center', padding: 20 }}><form onSubmit={redeemCustomer} aria-label='SmartTrader customer invitation access' style={{ width: 'min(100%, 360px)', display: 'grid', gap: 12, padding: 16, background: 'rgba(3, 10, 20, .68)', border: '1px solid rgba(139, 182, 214, .65)', borderRadius: 14, backdropFilter: 'blur(8px)' }}><input aria-label='Customer invitation code' type='password' autoComplete='off' value={customerCode} onChange={event=>setCustomerCode(event.target.value)} required placeholder='Enter customer invitation code' style={{padding:14,borderRadius:8,width:'100%',background:'#fff',color:'#111'}}/><button type='submit' disabled={customerCodeBusy||!customerCode}>{customerCodeBusy?'VERIFYING…':'UNLOCK'}</button>{customerCodeError&&<p role='alert' style={{color:'#fff',margin:0}}>{customerCodeError}</p>}</form></main>;
 
     return (
         <main className='smart-trader'>
