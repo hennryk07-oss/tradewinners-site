@@ -26,8 +26,9 @@ export async function smartTraderCustomerAccessApi(request: Request, env: Access
   const token=cookie(request);
   if(!token) return json({authorized:false});
   const row=await env.TRADING_DB.prepare(`SELECT c.id,c.status,c.expires_at FROM diamond_sessions s JOIN diamond_customers c ON c.id=s.customer_id WHERE s.token_hash=? LIMIT 1`).bind(await digest(token)).first<{id:string;status:string;expires_at:string|null}>();
-  if(!row || row.status!=='active' || !row.expires_at || Date.parse(row.expires_at)<=Date.now()) return json({authorized:false,expired:true});
+  if(!row || row.status!=='active' || !row.expires_at) return json({authorized:false});
   const remaining=Math.max(0,Date.parse(row.expires_at)-Date.now());
+  if(remaining<=0) return json({authorized:false,expired:true,expires_at:row.expires_at,remaining_ms:0});
   return json({authorized:true,expires_at:row.expires_at,remaining_ms:remaining,warning:remaining<=60*60*1000});
  }
  if(path==='/api/smart-trader/customer-access/redeem') {
@@ -44,7 +45,7 @@ export async function smartTraderCustomerAccessApi(request: Request, env: Access
   await env.TRADING_DB.prepare("UPDATE diamond_customers SET status='active',activated_at=COALESCE(activated_at,?),expires_at=? WHERE id=?").bind(now.toISOString(),expiry,invite.customer_id).run();
   await env.TRADING_DB.prepare('DELETE FROM diamond_sessions WHERE customer_id=?').bind(invite.customer_id).run();
   await env.TRADING_DB.prepare('INSERT INTO diamond_sessions(token_hash,customer_id,expires_at) VALUES(?,?,?)').bind(tokenHash,invite.customer_id,expiry).run();
-  return json({ok:true,authorized:true,expires_at:expiry},200,{'set-cookie':COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=50400'});
+  return json({ok:true,authorized:true,expires_at:expiry},200,{'set-cookie':COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000'});
  }
  if(path==='/api/smart-trader/customer-access/logout') {
   if(request.method!=='POST') return json({error:'Method not allowed.'},405);
