@@ -65,6 +65,18 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(validateStrategyQuote('parity', 'DIGITEVEN', quote('DIGITEVEN', { spot_time: now - 8 }), config).valid).toBe(false);
     });
 
+    it('accepts a fresh streamed proposal when Deriv omits optional valid_to', () => {
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now };
+        const { valid_to: _validTo, ...quoteWithoutExpiry } = quote('DIGITEVEN');
+        expect(validateStrategyQuote('parity', 'DIGITEVEN', quoteWithoutExpiry, config).valid).toBe(true);
+    });
+
+    it('rejects an explicitly expired or malformed valid_to timestamp', () => {
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now };
+        expect(validateStrategyQuote('parity', 'DIGITEVEN', quote('DIGITEVEN', { valid_to: now }), config).reason).toMatch(/expired/);
+        expect(validateStrategyQuote('parity', 'DIGITEVEN', quote('DIGITEVEN', { valid_to: 'invalid' }), config).reason).toMatch(/invalid valid-to/);
+    });
+
     it('validates range barriers against the exact configured offsets', () => {
         const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, barriers: { lowerBarrier: -0.5, upperBarrier: 0.5 } };
         expect(validateStrategyQuote('in-out', 'EXPIRYRANGE', quote('EXPIRYRANGE', { barrier: '-0.5', barrier2: '0.5' }), config).valid).toBe(true);
