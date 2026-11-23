@@ -217,6 +217,54 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
    return json({ connected: upstream.ok && health.status === 'healthy', service: health.service, status: health.status, runtime: 'cloudflare-python-worker', execution_enabled: false }, upstream.ok && health.status === 'healthy' ? 200 : 503);
   } catch { return json({ connected: false, error: 'Cloudflare Python analysis Worker is unavailable.' }, 503); }
  }
+ if (url.pathname === '/api/even-odd/python-self-test') {
+  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+  if (!hasDiamondOwnerAccess(request, env)) return json({ error: 'Owner access required. Sign in and unlock SmartTrader first.' }, 401);
+  const now = Math.floor(Date.now() / 1000);
+  const ticks = Array.from({ length: 120 }, (_, index) => ({
+   quote: 1000 + index * 0.01,
+   digit: index % 10,
+   epoch: now - 120 + index,
+  }));
+  const testPayload = {
+   strategy: 'even',
+   account_type: 'demo',
+   account_id: 'SELFTEST001',
+   symbol: 'SELFTEST',
+   now_epoch: now,
+   ticks,
+  };
+  try {
+   const upstream = await env.EVEN_ODD_PYTHON.fetch(new Request('https://even-odd-python.internal/v1/parity/analyze', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'accept': 'application/json' },
+    body: JSON.stringify(testPayload),
+   }));
+   const responseBody = await upstream.text();
+   if (responseBody.length > 40000) return json({ passed: false, error: 'Python self-test response was too large.' }, 502);
+   let report: Record<string, unknown>;
+   try { report = JSON.parse(responseBody) as Record<string, unknown>; }
+   catch { return json({ passed: false, error: 'Python self-test returned invalid JSON.' }, 502); }
+   const layers = Array.isArray(report.layers) ? report.layers : [];
+   const passed = upstream.ok && layers.length === 18 &&
+    report.service === 'tradewinners-even-odd-python' &&
+    report.analysis_only === true && report.trade_authorized === false &&
+    report.execution_enabled === false && report.sample_count === 120;
+   return json({
+    passed,
+    self_test: true,
+    sample_source: 'synthetic_test_data',
+    real_market_data_used: false,
+    deriv_account_used: false,
+    trade_placed: false,
+    execution_enabled: false,
+    expected_layers: 18,
+    received_layers: layers.length,
+    report,
+   }, passed ? 200 : 502);
+  } catch { return json({ passed: false, self_test: true, error: 'Cloudflare Python analysis Worker is unavailable.' }, 503); }
+ }
  if (url.pathname !== '/api/even-odd/python-analysis') return null;
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
