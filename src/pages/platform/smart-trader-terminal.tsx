@@ -69,7 +69,6 @@ const SmartTrader = () => {
     const openTrade = useRef<OpenTrade | null>(null);
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
-    const lastEntryAt = useRef(0);
     const sniperReady = useRef(false);
     const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
@@ -302,9 +301,8 @@ const SmartTrader = () => {
 
     const requestProposal = useCallback(() => {
         const current = latestOptions.current;
-        if (!current || !running.current || pendingProposal.current || openTrade.current || !portfolioClearRef.current) return;
+        if (!current || !running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current || !portfolioClearRef.current) return;
         if (cooldownUntil.current > Date.now()) return;
-        if (Date.now() - lastEntryAt.current < 12000) return;
         if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType) && !sniperReady.current) return;
         if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
             stop('Maximum trade count reached. Automation stopped.');
@@ -444,28 +442,23 @@ const SmartTrader = () => {
                 setLastDigit(String(digit));
                 setChartValues(values => [...values, quote].slice(-90));
                 if (openTrade.current) setContractConfirmation(current => current ? { ...current, quote: quote.toFixed(pip), digit: String(digit) } : current);
-                if (running.current && samples.current.length >= 200) {
+                if (running.current) {
                     const current = latestOptions.current;
-                    if (current?.contractType === 'DIGITOVER' || current?.contractType === 'DIGITUNDER') {
-                        const threshold = Number(current.barrier);
-                        const setupDigits = current.contractType === 'DIGITOVER'
-                            ? [threshold - 1, threshold].filter(value => value >= 0 && value <= 9)
-                            : [threshold + 1, threshold + 2].filter(value => value >= 0 && value <= 9);
-                        const confirmationPassed = current.contractType === 'DIGITOVER' ? digit > threshold : digit < threshold;
-                        const setupMatched = previousDigit !== null && setupDigits.includes(previousDigit);
-                        if (setupMatched && confirmationPassed && !pendingProposal.current && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now() && Date.now() - lastEntryAt.current >= 12000) {
+                    const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'];
+                    if (current && digitContracts.includes(current.contractType)) {
+                        const targetDigit = Number(current.barrier);
+                        const targetTouched = digit === targetDigit && previousDigit !== targetDigit;
+                        if (targetTouched && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
+                            // Trigger on the exact live tick that touches the user's selected digit.
+                            // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
-                            const message = current.contractType === 'DIGITOVER'
-                                ? `Over ${threshold}: setup digit ${previousDigit} confirmed by ${digit} · sniper entry armed`
-                                : `Under ${threshold}: setup digit ${previousDigit} confirmed by ${digit} · sniper entry armed`;
+                            const message = `Target digit ${targetDigit} touched by live cursor · requesting immediate Deriv proposal`;
                             setSniperStatus(message);
                             setSignal(message);
                             log(message);
                             requestProposalRef.current();
                         } else if (!pendingProposal.current && !openTrade.current) {
-                            setSniperStatus(current.contractType === 'DIGITOVER'
-                                ? `Scanning Over ${threshold} · setup ${setupDigits.join('/')} → confirmation ${Math.max(0, threshold + 1)}–9`
-                                : `Scanning Under ${threshold} · setup ${setupDigits.join('/')} → confirmation 0–${Math.max(0, threshold - 1)}`);
+                            setSniperStatus(`Live cursor ${digit} · waiting for selected digit ${targetDigit} · ${current.duration} ${current.durationUnit === 't' ? 'ticks' : current.durationUnit}`);
                         }
                     } else {
                         requestProposalRef.current();
@@ -518,7 +511,6 @@ const SmartTrader = () => {
                     quote: samples.current.length ? samples.current[samples.current.length - 1].quote.toFixed(lastPipSize.current) : '--',
                     digit: samples.current.length ? String(samples.current[samples.current.length - 1].digit) : '—',
                 });
-                lastEntryAt.current = Date.now();
                 setSignal('Trade open · waiting for settlement');
                 log('Purchase accepted by Deriv. Contract #' + data.buy.contract_id);
                 const boughtAt = new Date().toISOString();
@@ -904,8 +896,8 @@ const SmartTrader = () => {
                             <div className='diamond-bot__ai-orbit-caption'>MULTI-TOOL MARKET ANALYSIS</div>
                         </div>
                         <div className='diamond-bot__scan-label'>LIVE LAST-DIGIT TRACKER · 0–9</div>
-                        <div className='diamond-bot__scan-row' aria-label={'Live last digit is ' + lastDigit}>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={Number(lastDigit) === digit ? 'is-scan-active' : ''} aria-current={Number(lastDigit) === digit ? 'true' : undefined}>{digit}</span>)}</div>
-                        <small className='diamond-bot__scan-foot'>Highlighted digit is read from the latest Deriv tick: <b>{lastDigit}</b></small>
+                        <div className='diamond-bot__scan-row' aria-label={'Live last digit is ' + lastDigit}>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={[Number(lastDigit) === digit ? 'is-scan-active' : '', ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && Number(prediction) === digit ? 'is-scan-target' : ''].filter(Boolean).join(' ')} aria-current={Number(lastDigit) === digit ? 'true' : undefined}>{digit}</span>)}</div>
+                        <small className='diamond-bot__scan-foot'>Live cursor: <b>{lastDigit}</b> · Selected trigger: <b>{prediction}</b> · Entry duration: <b>{duration} {durationUnit === 't' ? 'ticks' : durationUnit}</b></small>
                         <div className='diamond-bot__reconciliation' role='status' aria-live='polite'>
                             <button type='button' className='smart-trader__connect-btn' onClick={() => void refreshBrokerReconciliation()} disabled={!connected || !account || isRunning || reconciliationBusy}>
                                 {reconciliationBusy ? 'RECONCILING…' : 'REFRESH DERIV RECONCILIATION'}
