@@ -845,10 +845,15 @@ const SmartTrader = () => {
     const unlockOwner = async (event: React.FormEvent) => {
         event.preventDefault(); setOwnerCodeError(''); setOwnerCodeBusy(true);
         try {
-            const response = await fetch('/api/smart-trader/access', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: ownerCode }) });
-            const result = await response.json().catch(() => ({})) as { error?: string; authorized?: boolean };
-            if (!response.ok || !result.authorized) throw new Error(result.error || 'Owner access could not be verified.');
-            setOwnerAccess(true); setOwnerCode(''); setAccessReady(true); void restore();
+            const ownerResponse = await fetch('/api/smart-trader/access', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: ownerCode }) });
+            const ownerResult = await ownerResponse.json().catch(() => ({})) as { error?: string; authorized?: boolean };
+            if (ownerResponse.ok && ownerResult.authorized) {
+                setOwnerAccess(true); setOwnerCode(''); setAccessReady(true); void restore(); return;
+            }
+            const customerResponse = await fetch('/api/smart-trader/customer-access/redeem', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: ownerCode }) });
+            const customerResult = await customerResponse.json().catch(() => ({})) as { error?: string; expires_at?: string };
+            if (!customerResponse.ok) throw new Error('Password or invitation code was not accepted.');
+            setOwnerCode(''); setCustomerAccess(true); setCustomerExpiresAt(customerResult.expires_at || ''); await restore();
         } catch (error) { setOwnerCodeError(error instanceof Error ? error.message : 'Unable to unlock Smart Trader Diamond.'); }
         finally { setOwnerCodeBusy(false); }
     };
@@ -875,7 +880,7 @@ const SmartTrader = () => {
     const accessGranted=ownerAccess || (customerAccess && customerRemaining>0);
 
     if (!accessReady) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking private access</h2><p>Securing Smart Trader Diamond…</p></section></div></main>;
-    if (!accessGranted) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop'><section className='diamond-bot__connection-card' style={{ maxWidth: 460, padding: 28, backgroundImage: "linear-gradient(180deg, rgba(5, 12, 22, .30), rgba(5, 12, 22, .94) 48%), url('/smart-trader-lock-card.jpg')", backgroundSize: 'cover', backgroundPosition: 'center', border: '1px solid #8bb6d6', boxShadow: '0 28px 90px #000d' }}><small>TRADEWINNERS PRO · SMARTTRADER DIAMOND</small><h2>Smart Trader Diamond is locked</h2>{customerRemaining<=0 && customerExpiresAt && <><p>Your 14-hour access has expired.</p><h3>Pay for New Code · KES 2,500</h3><p>Payment is manual. Contact the admin to arrange payment and receive your renewal code. No M-Pesa payment is collected on this page.</p></>}<p>Enter your customer invitation or renewal code.</p><form onSubmit={redeemCustomer} style={{display:'grid',gap:12}}><input aria-label='Customer access code' type='password' autoComplete='off' value={customerCode} onChange={event=>setCustomerCode(event.target.value)} required placeholder='Enter customer access code' style={{padding:14,borderRadius:8,width:'100%'}}/><button type='submit' disabled={customerCodeBusy||!customerCode}>{customerCodeBusy?'VERIFYING…':'UNLOCK SMARTTRADER'}</button></form>{customerCodeError&&<p role='alert'>{customerCodeError}</p>}<hr/><small>OWNER SIGN IN</small><form onSubmit={unlockOwner} style={{display:'grid',gap:12}}><input aria-label='Owner access code' type='password' autoComplete='off' value={ownerCode} onChange={event=>setOwnerCode(event.target.value)} required minLength={32} placeholder='Private owner code' style={{padding:14,borderRadius:8,width:'100%'}}/><button type='submit' disabled={ownerCodeBusy||!ownerCode}>{ownerCodeBusy?'VERIFYING…':'OWNER UNLOCK'}</button></form>{ownerCodeError&&<p role='alert'>{ownerCodeError}</p>}</section></div></main>;
+    if (!accessGranted) return <main className='smart-trader' style={{ minHeight: '100vh', backgroundImage: "url('/smart-trader-lock-card.jpg')", backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', display: 'grid', placeItems: 'center', padding: 20 }}><form onSubmit={unlockOwner} aria-label='SmartTrader access' style={{ width: 'min(100%, 360px)', display: 'grid', gap: 12, padding: 16, background: 'rgba(3, 10, 20, .68)', border: '1px solid rgba(139, 182, 214, .65)', borderRadius: 14, backdropFilter: 'blur(8px)' }}><input aria-label='Access password or invitation code' type='password' autoComplete='off' value={ownerCode} onChange={event=>setOwnerCode(event.target.value)} required placeholder='Enter password' style={{padding:14,borderRadius:8,width:'100%',background:'#fff',color:'#111'}}/><button type='submit' disabled={ownerCodeBusy||!ownerCode}>{ownerCodeBusy?'VERIFYING…':'UNLOCK'}</button>{ownerCodeError&&<p role='alert' style={{color:'#fff',margin:0}}>{ownerCodeError}</p>}</form></main>;
 
     return (
         <main className='smart-trader'>
