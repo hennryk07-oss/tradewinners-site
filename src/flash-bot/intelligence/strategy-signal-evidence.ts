@@ -44,8 +44,10 @@ function regimeFor(strategyId: StrategyId, samples: TickSample[]): StrategyRegim
     if (samples.length < 100) return 'INSUFFICIENT';
     if (strategyId === 'parity' || strategyId === 'flash-combo') {
         const counts = (window: TickSample[]) => {
-            const even = window.filter(item => item.digit % 2 === 0).length;
-            return even / window.length;
+            const matching = strategyId === 'parity'
+                ? window.filter(item => item.digit % 2 === 0).length
+                : window.filter(item => item.digit > 2).length;
+            return matching / window.length;
         };
         const drift = Math.abs(counts(samples.slice(-50)) - counts(samples.slice(-100, -50)));
         return drift > 0.20 ? 'CHANGING' : 'STABLE';
