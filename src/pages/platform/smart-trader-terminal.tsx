@@ -69,9 +69,7 @@ const SmartTrader = () => {
     const openTrade = useRef<OpenTrade | null>(null);
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
-    const lastEntryAt = useRef(0);
     const sniperReady = useRef(false);
-    const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
     const brokerReconciliationRef = useRef<{ key: string; attemptedAt: number; complete: boolean } | null>(null);
     const winAudio = useRef<HTMLAudioElement | null>(null);
@@ -302,7 +300,7 @@ const SmartTrader = () => {
 
     const requestProposal = useCallback(() => {
         const current = latestOptions.current;
-        if (!current || !running.current || pendingProposal.current || openTrade.current || !portfolioClearRef.current) return;
+        if (!current || !running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current || !portfolioClearRef.current) return;
         if (cooldownUntil.current > Date.now()) return;
         if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType) && !sniperReady.current) return;
         if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
@@ -434,8 +432,6 @@ const SmartTrader = () => {
                 const pip = Number.isInteger(reportedPip) && reportedPip >= 0 && reportedPip <= 10 ? reportedPip : lastPipSize.current;
                 lastPipSize.current = pip;
                 const digit = digitFromQuote(quote, pip);
-                const previousDigit = previousLiveDigit.current;
-                previousLiveDigit.current = digit;
                 const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
                 samples.current = [...samples.current, sample].slice(-600);
                 setTickCount(samples.current.length);
@@ -449,7 +445,7 @@ const SmartTrader = () => {
                     if (current && digitContracts.includes(current.contractType)) {
                         const targetDigit = Number(current.barrier);
                         const targetTouched = digit === targetDigit;
-                        if (targetTouched && !pendingProposal.current && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
+                        if (targetTouched && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
                             // Trigger on the exact live tick that touches the user's selected digit.
                             // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
@@ -512,7 +508,6 @@ const SmartTrader = () => {
                     quote: samples.current.length ? samples.current[samples.current.length - 1].quote.toFixed(lastPipSize.current) : '--',
                     digit: samples.current.length ? String(samples.current[samples.current.length - 1].digit) : '—',
                 });
-                lastEntryAt.current = Date.now();
                 setSignal('Trade open · waiting for settlement');
                 log('Purchase accepted by Deriv. Contract #' + data.buy.contract_id);
                 const boughtAt = new Date().toISOString();
@@ -840,7 +835,6 @@ const SmartTrader = () => {
         pendingProposalId.current = 0;
         pendingBuyId.current = 0;
         sniperReady.current = false;
-        previousLiveDigit.current = null;
         running.current = true;
         setIsRunning(true);
         setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine armed · waiting for setup and confirmation digits' : 'Requesting a live Deriv quote now');
