@@ -116,7 +116,7 @@ const SmartTrader = () => {
     const [latestQuote, setLatestQuote] = useState('--');
     const [chartValues, setChartValues] = useState<number[]>([]);
     const [lastDigit, setLastDigit] = useState('—');
-    const [scanCursorIndex, setScanCursorIndex] = useState(0);
+    const lastPipSize = useRef(2);
     const [sniperStatus, setSniperStatus] = useState('Sniper engine idle · waiting to start');
     const [signal, setSignal] = useState('Waiting for market history');
     const [logs, setLogs] = useState<string[]>([]);
@@ -136,12 +136,6 @@ const SmartTrader = () => {
     balanceRef.current = balance;
     takeProfitRef.current = takeProfit;
     stopLossRef.current = stopLoss;
-
-    useEffect(() => {
-        if (!isRunning) return;
-        const timer = window.setInterval(() => setScanCursorIndex(index => (index + 1) % 10), 180);
-        return () => window.clearInterval(timer);
-    }, [isRunning]);
 
     useEffect(() => {
         if (cooldownSeconds <= 0) return;
@@ -422,7 +416,8 @@ const SmartTrader = () => {
             if (data.msg_type === 'history' && data.history) {
                 const prices: number[] = data.history.prices || [];
                 const times: number[] = data.history.times || [];
-                const pip = 2;
+                const pip = Number(data.pip_size ?? data.history.pip_size ?? lastPipSize.current);
+                lastPipSize.current = Number.isInteger(pip) && pip >= 0 && pip <= 10 ? pip : lastPipSize.current;
                 samples.current = prices.map((price, index) => ({
                     quote: Number(price),
                     digit: digitFromQuote(Number(price), pip),
@@ -436,7 +431,9 @@ const SmartTrader = () => {
             }
             if (data.msg_type === 'tick' && data.tick) {
                 const quote = Number(data.tick.quote);
-                const pip = Number(data.tick.pip_size || 2);
+                const reportedPip = Number(data.tick.pip_size);
+                const pip = Number.isInteger(reportedPip) && reportedPip >= 0 && reportedPip <= 10 ? reportedPip : lastPipSize.current;
+                lastPipSize.current = pip;
                 const digit = digitFromQuote(quote, pip);
                 const previousDigit = previousLiveDigit.current;
                 previousLiveDigit.current = digit;
@@ -518,7 +515,7 @@ const SmartTrader = () => {
                     payout, cost: paid, profit: payout - paid,
                     market: marketRef.current, contract: latestOptions.current?.contractType || 'Contract',
                     barrier: latestOptions.current?.barrier || '',
-                    quote: samples.current.length ? samples.current[samples.current.length - 1].quote.toString() : '--',
+                    quote: samples.current.length ? samples.current[samples.current.length - 1].quote.toFixed(lastPipSize.current) : '--',
                     digit: samples.current.length ? String(samples.current[samples.current.length - 1].digit) : '—',
                 });
                 lastEntryAt.current = Date.now();
@@ -533,12 +530,22 @@ const SmartTrader = () => {
             if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract?.is_sold) {
                 const contract = data.proposal_open_contract;
                 if (!openTrade.current || Number(contract.contract_id) !== openTrade.current.contract_id) return;
+                const finalTick = Array.isArray(contract.tick_stream) ? contract.tick_stream[contract.tick_stream.length - 1] : null;
+                const finalDisplay = String(contract.current_spot_display_value ?? finalTick?.tick_display_value ?? '');
+                const finalQuote = Number(contract.current_spot ?? finalTick?.tick);
+                const finalDigitText = finalDisplay.replace(/\D/g, '');
+                const finalDigit = finalDigitText ? Number(finalDigitText.slice(-1)) : Number.isFinite(finalQuote) ? digitFromQuote(finalQuote, lastPipSize.current) : null;
+                setContractConfirmation(current => current ? {
+                    ...current,
+                    quote: finalDisplay || (Number.isFinite(finalQuote) ? finalQuote.toFixed(lastPipSize.current) : current.quote),
+                    digit: finalDigit !== null && Number.isInteger(finalDigit) ? String(finalDigit) : current.digit,
+                } : current);
                 const pnl = Number(contract.profit || 0);
                 const settledAt = new Date().toISOString();
                 const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
                 recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
                 recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
-                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing SEVEN 7 win chime.'); }
+                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing TradeWinners Pro win chime.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
                 if (pnl >= 0) {
@@ -862,15 +869,15 @@ const SmartTrader = () => {
     };
 
     if (!accessReady) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop' role='status'><section className='diamond-bot__connection-card'><h2>Checking private access</h2><p>Securing Smart Trader Diamond…</p></section></div></main>;
-    if (!ownerAccess) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop'><section className='diamond-bot__connection-card' style={{ maxWidth: 440, padding: 28 }}><div className='diamond-bot__connection-core'>🔐</div><small>SEVEN 7 · OWNER ONLY</small><h2>Smart Trader Diamond is locked</h2><p>Enter your private owner access code to open this trading workspace.</p><form onSubmit={unlockOwner} style={{ display: 'grid', gap: 12 }}><input aria-label='Owner access code' type='password' autoComplete='off' value={ownerCode} onChange={event => setOwnerCode(event.target.value)} required minLength={32} placeholder='Enter private owner code' style={{ padding: 14, borderRadius: 8, width: '100%' }} /><button type='submit' disabled={ownerCodeBusy || !ownerCode}>{ownerCodeBusy ? 'VERIFYING…' : 'UNLOCK DIAMOND'}</button></form>{ownerCodeError && <p role='alert'>{ownerCodeError}</p>}<p style={{ opacity: .7, fontSize: 12 }}>This private code is separate from your Deriv login. Keep it secret.</p></section></div></main>;
+    if (!ownerAccess) return <main className='smart-trader'><div className='diamond-bot__connection-backdrop'><section className='diamond-bot__connection-card' style={{ maxWidth: 440, padding: 28 }}><div className='diamond-bot__connection-core'>🔐</div><small>TRADEWINNERS PRO · OWNER ONLY</small><h2>Smart Trader Diamond is locked</h2><p>Enter your private owner access code to open this trading workspace.</p><form onSubmit={unlockOwner} style={{ display: 'grid', gap: 12 }}><input aria-label='Owner access code' type='password' autoComplete='off' value={ownerCode} onChange={event => setOwnerCode(event.target.value)} required minLength={32} placeholder='Enter private owner code' style={{ padding: 14, borderRadius: 8, width: '100%' }} /><button type='submit' disabled={ownerCodeBusy || !ownerCode}>{ownerCodeBusy ? 'VERIFYING…' : 'UNLOCK DIAMOND'}</button></form>{ownerCodeError && <p role='alert'>{ownerCodeError}</p>}<p style={{ opacity: .7, fontSize: 12 }}>This private code is separate from your Deriv login. Keep it secret.</p></section></div></main>;
 
     return (
         <main className='smart-trader'>
-            {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>SEVEN 7 · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
+            {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
                     <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='SEVEN 7 Platform'/></div>
-                    <div><small>SEVEN 7 · SMARTTRADER DIAMOND</small><h1>Diamond 💎 Bot</h1><p>Premium trading workspace · Powered by Deriv</p></div>
+                    <div><small>TRADEWINNERS PRO · SMARTTRADER DIAMOND</small><h1>Diamond 💎 Bot</h1><p>Premium trading workspace · Powered by Deriv</p></div>
                 </div>
                 <span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span>
             </header>
@@ -890,7 +897,7 @@ const SmartTrader = () => {
                     <section className='smart-trader__monitor'>
                         <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
                         <p className='smart-trader__trade-status'>{signal}</p>
-                        <div className='diamond-bot__sniper-panel' role='status'><div><small>SNIPER TIMING ENGINE</small><strong>{sniperStatus}</strong></div><div className='diamond-bot__scan-label'>LIVE DIGIT SCAN · 180ms</div><div className='diamond-bot__scan-row'>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={scanCursorIndex === digit ? 'is-scan-active' : ''}>{digit}</span>)}</div><small className='diamond-bot__scan-foot'>Animated scan cursor is separate from the actual live last digit: <b>{lastDigit}</b></small></div>
+                        <div className='diamond-bot__sniper-panel' role='status'><div><small>SNIPER TIMING ENGINE</small><strong>{sniperStatus}</strong></div><div className='diamond-bot__scan-label'>LIVE LAST-DIGIT TRACKER · 0–9</div><div className='diamond-bot__scan-row' aria-label={'Live last digit is ' + lastDigit}>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={Number(lastDigit) === digit ? 'is-scan-active' : ''} aria-current={Number(lastDigit) === digit ? 'true' : undefined}>{digit}</span>)}</div><small className='diamond-bot__scan-foot'>Highlighted digit is read from the latest Deriv tick: <b>{lastDigit}</b></small></div>
                         <div className='diamond-bot__status-line'><span>{tradeCount} completed contracts</span><span>Target: {takeProfit || 'not set'} {currency}</span><span>Next stake: {nextStake.toFixed(2)} {currency}</span><span>Python engine: {pythonEngineStatus}</span></div>
                         <div className='diamond-bot__reconciliation' role='status' aria-live='polite'>
                             <button type='button' className='smart-trader__connect-btn' onClick={() => void refreshBrokerReconciliation()} disabled={!connected || !account || isRunning || reconciliationBusy}>
@@ -940,6 +947,7 @@ const SmartTrader = () => {
                     <div className='diamond-bot__live-price'>{contractConfirmation.quote}</div>
                     <div className='diamond-bot__digit-strip' aria-label='Digit outcome display'>
                         <div className='diamond-bot__digit-market'>Market: {MARKETS.find(item => item.value === contractConfirmation.market)?.label || contractConfirmation.market}</div>
+                        <div className='diamond-bot__digit-contract'>Contract type: <b>{CONTRACTS.find(item => item.value === contractConfirmation.contract)?.label || contractConfirmation.contract}{['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(contractConfirmation.contract) ? ' ' + contractConfirmation.barrier : ''}</b></div>
                         <div className='diamond-bot__digit-row'>{Array.from({ length: 10 }, (_, digit) => {
                             const type = contractConfirmation.contract;
                             const barrier = Number(contractConfirmation.barrier);
