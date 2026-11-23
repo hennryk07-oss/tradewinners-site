@@ -287,6 +287,7 @@ export class StrategyBotSession {
                 this.forgetProposalSubscriptions(this.pending);
                 this.pending = null;
                 this.active = false;
+                this.scanner.stop(this.send);
                 this.portfolioReady = false;
                 this.phase = 'WAITING_FOR_PORTFOLIO';
                 this.send({ portfolio: 1, req_id: ++this.requestSequence });
@@ -297,6 +298,7 @@ export class StrategyBotSession {
                 if (!candidate) {
                     this.pending = null;
                     this.active = false;
+                    this.scanner.stop(this.send);
                     this.phase = 'STOPPED';
                     this.lastReason = 'Internal candidate reconciliation failed after buy acknowledgement. Stop and reconcile the portfolio.';
                 } else {
@@ -452,6 +454,7 @@ export class StrategyBotSession {
         }
         if (this.config.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
             this.active = false;
+            this.scanner.stop(this.send);
             this.lastReason = 'Target profit reached. New purchases are blocked for this session.';
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
@@ -461,6 +464,7 @@ export class StrategyBotSession {
         const risk = this.risk.canOpen(candidate.stake, this.balance ?? 0);
         if (!risk.allowed) {
             this.active = false;
+            this.scanner.stop(this.send);
             this.lastReason = 'Capital protection stopped the bot: ' + risk.reason;
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
@@ -469,6 +473,7 @@ export class StrategyBotSession {
         }
         if (candidate.askPrice > (this.balance ?? 0)) {
             this.active = false;
+            this.scanner.stop(this.send);
             this.lastReason = `${this.accountType.toUpperCase()} balance is insufficient for the validated proposal. Bot stopped; review the stake and balance.`;
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
@@ -530,6 +535,7 @@ export class StrategyBotSession {
                 ? 'Contract settled. The optional 1.5× progression is bounded by the consecutive-loss limit; waiting for the next validated opportunity.'
                 : 'Contract settled. Fixed stake retained; waiting for the next independently validated opportunity.';
         }
+        if (!this.active) this.scanner.stop(this.send);
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
         this.publish();
     }
