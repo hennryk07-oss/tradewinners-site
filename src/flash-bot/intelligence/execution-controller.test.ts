@@ -75,6 +75,12 @@ describe('fixed stake execution controls', () => {
     expect(gate.begin('R_10:100')).toBe(false);
     expect(gate.begin('R_25:101')).toBe(true);
   });
+  test('blocks a stake that could cross the remaining daily-loss budget', () => {
+    const guardian = new CapitalEfficiencyGuardian({ maxDailyLoss: 1, maxConsecutiveLosses: 3, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
+    guardian.settled(-0.8);
+    expect(guardian.canOpen(0.35, 2).allowed).toBe(false);
+    expect(guardian.canOpen(0.2, 2).allowed).toBe(true);
+  });
   test('enforces balance, daily loss, consecutive loss and single exposure', () => {
     const guardian = new CapitalEfficiencyGuardian({ maxDailyLoss: 1, maxConsecutiveLosses: 2, maxSimultaneousExposure: 1, minimumBalance: 0.35 });
     expect(guardian.canOpen(0.35, 0.34).allowed).toBe(false);
