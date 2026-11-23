@@ -376,6 +376,14 @@ export class StrategyBotSession {
             requests = buildStrategyProposalRequests(this.strategyId, engineConfig);
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
             // Never allow a digit contract or an Over 2 barrier into this session.
+            if (this.strategyId === 'parity') {
+                const expected = ['DIGITEVEN', 'DIGITODD'];
+                const actual = requests.map(request => String(request.contract_type));
+                if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
+                    requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't' || 'barrier' in request || 'barrier2' in request)) {
+                    throw new Error('Even/Odd safety lock: only one-tick, barrier-free DIGITEVEN and DIGITODD proposals are permitted.');
+                }
+            }
             if (this.strategyId === 'rise-fall') {
                 const expected = ['CALL', 'PUT'];
                 const actual = requests.map(request => String(request.contract_type));
@@ -434,6 +442,9 @@ export class StrategyBotSession {
         const candidate = evaluation.candidate;
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
+            (this.strategyId === 'parity' &&
+                (!['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) ||
+                 candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)))) {
