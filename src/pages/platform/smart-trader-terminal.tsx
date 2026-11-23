@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import {
     getAuthInfo,
     initiateLogin,
@@ -120,6 +121,7 @@ const SmartTrader = () => {
     const [signal, setSignal] = useState('Waiting for market history');
     const [logs, setLogs] = useState<string[]>([]);
     const [history, setHistory] = useState<TradeRow[]>([]);
+    const [activeTab, setActiveTab] = useState<'bot' | 'history'>('bot');
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState('');
     const [contractConfirmation, setContractConfirmation] = useState<ContractConfirmation | null>(null);
@@ -871,9 +873,10 @@ const SmartTrader = () => {
                     <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='TradeWinners Pro'/></div>
                     <div><small>TRADEWINNERS PRO · SMARTTRADER DIAMOND</small><h1>Diamond 💎 Bot</h1><p>Premium trading workspace · Powered by Deriv</p></div>
                 </div>
-                <span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span>
+                <nav className='diamond-dashboard__nav'><Link to='/'>Platform Home</Link><span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span></nav>
             </header>
-            <section className='smart-trader__account'>
+            <section className='diamond-dashboard__purple'>
+                <section className='smart-trader__account'>
                 <div><small>ACCOUNT BALANCE</small><strong>{balance} {currency}</strong><span>{account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'Connect a Deriv account'}</span></div>
                 <div className='smart-trader__account-actions'>
                     {account && <select aria-label='Deriv account' value={account.account_id} onChange={e => void switchAccount(e.target.value)}>{accounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_type.toUpperCase()} · {item.account_id}</option>)}</select>}
@@ -881,8 +884,48 @@ const SmartTrader = () => {
                 </div>
             </section>
             {error && <p role='alert'>{error}</p>}
-            <div className='smart-trader__workspace'>
-                <section className='smart-trader__chart-wrap'>
+                <div className='diamond-dashboard__configuration'>
+                    <div className='smart-trader__ticket'>
+                    <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>Diamond Bot ticket</h2></div></div>
+                    <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+                    <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{CONTRACTS.filter(item => !availableContractTypes.length || availableContractTypes.includes(item.value)).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+                    {['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' disabled={isRunning} value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
+                    {['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType) && <label>PRICE BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} placeholder='Enter price barrier' /></label>}
+                    {['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(contractType) && <><label>LOWER BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} /></label><label>UPPER BARRIER<input type='number' disabled={isRunning} value={barrier2} onChange={e => setBarrier2(e.target.value)} /></label></>}
+                    {['MULTUP','MULTDOWN'].includes(contractType) && <label>MULTIPLIER<input type='number' min='1' step='1' disabled={isRunning} value={multiplier} onChange={e => setMultiplier(e.target.value)} /></label>}
+                    {contractType === 'ACCU' && <label>ACCUMULATOR GROWTH RATE<input type='number' min='0.001' step='0.001' disabled={isRunning} value={growthRate} onChange={e => setGrowthRate(e.target.value)} /></label>}
+                    {['TICKHIGH','TICKLOW'].includes(contractType) && <label>PREDICTED TICK NUMBER<input type='number' min='1' step='1' disabled={isRunning} value={selectedTick} onChange={e => setSelectedTick(e.target.value)} /></label>}
+                    <label>DURATION UNIT<select value={durationUnit} disabled={isRunning} onChange={e => setDurationUnit(e.target.value as 't' | 's' | 'm' | 'h' | 'd')}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option><option value='h'>Hours</option><option value='d'>Days</option></select></label>
+                    <label>BASE STAKE ({currency})<input type='number' min='0.35' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
+                    <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' disabled={isRunning} checked={martingaleEnabled} onChange={e => setMartingaleEnabled(e.target.checked)} /><small>{martingaleEnabled ? 'ON · next stake increases after a loss' : 'OFF · fixed base stake'}</small></label>
+                    <label className='smart-trader__toggle-row'><span>RECOVERY MODE</span><input type='checkbox' disabled={isRunning} checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} /><small>{recoveryEnabled ? 'ON · manual recovery limit selected below' : 'OFF · not activated automatically'}</small></label>
+                    {recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
+                    <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>
+                    <label>FIXED SESSION PROFIT TARGET ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
+                    <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
+                    <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
+                    <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Minimum stake 0.35 · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
+                </div>
+            </section>
+            <div className='diamond-dashboard__run-controls'>
+                <div className='smart-trader__actions'>
+                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !ownerAccess || !accessReady}>▶ START</button>
+                        <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
+                    </div>
+            </div>
+            {error && <p className='diamond-dashboard__error' role='alert'>{error}</p>}
+            <section className='diamond-dashboard__white-panel'>
+                <div className='diamond-dashboard__tabs' role='tablist' aria-label='SmartTrader Diamond views'>
+                    <button type='button' role='tab' aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button>
+                    <button type='button' role='tab' aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button>
+                </div>
+                {activeTab === 'bot' ? <>
+                    <div className='diamond-dashboard__stats'>
+                        <article><small>COMPLETED TRADES</small><strong>{tradeCount}</strong></article>
+                        <article><small>CURRENT STAKE</small><strong>{nextStake.toFixed(2)} {currency}</strong></article>
+                        <article><small>TOTAL PROFIT</small><strong className={profit >= 0 ? 'positive' : 'negative'}>{profit >= 0 ? '+' : '-'}{Math.abs(profit).toFixed(2)} {currency}</strong></article>
+                    </div>
+                    <section className='smart-trader__chart-wrap'>
                     <div className='smart-trader__section-head'><div><small>LIVE MARKET</small><h2>{MARKETS.find(item => item.value === market)?.label || market}</h2></div><strong>{latestQuote}</strong></div>
                     <div className='smart-trader__live-chart-card'><div className='smart-trader__chart-title'><div><small>DERIV LIVE PRICE CHART</small><h3>{MARKETS.find(item => item.value === market)?.label || market}</h3></div><strong>{latestQuote}</strong></div><div className='smart-trader__chart-canvas'>{chartValues.length > 1 ? <svg viewBox='0 0 720 210' preserveAspectRatio='none' role='img' aria-label='Live Deriv tick price chart'><defs><linearGradient id='seven7-chart-fill' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stopColor='#e8bd62' stopOpacity='.32'/><stop offset='100%' stopColor='#e8bd62' stopOpacity='0'/></linearGradient></defs><polyline points={chartValues.map((value, index) => `${(index / Math.max(chartValues.length - 1, 1)) * 720},${190 - ((value - Math.min(...chartValues)) / Math.max(Math.max(...chartValues) - Math.min(...chartValues), Math.abs(Math.max(...chartValues)) * 0.000001, 0.0000001)) * 170}`).join(' ')} fill='none' stroke='#e8bd62' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'/></svg> : <div className='smart-trader__chart-empty'>Connect Deriv to load live market ticks and draw the chart.</div>}</div><div className='smart-trader__chart-foot'><span>● LIVE DERIV TICKS</span><span>{chartValues.length} plotted points</span></div></div>
                     <div className='smart-trader__market-ticker'><small>LIVE LAST DIGIT</small><strong>{lastDigit}</strong></div>
@@ -907,32 +950,15 @@ const SmartTrader = () => {
                         {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'LEVEL 4 · SAFETY PAUSE' : recoveryEnabled ? 'RECOVERY TRACKER' : 'LOSS TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
                     </section>
                 </section>
-                <aside className='smart-trader__ticket'>
-                    <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>Diamond Bot ticket</h2></div></div>
-                    <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-                    <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{CONTRACTS.filter(item => !availableContractTypes.length || availableContractTypes.includes(item.value)).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-                    {['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' disabled={isRunning} value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
-                    {['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType) && <label>PRICE BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} placeholder='Enter price barrier' /></label>}
-                    {['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(contractType) && <><label>LOWER BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} /></label><label>UPPER BARRIER<input type='number' disabled={isRunning} value={barrier2} onChange={e => setBarrier2(e.target.value)} /></label></>}
-                    {['MULTUP','MULTDOWN'].includes(contractType) && <label>MULTIPLIER<input type='number' min='1' step='1' disabled={isRunning} value={multiplier} onChange={e => setMultiplier(e.target.value)} /></label>}
-                    {contractType === 'ACCU' && <label>ACCUMULATOR GROWTH RATE<input type='number' min='0.001' step='0.001' disabled={isRunning} value={growthRate} onChange={e => setGrowthRate(e.target.value)} /></label>}
-                    {['TICKHIGH','TICKLOW'].includes(contractType) && <label>PREDICTED TICK NUMBER<input type='number' min='1' step='1' disabled={isRunning} value={selectedTick} onChange={e => setSelectedTick(e.target.value)} /></label>}
-                    <label>DURATION UNIT<select value={durationUnit} disabled={isRunning} onChange={e => setDurationUnit(e.target.value as 't' | 's' | 'm' | 'h' | 'd')}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option><option value='h'>Hours</option><option value='d'>Days</option></select></label>
-                    <label>BASE STAKE ({currency})<input type='number' min='0.35' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
-                    <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' disabled={isRunning} checked={martingaleEnabled} onChange={e => setMartingaleEnabled(e.target.checked)} /><small>{martingaleEnabled ? 'ON · next stake increases after a loss' : 'OFF · fixed base stake'}</small></label>
-                    <label className='smart-trader__toggle-row'><span>RECOVERY MODE</span><input type='checkbox' disabled={isRunning} checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} /><small>{recoveryEnabled ? 'ON · manual recovery limit selected below' : 'OFF · not activated automatically'}</small></label>
-                    {recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
-                    <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>
-                    <label>FIXED SESSION PROFIT TARGET ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
-                    <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
-                    <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
-                    <div className='smart-trader__actions'>
-                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected || !ownerAccess || !accessReady}>▶ START</button>
-                        <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
-                    </div>
-                    <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Minimum stake 0.35 · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
-                </aside>
-            </div>
+                </> : <div className='diamond-dashboard__history'>
+                    <div className='diamond-dashboard__history-head'><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{history.length} records</strong></div>
+                    {history.length ? history.map(item => <div className='diamond-dashboard__history-row' key={item.id}>
+                        <span><b>{CONTRACTS.find(option => option.value === item.contract)?.label || item.contract}</b><small>{MARKETS.find(option => option.value === item.market)?.label || item.market} · {item.status} · {item.time}</small></span>
+                        <strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{item.pnl >= 0 ? '+' : '-'}{Math.abs(item.pnl).toFixed(2)} {currency}</strong>
+                    </div>) : <p className='diamond-dashboard__empty'>No settled trades yet. Completed contracts will appear here.</p>}
+                </div>}
+            </section>
+            <Link className='diamond-dashboard__back' to='/'>← Back to SEVEN 7 homepage</Link>
             {contractConfirmation && <div className={'diamond-bot__confirm-backdrop' + (contractConfirmation.outcome ? ' has-settled ' + contractConfirmation.outcome : '')} role='dialog' aria-modal='true' aria-label='Contract confirmation'>
                 <section className={'diamond-bot__confirm' + (contractConfirmation.outcome ? ' is-' + contractConfirmation.outcome : '')}>
                     <button className='diamond-bot__confirm-close' type='button' onClick={() => setContractConfirmation(null)} aria-label='Close contract confirmation'>×</button>
