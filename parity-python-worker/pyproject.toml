@@ -1,0 +1,11 @@
+[project]
+name = "tradewinners-even-odd-python"
+version = "0.1.0"
+description = "Read-only Even/Odd parity diagnostics for TradeWinners Pro"
+requires-python = ">=3.13"
+
+[dependency-groups]
+dev = [
+    "workers-py",
+    "workers-runtime-sdk",
+]
