@@ -34,7 +34,7 @@ const Platform = () => {
   </section>
   <section className='seven-platform__bot-demo' aria-labelledby='seven7-bot-demo-title'>
    <div className='seven-platform__section-heading'><div><div className='seven-platform__eyebrow'>SEVEN 7 · RECORDED TRADING SESSION</div><h2 id='seven7-bot-demo-title'>See the bots in action.</h2></div><p>A recorded Deriv session showing market screens, contract confirmations and settled results.</p></div>
-   <div className='seven-platform__bot-demo-frame'><video controls playsInline preload='metadata' poster='/bot-demo-poster.jpg' aria-label='Recorded Deriv trading session demonstration'><source src='/bot-demo.mp4' type='video/mp4'/>Your browser does not support embedded video.</video></div>
+   <div className='seven-platform__bot-demo-frame'><video controls playsInline preload='metadata' aria-label='Recorded Deriv trading session demonstration'><source src='/bot-demo.mp4' type='video/mp4'/>Your browser does not support embedded video.</video></div>
    <p className='seven-platform__bot-demo-note'>Recorded account activity is an example only. Results vary, losses are possible, and past outcomes do not guarantee future performance.</p>
   </section>
   <section className='seven-platform__tool-directory' aria-labelledby='seven7-bots-heading'>
