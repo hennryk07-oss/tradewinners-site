@@ -233,6 +233,7 @@ export default function EvenOddDashboard() {
             <small>SELECTED DERIV ACCOUNT</small>
             <strong>{account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'Connect a Deriv account'}</strong>
             <span>{snapshot.portfolioReady ? 'Balance received · no open contracts detected' : snapshot.connected ? 'Checking account balance and open contracts…' : 'Secure Deriv authorization required'}</span>
+            <span className={tradeAuthorized ? 'trade-ready' : 'trade-required'}>{tradeAuthorized ? 'Deriv Trade permission confirmed' : 'Trade permission required before execution can start'}</span>
           </div>
           <div className="seven-even-odd__balance"><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} {currency}</strong></div>
           <div className="seven-even-odd__account-actions">
