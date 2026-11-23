@@ -109,6 +109,51 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
     });
 
+    it('times out a missing strategy proposal and resumes scanning instead of waiting forever', () => {
+        jest.useFakeTimers();
+        try {
+            const { socket, sent } = createSocket();
+            const updates: any[] = [];
+            const session = new StrategyBotSession('rise-fall', socket, snapshot => updates.push(snapshot), 'CR-DEMO-PROPOSAL-TIMEOUT');
+            const now = Math.floor(Date.now() / 1000);
+            session.setConnected(true);
+            session.requestAccountSync();
+            session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+            session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+            expect(session.start('demo', config).started).toBe(true);
+            const discovery = sent.find(item => item.active_symbols === 'full');
+            session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+                active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
+            const availability = sent.find(item => item.contracts_for);
+            session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+                contracts_for: { available: [
+                    { contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' },
+                    { contract_type: 'PUT', min_contract_duration: '1t', max_contract_duration: '10t' },
+                ] } });
+            const prices = makeStableRiseFallPrices();
+            const history = sent.find(item => item.ticks_history);
+            session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
+                history: { prices, times: Array.from({ length: prices.length }, (_, i) => now - prices.length + i) } });
+            session.handleMessage({ msg_type: 'tick', subscription: { id: 'rise-fall-timeout-ticks' },
+                tick: { symbol: 'R_10', quote: Number((prices[prices.length - 1] + 0.01).toFixed(2)), epoch: now, pip_size: 2 } });
+            const proposals = sent.filter(item => item.proposal === 1);
+            expect(proposals).toHaveLength(2);
+            session.handleMessage({
+                msg_type: 'proposal', req_id: proposals[0].req_id, subscription: { id: 'only-one-proposal' },
+                proposal: { id: 'one-sided-proposal', ask_price: 0.35, payout: 0.7, spot_time: now },
+                echo_req: { contract_type: proposals[0].contract_type, underlying_symbol: 'R_10' },
+            });
+            expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
+            jest.advanceTimersByTime(10001);
+            expect(session.getSnapshot().phase).toBe('SCANNING');
+            expect(session.getSnapshot().lastReason).toMatch(/timed out.*PUT/i);
+            expect(sent.some(item => 'buy' in item)).toBe(false);
+            session.stop();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('blocks when the account already has an open contract', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('asian', socket, () => undefined, 'CR-DEMO-3');

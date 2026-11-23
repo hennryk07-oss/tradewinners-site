@@ -62,6 +62,7 @@ type PendingProposal = {
     subscriptionIds: Set<string>;
     buyRequestId?: number;
     candidate?: StrategyTradeCandidate;
+    createdAt: number;
 };
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 
@@ -74,6 +75,7 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
 const MINIMUM_SAMPLES = 100;
 const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 12000;
+const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
 
 /**
  * Account-scoped parity execution coordinator. It never handles OAuth tokens;
@@ -93,6 +95,7 @@ export class StrategyBotSession {
     private phase: StrategyBotSnapshot['phase'] = 'OFFLINE';
     private requestSequence = 81000;
     private pending: PendingProposal | null = null;
+    private proposalTimeout: ReturnType<typeof setTimeout> | null = null;
     private activeContract: ActiveContract | null = null;
     private lastProposalAt = 0;
     private completedTrades = 0;
@@ -196,6 +199,7 @@ export class StrategyBotSession {
     stop(reason = 'Bot stopped. Any open contract will continue to settle normally.'): void {
         this.active = false;
         this.scanner.stop(this.send);
+        if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
         else if (this.pending) {
             this.forgetProposalSubscriptions(this.pending);
@@ -209,6 +213,9 @@ export class StrategyBotSession {
 
     handleMessage(data: any): void {
         if (!data) return;
+        if (this.phase === 'REQUESTING_QUOTES' && this.pending && Date.now() - this.pending.createdAt >= PROPOSAL_RESPONSE_TIMEOUT_MS) {
+            this.expirePendingProposals();
+        }
         if (data.msg_type === 'balance' && data.balance) {
             const value = Number(data.balance.balance ?? data.balance.amount);
             if (Number.isFinite(value)) {
@@ -414,13 +421,16 @@ export class StrategyBotSession {
             requestIds.set(reqId, contractType);
             byContract.set(contractType, { ...request, req_id: reqId });
         });
-        this.pending = { symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(), quotes: {}, subscriptionIds: new Set() };
+        this.pending = { symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(), quotes: {}, subscriptionIds: new Set(), createdAt: Date.now() };
         this.lastProposalAt = Date.now();
         this.selectedMarket = market.symbol;
+        if (this.proposalTimeout) clearTimeout(this.proposalTimeout);
+        this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), PROPOSAL_RESPONSE_TIMEOUT_MS);
         this.phase = 'REQUESTING_QUOTES';
         this.lastReason = 'Requesting fresh proposals for the strategy-specific contract family.';
         const sent = [...byContract.values()].every(request => this.send(request));
         if (!sent) {
+            if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
             this.forgetProposalSubscriptions(this.pending);
             this.pending = null;
             this.phase = 'SCANNING';
@@ -428,8 +438,23 @@ export class StrategyBotSession {
         }
     }
 
+    private expirePendingProposals(): void {
+        const pending = this.pending;
+        if (!pending || this.phase !== 'REQUESTING_QUOTES') return;
+        if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
+        const missing = [...pending.requestIds.entries()]
+            .filter(([id]) => !pending.received.has(id))
+            .map(([, type]) => type);
+        this.forgetProposalSubscriptions(pending);
+        this.pending = null;
+        this.phase = this.active ? 'SCANNING' : 'STOPPED';
+        this.lastReason = `Deriv proposal timed out after ${Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; scanning will continue.`;
+        this.publish();
+    }
+
     private finishProposalEvaluation(): void {
         if (!this.pending || !this.config) return;
+        if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         const pending = this.pending;
         const latestSamples = this.scanner.getSamples(pending.symbol);
         // Other strategy families retain the generic regime re-check. Parity
