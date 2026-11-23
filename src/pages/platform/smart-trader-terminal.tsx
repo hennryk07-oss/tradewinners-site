@@ -133,6 +133,7 @@ const SmartTrader = () => {
     const stopLossRef = useRef(stopLoss);
     const requestProposalRef = useRef<() => void>(() => {});
     const portfolioClearRef = useRef(false);
+    const portfolioRequestIds = useRef<Set<number>>(new Set());
     marketRef.current = market;
     currencyRef.current = currency;
     balanceRef.current = balance;
@@ -263,6 +264,7 @@ const SmartTrader = () => {
         if (portfolioPollTimer.current !== null) { window.clearInterval(portfolioPollTimer.current); portfolioPollTimer.current = null; }
         socket.current?.close();
         portfolioClearRef.current = false;
+        portfolioRequestIds.current.clear();
         const ws = new WebSocket(url);
         socket.current = ws;
         accountRef.current = selected;
@@ -279,6 +281,8 @@ const SmartTrader = () => {
             setStatus(wasReconnect ? 'Reconnected · automation remains stopped' : 'Connected · ' + selected.account_type.toUpperCase());
             if (wasReconnect) log('Deriv connection restored. Automation remains stopped; review the account and press START when ready.');
             ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: 1 }));
+            portfolioRequestIds.current.add(2);
+            setStatus('Connected · checking open contracts…');
             ws.send(JSON.stringify({ portfolio: 1, req_id: 2 }));
             if (portfolioPollTimer.current !== null) window.clearInterval(portfolioPollTimer.current);
             portfolioPollTimer.current = window.setInterval(() => {
@@ -287,9 +291,15 @@ const SmartTrader = () => {
                     portfolioPollTimer.current = null;
                     return;
                 }
-                // Background read-only reconciliation keeps the open-contract gate current.
-                ws.send(JSON.stringify({ portfolio: 1, req_id: ++reqId.current }));
-            }, 15000);
+                // Stagger read-only portfolio checks to reduce request pressure across shared users.
+                const portfolioReqId = ++reqId.current;
+                portfolioRequestIds.current.add(portfolioReqId);
+                if (portfolioRequestIds.current.size > 5) {
+                    const oldest = portfolioRequestIds.current.values().next().value;
+                    if (oldest !== undefined) portfolioRequestIds.current.delete(oldest);
+                }
+                ws.send(JSON.stringify({ portfolio: 1, req_id: portfolioReqId }));
+            }, 90000);
             ws.send(JSON.stringify({ contracts_for: marketRef.current, req_id: ++reqId.current }));
             log('Deriv session connected. Checking account and open positions.');
         };
@@ -299,6 +309,14 @@ const SmartTrader = () => {
             try { data = JSON.parse(event.data); } catch { return; }
             if (data.error) {
                 const message = data.error.message || 'Deriv returned an API error.';
+                if (portfolioRequestIds.current.delete(Number(data.req_id))) {
+                    portfolioClearRef.current = false;
+                    const detail = data.error.code ? `${data.error.code}: ${message}` : message;
+                    setStatus('Portfolio check failed · account not verified');
+                    setError('Deriv could not verify open contracts: ' + detail + '. Reconnect and try again.');
+                    log('Portfolio verification failed: ' + detail);
+                    return;
+                }
                 const isBuyError = pendingBuyId.current > 0 && Number(data.req_id) === pendingBuyId.current;
                 if (isBuyError) recordTradingEvent('buy_failed', `diamond-buy-failed-${data.req_id}-${Date.now()}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', error: message, account_type: accountRef.current?.account_type || 'unknown', failed_at: new Date().toISOString() });
                 const isExpiredProposal = /proposal.*(expired|no longer valid|unavailable)|(?:expired|unavailable).*proposal/i.test(message);
@@ -333,14 +351,21 @@ const SmartTrader = () => {
                 setCurrency(data.balance.currency || selected.currency || 'USD');
             }
             if (data.msg_type === 'portfolio') {
+                portfolioRequestIds.current.delete(Number(data.req_id));
                 const contracts = data.portfolio && data.portfolio.contracts;
                 if (Array.isArray(contracts) && contracts.length === 0) {
                     portfolioClearRef.current = true;
+                    setError('');
                     setStatus('Connected · account clear');
                 } else if (Array.isArray(contracts) && contracts.length > 0) {
                     portfolioClearRef.current = false;
-                    setStatus('Connected · existing open contracts');
+                    setStatus(`Connected · ${contracts.length} open contract${contracts.length === 1 ? '' : 's'}`);
                     log('Existing open contracts detected. Automation will wait until the account is clear.');
+                } else {
+                    portfolioClearRef.current = false;
+                    setStatus('Portfolio response incomplete · account not verified');
+                    setError('Deriv responded, but the open-contract list was missing or invalid. START remains locked for your protection.');
+                    log('Portfolio response was missing the expected contracts list; trading remains locked.');
                 }
             }
             if (data.msg_type === 'history' && data.history) {
