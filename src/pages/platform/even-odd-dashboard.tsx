@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import './even-odd-dashboard.scss';
 
 type EngineHealth = {
     connected?: boolean;
