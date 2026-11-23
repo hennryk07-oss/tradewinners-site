@@ -67,7 +67,6 @@ const SmartTrader = () => {
     const pendingBuyId = useRef(0);
     const proposalSubscriptionId = useRef<number | null>(null);
     const openTrade = useRef<OpenTrade | null>(null);
-    const pythonOrderRef = useRef<{ order_id: string; account_type: 'demo' | 'real'; account_id: string } | null>(null);
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
     const lastEntryAt = useRef(0);
@@ -325,130 +324,22 @@ const SmartTrader = () => {
             pendingProposal.current = true;
             pendingProposalId.current = id;
             if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType)) sniperReady.current = false;
-            setSniperStatus('Entry confirmed · checking selected-account risk');
-            setSignal('Checking Python account preflight before requesting a fresh Deriv quote');
-
-            const dispatchProposal = () => {
-                if (!running.current || !pendingProposal.current || pendingProposalId.current !== id) return;
-                setSignal('Risk preflight complete · requesting a fresh Deriv quote');
-                if (!send({ ...payload, req_id: id })) {
-                    pendingProposal.current = false;
-                    pendingProposalId.current = 0;
-                    setSignal('Deriv connection is unavailable · no purchase submitted');
-                    return;
-                }
-                window.setTimeout(() => {
-                    if (pendingProposal.current && pendingProposalId.current === id && running.current) {
-                        pendingProposal.current = false;
-                        pendingProposalId.current = 0;
-                        setSignal('Proposal timed out. Waiting for the next live tick.');
-                        log('Proposal request timed out; no purchase was submitted.');
-                    }
-                }, 12000);
-            };
-
-            const selectedAccount = accountRef.current;
-            const accountType = selectedAccount?.account_type === 'real' ? 'real' : 'demo';
-            const preflightSupported = ['CALL', 'PUT', 'DIGITEVEN', 'DIGITODD', 'DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(current.contractType);
-            const auth = getAuthInfo();
-            if (!preflightSupported || !selectedAccount || !auth?.access_token) {
-                setPythonEngineStatus('Preflight unavailable for this contract/session · existing executor continues');
-                dispatchProposal();
+            setSniperStatus('Entry confirmed · validating a fresh Deriv quote');
+            setSignal('Sniper timing confirmed · checking live Deriv proposal');
+            if (!send({ ...payload, req_id: id })) {
+                pendingProposal.current = false;
+                pendingProposalId.current = 0;
+                setSignal('Deriv connection is unavailable · no purchase submitted');
                 return;
             }
-
-            const digitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(current.contractType);
-            void (async () => {
-                const reconciliationKey = accountType + ':' + selectedAccount.account_id;
-                const previousReconciliation = brokerReconciliationRef.current;
-                const refreshInterval = previousReconciliation?.complete ? 240000 : 60000;
-                const shouldReconcile = !previousReconciliation ||
-                    previousReconciliation.key !== reconciliationKey ||
-                    Date.now() - previousReconciliation.attemptedAt >= refreshInterval;
-                if (shouldReconcile) {
-                    brokerReconciliationRef.current = {
-                        key: reconciliationKey,
-                        attemptedAt: Date.now(),
-                        complete: false,
-                    };
-                    setPythonEngineStatus('Refreshing Deriv broker reconciliation · ' + accountType.toUpperCase());
-                    try {
-                        const reconciliationResponse = await fetch('/api/smart-trader/python-reconciliation/' + accountType, {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
-                            body: JSON.stringify({ account_id: selectedAccount.account_id }),
-                        });
-                        if (!reconciliationResponse.ok) throw new Error('Broker reconciliation unavailable (' + reconciliationResponse.status + ')');
-                        const reconciliation = await reconciliationResponse.json() as {
-                            snapshot_saved?: boolean;
-                            profit_table_complete?: boolean;
-                            broker_contracts_upserted?: number;
-                            external_broker_contracts?: number;
-                        };
-                        const complete = reconciliation.snapshot_saved === true && reconciliation.profit_table_complete === true;
-                        brokerReconciliationRef.current = {
-                            key: reconciliationKey,
-                            attemptedAt: Date.now(),
-                            complete,
-                        };
-                        if (complete) {
-                            log('Deriv broker reconciliation refreshed · ' + Number(reconciliation.broker_contracts_upserted || 0) + ' contracts · ' + accountType.toUpperCase());
-                        } else {
-                            log('Deriv reconciliation returned an incomplete snapshot; Python preflight will ignore it for broker-backed risk.');
-                        }
-                    } catch (reconciliationError) {
-                        brokerReconciliationRef.current = {
-                            key: reconciliationKey,
-                            attemptedAt: Date.now(),
-                            complete: false,
-                        };
-                        log(reconciliationError instanceof Error ? reconciliationError.message : 'Broker reconciliation unavailable; using existing risk context.');
-                    }
-                }
-                if (!running.current || pendingProposalId.current !== id) return;
-                setPythonEngineStatus('Checking Python risk preflight · ' + accountType.toUpperCase());
-                const response = await fetch('/api/smart-trader/python-preflight/' + accountType, {
-                    method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
-                    body: JSON.stringify({
-                        account_id: selectedAccount.account_id,
-                        symbol: current.symbol,
-                        contract_type: current.contractType,
-                        stake: current.stake,
-                        duration: current.duration,
-                        duration_unit: current.durationUnit,
-                        ...(digitContract ? { barrier: Number(current.barrier) } : {}),
-                    }),
-                });
-                if (!running.current || pendingProposalId.current !== id) return;
-                if (response.status === 503) {
-                    setPythonEngineStatus('Python host not configured · existing executor continues');
-                    dispatchProposal();
-                    return;
-                }
-                if (!response.ok) throw new Error('Python preflight unavailable (' + response.status + ')');
-                const result = await response.json() as { risk?: { can_trade?: boolean; reason?: string; decision?: string }; broker_risk_context?: { eligible?: boolean } };
-                if (typeof result.risk?.can_trade !== 'boolean') throw new Error('Python preflight returned an invalid risk decision.');
-                if (!result.risk.can_trade) {
+            window.setTimeout(() => {
+                if (pendingProposal.current && pendingProposalId.current === id && running.current) {
                     pendingProposal.current = false;
                     pendingProposalId.current = 0;
-                    const reason = result.risk.reason || 'The selected account did not pass the Python risk limits.';
-                    setPythonEngineStatus('Risk rejected · ' + reason);
-                    setError(reason);
-                    stop('Python risk preflight rejected this trade. Review the stake and account risk limits.');
-                    return;
+                    setSignal('Proposal timed out. Waiting for the next live tick.');
+                    log('Proposal request timed out; no purchase was submitted.');
                 }
-                const brokerRiskStatus = result.broker_risk_context?.eligible ? ' · broker reconciled' : ' · local risk context';
-                setPythonEngineStatus('Risk approved · ' + accountType.toUpperCase() + brokerRiskStatus + ' · ' + current.stake.toFixed(2) + ' ' + current.currency);
-                dispatchProposal();
-            })().catch(error => {
-                if (!running.current || pendingProposalId.current !== id) return;
-                setPythonEngineStatus('Python preflight unavailable · existing executor continues');
-                log(error instanceof Error ? error.message : 'Python preflight unavailable; using the existing executor.');
-                dispatchProposal();
-            });
+            }, 12000);
         } catch (e) {
             stop(e instanceof Error ? e.message : 'Trading settings are invalid.');
         }
@@ -607,96 +498,8 @@ const SmartTrader = () => {
                 }
                 const buyReqId = ++reqId.current;
                 pendingBuyId.current = buyReqId;
-                const selected = accountRef.current;
-                const authInfo = getAuthInfo();
-                const selectedType = selected?.account_type === 'real' ? 'real' : 'demo';
-                if (!selected || !authInfo?.access_token) {
-                    pendingBuyId.current = 0;
-                    stop('Selected Deriv account authorization is unavailable. No purchase was submitted.');
-                    return;
-                }
-                setPythonEngineStatus('Submitting one idempotent Python BUY · ' + selectedType.toUpperCase());
-                setSignal('Python is submitting the fresh, risk-approved Deriv proposal');
-                void (async () => {
-                    try {
-                        const executionResponse = await fetch('/api/smart-trader/python-execute/' + selectedType, {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + authInfo.access_token },
-                            body: JSON.stringify({
-                                account_id: selected.account_id,
-                                symbol: current.symbol,
-                                contract_type: current.contractType,
-                                stake: current.stake,
-                                duration: current.duration,
-                                duration_unit: current.durationUnit,
-                                ...(digitContract ? { barrier: Number(current.barrier) } : {}),
-                                idempotency_key: 'diamond-' + selectedType + '-' + selected.account_id + '-' + crypto.randomUUID(),
-                                signal_id: 'diamond-signal-' + crypto.randomUUID(),
-                            }),
-                        });
-                        const executionBody = await executionResponse.json().catch(() => ({})) as { error?: string; detail?: string };
-                        const hostNotConfigured = executionResponse.status === 503 &&
-                            (executionBody.error === 'Python execution host is not configured.' ||
-                             (typeof executionBody.detail === 'string' && executionBody.detail.startsWith('Engine API is locked')));
-                        if (hostNotConfigured) {
-                            pendingBuyId.current = 0;
-                            setPythonEngineStatus('Python host not configured · using existing JavaScript executor');
-                            setSignal('Python host not configured · submitting the validated live quote through the existing executor');
-                            send({ buy: proposal.id, price: amount, req_id: buyReqId });
-                            return;
-                        }
-                        if (!executionResponse.ok) {
-                            throw new Error(executionBody.detail || executionBody.error || 'Python execution failed (' + executionResponse.status + '). Reconcile Deriv before retrying.');
-                        }
-                        const execution = executionBody as {
-                            order_submitted?: boolean; contract_id?: string; transaction_id?: string;
-                            buy_price?: number; payout?: number; message?: string;
-                            order?: { status?: string; order_id?: string };
-                        };
-                        pendingBuyId.current = 0;
-                        if (!execution.order_submitted || !execution.contract_id) {
-                            if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
-                            proposalSubscriptionId.current = null;
-                            setPythonEngineStatus('Python execution not confirmed · ' + (execution.order?.status || 'unknown'));
-                            stop(execution.message || 'Python did not confirm a BUY. Reconcile the selected Deriv account before retrying.');
-                            return;
-                        }
-                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
-                        proposalSubscriptionId.current = null;
-                        if (execution.order?.order_id) pythonOrderRef.current = { order_id: execution.order.order_id, account_type: selectedType, account_id: selected.account_id };
-                        const contractId = Number(execution.contract_id);
-                        const paid = Number(execution.buy_price || amount);
-                        const payout = Number(execution.payout || 0);
-                        openTrade.current = { contract_id: contractId, buy_price: paid, payout };
-                        portfolioClearRef.current = false;
-                        setContractConfirmation({
-                            reference: String(execution.transaction_id || execution.contract_id),
-                            payout, cost: paid, profit: payout - paid,
-                            market: marketRef.current, contract: current.contractType,
-                            barrier: current.barrier || '',
-                            quote: samples.current.length ? samples.current[samples.current.length - 1].quote.toString() : '--',
-                            digit: samples.current.length ? String(samples.current[samples.current.length - 1].digit) : '—',
-                        });
-                        lastEntryAt.current = Date.now();
-                        setPythonEngineStatus('Python BUY confirmed · ' + selectedType.toUpperCase());
-                        setSignal('Trade open · Python BUY confirmed by Deriv · waiting for settlement');
-                        log('Python submitted and Deriv confirmed contract #' + execution.contract_id);
-                        const boughtAt = new Date().toISOString();
-                        recordTrade({ contract_id: String(execution.contract_id), contract_type: current.contractType, symbol: current.symbol, stake: paid, payout, profit: null, status: 'open', opened_at: boughtAt });
-                        recordTradingEvent('buy_confirmed', 'diamond-python-buy-' + execution.contract_id, {
-                            market: current.symbol, contract_type: current.contractType, stake: paid, buy_price: paid,
-                            payout, account_type: selectedType, purchase_time: boughtAt, execution_engine: 'python',
-                        });
-                        send({ proposal_open_contract: 1, contract_id: contractId, subscribe: 1, req_id: ++reqId.current });
-                    } catch (executionError) {
-                        pendingBuyId.current = 0;
-                        const message = executionError instanceof Error ? executionError.message : 'Python execution outcome is unknown.';
-                        setPythonEngineStatus('Python execution uncertain · reconcile before retry');
-                        log(message);
-                        stop('Python execution was not confirmed. Do not retry until the selected Deriv account has been reconciled.');
-                    }
-                })();
+                setSignal('Submitting purchase from the live Deriv quote');
+                send({ buy: proposal.id, price: amount, req_id: buyReqId });
             }
             if (data.msg_type === 'buy' && data.buy?.contract_id && Number(data.req_id) === pendingBuyId.current) {
                 pendingBuyId.current = 0;
@@ -735,23 +538,6 @@ const SmartTrader = () => {
                 const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
                 recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
                 recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
-                const pythonOrder = pythonOrderRef.current;
-                const settlementAuth = getAuthInfo();
-                if (pythonOrder && settlementAuth?.access_token && pythonOrder.account_id === accountRef.current?.account_id &&
-                    pythonOrder.account_type === accountRef.current?.account_type) {
-                    void fetch('/api/smart-trader/python-contract-refresh/' + pythonOrder.account_type, {
-                        method: 'POST', credentials: 'same-origin',
-                        headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + settlementAuth.access_token },
-                        body: JSON.stringify({ account_id: pythonOrder.account_id, order_id: pythonOrder.order_id }),
-                    }).then(async response => {
-                        if (!response.ok) throw new Error('Python order settlement sync failed (' + response.status + ')');
-                        const result = await response.json() as { order_status?: string };
-                        if (result.order_status === 'SETTLED') {
-                            pythonOrderRef.current = null;
-                            log('Python order ledger synchronized with Deriv settlement.');
-                        }
-                    }).catch(error => log(error instanceof Error ? error.message : 'Python settlement sync is pending broker reconciliation.'));
-                }
                 if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing SEVEN 7 win chime.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
