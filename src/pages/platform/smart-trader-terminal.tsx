@@ -58,6 +58,7 @@ const SmartTrader = () => {
     const [ownerCodeBusy, setOwnerCodeBusy] = useState(false);
     const [accessReady, setAccessReady] = useState(false);
     const socket = useRef<WebSocket | null>(null);
+    const portfolioPollTimer = useRef<number | null>(null);
     const reconnectTimer = useRef<number | null>(null);
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
@@ -73,7 +74,6 @@ const SmartTrader = () => {
     const sniperReady = useRef(false);
     const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
-    const brokerReconciliationRef = useRef<{ key: string; attemptedAt: number; complete: boolean } | null>(null);
     const winAudio = useRef<HTMLAudioElement | null>(null);
     const [accounts, setAccounts] = useState<DerivAccount[]>([]);
     const [account, setAccount] = useState<DerivAccount | null>(null);
@@ -191,99 +191,6 @@ const SmartTrader = () => {
         }).catch(() => undefined);
     }, []);
 
-    const [pythonEngineStatus, setPythonEngineStatus] = useState('Standby · waiting for a trade proposal');
-    const [reconciliationBusy, setReconciliationBusy] = useState(false);
-    const [reconciliationResult, setReconciliationResult] = useState('');
-    
-    const refreshBrokerReconciliation = useCallback(async () => {
-        const selectedAccount = accountRef.current;
-        const auth = getAuthInfo();
-        if (!selectedAccount || !auth?.access_token || !socket.current || socket.current.readyState !== WebSocket.OPEN) {
-            setReconciliationResult('Reconnect the selected Deriv account before reconciliation.');
-            return;
-        }
-        if (running.current || reconciliationBusy) return;
-        const accountType = selectedAccount.account_type === 'real' ? 'real' : 'demo';
-        setReconciliationBusy(true);
-        setReconciliationResult('Reading the selected account portfolio and transaction history from Deriv…');
-        setPythonEngineStatus('Refreshing broker reconciliation · ' + accountType.toUpperCase());
-        try {
-            const response = await fetch('/api/smart-trader/python-reconciliation/' + accountType, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
-                body: JSON.stringify({ account_id: selectedAccount.account_id }),
-            });
-            const result = await response.json().catch(() => ({})) as {
-                account_id?: string;
-                account_type?: string;
-                snapshot_saved?: boolean;
-                profit_table_complete?: boolean;
-                profit_table_truncated?: boolean;
-                profit_table_records?: number;
-                broker_contracts_upserted?: number;
-                external_broker_contracts?: number;
-                error?: string;
-            };
-            if (!response.ok) throw new Error(result.error || 'Broker reconciliation unavailable (' + response.status + ').');
-            if (result.account_id !== selectedAccount.account_id || result.account_type !== accountType) {
-                throw new Error('Reconciliation response did not match the selected Deriv account.');
-            }
-            const complete = result.snapshot_saved === true && result.profit_table_complete === true && result.profit_table_truncated !== true;
-            brokerReconciliationRef.current = {
-                key: accountType + ':' + selectedAccount.account_id,
-                attemptedAt: Date.now(),
-                complete,
-            };
-            if (!complete) {
-                setReconciliationResult('Deriv returned an incomplete history snapshot. The execution lock remains in place; do not retry.');
-                setPythonEngineStatus('Reconciliation incomplete · ' + accountType.toUpperCase());
-                return;
-            }
-            const imported = Number(result.broker_contracts_upserted || 0);
-            const external = Number(result.external_broker_contracts || 0);
-            setReconciliationResult('Complete broker snapshot for ' + accountType.toUpperCase() + ' ' + selectedAccount.account_id + ': ' + Number(result.profit_table_records || 0) + ' history records read, ' + imported + ' contracts synchronized, ' + external + ' external contracts identified. Check Deriv open positions and transaction history to match the uncertain attempt. This result alone does not authorize another BUY.');
-            setPythonEngineStatus('Broker history reconciled · ' + accountType.toUpperCase() + ' · execution remains paused');
-            log('Read-only Deriv broker reconciliation completed for ' + accountType.toUpperCase() + ' ' + selectedAccount.account_id + '. Execution remains paused pending confirmation of the uncertain order.');
-        } catch (reconciliationError) {
-            const message = reconciliationError instanceof Error ? reconciliationError.message : 'Broker reconciliation failed.';
-            setReconciliationResult(message + ' Execution remains paused; do not retry.');
-            setPythonEngineStatus('Reconciliation failed · execution paused');
-            log(message);
-        } finally {
-            setReconciliationBusy(false);
-        }
-    }, [log, reconciliationBusy]);
-
-    const observeWithPython = useCallback((options: SmartTraderOptions, accountType: 'demo' | 'real') => {
-        setPythonEngineStatus('Running background analysis…');
-        const payload = {
-            strategy_id: 'smart-trader-diamond',
-            account_type: accountType,
-            symbol: options.symbol,
-            contract_type: options.contractType,
-            currency: options.currency,
-            stake: options.stake,
-            ticks: samples.current.slice(-600).map(item => ({
-                quote: item.quote,
-                digit: item.digit,
-                epoch: item.epoch,
-            })),
-        };
-        // Shadow-only: this request never approves, rejects, delays or submits a Deriv order.
-        void fetch('/api/smart-trader/python-shadow', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(payload),
-        }).then(async response => {
-            if (!response.ok) throw new Error('Python observer unavailable');
-            const result = await response.json() as { sample_count?: number; status?: string };
-            setPythonEngineStatus('Active · ' + Number(result.sample_count || 0) + ' tick samples');
-        }).catch(() => {
-            setPythonEngineStatus('Offline · local Diamond execution unaffected');
-        });
-    }, []);
-
     const send = useCallback((payload: Record<string, unknown>) => {
         const ws = socket.current;
         if (!ws || ws.readyState !== WebSocket.OPEN) return false;
@@ -341,6 +248,7 @@ const SmartTrader = () => {
 
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
+        if (portfolioPollTimer.current !== null) { window.clearInterval(portfolioPollTimer.current); portfolioPollTimer.current = null; }
         socket.current?.close();
         portfolioClearRef.current = false;
         const ws = new WebSocket(url);
@@ -360,6 +268,16 @@ const SmartTrader = () => {
             if (wasReconnect) log('Deriv connection restored. Automation remains stopped; review the account and press START when ready.');
             ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: 1 }));
             ws.send(JSON.stringify({ portfolio: 1, req_id: 2 }));
+            if (portfolioPollTimer.current !== null) window.clearInterval(portfolioPollTimer.current);
+            portfolioPollTimer.current = window.setInterval(() => {
+                if (socket.current !== ws || ws.readyState !== WebSocket.OPEN) {
+                    if (portfolioPollTimer.current !== null) window.clearInterval(portfolioPollTimer.current);
+                    portfolioPollTimer.current = null;
+                    return;
+                }
+                // Background read-only reconciliation keeps the open-contract gate current.
+                ws.send(JSON.stringify({ portfolio: 1, req_id: ++reqId.current }));
+            }, 15000);
             ws.send(JSON.stringify({ contracts_for: marketRef.current, req_id: ++reqId.current }));
             log('Deriv session connected. Checking account and open positions.');
         };
@@ -480,7 +398,6 @@ const SmartTrader = () => {
                     setSignal(validation.reason);
                     return;
                 }
-                observeWithPython(current, accountRef.current?.account_type === 'real' ? 'real' : 'demo');
                 setSignal('Live proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
@@ -633,6 +550,7 @@ const SmartTrader = () => {
             if (socket.current !== ws || disconnectHandled) return;
             disconnectHandled = true;
             socket.current = null;
+            if (portfolioPollTimer.current !== null) { window.clearInterval(portfolioPollTimer.current); portfolioPollTimer.current = null; }
             recordTradingEvent(eventType, `diamond-connection-lost-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: reason, occurred_at: new Date().toISOString() });
             setConnected(false);
             setConnecting(false);
@@ -643,7 +561,7 @@ const SmartTrader = () => {
         };
         ws.onerror = () => handleDisconnect('Deriv connection error.', 'connection_lost');
         ws.onclose = () => handleDisconnect('Deriv disconnected.', 'connection_lost');
-    }, [log, observeWithPython, playWinChime, recordTrade, recordTradingEvent, send, stop]);
+    }, [log, playWinChime, recordTrade, recordTradingEvent, send, stop]);
 
     const restore = useCallback(async () => {
         try {
@@ -683,6 +601,8 @@ const SmartTrader = () => {
             window.removeEventListener('tw-smarttrader-authorized', restore);
             running.current = false;
             if (reconnectTimer.current !== null) window.clearTimeout(reconnectTimer.current);
+            if (portfolioPollTimer.current !== null) window.clearInterval(portfolioPollTimer.current);
+            portfolioPollTimer.current = null;
             reconnectTimer.current = null;
             const activeSocket = socket.current;
             socket.current = null;
@@ -886,8 +806,10 @@ const SmartTrader = () => {
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
                     <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>Diamond Bot ticket</h2></div></div>
-                    <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-                    <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{CONTRACTS.filter(item => !availableContractTypes.length || availableContractTypes.includes(item.value)).map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+                    <div className='diamond-dashboard__market-pickers'>
+                        <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+                        <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{(availableContractTypes.length ? availableContractTypes : CONTRACTS.map(item => item.value)).map(value => { const item = CONTRACTS.find(option => option.value === value); return <option key={value} value={value}>{item?.label || value.replace(/([A-Z])/g, ' $1').trim()}</option>; })}</select></label>
+                    </div>
                     {['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' disabled={isRunning} value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
                     {['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType) && <label>PRICE BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} placeholder='Enter price barrier' /></label>}
                     {['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(contractType) && <><label>LOWER BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} /></label><label>UPPER BARRIER<input type='number' disabled={isRunning} value={barrier2} onChange={e => setBarrier2(e.target.value)} /></label></>}
@@ -932,21 +854,6 @@ const SmartTrader = () => {
                     <section className='smart-trader__monitor'>
                         <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR</small><h2>{isRunning ? 'Automation running' : 'Automation stopped'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'ACTIVE' : 'IDLE'}</span></div>
                         <p className='smart-trader__trade-status'>{signal}</p>
-                        <div className='diamond-bot__ai-orbit' role='img' aria-label='AI market analysis animation with clockwise and anticlockwise rotating rings'>
-                            <div className='diamond-bot__ai-orbit-ring diamond-bot__ai-orbit-ring--clockwise'><i /><i /><i /></div>
-                            <div className='diamond-bot__ai-orbit-ring diamond-bot__ai-orbit-ring--counter'><i /><i /><i /></div>
-                            <div className='diamond-bot__ai-orbit-core'><span>AI</span><small>MARKET SCAN</small></div>
-                            <div className='diamond-bot__ai-orbit-caption'>MULTI-TOOL MARKET ANALYSIS</div>
-                        </div>
-                        <div className='diamond-bot__scan-label'>LIVE LAST-DIGIT TRACKER · 0–9</div>
-                        <div className='diamond-bot__scan-row' aria-label={'Live last digit is ' + lastDigit}>{Array.from({ length: 10 }, (_, digit) => <span key={digit} className={[Number(lastDigit) === digit ? 'is-scan-active' : '', ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && Number(prediction) === digit ? 'is-scan-target' : ''].filter(Boolean).join(' ')} aria-current={Number(lastDigit) === digit ? 'true' : undefined}>{digit}</span>)}</div>
-                        <small className='diamond-bot__scan-foot'>Live cursor: <b>{lastDigit}</b> · Selected trigger: <b>{prediction}</b> · Entry duration: <b>{duration} {durationUnit === 't' ? 'ticks' : durationUnit}</b></small>
-                        <div className='diamond-bot__reconciliation' role='status' aria-live='polite'>
-                            <button type='button' className='smart-trader__connect-btn' onClick={() => void refreshBrokerReconciliation()} disabled={!connected || !account || isRunning || reconciliationBusy}>
-                                {reconciliationBusy ? 'RECONCILING…' : 'REFRESH DERIV RECONCILIATION'}
-                            </button>
-                            {reconciliationResult && <p>{reconciliationResult}</p>}
-                        </div>
                         {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'LEVEL 4 · SAFETY PAUSE' : recoveryEnabled ? 'RECOVERY TRACKER' : 'LOSS TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
                     </section>
                 </section>
