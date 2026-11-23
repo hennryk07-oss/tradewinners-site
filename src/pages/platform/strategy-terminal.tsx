@@ -73,7 +73,7 @@ export default function StrategyTerminal() {
                     session.setConnected(true);
                     session.requestAccountSync();
                 } else {
-                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id);
+                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type);
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();

@@ -20,6 +20,8 @@ export type StrategyBotConfig = {
     currency: string;
     maxDailyLoss: number;
     maxConsecutiveLosses: number;
+    maxDailyProfit?: number;
+    martingale?: boolean;
     barriers?: InOutBarrierConfig;
 };
 
@@ -74,9 +76,9 @@ const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 12000;
 
 /**
- * Demo-only lifecycle coordinator. It never handles OAuth tokens; callers
- * supply a Deriv-authorized WebSocket URL and explicitly identify the account
- * as demo before starting. One contract at a time, fixed stake only.
+ * Account-scoped parity execution coordinator. It never handles OAuth tokens;
+ * callers supply a Deriv-authorized WebSocket URL and the verified account type.
+ * One contract at a time, with bounded stake and session-risk controls.
  */
 export class StrategyBotSession {
     private readonly strategyId: NewStrategyId;
@@ -102,6 +104,7 @@ export class StrategyBotSession {
     private config: StrategyBotConfig | null = null;
     private selectedMarket: string | null = null;
     private readonly accountId: string;
+    private readonly accountType: 'demo' | 'real';
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
 
@@ -110,9 +113,11 @@ export class StrategyBotSession {
         socket: WebSocket,
         onUpdate: (snapshot: StrategyBotSnapshot) => void,
         accountId: string,
+        accountType: 'demo' | 'real' = 'demo',
     ) {
         this.strategyId = strategyId;
         this.accountId = accountId;
+        this.accountType = accountType;
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
         this.send = payload => {
@@ -143,6 +148,7 @@ export class StrategyBotSession {
     }
 
     start(accountType: 'demo' | 'real', config: StrategyBotConfig): { started: boolean; reason: string } {
+        if (accountType !== this.accountType) return this.reject('Selected Deriv account type does not match this authenticated session. Reconnect the intended account.');
         if (!this.connected) return this.reject(`Connect a Deriv ${accountType} account first.`);
         if (!this.portfolioReady) {
             this.requestAccountSync();
@@ -152,6 +158,7 @@ export class StrategyBotSession {
         if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
+        if (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) return this.reject('Target profit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
             return this.reject('Consecutive-loss limit must be between one and three.');
         }
@@ -172,6 +179,7 @@ export class StrategyBotSession {
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.consecutiveLosses = this.trailingLosses();
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
+        if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) return this.reject('Previously recorded session profit has already reached the target; trading remains stopped.');
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
@@ -219,7 +227,7 @@ export class StrategyBotSession {
                     this.lastReason = 'Existing open contract(s) detected. This bot will not trade until the account portfolio is clear.';
                     this.phase = 'WAITING_FOR_PORTFOLIO';
                 } else {
-                    this.lastReason = 'Demo portfolio reconciled: zero open contracts.';
+                    this.lastReason = `${this.accountType.toUpperCase()} portfolio reconciled: zero open contracts.`;
                     if (this.phase === 'WAITING_FOR_PORTFOLIO') this.phase = 'STOPPED';
                 }
             } else {
@@ -279,6 +287,7 @@ export class StrategyBotSession {
                 this.forgetProposalSubscriptions(this.pending);
                 this.pending = null;
                 this.active = false;
+                this.scanner.stop(this.send);
                 this.portfolioReady = false;
                 this.phase = 'WAITING_FOR_PORTFOLIO';
                 this.send({ portfolio: 1, req_id: ++this.requestSequence });
@@ -289,6 +298,7 @@ export class StrategyBotSession {
                 if (!candidate) {
                     this.pending = null;
                     this.active = false;
+                    this.scanner.stop(this.send);
                     this.phase = 'STOPPED';
                     this.lastReason = 'Internal candidate reconciliation failed after buy acknowledgement. Stop and reconcile the portfolio.';
                 } else {
@@ -297,7 +307,7 @@ export class StrategyBotSession {
                     this.risk.opened();
                     this.pending = null;
                     this.phase = 'OPEN_CONTRACT';
-                    this.lastReason = 'One fixed-stake demo contract opened. Waiting for Deriv settlement.';
+                    this.lastReason = `One ${this.accountType.toUpperCase()} contract opened. Waiting for Deriv settlement.`;
                     this.send({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1 });
                 }
             }
@@ -358,12 +368,22 @@ export class StrategyBotSession {
             this.lastReason = regimeGate.reason;
             return;
         }
-        const engineConfig = this.toEngineConfig(market.symbol, this.config);
+        const martingaleStep = this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0;
+        const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep) };
+        const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
         try {
             requests = buildStrategyProposalRequests(this.strategyId, engineConfig);
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
             // Never allow a digit contract or an Over 2 barrier into this session.
+            if (this.strategyId === 'parity') {
+                const expected = ['DIGITEVEN', 'DIGITODD'];
+                const actual = requests.map(request => String(request.contract_type));
+                if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
+                    requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't' || 'barrier' in request || 'barrier2' in request)) {
+                    throw new Error('Even/Odd safety lock: only one-tick, barrier-free DIGITEVEN and DIGITODD proposals are permitted.');
+                }
+            }
             if (this.strategyId === 'rise-fall') {
                 const expected = ['CALL', 'PUT'];
                 const actual = requests.map(request => String(request.contract_type));
@@ -374,6 +394,7 @@ export class StrategyBotSession {
             }
         } catch (error) {
             this.active = false;
+            this.scanner.stop(this.send);
             this.phase = 'STOPPED';
             this.lastReason = error instanceof Error ? error.message : 'Strategy proposal configuration is invalid.';
             return;
@@ -386,7 +407,7 @@ export class StrategyBotSession {
             requestIds.set(reqId, contractType);
             byContract.set(contractType, { ...request, req_id: reqId });
         });
-        this.pending = { symbol: market.symbol, samples, config: this.config, requestIds, received: new Set(), quotes: {}, subscriptionIds: new Set() };
+        this.pending = { symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(), quotes: {}, subscriptionIds: new Set() };
         this.lastProposalAt = Date.now();
         this.selectedMarket = market.symbol;
         this.phase = 'REQUESTING_QUOTES';
@@ -422,11 +443,15 @@ export class StrategyBotSession {
         const candidate = evaluation.candidate;
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
+            (this.strategyId === 'parity' &&
+                ((candidate.contractType !== 'DIGITEVEN' && candidate.contractType !== 'DIGITODD') ||
+                 candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)))) {
             this.lastReason = 'Strategy contract firewall blocked a mismatched contract. No purchase was sent.';
             this.active = false;
+            this.scanner.stop(this.send);
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
             this.phase = 'STOPPED';
@@ -440,26 +465,39 @@ export class StrategyBotSession {
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
             return;
         }
-        const risk = this.risk.canOpen(candidate.stake, this.balance ?? 0);
-        if (!risk.allowed) {
-            this.lastReason = 'Capital protection blocked entry: ' + risk.reason;
+        if (this.config.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
+            this.active = false;
+            this.scanner.stop(this.send);
+            this.lastReason = 'Target profit reached. New purchases are blocked for this session.';
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
-            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.phase = 'STOPPED';
+            return;
+        }
+        const risk = this.risk.canOpen(candidate.stake, this.balance ?? 0);
+        if (!risk.allowed) {
+            this.active = false;
+            this.scanner.stop(this.send);
+            this.lastReason = 'Capital protection stopped the bot: ' + risk.reason;
+            this.forgetProposalSubscriptions(pending);
+            this.pending = null;
+            this.phase = 'STOPPED';
             return;
         }
         if (candidate.askPrice > (this.balance ?? 0)) {
-            this.lastReason = 'Demo balance is insufficient for the validated fixed-stake proposal.';
+            this.active = false;
+            this.scanner.stop(this.send);
+            this.lastReason = `${this.accountType.toUpperCase()} balance is insufficient for the validated proposal. Bot stopped; review the stake and balance.`;
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
-            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.phase = 'STOPPED';
             return;
         }
         const reqId = ++this.requestSequence;
         pending.candidate = candidate;
         pending.buyRequestId = reqId;
         this.phase = 'BUYING';
-        this.lastReason = 'All evidence, regime, proposal and fixed-stake checks passed. Submitting one demo buy.';
+        this.lastReason = `Even/Odd evidence, fresh proposal and risk checks passed. Submitting one ${this.accountType.toUpperCase()} buy.`;
         if (!this.send(buildStrategyBuyRequest(candidate, reqId))) {
             this.forgetProposalSubscriptions(pending);
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
@@ -493,7 +531,7 @@ export class StrategyBotSession {
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
         this.completedTrades += 1;
         this.history = [{
-            contractId: active.id, contractType: active.contractType, pnl, status, symbol: 'AI-selected market',
+            contractId: active.id, contractType: active.contractType, pnl, status, symbol: active.symbol,
         }, ...this.history].slice(0, 50);
         this.activeContract = null;
         if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) {
@@ -502,9 +540,15 @@ export class StrategyBotSession {
         } else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) {
             this.active = false;
             this.lastReason = 'Maximum daily loss reached. New purchases are blocked.';
+        } else if (this.config?.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
+            this.active = false;
+            this.lastReason = 'Target profit reached. New purchases are blocked.';
         } else {
-            this.lastReason = 'Demo contract settled. Fixed stake retained; waiting for the next independently validated opportunity.';
+            this.lastReason = this.config?.martingale
+                ? 'Contract settled. The optional 1.5× progression is bounded by the consecutive-loss limit; waiting for the next validated opportunity.'
+                : 'Contract settled. Fixed stake retained; waiting for the next independently validated opportunity.';
         }
+        if (!this.active) this.scanner.stop(this.send);
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
         this.publish();
     }
