@@ -233,12 +233,12 @@ export default function EvenOddDashboard() {
               <button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button>
               <button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button>
             </div>
-            {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} onChange={event => {
+            {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} onChange={event => {
               const selected = modeAccounts.find(item => item.account_id === event.target.value);
               const auth = getAuthInfo();
               if (selected && auth?.access_token) void connectAccount(selected, auth.access_token);
             }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
-            <button type="button" onClick={() => void authorizeAccount()} disabled={connecting}>{connecting ? 'CONNECTING…' : account ? 'RECONNECT' : 'CONNECT DERIV'}</button>
+            <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : account ? 'RECONNECT' : 'CONNECT DERIV'}</button>
           </div>
         </section>
 
