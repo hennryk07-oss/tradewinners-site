@@ -212,7 +212,7 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python analysis engine is not configured.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
- if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before analysis.' }, 401);
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before analysis.' }, 401);
  const body = await readJson(request, 100000);
  if (!body || !validAccountId(body.account_id) || !['demo','real'].includes(String(body.account_type)) ||
      !['even','odd'].includes(String(body.strategy)) || typeof body.symbol !== 'string' ||
@@ -228,7 +228,7 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
  try {
   upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
   if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python engine URL must use HTTPS.' }, 503);
-  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\\/$/, '') + '/v1/parity/analyze';
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/parity/analyze';
   upstreamUrl.search = '';
   upstreamUrl.hash = '';
  } catch { return json({ error: 'Python engine URL is invalid.' }, 503); }
