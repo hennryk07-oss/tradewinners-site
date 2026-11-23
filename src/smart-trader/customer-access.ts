@@ -41,8 +41,21 @@ export async function smartTraderCustomerAccessApi(request: Request, env: Access
   const customer=await env.TRADING_DB.prepare('SELECT status,revoked_at FROM diamond_customers WHERE id=?').bind(invite.customer_id).first<{status:string;revoked_at:string|null}>();
   if(!customer || customer.revoked_at || customer.status==='suspended' || customer.status==='revoked') return json({error:'This customer access is not available. Contact the admin.'},403);
   const now=new Date(), expiry=new Date(now.getTime()+HOURS_14).toISOString(), token=randomCode(32), tokenHash=await digest(token);
-  await env.TRADING_DB.prepare('UPDATE diamond_invites SET used_at=? WHERE id=? AND used_at IS NULL').bind(now.toISOString(),invite.id).run();
-  await env.TRADING_DB.prepare("UPDATE diamond_customers SET status='active',activated_at=COALESCE(activated_at,?),expires_at=? WHERE id=?").bind(now.toISOString(),expiry,invite.customer_id).run();
+  // Atomically claim the invitation. The earlier read is only for a friendly
+  // response; this conditional UPDATE prevents two simultaneous redemptions
+  // from both creating valid customer sessions.
+  const claimed=await env.TRADING_DB.prepare(`UPDATE diamond_invites
+   SET used_at=?
+   WHERE id=? AND used_at IS NULL AND expires_at>?
+    AND EXISTS (
+     SELECT 1 FROM diamond_customers c
+     WHERE c.id=diamond_invites.customer_id
+      AND c.revoked_at IS NULL
+      AND c.status NOT IN ('suspended','revoked')
+    )
+   RETURNING id`).bind(now.toISOString(),invite.id,now.toISOString()).first<{id:string}>();
+  if(!claimed) return json({error:'This access code is invalid, expired, already used, or unavailable. Contact the admin.'},401);
+  await env.TRADING_DB.prepare("UPDATE diamond_customers SET status='active',activated_at=COALESCE(activated_at,?),expires_at=? WHERE id=? AND revoked_at IS NULL AND status NOT IN ('suspended','revoked')").bind(now.toISOString(),expiry,invite.customer_id).run();
   await env.TRADING_DB.prepare('DELETE FROM diamond_sessions WHERE customer_id=?').bind(invite.customer_id).run();
   await env.TRADING_DB.prepare('INSERT INTO diamond_sessions(token_hash,customer_id,expires_at) VALUES(?,?,?)').bind(tokenHash,invite.customer_id,expiry).run();
   return json({ok:true,authorized:true,expires_at:expiry},200,{'set-cookie':COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000'});
@@ -56,7 +69,7 @@ export async function smartTraderCustomerAccessApi(request: Request, env: Access
  if(path==='/api/smart-trader/customer-access/admin') {
   if(!ownerAccess) return json({error:'Owner access required.'},401);
   if(request.method==='GET') {
-   const rows=await env.TRADING_DB.prepare('SELECT id,status,created_at,activated_at,expires_at FROM diamond_customers WHERE revoked_at IS NULL ORDER BY created_at DESC').all();
+   const rows=await env.TRADING_DB.prepare("SELECT id,CASE WHEN status='active' AND expires_at IS NOT NULL AND expires_at<=? THEN 'expired' ELSE status END AS status,created_at,activated_at,expires_at FROM diamond_customers WHERE revoked_at IS NULL ORDER BY created_at DESC").bind(new Date().toISOString()).all();
    return json({customers:rows.results||[],limit:20});
   }
   if(request.method!=='POST') return json({error:'Method not allowed.'},405);
