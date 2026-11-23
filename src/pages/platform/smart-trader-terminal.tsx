@@ -221,7 +221,8 @@ const SmartTrader = () => {
         const current = latestOptions.current;
         if (!current || !running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current || !portfolioClearRef.current) return;
         if (cooldownUntil.current > Date.now()) return;
-        if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType) && !sniperReady.current) return;
+        const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
+        if (digitContracts.includes(current.contractType) && !sniperReady.current) return;
         if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
             stop('Maximum trade count reached. Automation stopped.');
             return;
@@ -233,7 +234,7 @@ const SmartTrader = () => {
             payload.subscribe = 1;
             pendingProposal.current = true;
             pendingProposalId.current = id;
-            if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType)) sniperReady.current = false;
+            if (digitContracts.includes(current.contractType)) sniperReady.current = false;
             setSniperStatus('Entry confirmed · validating a fresh Deriv quote');
             setSignal('Sniper timing confirmed · checking live Deriv proposal');
             if (!send({ ...payload, req_id: id })) {
@@ -397,21 +398,28 @@ const SmartTrader = () => {
                 if (openTrade.current) setContractConfirmation(current => current ? { ...current, quote: quote.toFixed(pip), digit: String(digit) } : current);
                 if (running.current) {
                     const current = latestOptions.current;
-                    const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'];
+                    const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
                     if (current && digitContracts.includes(current.contractType)) {
                         const targetDigit = Number(current.barrier);
-                        const targetTouched = digit === targetDigit && previousDigit !== targetDigit;
-                        if (targetTouched && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
-                            // Trigger on the exact live tick that touches the user's selected digit.
-                            // Deriv still requires a fresh proposal response before a safe BUY.
+                        const isWinningDigit = current.contractType === 'DIGITOVER' ? digit > targetDigit
+                            : current.contractType === 'DIGITUNDER' ? digit < targetDigit
+                            : current.contractType === 'DIGITMATCH' ? digit === targetDigit
+                            : current.contractType === 'DIGITDIFF' ? digit !== targetDigit
+                            : current.contractType === 'DIGITEVEN' ? digit % 2 === 0
+                            : digit % 2 === 1;
+                        // Arm a purchase on every newly landed green digit, never on a red digit.
+                        // Deriv requires a fresh proposal before BUY, so the API round-trip remains necessary.
+                        const winningDigitTouched = isWinningDigit && previousDigit !== digit;
+                        if (winningDigitTouched && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
                             sniperReady.current = true;
-                            const message = `Target digit ${targetDigit} touched by live cursor · requesting immediate Deriv proposal`;
+                            const message = 'Green digit ' + digit + ' touched · requesting immediate Deriv proposal';
                             setSniperStatus(message);
                             setSignal(message);
                             log(message);
                             requestProposalRef.current();
                         } else if (!pendingProposal.current && !openTrade.current) {
-                            setSniperStatus(`Live cursor ${digit} · waiting for selected digit ${targetDigit} · ${current.duration} ${current.durationUnit === 't' ? 'ticks' : current.durationUnit}`);
+                            const selection = current.contractType === 'DIGITEVEN' ? 'even' : current.contractType === 'DIGITODD' ? 'odd' : 'barrier ' + targetDigit;
+                            setSniperStatus('Live cursor ' + digit + ' · ' + (isWinningDigit ? 'green entry digit' : 'red digit · waiting for green') + ' · selected ' + selection);
                         }
                     } else {
                         requestProposalRef.current();
@@ -811,11 +819,13 @@ const SmartTrader = () => {
         previousLiveDigit.current = null;
         running.current = true;
         setIsRunning(true);
-        setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine armed · waiting for setup and confirmation digits' : 'Requesting a live Deriv quote now');
-        setSniperStatus(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine active · scanning live 0–9 sequence' : 'Timing monitor active');
+        const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
+        const touchTriggeredDigits = digitContracts.includes(contractType);
+        setSignal(touchTriggeredDigits ? 'Green-digit sniper armed · waiting for a selected winning digit' : 'Requesting a live Deriv quote now');
+        setSniperStatus(touchTriggeredDigits ? 'Green-digit trigger active · BUY on winning-digit touch' : 'Timing monitor active');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
-        // Digit Over/Under waits for a live setup digit plus a confirming tick; it never buys immediately on Start.
-        if (!['DIGITOVER', 'DIGITUNDER'].includes(contractType)) requestProposalRef.current();
+        // Digit contracts wait for a live tick landing on a green winning digit before requesting a BUY quote.
+        if (!touchTriggeredDigits) requestProposalRef.current();
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
