@@ -14,6 +14,7 @@ import {
 import type { StrategyContractType } from './strategy-signal-evidence';
 import { CapitalEfficiencyGuardian } from './execution-controller';
 import { evaluateBackgroundLayers, type BackgroundLayerResult } from './background-analysis-layers';
+import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -43,6 +44,8 @@ export type StrategyBotSnapshot = {
     lastReason: string;
     history: Array<{ contractId: string; contractType: string; pnl: number; status: string; symbol: string }>;
     backgroundLayers?: BackgroundLayerResult[];
+    /** Internal telemetry only; intentionally not rendered by the dashboard. */
+    backgroundDigitAnalysis?: BackgroundDigitProcessorSnapshot;
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -700,6 +703,7 @@ export class StrategyBotSession {
             lastReason: this.lastReason,
             history: [...this.history],
             backgroundLayers,
+            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
         });
     }
 
@@ -737,6 +741,7 @@ export class StrategyBotSession {
             selectedMarket: this.selectedMarket, openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
+            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
         };
     }
 }
