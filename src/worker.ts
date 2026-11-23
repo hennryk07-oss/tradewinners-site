@@ -326,6 +326,7 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
  const origin = request.headers.get('Origin');
  if (origin && origin !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  if (!env.TRADING_DB) return json({ error: 'Trading database is not configured.' }, 503);
+ if (url.pathname !== '/api/trading/health' && !(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
 
   const botAction = url.pathname.match(/^\/api\/trading\/bot\/(start|stop|emergency-stop|status)$/);
   if (botAction) {
