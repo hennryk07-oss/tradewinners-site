@@ -2,7 +2,7 @@ export type MarketDefinition = { symbol: string; label: string; enabled: boolean
 
 /**
  * Candidate registry only. A symbol is never subscribed or traded until it is
- * returned by active_symbols and contracts_for confirms DIGITOVER support.
+ * returned by active_symbols and contracts_for confirms the selected strategy's required contract types.
  * Users can later override this registry from the intelligence settings UI.
  */
 export const DEFAULT_MARKET_REGISTRY: MarketDefinition[] = [
