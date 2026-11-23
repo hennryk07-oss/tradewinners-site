@@ -34,6 +34,8 @@ export type StrategyBotSnapshot = {
     currency: string;
     phase: 'OFFLINE' | 'WAITING_FOR_PORTFOLIO' | 'SCANNING' | 'REQUESTING_QUOTES' | 'BUYING' | 'OPEN_CONTRACT' | 'STOPPED';
     sampleCount: number;
+    latestDigit?: number | null;
+    latestParity?: 'EVEN' | 'ODD' | null;
     eligibleMarkets: number;
     marketScan?: { candidates: number; discovered: number; contractVerified: number; dataReady: number; unavailable: number };
     selectedMarket: string | null;
@@ -77,8 +79,8 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
 };
 const MINIMUM_SAMPLES = 100;
 const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
-const COOLDOWN_MS = 2000;
-const EXECUTION_PULSE_MS = 1000;
+const COOLDOWN_MS = 500;
+const EXECUTION_PULSE_MS = 250;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
 
 /**
@@ -494,6 +496,16 @@ export class StrategyBotSession {
                 return;
             }
         }
+        const latestSample = latestSamples[latestSamples.length - 1];
+        const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
+        if (!latestSample || !Number.isInteger(latestSample.digit) || latestAgeSeconds > 5) {
+            this.lastReason = 'Latest market tick is missing or stale; discarding this quote pair and continuing the scan.';
+            this.forgetProposalSubscriptions(pending);
+            this.pending = null;
+            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.publish();
+            return;
+        }
         const evaluation = evaluateStrategyEngine(
             this.strategyId,
             pending.samples,
@@ -687,6 +699,8 @@ export class StrategyBotSession {
             currency: this.currency,
             phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
+            latestDigit: diagnosticSamples.length ? diagnosticSamples[diagnosticSamples.length - 1].digit : null,
+            latestParity: diagnosticSamples.length ? (diagnosticSamples[diagnosticSamples.length - 1].digit % 2 === 0 ? 'EVEN' : 'ODD') : null,
             eligibleMarkets: readyMarkets.length,
             marketScan: {
                 candidates: snapshots.length,
@@ -730,6 +744,8 @@ export class StrategyBotSession {
             active: this.active, connected: this.connected, portfolioReady: this.portfolioReady,
             balance: this.balance, currency: this.currency, phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
+            latestDigit: diagnosticSamples.length ? diagnosticSamples[diagnosticSamples.length - 1].digit : null,
+            latestParity: diagnosticSamples.length ? (diagnosticSamples[diagnosticSamples.length - 1].digit % 2 === 0 ? 'EVEN' : 'ODD') : null,
             eligibleMarkets: readyMarkets.length,
             marketScan: {
                 candidates: snapshots.length,
