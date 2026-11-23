@@ -27,7 +27,6 @@ export default function EvenOddDashboard() {
   const [settings,setSettings] = useState<Settings>({stake:'3.00',stopLoss:'10.00',target:'10.00',martingale:false});
   const [strategy,setStrategy] = useState<'even'|'odd'>('even');
   const [stats,setStats] = useState<Record<string,MarketStat>>(initialStats);
-  const [selectedMarket,setSelectedMarket] = useState<string>('1HZ100V');
   const [lastTickAt,setLastTickAt] = useState<string>('Waiting for scanner');
   const [status,setStatus] = useState('Connect Deriv to start the scanner');
   const [sessionPnl] = useState('—');
@@ -124,8 +123,8 @@ export default function EvenOddDashboard() {
   },[restoreAccount]);
 
   const ranked=useMemo(()=>Object.values(stats).sort((a,b)=>b.ticks-a.ticks),[stats]);
-  const activeMarket=stats[selectedMarket];
-  const selectedLabel=MARKETS.find(item=>item[0]===selectedMarket)?.[1]||selectedMarket;
+  const activeMarket=ranked.find(item=>item.ticks>0) || stats['1HZ100V'];
+  const selectedLabel=activeMarket?.label || 'Waiting for live market data';
   const totalTicks=Object.values(stats).reduce((sum,item)=>sum+item.ticks,0);
   const updateSetting=(key:keyof Settings,value:string|boolean)=>setSettings(prev=>({...prev,[key]:value}));
 
@@ -159,7 +158,7 @@ export default function EvenOddDashboard() {
         <div className="seven-even-odd__scanner">
           <div><div><small>AI MARKET SCANNER</small><strong>{running?'SCANNING 13 MARKETS':'SCANNER STOPPED'}</strong></div><span>{totalTicks.toLocaleString()} live ticks received</span></div>
           <p>{status}</p>
-          <div className="seven-even-odd__scan-grid">{ranked.map(item=><button type="button" key={item.symbol} className={selectedMarket===item.symbol?'selected':''} onClick={()=>setSelectedMarket(item.symbol)}><b>{item.label}</b><span>{item.ticks} ticks · E {item.even} / O {item.odd}</span><small>{item.lastDigit===null?'No tick yet':'Last digit '+item.lastDigit}</small></button>)}</div>
+          <div className="seven-even-odd__scan-summary"><b>13 Volatility Indices monitored automatically</b><span>Market selection and tick collection run in the background. No manual market list is shown.</span></div>
           <small className="seven-even-odd__updated">Last live tick: {lastTickAt}</small>
         </div>
         <div className="seven-even-odd__actions"><button type="button" onClick={startScanner} disabled={!connected||running}>▶ START SCANNER</button><button type="button" className="secondary" onClick={stopScanner} disabled={!running}>■ STOP SCANNER</button><button type="button" className="secondary settings-trigger" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></div>
