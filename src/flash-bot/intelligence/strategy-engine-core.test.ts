@@ -12,6 +12,31 @@ const quote = (contract_type: string, extra: Partial<StrategyQuote> = {}): Strat
 });
 
 describe('SEVEN 7 independent strategy engines', () => {
+    it('builds the Flash AI proposal pool with fixed digit barriers', () => {
+        const requests = buildStrategyProposalRequests('flash-combo', { symbol: '1HZ10V', stake: 0.35, currency: 'USD' });
+        expect(requests.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT']);
+        expect(requests.find(item => item.contract_type === 'DIGITOVER')?.barrier).toBe('2');
+        expect(requests.find(item => item.contract_type === 'DIGITUNDER')?.barrier).toBe('8');
+        expect(requests.filter(item => item.contract_type === 'CALL' || item.contract_type === 'PUT').every(item => !('barrier' in item))).toBe(true);
+        expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
+    });
+
+    it('validates exact digit barriers and selects the strongest evidence-qualified Flash contract', () => {
+        const config = { symbol: '1HZ10V', stake: 0.35, currency: 'USD', nowEpoch: now };
+        expect(validateStrategyQuote('flash-combo', 'DIGITOVER', quote('DIGITOVER', { underlying_symbol: '1HZ10V', barrier: '2' }), config).valid).toBe(true);
+        expect(validateStrategyQuote('flash-combo', 'DIGITUNDER', quote('DIGITUNDER', { underlying_symbol: '1HZ10V', barrier: '8' }), config).valid).toBe(true);
+        expect(validateStrategyQuote('flash-combo', 'DIGITUNDER', quote('DIGITUNDER', { underlying_symbol: '1HZ10V', barrier: '7' }), config).valid).toBe(false);
+        const samples = Array.from({ length: 220 }, (_, index) => ({ quote: 100 + index * 0.01, epoch: index + 1, digit: 3 + (index % 7) }));
+        const result = evaluateStrategyEngine('flash-combo', samples, {
+            DIGITOVER: quote('DIGITOVER', { underlying_symbol: '1HZ10V', barrier: '2' }),
+            DIGITUNDER: quote('DIGITUNDER', { underlying_symbol: '1HZ10V', barrier: '8' }),
+            CALL: quote('CALL', { underlying_symbol: '1HZ10V' }), PUT: quote('PUT', { underlying_symbol: '1HZ10V' }),
+        }, config);
+        expect(result.candidate?.contractType).toBe('DIGITOVER');
+        expect(result.candidate?.symbol).toBe('1HZ10V');
+        expect(result.candidate?.durationTicks).toBe(1);
+    });
+
     it('builds independent parity proposals for Even and Odd', () => {
         const requests = buildStrategyProposalRequests('parity', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
         expect(requests.map(item => item.contract_type)).toEqual(['DIGITEVEN', 'DIGITODD']);
