@@ -364,8 +364,11 @@ export class StrategyBotSession {
         const samples = this.scanner.getSamples(market.symbol);
         const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
         if (!regimeGate.allowed) {
+            // Remember rejected markets so the next live tick rotates instead
+            // of repeatedly inspecting the same highest-sample market forever.
+            this.selectedMarket = market.symbol;
             this.phase = 'SCANNING';
-            this.lastReason = regimeGate.reason;
+            this.lastReason = market.symbol + ': ' + regimeGate.reason + ' Checking another eligible market.';
             return;
         }
         const martingaleStep = this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0;
