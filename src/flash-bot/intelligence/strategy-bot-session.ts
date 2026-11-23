@@ -76,9 +76,9 @@ const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 12000;
 
 /**
- * Demo-only lifecycle coordinator. It never handles OAuth tokens; callers
- * supply a Deriv-authorized WebSocket URL and explicitly identify the account
- * as demo before starting. One contract at a time, fixed stake only.
+ * Account-scoped parity execution coordinator. It never handles OAuth tokens;
+ * callers supply a Deriv-authorized WebSocket URL and the verified account type.
+ * One contract at a time, with bounded stake and session-risk controls.
  */
 export class StrategyBotSession {
     private readonly strategyId: NewStrategyId;
