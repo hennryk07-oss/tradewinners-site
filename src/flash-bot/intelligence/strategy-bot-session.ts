@@ -752,7 +752,7 @@ export class StrategyBotSession {
         const snapshots = this.scanner.snapshot();
         const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
-            item.sampleCount >= minimum && CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
+            item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts));
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
             || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
