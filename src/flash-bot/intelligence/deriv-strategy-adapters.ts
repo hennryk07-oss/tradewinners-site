@@ -46,9 +46,8 @@ export function buildDerivProposal(input: DerivProposalInput): Record<string, un
         subscribe: 1,
     };
 
-    if (input.contractType === 'DIGITOVER') {
-        request.barrier = '2';
-    }
+    if (input.contractType === 'DIGITOVER') request.barrier = '2';
+    if (input.contractType === 'DIGITUNDER') request.barrier = '8';
 
     if (input.contractType === 'EXPIRYRANGE' || input.contractType === 'EXPIRYMISS') {
         const lower = numericBarrier(input.barrier, 'Lower barrier');
