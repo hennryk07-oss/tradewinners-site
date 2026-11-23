@@ -294,7 +294,7 @@ export default function EvenOddDashboard() {
         <div className="seven-even-odd__status-line">{status}</div>
         <aside className="seven-even-odd__safety">
           <b>EXECUTION & RISK CONTROLS</b>
-          <p>One open contract at a time. The bot uses fixed stake by default, stops at the configured daily loss or profit target, and blocks a stake that could exceed the remaining loss budget. Optional 1.5× Martingale progression is bounded by the consecutive-loss limit and daily loss budget. No outcome is guaranteed. Real mode requires a separate confirmation before starting.</p>
+          <p>One open contract at a time. The bot uses fixed stake by default, stops at the configured session loss or profit target, and blocks a stake that could exceed the remaining loss budget. Optional 1.5× Martingale progression is bounded by the consecutive-loss limit and session loss budget. No outcome is guaranteed. Real mode requires a separate confirmation before starting.</p>
         </aside>
         <Link className="seven-even-odd__back" to="/">← Back to SEVEN 7 homepage</Link>
       </div>
@@ -303,11 +303,11 @@ export default function EvenOddDashboard() {
         <section className="seven-even-odd__settings" role="dialog" aria-modal="true" aria-label="Even/Odd Flash Bot settings">
           <div className="seven-even-odd__settings-head"><div><small>EXECUTION RISK CONTROLS</small><h2>Bot Settings</h2></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
           <label>Stake per trade ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-          <label>Daily stop-loss ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-          <label>Daily target profit ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+          <label>Session stop-loss ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+          <label>Session target profit ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
           <label>Maximum consecutive losses<select value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active}><option value="1">1 loss</option><option value="2">2 losses</option><option value="3">3 losses</option></select></label>
           <label className="seven-even-odd__toggle"><span>Martingale progression · 1.5×</span><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/><small>{settings.martingale ? 'ON' : 'OFF'}</small></label>
-          <p>When enabled, the next stake increases by 1.5× after a loss and resets after a win. Progression is capped by the selected consecutive-loss limit and the daily loss budget. Settings cannot be changed while the bot is running.</p>
+          <p>When enabled, the next stake increases by 1.5× after a loss and resets after a win. Progression is capped by the selected consecutive-loss limit and the daily loss budget. Settings cannot be changed while the bot is running. Risk limits are tracked within this bot session, not as a broker-wide account limit.</p>
           <button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>SAVE SETTINGS</button>
         </section>
       </div>}
