@@ -232,28 +232,6 @@ export default function EvenOddDashboard() {
           <span className={'seven-even-odd__status ' + (snapshot.connected ? 'online' : '')}>{snapshot.connected ? '● DERIV CONNECTED' : connecting ? '● CONNECTING' : '● NOT CONNECTED'}</span>
         </div>
 
-        <section className="seven-even-odd__account">
-          <div className="seven-even-odd__account-main">
-            <small>SELECTED DERIV ACCOUNT</small>
-            <strong>{account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'Connect a Deriv account'}</strong>
-            <span>{snapshot.portfolioReady ? 'Balance received · no open contracts detected' : snapshot.connected ? 'Checking account balance and open contracts…' : 'Secure Deriv authorization required'}</span>
-            <span className={tradeAuthorized ? 'trade-ready' : 'trade-required'}>{tradeAuthorized ? 'Deriv Trade permission confirmed' : 'Trade permission required before execution can start'}</span>
-          </div>
-          <div className="seven-even-odd__balance"><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} {currency}</strong></div>
-          <div className="seven-even-odd__account-actions">
-            <div className="seven-even-odd__account-modes">
-              <button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button>
-              <button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button>
-            </div>
-            {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} onChange={event => {
-              const selected = modeAccounts.find(item => item.account_id === event.target.value);
-              const auth = getAuthInfo();
-              if (selected && auth?.access_token) void connectAccount(selected, auth.access_token);
-            }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
-            <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : tradeAuthorized ? 'REAUTHORIZE TRADE' : 'AUTHORIZE TRADE ACCESS'}</button>
-          </div>
-        </section>
-
         <section className="seven-even-odd__botcard">
           <div className="seven-even-odd__bothead">
             <div><span className="seven-even-odd__live-dot"/><span>EVEN ↔ ODD · AUTOMATIC CONTRACT SELECTION</span></div>
@@ -282,6 +260,21 @@ export default function EvenOddDashboard() {
       {settingsOpen && <div className="seven-even-odd__settings-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
         <section className="seven-even-odd__settings" role="dialog" aria-modal="true" aria-label="Even/Odd Flash Bot settings">
           <div className="seven-even-odd__settings-head"><div><small>EXECUTION RISK CONTROLS</small><h2>Bot Settings</h2></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
+          <div className="seven-even-odd__account-actions">
+            <small>DERIV ACCOUNT · {account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'NOT CONNECTED'}</small>
+            <div className="seven-even-odd__account-modes">
+              <button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button>
+              <button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button>
+            </div>
+            {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} onChange={event => {
+              const selected = modeAccounts.find(item => item.account_id === event.target.value);
+              const auth = getAuthInfo();
+              if (selected && auth?.access_token) void connectAccount(selected, auth.access_token);
+            }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
+            <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : tradeAuthorized ? 'REAUTHORIZE TRADE' : 'AUTHORIZE TRADE ACCESS'}</button>
+            <small>{snapshot.portfolioReady ? 'Balance synced · no open contracts' : snapshot.connected ? 'Checking balance and open contracts…' : 'Secure Deriv authorization required'}</small>
+            <small className={tradeAuthorized ? 'trade-ready' : 'trade-required'}>{tradeAuthorized ? 'Trade permission confirmed' : 'Trade permission required'}</small>
+          </div>
           <label>Stake per trade ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
           <label>Session stop-loss ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
           <label>Session target profit ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
