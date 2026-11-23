@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import './platform.scss';
 
@@ -7,6 +7,7 @@ const Platform = () => {
  const [openingDiamond, setOpeningDiamond] = useState(false);
  const [menuOpen, setMenuOpen] = useState(false);
  const [isAdmin, setIsAdmin] = useState(false);
+ useEffect(() => { fetch('/api/seven7/me', { credentials: 'same-origin' }).then(response => response.ok ? response.json() : null).then(data => setIsAdmin(data?.member?.role === 'admin')).catch(() => setIsAdmin(false)); }, []);
  const openDiamond = (event: React.MouseEvent<HTMLAnchorElement>) => {
   event.preventDefault();
   if (openingDiamond) return;
