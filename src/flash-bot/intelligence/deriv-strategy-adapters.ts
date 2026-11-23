@@ -62,6 +62,11 @@ export function buildDerivProposal(input: DerivProposalInput): Record<string, un
 
 const STRATEGY_ADAPTERS: StrategyAdapter[] = [
     {
+        strategyId: 'flash-combo',
+        supportedContractTypes: ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
+        buildProposal: buildDerivProposal,
+    },
+    {
         strategyId: 'over2',
         supportedContractTypes: ['DIGITOVER'],
         buildProposal: buildDerivProposal,
