@@ -159,6 +159,11 @@ function App() {
 
                     const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
                     const primeReturnTo = sessionStorage.getItem('seven7_prime_return_to');
+                    if (strategyReturnTo === '/even-odd') {
+                        const grantedScopes = String(authInfo.scope || '').split(/[ ,]+/).filter(Boolean);
+                        if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting the Even/Odd bot.');
+                        localStorage.setItem('seven7_even_odd_trade_authorized', '1');
+                    }
                     sessionStorage.removeItem('seven7_strategy_return_to');
                     sessionStorage.removeItem('seven7_prime_return_to');
                     if (!strategyReturnTo && !primeReturnTo) {
@@ -172,6 +177,10 @@ function App() {
                     throw new Error('Deriv did not return any active trading accounts for this application.');
                 }
             } catch (error) {
+                if (sessionStorage.getItem('seven7_strategy_return_to') === '/even-odd') {
+                    localStorage.removeItem('seven7_even_odd_trade_authorized');
+                    window.dispatchEvent(new Event('seven7-even-odd-auth-failed'));
+                }
                 if (smartTraderAuthorizationPending) {
                     sessionStorage.removeItem('tw_smarttrader_oauth_pending');
                     sessionStorage.setItem('tw_smarttrader_auth_error', error instanceof Error ? error.message : 'SmartTrader authorization failed.');
