@@ -3,7 +3,7 @@ import { evaluateStrategyEvidence, type StrategyEvidence, type StrategyContractT
 import { buildDerivProposal, type DerivProposalInput } from './deriv-strategy-adapters';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 
-export type NewStrategyId = 'parity' | 'rise-fall' | 'asian' | 'in-out';
+export type NewStrategyId = 'flash-combo' | 'parity' | 'rise-fall' | 'asian' | 'in-out';
 export type StrategyQuote = {
     id?: string;
     streamed?: boolean;
@@ -50,6 +50,7 @@ export type StrategyEngineEvaluation = {
 };
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
+    'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -57,6 +58,7 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
 };
 
 export const DEFAULT_STRATEGY_DURATION: Record<NewStrategyId, number> = {
+    'flash-combo': 1,
     parity: 1,
     'rise-fall': 1,
     asian: 5,
@@ -126,6 +128,11 @@ export function validateStrategyQuote(
             Number(quote.barrier2) !== expected.barriers.upperBarrier) {
             return { valid: false, reason: 'Proposal barriers do not match the configured In / Out offsets.' };
         }
+    } else if (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') {
+        const expectedBarrier = contractType === 'DIGITOVER' ? 2 : 8;
+        if (Number(quote.barrier) !== expectedBarrier || quote.barrier2 !== undefined) {
+            return { valid: false, reason: 'Digit proposal barrier does not match the fixed Over 2 / Under 8 configuration.' };
+        }
     } else if (quote.barrier !== undefined || quote.barrier2 !== undefined) {
         return { valid: false, reason: 'Unexpected barriers were attached to a non-range contract.' };
     }
@@ -147,9 +154,9 @@ export function evaluateStrategyEngine(
     const proposalRequests = buildStrategyProposalRequests(strategyId, { ...config, durationTicks });
     const rejected: { contractType: string; reason: string }[] = [];
     const candidates: StrategyTradeCandidate[] = [];
-    const candleAnalysis = strategyId === 'rise-fall' ? analyzeCandlestickIntelligence(samples) : null;
+    const candleAnalysis = strategyId === 'rise-fall' || strategyId === 'flash-combo' ? analyzeCandlestickIntelligence(samples) : null;
     for (const contractType of CONTRACTS[strategyId]) {
-        if (candleAnalysis && (!candleAnalysis.ready || candleAnalysis.direction !== contractType)) {
+        if (candleAnalysis && (contractType === 'CALL' || contractType === 'PUT') && (!candleAnalysis.ready || candleAnalysis.direction !== contractType)) {
             rejected.push({ contractType, reason: candleAnalysis.reason });
             continue;
         }
@@ -196,7 +203,7 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.'
+            ? (strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
             : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };
 }
