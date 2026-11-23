@@ -179,6 +179,7 @@ export class StrategyBotSession {
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.consecutiveLosses = this.trailingLosses();
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
+        if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) return this.reject('Previously recorded session profit has already reached the target; trading remains stopped.');
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
