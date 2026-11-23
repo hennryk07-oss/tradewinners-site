@@ -49,8 +49,8 @@ const Platform = () => {
      </div>
     </article>
     <article className='seven-platform__bot-card seven-platform__bot-card--evenodd'>
-     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Even and odd number spheres with parity trading artwork'/><span className='seven-platform__bot-art-label'>DERIV MULTI-CONTRACT EXECUTION</span></div>
-     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · PARITY EXECUTION SERIES</span><h3>Flash AI Bot</h3>
+     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Flash AI multi-contract trading artwork'/><span className='seven-platform__bot-art-label'>DERIV MULTI-CONTRACT EXECUTION</span></div>
+     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · FLASH AI EXECUTION SERIES</span><h3>Flash AI Bot</h3>
       <p>An independent Deriv engine that evaluates Digit Over 2, Digit Under 8 and Rise/Fall opportunities on Volatility 10 (1s), then checks fresh quotes and risk limits before any purchase.</p>
       <ul><li>AI compares Over 2, Under 8 and Rise/Fall</li><li>Volatility 10 (1s) market only</li><li>Demo and explicitly authorized Real accounts</li><li>Stake, stop-loss, target-profit and loss-streak controls</li></ul>
       <Link to='/even-odd' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd'>OPEN FLASH AI BOT <span>→</span></Link>
