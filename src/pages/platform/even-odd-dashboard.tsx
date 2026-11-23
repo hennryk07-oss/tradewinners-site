@@ -29,7 +29,10 @@ const defaultSettings: BotSettings = {
 };
 
 export default function EvenOddDashboard() {
-  const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
+  const [accountMode, setAccountMode] = useState<'demo' | 'real'>(() => {
+    try { return localStorage.getItem('seven7_even_odd_account_mode') === 'real' ? 'real' : 'demo'; }
+    catch { return 'demo'; }
+  });
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [accounts, setAccounts] = useState<DerivAccount[]>([]);
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
@@ -163,6 +166,7 @@ export default function EvenOddDashboard() {
     setAccount(null);
     setSnapshot(initialSnapshot);
     setAccountMode(mode);
+    try { localStorage.setItem('seven7_even_odd_account_mode', mode); } catch { /* Mode remains selected until this page is closed. */ }
     setStatus('Connecting to the selected ' + mode.toUpperCase() + ' account…');
   };
 
