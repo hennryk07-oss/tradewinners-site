@@ -253,6 +253,10 @@ export default function EvenOddDashboard() {
           <p className="seven-even-odd__hint">The engine evaluates both DIGITEVEN and DIGITODD proposals, then may buy at most one contract when its historical holdout, fresh-price and risk checks all pass. It can also stand aside. STOP blocks new purchases; an already accepted contract must still settle.</p>
         </section>
 
+        <p className="seven-even-odd__hint" role="status" aria-live="polite">
+          Engine detail: {snapshot.lastReason} · Latest history: {snapshot.sampleCount} ticks · Selected market: {snapshot.selectedMarket || 'Waiting for eligible market'}.
+        </p>
+
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
         <Link className="seven-even-odd__back" to="/">← Back to SEVEN 7 homepage</Link>
       </div>
