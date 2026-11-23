@@ -44,8 +44,8 @@ const Platform = () => {
      </div>
     </article>
     <article className='seven-platform__bot-card seven-platform__bot-card--evenodd'>
-     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Even and odd number spheres with Python analysis chart artwork'/><span className='seven-platform__bot-art-label'>DERIV EVEN/ODD EXECUTION</span></div>
-     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · PARITY ANALYSIS SERIES</span><h3>Even/Odd Bot</h3>
+     <div className='seven-platform__bot-art'><img src='/even-odd-bot-card.svg' alt='Even and odd number spheres with parity trading artwork'/><span className='seven-platform__bot-art-label'>DERIV EVEN/ODD EXECUTION</span></div>
+     <div className='seven-platform__bot-copy'><span className='seven-platform__bot-kicker'>02 · PARITY EXECUTION SERIES</span><h3>Even/Odd Bot</h3>
       <p>An independent Deriv Even/Odd bot that evaluates both parity contracts, checks fresh proposals and risk limits, and can execute a qualified Demo or explicitly confirmed Real trade.</p>
       <ul><li>Compares DIGITEVEN and DIGITODD</li><li>Background scanning across supported Volatility Indices</li><li>Demo and Real account connection</li><li>Stake, stop-loss and target-profit controls</li></ul>
       <Link to='/even-odd' className='seven-platform__bot-cta seven-platform__bot-cta--evenodd'>OPEN EVEN/ODD FLASH BOT <span>→</span></Link>
