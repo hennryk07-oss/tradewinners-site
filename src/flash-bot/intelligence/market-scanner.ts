@@ -196,8 +196,14 @@ export class VolatilityMarketScanner {
         !this.isCoolingDown(item.definition.symbol))
       .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
     const best = candidates[0];
+    // Keep the dashboard anchored to a real, verified streaming market even
+    // while no trade candidate qualifies. A missing signal is WAIT, not a
+    // reason to display an endless generic "ANALYZING" market state.
+    const displayMarket = best ?? [...this.markets.values()]
+      .filter(item => item.connection === 'SUBSCRIBED' || item.connection === 'VERIFYING')
+      .sort((a, b) => b.sampleCount - a.sampleCount || b.latestEpoch - a.latestEpoch)[0];
     let opportunity: ApprovedOpportunity | undefined;
-    if (best) this.selectedSymbol = best.definition.symbol;
+    this.selectedSymbol = displayMarket?.definition.symbol ?? null;
     if (best && best.emittedEpoch !== best.latestEpoch) {
       best.emittedEpoch = best.latestEpoch;
       opportunity = {
@@ -208,8 +214,6 @@ export class VolatilityMarketScanner {
         score: best.score,
         evidence: best.evidence as Record<1 | 2, DurationEvidence>,
       };
-    } else if (!best) {
-      this.selectedSymbol = null;
     }
     return { markets: this.snapshot(), opportunity };
   }
