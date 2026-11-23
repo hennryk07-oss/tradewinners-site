@@ -190,9 +190,6 @@ const SmartTrader = () => {
     }, []);
 
     const [pythonEngineStatus, setPythonEngineStatus] = useState('Standby · waiting for a trade proposal');
-    const [evenOddSelfTestBusy, setEvenOddSelfTestBusy] = useState(false);
-    const [evenOddSelfTestResult, setEvenOddSelfTestResult] = useState<Record<string, unknown> | null>(null);
-    const [evenOddSelfTestError, setEvenOddSelfTestError] = useState('');
     const [reconciliationBusy, setReconciliationBusy] = useState(false);
     const [reconciliationResult, setReconciliationResult] = useState('');
     
@@ -851,28 +848,6 @@ const SmartTrader = () => {
         if (!['DIGITOVER', 'DIGITUNDER'].includes(contractType)) requestProposalRef.current();
     };
 
-    const runEvenOddPythonSelfTest = async () => {
-        if (evenOddSelfTestBusy) return;
-        setEvenOddSelfTestBusy(true);
-        setEvenOddSelfTestError('');
-        setEvenOddSelfTestResult(null);
-        try {
-            const response = await fetch('/api/even-odd/python-self-test', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({}),
-            });
-            const result = await response.json().catch(() => ({})) as Record<string, unknown>;
-            if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Python self-test failed (' + response.status + ').');
-            setEvenOddSelfTestResult(result);
-        } catch (testError) {
-            setEvenOddSelfTestError(testError instanceof Error ? testError.message : 'Python self-test could not run.');
-        } finally {
-            setEvenOddSelfTestBusy(false);
-        }
-    };
-
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
     const unlockOwner = async (event: React.FormEvent) => {
         event.preventDefault(); setOwnerCodeError(''); setOwnerCodeBusy(true);
@@ -903,15 +878,8 @@ const SmartTrader = () => {
                 <div className='smart-trader__account-actions'>
                     {account && <select aria-label='Deriv account' value={account.account_id} onChange={e => void switchAccount(e.target.value)}>{accounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_type.toUpperCase()} · {item.account_id}</option>)}</select>}
                     <button className='smart-trader__connect-btn' onClick={connect} disabled={connecting}>{connecting ? 'CONNECTING…' : connected ? 'RECONNECT' : 'CONNECT DERIV'}</button>
-                    <button className='smart-trader__connect-btn' onClick={() => void runEvenOddPythonSelfTest()} disabled={evenOddSelfTestBusy || !ownerAccess || !accessReady}>{evenOddSelfTestBusy ? 'TESTING PYTHON…' : 'TEST EVEN/ODD PYTHON'}</button>
                 </div>
             </section>
-            {(evenOddSelfTestError || evenOddSelfTestResult) && <section className='smart-trader__monitor' aria-live='polite' style={{ margin: '12px 0', padding: 16 }}>
-                <div className='smart-trader__monitor-head'><div><small>READ-ONLY DIAGNOSTIC</small><h2>Even/Odd Python self-test</h2></div><span className={evenOddSelfTestResult?.passed === true ? 'open' : ''}>{evenOddSelfTestResult?.passed === true ? 'PASSED' : evenOddSelfTestError ? 'FAILED' : 'RESULT'}</span></div>
-                <p>This test uses 120 synthetic ticks only. It does not connect to a Deriv account or place trades.</p>
-                {evenOddSelfTestError && <p role='alert'>{evenOddSelfTestError}</p>}
-                {evenOddSelfTestResult && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12 }}>{JSON.stringify(evenOddSelfTestResult, null, 2)}</pre>}
-            </section>}
             {error && <p role='alert'>{error}</p>}
             <div className='smart-trader__workspace'>
                 <section className='smart-trader__chart-wrap'>
