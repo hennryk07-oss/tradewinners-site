@@ -103,6 +103,7 @@ export class StrategyBotSession {
     private risk = new CapitalEfficiencyGuardian();
     private config: StrategyBotConfig | null = null;
     private selectedMarket: string | null = null;
+    private marketCursor = 0;
     private readonly accountId: string;
     private readonly accountType: 'demo' | 'real';
     private riskDayKey = new Date().toISOString().slice(0, 10);
@@ -350,7 +351,8 @@ export class StrategyBotSession {
             .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)))
             .sort((a, b) => b.sampleCount - a.sampleCount);
-        const market = markets.find(item => item.symbol !== this.selectedMarket) || markets[0];
+        const market = markets.length ? markets[this.marketCursor % markets.length] : undefined;
+        if (market) this.marketCursor = (this.marketCursor + 1) % markets.length;
         if (!market) {
             const verified = allMarkets.filter(item => CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type)));
             const checked = allMarkets.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length;
@@ -362,14 +364,16 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
-        const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
-        if (!regimeGate.allowed) {
-            // Remember rejected markets so the next live tick rotates instead
-            // of repeatedly inspecting the same highest-sample market forever.
-            this.selectedMarket = market.symbol;
-            this.phase = 'SCANNING';
-            this.lastReason = market.symbol + ': ' + regimeGate.reason + ' Checking another eligible market.';
-            return;
+        // Parity has its own expiry-aligned out-of-sample evidence gate below.
+        // The generic price-volatility classifier is not an appropriate entry
+        // gate for Even/Odd digit outcomes.
+        if (this.strategyId !== 'parity') {
+            const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
+            if (!regimeGate.allowed) {
+                this.phase = 'SCANNING';
+                this.lastReason = market.symbol + ': ' + regimeGate.reason + ' Rotating to the next eligible market.';
+                return;
+            }
         }
         const martingaleStep = this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0;
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep) };
@@ -428,14 +432,18 @@ export class StrategyBotSession {
         if (!this.pending || !this.config) return;
         const pending = this.pending;
         const latestSamples = this.scanner.getSamples(pending.symbol);
-        const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(latestSamples));
-        if (!regimeGate.allowed) {
-            this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
-            this.forgetProposalSubscriptions(pending);
-            this.pending = null;
-            this.phase = this.active ? 'SCANNING' : 'STOPPED';
-            this.publish();
-            return;
+        // Other strategy families retain the generic regime re-check. Parity
+        // relies on its own holdout evidence and fresh streamed proposals.
+        if (this.strategyId !== 'parity') {
+            const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(latestSamples));
+            if (!regimeGate.allowed) {
+                this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
+                this.forgetProposalSubscriptions(pending);
+                this.pending = null;
+                this.phase = this.active ? 'SCANNING' : 'STOPPED';
+                this.publish();
+                return;
+            }
         }
         const evaluation = evaluateStrategyEngine(
             this.strategyId,
