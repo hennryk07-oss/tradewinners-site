@@ -122,6 +122,7 @@ const SmartTrader = () => {
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState('');
     const [contractConfirmation, setContractConfirmation] = useState<ContractConfirmation | null>(null);
+    const [targetCompleteOpen, setTargetCompleteOpen] = useState(false);
     const marketRef = useRef(market);
     const currencyRef = useRef(currency);
     const balanceRef = useRef(balance);
@@ -546,7 +547,8 @@ const SmartTrader = () => {
                 const lossLimit = Number(stopLossRef.current);
                 if (running.current && hasReachedProfitTarget(sessionProfit.current, target)) {
                     recordTradingEvent('target_profit_reached', `diamond-target-${Date.now()}`, { session_profit: sessionProfit.current, target_profit: target, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', trading_stopped: true, reached_at: new Date().toISOString() });
-                    stop('Congratulations! Target Profit Reached. Trading stopped — don\'t overtrade. Thank you for trading with TradeWinners.');
+                    setTargetCompleteOpen(true);
+                    stop('CONGRATS SESSION COMPLETE 🎉');
                 }
                 else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
                 else if (running.current && cooldownUntil.current > Date.now()) setSignal('Recovery limit exceeded · 30-second safety cooldown');
@@ -822,6 +824,7 @@ const SmartTrader = () => {
 
     return (
         <main className='smart-trader'>
+            {targetCompleteOpen && <div className='diamond-bot__target-backdrop' role='dialog' aria-modal='true' aria-labelledby='diamond-target-title'><section className='diamond-bot__target-card'><div className='diamond-bot__target-gem' aria-hidden='true'>💎</div><p className='diamond-bot__target-eyebrow'>SEVEN 7 · SMARTTRADER DIAMOND</p><h2 id='diamond-target-title'>CONGRATS</h2><p className='diamond-bot__target-message'>SESSION COMPLETE 🎉</p><button type='button' onClick={() => setTargetCompleteOpen(false)}>OK</button></section></div>}
             
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
