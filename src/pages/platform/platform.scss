@@ -284,3 +284,18 @@
 .classic-launch-orbit{border-color:rgba(41,184,255,.48)}
 .classic-launch small{color:#29b8ff}
 @media(max-width:620px){.classic-links{background:#080f1e;border-color:var(--c-line)}}
+
+/* SEVEN 7 Android app download promotion */
+.classic-android-card{max-width:1184px;margin:22px auto 0;padding:28px;display:grid;grid-template-columns:1.15fr .85fr;align-items:center;gap:24px;border:1px solid rgba(41,184,255,.3);background:linear-gradient(120deg,#0b1425,#10182a 65%,#171b24);box-shadow:0 18px 48px #0003}
+.classic-android-copy h3{margin:10px 0;font-size:clamp(25px,3vw,34px);letter-spacing:-.04em;color:#f4f7ff}
+.classic-android-copy p{max-width:560px;color:#9cacc0;font-size:12px;line-height:1.9}
+.classic-android-download{margin-top:12px;padding:14px 20px;border:1px solid rgba(231,189,101,.5);border-radius:3px;background:linear-gradient(110deg,#26394b,#2b2b2b);color:#f4f7ff;font-size:10px;font-weight:900;letter-spacing:.12em;opacity:.78;cursor:not-allowed}
+.classic-android-note{display:block;margin-top:10px;color:#8fa2b8;font-size:9px;line-height:1.6}
+.classic-android-sticker{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
+.classic-android-sticker img{display:block;width:min(100%,190px);height:auto;filter:drop-shadow(0 8px 15px #0005)}
+.classic-android-point{font-size:27px;line-height:1;margin-top:-2px;animation:classic-point 1.2s ease-in-out infinite}
+.classic-android-sticker small{color:#e7bd65;font-size:8px;font-weight:800;letter-spacing:.13em;line-height:1.6}
+@keyframes classic-point{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@media(max-width:900px){.classic-android-card{margin:18px 24px 0}}
+@media(max-width:620px){.classic-android-card{grid-template-columns:1fr;margin:16px 14px 0;padding:20px 17px;gap:10px;text-align:center}.classic-android-copy p{margin:0 auto}.classic-android-sticker img{width:145px}.classic-android-sticker small{font-size:7px}}
+@media(prefers-reduced-motion:reduce){.classic-android-point{animation:none}}
