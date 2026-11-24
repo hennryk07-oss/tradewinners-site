@@ -1,0 +1,11 @@
+{
+  "appId": "com.seven7.smarttrader",
+  "appName": "SEVEN 7 SmartTrader",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
