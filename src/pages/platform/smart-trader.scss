@@ -729,3 +729,14 @@
   .diamond-dashboard__market-pickers { gap: 10px; padding: 11px; }
   .diamond-dashboard__market-pickers select { height: 54px; padding: 0 9px; font-size: 13px; }
 }
+
+
+/* Target reached: full-dashboard session completion overlay */
+.diamond-bot__target-backdrop{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:22px;background:rgba(3,7,18,.88);backdrop-filter:blur(12px)}
+.diamond-bot__target-card{width:min(100%,420px);box-sizing:border-box;padding:34px 26px 28px;border:1px solid #e8bd62;border-radius:24px;background:radial-gradient(circle at 50% 0%,#263c68 0,#101a35 48%,#080d1c 100%);box-shadow:0 28px 90px #000b,0 0 44px #e8bd6230;text-align:center;color:#fff}
+.diamond-bot__target-gem{font-size:54px;line-height:1.2;filter:drop-shadow(0 0 18px #e8bd6277)}
+.diamond-bot__target-eyebrow{margin:14px 0 8px;color:#e8bd62;font-size:10px;font-weight:900;letter-spacing:.17em}
+.diamond-bot__target-card h2{margin:0;color:#f8d98e;font-size:clamp(30px,8vw,42px);font-weight:950;letter-spacing:.06em}
+.diamond-bot__target-message{margin:8px 0 24px;color:#fff;font-size:clamp(18px,5vw,23px);font-weight:900;letter-spacing:.04em}
+.diamond-bot__target-card button{width:100%;min-height:52px;border:1px solid #f5d78b;border-radius:13px;background:linear-gradient(110deg,#d5a43f,#f3d47e);color:#101827;font-size:15px;font-weight:950;letter-spacing:.12em;cursor:pointer}
+.diamond-bot__target-card button:focus-visible{outline:3px solid #fff;outline-offset:4px}
