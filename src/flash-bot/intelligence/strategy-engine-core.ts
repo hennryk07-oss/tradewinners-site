@@ -27,6 +27,8 @@ export type StrategyEngineConfig = {
     barriers?: InOutBarrierConfig;
     /** Internal strategy-session contract allowlist; never supplied by dashboard input. */
     allowedContracts?: readonly StrategyContractType[];
+    /** Diamond-only: keep historical holdout statistics diagnostic while sniper timing selects entries. */
+    diagnosticEvidenceOnly?: boolean;
 };
 export type StrategyTradeCandidate = {
     strategyId: NewStrategyId;
@@ -186,12 +188,12 @@ export function evaluateStrategyEngine(
         // Rise/Fall's entry direction is determined by the completed candle.
         // MACD, RSI and BOP are calculated in the background; historical OOS
         // statistics remain informational and must not become a second entry gate.
-        if (strategyId !== 'rise-fall' && !evidence.eligibleForProposal) {
+        if (strategyId !== 'rise-fall' && !config.diagnosticEvidenceOnly && !evidence.eligibleForProposal) {
             rejected.push({ contractType, reason: evidence.reason });
             continue;
         }
         const conservativeExpectedNet = evidence.lowerConfidenceBound * validation.payout - validation.cost;
-        if (strategyId !== 'rise-fall' && conservativeExpectedNet <= (config.minimumExpectedNet ?? 0)) {
+        if (strategyId !== 'rise-fall' && !config.diagnosticEvidenceOnly && conservativeExpectedNet <= (config.minimumExpectedNet ?? 0)) {
             rejected.push({ contractType, reason: 'Conservative out-of-sample expected net is not positive.' });
             continue;
         }
