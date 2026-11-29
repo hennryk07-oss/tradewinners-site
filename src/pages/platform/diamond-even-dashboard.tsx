@@ -25,7 +25,6 @@ type BotSettings = {
   stake: string;
   stopLoss: string;
   targetProfit: string;
-  maxConsecutiveLosses: string;
   martingale: boolean;
 };
 
@@ -33,7 +32,6 @@ const defaultSettings: BotSettings = {
   stake: '5.00',
   stopLoss: '20.00',
   targetProfit: '50.00',
-  maxConsecutiveLosses: '3',
   martingale: false,
 };
 
@@ -51,6 +49,8 @@ export default function DiamondEvenDashboard() {
   const [liveQuote, setLiveQuote] = useState<number | null>(null);
   const [quotePipSize, setQuotePipSize] = useState<number>(2);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const winAudioRef = useRef<HTMLAudioElement | null>(null);
+  const seenTradeCountRef = useRef(0);
   const [connecting, setConnecting] = useState(false);
   const [tradeAuthorized, setTradeAuthorized] = useState(false);
   const [error, setError] = useState('');
@@ -215,13 +215,13 @@ export default function DiamondEvenDashboard() {
       currency: snapshot.currency,
       maxDailyLoss: Number(settings.stopLoss),
       maxDailyProfit: Number(settings.targetProfit),
-      maxConsecutiveLosses: Number(settings.maxConsecutiveLosses),
+      maxConsecutiveLosses: 100,
       martingale: settings.martingale,
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
         !Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 ||
         !Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0 ||
-        !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
+        false) {
       setError('Check your stake, stop-loss, target-profit and consecutive-loss settings.');
       return;
     }
@@ -229,10 +229,26 @@ export default function DiamondEvenDashboard() {
       'REAL ACCOUNT WARNING\n\nThe Diamond Even Bot can submit real EVEN digit contracts on your real Deriv account and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
     )) return;
     setError('');
+    // Prime SmartTrader's existing win sound during the user's Start gesture.
+    try {
+      if (!winAudioRef.current) { winAudioRef.current = new Audio('/sounds/win.mp3'); winAudioRef.current.preload = 'auto'; winAudioRef.current.volume = 1; }
+      const audio = winAudioRef.current; audio.muted = true;
+      void audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
+    } catch { /* Sound is optional and never blocks trading. */ }
     const result = sessionRef.current.start(accountMode, config);
     setStatus(result.started ? 'BOT RUNNING · ' + accountMode.toUpperCase() : 'START BLOCKED');
     if (!result.started) setError(result.reason);
   };
+
+  useEffect(() => {
+    if (snapshot.completedTrades <= seenTradeCountRef.current) return;
+    seenTradeCountRef.current = snapshot.completedTrades;
+    const latest = snapshot.history[0];
+    if (latest && latest.pnl > 0 && winAudioRef.current) {
+      const audio = winAudioRef.current; audio.currentTime = 0; audio.volume = 1;
+      void audio.play().catch(() => { /* Browser audio policy may block playback. */ });
+    }
+  }, [snapshot.completedTrades, snapshot.history]);
 
   const stopBot = () => {
     sessionRef.current?.stop('STOP pressed. No new purchases will be submitted. Any accepted purchase or open contract will still be reconciled and settle normally.');
@@ -257,7 +273,7 @@ export default function DiamondEvenDashboard() {
               <label>SESSION STOP-LOSS ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label className="seven-diamond-even__martingale-field">MARTINGALE <span className="seven-diamond-even__martingale-value">{settings.martingale ? '1.5× ON' : 'OFF'}</span><input className="seven-diamond-even__martingale-toggle" type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <label className="seven-diamond-even__loss-field">MAX CONSECUTIVE LOSSES<select value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+
             </div>
           </section>
           <div className="seven-diamond-even__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
@@ -267,6 +283,14 @@ export default function DiamondEvenDashboard() {
         <section className="seven-diamond-even__white-panel">
           <div className="seven-diamond-even__tabs" role="tablist" aria-label="Diamond Even Bot views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
+            <section className={'seven-diamond-even__sniper ' + (snapshot.active ? 'is-scanning' : '') + (snapshot.phase === 'BUYING' ? ' is-buying' : '')} aria-live="polite">
+              <div className="seven-diamond-even__sniper-orbit"><span className="orbit-clockwise"/><span className="orbit-counterclockwise"/><b>💎</b></div>
+              <div className="seven-diamond-even__sniper-copy"><small>SNIPER TARGET ANALYSIS AI</small>
+                <strong>{snapshot.phase === 'BUYING' ? 'EXECUTING TRADE · LOADING…' : snapshot.phase === 'REQUESTING_QUOTES' ? 'VALIDATING LIVE QUOTE…' : snapshot.active ? 'SCANNING FOR EVEN SIGNAL' : 'SNIPER STANDBY'}</strong>
+                <span>{snapshot.diamondEvenSniperAnalysis?.reason || snapshot.lastReason}</span>
+              </div>
+              {(snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES') && <div className="seven-diamond-even__trade-loader" aria-label="Trade processing"/>}
+            </section>
             <section className="seven-diamond-even__market-picker" aria-label="Market selection">
               <label htmlFor="diamond-market-select">CONTRACT TYPE · VOLATILITY INDEX</label>
               <select id="diamond-market-select" value={selectedSymbol} onChange={event => { selectedSymbolRef.current = event.target.value; setSelectedSymbol(event.target.value); sessionRef.current?.selectMarket(event.target.value); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
@@ -277,6 +301,7 @@ export default function DiamondEvenDashboard() {
             </section>
             <div className="seven-diamond-even__primary-stat"><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></div>
             <div className="seven-diamond-even__primary-stat"><small>CURRENT STAKE</small><strong>{Number(settings.stake || 0).toFixed(2) + ' ' + currency}</strong></div>
+            <div className="seven-diamond-even__primary-stat"><small>LAST TRADE RESULT</small><strong className={snapshot.history[0]?.pnl > 0 ? 'positive' : snapshot.history[0]?.pnl < 0 ? 'negative' : ''}>{snapshot.history[0] ? (snapshot.history[0].pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(snapshot.history[0].pnl).toFixed(2) : 'Awaiting first settlement'}</strong></div>
             <div className="seven-diamond-even__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + currency + ' ' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
             <div className="seven-diamond-even__detail-grid">
               <article><small>MARKET</small><strong>{snapshot.selectedMarket || 'Scanning supported volatility markets'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live Deriv ticks' : 'Waiting for connection'}</strong></article><article><small>TRADE TYPE</small><strong>EVEN</strong></article><article><small>CONTRACT</small><strong>EVEN</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
