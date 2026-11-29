@@ -18,6 +18,10 @@
         "name": "BOT_CONTROLLERS",
         "class_name": "BotController"
       }
+    ,{
+        "name": "ODD_MASTER_WORKERS",
+        "class_name": "OddMasterBackgroundWorker"
+      }
     ]
   },
   "migrations": [
@@ -26,6 +30,10 @@
       "new_sqlite_classes": [
         "BotController"
       ]
+    }
+  ,{
+      "tag": "v2-odd-master-background-worker",
+      "new_sqlite_classes": ["OddMasterBackgroundWorker"]
     }
   ],
   "services": [
