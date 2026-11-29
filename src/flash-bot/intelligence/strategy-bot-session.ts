@@ -417,7 +417,7 @@ export class StrategyBotSession {
         const minimumSamples = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
-                marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract))
+                marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract) && (!this.sniperParity || (() => { const latest = this.scanner.getSamples(item.symbol).slice(-1)[0]; return Boolean(latest && item.availableContracts.includes(latest.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD')); })()))
             .sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.length ? markets[this.marketCursor % markets.length] : undefined;
         if (market) this.marketCursor = (this.marketCursor + 1) % markets.length;
@@ -494,9 +494,10 @@ export class StrategyBotSession {
                 // Validate the exact contract allowlist after the Diamond-only filter.
                 // Diamond Even sends one DIGITEVEN proposal; Smart Trader parity mode
                 // may still send both Even and Odd proposals.
-                const expected = this.parityContract === 'BOTH'
-                    ? ['DIGITEVEN', 'DIGITODD']
-                    : [this.parityContract];
+                const liveDigit = samples[samples.length - 1]?.digit;
+                const expected = this.sniperParity
+                    ? [liveDigit !== undefined && liveDigit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD']
+                    : this.parityContract === 'BOTH' ? ['DIGITEVEN', 'DIGITODD'] : [this.parityContract];
                 const actual = requests.map(request => String(request.contract_type));
                 if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
                     requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't' || 'barrier' in request || 'barrier2' in request)) {
@@ -835,7 +836,7 @@ export class StrategyBotSession {
             backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
             ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
-            ...(this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
+            ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         });
     }
 
@@ -854,7 +855,7 @@ export class StrategyBotSession {
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
-            includeDiamondEvenSniper: this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN',
+            includeDiamondEvenSniper: this.strategyId === 'parity' && this.sniperParity,
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
@@ -879,7 +880,7 @@ export class StrategyBotSession {
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
             ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
-            ...(this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
+            ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         };
     }
 }
