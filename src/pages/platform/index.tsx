@@ -20,7 +20,7 @@ const bots: BotCard[] = [
     description: 'Your established Deriv workspace for live market monitoring, digit analysis and strategy execution.',
     href: '/smart-trader',
     accent: 'mint',
-    symbol: '⌁',
+    symbol: 'S7',
     tag: 'CORE WORKSPACE',
     action: 'Explore Smart Trader',
   },
@@ -30,7 +30,7 @@ const bots: BotCard[] = [
     description: 'An independent Even-only Deriv terminal with its own account connection, stake controls, risk settings and trade history.',
     href: '/diamond-even',
     accent: 'violet',
-    symbol: '◇',
+    symbol: '◆',
     tag: 'DIAMOND SERIES',
     action: 'Explore Diamond Bot',
   },
@@ -96,8 +96,8 @@ const Platform = () => {
         <div className="tw-hero-content">
           <div className="tw-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE SEASON <span>🎄</span></div>
           <p className="tw-eyebrow">WELCOME TO THE SEVEN 7 EXPERIENCE</p>
-          <h1 id="tw-hero-title">A smarter way<br/>to explore the <em>markets.</em></h1>
-          <p className="tw-hero-description">Discover purpose-built trading workspaces, powerful tools and a platform designed to keep your trading journey organised.</p>
+          <h1 id="tw-hero-title">Your trading tools.<br/><em>One bright destination.</em></h1>
+          <p className="tw-hero-description">Explore colourful, purpose-built trading workspaces. Choose a bot, connect your Deriv account securely and manage each strategy in its own dedicated space.</p>
           <div className="tw-hero-actions">
             <a className="tw-primary-button" href="#bots">Explore trading bots <span>↗</span></a>
             <a className="tw-secondary-button" href="#about">Discover SEVEN 7</a>
@@ -142,6 +142,36 @@ const Platform = () => {
               <div className="tw-bot-card-action"><strong>{bot.action}</strong><span>↗</span></div>
             </Link>
           ))}
+        </div>
+      </section>
+
+      <section className="tw-victory" aria-labelledby="tw-victory-title">
+        <div className="tw-victory-copy">
+          <span className="tw-victory-kicker">A SEVEN 7 MOMENT</span>
+          <h2 id="tw-victory-title">Big smiles.<br/><em>Bright possibilities.</em></h2>
+          <p>Meet the Diamond Bot workspace and explore how a completed demo trade can appear on your phone. Every trade is different; results are never guaranteed.</p>
+          <Link to="/diamond-even" className="tw-victory-cta">Explore Diamond Bot <b>↗</b></Link>
+          <small className="tw-victory-disclaimer">Illustrative demo example only — not a customer testimonial or a promise of future results.</small>
+        </div>
+        <div className="tw-victory-visual">
+          <div className="tw-victory-photo-wrap">
+            <img src="https://cdn.pixabay.com/photo/2015/09/05/21/26/girl-925410_1280.jpg" alt="Woman joyfully jumping outdoors in celebration" loading="lazy"/>
+            <span className="tw-victory-shirt-mark">SEVEN 7</span>
+            <span className="tw-victory-spark spark-one">✦</span><span className="tw-victory-spark spark-two">✧</span>
+          </div>
+          <div className="tw-victory-phone" aria-label="Illustrative Diamond Bot demo win on a phone">
+            <div className="tw-phone-speaker"/>
+            <div className="tw-phone-brand"><b>7</b><span>SEVEN 7 <small>DIAMOND BOT</small></span></div>
+            <div className="tw-phone-label">DEMO TRADE RESULT</div>
+            <div className="tw-phone-status">✓ WON</div>
+            <strong className="tw-phone-profit">+0.90 <small>USD</small></strong>
+            <div className="tw-phone-divider"/>
+            <div className="tw-phone-row"><span>Contract</span><b>Even</b></div>
+            <div className="tw-phone-row"><span>Stake</span><b>1.00 USD</b></div>
+            <div className="tw-phone-row"><span>Platform</span><b>Deriv</b></div>
+            <small className="tw-phone-foot">Illustrative demo screen</small>
+          </div>
+          <span className="tw-victory-confetti confetti-one">✦</span><span className="tw-victory-confetti confetti-two">✧</span>
         </div>
       </section>
 
