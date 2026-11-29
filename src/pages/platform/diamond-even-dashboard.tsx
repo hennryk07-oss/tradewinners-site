@@ -49,7 +49,10 @@ export default function DiamondEvenDashboard() {
   const [liveQuote, setLiveQuote] = useState<number | null>(null);
   const [quotePipSize, setQuotePipSize] = useState<number>(2);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settlementNotice, setSettlementNotice] = useState<{ id: string; pnl: number } | null>(null);
+  const settlementTimerRef = useRef<number | null>(null);
   const winAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lossAudioContextRef = useRef<AudioContext | null>(null);
   const seenTradeCountRef = useRef(0);
   const [connecting, setConnecting] = useState(false);
   const [tradeAuthorized, setTradeAuthorized] = useState(false);
@@ -81,7 +84,7 @@ export default function DiamondEvenDashboard() {
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
         reconnectAttemptsRef.current = 0;
-        const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'DIGITEVEN');
+        const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', true);
         sessionRef.current = session;
         session.selectMarket(selectedSymbolRef.current);
         session.setConnected(true);
@@ -205,7 +208,7 @@ export default function DiamondEvenDashboard() {
     return () => {
       window.removeEventListener('seven7-deriv-authorized', onAuthorized);
       window.removeEventListener('seven7-diamond-even-auth-failed', onAuthFailed);
-      sessionRef.current?.stop('Diamond Even Bot dashboard closed. Any open contract will settle normally.');
+      sessionRef.current?.stop('Diamond Parity Bot dashboard closed. Any open contract will settle normally.');
       socketRef.current?.close();
       socketRef.current = null;
       sessionRef.current = null;
@@ -252,13 +255,14 @@ export default function DiamondEvenDashboard() {
       return;
     }
     if (accountMode === 'real' && !window.confirm(
-      'REAL ACCOUNT WARNING\n\nThe Diamond Even Bot can submit real EVEN digit contracts on your real Deriv account and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
+      'REAL ACCOUNT WARNING\n\nThe Diamond Parity Bot can submit real EVEN or ODD digit contracts on your real Deriv account and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
     )) return;
     setError('');
     // Prime SmartTrader's existing win sound during the user's Start gesture.
     try {
       if (!winAudioRef.current) { winAudioRef.current = new Audio('/sounds/win.mp3'); winAudioRef.current.preload = 'auto'; winAudioRef.current.volume = 1; }
       const audio = winAudioRef.current; audio.muted = true;
+      if (typeof window !== 'undefined' && 'AudioContext' in window) { lossAudioContextRef.current = lossAudioContextRef.current || new AudioContext(); if (lossAudioContextRef.current.state === 'suspended') void lossAudioContextRef.current.resume(); }
       void audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
     } catch { /* Sound is optional and never blocks trading. */ }
     const result = sessionRef.current.start(accountMode, config);
@@ -270,11 +274,17 @@ export default function DiamondEvenDashboard() {
     if (snapshot.completedTrades <= seenTradeCountRef.current) return;
     seenTradeCountRef.current = snapshot.completedTrades;
     const latest = snapshot.history[0];
-    if (latest && latest.pnl > 0 && winAudioRef.current) {
-      const audio = winAudioRef.current; audio.currentTime = 0; audio.volume = 1;
-      void audio.play().catch(() => { /* Browser audio policy may block playback. */ });
+    if (latest && latest.pnl > 0) {
+      setSettlementNotice({ id: latest.contractId, pnl: latest.pnl });
+      if (settlementTimerRef.current !== null) window.clearTimeout(settlementTimerRef.current);
+      settlementTimerRef.current = window.setTimeout(() => setSettlementNotice(null), 2600);
+      if (winAudioRef.current) { const audio = winAudioRef.current; audio.currentTime = 0; audio.volume = 1; void audio.play().catch(() => {}); }
+    } else if (latest && latest.pnl < 0) {
+      try { const context = lossAudioContextRef.current || new AudioContext(); lossAudioContextRef.current = context; if (context.state === 'suspended') void context.resume(); const oscillator = context.createOscillator(), gain = context.createGain(); oscillator.type = 'sawtooth'; oscillator.frequency.setValueAtTime(260,context.currentTime); oscillator.frequency.exponentialRampToValueAtTime(105,context.currentTime+.32); gain.gain.setValueAtTime(.0001,context.currentTime); gain.gain.exponentialRampToValueAtTime(.12,context.currentTime+.025); gain.gain.exponentialRampToValueAtTime(.0001,context.currentTime+.36); oscillator.connect(gain); gain.connect(context.destination); oscillator.start(); oscillator.stop(context.currentTime+.38); } catch {}
     }
   }, [snapshot.completedTrades, snapshot.history]);
+
+  useEffect(() => () => { if (settlementTimerRef.current !== null) window.clearTimeout(settlementTimerRef.current); }, []);
 
   const stopBot = () => {
     sessionRef.current?.stop('STOP pressed. No new purchases will be submitted. Any accepted purchase or open contract will still be reconciled and settle normally.');
@@ -288,12 +298,12 @@ export default function DiamondEvenDashboard() {
 
   return (
     <main className="seven-diamond-even">
-      <header className="seven-diamond-even__topbar"><Link to="/" className="seven-diamond-even__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>DIAMOND EVEN WORKSPACE</small></span></Link><nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav></header>
+      <header className="seven-diamond-even__topbar"><Link to="/" className="seven-diamond-even__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>DIAMOND PARITY WORKSPACE</small></span></Link><nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav></header>
       <div className="seven-diamond-even__content">
         <section className="seven-diamond-even__purple">
-          <div className="seven-diamond-even__flash-head"><div className="seven-diamond-even__flash-title"><span className="seven-diamond-even__flash-icon">💎</span><div><h1>Diamond Even Bot</h1><span className={'seven-diamond-even__connection ' + (snapshot.connected ? 'is-online' : '')}>{snapshot.connected ? '● ONLINE' : connecting ? '● CONNECTING' : '● OFFLINE'}</span></div></div><div className="seven-diamond-even__bot-status"><small>STATUS</small><strong>{snapshot.active ? 'Running' : snapshot.phase === 'BUYING' ? 'Buying' : snapshot.phase === 'OPEN_CONTRACT' ? 'In Trade' : 'Idle'}</strong></div></div>
+          <div className="seven-diamond-even__flash-head"><div className="seven-diamond-even__flash-title"><span className="seven-diamond-even__flash-icon">💎</span><div><h1>Diamond Parity Bot</h1><span className={'seven-diamond-even__connection ' + (snapshot.connected ? 'is-online' : '')}>{snapshot.connected ? '● ONLINE' : connecting ? '● CONNECTING' : '● OFFLINE'}</span></div></div><div className="seven-diamond-even__bot-status"><small>STATUS</small><strong>{snapshot.active ? 'Running' : snapshot.phase === 'BUYING' ? 'Buying' : snapshot.phase === 'OPEN_CONTRACT' ? 'In Trade' : snapshot.phase === 'STOPPED' ? 'Stopped' : snapshot.connected ? 'Ready' : connecting ? 'Connecting' : 'Offline'}</strong></div></div>
           <div className="seven-diamond-even__balance-card"><div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2) + ' ' + currency}</strong><span>{currency}</span></div><span className="seven-diamond-even__wallet-icon">▣</span></div>
-          <section className="seven-diamond-even__configuration" aria-labelledby="even-odd-config-title"><div className="seven-diamond-even__configuration-head"><h2 id="even-odd-config-title">DIAMOND EVEN CONFIGURATION</h2><button type="button" onClick={() => setSettingsOpen(true)}>ACCOUNT SETTINGS ⚙</button></div>
+          <section className="seven-diamond-even__configuration" aria-labelledby="even-odd-config-title"><div className="seven-diamond-even__configuration-head"><h2 id="even-odd-config-title">DIAMOND PARITY CONFIGURATION</h2><button type="button" onClick={() => setSettingsOpen(true)}>ACCOUNT SETTINGS ⚙</button></div>
             <div className="seven-diamond-even__config-grid">
               <label>STAKE ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>SESSION STOP-LOSS ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
@@ -304,16 +314,17 @@ export default function DiamondEvenDashboard() {
           </section>
           <div className="seven-diamond-even__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
+        {settlementNotice && <div key={settlementNotice.id} className="seven-diamond-even__win-banner" aria-live="polite"><strong>🏆 WIN +{currency} {settlementNotice.pnl.toFixed(2)}</strong><span>Trade settled successfully</span></div>}
         <div className="seven-diamond-even__run-controls"><button type="button" className="seven-diamond-even__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-diamond-even__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button></div>
         {error && <div className="seven-diamond-even__error" role="alert">{error}</div>}
         <section className="seven-diamond-even__white-panel">
-          <div className="seven-diamond-even__tabs" role="tablist" aria-label="Diamond Even Bot views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
+          <div className="seven-diamond-even__tabs" role="tablist" aria-label="Diamond Parity Bot views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
             <section className={'seven-diamond-even__sniper ' + (snapshot.active ? 'is-scanning' : '') + (snapshot.phase === 'BUYING' ? ' is-buying' : '')} aria-live="polite">
               <div className="seven-diamond-even__sniper-orbit"><span className="orbit-clockwise"/><span className="orbit-counterclockwise"/><b>💎</b></div>
               <div className="seven-diamond-even__sniper-copy"><small>SNIPER TARGET ANALYSIS AI</small>
-                <strong>{snapshot.phase === 'BUYING' ? 'EXECUTING TRADE · LOADING…' : snapshot.phase === 'REQUESTING_QUOTES' ? 'VALIDATING LIVE QUOTE…' : snapshot.active ? 'SCANNING FOR EVEN SIGNAL' : 'SNIPER STANDBY'}</strong>
-                <span>Tick history: {snapshot.diamondEvenSniperAnalysis?.samples ?? 0} / 100 · {snapshot.diamondEvenSniperAnalysis?.reason || snapshot.lastReason}</span>
+                <strong>{snapshot.phase === 'BUYING' ? 'EXECUTING TRADE · LOADING…' : snapshot.phase === 'REQUESTING_QUOTES' ? 'VALIDATING LIVE QUOTE…' : snapshot.active ? 'SCANNING LIVE EVEN / ODD DIGITS' : 'SNIPER STANDBY'}</strong>
+                <span>Live digit: {snapshot.paritySniperAnalysis?.latestDigit ?? '—'} · {snapshot.paritySniperAnalysis?.latestParity ?? 'WAITING'} · Tick history: {snapshot.paritySniperAnalysis?.samples ?? 0} / 100 · {snapshot.paritySniperAnalysis?.reason || snapshot.lastReason}</span>
               </div>
               {(snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES') && <div className="seven-diamond-even__trade-loader" aria-label="Trade processing"/>}
             </section>
@@ -323,9 +334,9 @@ export default function DiamondEvenDashboard() {
                 {DIAMOND_MARKETS.map(item => <option key={item.symbol} value={item.symbol}>{item.label}</option>)}
               </select>
               <div className="seven-diamond-even__live-price"><span><small>LIVE CURRENT PRICE</small><b>{DIAMOND_MARKETS.find(item => item.symbol === selectedSymbol)?.label}</b></span><strong>{liveQuote === null ? 'Waiting for live tick…' : liveQuote.toFixed(quotePipSize)}</strong><em>{liveQuote === null ? 'CONNECTING' : '● LIVE'}</em></div>
-              <div className="seven-diamond-even__sniper-meta">Selected Even target: <b>{snapshot.diamondEvenSniperAnalysis?.selectedEvenDigit ?? '—'}</b> · Live market: <b>{selectedSymbol}</b></div>
+              <div className="seven-diamond-even__sniper-meta">Live sniper target: <b>{snapshot.paritySniperAnalysis?.selectedDigit ?? '—'} ({snapshot.paritySniperAnalysis?.latestParity ?? '—'})</b> · Live market: <b>{selectedSymbol}</b></div>
             </section>
-          </> : <div className="seven-diamond-even__history-view"><div className="seven-diamond-even__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.filter(item => item.contractType === 'DIGITEVEN').length ? snapshot.history.filter(item => item.contractType === 'DIGITEVEN').map(item => <div className="seven-diamond-even__history-row" key={item.contractId}><span><b>EVEN</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-diamond-even__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
+          </> : <div className="seven-diamond-even__history-view"><div className="seven-diamond-even__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.length ? snapshot.history.map(item => <div className="seven-diamond-even__history-row" key={item.contractId}><span><b>{item.contractType === 'DIGITEVEN' ? 'EVEN' : 'ODD'}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-diamond-even__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>
         <Link className="seven-diamond-even__back" to="/">← Back to SEVEN 7 homepage</Link>
       </div>
@@ -334,7 +345,7 @@ export default function DiamondEvenDashboard() {
         <div className="seven-diamond-even__account-actions"><small>DERIV ACCOUNT · {account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'NOT CONNECTED'}</small><div className="seven-diamond-even__account-modes"><button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button><button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button></div>
           {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} onChange={event => { const selected = modeAccounts.find(item => item.account_id === event.target.value); const auth = getAuthInfo(); if (selected && auth?.access_token) void connectAccount(selected, auth.access_token); }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
           <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : tradeAuthorized ? 'REAUTHORIZE TRADE' : 'AUTHORIZE TRADE ACCESS'}</button><small>{snapshot.portfolioReady ? 'Balance synced · no open contracts' : snapshot.connected ? 'Checking balance and open contracts…' : 'Secure Deriv authorization required'}</small><small className={tradeAuthorized ? 'trade-ready' : 'trade-required'}>{tradeAuthorized ? 'Trade permission confirmed' : 'Trade permission required'}</small></div>
-        <p>Connect through Deriv secure authorization. No API token is entered or displayed. Diamond Even Bot is isolated from Smart Trader and Flash AI. It requests DIGITEVEN only; keep Demo selected while verifying execution.</p><button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>DONE</button>
+        <p>Connect through Deriv secure authorization. No API token is entered or displayed. Diamond Parity Bot is isolated from Smart Trader and Flash AI. It selects DIGITEVEN or DIGITODD from the fresh live final digit; keep Demo selected while verifying execution.</p><button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>DONE</button>
       </section></div>}
     </main>
   );
