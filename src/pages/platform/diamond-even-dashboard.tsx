@@ -47,6 +47,7 @@ export default function DiamondEvenDashboard() {
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
   const [selectedSymbol, setSelectedSymbol] = useState('R_10');
+  const selectedSymbolRef = useRef('R_10');
   const [liveQuote, setLiveQuote] = useState<number | null>(null);
   const [quotePipSize, setQuotePipSize] = useState<number>(2);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -87,7 +88,7 @@ export default function DiamondEvenDashboard() {
         if (socketRef.current !== ws) return;
         try {
           const message = JSON.parse(String(event.data));
-          if (message.msg_type === 'tick' && message.tick?.symbol === selectedSymbol) {
+          if (message.msg_type === 'tick' && message.tick?.symbol === selectedSymbolRef.current) {
             const quote = Number(message.tick.quote);
             if (Number.isFinite(quote)) { setLiveQuote(quote); if (Number.isInteger(Number(message.tick.pip_size))) setQuotePipSize(Number(message.tick.pip_size)); }
           }
@@ -143,6 +144,7 @@ export default function DiamondEvenDashboard() {
   }, [accountMode, connectAccount]);
 
   useEffect(() => {
+    selectedSymbolRef.current = selectedSymbol;
     setLiveQuote(null);
     const ws = socketRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -267,7 +269,7 @@ export default function DiamondEvenDashboard() {
           {activeTab === 'bot' ? <>
             <section className="seven-diamond-even__market-picker" aria-label="Market selection">
               <label htmlFor="diamond-market-select">CONTRACT TYPE · VOLATILITY INDEX</label>
-              <select id="diamond-market-select" value={selectedSymbol} onChange={event => { setSelectedSymbol(event.target.value); sessionRef.current?.selectMarket(event.target.value); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
+              <select id="diamond-market-select" value={selectedSymbol} onChange={event => { selectedSymbolRef.current = event.target.value; setSelectedSymbol(event.target.value); sessionRef.current?.selectMarket(event.target.value); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
                 {DIAMOND_MARKETS.map(item => <option key={item.symbol} value={item.symbol}>{item.label}</option>)}
               </select>
               <div className="seven-diamond-even__live-price"><span><small>LIVE CURRENT PRICE</small><b>{DIAMOND_MARKETS.find(item => item.symbol === selectedSymbol)?.label}</b></span><strong>{liveQuote === null ? 'Waiting for live tick…' : liveQuote.toFixed(quotePipSize)}</strong><em>{liveQuote === null ? 'CONNECTING' : '● LIVE'}</em></div>
