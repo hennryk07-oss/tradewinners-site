@@ -26,12 +26,13 @@ const bots: BotCard[] = [
   },
   {
     title: 'Diamond Bot',
-    eyebrow: 'PREMIUM AI EXPERIENCE',
-    description: 'A dedicated premium trading workspace is in development. It is not available for trading yet.',
+    eyebrow: 'EVEN-ONLY TRADING WORKSPACE',
+    description: 'An independent Even-only Deriv trading terminal with its own account connection, stake controls, stop-loss, live execution and trade history.',
+    href: '/diamond-even',
     accent: 'gold',
     artwork: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=900&q=85',
-    status: 'IN DEVELOPMENT',
-    action: 'COMING SOON',
+    status: 'WORKSPACE AVAILABLE',
+    action: 'OPEN DIAMOND BOT',
   },
   {
     title: 'Flash AI',

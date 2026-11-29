@@ -43,6 +43,7 @@ const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
 const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader'));
 const SmartTraderAdmin = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader-admin'));
 const EvenOddDashboard = lazyWithChunkRecovery(() => import('../pages/platform/even-odd-dashboard'));
+const DiamondEvenDashboard = lazyWithChunkRecovery(() => import('../pages/platform/diamond-even-dashboard'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -86,6 +87,7 @@ const router = createBrowserRouter(
             <Route path='smart-trader' element={<SmartTrader />} />
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
             <Route path='even-odd' element={<EvenOddDashboard />} />
+            <Route path='diamond-even' element={<DiamondEvenDashboard />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
             <Route path='bot' element={<AppRoot />} />
@@ -161,10 +163,11 @@ function App() {
 
                     const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
                     const primeReturnTo = sessionStorage.getItem('seven7_prime_return_to');
-                    if (strategyReturnTo === '/even-odd') {
+                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even') {
                         const grantedScopes = String(authInfo.scope || '').split(/[ ,]+/).filter(Boolean);
                         if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting the Even/Odd bot.');
-                        localStorage.setItem('seven7_even_odd_trade_authorized', '1');
+                        if (strategyReturnTo === '/diamond-even') localStorage.setItem('seven7_diamond_even_trade_authorized', '1');
+                        else localStorage.setItem('seven7_even_odd_trade_authorized', '1');
                     }
                     sessionStorage.removeItem('seven7_strategy_return_to');
                     sessionStorage.removeItem('seven7_prime_return_to');
@@ -182,6 +185,10 @@ function App() {
                 if (sessionStorage.getItem('seven7_strategy_return_to') === '/even-odd') {
                     localStorage.removeItem('seven7_even_odd_trade_authorized');
                     window.dispatchEvent(new Event('seven7-even-odd-auth-failed'));
+                }
+                if (sessionStorage.getItem('seven7_strategy_return_to') === '/diamond-even') {
+                    localStorage.removeItem('seven7_diamond_even_trade_authorized');
+                    window.dispatchEvent(new Event('seven7-diamond-even-auth-failed'));
                 }
                 if (smartTraderAuthorizationPending) {
                     sessionStorage.removeItem('tw_smarttrader_oauth_pending');

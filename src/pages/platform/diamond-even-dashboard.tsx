@@ -1,0 +1,263 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
+import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
+import './diamond-even-dashboard.scss';
+
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const initialSnapshot: StrategyBotSnapshot = {
+  active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD', selectedContractType: null,
+  phase: 'OFFLINE', sampleCount: 0, latestDigit: null, latestParity: null, eligibleMarkets: 0, selectedMarket: null, openContractId: null,
+  completedTrades: 0, consecutiveLosses: 0, dailyNet: 0, lastReason: 'Connect a Deriv account to begin.', history: [],
+};
+
+type BotSettings = {
+  stake: string;
+  stopLoss: string;
+  targetProfit: string;
+  maxConsecutiveLosses: string;
+  martingale: boolean;
+};
+
+const defaultSettings: BotSettings = {
+  stake: '5.00',
+  stopLoss: '20.00',
+  targetProfit: '50.00',
+  maxConsecutiveLosses: '3',
+  martingale: false,
+};
+
+export default function DiamondEvenDashboard() {
+  const [accountMode, setAccountMode] = useState<'demo' | 'real'>(() => {
+    try { return localStorage.getItem('seven7_diamond_even_account_mode') === 'real' ? 'real' : 'demo'; }
+    catch { return 'demo'; }
+  });
+  const [account, setAccount] = useState<DerivAccount | null>(null);
+  const [accounts, setAccounts] = useState<DerivAccount[]>([]);
+  const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
+  const [settings, setSettings] = useState<BotSettings>(defaultSettings);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [tradeAuthorized, setTradeAuthorized] = useState(false);
+  const [error, setError] = useState('');
+  const [, setStatus] = useState('Connect a Deriv account to begin.');
+  const [activeTab, setActiveTab] = useState<'bot' | 'history'>('bot');
+  const socketRef = useRef<WebSocket | null>(null);
+  const sessionRef = useRef<StrategyBotSession | null>(null);
+  const restoringRef = useRef(false);
+
+  const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
+    sessionRef.current?.stop('Switching the selected Deriv account.');
+    sessionRef.current = null;
+    socketRef.current?.close();
+    setAccount(null);
+    setConnecting(true);
+    setError('');
+    setStatus('Creating secure Deriv account connection…');
+    try {
+      const url = await DerivWSAccountsService.fetchOTPWebSocketURL(accessToken, selected.account_id);
+      const ws = new WebSocket(url);
+      socketRef.current = ws;
+      ws.onopen = () => {
+        if (socketRef.current !== ws) return;
+        const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'DIGITEVEN');
+        sessionRef.current = session;
+        session.setConnected(true);
+        session.requestAccountSync();
+        setAccount(selected);
+        setConnecting(false);
+        setStatus('Connected · checking balance and open contracts');
+        try { localStorage.setItem('seven7_diamond_even_active_loginid', selected.account_id); } catch { /* Account selection remains active for this page. */ }
+      };
+      ws.onmessage = event => {
+        if (socketRef.current !== ws) return;
+        try {
+          const message = JSON.parse(String(event.data));
+          sessionRef.current?.handleMessage(message);
+        } catch { /* Ignore malformed WebSocket frames. */ }
+      };
+      ws.onerror = () => {
+        if (socketRef.current !== ws) return;
+        sessionRef.current?.setConnected(false);
+        setConnecting(false);
+        setError('Deriv connection failed. Reconnect and check your account authorization.');
+        setStatus('Connection error');
+      };
+      ws.onclose = () => {
+        if (socketRef.current !== ws) return;
+        sessionRef.current?.setConnected(false);
+        setConnecting(false);
+        setStatus('Deriv disconnected · new purchases stopped');
+      };
+    } catch (cause) {
+      setConnecting(false);
+      setError(cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.');
+      setStatus('Connection failed');
+    }
+  }, []);
+
+  const restoreSession = useCallback(async () => {
+    if (restoringRef.current) return;
+    restoringRef.current = true;
+    try {
+      const auth = getAuthInfo();
+      if (!auth?.access_token) {
+        setStatus('Authorize Deriv with trading permission to connect.');
+        return;
+      }
+      const list = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      setAccounts(list);
+      const stored = localStorage.getItem('seven7_diamond_even_active_loginid');
+      const selected = list.find(item => item.account_type === accountMode && item.account_id === stored)
+        || list.find(item => item.account_type === accountMode);
+      if (!selected) {
+        setAccount(null);
+        setStatus('No authorized ' + accountMode.toUpperCase() + ' account was returned by Deriv.');
+        return;
+      }
+      await connectAccount(selected, auth.access_token);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not restore Deriv authorization.');
+      setStatus('Account authorization needs attention');
+    } finally {
+      restoringRef.current = false;
+    }
+  }, [accountMode, connectAccount]);
+
+  const authorizeAccount = useCallback(async () => {
+    setError('');
+    try {
+      sessionStorage.setItem('seven7_strategy_return_to', '/diamond-even');
+      setConnecting(true);
+      setStatus('Opening Deriv secure authorization…');
+      await initiateLogin({ clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' });
+    } catch (cause) {
+      setConnecting(false);
+      setError(cause instanceof Error ? cause.message : 'Could not start Deriv authorization.');
+      setStatus('Authorization failed');
+    }
+  }, [restoreSession]);
+
+  useEffect(() => {
+    void restoreSession();
+    try { setTradeAuthorized(localStorage.getItem('seven7_diamond_even_trade_authorized') === '1'); } catch { setTradeAuthorized(false); }
+    const onAuthorized = () => {
+      try { setTradeAuthorized(localStorage.getItem('seven7_diamond_even_trade_authorized') === '1'); } catch { setTradeAuthorized(false); }
+      void restoreSession();
+    };
+    const onAuthFailed = () => setTradeAuthorized(false);
+    window.addEventListener('seven7-deriv-authorized', onAuthorized);
+    window.addEventListener('seven7-even-odd-auth-failed', onAuthFailed);
+    return () => {
+      window.removeEventListener('seven7-deriv-authorized', onAuthorized);
+      window.removeEventListener('seven7-even-odd-auth-failed', onAuthFailed);
+      sessionRef.current?.stop('Diamond Even Bot dashboard closed. Any open contract will settle normally.');
+      socketRef.current?.close();
+      socketRef.current = null;
+      sessionRef.current = null;
+    };
+  }, [restoreSession]);
+
+  const changeAccountMode = (mode: 'demo' | 'real') => {
+    if (mode === accountMode || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || snapshot.openContractId) return;
+    sessionRef.current?.stop('Changing account mode.');
+    socketRef.current?.close();
+    sessionRef.current = null;
+    setAccount(null);
+    setSnapshot(initialSnapshot);
+    setAccountMode(mode);
+    try { localStorage.setItem('seven7_diamond_even_account_mode', mode); } catch { /* Mode remains selected until this page is closed. */ }
+    setStatus('Connecting to the selected ' + mode.toUpperCase() + ' account…');
+  };
+
+  const updateSetting = (key: keyof BotSettings, value: string | boolean) => {
+    setSettings(previous => ({ ...previous, [key]: value }));
+  };
+
+  const startBot = () => {
+    if (!tradeAuthorized) {
+      setError('Deriv Trade permission is required. Press AUTHORIZE TRADE ACCESS and approve the Trade permission before starting.');
+      return;
+    }
+    if (!account || account.account_type !== accountMode || !sessionRef.current) {
+      setError('Connect the selected Deriv account before starting the bot.');
+      return;
+    }
+    const config = {
+      stake: Number(settings.stake),
+      currency: snapshot.currency,
+      maxDailyLoss: Number(settings.stopLoss),
+      maxDailyProfit: Number(settings.targetProfit),
+      maxConsecutiveLosses: Number(settings.maxConsecutiveLosses),
+      martingale: settings.martingale,
+    };
+    if (!Number.isFinite(config.stake) || config.stake <= 0 ||
+        !Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 ||
+        !Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0 ||
+        !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
+      setError('Check your stake, stop-loss, target-profit and consecutive-loss settings.');
+      return;
+    }
+    if (accountMode === 'real' && !window.confirm(
+      'REAL ACCOUNT WARNING\n\nThe Diamond Even Bot can submit real EVEN digit contracts on your real Deriv account and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
+    )) return;
+    setError('');
+    const result = sessionRef.current.start(accountMode, config);
+    setStatus(result.started ? 'BOT RUNNING · ' + accountMode.toUpperCase() : 'START BLOCKED');
+    if (!result.started) setError(result.reason);
+  };
+
+  const stopBot = () => {
+    sessionRef.current?.stop('STOP pressed. No new purchases will be submitted. Any accepted purchase or open contract will still be reconciled and settle normally.');
+    setStatus('BOT STOPPED');
+  };
+
+  const canStart = Boolean(tradeAuthorized && snapshot.connected && snapshot.portfolioReady && snapshot.balance !== null &&
+    !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId);
+  const modeAccounts = accounts.filter(item => item.account_type === accountMode);
+  const currency = snapshot.currency || account?.currency || 'USD';
+
+  return (
+    <main className="seven-diamond-even">
+      <header className="seven-diamond-even__topbar"><Link to="/" className="seven-diamond-even__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>DIAMOND EVEN WORKSPACE</small></span></Link><nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav></header>
+      <div className="seven-diamond-even__content">
+        <section className="seven-diamond-even__purple">
+          <div className="seven-diamond-even__flash-head"><div className="seven-diamond-even__flash-title"><span className="seven-diamond-even__flash-icon">💎</span><div><h1>Diamond Even Bot</h1><span className={'seven-diamond-even__connection ' + (snapshot.connected ? 'is-online' : '')}>{snapshot.connected ? '● ONLINE' : connecting ? '● CONNECTING' : '● OFFLINE'}</span></div></div><div className="seven-diamond-even__bot-status"><small>STATUS</small><strong>{snapshot.active ? 'Running' : snapshot.phase === 'BUYING' ? 'Buying' : snapshot.phase === 'OPEN_CONTRACT' ? 'In Trade' : 'Idle'}</strong></div></div>
+          <div className="seven-diamond-even__balance-card"><div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2) + ' ' + currency}</strong><span>{currency}</span></div><span className="seven-diamond-even__wallet-icon">▣</span></div>
+          <section className="seven-diamond-even__configuration" aria-labelledby="even-odd-config-title"><div className="seven-diamond-even__configuration-head"><h2 id="even-odd-config-title">DIAMOND EVEN CONFIGURATION</h2><button type="button" onClick={() => setSettingsOpen(true)}>ACCOUNT SETTINGS ⚙</button></div>
+            <div className="seven-diamond-even__config-grid">
+              <label>STAKE ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>SESSION STOP-LOSS ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label className="seven-diamond-even__martingale-field">MARTINGALE <span className="seven-diamond-even__martingale-value">{settings.martingale ? '1.5× ON' : 'OFF'}</span><input className="seven-diamond-even__martingale-toggle" type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label className="seven-diamond-even__loss-field">MAX CONSECUTIVE LOSSES<select value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+            </div>
+          </section>
+          <div className="seven-diamond-even__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
+        </section>
+        <div className="seven-diamond-even__run-controls"><button type="button" className="seven-diamond-even__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-diamond-even__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button></div>
+        {error && <div className="seven-diamond-even__error" role="alert">{error}</div>}
+        <section className="seven-diamond-even__white-panel">
+          <div className="seven-diamond-even__tabs" role="tablist" aria-label="Diamond Even Bot views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
+          {activeTab === 'bot' ? <>
+            <div className="seven-diamond-even__primary-stat"><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></div>
+            <div className="seven-diamond-even__primary-stat"><small>CURRENT STAKE</small><strong>{Number(settings.stake || 0).toFixed(2) + ' ' + currency}</strong></div>
+            <div className="seven-diamond-even__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + currency + ' ' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
+            <div className="seven-diamond-even__detail-grid">
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket || 'Scanning supported volatility markets'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live Deriv ticks' : 'Waiting for connection'}</strong></article><article><small>STRATEGY POOL</small><strong>DIGITEVEN · EVEN ONLY</strong></article><article><small>AI SELECTED CONTRACT</small><strong>{snapshot.selectedContractType || 'Scanning for EVEN entries'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
+            </div>
+          </> : <div className="seven-diamond-even__history-view"><div className="seven-diamond-even__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.length ? snapshot.history.map(item => <div className="seven-diamond-even__history-row" key={item.contractId}><span><b>{item.contractType === 'DIGITEVEN' ? 'Even' : item.contractType}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-diamond-even__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
+        </section>
+        <Link className="seven-diamond-even__back" to="/">← Back to SEVEN 7 homepage</Link>
+      </div>
+      {settingsOpen && <div className="seven-diamond-even__settings-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSettingsOpen(false); }}><section className="seven-diamond-even__settings" role="dialog" aria-modal="true" aria-label="Deriv account settings">
+        <div className="seven-diamond-even__settings-head"><div><small>SECURE ACCOUNT CONNECTION</small><h2>Account Settings</h2></div><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></div>
+        <div className="seven-diamond-even__account-actions"><small>DERIV ACCOUNT · {account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'NOT CONNECTED'}</small><div className="seven-diamond-even__account-modes"><button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button><button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button></div>
+          {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} onChange={event => { const selected = modeAccounts.find(item => item.account_id === event.target.value); const auth = getAuthInfo(); if (selected && auth?.access_token) void connectAccount(selected, auth.access_token); }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
+          <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : tradeAuthorized ? 'REAUTHORIZE TRADE' : 'AUTHORIZE TRADE ACCESS'}</button><small>{snapshot.portfolioReady ? 'Balance synced · no open contracts' : snapshot.connected ? 'Checking balance and open contracts…' : 'Secure Deriv authorization required'}</small><small className={tradeAuthorized ? 'trade-ready' : 'trade-required'}>{tradeAuthorized ? 'Trade permission confirmed' : 'Trade permission required'}</small></div>
+        <p>Connect through Deriv secure authorization. No API token is entered or displayed. Diamond Even Bot is isolated from Smart Trader and Flash AI. It requests DIGITEVEN only; keep Demo selected while verifying execution.</p><button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>DONE</button>
+      </section></div>}
+    </main>
+  );
+}
