@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router';
 import './platform.scss';
 
@@ -57,17 +57,6 @@ const bots: BotCard[] = [
 
 const Platform = () => {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/seven7/me', { credentials: 'same-origin' })
-      .then(response => response.ok ? response.json() : null)
-      .then(data => { if (active) setIsAdmin(data?.member?.role === 'admin'); })
-      .catch(() => { if (active) setIsAdmin(false); });
-    return () => { active = false; };
-  }, []);
-
   const closeMenu = () => setMenuOpen(false);
 
   return (
@@ -84,7 +73,6 @@ const Platform = () => {
           <a href="#support"><span>◉</span>Support</a>
           <a href="#about"><span>ⓘ</span>About</a>
           <Link to="/smart-trader"><span>⚙</span>Account &amp; Settings</Link>
-          {isAdmin && <Link to="/smart-trader-admin"><span>♜</span>Admin Centre</Link>}
         </nav>
         <div className="tw-sidebar-bottom">
           <div className="tw-sidebar-orbit" aria-hidden="true"><span>7</span></div>
@@ -110,7 +98,6 @@ const Platform = () => {
           <a href="#support" onClick={closeMenu}>Support</a>
           <a href="#about" onClick={closeMenu}>About</a>
           <Link to="/smart-trader" onClick={closeMenu}>Account &amp; Settings</Link>
-          {isAdmin && <Link to="/smart-trader-admin" onClick={closeMenu}>Admin Centre</Link>}
         </nav>}
 
         <section className="tw-hero" aria-labelledby="tw-hero-title">
@@ -162,7 +149,7 @@ const Platform = () => {
 
         <section className="tw-support" id="support">
           <div><span className="tw-section-kicker">NEED A HAND?</span><h2>We're here to help.</h2><p>For platform assistance, contact the support team directly.</p></div>
-          <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">CONTACT SUPPORT <b>↗</b></a>
+          <span className="tw-support-note">Support contact details will appear here when configured.</span>
         </section>
 
         <footer className="tw-footer">
