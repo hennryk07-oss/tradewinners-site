@@ -52,11 +52,12 @@ export function runDiamondEvenSniperAnalysis(raw: TickSample[]): DiamondEvenSnip
     const tickFresh = Boolean(latest && Date.now()/1000-latest.epoch <= 5);
     const timingReady = samples.length >= 100 && tickFresh && latestDigit !== null && latestDigit % 2 === 0;
     const stable = distributionDrift !== null && distributionDrift <= 0.35;
-    const entryEligible = timingReady && stable && repetitionRun <= 3;
+    const entryEligible = timingReady && stable && repetitionRun <= 3 && latestDigit === evenDigitRanking[0]?.digit;
     let reason = 'Waiting for at least 100 valid ticks and a fresh Even-digit timing trigger.';
     if (samples.length >= 100 && tickFresh && latestDigit !== null && latestDigit % 2 !== 0) reason = 'Waiting for an Even last-digit trigger.';
     else if (timingReady && !stable) reason = 'Digit distribution is shifting; sniper entry paused.';
     else if (timingReady && repetitionRun > 3) reason = 'Repeated-digit streak exceeds the sniper limit; entry paused.';
+    else if (timingReady && latestDigit !== evenDigitRanking[0]?.digit) reason = 'Waiting for the currently selected strongest Even-digit target.';
     else if (entryEligible) reason = 'Even-digit timing trigger passed background sniper checks; proposal, evidence and risk gates remain mandatory.';
     return { samples:samples.length, latestDigit, selectedEvenDigit: evenDigitRanking[0]?.digit ?? null,
         evenDigitRanking, repetitionRun, distributionDrift, timingReady, entryEligible, reason };
