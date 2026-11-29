@@ -76,7 +76,7 @@ export default function DiamondEvenDashboard() {
         if (socketRef.current !== ws) return;
         const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'DIGITEVEN');
         sessionRef.current = session;
-        session.selectMarket(selectedSymbol);
+        session.selectMarket(selectedSymbolRef.current);
         session.setConnected(true);
         session.requestAccountSync();
         setAccount(selected);
@@ -113,7 +113,7 @@ export default function DiamondEvenDashboard() {
       setError(cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.');
       setStatus('Connection failed');
     }
-  }, [selectedSymbol]);
+  }, []);
 
   const restoreSession = useCallback(async () => {
     if (restoringRef.current) return;
@@ -286,12 +286,12 @@ export default function DiamondEvenDashboard() {
               <div className="seven-diamond-even__sniper-orbit"><span className="orbit-clockwise"/><span className="orbit-counterclockwise"/><b>💎</b></div>
               <div className="seven-diamond-even__sniper-copy"><small>SNIPER TARGET ANALYSIS AI</small>
                 <strong>{snapshot.phase === 'BUYING' ? 'EXECUTING TRADE · LOADING…' : snapshot.phase === 'REQUESTING_QUOTES' ? 'VALIDATING LIVE QUOTE…' : snapshot.active ? 'SCANNING FOR EVEN SIGNAL' : 'SNIPER STANDBY'}</strong>
-                <span>{snapshot.diamondEvenSniperAnalysis?.reason || snapshot.lastReason}</span>
+                <span>Tick history: {snapshot.diamondEvenSniperAnalysis?.samples ?? 0} / 100 · {snapshot.diamondEvenSniperAnalysis?.reason || snapshot.lastReason}</span>
               </div>
               {(snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES') && <div className="seven-diamond-even__trade-loader" aria-label="Trade processing"/>}
             </section>
             <section className="seven-diamond-even__market-picker" aria-label="Market selection">
-              <label htmlFor="diamond-market-select">CONTRACT TYPE · VOLATILITY INDEX</label>
+              <label htmlFor="diamond-market-select">MARKET · VOLATILITY INDEX</label>
               <select id="diamond-market-select" value={selectedSymbol} onChange={event => { selectedSymbolRef.current = event.target.value; setSelectedSymbol(event.target.value); sessionRef.current?.selectMarket(event.target.value); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
                 {DIAMOND_MARKETS.map(item => <option key={item.symbol} value={item.symbol}>{item.label}</option>)}
               </select>
@@ -303,7 +303,7 @@ export default function DiamondEvenDashboard() {
             <div className="seven-diamond-even__primary-stat"><small>LAST TRADE RESULT</small><strong className={snapshot.history[0]?.pnl > 0 ? 'positive' : snapshot.history[0]?.pnl < 0 ? 'negative' : ''}>{snapshot.history[0] ? (snapshot.history[0].pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(snapshot.history[0].pnl).toFixed(2) : 'Awaiting first settlement'}</strong></div>
             <div className="seven-diamond-even__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + currency + ' ' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
             <div className="seven-diamond-even__detail-grid">
-              <article><small>MARKET</small><strong>{snapshot.selectedMarket || 'Scanning supported volatility markets'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live Deriv ticks' : 'Waiting for connection'}</strong></article><article><small>TRADE TYPE</small><strong>EVEN</strong></article><article><small>CONTRACT</small><strong>EVEN</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket || 'Scanning supported volatility markets'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live Deriv ticks' : 'Waiting for connection'}</strong></article><article><small>TRADE TYPE</small><strong>EVEN</strong></article><article><small>CONTRACT</small><strong>EVEN</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Validating live proposal' : snapshot.active ? (snapshot.lastReason || 'Scanning for a qualified Even setup') : (snapshot.lastReason || 'Bot is idle')}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
             </div>
           </> : <div className="seven-diamond-even__history-view"><div className="seven-diamond-even__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.filter(item => item.contractType === 'DIGITEVEN').length ? snapshot.history.filter(item => item.contractType === 'DIGITEVEN').map(item => <div className="seven-diamond-even__history-row" key={item.contractId}><span><b>EVEN</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-diamond-even__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>
