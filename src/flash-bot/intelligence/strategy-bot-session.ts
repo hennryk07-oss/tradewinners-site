@@ -131,6 +131,7 @@ export class StrategyBotSession {
     private lastLiveTickAt = 0;
     private readonly accountId: string;
     private readonly accountType: 'demo' | 'real';
+    private readonly parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH';
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
 
@@ -140,10 +141,12 @@ export class StrategyBotSession {
         onUpdate: (snapshot: StrategyBotSnapshot) => void,
         accountId: string,
         accountType: 'demo' | 'real' = 'demo',
+        parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
     ) {
         this.strategyId = strategyId;
         this.accountId = accountId;
         this.accountType = accountType;
+        this.parityContract = parityContract;
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
         this.send = payload => {
@@ -430,6 +433,10 @@ export class StrategyBotSession {
         let requests: Record<string, unknown>[];
         try {
             requests = buildStrategyProposalRequests(this.strategyId, engineConfig);
+            if (this.strategyId === 'parity' && this.parityContract !== 'BOTH') {
+                requests = requests.filter(request => request.contract_type === this.parityContract);
+                if (requests.length !== 1) throw new Error('Diamond Even contract firewall: only the configured parity contract may be requested.');
+            }
             // Flash Combo is isolated to Volatility 10 (1s) and its four fixed contracts.
             if (this.strategyId === 'flash-combo') {
                 const expected = ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'];
@@ -471,7 +478,7 @@ export class StrategyBotSession {
         const requestIds = new Map<number, StrategyContractType>();
         const byContract = new Map<StrategyContractType, Record<string, unknown>>();
         requests.forEach((request, index) => {
-            const contractType = CONTRACTS[this.strategyId][index];
+            const contractType = this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index];
             const reqId = ++this.requestSequence;
             requestIds.set(reqId, contractType);
             byContract.set(contractType, { ...request, req_id: reqId });
@@ -548,6 +555,7 @@ export class StrategyBotSession {
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'parity' &&
                 ((candidate.contractType !== 'DIGITEVEN' && candidate.contractType !== 'DIGITODD') ||
+                 (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract) ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
