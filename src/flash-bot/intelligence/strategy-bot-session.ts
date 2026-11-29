@@ -15,6 +15,7 @@ import type { StrategyContractType } from './strategy-signal-evidence';
 import { CapitalEfficiencyGuardian } from './execution-controller';
 import { evaluateBackgroundLayers, type BackgroundLayerResult } from './background-analysis-layers';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
+import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -47,6 +48,8 @@ export type StrategyBotSnapshot = {
     lastReason: string;
     history: Array<{ contractId: string; contractType: string; pnl: number; status: string; symbol: string }>;
     backgroundLayers?: BackgroundLayerResult[];
+    /** Background-only Hybrid AI diagnostics; never an execution authorization. */
+    hybridAIAnalysis?: HybridAIAnalysisSnapshot;
     /** Internal telemetry only; intentionally not rendered by the dashboard. */
     backgroundDigitAnalysis?: BackgroundDigitProcessorSnapshot;
 };
@@ -744,6 +747,9 @@ export class StrategyBotSession {
             lastReason: this.lastReason,
             history: [...this.history],
             backgroundLayers,
+            hybridAIAnalysis: evaluateHybridAIBackground(diagnosticSamples, {
+                connected: this.connected, portfolioReady: this.portfolioReady, liveTick: false,
+            }),
             ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
         });
     }
@@ -785,6 +791,9 @@ export class StrategyBotSession {
             openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
+            hybridAIAnalysis: evaluateHybridAIBackground(diagnosticSamples, {
+                connected: this.connected, portfolioReady: this.portfolioReady, liveTick: false,
+            }),
             ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
         };
     }
