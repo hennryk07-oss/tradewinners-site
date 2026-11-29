@@ -39,3 +39,14 @@
 @media(max-width:600px){.seven-diamond-even__sniper{margin:12px 10px;padding:13px;gap:12px}.seven-diamond-even__sniper-orbit{flex-basis:62px;width:62px;height:62px}.seven-diamond-even__sniper-copy strong{font-size:11px}}
 
 .seven-diamond-even__sniper-meta{width:100%;margin-left:92px;margin-top:-8px;color:#aebbd1;font-size:10px;line-height:1.5}.seven-diamond-even__sniper-meta b{color:#fff;font-variant-numeric:tabular-nums}@media(max-width:600px){.seven-diamond-even__sniper-meta{margin-left:74px}}
+
+.seven-diamond-even__sniper{background:radial-gradient(circle at 12% 20%,#4630a4 0,transparent 38%),linear-gradient(115deg,#101a35,#192c55 55%,#24134b);border-color:#425b9b}
+.seven-diamond-even__sniper-orbit span{border-width:3px;filter:drop-shadow(0 0 5px currentColor)}
+.seven-diamond-even__sniper-orbit .orbit-clockwise{border-top-color:#53e6ff;border-right-color:#a66cff;border-bottom-color:#53e6ff}
+.seven-diamond-even__sniper-orbit .orbit-counterclockwise{border-top-color:#ffe36e;border-left-color:#ff75c8;border-bottom-color:#ffe36e}
+.seven-diamond-even__sniper.is-scanning .seven-diamond-even__sniper-orbit b{box-shadow:0 0 12px #53e6ff,0 0 28px #a66cff88}
+.seven-diamond-even__sniper.is-buying{background:linear-gradient(110deg,#073b3a,#143f6b,#2c1d65);border-color:#46e7b3}
+.seven-diamond-even__win-banner{display:grid;justify-items:center;gap:4px;margin:12px 15px;padding:13px 16px;border:1px solid #86e8b4;border-radius:12px;background:linear-gradient(100deg,#e9fff2,#f4fff9);color:#087b43;animation:diamond-win-rise 2.6s ease forwards;pointer-events:none}
+.seven-diamond-even__win-banner strong{font-size:clamp(17px,4vw,23px);font-weight:950;letter-spacing:.02em}.seven-diamond-even__win-banner span{font-size:10px;font-weight:800}
+@keyframes diamond-win-rise{0%{opacity:0;transform:translateY(18px) scale(.96)}12%{opacity:1;transform:translateY(0) scale(1)}68%{opacity:1;transform:translateY(-10px)}100%{opacity:0;transform:translateY(-28px)}}
+@media(prefers-reduced-motion:reduce){.seven-diamond-even__sniper.is-scanning .orbit-clockwise,.seven-diamond-even__sniper.is-scanning .orbit-counterclockwise,.seven-diamond-even__win-banner{animation:none}}
