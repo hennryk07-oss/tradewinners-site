@@ -51,14 +51,13 @@ export function runDiamondEvenSniperAnalysis(raw: TickSample[]): DiamondEvenSnip
     const latest = samples[samples.length-1];
     const tickFresh = Boolean(latest && Date.now()/1000-latest.epoch <= 5);
     const timingReady = samples.length >= 100 && tickFresh && latestDigit !== null && latestDigit % 2 === 0;
-    const stable = distributionDrift !== null && distributionDrift <= 0.35;
-    const entryEligible = timingReady && stable && repetitionRun <= 3 && latestDigit === evenDigitRanking[0]?.digit;
-    let reason = 'Waiting for at least 100 valid ticks and a fresh Even-digit timing trigger.';
-    if (samples.length >= 100 && tickFresh && latestDigit !== null && latestDigit % 2 !== 0) reason = 'Waiting for an Even last-digit trigger.';
-    else if (timingReady && !stable) reason = 'Digit distribution is shifting; sniper entry paused.';
-    else if (timingReady && repetitionRun > 3) reason = 'Repeated-digit streak exceeds the sniper limit; entry paused.';
-    else if (timingReady && latestDigit !== evenDigitRanking[0]?.digit) reason = 'Waiting for the currently selected strongest Even-digit target.';
-    else if (entryEligible) reason = 'Even-digit timing trigger passed background sniper checks; proposal, evidence and risk gates remain mandatory.';
+    // The picker ranks all five Even targets, but ranking drift is diagnostic rather
+    // than a hard stop. A fresh Even tick is the timing trigger; repetition is bounded.
+    const entryEligible = timingReady && repetitionRun <= 3;
+    let reason = 'Waiting for 100 valid ticks and a fresh Even-digit timing trigger.';
+    if (samples.length >= 100 && tickFresh && latestDigit !== null && latestDigit % 2 !== 0) reason = 'Waiting for the next Even last-digit timing trigger.';
+    else if (timingReady && repetitionRun > 3) reason = 'Repetition detector is cooling down an extended same-digit streak.';
+    else if (entryEligible) reason = 'Sniper timing trigger passed. The ranked Even target is advisory; live quote, contract and capital checks remain mandatory.';
     return { samples:samples.length, latestDigit, selectedEvenDigit: evenDigitRanking[0]?.digit ?? null,
         evenDigitRanking, repetitionRun, distributionDrift, timingReady, entryEligible, reason };
 }
