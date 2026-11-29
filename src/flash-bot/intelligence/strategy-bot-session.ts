@@ -465,11 +465,16 @@ export class StrategyBotSession {
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
             // Never allow a digit contract or an Over 2 barrier into this session.
             if (this.strategyId === 'parity') {
-                const expected = ['DIGITEVEN', 'DIGITODD'];
+                // Validate the exact contract allowlist after the Diamond-only filter.
+                // Diamond Even sends one DIGITEVEN proposal; Smart Trader parity mode
+                // may still send both Even and Odd proposals.
+                const expected = this.parityContract === 'BOTH'
+                    ? ['DIGITEVEN', 'DIGITODD']
+                    : [this.parityContract];
                 const actual = requests.map(request => String(request.contract_type));
                 if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
                     requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't' || 'barrier' in request || 'barrier2' in request)) {
-                    throw new Error('Even/Odd safety lock: only one-tick, barrier-free DIGITEVEN and DIGITODD proposals are permitted.');
+                    throw new Error('Even/Odd safety lock: only the configured one-tick, barrier-free parity contract(s) are permitted.');
                 }
             }
             if (this.strategyId === 'rise-fall') {
