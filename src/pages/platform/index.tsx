@@ -9,6 +9,8 @@ type BotCard = {
   href: string;
   accent: 'mint' | 'violet' | 'blue' | 'orange';
   symbol: string;
+  image: string;
+  imageAlt: string;
   tag: string;
   action: string;
 };
@@ -21,6 +23,8 @@ const bots: BotCard[] = [
     href: '/smart-trader',
     accent: 'mint',
     symbol: 'S7',
+    image: 'https://images.pexels.com/photos/7433325/pexels-photo-7433325.jpeg?auto=compress&cs=tinysrgb&w=900',
+    imageAlt: 'Confident woman using her smartphone',
     tag: 'CORE WORKSPACE',
     action: 'Explore Smart Trader',
   },
@@ -31,6 +35,8 @@ const bots: BotCard[] = [
     href: '/diamond-even',
     accent: 'violet',
     symbol: '◆',
+    image: 'https://images.pexels.com/photos/3781569/pexels-photo-3781569.jpeg?auto=compress&cs=tinysrgb&w=900',
+    imageAlt: 'Smiling woman holding a smartphone outdoors',
     tag: 'DIAMOND SERIES',
     action: 'Explore Diamond Bot',
   },
@@ -41,6 +47,8 @@ const bots: BotCard[] = [
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',
+    image: 'https://images.pexels.com/photos/9178982/pexels-photo-9178982.jpeg?auto=compress&cs=tinysrgb&w=900',
+    imageAlt: 'Woman smiling with her smartphone in daylight',
     tag: 'AI WORKSPACE',
     action: 'Explore Flash AI',
   },
@@ -51,6 +59,8 @@ const bots: BotCard[] = [
     href: '/smart-trader',
     accent: 'orange',
     symbol: '∞',
+    image: 'https://images.pexels.com/photos/3775087/pexels-photo-3775087.jpeg?auto=compress&cs=tinysrgb&w=900',
+    imageAlt: 'Cheerful woman in a blazer holding a smartphone',
     tag: 'SMART TRADER SUITE',
     action: 'Open Smart Trader',
   },
@@ -133,7 +143,11 @@ const Platform = () => {
                 <span className="tw-bot-tag">{bot.tag}</span>
                 <span className="tw-bot-index">0{index + 1}</span>
               </div>
-              <div className="tw-bot-symbol" aria-hidden="true">{bot.symbol}<span/></div>
+              <div className="tw-bot-photo">
+                <img src={bot.image} alt={bot.imageAlt} loading="lazy"/>
+                <span className="tw-bot-photo-brand"><b>{bot.symbol}</b> SEVEN 7</span>
+                <span className="tw-bot-photo-glow" aria-hidden="true"/>
+              </div>
               <div className="tw-bot-card-copy">
                 <p>{bot.eyebrow}</p>
                 <h3>{bot.title}</h3>
@@ -149,27 +163,27 @@ const Platform = () => {
         <div className="tw-victory-copy">
           <span className="tw-victory-kicker">A SEVEN 7 MOMENT</span>
           <h2 id="tw-victory-title">Big smiles.<br/><em>Bright possibilities.</em></h2>
-          <p>Meet the Diamond Bot workspace and explore how a completed demo trade can appear on your phone. Every trade is different; results are never guaranteed.</p>
-          <Link to="/diamond-even" className="tw-victory-cta">Explore Diamond Bot <b>↗</b></Link>
-          <small className="tw-victory-disclaimer">Illustrative demo example only — not a customer testimonial or a promise of future results.</small>
+          <p>See the Smart Trader workspace on mobile and explore how a settled trade is displayed. The phone artwork is an illustrative interface, not a customer result. Every trade is different and losses are possible.</p>
+          <Link to="/smart-trader" className="tw-victory-cta">Explore Smart Trader <b>↗</b></Link>
+          <small className="tw-victory-disclaimer">Illustrative Smart Trader screen only — not a verified customer testimonial or evidence of live winnings. Trading involves risk.</small>
         </div>
         <div className="tw-victory-visual">
           <div className="tw-victory-photo-wrap">
-            <img src="https://cdn.pixabay.com/photo/2015/09/05/21/26/girl-925410_1280.jpg" alt="Woman joyfully jumping outdoors in celebration" loading="lazy"/>
+            <img src="https://images.pexels.com/photos/5356720/pexels-photo-5356720.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="Joyful woman holding her smartphone outdoors" loading="lazy"/>
             <span className="tw-victory-shirt-mark">SEVEN 7</span>
             <span className="tw-victory-spark spark-one">✦</span><span className="tw-victory-spark spark-two">✧</span>
           </div>
-          <div className="tw-victory-phone" aria-label="Illustrative Diamond Bot demo win on a phone">
+          <div className="tw-victory-phone" aria-label="Illustrative Smart Trader trade result screen on a phone">
             <div className="tw-phone-speaker"/>
-            <div className="tw-phone-brand"><b>7</b><span>SEVEN 7 <small>DIAMOND BOT</small></span></div>
-            <div className="tw-phone-label">DEMO TRADE RESULT</div>
-            <div className="tw-phone-status">✓ WON</div>
+            <div className="tw-phone-brand"><b>7</b><span>SEVEN 7 <small>SMART TRADER</small></span></div>
+            <div className="tw-phone-label">TRADE RESULT · SAMPLE VIEW</div>
+            <div className="tw-phone-status">✓ SETTLED</div>
             <strong className="tw-phone-profit">+0.90 <small>USD</small></strong>
             <div className="tw-phone-divider"/>
-            <div className="tw-phone-row"><span>Contract</span><b>Even</b></div>
+            <div className="tw-phone-row"><span>Contract</span><b>Over 2</b></div>
             <div className="tw-phone-row"><span>Stake</span><b>1.00 USD</b></div>
-            <div className="tw-phone-row"><span>Platform</span><b>Deriv</b></div>
-            <small className="tw-phone-foot">Illustrative demo screen</small>
+            <div className="tw-phone-row"><span>Market</span><b>Volatility 100</b></div>
+            <small className="tw-phone-foot">Illustrative interface · not live account data</small>
           </div>
           <span className="tw-victory-confetti confetti-one">✦</span><span className="tw-victory-confetti confetti-two">✧</span>
         </div>
