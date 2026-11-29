@@ -6,6 +6,15 @@ import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intell
 import './diamond-even-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const DIAMOND_MARKETS = [
+  { symbol: 'R_10', label: 'Volatility 10 Index' }, { symbol: 'R_25', label: 'Volatility 25 Index' },
+  { symbol: 'R_50', label: 'Volatility 50 Index' }, { symbol: 'R_75', label: 'Volatility 75 Index' },
+  { symbol: 'R_100', label: 'Volatility 100 Index' }, { symbol: '1HZ10V', label: 'Volatility 10 (1s) Index' },
+  { symbol: '1HZ15V', label: 'Volatility 15 (1s) Index' }, { symbol: '1HZ25V', label: 'Volatility 25 (1s) Index' },
+  { symbol: '1HZ30V', label: 'Volatility 30 (1s) Index' }, { symbol: '1HZ50V', label: 'Volatility 50 (1s) Index' },
+  { symbol: '1HZ75V', label: 'Volatility 75 (1s) Index' }, { symbol: '1HZ90V', label: 'Volatility 90 (1s) Index' },
+  { symbol: '1HZ100V', label: 'Volatility 100 (1s) Index' },
+];
 const initialSnapshot: StrategyBotSnapshot = {
   active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD', selectedContractType: null,
   phase: 'OFFLINE', sampleCount: 0, latestDigit: null, latestParity: null, eligibleMarkets: 0, selectedMarket: null, openContractId: null,
@@ -37,6 +46,10 @@ export default function DiamondEvenDashboard() {
   const [accounts, setAccounts] = useState<DerivAccount[]>([]);
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
+  const [selectedSymbol, setSelectedSymbol] = useState('R_10');
+  const selectedSymbolRef = useRef('R_10');
+  const [liveQuote, setLiveQuote] = useState<number | null>(null);
+  const [quotePipSize, setQuotePipSize] = useState<number>(2);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [tradeAuthorized, setTradeAuthorized] = useState(false);
@@ -63,6 +76,7 @@ export default function DiamondEvenDashboard() {
         if (socketRef.current !== ws) return;
         const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'DIGITEVEN');
         sessionRef.current = session;
+        session.selectMarket(selectedSymbol);
         session.setConnected(true);
         session.requestAccountSync();
         setAccount(selected);
@@ -74,6 +88,10 @@ export default function DiamondEvenDashboard() {
         if (socketRef.current !== ws) return;
         try {
           const message = JSON.parse(String(event.data));
+          if (message.msg_type === 'tick' && message.tick?.symbol === selectedSymbolRef.current) {
+            const quote = Number(message.tick.quote);
+            if (Number.isFinite(quote)) { setLiveQuote(quote); if (Number.isInteger(Number(message.tick.pip_size))) setQuotePipSize(Number(message.tick.pip_size)); }
+          }
           sessionRef.current?.handleMessage(message);
         } catch { /* Ignore malformed WebSocket frames. */ }
       };
@@ -95,7 +113,7 @@ export default function DiamondEvenDashboard() {
       setError(cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.');
       setStatus('Connection failed');
     }
-  }, []);
+  }, [selectedSymbol]);
 
   const restoreSession = useCallback(async () => {
     if (restoringRef.current) return;
@@ -124,6 +142,14 @@ export default function DiamondEvenDashboard() {
       restoringRef.current = false;
     }
   }, [accountMode, connectAccount]);
+
+  useEffect(() => {
+    selectedSymbolRef.current = selectedSymbol;
+    setLiveQuote(null);
+    const ws = socketRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ ticks: selectedSymbol, subscribe: 1 }));
+  }, [selectedSymbol, account]);
 
   const authorizeAccount = useCallback(async () => {
     setError('');
@@ -241,6 +267,14 @@ export default function DiamondEvenDashboard() {
         <section className="seven-diamond-even__white-panel">
           <div className="seven-diamond-even__tabs" role="tablist" aria-label="Diamond Even Bot views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
+            <section className="seven-diamond-even__market-picker" aria-label="Market selection">
+              <label htmlFor="diamond-market-select">CONTRACT TYPE · VOLATILITY INDEX</label>
+              <select id="diamond-market-select" value={selectedSymbol} onChange={event => { selectedSymbolRef.current = event.target.value; setSelectedSymbol(event.target.value); sessionRef.current?.selectMarket(event.target.value); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
+                {DIAMOND_MARKETS.map(item => <option key={item.symbol} value={item.symbol}>{item.label}</option>)}
+              </select>
+              <div className="seven-diamond-even__live-price"><span><small>LIVE CURRENT PRICE</small><b>{DIAMOND_MARKETS.find(item => item.symbol === selectedSymbol)?.label}</b></span><strong>{liveQuote === null ? 'Waiting for live tick…' : liveQuote.toFixed(quotePipSize)}</strong><em>{liveQuote === null ? 'CONNECTING' : '● LIVE'}</em></div>
+              <div className="seven-diamond-even__contract-note">CONTRACT TYPE: <b>EVEN</b> · Selected market: {selectedSymbol}</div>
+            </section>
             <div className="seven-diamond-even__primary-stat"><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></div>
             <div className="seven-diamond-even__primary-stat"><small>CURRENT STAKE</small><strong>{Number(settings.stake || 0).toFixed(2) + ' ' + currency}</strong></div>
             <div className="seven-diamond-even__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + currency + ' ' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
