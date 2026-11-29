@@ -793,7 +793,7 @@ export class StrategyBotSession {
             connected: this.connected, portfolioReady: this.portfolioReady,
             selectedMarket: diagnosticMarket?.symbol ?? null,
             availableContracts: diagnosticMarket?.availableContracts ?? [],
-            requiredContracts: CONTRACTS[this.strategyId],
+            requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
