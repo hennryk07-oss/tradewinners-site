@@ -129,6 +129,7 @@ export class StrategyBotSession {
     private risk = new CapitalEfficiencyGuardian();
     private config: StrategyBotConfig | null = null;
     private selectedMarket: string | null = null;
+    private preferredMarket: string | null = null;
     private selectedContractType: string | null = null;
     private marketCursor = 0;
     // Timestamp of the most recently accepted live tick; historical warm-up never sets this.
@@ -160,6 +161,13 @@ export class StrategyBotSession {
         };
         const symbols = strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
         this.scanner = new StrategyMarketScanner(strategyId, symbols);
+    }
+
+    selectMarket(symbol: string): void {
+        if (!/^[A-Z0-9_]+$/.test(symbol) || !DEFAULT_MARKET_REGISTRY.some(item => item.symbol === symbol)) return;
+        this.preferredMarket = symbol;
+        this.selectedMarket = symbol;
+        this.publish();
     }
 
     setConnected(connected: boolean): void {
@@ -216,7 +224,7 @@ export class StrategyBotSession {
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
-        this.selectedMarket = null;
+        this.selectedMarket = this.preferredMarket;
         this.active = true;
         this.phase = 'SCANNING';
         this.lastReason = 'Background scanner started for the selected account. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
@@ -404,7 +412,7 @@ export class StrategyBotSession {
         const allMarkets = this.scanner.snapshot();
         const minimumSamples = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
-            .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
+            .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract))
             .sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.length ? markets[this.marketCursor % markets.length] : undefined;
