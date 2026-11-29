@@ -176,9 +176,10 @@ const Platform = () => {
           <div className="tw-victory-phone" aria-label="Illustrative Smart Trader trade result screen on a phone">
             <div className="tw-phone-speaker"/>
             <div className="tw-phone-brand"><b>7</b><span>SEVEN 7 <small>SMART TRADER</small></span></div>
+            <div className="tw-phone-label">ACCOUNT BALANCE · ILLUSTRATIVE VALUE</div>
+            <strong className="tw-phone-profit">$1,000.57 <small>USD</small></strong>
             <div className="tw-phone-label">TRADE RESULT · SAMPLE VIEW</div>
-            <div className="tw-phone-status">✓ SETTLED</div>
-            <strong className="tw-phone-profit">+0.90 <small>USD</small></strong>
+            <div className="tw-phone-status">✓ SETTLED · SAMPLE</div>
             <div className="tw-phone-divider"/>
             <div className="tw-phone-row"><span>Contract</span><b>Over 2</b></div>
             <div className="tw-phone-row"><span>Stake</span><b>1.00 USD</b></div>
