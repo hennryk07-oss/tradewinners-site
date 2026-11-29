@@ -493,3 +493,4 @@ export default {
 
 
 export { BotController } from './trading/bot-controller';
+export { OddMasterBackgroundWorker } from './ai-odd-master/background-worker';
