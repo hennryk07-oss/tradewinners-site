@@ -184,6 +184,14 @@ export default function DiamondEvenDashboard() {
     }
   }, [restoreSession]);
 
+  useEffect(() => () => {
+    if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = null;
+    sessionRef.current?.stop('Diamond Even dashboard closed.');
+    socketRef.current?.close();
+    socketRef.current = null;
+  }, []);
+
   useEffect(() => {
     void restoreSession();
     try { setTradeAuthorized(localStorage.getItem('seven7_diamond_even_trade_authorized') === '1'); } catch { setTradeAuthorized(false); }
