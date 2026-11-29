@@ -173,13 +173,35 @@ const SmartTrader = () => {
     }, [log]);
 
     const playLossSound = useCallback(() => {
-        const audio = lossAudio.current;
-        if (!audio) return;
-        audio.volume = 1;
-        audio.currentTime = 0;
-        void audio.play().catch(() => {
-            log('Loss audio could not play in this browser session.');
-        });
+        // A soft, descending three-note chime: gentle feedback without a harsh alarm.
+        try {
+            const AudioContextClass = window.AudioContext;
+            if (!AudioContextClass) return;
+            const context = new AudioContextClass();
+            const now = context.currentTime;
+            const master = context.createGain();
+            master.gain.setValueAtTime(0.0001, now);
+            master.gain.exponentialRampToValueAtTime(0.12, now + 0.035);
+            master.gain.exponentialRampToValueAtTime(0.0001, now + 0.82);
+            master.connect(context.destination);
+            [587.33, 493.88, 392.00].forEach((frequency, index) => {
+                const oscillator = context.createOscillator();
+                const noteGain = context.createGain();
+                const start = now + index * 0.19;
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(frequency, start);
+                noteGain.gain.setValueAtTime(0.0001, start);
+                noteGain.gain.exponentialRampToValueAtTime(0.55, start + 0.025);
+                noteGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.34);
+                oscillator.connect(noteGain);
+                noteGain.connect(master);
+                oscillator.start(start);
+                oscillator.stop(start + 0.36);
+            });
+            window.setTimeout(() => { void context.close(); }, 1100);
+        } catch {
+            log('Loss chime is unavailable in this browser session.');
+        }
     }, [log]);
 
     const recordTradingEvent = useCallback((eventType: string, eventId: string, details: Record<string, unknown>) => {
