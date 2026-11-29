@@ -256,7 +256,7 @@ export class StrategyBotSession {
 
     handleMessage(data: any): void {
         if (!data) return;
-        if (this.phase === 'REQUESTING_QUOTES' && this.pending && Date.now() - this.pending.createdAt >= PROPOSAL_RESPONSE_TIMEOUT_MS) {
+        if (this.phase === 'REQUESTING_QUOTES' && this.pending && Date.now() - this.pending.createdAt >= (this.sniperParity ? 2500 : PROPOSAL_RESPONSE_TIMEOUT_MS)) {
             this.expirePendingProposals();
         }
         if (data.msg_type === 'balance' && data.balance) {
@@ -531,7 +531,7 @@ export class StrategyBotSession {
         this.lastProposalAt = Date.now();
         this.selectedMarket = market.symbol;
         if (this.proposalTimeout) clearTimeout(this.proposalTimeout);
-        this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), PROPOSAL_RESPONSE_TIMEOUT_MS);
+        this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), this.sniperParity ? 2500 : PROPOSAL_RESPONSE_TIMEOUT_MS);
         this.phase = 'REQUESTING_QUOTES';
         this.lastReason = 'Checking live executable quotes for the selected strategy.';
         const sent = [...byContract.values()].every(request => this.send(request));
@@ -554,7 +554,7 @@ export class StrategyBotSession {
         this.forgetProposalSubscriptions(pending);
         this.pending = null;
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
-        this.lastReason = `Deriv proposal timed out after ${Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; scanning will continue.`;
+        this.lastReason = `Deriv proposal timed out after ${this.sniperParity ? '2.5' : Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; scanning will continue.`;
         this.publish();
     }
 
@@ -601,12 +601,15 @@ export class StrategyBotSession {
         // protection remain mandatory before every purchase.
         if (candidate && sniperAnalysis) {
             const expectedParityContract = latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD';
-            if (!sniperAnalysis.entryEligible || candidate.contractType !== expectedParityContract) {
-                this.lastReason = 'Live parity changed or sniper timing expired before purchase. Discarding the stale proposal.';
+            const quotedSpotTime = Number(pending.quotes[candidate.contractType]?.spot_time);
+            const tickQuoteAge = Math.abs(quotedSpotTime - latestSample.epoch);
+            if (!sniperAnalysis.entryEligible || candidate.contractType !== expectedParityContract ||
+                !Number.isFinite(quotedSpotTime) || tickQuoteAge > 1.5) {
+                this.lastReason = 'Live parity or market tick changed while the quote was in flight. Stale proposal discarded; no late purchase sent.';
                 this.forgetProposalSubscriptions(pending); this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
             }
-            this.lastReason = 'Live digit ' + latestSample.digit + ' confirmed ' + expectedParityContract + '. Submitting the fresh one-tick proposal after quote and risk validation.';
+            this.lastReason = 'Live digit ' + latestSample.digit + ' confirmed ' + expectedParityContract + '. Tick-matched Deriv quote and capital checks passed; submitting now.';
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
