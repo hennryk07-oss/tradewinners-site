@@ -169,3 +169,24 @@
 @media(max-width:900px) { .tw-victory { grid-template-columns:1fr; gap:12px; }.tw-victory-copy { max-width:600px; }.tw-victory-visual { min-height:360px; }.tw-victory-photo-wrap { width:82%; margin-right:10%; } }
 @media(max-width:600px) { .tw-victory { margin:0 12px 45px; padding:28px 19px 25px; border-radius:16px; }.tw-victory h2 { font-size:35px; }.tw-victory-visual { min-height:300px; margin:4px -5px 0; }.tw-victory-photo-wrap { width:88%; height:260px; margin-right:8%; border-width:4px; }.tw-victory-phone { width:148px; min-height:225px; right:-2px; bottom:-6px; padding:14px 10px 9px; border-width:4px; }.tw-phone-profit { font-size:22px; }.tw-phone-row { font-size:6px; }.tw-victory-shirt-mark { font-size:6px; left:21%; top:30%; } }
 @media(prefers-reduced-motion:reduce) { .tw-victory * { animation:none!important; transition:none!important; } }
+
+
+/* Photo-led SEVEN 7 workspace cards */
+.tw-bot-card { min-height: 390px; padding: 14px; }
+.tw-bot-photo { height: 172px; margin: 10px 0 17px; position: relative; overflow: hidden; border-radius: 12px; background: #e8edf4; isolation: isolate; }
+.tw-bot-photo img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center 34%; transition: transform .45s ease; }
+.tw-bot-card:hover .tw-bot-photo img { transform: scale(1.055); }
+.tw-bot-photo:after { content: ''; position: absolute; inset: 35% 0 0; z-index: 1; background: linear-gradient(transparent,#081b31a8); pointer-events: none; }
+.tw-bot-photo-brand { position: absolute; z-index: 2; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; border: 1px solid #ffffff75; border-radius: 7px; color: #fff; background: #0b2238b8; backdrop-filter: blur(8px); font: 900 8px Manrope; letter-spacing: .13em; }
+.tw-bot-photo-brand b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; color: #123047; background: #fff; font-size: 12px; }
+.tw-bot-photo-glow { position: absolute; z-index: 2; top: 10px; right: 10px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px #ffffff35; }
+.tw-bot-card-copy>p { font-size: 7px; }
+.tw-bot-card h3 { font-size: 21px; }
+.tw-bot-description { font-size: 9px; }
+.tw-victory-photo-wrap img { object-position: 52% 42%; }
+.tw-victory-shirt-mark { left: 20%; top: 40%; transform: rotate(-3deg); }
+.tw-phone-label { font-size: 5.8px; }
+.tw-phone-foot { line-height: 1.4; }
+@media(max-width:1150px) { .tw-bot-card { min-height: 380px; } .tw-bot-photo { height: 160px; } }
+@media(max-width:760px) { .tw-bot-card { min-height: 365px; padding: 11px; } .tw-bot-photo { height: 135px; margin: 9px 0 13px; border-radius: 10px; } .tw-bot-photo-brand { left: 7px; bottom: 7px; padding: 5px 7px; font-size: 7px; } .tw-bot-card h3 { font-size: 17px; } .tw-bot-description { font-size: 8px; } }
+@media(max-width:390px) { .tw-bot-card { min-height: 340px; } .tw-bot-photo { height: 165px; } }
