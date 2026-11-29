@@ -200,8 +200,8 @@ export class StrategyBotSession {
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) return this.reject('Target profit must be a positive amount.');
-        if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
-            return this.reject('Consecutive-loss limit must be between one and three.');
+        if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000) {
+            return this.reject('Consecutive-loss safety limit must be between one and one thousand.');
         }
         if (this.strategyId === 'in-out' && (!config.barriers ||
             !Number.isFinite(config.barriers.lowerBarrier) ||
@@ -563,13 +563,12 @@ export class StrategyBotSession {
         const candidate = evaluation.candidate;
         const sniperAnalysis = this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN'
             ? runDiamondEvenSniperAnalysis(latestSamples) : null;
-        if (candidate && sniperAnalysis && !sniperAnalysis.entryEligible) {
-            this.lastReason = 'Diamond Even Sniper Analysis paused this entry: ' + sniperAnalysis.reason;
-            this.forgetProposalSubscriptions(pending);
-            this.pending = null;
-            this.phase = this.active ? 'SCANNING' : 'STOPPED';
-            this.publish();
-            return;
+        // Sniper analysis remains visible diagnostic intelligence, not a second hard veto.
+        // Qualified engine candidates still pass live-tick freshness, quote, contract and capital checks.
+        if (candidate && sniperAnalysis) {
+            this.lastReason = sniperAnalysis.entryEligible
+                ? 'Sniper timing aligned. Submitting the qualified Even proposal immediately.'
+                : 'Qualified Even proposal passed the strategy engine; sniper diagnostics: ' + sniperAnalysis.reason;
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
