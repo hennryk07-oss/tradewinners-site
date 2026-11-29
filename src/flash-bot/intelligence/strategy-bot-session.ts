@@ -127,6 +127,8 @@ export class StrategyBotSession {
     private selectedMarket: string | null = null;
     private selectedContractType: string | null = null;
     private marketCursor = 0;
+    // Timestamp of the most recently accepted live tick; historical warm-up never sets this.
+    private lastLiveTickAt = 0;
     private readonly accountId: string;
     private readonly accountType: 'demo' | 'real';
     private riskDayKey = new Date().toISOString().slice(0, 10);
@@ -267,6 +269,7 @@ export class StrategyBotSession {
         }
 
         const scan = this.scanner.handleMessage(data, this.send);
+        if (data.msg_type === 'tick' && scan !== null) this.lastLiveTickAt = Date.now();
         if (scan && this.active) this.tryRequestProposal();
 
         if (data.error && this.pending) {
@@ -701,6 +704,23 @@ export class StrategyBotSession {
         for (let i = this.dailyResults.length - 1; i >= 0 && this.dailyResults[i] < 0; i--) count++;
         return count;
     }
+    /** Build hidden Hybrid AI diagnostics from the same verified scanner feed.
+     * Only accepted live tick messages can make the Sniper layer live-ready.
+     */
+    private evaluateHybridAnalysis(samples: TickSample[]): HybridAIAnalysisSnapshot {
+        const latest = samples[samples.length - 1];
+        const previous = samples[samples.length - 2];
+        const isFlashComboTrigger = this.strategyId === 'flash-combo' &&
+            latest !== undefined && (latest.digit === 2 || latest.digit === 8) &&
+            previous?.digit !== latest.digit;
+        return evaluateHybridAIBackground(samples, {
+            connected: this.connected,
+            portfolioReady: this.portfolioReady,
+            liveTick: this.active && Date.now() - this.lastLiveTickAt <= 3000,
+            selectedDigit: isFlashComboTrigger ? latest!.digit : null,
+        });
+    }
+
     private publish(): void {
         const snapshots = this.scanner.snapshot();
         const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
@@ -747,9 +767,7 @@ export class StrategyBotSession {
             lastReason: this.lastReason,
             history: [...this.history],
             backgroundLayers,
-            hybridAIAnalysis: evaluateHybridAIBackground(diagnosticSamples, {
-                connected: this.connected, portfolioReady: this.portfolioReady, liveTick: false,
-            }),
+            hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
             ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
         });
     }
@@ -791,9 +809,7 @@ export class StrategyBotSession {
             openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
-            hybridAIAnalysis: evaluateHybridAIBackground(diagnosticSamples, {
-                connected: this.connected, portfolioReady: this.portfolioReady, liveTick: false,
-            }),
+            hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
             ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
         };
     }
