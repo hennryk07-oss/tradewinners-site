@@ -428,9 +428,18 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
-        // Parity has its own expiry-aligned out-of-sample evidence gate below.
-        // The generic price-volatility classifier is not an appropriate entry
-        // gate for Even/Odd digit outcomes.
+        const isDiamondEven = this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN';
+        if (isDiamondEven) {
+            const sniper = runDiamondEvenSniperAnalysis(samples);
+            if (!sniper.entryEligible) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Sniper engines are monitoring live digits. ' + sniper.reason;
+                return;
+            }
+            this.lastReason = 'Sniper target selected: ' + sniper.selectedEvenDigit + '. Requesting a fresh one-tick EVEN quote.';
+        }
+        // Parity digit timing is handled by Diamond's dedicated sniper pipeline.
+        // Other strategy families retain their existing market-regime checks.
         if (this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
             if (!regimeGate.allowed) {
@@ -563,17 +572,17 @@ export class StrategyBotSession {
             this.strategyId,
             pending.samples,
             pending.quotes,
-            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : {}) },
+            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
         );
         const candidate = evaluation.candidate;
         const sniperAnalysis = this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN'
             ? runDiamondEvenSniperAnalysis(latestSamples) : null;
-        // Sniper analysis remains visible diagnostic intelligence, not a second hard veto.
-        // Qualified engine candidates still pass live-tick freshness, quote, contract and capital checks.
+        // Diamond's sniper pipeline is the entry selector. Historical holdout statistics
+        // remain diagnostic context for this bot; they do not create an endless second veto.
+        // Fresh quotes, exact DIGITEVEN contract validation, one-tick duration and capital
+        // protection remain mandatory before every purchase.
         if (candidate && sniperAnalysis) {
-            this.lastReason = sniperAnalysis.entryEligible
-                ? 'Sniper timing aligned. Submitting the qualified Even proposal immediately.'
-                : 'Qualified Even proposal passed the strategy engine; sniper diagnostics: ' + sniperAnalysis.reason;
+            this.lastReason = 'Sniper target ' + (sniperAnalysis.selectedEvenDigit ?? '—') + ' selected. Submitting the fresh EVEN proposal after quote and risk validation.';
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
@@ -848,6 +857,7 @@ export class StrategyBotSession {
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
             ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
+            ...(this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { diamondEvenSniperAnalysis: runDiamondEvenSniperAnalysis(diagnosticSamples) } : {}),
         };
     }
 }
