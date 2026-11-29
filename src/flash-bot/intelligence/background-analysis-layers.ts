@@ -21,6 +21,7 @@ export type BackgroundLayerInput = {
     proposalEdgeCleared: boolean;
     riskAllowed: boolean;
     nowEpoch?: number;
+    includeDiamondEvenSniper?: boolean;
 };
 
 const result = (id: number, name: string, status: BackgroundLayerStatus, detail: string): BackgroundLayerResult =>
@@ -89,6 +90,7 @@ export function evaluateBackgroundLayers(input: BackgroundLayerInput): Backgroun
         result(16, 'Chronological holdout evidence', count >= input.minimumSamples && holdoutCount >= 20 ? 'READY' : 'WAITING', holdoutCount + ' untouched holdout observations available'),
         result(17, 'Fresh proposal and payout edge', input.proposalFresh && input.proposalEdgeCleared ? 'READY' : 'WAITING', input.proposalFresh ? (input.proposalEdgeCleared ? 'Fresh proposal cleared the strategy edge check' : 'Proposal received; edge validation is pending or failed') : 'Waiting for fresh contract-matched proposal'),
         result(18, 'Capital protection', input.riskAllowed ? 'READY' : 'WAITING', input.riskAllowed ? 'Configured stake and loss limits permit evaluation' : 'Waiting for account/risk readiness'),
+        ...(input.includeDiamondEvenSniper ? [
         result(19, 'Timing Engine', fresh && latest?.digit % 2 === 0 ? 'READY' : 'WAITING', fresh ? (latest?.digit % 2 === 0 ? 'Fresh Even last-digit timing trigger' : 'Waiting for an Even last-digit trigger') : 'Waiting for a fresh live tick'),
         result(20, 'Sniper Analysis Engine', count >= 100 && fresh && latest?.digit % 2 === 0 && drift <= 0.35 && longestStreak <= 3 ? 'READY' : count ? 'WAITING' : 'WAITING', count >= 100 ? 'Evaluating Even-digit recency, distribution drift and repetition before entry' : 'Collecting the minimum tick sample for sniper analysis'),
         result(21, 'Fetching Digit Engine', count ? 'READY' : 'WAITING', count ? 'Live tick stream contains ' + count + ' valid extracted digits' : 'Waiting for live Deriv ticks'),
@@ -99,7 +101,8 @@ export function evaluateBackgroundLayers(input: BackgroundLayerInput): Backgroun
         result(26, 'Digit Recognition Engine', validRatio >= 0.98 && count ? 'READY' : count ? 'BLOCKED' : 'WAITING', count ? Math.round(validRatio * 100) + '% valid digit observations' : 'Waiting for digit observations'),
         result(27, 'Digit Picker Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Candidate ranking restricted to digits 0, 2, 4, 6 and 8' : 'Waiting for enough observations to rank Even digits'),
         result(28, 'Repetition Detection Engine', count ? 'READY' : 'WAITING', count ? 'Latest same-digit streak: ' + currentStreak + '; longest streak: ' + longestStreak : 'Waiting for repetition history'),
-        result(29, 'AI Prediction Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Statistical context assembled; descriptive analysis only, not a guaranteed next-tick prediction' : 'Waiting for sufficient historical context'),
+        result(29, 'AI Prediction Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Statistical context assembled; descriptive analysis only, not a guaranteed next-tick prediction' : 'Waiting for sufficient historical context')
+        ] : []),
     ];
 }
 
