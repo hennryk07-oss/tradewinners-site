@@ -37,3 +37,5 @@
 .seven-diamond-even__trade-loader{position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,#58b7ff,#61e5a9,transparent);background-size:200% 100%;animation:diamond-loading 1s linear infinite}
 @keyframes diamond-orbit-cw{to{transform:rotate(360deg)}}@keyframes diamond-orbit-ccw{to{transform:rotate(-360deg)}}@keyframes diamond-loading{to{background-position:-200% 0}}
 @media(max-width:600px){.seven-diamond-even__sniper{margin:12px 10px;padding:13px;gap:12px}.seven-diamond-even__sniper-orbit{flex-basis:62px;width:62px;height:62px}.seven-diamond-even__sniper-copy strong{font-size:11px}}
+
+.seven-diamond-even__sniper-meta{width:100%;margin-left:92px;margin-top:-8px;color:#aebbd1;font-size:10px;line-height:1.5}.seven-diamond-even__sniper-meta b{color:#fff;font-variant-numeric:tabular-nums}@media(max-width:600px){.seven-diamond-even__sniper-meta{margin-left:74px}}

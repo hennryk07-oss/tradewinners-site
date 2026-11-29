@@ -59,11 +59,17 @@ export default function DiamondEvenDashboard() {
   const socketRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const restoringRef = useRef(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptsRef = useRef(0);
 
   const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
+    if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = null;
     sessionRef.current?.stop('Switching the selected Deriv account.');
     sessionRef.current = null;
-    socketRef.current?.close();
+    const previousSocket = socketRef.current;
+    socketRef.current = null;
+    previousSocket?.close();
     setAccount(null);
     setConnecting(true);
     setError('');
@@ -74,6 +80,7 @@ export default function DiamondEvenDashboard() {
       socketRef.current = ws;
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
+        reconnectAttemptsRef.current = 0;
         const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'DIGITEVEN');
         sessionRef.current = session;
         session.selectMarket(selectedSymbolRef.current);
@@ -106,7 +113,19 @@ export default function DiamondEvenDashboard() {
         if (socketRef.current !== ws) return;
         sessionRef.current?.setConnected(false);
         setConnecting(false);
-        setStatus('Deriv disconnected · new purchases stopped');
+        setStatus('Deriv connection interrupted · attempting secure reconnect');
+        // A fresh OTP URL is requested on every retry. The bot is not auto-started
+        // after reconnect; portfolio reconciliation and an explicit Start are required.
+        if (reconnectAttemptsRef.current < 5) {
+          reconnectAttemptsRef.current += 1;
+          const delay = Math.min(1500 * reconnectAttemptsRef.current, 8000);
+          reconnectTimerRef.current = window.setTimeout(() => {
+            reconnectTimerRef.current = null;
+            if (socketRef.current === ws) void connectAccount(selected, accessToken);
+          }, delay);
+        } else {
+          setStatus('Deriv could not reconnect after five attempts. Reauthorize or reconnect the account.');
+        }
       };
     } catch (cause) {
       setConnecting(false);
@@ -164,6 +183,14 @@ export default function DiamondEvenDashboard() {
       setStatus('Authorization failed');
     }
   }, [restoreSession]);
+
+  useEffect(() => () => {
+    if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = null;
+    sessionRef.current?.stop('Diamond Even dashboard closed.');
+    socketRef.current?.close();
+    socketRef.current = null;
+  }, []);
 
   useEffect(() => {
     void restoreSession();
@@ -296,15 +323,8 @@ export default function DiamondEvenDashboard() {
                 {DIAMOND_MARKETS.map(item => <option key={item.symbol} value={item.symbol}>{item.label}</option>)}
               </select>
               <div className="seven-diamond-even__live-price"><span><small>LIVE CURRENT PRICE</small><b>{DIAMOND_MARKETS.find(item => item.symbol === selectedSymbol)?.label}</b></span><strong>{liveQuote === null ? 'Waiting for live tick…' : liveQuote.toFixed(quotePipSize)}</strong><em>{liveQuote === null ? 'CONNECTING' : '● LIVE'}</em></div>
-              <div className="seven-diamond-even__contract-note">CONTRACT TYPE: <b>EVEN</b> · Selected market: {selectedSymbol}</div>
+              <div className="seven-diamond-even__sniper-meta">Selected Even target: <b>{snapshot.diamondEvenSniperAnalysis?.selectedEvenDigit ?? '—'}</b> · Live market: <b>{selectedSymbol}</b></div>
             </section>
-            <div className="seven-diamond-even__primary-stat"><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></div>
-            <div className="seven-diamond-even__primary-stat"><small>CURRENT STAKE</small><strong>{Number(settings.stake || 0).toFixed(2) + ' ' + currency}</strong></div>
-            <div className="seven-diamond-even__primary-stat"><small>LAST TRADE RESULT</small><strong className={snapshot.history[0]?.pnl > 0 ? 'positive' : snapshot.history[0]?.pnl < 0 ? 'negative' : ''}>{snapshot.history[0] ? (snapshot.history[0].pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(snapshot.history[0].pnl).toFixed(2) : 'Awaiting first settlement'}</strong></div>
-            <div className="seven-diamond-even__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + currency + ' ' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
-            <div className="seven-diamond-even__detail-grid">
-              <article><small>MARKET</small><strong>{snapshot.selectedMarket || 'Scanning supported volatility markets'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live Deriv ticks' : 'Waiting for connection'}</strong></article><article><small>TRADE TYPE</small><strong>EVEN</strong></article><article><small>CONTRACT</small><strong>EVEN</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Validating live proposal' : snapshot.active ? (snapshot.lastReason || 'Scanning for a qualified Even setup') : (snapshot.lastReason || 'Bot is idle')}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
-            </div>
           </> : <div className="seven-diamond-even__history-view"><div className="seven-diamond-even__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.filter(item => item.contractType === 'DIGITEVEN').length ? snapshot.history.filter(item => item.contractType === 'DIGITEVEN').map(item => <div className="seven-diamond-even__history-row" key={item.contractId}><span><b>EVEN</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-diamond-even__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>
         <Link className="seven-diamond-even__back" to="/">← Back to SEVEN 7 homepage</Link>
