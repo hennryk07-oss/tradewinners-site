@@ -6,26 +6,18 @@ import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intell
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
-type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId;
+type TerminalStrategyId = DigitComboStrategyId;
 import './strategy-terminal.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 
-const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    'rise-fall': { number: '05', name: 'Rise / Fall AI Switcher', subtitle: 'Completed candle direction', contracts: 'CALL · PUT', duration: '1 tick', detail: 'A completed five-tick candle selects direction. MACD, RSI and Balance of Power are informational background indicators.' },
-};
-
-const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
+const digitComboEngines: Partial<Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }>> = {
     'over2-under7': { number: '02', name: 'Over 2 / Under 7 Pro', subtitle: 'Two-sided digit strategy', contracts: 'DIGITOVER 2 · DIGITUNDER 7', duration: '1 tick', detail: 'Evaluates both exact digit contracts against an untouched historical holdout and fresh streamed Deriv proposals.' },
     'over5-under5': { number: '03', name: 'Over 5 / Under 5 Automated Pro', subtitle: 'Balanced digit barrier strategy', contracts: 'DIGITOVER 5 · DIGITUNDER 5', duration: '1 tick', detail: 'Evaluates Over 5 and Under 5 independently; equality with barrier 5 is not a win for either contract.' },
     'over3-under8': { number: '04', name: 'Over 3 / Under 8 Automated Scalper', subtitle: 'One-tick digit strategy', contracts: 'DIGITOVER 3 · DIGITUNDER 8', duration: '1 tick', detail: 'Requires Deriv contract availability, fresh quotes and conservative holdout evidence before a demo entry.' },
     'even-under7': { number: '06', name: 'Even / Under 7 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITEVEN · DIGITUNDER 7', duration: '1 tick', detail: 'Compares parity and digit-under legs separately and selects only a leg that clears the proposal break-even gate.' },
-    'odd-over1': { number: '07', name: 'Odd / Over 1 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITODD · DIGITOVER 1', duration: '1 tick', detail: 'Compares parity and digit-over legs separately and requires a fresh, contract-matched streamed proposal.' },
 };
-const engines: Record<TerminalStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    ...digitComboEngines,
-    ...legacyEngines,
-};
+const engines = digitComboEngines;
 
 const initialSnapshot: StrategyBotSnapshot = {
     active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
