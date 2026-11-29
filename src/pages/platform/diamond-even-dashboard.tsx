@@ -148,10 +148,10 @@ export default function DiamondEvenDashboard() {
     };
     const onAuthFailed = () => setTradeAuthorized(false);
     window.addEventListener('seven7-deriv-authorized', onAuthorized);
-    window.addEventListener('seven7-even-odd-auth-failed', onAuthFailed);
+    window.addEventListener('seven7-diamond-even-auth-failed', onAuthFailed);
     return () => {
       window.removeEventListener('seven7-deriv-authorized', onAuthorized);
-      window.removeEventListener('seven7-even-odd-auth-failed', onAuthFailed);
+      window.removeEventListener('seven7-diamond-even-auth-failed', onAuthFailed);
       sessionRef.current?.stop('Diamond Even Bot dashboard closed. Any open contract will settle normally.');
       socketRef.current?.close();
       socketRef.current = null;
