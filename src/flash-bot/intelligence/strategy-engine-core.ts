@@ -25,6 +25,8 @@ export type StrategyEngineConfig = {
     nowEpoch?: number;
     minimumExpectedNet?: number;
     barriers?: InOutBarrierConfig;
+    /** Internal strategy-session contract allowlist; never supplied by dashboard input. */
+    allowedContracts?: readonly StrategyContractType[];
 };
 export type StrategyTradeCandidate = {
     strategyId: NewStrategyId;
@@ -158,7 +160,7 @@ export function evaluateStrategyEngine(
     const rejected: { contractType: string; reason: string }[] = [];
     const candidates: StrategyTradeCandidate[] = [];
     const candleAnalysis = strategyId === 'rise-fall' || strategyId === 'flash-combo' ? analyzeCandlestickIntelligence(samples) : null;
-    for (const contractType of CONTRACTS[strategyId]) {
+    for (const contractType of (config.allowedContracts?.length ? config.allowedContracts : CONTRACTS[strategyId])) {
         if (candleAnalysis && (contractType === 'CALL' || contractType === 'PUT') && (!candleAnalysis.ready || candleAnalysis.direction !== contractType)) {
             rejected.push({ contractType, reason: candleAnalysis.reason });
             continue;
