@@ -21,3 +21,19 @@
 .seven-diamond-even__engine-status{margin:0 15px 15px;padding:12px 14px;border:1px solid #e6eaf0;border-radius:9px;background:#f8f9fb}.seven-diamond-even__engine-status small{display:block;color:#858da0;font-size:9px;font-weight:900;letter-spacing:.1em}.seven-diamond-even__engine-status p{margin:7px 0;color:#263247;font-size:11px;line-height:1.6}.seven-diamond-even__engine-status span{font-size:9px;color:#8a92a1}
 
 .seven-diamond-even__market-picker{margin:14px 15px;padding:15px;border:1px solid #e2e5e9;border-radius:9px;background:#fbfcfe;display:grid;gap:9px}.seven-diamond-even__market-picker>label{font-size:9px;font-weight:900;letter-spacing:.1em;color:#6e7785}.seven-diamond-even__market-picker select{width:100%;height:48px;padding:0 12px;border:1px solid #d9dde3;border-radius:8px;background:#fff;color:#202833;font-size:14px;font-weight:700}.seven-diamond-even__live-price{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border-radius:8px;background:#fff;border:1px solid #e8ebef}.seven-diamond-even__live-price span{display:grid;gap:5px}.seven-diamond-even__live-price small{font-size:9px;letter-spacing:.09em;color:#818b99}.seven-diamond-even__live-price b{font-size:11px;color:#344052}.seven-diamond-even__live-price strong{font-size:clamp(18px,4vw,24px);color:#151b24;font-variant-numeric:tabular-nums}.seven-diamond-even__live-price em{font-style:normal;font-size:9px;font-weight:900;color:#09865d;white-space:nowrap}.seven-diamond-even__contract-note{font-size:10px;color:#727d8c}.seven-diamond-even__contract-note b{color:#087b43}@media(max-width:600px){.seven-diamond-even__market-picker{margin:12px 10px;padding:12px}.seven-diamond-even__live-price{flex-wrap:wrap}}
+
+.seven-diamond-even__sniper{position:relative;display:flex;align-items:center;gap:16px;margin:14px 15px;padding:16px;border:1px solid #e4e8f0;border-radius:12px;background:linear-gradient(115deg,#101a35,#1d2c50);color:#fff;overflow:hidden;min-height:112px}
+.seven-diamond-even__sniper-orbit{position:relative;flex:0 0 76px;width:76px;height:76px;display:grid;place-items:center}
+.seven-diamond-even__sniper-orbit b{z-index:2;width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#26395f;font-size:23px;box-shadow:0 0 22px #7aaaff55}
+.seven-diamond-even__sniper-orbit span{position:absolute;inset:2px;border:2px solid transparent;border-top-color:#6eb8ff;border-right-color:#6eb8ff;border-radius:50%;opacity:.8}
+.seven-diamond-even__sniper-orbit .orbit-counterclockwise{inset:10px;border-top-color:#e2c879;border-right-color:transparent;border-bottom-color:#e2c879}
+.seven-diamond-even__sniper.is-scanning .orbit-clockwise{animation:diamond-orbit-cw 1.7s linear infinite}
+.seven-diamond-even__sniper.is-scanning .orbit-counterclockwise{animation:diamond-orbit-ccw 1.25s linear infinite}
+.seven-diamond-even__sniper.is-buying{border-color:#46d99b;box-shadow:0 0 20px #32d69a22}
+.seven-diamond-even__sniper-copy{min-width:0;display:grid;gap:6px}
+.seven-diamond-even__sniper-copy small{font-size:9px;letter-spacing:.13em;color:#a9c8ff;font-weight:900}
+.seven-diamond-even__sniper-copy strong{font-size:13px;letter-spacing:.04em;color:#fff}
+.seven-diamond-even__sniper-copy span{font-size:10px;line-height:1.5;color:#c3cce0}
+.seven-diamond-even__trade-loader{position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,transparent,#58b7ff,#61e5a9,transparent);background-size:200% 100%;animation:diamond-loading 1s linear infinite}
+@keyframes diamond-orbit-cw{to{transform:rotate(360deg)}}@keyframes diamond-orbit-ccw{to{transform:rotate(-360deg)}}@keyframes diamond-loading{to{background-position:-200% 0}}
+@media(max-width:600px){.seven-diamond-even__sniper{margin:12px 10px;padding:13px;gap:12px}.seven-diamond-even__sniper-orbit{flex-basis:62px;width:62px;height:62px}.seven-diamond-even__sniper-copy strong{font-size:11px}}
