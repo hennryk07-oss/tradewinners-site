@@ -220,8 +220,7 @@ export default function DiamondEvenDashboard() {
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
         !Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 ||
-        !Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0 ||
-        false) {
+        !Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0) {
       setError('Check your stake, stop-loss, target-profit and consecutive-loss settings.');
       return;
     }
