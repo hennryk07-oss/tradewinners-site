@@ -14,6 +14,7 @@ import {
     type SmartTraderOptions,
     type SmartTraderTick,
 } from '@/flash-bot/intelligence/smart-trader-engine';
+import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
@@ -68,6 +69,8 @@ const SmartTrader = () => {
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
     const sniperReady = useRef(false);
+    // Background-only Hybrid AI diagnostics; never bypasses the existing strategy or risk gates.
+    const hybridAIAnalysis = useRef<HybridAIAnalysisSnapshot | null>(null);
     const previousLiveDigit = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
     const winAudio = useRef<HTMLAudioElement | null>(null);
@@ -376,6 +379,10 @@ const SmartTrader = () => {
                     epoch: Number(times[index] || 0),
                 })).filter(item => Number.isFinite(item.quote)).slice(-600);
                 setTickCount(samples.current.length);
+                hybridAIAnalysis.current = evaluateHybridAIBackground(samples.current, {
+                    connected: true, portfolioReady: portfolioClearRef.current, liveTick: false,
+                    selectedDigit: null,
+                });
                 setChartValues(prices.map(Number).filter(Number.isFinite).slice(-90));
                 send({ ticks: marketRef.current, subscribe: 1, req_id: ++reqId.current });
                 setSignal('History loaded · waiting for live ticks');
@@ -391,6 +398,14 @@ const SmartTrader = () => {
                 previousLiveDigit.current = digit;
                 const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
                 samples.current = [...samples.current, sample].slice(-600);
+                const activeOptions = latestOptions.current;
+                hybridAIAnalysis.current = evaluateHybridAIBackground(samples.current, {
+                    connected: true,
+                    portfolioReady: portfolioClearRef.current,
+                    liveTick: true,
+                    selectedDigit: activeOptions && ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(activeOptions.contractType)
+                        ? Number(activeOptions.barrier) : null,
+                });
                 setTickCount(samples.current.length);
                 setLatestQuote(quote.toFixed(pip));
                 setLastDigit(String(digit));
@@ -810,6 +825,7 @@ const SmartTrader = () => {
         pendingProposalId.current = 0;
         pendingBuyId.current = 0;
         sniperReady.current = false;
+        hybridAIAnalysis.current = null;
         previousLiveDigit.current = null;
         running.current = true;
         setIsRunning(true);
