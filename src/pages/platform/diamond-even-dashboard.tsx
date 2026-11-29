@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
-import './even-odd-dashboard.scss';
+import './diamond-even-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const initialSnapshot: StrategyBotSnapshot = {
@@ -68,7 +68,7 @@ export default function DiamondEvenDashboard() {
         setAccount(selected);
         setConnecting(false);
         setStatus('Connected · checking balance and open contracts');
-        try { localStorage.setItem('active_loginid', selected.account_id); } catch { /* Account selection remains active for this page. */ }
+        try { localStorage.setItem('seven7_diamond_even_active_loginid', selected.account_id); } catch { /* Account selection remains active for this page. */ }
       };
       ws.onmessage = event => {
         if (socketRef.current !== ws) return;
@@ -108,7 +108,7 @@ export default function DiamondEvenDashboard() {
       }
       const list = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
       setAccounts(list);
-      const stored = localStorage.getItem('active_loginid');
+      const stored = localStorage.getItem('seven7_diamond_even_active_loginid');
       const selected = list.find(item => item.account_type === accountMode && item.account_id === stored)
         || list.find(item => item.account_type === accountMode);
       if (!selected) {
