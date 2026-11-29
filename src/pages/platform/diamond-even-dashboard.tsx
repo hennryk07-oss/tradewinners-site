@@ -148,10 +148,10 @@ export default function DiamondEvenDashboard() {
     };
     const onAuthFailed = () => setTradeAuthorized(false);
     window.addEventListener('seven7-deriv-authorized', onAuthorized);
-    window.addEventListener('seven7-even-odd-auth-failed', onAuthFailed);
+    window.addEventListener('seven7-diamond-even-auth-failed', onAuthFailed);
     return () => {
       window.removeEventListener('seven7-deriv-authorized', onAuthorized);
-      window.removeEventListener('seven7-even-odd-auth-failed', onAuthFailed);
+      window.removeEventListener('seven7-diamond-even-auth-failed', onAuthFailed);
       sessionRef.current?.stop('Diamond Even Bot dashboard closed. Any open contract will settle normally.');
       socketRef.current?.close();
       socketRef.current = null;
@@ -245,9 +245,9 @@ export default function DiamondEvenDashboard() {
             <div className="seven-diamond-even__primary-stat"><small>CURRENT STAKE</small><strong>{Number(settings.stake || 0).toFixed(2) + ' ' + currency}</strong></div>
             <div className="seven-diamond-even__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + currency + ' ' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
             <div className="seven-diamond-even__detail-grid">
-              <article><small>MARKET</small><strong>{snapshot.selectedMarket || 'Scanning supported volatility markets'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live Deriv ticks' : 'Waiting for connection'}</strong></article><article><small>STRATEGY POOL</small><strong>DIGITEVEN · EVEN ONLY</strong></article><article><small>AI SELECTED CONTRACT</small><strong>{snapshot.selectedContractType || 'Scanning for EVEN entries'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket || 'Scanning supported volatility markets'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live Deriv ticks' : 'Waiting for connection'}</strong></article><article><small>TRADE TYPE</small><strong>EVEN</strong></article><article><small>CONTRACT</small><strong>EVEN</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
             </div>
-          </> : <div className="seven-diamond-even__history-view"><div className="seven-diamond-even__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.length ? snapshot.history.map(item => <div className="seven-diamond-even__history-row" key={item.contractId}><span><b>{item.contractType === 'DIGITEVEN' ? 'Even' : item.contractType}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-diamond-even__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
+          </> : <div className="seven-diamond-even__history-view"><div className="seven-diamond-even__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.filter(item => item.contractType === 'DIGITEVEN').length ? snapshot.history.filter(item => item.contractType === 'DIGITEVEN').map(item => <div className="seven-diamond-even__history-row" key={item.contractId}><span><b>EVEN</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-diamond-even__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>
         <Link className="seven-diamond-even__back" to="/">← Back to SEVEN 7 homepage</Link>
       </div>

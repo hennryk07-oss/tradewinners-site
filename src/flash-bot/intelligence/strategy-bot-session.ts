@@ -16,6 +16,7 @@ import { CapitalEfficiencyGuardian } from './execution-controller';
 import { evaluateBackgroundLayers, type BackgroundLayerResult } from './background-analysis-layers';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
+import { runDiamondEvenSniperAnalysis, type DiamondEvenSniperSnapshot } from './diamond-even-sniper-engine';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -52,6 +53,8 @@ export type StrategyBotSnapshot = {
     hybridAIAnalysis?: HybridAIAnalysisSnapshot;
     /** Internal telemetry only; intentionally not rendered by the dashboard. */
     backgroundDigitAnalysis?: BackgroundDigitProcessorSnapshot;
+    /** Diamond-only private timing and target analysis; never rendered in the dashboard. */
+    diamondEvenSniperAnalysis?: DiamondEvenSniperSnapshot;
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -547,15 +550,25 @@ export class StrategyBotSession {
             this.strategyId,
             pending.samples,
             pending.quotes,
-            this.toEngineConfig(pending.symbol, pending.config),
+            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : {}) },
         );
         const candidate = evaluation.candidate;
+        const sniperAnalysis = this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN'
+            ? runDiamondEvenSniperAnalysis(latestSamples) : null;
+        if (candidate && sniperAnalysis && !sniperAnalysis.entryEligible) {
+            this.lastReason = 'Diamond Even Sniper Analysis paused this entry: ' + sniperAnalysis.reason;
+            this.forgetProposalSubscriptions(pending);
+            this.pending = null;
+            this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.publish();
+            return;
+        }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'parity' &&
-                ((candidate.contractType !== 'DIGITEVEN' && candidate.contractType !== 'DIGITODD') ||
+                (candidate.contractType !== 'DIGITEVEN' ||
                  (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract) ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
@@ -745,6 +758,7 @@ export class StrategyBotSession {
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
+            includeDiamondEvenSniper: this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN',
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
@@ -778,6 +792,7 @@ export class StrategyBotSession {
             backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
             ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
+            ...(this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { diamondEvenSniperAnalysis: runDiamondEvenSniperAnalysis(diagnosticSamples) } : {}),
         });
     }
 
@@ -796,6 +811,7 @@ export class StrategyBotSession {
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
+            includeDiamondEvenSniper: this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN',
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
@@ -810,7 +826,7 @@ export class StrategyBotSession {
             marketScan: {
                 candidates: snapshots.length,
                 discovered: snapshots.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length,
-                contractVerified: snapshots.filter(item => CONTRACTS[this.strategyId].some(type => item.availableContracts.includes(type))).length,
+                contractVerified: snapshots.filter(item => marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract)).length,
                 dataReady: readyMarkets.length,
                 unavailable: snapshots.filter(item => item.connection === 'UNAVAILABLE').length,
             },
