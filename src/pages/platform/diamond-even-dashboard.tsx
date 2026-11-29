@@ -262,7 +262,7 @@ export default function DiamondEvenDashboard() {
     try {
       if (!winAudioRef.current) { winAudioRef.current = new Audio('/sounds/win.mp3'); winAudioRef.current.preload = 'auto'; winAudioRef.current.volume = 1; }
       const audio = winAudioRef.current; audio.muted = true;
-      if (typeof window !== 'undefined' && 'AudioContext' in window) lossAudioContextRef.current = lossAudioContextRef.current || new AudioContext();
+      if (typeof window !== 'undefined' && 'AudioContext' in window) { lossAudioContextRef.current = lossAudioContextRef.current || new AudioContext(); if (lossAudioContextRef.current.state === 'suspended') void lossAudioContextRef.current.resume(); }
       void audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
     } catch { /* Sound is optional and never blocks trading. */ }
     const result = sessionRef.current.start(accountMode, config);
