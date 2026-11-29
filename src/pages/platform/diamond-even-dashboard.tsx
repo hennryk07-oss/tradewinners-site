@@ -75,6 +75,7 @@ export default function DiamondEvenDashboard() {
         if (socketRef.current !== ws) return;
         const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'DIGITEVEN');
         sessionRef.current = session;
+        session.selectMarket(selectedSymbol);
         session.setConnected(true);
         session.requestAccountSync();
         setAccount(selected);
@@ -111,7 +112,7 @@ export default function DiamondEvenDashboard() {
       setError(cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.');
       setStatus('Connection failed');
     }
-  }, []);
+  }, [selectedSymbol]);
 
   const restoreSession = useCallback(async () => {
     if (restoringRef.current) return;
