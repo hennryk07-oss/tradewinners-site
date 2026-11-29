@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
 import './platform.scss';
+import smartTraderAndroid from './robot-portraits/smart-trader-android.svg';
+import diamondAndroid from './robot-portraits/diamond-android.svg';
+import flashAndroid from './robot-portraits/flash-ai-android.svg';
+import hybridAndroid from './robot-portraits/hybrid-ai-android.svg';
 
 type BotCard = {
   title: string;
@@ -23,8 +27,8 @@ const bots: BotCard[] = [
     href: '/smart-trader',
     accent: 'mint',
     symbol: 'S7',
-    image: 'https://images.pexels.com/photos/7433325/pexels-photo-7433325.jpeg?auto=compress&cs=tinysrgb&w=900',
-    imageAlt: 'Confident woman using her smartphone',
+    image: smartTraderAndroid,
+    imageAlt: 'Original futuristic female android portrait in teal and emerald armor',
     tag: 'CORE WORKSPACE',
     action: 'Explore Smart Trader',
   },
@@ -35,8 +39,8 @@ const bots: BotCard[] = [
     href: '/diamond-even',
     accent: 'violet',
     symbol: '◆',
-    image: 'https://images.pexels.com/photos/3781569/pexels-photo-3781569.jpeg?auto=compress&cs=tinysrgb&w=900',
-    imageAlt: 'Smiling woman holding a smartphone outdoors',
+    image: diamondAndroid,
+    imageAlt: 'Original futuristic female android portrait in violet and diamond-inspired armor',
     tag: 'DIAMOND SERIES',
     action: 'Explore Diamond Bot',
   },
@@ -47,8 +51,8 @@ const bots: BotCard[] = [
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',
-    image: 'https://images.pexels.com/photos/9178982/pexels-photo-9178982.jpeg?auto=compress&cs=tinysrgb&w=900',
-    imageAlt: 'Woman smiling with her smartphone in daylight',
+    image: flashAndroid,
+    imageAlt: 'Original futuristic female android portrait in electric blue armor',
     tag: 'AI WORKSPACE',
     action: 'Explore Flash AI',
   },
@@ -59,8 +63,8 @@ const bots: BotCard[] = [
     href: '/smart-trader',
     accent: 'orange',
     symbol: '∞',
-    image: 'https://images.pexels.com/photos/3775087/pexels-photo-3775087.jpeg?auto=compress&cs=tinysrgb&w=900',
-    imageAlt: 'Cheerful woman in a blazer holding a smartphone',
+    image: hybridAndroid,
+    imageAlt: 'Original futuristic female android portrait in warm gold and copper armor',
     tag: 'SMART TRADER SUITE',
     action: 'Open Smart Trader',
   },
