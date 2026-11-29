@@ -164,7 +164,7 @@ const Platform = () => {
           <span className="tw-victory-kicker">A SEVEN 7 MOMENT</span>
           <h2 id="tw-victory-title">Big smiles.<br/><em>Bright possibilities.</em></h2>
           <p>See the Smart Trader workspace on mobile and explore how a settled trade is displayed. The phone artwork is an illustrative interface, not a customer result. Every trade is different and losses are possible.</p>
-          <Link to="/diamond-even" className="tw-victory-cta">Explore Diamond Bot <b>↗</b></Link>
+          <Link to="/smart-trader" className="tw-victory-cta">Explore Smart Trader <b>↗</b></Link>
           <small className="tw-victory-disclaimer">Illustrative Smart Trader screen only — not a verified customer testimonial or evidence of live winnings. Trading involves risk.</small>
         </div>
         <div className="tw-victory-visual">
