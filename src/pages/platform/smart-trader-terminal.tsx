@@ -417,7 +417,7 @@ const SmartTrader = () => {
                     if (current && digitContracts.includes(current.contractType)) {
                         const targetDigit = Number(current.barrier);
                         const targetTouched = digit === targetDigit && previousDigit !== targetDigit;
-                        if (targetTouched && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
+                        if (targetTouched && hybridAIAnalysis.current?.sniper.entryReady === true && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
                             // Trigger on the exact live tick that touches the user's selected digit.
                             // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
