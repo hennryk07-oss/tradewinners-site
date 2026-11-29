@@ -165,7 +165,7 @@ const Layout = observer(() => {
                     <span className='profitmax-support-lines' aria-hidden='true'><i/><i/><i/></span>
                     <span className='profitmax-support-copy'><strong>Customer Care</strong><small>Chat with our support team</small></span>
                     <span className='profitmax-support-arrow' aria-hidden='true'>↗</span>
-                </a>            </a>
+                </a>
             )}
             {!isCallbackPage && isDesktop && <Footer />}
         </div>
