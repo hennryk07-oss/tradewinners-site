@@ -59,11 +59,17 @@ export default function DiamondEvenDashboard() {
   const socketRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const restoringRef = useRef(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptsRef = useRef(0);
 
   const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
+    if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = null;
     sessionRef.current?.stop('Switching the selected Deriv account.');
     sessionRef.current = null;
-    socketRef.current?.close();
+    const previousSocket = socketRef.current;
+    socketRef.current = null;
+    previousSocket?.close();
     setAccount(null);
     setConnecting(true);
     setError('');
@@ -74,6 +80,7 @@ export default function DiamondEvenDashboard() {
       socketRef.current = ws;
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
+        reconnectAttemptsRef.current = 0;
         const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'DIGITEVEN');
         sessionRef.current = session;
         session.selectMarket(selectedSymbolRef.current);
@@ -106,7 +113,19 @@ export default function DiamondEvenDashboard() {
         if (socketRef.current !== ws) return;
         sessionRef.current?.setConnected(false);
         setConnecting(false);
-        setStatus('Deriv disconnected · new purchases stopped');
+        setStatus('Deriv connection interrupted · attempting secure reconnect');
+        // A fresh OTP URL is requested on every retry. The bot is not auto-started
+        // after reconnect; portfolio reconciliation and an explicit Start are required.
+        if (reconnectAttemptsRef.current < 5) {
+          reconnectAttemptsRef.current += 1;
+          const delay = Math.min(1500 * reconnectAttemptsRef.current, 8000);
+          reconnectTimerRef.current = window.setTimeout(() => {
+            reconnectTimerRef.current = null;
+            if (socketRef.current === ws) void connectAccount(selected, accessToken);
+          }, delay);
+        } else {
+          setStatus('Deriv could not reconnect after five attempts. Reauthorize or reconnect the account.');
+        }
       };
     } catch (cause) {
       setConnecting(false);
