@@ -238,7 +238,7 @@ export function evaluateStrategyEngine(
             strategyId, contractType, symbol: config.symbol, stake: config.stake, durationTicks,
             proposalId: quote.id!, askPrice: validation.cost, payout: validation.payout,
             breakEvenProbability, conservativeExpectedNet, evidence,
-            ...(strategyId === 'over2' ? { digitMatchTarget: config.digitMatchTarget } : {}),
+            ...(strategyId === 'over2' ? { digitBarrier: config.flashBarrier } : {}),
             ...(strategyId === 'in-out' && config.barriers ? { barriers: config.barriers } : {}),
         });
     }
