@@ -90,3 +90,9 @@ export function selectTimingQuote(quotes:Record<number,any>,stake:number):{durat
   }
   return null;
 }
+
+
+/** Flash AI Over 2 uses 0 or 1 as the live cursor confirmation for the next one-tick contract. */
+export function isFlashOver2TriggerDigit(digit: number): boolean {
+  return Number.isInteger(digit) && (digit === 0 || digit === 1);
+}
