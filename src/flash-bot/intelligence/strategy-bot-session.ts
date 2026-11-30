@@ -526,7 +526,7 @@ export class StrategyBotSession {
             this.lastReason = 'Sniper target ' + sniper.latestDigit + ' selected ' + sniper.latestParity + '. Requesting its one-tick live Deriv quote.';
         }
         // Non-Diamond strategies retain their original strategy-specific entry path.
-        // Diamond's parity-only regime gate above is intentionally unchanged.
+        // Diamond uses the live parity cursor; background diagnostics never veto a fresh signal.
         const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
@@ -846,7 +846,7 @@ export class StrategyBotSession {
             this.active = false;
             this.lastReason = 'Target profit reached. New purchases are blocked.';
         } else if (this.sniperParity && pnl < 0) {
-            this.lastReason = 'Loss recorded. Revenge trading blocked: 30-second cooldown, fixed stake only, then a fresh market-regime and live-tick check.';
+            this.lastReason = 'Loss recorded. Fixed stake retained; the next distinct fresh live parity tick may trigger immediately. Session loss and consecutive-loss limits remain active.';
         } else if (this.sniperParity && pnl > 0) {
             this.lastReason = 'Win recorded. Fixed stake retained; the next fresh live parity tick can trigger immediately.';
         } else if (this.sniperParity) {
