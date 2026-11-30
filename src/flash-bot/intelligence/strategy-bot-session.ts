@@ -1,4 +1,4 @@
-import type { TickSample } from '../engine';
+import { detectRepetition, isEligibleEntryDigit, pickDigitCandidate, type TickSample } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
@@ -84,6 +84,7 @@ type ActiveContract = { id: string; symbol: string; contractType: string; subscr
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
+    over2: ['DIGITOVER'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -488,6 +489,26 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        if (this.strategyId === 'over2') {
+            const latest = samples[samples.length - 1];
+            const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
+            if (!latest || ageSeconds < -2 || ageSeconds > 2 || !isEligibleEntryDigit(latest.digit) ||
+                !pickDigitCandidate(samples) || detectRepetition(samples)) {
+                this.phase = 'SCANNING';
+                this.lastReason = !latest || ageSeconds < -2 || ageSeconds > 2
+                    ? market.symbol + ': waiting for a fresh live tick; stale ticks cannot trigger Flash AI.'
+                    : !isEligibleEntryDigit(latest.digit)
+                        ? market.symbol + ': live digit ' + latest.digit + ' is outside the Over 2 winning entry range (3–9); ignored.'
+                        : detectRepetition(samples)
+                            ? market.symbol + ': repetition filter blocked this digit sequence; waiting for a fresh independent setup.'
+                            : market.symbol + ': digit-selection evidence is not ready; standing aside.';
+                return;
+            }
+            const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit;
+            if (signalKey === this.lastSniperSignalKey) return;
+            this.lastSniperSignalKey = signalKey;
+            this.lastReason = 'Flash AI selected live Over 2 winning digit ' + latest.digit + ' on ' + market.symbol + '; checking a fresh one-tick quote and risk limits.';
+        }
         if (this.strategyId === 'flash-combo') {
             const flashSniper = this.evaluateHybridAnalysis(samples);
             if (!flashSniper.sniper.entryReady) {
@@ -540,6 +561,13 @@ export class StrategyBotSession {
             } else if (this.strategyId === 'parity' && this.parityContract !== 'BOTH') {
                 requests = requests.filter(request => request.contract_type === this.parityContract);
                 if (requests.length !== 1) throw new Error('Parity contract firewall: only the configured parity contract may be requested.');
+            }
+            if (this.strategyId === 'over2') {
+                if (requests.length !== 1 || requests[0].contract_type !== 'DIGITOVER' ||
+                    String(requests[0].barrier) !== '2' || Number(requests[0].duration) !== 1 ||
+                    requests[0].duration_unit !== 't' || 'barrier2' in requests[0]) {
+                    throw new Error('Flash AI safety lock: only one-tick Digit Over 2 (barrier 2) proposals are permitted.');
+                }
             }
             // Flash Combo is isolated to Volatility 10 (1s) and its four fixed contracts.
             if (this.strategyId === 'flash-combo') {
@@ -707,6 +735,7 @@ export class StrategyBotSession {
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
+            (this.strategyId === 'over2' && (candidate.contractType !== 'DIGITOVER' || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'parity' &&
