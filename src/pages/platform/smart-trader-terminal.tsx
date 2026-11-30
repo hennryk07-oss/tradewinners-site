@@ -464,7 +464,7 @@ const SmartTrader = () => {
                             // Trigger on the exact live tick that touches the user's selected digit.
                             // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
-                            const message = `Target digit ${targetDigit} touched by live cursor · requesting immediate Deriv proposal`;
+                            const message = `Winning digit ${digit} touched by live cursor · requesting immediate Deriv proposal`;
                             setSniperStatus(message);
                             setSignal(message);
                             log(message);
@@ -695,16 +695,9 @@ const SmartTrader = () => {
             const ownerStatus = ownerResponse.ok ? await ownerResponse.json() as { authorized?: boolean } : { authorized: false };
             ownerAuthorized = Boolean(ownerStatus.authorized);
             setOwnerAccess(ownerAuthorized);
-            if (ownerAuthorized) {
-                const adminResponse = await fetch('/api/smart-trader/customer-access/admin', { credentials: 'same-origin' });
-                if (adminResponse.ok) {
-                    const adminData = await adminResponse.json() as { customers?: Array<{id:string;status:string;expires_at:string|null}> };
-                    setOwnerAdminCustomers(adminData.customers || []);
-                }
-            }
         } catch {
+            // Owner-access status is optional UI state; it must not block Deriv reconnect.
             setOwnerAccess(false);
-            return;
         }
         const auth = getAuthInfo();
         if (!auth?.access_token) return;
