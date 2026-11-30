@@ -229,12 +229,45 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(proposals.map(item => item.contract_type)).toEqual(['DIGITEVEN', 'DIGITODD']);
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'diamond-proposal-' + index },
-            proposal: { id: 'diamond-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            proposal: { id: 'diamond-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now - 4, valid_to: now + 30 },
             echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10' },
         }));
         const buy = sent.find(item => item.buy);
         expect(buy?.buy).toBe('diamond-DIGITEVEN');
         expect(session.getSnapshot().phase).toBe('BUYING');
+        session.stop();
+    });
+
+    it('lets Diamond request and buy on the first live tick without a 100-tick warm-up', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-DIAMOND-FIRST-TICK', 'demo', 'BOTH', true);
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', config).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for);
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITODD', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        // Deliberately omit historical data: a fresh live tick must be enough to request quotes.
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'diamond-first-tick' },
+            tick: { symbol: 'R_10', quote: 100.01, epoch: now, pip_size: 2 } });
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITEVEN', 'DIGITODD']);
+        expect(proposals.every(item => item.subscribe === 1)).toBe(true);
+        proposals.forEach((request, index) => session.handleMessage({
+            msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'diamond-first-proposal-' + index },
+            proposal: { id: 'diamond-first-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10' },
+        }));
+        expect(sent.some(item => item.buy === 'diamond-first-DIGITEVEN')).toBe(true);
         session.stop();
     });
 

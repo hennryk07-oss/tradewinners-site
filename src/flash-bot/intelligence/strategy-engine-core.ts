@@ -207,7 +207,7 @@ export function evaluateStrategyEngine(
             ...(strategyId === 'in-out' && config.barriers ? { barriers: config.barriers } : {}),
         });
     }
-    candidates.sort((a, b) => b.conservativeExpectedNet - a.conservativeExpectedNet);
+    candidates.sort((a, b) => b.conservativeExpectedNet - a.conservativeExpectedNet || a.breakEvenProbability - b.breakEvenProbability);
     const candidate = candidates[0] ?? null;
     return {
         strategyId, proposalRequests, candidate, rejected,
