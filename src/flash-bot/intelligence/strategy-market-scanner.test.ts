@@ -24,6 +24,26 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         return { scanner, sent, send };
     };
 
+    it('keeps all Flash market prices streaming even when Digit Matches is unavailable', () => {
+        const scanner = new StrategyMarketScanner('over2', ['R_10']);
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] }, send);
+        expect(sent.some(item => item.ticks_history === 'R_10')).toBe(true);
+        expect(sent.some(item => item.ticks === 'R_10')).toBe(true);
+        const contracts = sent.find(item => item.contracts_for);
+        scanner.handleMessage({ msg_type: 'contracts_for', req_id: contracts?.req_id,
+            contracts_for: { available: [{ contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
+        scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-price-feed' },
+            tick: { symbol: 'R_10', quote: 100.27, epoch: 10, pip_size: 2 } }, send);
+        expect(scanner.snapshot()[0]).toMatchObject({
+            connection: 'SUBSCRIBED', latestQuote: 100.27, latestEpoch: 10, availableContracts: [],
+        });
+    });
+
     it('discovers markets without hard-coding DIGITOVER and verifies parity contract types independently', () => {
         const { scanner, sent, send } = setup('parity', 1);
         expect(sent.find(item => item.active_symbols)).toEqual(expect.objectContaining({ active_symbols: 'full' }));
