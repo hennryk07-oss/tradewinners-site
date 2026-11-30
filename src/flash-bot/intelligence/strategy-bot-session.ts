@@ -556,7 +556,6 @@ export class StrategyBotSession {
                 // Validate the exact contract allowlist after the Diamond-only filter.
                 // Diamond Even sends one DIGITEVEN proposal; Smart Trader parity mode
                 // may still send both Even and Odd proposals.
-                const liveDigit = samples[samples.length - 1]?.digit;
                 const expected = this.sniperParity
                     ? ['DIGITEVEN', 'DIGITODD']
                     : this.parityContract === 'BOTH' ? ['DIGITEVEN', 'DIGITODD'] : [this.parityContract];
