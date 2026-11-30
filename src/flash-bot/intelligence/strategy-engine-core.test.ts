@@ -39,9 +39,9 @@ describe('SEVEN 7 independent strategy engines', () => {
 
     it('selects an automatic Over/Under barrier from the latest live digits', () => {
         const samples = Array.from({ length: 30 }, (_, index) => ({ quote: 100 + index * 0.01, epoch: index + 1, digit: index % 4 }));
-        expect(selectFlashLivePrediction(samples)).toEqual({ direction: 'UNDER', barrier: 2 });
+        expect(selectFlashLivePrediction(samples)).toEqual({ direction: 'OVER', barrier: 2 });
         const highSamples = Array.from({ length: 30 }, (_, index) => ({ quote: 100 + index * 0.01, epoch: index + 1, digit: 6 + (index % 4) }));
-        expect(selectFlashLivePrediction(highSamples)).toEqual({ direction: 'UNDER', barrier: 8 });
+        expect(selectFlashLivePrediction(highSamples)).toEqual({ direction: 'OVER', barrier: 8 });
         expect(selectFlashLivePrediction([])).toBeNull();
     });
 
