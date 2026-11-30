@@ -132,6 +132,9 @@ export function evaluateDigitComboStrategy(
     const clean = samples.filter(item => Number.isInteger(item.digit) && item.digit >= 0 && item.digit <= 9)
         .sort((a, b) => a.epoch - b.epoch);
     if (!cursorTriggered && clean.length < 100) return { strategyId, requests, candidate: null, rejected: [{ leg: 'all', reason: 'Insufficient valid digit observations.' }], reason: 'Insufficient valid history; stand aside.' };
+    if (cursorTriggered && (strategyId !== 'over2-under7' || input.triggeredContractType !== 'DIGITUNDER')) {
+        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Only the Hybrid Over 2 / Under 7 strategy may use its Under 7 cursor trigger.' }], reason: 'Cursor trigger is not enabled for this strategy.' };
+    }
     if (cursorTriggered && !DIGIT_COMBO_LEGS[strategyId].some(leg => leg.contractType === input.triggeredContractType)) {
         return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Cursor trigger does not map to an allowed contract leg.' }], reason: 'Invalid cursor-triggered contract; stand aside.' };
     }
