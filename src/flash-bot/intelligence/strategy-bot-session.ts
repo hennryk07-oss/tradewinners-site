@@ -394,8 +394,13 @@ export class StrategyBotSession {
                         barrier2: echo.barrier2,
                     };
                     if (this.strategyId === 'over2' && this.pending.digitMatchQuotes) {
-                        this.pending.digitMatchQuotes.set(Number(echo.barrier), receivedQuote);
-                        this.pending.quotes.DIGITMATCH = receivedQuote;
+                        const expectedDigit = this.pending.requestDigits?.get(requestId);
+                        if (expectedDigit === undefined || Number(echo.barrier) !== expectedDigit) {
+                            this.lastReason = 'Deriv returned a Digit Matches proposal with a mismatched digit barrier. That quote is discarded.';
+                        } else {
+                            this.pending.digitMatchQuotes.set(expectedDigit, receivedQuote);
+                            this.pending.quotes.DIGITMATCH = receivedQuote;
+                        }
                     } else {
                         this.pending.quotes[contractType] = receivedQuote;
                     }
