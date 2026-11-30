@@ -250,7 +250,7 @@ export default function EvenOddDashboard() {
             <div className="seven-even-odd__primary-stat"><small>CURRENT STAKE</small><strong>{'$' + Number(settings.stake || 0).toFixed(2)}</strong></div>
             <div className="seven-even-odd__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
             <div className="seven-even-odd__detail-grid">
-              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>STRATEGY</small><strong>Digit Matches · all digits 0–9 · score threshold 80/100</strong></article><article><small>SNIPER TARGET DIGIT</small><strong>{snapshot.digitMatchAnalysis?.selected ? snapshot.digitMatchAnalysis.selected.digit + ' · ' + snapshot.digitMatchAnalysis.selected.confidenceScore + '/100 score' : 'No digit above threshold yet'}</strong></article><article><small>AI SELECTED CONTRACT</small><strong>{snapshot.selectedContractType || 'Evaluating opportunities'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>AI SELECTED CONTRACT</small><strong>{snapshot.selectedContractType || 'Evaluating opportunities'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
             </div>
             <section className="seven-even-odd__market-prices">
               <div className="seven-even-odd__market-prices-head"><small>LIVE VOLATILITY INDEX PRICES</small><b>{snapshot.marketPrices?.filter(item => item.latestQuote !== null).length || 0} / 13 LIVE</b></div>
@@ -263,16 +263,6 @@ export default function EvenOddDashboard() {
                   </button>;
                 })}
               </div>
-            </section>
-            <section className="seven-even-odd__digit-scores">
-              <div><small>DIGIT MATCH SIGNAL SCORES</small><b>Entry threshold · 80 / 100</b></div>
-              <div className="seven-even-odd__digit-scores-grid">
-                {Array.from({ length: 10 }, (_, digit) => {
-                  const score = snapshot.digitMatchAnalysis?.scores.find(item => item.digit === digit);
-                  return <div key={digit} className={score && score.confidenceScore >= 80 ? 'qualified' : ''}><b>{digit}</b><span>{score ? score.confidenceScore + '/100' : '—'}</span></div>;
-                })}
-              </div>
-              <p>{snapshot.digitMatchAnalysis?.reason || 'Connect Deriv to begin background digit analysis.'}</p>
             </section>
           </> : <div className="seven-even-odd__history-view"><div className="seven-even-odd__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.length ? snapshot.history.map(item => <div className="seven-even-odd__history-row" key={item.contractId}><span><b>{item.contractType}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + '$' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-even-odd__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>
