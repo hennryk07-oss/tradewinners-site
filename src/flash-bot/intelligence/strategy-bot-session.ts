@@ -16,7 +16,7 @@ import { CapitalEfficiencyGuardian } from './execution-controller';
 import { evaluateBackgroundLayers, type BackgroundLayerResult } from './background-analysis-layers';
 import { type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
-import { runBackgroundIntelligence } from './background-intelligence-coordinator';
+import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import { type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 
 export type StrategyBotConfig = {
@@ -56,6 +56,7 @@ export type StrategyBotSnapshot = {
     backgroundDigitAnalysis?: BackgroundDigitProcessorSnapshot;
     /** Diamond-only private timing and target analysis; never rendered in the dashboard. */
     paritySniperAnalysis?: DiamondParitySniperSnapshot;
+    aiPrediction?: BackgroundIntelligenceSnapshot['aiPrediction'];
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -436,8 +437,12 @@ export class StrategyBotSession {
             if (this.sniperParity && this.diamondScanStartedAt > 0 &&
                 Date.now() - this.diamondScanStartedAt >= DIAMOND_MAX_SCAN_MS &&
                 this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
-                this.stop('Diamond scan window ended after 120 seconds without a qualified entry. No trade was forced. Press START to begin a new bounded scan.');
-                return;
+                // A scan window is a diagnostic checkpoint, not a session stop.
+                // Keep the live feed subscribed and continue waiting for a fresh,
+                // quote-aligned opportunity; never force a purchase to end a scan.
+                this.diamondScanStartedAt = Date.now();
+                this.lastReason = 'Diamond completed a 45-second observation window without a qualified entry. Live scanning continues automatically; no trade was forced.';
+                this.publish();
             }
             if (this.phase === 'SCANNING') this.tryRequestProposal();
         }, EXECUTION_PULSE_MS);
