@@ -452,8 +452,17 @@ const SmartTrader = () => {
                     if (current && digitContracts.includes(current.contractType)) {
                         const currentDigitWins = isWinningDigitForContract(current.contractType, digit, current.barrier);
                         const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
-                        const targetTouched = currentDigitWins && !previousDigitWins;
-                        if (targetTouched && hybridAIAnalysis.current?.sniper.entryReady === true && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
+                        const targetTouched = currentDigitWins && (previousDigit === null || !previousDigitWins);
+                        const liveTickAge = Date.now() / 1000 - sample.epoch;
+                        const analysis = hybridAIAnalysis.current;
+                        // Entry follows the actual contract's green winning set. The background
+                        // AI remains diagnostic; it must not veto a valid fresh green digit merely
+                        // because its separate market-regime score is conservative.
+                        const cleanLiveHistory = samples.current.length >= 20 && Boolean(
+                            analysis && analysis.recognition.validSamples >= 20 && analysis.repetition.latestRun <= 3
+                        );
+                        const freshLiveGreenDigit = liveTickAge >= -2 && liveTickAge <= 2 && cleanLiveHistory;
+                        if (targetTouched && currentDigitWins && freshLiveGreenDigit && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
                             // Trigger on the exact live tick that touches the user's selected digit.
                             // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
@@ -495,15 +504,19 @@ const SmartTrader = () => {
                         selectedDigit: cursorStillGreen && latestLiveSample ? latestLiveSample.digit : null,
                     });
                     hybridAIAnalysis.current = finalSniperCheck;
-                    if (!cursorStillGreen || !finalSniperCheck.sniper.entryReady) {
+                    const finalTickAge = latestLiveSample ? Date.now() / 1000 - latestLiveSample.epoch : Infinity;
+                    const finalGreenStillFresh = Boolean(latestLiveSample && finalTickAge >= -2 && finalTickAge <= 2 &&
+                        samples.current.length >= 20 && finalSniperCheck.recognition.validSamples >= 20 &&
+                        finalSniperCheck.repetition.latestRun <= 3);
+                    if (!cursorStillGreen || !finalGreenStillFresh) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                         proposalSubscriptionId.current = null;
                         sniperReady.current = false;
                         setSignal(cursorStillGreen
-                            ? 'Final Sniper / market-regime check failed. Proposal discarded; no trade submitted.'
+                            ? 'Live green digit or clean tick history expired before purchase. Proposal discarded; waiting for the next green entry.'
                             : 'Cursor moved to a BLACK / losing digit before purchase. Proposal discarded; no trade submitted.');
                         setSniperStatus(cursorStillGreen
-                            ? finalSniperCheck.sniper.reason
+                            ? 'Green entry expired · waiting for a fresh live winning digit.'
                             : 'Black digit ignored · waiting for the cursor to enter the green winning range again.');
                         return;
                     }
