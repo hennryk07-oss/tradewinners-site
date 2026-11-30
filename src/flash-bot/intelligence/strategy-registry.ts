@@ -26,7 +26,7 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
     },
     over2: {
         id: 'over2',
-        name: 'Over 2',
+        name: 'Flash AI · Over 2',
         contractTypes: ['DIGITOVER'],
         status: 'available',
         defaultDurationTicks: 1,
