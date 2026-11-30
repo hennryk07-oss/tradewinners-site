@@ -161,15 +161,10 @@ const Platform = () => {
           <small className="tw-victory-disclaimer">Illustrative Smart Trader screen only — not a verified customer testimonial or evidence of live winnings. Trading involves risk.</small>
         </div>
         <div className="tw-victory-visual">
-          <div className="tw-victory-showcase" aria-hidden="true">
-            <div className="tw-showcase-orbit showcase-orbit-one"/>
-            <div className="tw-showcase-orbit showcase-orbit-two"/>
-            <div className="tw-showcase-core"><b>7</b><span>SEVEN 7</span><small>SMART TRADER</small></div>
-            <div className="tw-showcase-chip showcase-chip-top"><i/> LIVE MARKET FEED</div>
-            <div className="tw-showcase-chip showcase-chip-left">DIGIT ANALYSIS <b>↗</b></div>
-            <div className="tw-showcase-chip showcase-chip-right">RISK CONTROLS <b>✓</b></div>
-            <div className="tw-showcase-spark showcase-spark-one">✦</div>
-            <div className="tw-showcase-spark showcase-spark-two">✧</div>
+          <div className="tw-victory-photo-wrap">
+            <img src="https://images.pexels.com/photos/5356720/pexels-photo-5356720.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="Woman holding her smartphone" loading="lazy"/>
+            <span className="tw-victory-shirt-mark">SEVEN 7</span>
+            <span className="tw-victory-spark spark-one">✦</span><span className="tw-victory-spark spark-two">✧</span>
           </div>
           <div className="tw-victory-phone" aria-label="Illustrative Smart Trader trade result screen on a phone">
             <div className="tw-phone-speaker"/>
