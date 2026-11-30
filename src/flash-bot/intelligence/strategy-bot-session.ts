@@ -59,7 +59,6 @@ export type StrategyBotSnapshot = {
     paritySniperAnalysis?: DiamondParitySniperSnapshot;
     aiPrediction?: BackgroundIntelligenceSnapshot['aiPrediction'];
     marketPrices?: Array<{ symbol: string; latestQuote: number | null; connection: string }>;
-    digitMatchAnalysis?: DigitMatchAnalysis;
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -1029,7 +1028,6 @@ export class StrategyBotSession {
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
             || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
-        const digitMatchAnalysis = this.strategyId === 'over2' ? analyzeFlashDigitMatches(diagnosticSamples, 80) : undefined;
         const marketPrices = snapshots.map(item => ({ symbol: item.symbol, latestQuote: item.latestQuote, connection: item.connection }));
         const backgroundLayers = evaluateBackgroundLayers({
             connected: this.connected, portfolioReady: this.portfolioReady,
@@ -1074,7 +1072,6 @@ export class StrategyBotSession {
             lastReason: this.lastReason,
             history: [...this.history],
             marketPrices,
-            ...(digitMatchAnalysis ? { digitMatchAnalysis } : {}),
             backgroundLayers,
             ...runBackgroundIntelligence(diagnosticSamples, {
                 strategyId: this.strategyId,
@@ -1132,7 +1129,7 @@ export class StrategyBotSession {
             openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], marketPrices,
-            ...(digitMatchAnalysis ? { digitMatchAnalysis } : {}), backgroundLayers,
+            backgroundLayers,
             ...runBackgroundIntelligence(diagnosticSamples, {
                 strategyId: this.strategyId,
                 connected: this.connected,
