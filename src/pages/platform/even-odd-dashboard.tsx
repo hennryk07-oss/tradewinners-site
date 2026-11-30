@@ -269,7 +269,7 @@ export default function EvenOddDashboard() {
               <div className="seven-even-odd__digit-scores-grid">
                 {Array.from({ length: 10 }, (_, digit) => {
                   const score = snapshot.digitMatchAnalysis?.scores.find(item => item.digit === digit);
-                  return <div key={digit} className={score && score.confidenceScore >= 80 ? 'qualified' : ''}><b>{digit}</b><span>{score ? score.confidenceScore + '%' : '—'}</span></div>;
+                  return <div key={digit} className={score && score.confidenceScore >= 80 ? 'qualified' : ''}><b>{digit}</b><span>{score ? score.confidenceScore + '/100' : '—'}</span></div>;
                 })}
               </div>
               <p>{snapshot.digitMatchAnalysis?.reason || 'Connect Deriv to begin background digit analysis.'}</p>
