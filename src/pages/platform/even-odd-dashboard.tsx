@@ -152,7 +152,7 @@ export default function EvenOddDashboard() {
     return () => {
       window.removeEventListener('seven7-deriv-authorized', onAuthorized);
       window.removeEventListener('seven7-even-odd-auth-failed', onAuthFailed);
-      sessionRef.current?.stop('Flash Bot dashboard closed. Any open contract will settle normally.');
+      sessionRef.current?.stop('Flash AI dashboard closed. Any open contract will settle normally.');
       socketRef.current?.close();
       socketRef.current = null;
       sessionRef.current = null;
@@ -200,7 +200,7 @@ export default function EvenOddDashboard() {
       return;
     }
     if (accountMode === 'real' && !window.confirm(
-      'REAL ACCOUNT WARNING\n\nThe Flash Bot can submit real Deriv contracts and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
+      'REAL ACCOUNT WARNING\n\nThe Flash AI can submit real Deriv contracts and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
     )) return;
     setError('');
     const result = sessionRef.current.start(accountMode, config);
@@ -239,7 +239,7 @@ export default function EvenOddDashboard() {
         <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button></div>
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
         <section className="seven-even-odd__white-panel">
-          <div className="seven-even-odd__tabs" role="tablist" aria-label="Flash Bot views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
+          <div className="seven-even-odd__tabs" role="tablist" aria-label="Flash AI views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
             <div className="seven-even-odd__primary-stat"><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></div>
             <div className="seven-even-odd__primary-stat"><small>CURRENT STAKE</small><strong>{'$' + Number(settings.stake || 0).toFixed(2)}</strong></div>
