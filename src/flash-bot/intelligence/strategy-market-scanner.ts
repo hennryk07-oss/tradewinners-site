@@ -34,7 +34,9 @@ type MarketState = {
 
 // Fetch a short bounded history; Flash's sniper engine can qualify from 30 ticks.
 // Live streaming continues in the background and never waits for a 1,000-tick gate.
-const HISTORY_COUNT = 60;
+// Other strategies retain the original history window; Flash uses a shorter warm-up.
+const HISTORY_COUNT = 120;
+const FLASH_HISTORY_COUNT = 60;
 const HISTORY_TIMEOUT_MS = 20000;
 const MAX_SAMPLES = 1200;
 
@@ -197,7 +199,7 @@ export class StrategyMarketScanner {
                     this.historyRequests.set(historyId, symbol);
                     market.historyStatus = 'PENDING';
                     market.historyRequestedAt = now;
-                    if (!send({ ticks_history: symbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
+                    if (!send({ ticks_history: symbol, count: this.strategyId === 'over2' ? FLASH_HISTORY_COUNT : HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
                         this.historyRequests.delete(historyId);
                         market.historyStatus = 'FAILED';
                         market.reason = 'Historical tick request failed; live price collection continues.';
@@ -236,7 +238,7 @@ export class StrategyMarketScanner {
                 this.historyRequests.set(historyId, contractSymbol);
                 market.historyStatus = 'PENDING';
                 market.historyRequestedAt = now;
-                if (!send({ ticks_history: contractSymbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
+                if (!send({ ticks_history: contractSymbol, count: this.strategyId === 'over2' ? FLASH_HISTORY_COUNT : HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
                     this.historyRequests.delete(historyId);
                     market.historyStatus = 'FAILED';
                     market.reason = 'Historical request could not be sent; live ticks can still build evidence.';
