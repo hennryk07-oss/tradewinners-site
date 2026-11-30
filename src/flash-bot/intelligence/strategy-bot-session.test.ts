@@ -52,7 +52,16 @@ describe('StrategyBotSession account-mode execution guard', () => {
             { contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' },
             { contract_type: 'PUT', min_contract_duration: '1t', max_contract_duration: '10t' },
         ] } });
-        const prices = Array.from({ length: 120 }, (_, index) => Number((100 + (3 + (index % 7)) / 100).toFixed(2)));
+        let seed = 3;
+        let price = 100;
+        const prices = [price];
+        const moves = [-3, -2, -1, 1, 2, 3];
+        for (let index = 0; index < 119; index++) {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            price = Number((price + moves[seed % moves.length] * 0.01).toFixed(2));
+            prices.push(price);
+        }
+        prices[prices.length - 1] = Number((Math.floor(prices[prices.length - 2] * 10) / 10 + 0.02).toFixed(2));
         const history = sent.find(item => item.ticks_history);
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices, times: prices.map((_, i) => now - prices.length + i) } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-ticks' }, tick: { symbol: '1HZ10V', quote: prices[prices.length - 1], epoch: now, pip_size: 2 } });
