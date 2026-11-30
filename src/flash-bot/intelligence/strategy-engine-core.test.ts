@@ -67,6 +67,16 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(result.candidate?.durationTicks).toBe(1);
     });
 
+    it('builds the complete ten-digit Flash proposal pool without a hard-coded target digit', () => {
+        const requests = Array.from({ length: 10 }, (_, digit) => buildStrategyProposalRequests('over2', {
+            symbol: 'R_10', stake: 0.35, currency: 'USD', digitMatchTarget: digit,
+        })[0]);
+        expect(requests).toHaveLength(10);
+        expect(requests.map(item => item.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
+        expect(requests.map(item => Number(item.barrier)).sort((a, b) => a - b)).toEqual([0,1,2,3,4,5,6,7,8,9]);
+        expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
+    });
+
     it('evaluates a selected Digit Matches target against its exact streamed proposal', () => {
         const samples = Array.from({ length: 120 }, (_, index) => ({
             quote: 100 + index * 0.01, epoch: now - 119 + index, digit: index % 10,
