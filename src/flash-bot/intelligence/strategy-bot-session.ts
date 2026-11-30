@@ -145,6 +145,8 @@ export class StrategyBotSession {
     private lastSniperSignalKey: string | null = null;
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
+    /** Persisted independently so an acknowledged streak reset never erases daily PnL. */
+    private persistedLossStreak: number | null = null;
 
     constructor(
         strategyId: NewStrategyId,
@@ -226,7 +228,8 @@ export class StrategyBotSession {
             minimumBalance: 0.01,
         });
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
-        this.consecutiveLosses = this.trailingLosses();
+        this.consecutiveLosses = this.persistedLossStreak ?? this.trailingLosses();
+        this.risk.restoreConsecutiveLosses(this.consecutiveLosses);
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
         if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) return this.reject('Previously recorded session profit has already reached the target; trading remains stopped.');
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
@@ -240,6 +243,30 @@ export class StrategyBotSession {
         this.startExecutionClock();
         this.publish();
         return { started: true, reason: this.lastReason };
+    }
+
+    /** Explicitly acknowledge a consecutive-loss stop. Daily PnL, daily stop-loss,
+     * target-profit, balance, portfolio and one-contract guards remain unchanged. */
+    resetConsecutiveLossLock(accountType: 'demo' | 'real', config: StrategyBotConfig): { reset: boolean; reason: string } {
+        if (accountType !== this.accountType) return { reset: false, reason: 'Selected account type does not match this Deriv session.' };
+        if (!this.connected || !this.portfolioReady) return { reset: false, reason: 'Reconnect and reconcile the Deriv portfolio before resetting the loss lock.' };
+        if (this.active || this.pending || this.activeContract) return { reset: false, reason: 'Stop is unavailable while an order or contract is being processed.' };
+        if (!Number.isFinite(config.stake) || config.stake <= 0 || this.balance === null || this.balance < config.stake) return { reset: false, reason: 'Configured stake or available balance is invalid.' };
+        if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 || !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1) return { reset: false, reason: 'Risk settings are invalid.' };
+        this.rollRiskDay();
+        this.config = { ...config };
+        this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: config.maxDailyLoss, maxConsecutiveLosses: config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
+        this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
+        this.risk.restoreConsecutiveLosses(0);
+        const remainingRisk = this.risk.canOpen(config.stake, this.balance);
+        if (!remainingRisk.allowed) return { reset: false, reason: 'Loss lock was not reset because another risk limit still blocks trading: ' + remainingRisk.reason };
+        this.consecutiveLosses = 0;
+        this.persistedLossStreak = 0;
+        this.persistDailyResults();
+        this.lastReason = 'Consecutive-loss lock acknowledged and reset. Daily PnL history and daily stop-loss remain active; start separately to resume after fresh market checks.';
+        this.phase = 'STOPPED';
+        this.publish();
+        return { reset: true, reason: this.lastReason };
     }
 
     stop(reason = 'Bot stopped. Any open contract will continue to settle normally.'): void {
@@ -733,9 +760,10 @@ export class StrategyBotSession {
         this.risk.settled(pnl);
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
         this.dailyResults.push(pnl);
-        this.persistDailyResults();
         this.dailyNet += pnl;
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
+        this.persistedLossStreak = this.consecutiveLosses;
+        this.persistDailyResults();
         this.completedTrades += 1;
         this.history = [{
             contractId: active.id, contractType: active.contractType, pnl, status, symbol: active.symbol,
@@ -777,14 +805,15 @@ export class StrategyBotSession {
             if (parsed?.day === this.riskDayKey && Array.isArray(parsed.results)) {
                 this.dailyResults = parsed.results.map(Number).filter(Number.isFinite);
                 this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
-                this.consecutiveLosses = this.trailingLosses();
+                this.persistedLossStreak = Number.isInteger(parsed.consecutiveLosses) && parsed.consecutiveLosses >= 0 && parsed.consecutiveLosses <= 1000 ? parsed.consecutiveLosses : null;
+                this.consecutiveLosses = this.persistedLossStreak ?? this.trailingLosses();
             }
         } catch { this.dailyResults = []; }
     }
 
     private persistDailyResults(): void {
         try {
-            if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(this.storageKey(), JSON.stringify({ day: this.riskDayKey, results: this.dailyResults }));
+            if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(this.storageKey(), JSON.stringify({ day: this.riskDayKey, results: this.dailyResults, consecutiveLosses: this.consecutiveLosses }));
         } catch { this.lastReason = 'Session storage unavailable; risk counters remain active until this tab closes.'; }
     }
 
@@ -795,6 +824,7 @@ export class StrategyBotSession {
         this.dailyResults = [];
         this.dailyNet = 0;
         this.consecutiveLosses = 0;
+        this.persistedLossStreak = 0;
         if (this.config) {
             this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
             if (this.activeContract) this.risk.opened();
