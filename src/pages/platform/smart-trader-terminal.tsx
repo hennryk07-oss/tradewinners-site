@@ -696,8 +696,8 @@ const SmartTrader = () => {
             ownerAuthorized = Boolean(ownerStatus.authorized);
             setOwnerAccess(ownerAuthorized);
         } catch {
+            // Owner-access status is optional UI state; it must not block Deriv reconnect.
             setOwnerAccess(false);
-            return;
         }
         const auth = getAuthInfo();
         if (!auth?.access_token) return;
