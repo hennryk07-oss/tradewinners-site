@@ -94,11 +94,15 @@ const MINIMUM_SAMPLES = 100;
 const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 500;
 const EXECUTION_PULSE_MS = 250;
-const DIAMOND_MAX_SCAN_MS = 120_000;
+const DIAMOND_MAX_SCAN_MS = 45_000;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
 
 function marketHasRequiredContracts(strategyId: NewStrategyId, available: string[], parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH'): boolean {
-    if (strategyId === 'parity' && parityContract !== 'BOTH') return available.includes(parityContract);
+    if (strategyId === 'parity') {
+        return parityContract === 'BOTH'
+            ? ['DIGITEVEN', 'DIGITODD'].every(type => available.includes(type))
+            : available.includes(parityContract);
+    }
     const required = CONTRACTS[strategyId];
     return strategyId === 'flash-combo'
         ? required.every(type => available.includes(type))
@@ -473,7 +477,7 @@ export class StrategyBotSession {
         if (!this.sniperParity && this.strategyId !== 'over2' && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over 2 is cursor-triggered: a fresh 0/1 live tick is sufficient once Deriv has verified the market and contract. Other strategies retain their evidence warm-up.
-        const minimumSamples = this.strategyId === 'over2' || (this.strategyId === 'parity' && this.sniperParity) ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const minimumSamples = this.strategyId === 'over2' ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract))
@@ -675,7 +679,7 @@ export class StrategyBotSession {
             this.strategyId,
             pending.samples,
             pending.quotes,
-            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'over2' ? { diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: [pending.signalDigit !== undefined && pending.signalDigit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
+            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'over2' ? { diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
         );
         const candidate = evaluation.candidate;
         if (this.strategyId === 'over2' && candidate) {
@@ -727,16 +731,18 @@ export class StrategyBotSession {
             const quotedSpotTime = Number(pending.quotes[candidate.contractType]?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quotedSpotTime;
             const latestTickFresh = latestAgeSeconds >= -2 && latestAgeSeconds <= 2;
-            const quoteMatchesLatestTick = Number.isFinite(quotedSpotTime) && Math.abs(quotedSpotTime - (latestSample?.epoch ?? 0)) <= 2;
-            const bothParityQuotesMatchLatestTick = (['DIGITEVEN', 'DIGITODD'] as const).every(type => {
+            const signalAgeSeconds = pending.signalEpoch === undefined ? Infinity : Date.now() / 1000 - pending.signalEpoch;
+            const signalTickFresh = signalAgeSeconds >= -2 && signalAgeSeconds <= 2;
+            const quoteMatchesSignal = Number.isFinite(quotedSpotTime) && pending.signalEpoch !== undefined &&
+                Math.abs(quotedSpotTime - pending.signalEpoch) <= 2;
+            const bothParityQuotesMatchSignal = (['DIGITEVEN', 'DIGITODD'] as const).every(type => {
                 const quote = pending.quotes[type];
-                return Boolean(quote?.id && quote.streamed === true && Number.isFinite(Number(quote.spot_time)) && Math.abs(Number(quote.spot_time) - (latestSample?.epoch ?? 0)) <= 2);
+                return Boolean(quote?.id && quote.streamed === true && Number.isFinite(Number(quote.spot_time)) &&
+                    pending.signalEpoch !== undefined && Math.abs(Number(quote.spot_time) - pending.signalEpoch) <= 2);
             });
-            const originalSignalStillCurrent = pending.signalDigit !== undefined && pending.signalEpoch !== undefined &&
-                latestSample?.digit === pending.signalDigit && latestSample?.epoch === pending.signalEpoch;
-            if (!sniperAnalysis.timingReady || !originalSignalStillCurrent || !latestTickFresh || !quoteMatchesLatestTick || !bothParityQuotesMatchLatestTick ||
+            if (!sniperAnalysis.timingReady || !signalTickFresh || !latestTickFresh || !quoteMatchesSignal || !bothParityQuotesMatchSignal ||
                 !Number.isFinite(quotedSpotTime) || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
-                this.lastReason = 'Diamond execution guard: waiting for fresh, tick-aligned Even and Odd quotes. The selected live target, exact quote timestamps and account-risk checks remain mandatory before any purchase.';
+                this.lastReason = 'Diamond execution guard: paired Even/Odd quotes must match the original fresh signal within two seconds. Stale quote pairs are discarded; no trade is forced.';
                 this.forgetProposalSubscriptions(pending); this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
             }
@@ -959,7 +965,7 @@ export class StrategyBotSession {
 
     private publish(): void {
         const snapshots = this.scanner.snapshot();
-        const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.strategyId === 'parity' && this.sniperParity ? 1 : MINIMUM_SAMPLES;
+        const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
@@ -975,7 +981,7 @@ export class StrategyBotSession {
             includeSniperEngines: true,
             diamondParity: this.strategyId === 'parity' && this.sniperParity,
             parityQuoteCount: Object.keys(this.pending?.quotes ?? {}).filter(type => type === 'DIGITEVEN' || type === 'DIGITODD').length,
-            parityTickQuoteAligned: Boolean(this.pending && diagnosticSamples.length && (['DIGITEVEN', 'DIGITODD'] as const).every(type => { const quote = this.pending?.quotes[type]; return Boolean(quote?.id && quote.streamed === true && Number(quote.spot_time) === diagnosticSamples[diagnosticSamples.length - 1].epoch); })),
+            parityTickQuoteAligned: Boolean(this.pending?.signalEpoch !== undefined && (['DIGITEVEN', 'DIGITODD'] as const).every(type => { const quote = this.pending?.quotes[type]; return Boolean(quote?.id && quote.streamed === true && Math.abs(Number(quote.spot_time) - this.pending!.signalEpoch!) <= 2); })),
             parityEdgeCleared: Boolean(this.pending?.candidate?.evidence.eligibleForProposal && this.pending.candidate.conservativeExpectedNet > 0),
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
