@@ -538,7 +538,7 @@ export class StrategyBotSession {
         }
         // Parity digit timing is handled by Diamond's dedicated sniper pipeline.
         // Other strategy families retain their existing market-regime checks.
-        if (this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') {
+        if ((this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') || this.sniperParity) {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
             if (!regimeGate.allowed) {
                 this.phase = 'SCANNING';
