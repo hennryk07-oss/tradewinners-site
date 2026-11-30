@@ -252,7 +252,7 @@ export class StrategyBotSession {
         if (!this.connected || !this.portfolioReady) return { reset: false, reason: 'Reconnect and reconcile the Deriv portfolio before resetting the loss lock.' };
         if (this.active || this.pending || this.activeContract) return { reset: false, reason: 'Stop is unavailable while an order or contract is being processed.' };
         if (!Number.isFinite(config.stake) || config.stake <= 0 || this.balance === null || this.balance < config.stake) return { reset: false, reason: 'Configured stake or available balance is invalid.' };
-        if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 || !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1) return { reset: false, reason: 'Risk settings are invalid.' };
+        if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 || (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) || !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000) return { reset: false, reason: 'Risk settings are invalid.' };
         this.rollRiskDay();
         this.config = { ...config };
         if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) return { reset: false, reason: 'Loss lock was not reset because the recorded session profit target has already been reached.' };
