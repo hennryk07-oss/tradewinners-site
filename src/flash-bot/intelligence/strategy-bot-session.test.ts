@@ -200,7 +200,45 @@ describe('StrategyBotSession account-mode execution guard', () => {
         }
     });
 
-    it('ends Diamond scanning after 120 seconds without forcing a trade', () => {
+    it('evaluates both parity sides and does not let the latest tick dictate the contract', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-DIAMOND-EDGE', 'demo', 'BOTH', true);
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', config).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for);
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITODD', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        const prices = Array.from({ length: 120 }, (_, index) => Number((100 + (index % 2) * 0.02).toFixed(2)));
+        const history = sent.find(item => item.ticks_history);
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
+            history: { prices, times: prices.map((_, index) => now - prices.length + index) } });
+        // The current cursor is ODD, but the independent holdout sample strongly favors EVEN.
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'diamond-live-ticks' },
+            tick: { symbol: 'R_10', quote: 100.01, epoch: now, pip_size: 2 } });
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITEVEN', 'DIGITODD']);
+        proposals.forEach((request, index) => session.handleMessage({
+            msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'diamond-proposal-' + index },
+            proposal: { id: 'diamond-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10' },
+        }));
+        const buy = sent.find(item => item.buy);
+        expect(buy?.buy).toBe('diamond-DIGITEVEN');
+        expect(session.getSnapshot().phase).toBe('BUYING');
+        session.stop();
+    });
+
+    it('ends Diamond scanning after 45 seconds without forcing a trade', () => {
         jest.useFakeTimers();
         try {
             const { socket, sent } = createSocket();
@@ -211,10 +249,10 @@ describe('StrategyBotSession account-mode execution guard', () => {
             session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
             expect(session.start('demo', config).started).toBe(true);
             expect(session.getSnapshot().active).toBe(true);
-            jest.advanceTimersByTime(120_250);
+            jest.advanceTimersByTime(45_250);
             expect(session.getSnapshot().active).toBe(false);
             expect(session.getSnapshot().phase).toBe('STOPPED');
-            expect(session.getSnapshot().lastReason).toMatch(/120 seconds.*No trade was forced/i);
+            expect(session.getSnapshot().lastReason).toMatch(/45 seconds.*No trade was forced/i);
             expect(sent.some(item => 'buy' in item)).toBe(false);
         } finally {
             jest.useRealTimers();
