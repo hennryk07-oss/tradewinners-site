@@ -329,19 +329,8 @@ export class StrategyBotSession {
             this.lastLiveTickAt = Date.now();
             // Diamond must abandon an in-flight quote as soon as the live parity flips.
             // The next execution pulse will request a quote for the newly observed parity.
-            if (this.sniperParity && this.strategyId === 'parity' && this.pending &&
-                String(data.tick?.symbol ?? '') === this.pending.symbol) {
-                const liveSamples = this.scanner.getSamples(this.pending.symbol);
-                const liveTick = liveSamples[liveSamples.length - 1];
-                const liveParity = liveTick ? (liveTick.digit % 2 === 0 ? 'EVEN' : 'ODD') : null;
-                if (liveTick && this.pending.signalParity && liveParity !== this.pending.signalParity) {
-                    if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
-                    this.forgetProposalSubscriptions(this.pending);
-                    this.pending = null;
-                    this.phase = this.active ? 'SCANNING' : 'STOPPED';
-                    this.lastReason = 'Live parity flipped to ' + liveParity + ' before the quote completed. Old ' + (liveParity === 'EVEN' ? 'ODD' : 'EVEN') + ' proposal cancelled; refreshing for ' + liveParity + '.';
-                }
-            }
+            // Diamond compares both parity contracts; a changing current digit is not a forecast.
+
         }
         // Historical, discovery and contract-availability responses never authorize an entry.
         if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal();
@@ -721,20 +710,17 @@ export class StrategyBotSession {
         // Fresh quotes, exact DIGITEVEN contract validation, one-tick duration and capital
         // protection remain mandatory before every purchase.
         if (candidate && sniperAnalysis) {
-            const expectedParityContract = latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD';
             const quotedSpotTime = Number(pending.quotes[candidate.contractType]?.spot_time);
-            const signalParity = latestSample.digit % 2 === 0 ? 'EVEN' : 'ODD';
-            const signalStillCurrent = pending.signalParity === signalParity &&
-                pending.signalDigit === latestSample.digit && pending.signalEpoch === latestSample.epoch;
-            // Deriv's proposal spot_time must identify the exact tick used for the
-            // parity decision. A nearby timestamp is not sufficient for a one-tick trade.
-            if (!sniperAnalysis.entryEligible || !signalStillCurrent || candidate.contractType !== expectedParityContract ||
-                !Number.isFinite(quotedSpotTime) || quotedSpotTime !== latestSample.epoch) {
-                this.lastReason = 'Live digit, parity, or Deriv quote timestamp changed while the proposal was in flight. Stale proposal discarded; no late purchase sent.';
+            const quoteAgeSeconds = Date.now() / 1000 - quotedSpotTime;
+            const latestTickFresh = latestAgeSeconds >= -2 && latestAgeSeconds <= 2;
+            if (!sniperAnalysis.timingReady || !latestTickFresh ||
+                !Number.isFinite(quotedSpotTime) || quoteAgeSeconds < -2 || quoteAgeSeconds > 5 ||
+                !candidate.evidence.eligibleForProposal || candidate.conservativeExpectedNet <= 0) {
+                this.lastReason = 'Diamond sniper found no fresh quote-validated positive chronological holdout edge. No purchase sent; it will reassess on the next live tick.';
                 this.forgetProposalSubscriptions(pending); this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
             }
-            this.lastReason = 'Live digit ' + latestSample.digit + ' confirmed ' + expectedParityContract + '. Tick-matched Deriv quote and capital checks passed; submitting now.';
+            this.lastReason = 'Diamond sniper selected ' + candidate.contractType + ' using chronological holdout evidence and live payout pricing; fresh quote and capital checks passed.';
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
