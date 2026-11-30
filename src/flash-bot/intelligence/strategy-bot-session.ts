@@ -952,7 +952,7 @@ export class StrategyBotSession {
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
-            includeDiamondEvenSniper: this.strategyId === 'parity' && this.sniperParity,
+            includeSniperEngines: true,
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
@@ -976,7 +976,7 @@ export class StrategyBotSession {
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
-            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
+            backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples),
             ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         };
     }
