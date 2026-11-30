@@ -106,6 +106,7 @@ export function buildStrategyProposalRequests(
                 barrier2: config.barriers!.upperBarrier,
             } : {}),
         };
+        if (strategyId === 'over2') input.barrier = String(config.digitMatchTarget);
         return buildDerivProposal(input);
     });
 }
@@ -141,8 +142,6 @@ export function validateStrategyQuote(
             Number(quote.barrier2) !== expected.barriers.upperBarrier) {
             return { valid: false, reason: 'Proposal barriers do not match the configured In / Out offsets.' };
         }
-    } else if (contractType === 'DIGITMATCH') {
-        if (!Number.isInteger(expected.digitMatchTarget) || Number(quote.barrier) !== expected.digitMatchTarget || quote.barrier2 !== undefined) return { valid: false, reason: 'Digit Matches proposal must use the selected digit barrier.' };
     } else if (contractType === 'DIGITMATCH') {
         if (!Number.isInteger(expected.digitMatchTarget) || Number(quote.barrier) !== expected.digitMatchTarget || quote.barrier2 !== undefined) return { valid: false, reason: 'Digit Matches proposal must use the selected digit barrier.' };
     } else if (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') {
