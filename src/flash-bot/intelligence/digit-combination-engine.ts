@@ -109,10 +109,11 @@ export function buildDigitComboProposalRequests(
 }
 
 /**
- * Compares both legs using a chronological, untouched final 20% holdout.
- * It uses the actual streamed proposal payout to calculate break-even and
- * requires the Wilson lower confidence bound to exceed it. This is an evidence
- * gate, not a predictive guarantee. It never sends a proposal or buys.
+ * By default, compares strategy legs using a chronological, untouched final
+ * 20% holdout and the streamed proposal payout. The Hybrid Under 7 path may
+ * instead supply its explicit live cursor-triggered leg; that path validates
+ * the quote but does not claim a historical edge or predict the next digit.
+ * This evaluator never sends a proposal or buys.
  */
 export function evaluateDigitComboStrategy(
     strategyId: DigitComboStrategyId,
