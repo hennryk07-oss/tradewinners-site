@@ -84,7 +84,6 @@ type PendingProposal = {
     signalEpoch?: number;
     requestDigits?: Map<number, number>;
     digitMatchQuotes?: Map<number, StrategyQuote>;
-    digitMatchAnalysis?: DigitMatchAnalysis;
     selectedMatchDigit?: number;
 };
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
@@ -1093,7 +1092,6 @@ export class StrategyBotSession {
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
             || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
-        const digitMatchAnalysis = this.strategyId === 'over2' ? analyzeFlashDigitMatches(diagnosticSamples, 80) : undefined;
         const marketPrices = snapshots.map(item => ({ symbol: item.symbol, latestQuote: item.latestQuote, connection: item.connection }));
         const backgroundLayers = evaluateBackgroundLayers({
             connected: this.connected, portfolioReady: this.portfolioReady,
