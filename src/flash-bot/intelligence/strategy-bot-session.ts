@@ -437,10 +437,10 @@ export class StrategyBotSession {
                 this.stopExecutionClock();
                 return;
             }
-            // Let the normal scanner update its status first. The checkpoint message
-            // is then published last so it remains visible instead of being overwritten
-            // by the next discovery/quote-poll pulse.
-            if (this.phase === 'SCANNING') this.tryRequestProposal();
+            // Proposal requests are triggered by newly accepted live ticks in handleMessage().
+            // Do not poll the same scanner snapshot on every 250ms pulse: that can overwrite
+            // the 45-second checkpoint with repetitive discovery text and cannot create a
+            // fresh signal. The timer is reserved for elapsed-time checkpoints only.
             if (this.sniperParity && (this.diamondScanElapsedMs += EXECUTION_PULSE_MS) >= DIAMOND_MAX_SCAN_MS &&
                 this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
                 // A scan window is a diagnostic checkpoint, not a session stop.
