@@ -158,7 +158,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         (strategyId, digit) => {
             const { session, sent, updates } = setup(true, strategyId, 'CR-REAL-' + strategyId);
             const { now, proposals } = prepareProposalRequests(session, sent, digit, strategyId, 'real');
-            sendWinningProposalPair(session, now, proposals);
+            sendWinningProposals(session, now, proposals, strategyId);
             const buy = sent.find(item => item.buy);
             expect(buy).toBeDefined();
             session.handleMessage({ msg_type: 'buy', req_id: buy?.req_id, buy: { contract_id: 98765 } });
