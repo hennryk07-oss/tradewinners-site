@@ -728,7 +728,7 @@ export class StrategyBotSession {
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'parity' &&
-                ((this.sniperParity ? candidate.contractType !== (latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD') : candidate.contractType !== 'DIGITEVEN' || (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract)) ||
+                ((this.sniperParity ? !['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) : candidate.contractType !== 'DIGITEVEN' || (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract)) ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
