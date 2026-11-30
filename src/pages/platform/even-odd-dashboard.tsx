@@ -67,6 +67,7 @@ export default function EvenOddDashboard() {
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
+        session.startMarketFeed();
         session.requestAccountSync();
         setAccount(selected);
         setConnecting(false);
