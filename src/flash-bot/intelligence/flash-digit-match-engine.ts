@@ -82,7 +82,8 @@ function runRepetitionDetectionEngine(recent: TickSample[]): Map<number, number>
   }
   for (let digit = 0; digit <= 9; digit++) {
     const count = recent.filter(sample => sample.digit === digit).length;
-    runs.set(digit, clamp((longest.get(digit) ?? 0) * 20 + Math.max(0, count - 12) * 1.5, 0, 100));
+    // Repetition is a concentration warning, not a reason to keep betting the same digit.
+    runs.set(digit, clamp(100 - (longest.get(digit) ?? 0) * 18 - Math.max(0, count - 12) * 2, 0, 100));
   }
   return runs;
 }
@@ -120,7 +121,8 @@ function runDigitPickerAlgorithmsEngine(samples: TickSample[]): DigitFeatures[] 
   for (let digit = 0; digit <= 9; digit++) {
     const recentRate = dataAnalysis.recentRate.get(digit) ?? 0;
     const priorRate = dataAnalysis.priorRate.get(digit) ?? 0.1;
-    const frequencyScore = clamp(50 + (recentRate - priorRate) * 500, 0, 100);
+    // Avoid chasing a digit merely because it has appeared unusually often in the recent window.
+    const frequencyScore = clamp(50 + (priorRate - recentRate) * 250, 0, 100);
     const lastIndex = samples.map(item => item.digit).lastIndexOf(digit);
     const ticksSinceSeen = lastIndex < 0 ? samples.length : samples.length - 1 - lastIndex;
     const recencyScore = clamp(100 - Math.abs(ticksSinceSeen - 8) * 5, 0, 100);
@@ -142,10 +144,10 @@ function runMetricsEngine(features: DigitFeatures[]): DigitMatchScore[] {
   return features.map(feature => ({
     ...feature,
     confidenceScore: Math.round(
-      feature.repetitionScore * 0.30 +
-      feature.transitionScore * 0.30 +
-      feature.frequencyScore * 0.25 +
-      feature.recencyScore * 0.15
+      feature.repetitionScore * 0.15 +
+      feature.transitionScore * 0.35 +
+      feature.frequencyScore * 0.30 +
+      feature.recencyScore * 0.20
     ),
     repetitionScore: Math.round(feature.repetitionScore),
     transitionScore: Math.round(feature.transitionScore),
@@ -155,8 +157,8 @@ function runMetricsEngine(features: DigitFeatures[]): DigitMatchScore[] {
 }
 
 /** Digit Selector Algorithm: choose the highest-ranked candidate without hard-coding a digit. */
-function runDigitSelectorAlgorithm(scores: DigitMatchScore[]): DigitMatchScore | null {
-  return scores[0] ?? null;
+function runDigitSelectorAlgorithm(scores: DigitMatchScore[], recentlySelected: ReadonlySet<number>): DigitMatchScore | null {
+  return scores.find(score => !recentlySelected.has(score.digit)) ?? null;
 }
 
 /** Sniper Target Analysis Engine: apply the strict configured signal threshold. */
@@ -165,8 +167,8 @@ function runSniperTargetAnalysisEngine(candidate: DigitMatchScore | null, thresh
 }
 
 /** Digit Selection Engine: coordinate the selector algorithm and sniper target check. */
-function runDigitSelectionEngine(scores: DigitMatchScore[], threshold: number): DigitMatchScore | null {
-  return runSniperTargetAnalysisEngine(runDigitSelectorAlgorithm(scores), threshold);
+function runDigitSelectionEngine(scores: DigitMatchScore[], threshold: number, recentlySelected: ReadonlySet<number>): DigitMatchScore | null {
+  return runSniperTargetAnalysisEngine(runDigitSelectorAlgorithm(scores, recentlySelected), threshold);
 }
 
 /**
@@ -174,18 +176,23 @@ function runDigitSelectionEngine(scores: DigitMatchScore[], threshold: number): 
  * The 0–100 value is a heuristic signal-strength score, NOT the probability
  * that a digit will appear on the next independent Deriv tick.
  */
-export function analyzeFlashDigitMatches(samples: TickSample[], threshold = FLASH_DIGIT_MATCH_SIGNAL_THRESHOLD): DigitMatchAnalysis {
+export function analyzeFlashDigitMatches(
+  samples: TickSample[],
+  threshold = FLASH_DIGIT_MATCH_SIGNAL_THRESHOLD,
+  recentlySelectedDigits: readonly number[] = [],
+): DigitMatchAnalysis {
   const clean = runDigitProcessingEngine(samples);
   if (clean.length < MINIMUM_TICKS) {
     return { selected: null, scores: [], threshold, reason: 'Collecting at least 30 live and historical ticks for fast background analysis.' };
   }
   const scores = runMetricsEngine(runDigitPickerAlgorithmsEngine(clean));
-  const selected = runDigitSelectionEngine(scores, threshold);
+  const recentlySelected = new Set(recentlySelectedDigits.filter(digit => Number.isInteger(digit) && digit >= 0 && digit <= 9));
+  const selected = runDigitSelectionEngine(scores, threshold, recentlySelected);
   return {
     selected, scores, threshold,
     reason: selected
       ? 'Background analysis selected digit ' + selected.digit + ' at ' + selected.confidenceScore + '/100 signal strength. This is not a next-tick win probability.'
-      : 'No digit reached the ' + threshold + '/100 signal-strength threshold. Background analysis continues without forcing a trade.',
+      : 'No unused digit reached the ' + threshold + '/100 signal-strength threshold. Background analysis continues without forcing a trade.',
   };
 }
 

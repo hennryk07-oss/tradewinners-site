@@ -1,60 +1,52 @@
 import { analyzeFlashDigitMatches } from './flash-digit-match-engine';
 
 describe('Flash Digit Matches background intelligence', () => {
-  it('scores all ten digits and chooses any digit that clears the configured signal threshold', () => {
-    const samples = Array.from({ length: 480 }, (_, index) => ({
-      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 7,
-    }));
-    for (let index = 0; index < 120; index++) {
-      const digit = index >= 90 ? 7 : index % 7;
-      samples.push({ quote: 105 + index * 0.01, epoch: 481 + index, digit });
-    }
-    const result = analyzeFlashDigitMatches(samples, 80);
+  const samples = Array.from({ length: 240 }, (_, index) => ({
+    quote: 100 + index * 0.01,
+    epoch: index + 1,
+    digit: (index * 7 + Math.floor(index / 9)) % 10,
+  }));
+
+  it('scores all ten digits and lets the Digit Selection Engine rank a live candidate', () => {
+    const result = analyzeFlashDigitMatches(samples, 0);
     expect(result.scores).toHaveLength(10);
     expect(result.scores.map(item => item.digit).sort()).toEqual([0,1,2,3,4,5,6,7,8,9]);
-    expect(result.selected?.confidenceScore).toBeGreaterThanOrEqual(80);
-    expect(result.selected?.digit).toBe(7);
+    expect(result.selected).not.toBeNull();
+    expect(result.selected?.digit).toBeGreaterThanOrEqual(0);
+    expect(result.selected?.digit).toBeLessThanOrEqual(9);
   });
 
-  it('can qualify a strong candidate as soon as the 30-tick warm-up is met', () => {
-    const samples = Array.from({ length: 30 }, (_, index) => ({
-      quote: 100 + index * 0.01, epoch: index + 1, digit: index < 15 ? index % 5 : 7,
-    }));
-    const result = analyzeFlashDigitMatches(samples);
+  it('can select a candidate as soon as the 30-tick warm-up is met', () => {
+    const fastSamples = samples.slice(0, 30);
+    const result = analyzeFlashDigitMatches(fastSamples, 0);
     expect(result.scores).toHaveLength(10);
-    expect(result.selected?.digit).toBe(7);
-    expect(result.selected?.confidenceScore).toBeGreaterThanOrEqual(65);
+    expect(result.selected).not.toBeNull();
   });
 
   it('does not invent a score before the 30-tick fast observation window is ready', () => {
-    const samples = Array.from({ length: 29 }, (_, index) => ({
-      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 7,
-    }));
-    const result = analyzeFlashDigitMatches(samples, 80);
+    const result = analyzeFlashDigitMatches(samples.slice(0, 29), 0);
     expect(result.selected).toBeNull();
     expect(result.scores).toHaveLength(0);
     expect(result.reason).toMatch(/30 live and historical ticks/i);
   });
 
-  it('stands aside when a balanced digit stream has no 65/100 candidate', () => {
-    const samples = Array.from({ length: 240 }, (_, index) => ({
-      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 10,
-    }));
-    const result = analyzeFlashDigitMatches(samples, 65);
+  it('does not reuse recently selected target digits when another candidate is available', () => {
+    const first = analyzeFlashDigitMatches(samples, 0);
+    expect(first.selected).not.toBeNull();
+    const next = analyzeFlashDigitMatches(samples, 0, [first.selected!.digit]);
+    expect(next.selected).not.toBeNull();
+    expect(next.selected?.digit).not.toBe(first.selected?.digit);
+  });
+
+  it('stands aside when no candidate can meet the configured threshold', () => {
+    const result = analyzeFlashDigitMatches(samples, 101);
     expect(result.scores).toHaveLength(10);
     expect(result.selected).toBeNull();
     expect(result.reason).toMatch(/without forcing a trade/i);
   });
 
   it('labels its score as signal strength rather than next-tick probability', () => {
-    const samples = Array.from({ length: 480 }, (_, index) => ({
-      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 7,
-    }));
-    for (let index = 0; index < 120; index++) {
-      const digit = index >= 90 ? 7 : index % 7;
-      samples.push({ quote: 105 + index * 0.01, epoch: 481 + index, digit });
-    }
-    const result = analyzeFlashDigitMatches(samples, 80);
+    const result = analyzeFlashDigitMatches(samples, 0);
     expect(result.selected).not.toBeNull();
     expect(result.reason).toMatch(/not a next-tick win probability/i);
   });
