@@ -6,6 +6,8 @@ import {
     buildStrategyBuyRequest,
     buildStrategyProposalRequests,
     evaluateStrategyEngine,
+    selectFlashLivePrediction,
+    type FlashLivePrediction,
     type InOutBarrierConfig,
     type NewStrategyId,
     type StrategyQuote,
@@ -18,7 +20,6 @@ import { type BackgroundDigitProcessorSnapshot } from './background-digit-proces
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
-import { selectFlashLivePrediction, type FlashLivePrediction } from './strategy-engine-core';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -513,7 +514,7 @@ export class StrategyBotSession {
         }
         if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
-        // Flash Digit Matches needs a bounded sample window for background pattern analysis.
+        // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
         const minimumSamples = this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
@@ -549,6 +550,13 @@ export class StrategyBotSession {
                 this.lastReason = 'Collecting valid live digits before selecting an Over/Under barrier.';
                 return;
             }
+            const selectedContract = flashPrediction.direction === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
+            if (!market.availableContracts.includes(selectedContract)) {
+                this.phase = 'SCANNING';
+                this.lastReason = market.symbol + ': Deriv has not verified ' + selectedContract + ' for this market; no unsupported proposal will be sent.';
+                return;
+            }
+            this.selectedContractType = selectedContract + ' ' + (flashPrediction.direction === 'OVER' ? '>' : '<') + ' ' + flashPrediction.barrier;
             const signalKey = market.symbol + ':' + latest.epoch + ':' + flashPrediction.direction + ':' + flashPrediction.barrier;
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
@@ -648,7 +656,6 @@ export class StrategyBotSession {
             return;
         }
         const requestIds = new Map<number, StrategyContractType>();
-        const requestDigits = new Map<number, number>();
         const outboundRequests: Record<string, unknown>[] = [];
         requests.forEach((request, index) => {
             const contractType = this.strategyId === 'over2' || this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index];
