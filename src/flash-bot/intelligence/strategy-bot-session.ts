@@ -168,6 +168,7 @@ export class StrategyBotSession {
         this.sniperParity = sniperParity;
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
+        this.restoreCooldown();
         this.send = payload => {
             if (socket.readyState !== 1) return false;
             socket.send(JSON.stringify(payload));
@@ -836,7 +837,7 @@ export class StrategyBotSession {
             return;
         }
         const status = String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')).toLowerCase();
-        if (this.sniperParity) this.nextEntryAllowedAt = Date.now() + (pnl < 0 ? 30_000 : pnl > 0 ? 2_000 : 10_000);
+        if (this.sniperParity) { this.nextEntryAllowedAt = Date.now() + (pnl < 0 ? 30_000 : pnl > 0 ? 2_000 : 10_000); this.persistCooldown(); }
         this.rollRiskDay();
         this.risk.settled(pnl);
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
@@ -882,6 +883,27 @@ export class StrategyBotSession {
 
     private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.strategyId; }
 
+    private cooldownStorageKey(): string { return this.storageKey() + ':cooldown'; }
+
+    private restoreCooldown(): void {
+        if (!this.sniperParity) return;
+        try {
+            if (typeof sessionStorage === 'undefined') return;
+            const until = Number(sessionStorage.getItem(this.cooldownStorageKey()));
+            if (Number.isFinite(until) && until > Date.now()) this.nextEntryAllowedAt = until;
+            else sessionStorage.removeItem(this.cooldownStorageKey());
+        } catch { /* In-memory cooldown remains active for this session. */ }
+    }
+
+    private persistCooldown(): void {
+        if (!this.sniperParity) return;
+        try {
+            if (typeof sessionStorage === 'undefined') return;
+            if (this.nextEntryAllowedAt > Date.now()) sessionStorage.setItem(this.cooldownStorageKey(), String(this.nextEntryAllowedAt));
+            else sessionStorage.removeItem(this.cooldownStorageKey());
+        } catch { /* In-memory cooldown remains active for this session. */ }
+    }
+
     private restoreDailyResults(): void {
         this.riskDayKey = this.dayKey();
         try {
@@ -912,6 +934,8 @@ export class StrategyBotSession {
         this.dailyNet = 0;
         this.consecutiveLosses = 0;
         this.persistedLossStreak = 0;
+        this.nextEntryAllowedAt = 0;
+        this.persistCooldown();
         if (this.config) {
             this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
             if (this.activeContract) this.risk.opened();
