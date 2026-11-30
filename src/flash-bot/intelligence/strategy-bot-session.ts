@@ -704,7 +704,7 @@ export class StrategyBotSession {
             if (!latestSample || !signalStillCurrent || !isFlashOver2TriggerDigit(latestSample.digit) ||
                 latestAgeSeconds < -2 || latestAgeSeconds > 2 ||
                 !Number.isFinite(quoteSpotTime) || quoteSpotTime !== pending.signalEpoch ||
-                quoteAgeSeconds < -DIAMOND_QUOTE_FRESHNESS_SECONDS || quoteAgeSeconds > DIAMOND_QUOTE_FRESHNESS_SECONDS) {
+                quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
                 this.lastReason = 'Flash AI final check failed: the original 0/1 cursor signal or its tick-matched Deriv quote is no longer fresh. No purchase was sent.';
                 this.forgetProposalSubscriptions(pending);
                 this.pending = null;
@@ -732,9 +732,8 @@ export class StrategyBotSession {
         const sniperAnalysis = this.strategyId === 'parity' && this.sniperParity
             ? runDiamondParitySniperAnalysis(latestSamples) : null;
         // Diamond's live tick only wakes the evaluation pipeline; it does not predict the next digit.
-        // A candidate must also pass the chronological holdout test against the actual
-        // proposal break-even probability. If no side demonstrates a conservative edge,
-        // the bot stands aside instead of manufacturing a trade.
+        // Historical holdout scores are diagnostic for Diamond, not an entry lock.
+        // Both fresh Deriv quotes are compared; account and contract safeguards still apply.
         if (candidate && sniperAnalysis) {
             const quotedSpotTime = Number(pending.quotes[candidate.contractType]?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quotedSpotTime;
@@ -749,12 +748,12 @@ export class StrategyBotSession {
                     pending.signalEpoch !== undefined && Math.abs(Number(quote.spot_time) - pending.signalEpoch) <= DIAMOND_QUOTE_FRESHNESS_SECONDS);
             });
             if (!sniperAnalysis.timingReady || !signalTickFresh || !latestTickFresh || !quoteMatchesSignal || !bothParityQuotesMatchSignal ||
-                !Number.isFinite(quotedSpotTime) || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
+                !Number.isFinite(quotedSpotTime) || quoteAgeSeconds < -DIAMOND_QUOTE_FRESHNESS_SECONDS || quoteAgeSeconds > DIAMOND_QUOTE_FRESHNESS_SECONDS) {
                 this.lastReason = 'Diamond execution guard: paired Even/Odd quotes must match the live signal within five seconds. Stale quote pairs are discarded; no trade is forced.';
                 this.forgetProposalSubscriptions(pending); this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
             }
-            this.lastReason = 'Diamond holdout evidence selected ' + candidate.contractType + '; both streamed quotes match the fresh tick. Final account-risk checks are next.';
+            this.lastReason = 'Diamond quote comparison selected ' + candidate.contractType + '; both fresh Deriv quotes match the live tick. Final account-risk checks are next.';
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
