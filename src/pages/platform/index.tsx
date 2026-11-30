@@ -26,7 +26,7 @@ const bots: BotCard[] = [
   },
   {
     title: 'Diamond Bot',
-    eyebrow: 'EVEN-ONLY TRADING WORKSPACE',
+    eyebrow: 'EVEN / ODD PARITY WORKSPACE',
     description: 'An independent Even/Odd Deriv terminal with its own account connection, stake controls, risk settings and trade history.',
     href: '/diamond-even',
     accent: 'violet',
@@ -37,7 +37,7 @@ const bots: BotCard[] = [
   {
     title: 'Flash AI',
     eyebrow: 'FAST MARKET ANALYSIS',
-    description: 'Original multi-market Over 2 strategy: scans 13 Volatility indices, filters live digits 3–9 and selects one- or two-tick entries with fixed-stake risk controls.',
+    description: 'Original Flash AI workspace with its dedicated Over 2, Under 8 and directional contract analysis on Volatility 10 (1s).',
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',
