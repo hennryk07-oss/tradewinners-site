@@ -241,7 +241,9 @@ export class StrategyBotSession {
         this.selectedMarket = this.preferredMarket;
         this.active = true;
         this.phase = 'SCANNING';
-        this.lastReason = 'Background scanner started for the selected account. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
+        this.lastReason = this.sniperParity
+            ? 'Diamond live parity scanner started. The next fresh Deriv tick selects Even or Odd; no historical warmup or market-regime holdout is required.'
+            : 'Background scanner started for the selected account. Waiting for a Deriv-verified market and strategy-specific live signal.';
         this.scanner.start(this.send);
         this.startExecutionClock();
         this.publish();
@@ -465,15 +467,10 @@ export class StrategyBotSession {
 
     private tryRequestProposal(): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
-        if (this.sniperParity && Date.now() < this.nextEntryAllowedAt) {
-            this.phase = 'SCANNING';
-            this.lastReason = 'Risk cooldown active after the previous settlement. Waiting before evaluating a new independent live signal.';
-            return;
-        }
-        if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
+        if (!this.sniperParity && this.strategyId !== 'over2' && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over 2 is cursor-triggered: a fresh 0/1 live tick is sufficient once Deriv has verified the market and contract. Other strategies retain their evidence warm-up.
-        const minimumSamples = this.strategyId === 'over2' ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const minimumSamples = this.strategyId === 'over2' || this.sniperParity ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract) && (!this.sniperParity || (() => { const latest = this.scanner.getSamples(item.symbol).slice(-1)[0]; return Boolean(latest && item.availableContracts.includes(latest.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD')); })()))
@@ -527,15 +524,9 @@ export class StrategyBotSession {
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
             this.lastReason = 'Sniper target ' + sniper.latestDigit + ' selected ' + sniper.latestParity + '. Requesting its one-tick live Deriv quote.';
-            const regime = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
-            if (!regime.allowed) {
-                this.phase = 'SCANNING';
-                this.lastReason = 'Diamond market-direction/regime analysis says STAND ASIDE: ' + regime.reason;
-                return;
-            }
         }
         // Non-Diamond strategies retain their original strategy-specific entry path.
-        // Diamond's parity-only regime gate above is intentionally unchanged.
+        // Diamond uses the live parity cursor; background diagnostics never veto a fresh signal.
         const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
@@ -831,7 +822,7 @@ export class StrategyBotSession {
             return;
         }
         const status = String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')).toLowerCase();
-        if (this.sniperParity) { this.nextEntryAllowedAt = Date.now() + (pnl < 0 ? 30_000 : pnl > 0 ? 2_000 : 10_000); this.persistCooldown(); }
+        if (this.sniperParity) { this.nextEntryAllowedAt = 0; this.persistCooldown(); }
         this.rollRiskDay();
         this.risk.settled(pnl);
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
@@ -855,11 +846,11 @@ export class StrategyBotSession {
             this.active = false;
             this.lastReason = 'Target profit reached. New purchases are blocked.';
         } else if (this.sniperParity && pnl < 0) {
-            this.lastReason = 'Loss recorded. Revenge trading blocked: 30-second cooldown, fixed stake only, then a fresh market-regime and live-tick check.';
+            this.lastReason = 'Loss recorded. Fixed stake retained; the next distinct fresh live parity tick may trigger immediately. Session loss and consecutive-loss limits remain active.';
         } else if (this.sniperParity && pnl > 0) {
-            this.lastReason = 'Win recorded. Fixed stake retained; after a short pacing pause, only a fresh independently validated market signal may trigger another trade.';
+            this.lastReason = 'Win recorded. Fixed stake retained; the next fresh live parity tick can trigger immediately.';
         } else if (this.sniperParity) {
-            this.lastReason = 'Flat settlement recorded. Waiting through the safety pause before checking a new live signal.';
+            this.lastReason = 'Flat settlement recorded. Waiting for the next fresh live parity tick.';
         } else {
             this.lastReason = this.config?.martingale
                 ? 'Contract settled. The optional 1.5× progression is bounded by the consecutive-loss limit; waiting for the next validated opportunity.'

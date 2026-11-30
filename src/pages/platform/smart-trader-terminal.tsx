@@ -634,7 +634,7 @@ const SmartTrader = () => {
                 log('Contract settled: ' + (pnl >= 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current);
                 const target = Number(takeProfitRef.current);
                 const lossLimit = Number(stopLossRef.current);
-                if (running.current && hasReachedProfitTarget(sessionProfit.current, target)) {
+                if (running.current && target > 0 && hasReachedProfitTarget(sessionProfit.current, target)) {
                     recordTradingEvent('target_profit_reached', `diamond-target-${Date.now()}`, { session_profit: sessionProfit.current, target_profit: target, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', trading_stopped: true, reached_at: new Date().toISOString() });
                     setTargetCompleteOpen(true);
                     stop('CONGRATS SESSION COMPLETE 🎉');
@@ -801,8 +801,8 @@ const SmartTrader = () => {
         const target = Number(takeProfit);
         const lossLimit = Number(stopLoss);
         const ticks = Number(duration);
-        if (!Number.isFinite(amount) || amount < 0.35 || !Number.isFinite(target) || target <= 0 || !Number.isInteger(ticks) || ticks < 1) {
-            setError('Minimum stake is 0.35. Enter a valid stake, Take Profit target, and whole-number duration.');
+        if (!Number.isFinite(amount) || amount <= 0 || (takeProfit.trim() && (!Number.isFinite(target) || target <= 0)) || !Number.isInteger(ticks) || ticks < 1) {
+            setError('Enter a positive stake and a whole-number duration. Take Profit is optional.');
             return;
         }
         if (stopLoss.trim() && (!Number.isFinite(lossLimit) || lossLimit <= 0)) {
@@ -903,7 +903,7 @@ const SmartTrader = () => {
         previousLiveDigit.current = null;
         running.current = true;
         setIsRunning(true);
-        setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine armed · waiting for setup and confirmation digits' : 'Requesting a live Deriv quote now');
+        setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Live digit trigger armed · requesting a quote on the next valid cursor tick' : 'Requesting a live Deriv quote now');
         setSniperStatus(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine active · scanning live 0–9 sequence' : 'Timing monitor active');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
         // Digit Over/Under waits for a live setup digit plus a confirming tick; it never buys immediately on Start.
@@ -946,15 +946,15 @@ const SmartTrader = () => {
                     {contractType === 'ACCU' && <label>ACCUMULATOR GROWTH RATE<input type='number' min='0.001' step='0.001' disabled={isRunning} value={growthRate} onChange={e => setGrowthRate(e.target.value)} /></label>}
                     {['TICKHIGH','TICKLOW'].includes(contractType) && <label>PREDICTED TICK NUMBER<input type='number' min='1' step='1' disabled={isRunning} value={selectedTick} onChange={e => setSelectedTick(e.target.value)} /></label>}
                     <label>DURATION UNIT<select value={durationUnit} disabled={isRunning} onChange={e => setDurationUnit(e.target.value as 't' | 's' | 'm' | 'h' | 'd')}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option><option value='h'>Hours</option><option value='d'>Days</option></select></label>
-                    <label>BASE STAKE ({currency})<input type='number' min='0.35' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
+                    <label>BASE STAKE ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
                     <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' disabled={isRunning} checked={martingaleEnabled} onChange={e => setMartingaleEnabled(e.target.checked)} /><small>{martingaleEnabled ? 'ON · next stake increases after a loss' : 'OFF · fixed base stake'}</small></label>
                     <label className='smart-trader__toggle-row'><span>RECOVERY MODE</span><input type='checkbox' disabled={isRunning} checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} /><small>{recoveryEnabled ? 'ON · manual recovery limit selected below' : 'OFF · not activated automatically'}</small></label>
                     {recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
                     <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>
-                    <label>FIXED SESSION PROFIT TARGET ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
+                    <label>FIXED SESSION PROFIT TARGET ({currency}) · OPTIONAL<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
                     <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
-                    <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Minimum stake 0.35 · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
+                    <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Fixed stake · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
                 </div>
             </div>
             <div className='diamond-dashboard__run-controls'>
