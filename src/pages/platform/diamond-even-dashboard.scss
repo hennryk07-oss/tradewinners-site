@@ -50,3 +50,142 @@
 .seven-diamond-even__win-banner strong{font-size:clamp(17px,4vw,23px);font-weight:950;letter-spacing:.02em}.seven-diamond-even__win-banner span{font-size:10px;font-weight:800}
 @keyframes diamond-win-rise{0%{opacity:0;transform:translateY(18px) scale(.96)}12%{opacity:1;transform:translateY(0) scale(1)}68%{opacity:1;transform:translateY(-10px)}100%{opacity:0;transform:translateY(-28px)}}
 @media(prefers-reduced-motion:reduce){.seven-diamond-even__sniper.is-scanning .orbit-clockwise,.seven-diamond-even__sniper.is-scanning .orbit-counterclockwise,.seven-diamond-even__win-banner{animation:none}}
+
+
+/* Diamond Classic Terminal — professional dashboard refresh.
+   Presentation-only: execution/session logic and account safeguards remain unchanged. */
+.seven-diamond-even{
+  --diamond-ink:#17243b;--diamond-muted:#718096;--diamond-line:#e4eaf2;
+  --diamond-blue:#2457d6;--diamond-cyan:#12a6a0;
+  min-height:100vh;padding:0 clamp(16px,3vw,48px) 48px;
+  background:radial-gradient(ellipse at 8% 0%,#e9f0ff 0,transparent 34%),#f3f6fb;
+  color:var(--diamond-ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif
+}
+.seven-diamond-even__topbar{height:76px;border-bottom:1px solid #dce4ef;max-width:1440px;margin:0 auto}
+.seven-diamond-even__brand img{width:82px}
+.seven-diamond-even__brand b{font-size:12px;letter-spacing:.16em;color:#182b4b}
+.seven-diamond-even__brand small{font-size:9px;letter-spacing:.14em;color:#8290a5}
+.seven-diamond-even__topbar nav a{padding:10px 13px;border-radius:9px;color:#52627a;font-size:11px}
+.seven-diamond-even__topbar nav a:hover{background:#e8eef9;color:#234c9c}
+.seven-diamond-even__content{
+  width:min(100%,1320px);max-width:1320px;margin:26px auto;
+  display:grid;grid-template-columns:minmax(330px,.88fr) minmax(0,1.12fr);
+  grid-template-rows:auto auto auto;align-items:start;gap:16px
+}
+.seven-diamond-even__purple{
+  grid-column:1;grid-row:1;padding:22px;border:1px solid #dfe7f2;border-radius:18px;
+  background:linear-gradient(155deg,#fff 0%,#fbfcff 100%);
+  box-shadow:0 14px 38px #1b31500d
+}
+.seven-diamond-even__flash-head{margin-bottom:20px}
+.seven-diamond-even__flash-icon{
+  width:54px;height:54px;border-radius:16px;background:linear-gradient(145deg,#e8efff,#f4edff);
+  color:#4b55bd;font-size:29px;box-shadow:inset 0 0 0 1px #dce5fb
+}
+.seven-diamond-even__flash-title h1{font-size:29px;font-weight:850;letter-spacing:-.045em;color:#172944}
+.seven-diamond-even__connection{display:inline-flex;align-items:center;gap:5px;margin-top:3px;padding:5px 8px;border-radius:20px;background:#f0f3f8;color:#68778e;font-size:9px}
+.seven-diamond-even__connection.is-online{background:#e8f8f1;color:#07835b}
+.seven-diamond-even__bot-status{padding:9px 12px;border:1px solid #e5eaf2;border-radius:11px;background:#f8faff}
+.seven-diamond-even__bot-status strong{font-size:15px;color:#254c9c}
+.seven-diamond-even__balance-card{
+  min-height:116px;margin-bottom:18px;padding:20px;border:0;border-radius:15px;
+  background:linear-gradient(120deg,#14294c 0%,#234b8c 64%,#247d91 100%);
+  box-shadow:0 12px 26px #183c7226;color:#fff
+}
+.seven-diamond-even__balance-card small{color:#c4d6f3;font-size:9px;letter-spacing:.15em}
+.seven-diamond-even__balance-card strong{font-size:clamp(28px,4vw,37px);letter-spacing:-.04em;color:#fff;font-variant-numeric:tabular-nums}
+.seven-diamond-even__balance-card div>span{color:#c4d6f3;font-size:10px}
+.seven-diamond-even__wallet-icon{display:grid!important;place-items:center;width:44px;height:44px;border:1px solid #ffffff35;border-radius:13px;background:#ffffff12;color:#fff;font-size:22px}
+.seven-diamond-even__configuration{padding:17px;border:1px solid #e4eaf2;border-radius:14px;background:#fff}
+.seven-diamond-even__configuration-head{margin-bottom:16px}
+.seven-diamond-even__configuration-head h2{font-size:11px;letter-spacing:.13em;color:#52627b}
+.seven-diamond-even__configuration-head button{padding:9px 11px;border-color:#dce5f1;border-radius:9px;background:#f8faff;color:#36527d}
+.seven-diamond-even__config-grid{gap:13px}
+.seven-diamond-even__config-grid label{gap:8px;color:#65748b;font-size:9px;letter-spacing:.07em}
+.seven-diamond-even__config-grid input:not([type=checkbox]),.seven-diamond-even__config-grid select{
+  height:49px;padding:0 13px;border:1px solid #dfe6ef;border-radius:10px;background:#fbfcff;
+  color:#172944;font-size:17px;font-weight:750;font-variant-numeric:tabular-nums
+}
+.seven-diamond-even__config-grid input:focus,.seven-diamond-even__config-grid select:focus{border-color:#5279dc;box-shadow:0 0 0 3px #5279dc18}
+.seven-diamond-even__martingale-field{display:flex;flex-direction:column;justify-content:center;gap:8px;color:#65748b;font-size:9px;font-weight:800;letter-spacing:.07em}
+.seven-diamond-even__martingale-value{position:static;color:#087d67;font-size:10px;letter-spacing:.04em}
+.seven-diamond-even__account-strip{margin-top:15px;color:#718096;font-size:8px;letter-spacing:.045em}
+.seven-diamond-even__run-controls{grid-column:1;grid-row:2;gap:10px;margin:0}
+.seven-diamond-even__run-controls button{height:58px;border-radius:12px;font-size:11px;letter-spacing:.1em;box-shadow:0 7px 16px #1d39601a;transition:transform .16s ease,filter .16s ease}
+.seven-diamond-even__run-controls button:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.04)}
+.seven-diamond-even__start{background:linear-gradient(105deg,#2457d6,#267fbc)}
+.seven-diamond-even__stop{background:#26354e}
+.seven-diamond-even__run-controls button:disabled{box-shadow:none}
+.seven-diamond-even__white-panel{
+  grid-column:2;grid-row:1 / span 3;min-height:580px;border:1px solid #dfe7f1;border-radius:18px;
+  background:#fff;box-shadow:0 14px 38px #1b31500d
+}
+.seven-diamond-even__tabs{padding:8px;background:#f3f6fb;border-bottom:1px solid #e8edf4}
+.seven-diamond-even__tabs button{height:43px;border-radius:9px;color:#77859a;font-size:10px;letter-spacing:.04em}
+.seven-diamond-even__tabs button.selected{background:#fff;color:#244f9c;box-shadow:0 2px 9px #213c6412}
+.seven-diamond-even__sniper{
+  display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:16px;
+  margin:18px;padding:20px;border:1px solid #dce6f6;border-radius:15px;
+  background:linear-gradient(120deg,#122647,#1d477e 68%,#176b78);color:#fff;min-height:120px
+}
+.seven-diamond-even__sniper-orbit{width:64px;height:64px;flex-basis:64px;border-radius:17px;background:#ffffff12;border:1px solid #ffffff24}
+.seven-diamond-even__sniper-orbit b{width:44px;height:44px;background:#ffffff18;color:#fff;font-size:24px;box-shadow:none}
+.seven-diamond-even__sniper-orbit span{display:none}
+.seven-diamond-even__sniper-copy{gap:8px}
+.seven-diamond-even__sniper-copy small{color:#9dd6f0;font-size:9px;letter-spacing:.16em}
+.seven-diamond-even__sniper-copy strong{font-size:15px;letter-spacing:.025em}
+.seven-diamond-even__sniper-copy span{color:#d4e2f5;font-size:10px;line-height:1.65}
+.seven-diamond-even__sniper.is-scanning .seven-diamond-even__sniper-orbit b{box-shadow:none}
+.seven-diamond-even__sniper.is-buying{background:linear-gradient(115deg,#075b50,#126c7c);border-color:#56d7b5}
+.seven-diamond-even__trade-loader{height:2px}
+.seven-diamond-even__market-picker{
+  margin:18px;padding:18px;border:1px solid #e2e9f2;border-radius:15px;background:#fbfcff;gap:12px
+}
+.seven-diamond-even__market-picker>label{color:#65748b;font-size:9px;letter-spacing:.14em}
+.seven-diamond-even__market-picker select{height:50px;border-color:#dfe6ef;border-radius:10px;background:#fff;color:#1c2d49;font-size:12px}
+.seven-diamond-even__live-price{padding:17px;border:1px solid #e5ebf3;border-radius:12px;background:#fff}
+.seven-diamond-even__live-price small{font-size:9px;letter-spacing:.13em;color:#8a97aa}
+.seven-diamond-even__live-price b{font-size:11px;color:#4a5c78}
+.seven-diamond-even__live-price strong{font-size:clamp(22px,4vw,30px);font-weight:800;letter-spacing:-.035em;color:#172944}
+.seven-diamond-even__live-price em{padding:6px 8px;border-radius:20px;background:#e8f8f1;color:#07835b;font-size:8px}
+.seven-diamond-even__sniper-meta{margin:0;color:#718096;font-size:9px}
+.seven-diamond-even__sniper-meta b{color:#254f9d}
+.seven-diamond-even__history-view{padding:22px}
+.seven-diamond-even__history-title h2{font-size:23px;letter-spacing:-.035em;color:#1b2c48}
+.seven-diamond-even__history-row{padding:16px 5px;border-color:#edf1f6}
+.seven-diamond-even__history-row b{font-size:12px;color:#233a5e}
+.seven-diamond-even__history-row small{color:#8794a7}
+.seven-diamond-even__history-row>strong{font-variant-numeric:tabular-nums}
+.seven-diamond-even__detail-grid article{border-color:#e6ecf4;border-radius:11px;background:#fbfcff}
+.seven-diamond-even__error{grid-column:1 / -1;margin:0;padding:13px 15px;border:1px solid #f4d4d7;border-radius:11px}
+.seven-diamond-even__win-banner{grid-column:2;margin:0 18px}
+.seven-diamond-even__back{grid-column:1 / -1;margin-top:4px;color:#526b91}
+.seven-diamond-even__settings{background:#fff}
+.seven-diamond-even__settings-head h2{color:#1b2c48}
+@media(max-width:860px){
+ .seven-diamond-even__content{grid-template-columns:minmax(0,1fr);gap:13px;margin:18px auto}
+ .seven-diamond-even__purple,.seven-diamond-even__run-controls,.seven-diamond-even__white-panel,.seven-diamond-even__error,.seven-diamond-even__win-banner,.seven-diamond-even__back{grid-column:1;grid-row:auto}
+ .seven-diamond-even__white-panel{min-height:0}
+}
+@media(max-width:600px){
+ .seven-diamond-even{padding:0 11px 30px}
+ .seven-diamond-even__topbar{height:62px}
+ .seven-diamond-even__topbar nav{gap:3px}
+ .seven-diamond-even__topbar nav a{padding:8px 7px;font-size:9px}
+ .seven-diamond-even__purple{padding:15px;border-radius:15px}
+ .seven-diamond-even__flash-title h1{font-size:25px}
+ .seven-diamond-even__balance-card{min-height:98px;padding:16px}
+ .seven-diamond-even__configuration{padding:14px 11px}
+ .seven-diamond-even__config-grid{gap:11px 8px}
+ .seven-diamond-even__run-controls{gap:8px}
+ .seven-diamond-even__run-controls button{height:52px;font-size:10px}
+ .seven-diamond-even__sniper{grid-template-columns:52px minmax(0,1fr);margin:12px;padding:14px;gap:11px}
+ .seven-diamond-even__sniper-orbit{width:50px;height:50px;flex-basis:50px}
+ .seven-diamond-even__sniper-orbit b{width:36px;height:36px;font-size:20px}
+ .seven-diamond-even__sniper-copy strong{font-size:12px}
+ .seven-diamond-even__market-picker{margin:12px;padding:13px}
+ .seven-diamond-even__live-price{padding:13px}
+ .seven-diamond-even__history-view{padding:15px}
+ .seven-diamond-even__win-banner{margin:0}
+}
+@media(prefers-reduced-motion:reduce){.seven-diamond-even__run-controls button{transition:none}}
