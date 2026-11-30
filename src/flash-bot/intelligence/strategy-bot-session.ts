@@ -14,10 +14,10 @@ import {
 import type { StrategyContractType } from './strategy-signal-evidence';
 import { CapitalEfficiencyGuardian } from './execution-controller';
 import { evaluateBackgroundLayers, type BackgroundLayerResult } from './background-analysis-layers';
-import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
+import { type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence } from './background-intelligence-coordinator';
-import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import { type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 
 export type StrategyBotConfig = {
     stake: number;
