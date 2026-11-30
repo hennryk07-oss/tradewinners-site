@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router';
 import './platform.scss';
+import smartTraderAndroid from './robot-portraits/smart-trader-android.svg';
+import diamondAndroid from './robot-portraits/diamond-android.svg';
+import flashAndroid from './robot-portraits/flash-ai-android.svg';
+import hybridAndroid from './robot-portraits/hybrid-ai-android.svg';
 
 type BotCard = {
   title: string;
@@ -9,38 +13,46 @@ type BotCard = {
   href: string;
   accent: 'mint' | 'violet' | 'blue' | 'orange';
   symbol: string;
+  image: string;
+  imageAlt: string;
   tag: string;
   action: string;
 };
 
 const bots: BotCard[] = [
   {
-    title: 'SmartTrader Diamond',
+    title: 'Smart Trader',
     eyebrow: 'INTELLIGENT TRADING WORKSPACE',
-    description: 'Your SmartTrader Diamond workspace for live market monitoring, green-digit entry filtering and strategy execution.',
+    description: 'Your established Deriv workspace for live market monitoring, digit analysis and strategy execution.',
     href: '/smart-trader',
     accent: 'mint',
     symbol: 'S7',
+    image: smartTraderAndroid,
+    imageAlt: 'Original futuristic female android portrait in teal and emerald armor',
     tag: 'CORE WORKSPACE',
-    action: 'Explore SmartTrader Diamond',
+    action: 'Explore Smart Trader',
   },
   {
     title: 'Diamond Bot',
-    eyebrow: 'EVEN / ODD PARITY WORKSPACE',
-    description: 'An independent Even/Odd Deriv terminal with its own account connection, stake controls, risk settings and trade history.',
+    eyebrow: 'EVEN-ONLY TRADING WORKSPACE',
+    description: 'An independent Even-only Deriv terminal with its own account connection, stake controls, risk settings and trade history.',
     href: '/diamond-even',
     accent: 'violet',
     symbol: '◆',
+    image: diamondAndroid,
+    imageAlt: 'Original futuristic female android portrait in violet and diamond-inspired armor',
     tag: 'DIAMOND SERIES',
     action: 'Explore Diamond Bot',
   },
   {
     title: 'Flash AI',
     eyebrow: 'FAST MARKET ANALYSIS',
-    description: 'Original Flash AI workspace with its dedicated Over 2, Under 8 and directional contract analysis on Volatility 10 (1s).',
+    description: 'Open the existing Flash AI workspace for its dedicated digit-strategy analysis and trading controls.',
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',
+    image: flashAndroid,
+    imageAlt: 'Original futuristic female android portrait in electric blue armor',
     tag: 'AI WORKSPACE',
     action: 'Explore Flash AI',
   },
@@ -51,6 +63,8 @@ const bots: BotCard[] = [
     href: '/smart-trader',
     accent: 'orange',
     symbol: '∞',
+    image: hybridAndroid,
+    imageAlt: 'Original futuristic female android portrait in warm gold and copper armor',
     tag: 'SMART TRADER SUITE',
     action: 'Open Smart Trader',
   },
@@ -133,13 +147,10 @@ const Platform = () => {
                 <span className="tw-bot-tag">{bot.tag}</span>
                 <span className="tw-bot-index">0{index + 1}</span>
               </div>
-              <div className={`tw-bot-art tw-art-${bot.accent}`} aria-hidden="true">
-                <span className="tw-art-orbit tw-art-orbit-one"/>
-                <span className="tw-art-orbit tw-art-orbit-two"/>
-                <div className="tw-art-emblem"><b>{bot.symbol}</b><i/><small>SEVEN 7</small></div>
-                <span className="tw-art-data tw-art-data-top">AI ENGINE <b>● ONLINE</b></span>
-                <span className="tw-art-data tw-art-data-bottom">PRECISION · CONTROL · INSIGHT</span>
-                <span className="tw-art-number">0{index + 1}</span>
+              <div className="tw-bot-photo">
+                <img src={bot.image} alt={bot.imageAlt} loading="lazy"/>
+                <span className="tw-bot-photo-brand"><b>{bot.symbol}</b> SEVEN 7</span>
+                <span className="tw-bot-photo-glow" aria-hidden="true"/>
               </div>
               <div className="tw-bot-card-copy">
                 <p>{bot.eyebrow}</p>
@@ -155,14 +166,14 @@ const Platform = () => {
       <section className="tw-victory" aria-labelledby="tw-victory-title">
         <div className="tw-victory-copy">
           <span className="tw-victory-kicker">A SEVEN 7 MOMENT</span>
-          <h2 id="tw-victory-title">Clear insights.<br/><em>Focused control.</em></h2>
-          <p>Explore a clean preview of the Smart Trader workspace, with a sample account panel and trade details. The phone artwork is illustrative only, not a live account or customer result. Every trade is different and losses are possible.</p>
+          <h2 id="tw-victory-title">Big smiles.<br/><em>Bright possibilities.</em></h2>
+          <p>See the Smart Trader workspace on mobile and explore how a settled trade is displayed. The phone artwork is an illustrative interface, not a customer result. Every trade is different and losses are possible.</p>
           <Link to="/smart-trader" className="tw-victory-cta">Explore Smart Trader <b>↗</b></Link>
           <small className="tw-victory-disclaimer">Illustrative Smart Trader screen only — not a verified customer testimonial or evidence of live winnings. Trading involves risk.</small>
         </div>
         <div className="tw-victory-visual">
           <div className="tw-victory-photo-wrap">
-            <img src="https://images.pexels.com/photos/5356720/pexels-photo-5356720.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="Woman holding her smartphone" loading="lazy"/>
+            <img src="https://images.pexels.com/photos/5356720/pexels-photo-5356720.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="Joyful woman holding her smartphone outdoors" loading="lazy"/>
             <span className="tw-victory-shirt-mark">SEVEN 7</span>
             <span className="tw-victory-spark spark-one">✦</span><span className="tw-victory-spark spark-two">✧</span>
           </div>
@@ -179,7 +190,7 @@ const Platform = () => {
             <div className="tw-phone-row"><span>Market</span><b>Volatility 100</b></div>
             <small className="tw-phone-foot">Illustrative interface · not live account data</small>
           </div>
-          
+          <span className="tw-victory-confetti confetti-one">✦</span><span className="tw-victory-confetti confetti-two">✧</span>
         </div>
       </section>
 
