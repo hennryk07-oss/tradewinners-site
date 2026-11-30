@@ -26,6 +26,16 @@ describe('Flash Digit Matches background intelligence', () => {
     expect(result.reason).toMatch(/120 live and historical ticks/i);
   });
 
+  it('stands aside when a balanced digit stream has no 80/100 candidate', () => {
+    const samples = Array.from({ length: 240 }, (_, index) => ({
+      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 10,
+    }));
+    const result = analyzeFlashDigitMatches(samples, 80);
+    expect(result.scores).toHaveLength(10);
+    expect(result.selected).toBeNull();
+    expect(result.reason).toMatch(/without forcing a trade/i);
+  });
+
   it('labels its score as signal strength rather than next-tick probability', () => {
     const samples = Array.from({ length: 480 }, (_, index) => ({
       quote: 100 + index * 0.01, epoch: index + 1, digit: index % 7,
