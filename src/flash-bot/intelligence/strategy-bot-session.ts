@@ -531,7 +531,7 @@ export class StrategyBotSession {
             this.lastReason = 'Sniper target ' + sniper.selectedDigit + ' (' + sniper.latestParity + ') is fresh. Requesting paired one-tick Even/Odd quotes for the selected live signal.';
         }
         // Non-Diamond strategies retain their strategy-specific entry path.
-        // Diamond requests both parity quotes and lets payout-adjusted chronological holdout evidence choose—or reject—the side.
+        // Diamond requests both parity quotes; the fresh live Sniper target selects the side, and both quotes must remain tick-aligned.
         const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
@@ -735,7 +735,7 @@ export class StrategyBotSession {
                 latestSample?.digit === pending.signalDigit && latestSample?.epoch === pending.signalEpoch;
             if (!sniperAnalysis.timingReady || !originalSignalStillCurrent || !latestTickFresh || !quoteMatchesLatestTick || !bothParityQuotesMatchLatestTick ||
                 !Number.isFinite(quotedSpotTime) || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
-                this.lastReason = 'Diamond execution guard: waiting for fresh, tick-aligned Even and Odd quotes. The payout-adjusted holdout edge test remains mandatory before any purchase.';
+                this.lastReason = 'Diamond execution guard: waiting for fresh, tick-aligned Even and Odd quotes. The selected live target, exact quote timestamps and account-risk checks remain mandatory before any purchase.';
                 this.forgetProposalSubscriptions(pending); this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
             }
