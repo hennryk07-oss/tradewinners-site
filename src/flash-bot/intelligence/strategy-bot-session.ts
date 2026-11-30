@@ -341,7 +341,8 @@ export class StrategyBotSession {
                 }
             }
         }
-        if (scan && this.active) this.tryRequestProposal();
+        // Historical, discovery and contract-availability responses never authorize an entry.
+        if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal();
 
         if (data.error && this.pending) {
             const requestId = Number(data.req_id);
