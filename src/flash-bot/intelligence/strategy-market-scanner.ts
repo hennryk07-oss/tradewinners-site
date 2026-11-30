@@ -159,7 +159,8 @@ export class StrategyMarketScanner {
                 this.contractRequests.delete(requestId);
                 const market = this.markets.get(contractSymbol);
                 if (market) {
-                    market.reason = String(data.error.message || 'Deriv rejected contract availability lookup; live price collection continues independently.');
+                    market.reason = String(data.error.message || 'Deriv rejected contract availability lookup.');
+                    if (this.strategyId !== 'over2') market.connection = 'UNAVAILABLE';
                 }
             }
             if (requestId === this.discoveryRequestId) {
@@ -189,20 +190,22 @@ export class StrategyMarketScanner {
                     this.contractRequests.delete(requestId);
                     market.reason = 'Could not verify contract availability; live price collection continues independently.';
                 }
-                // Background Fetching Engine: stream every active index for the dashboard,
-                // even when Digit Matches is unavailable on that market.
-                const historyId = ++this.requestSequence;
-                this.historyRequests.set(historyId, symbol);
-                market.historyStatus = 'PENDING';
-                market.historyRequestedAt = now;
-                if (!send({ ticks_history: symbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
-                    this.historyRequests.delete(historyId);
-                    market.historyStatus = 'FAILED';
-                    market.reason = 'Historical tick request failed; live price collection continues.';
-                }
-                if (!send({ ticks: symbol, subscribe: 1 })) {
-                    market.connection = 'UNAVAILABLE';
-                    market.reason = 'Could not subscribe to live market prices.';
+                if (this.strategyId === 'over2') {
+                    // Background Fetching Engine: stream every active index for the dashboard,
+                    // even when Digit Matches is unavailable on that market.
+                    const historyId = ++this.requestSequence;
+                    this.historyRequests.set(historyId, symbol);
+                    market.historyStatus = 'PENDING';
+                    market.historyRequestedAt = now;
+                    if (!send({ ticks_history: symbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
+                        this.historyRequests.delete(historyId);
+                        market.historyStatus = 'FAILED';
+                        market.reason = 'Historical tick request failed; live price collection continues.';
+                    }
+                    if (!send({ ticks: symbol, subscribe: 1 })) {
+                        market.connection = 'UNAVAILABLE';
+                        market.reason = 'Could not subscribe to live market prices.';
+                    }
                 }
             });
             return this.snapshot();
@@ -219,11 +222,31 @@ export class StrategyMarketScanner {
                 contractType: item.contractType, reason: item.reason,
             }));
             if (!market.availableContracts.length) {
-                market.reason = market.rejectedContracts.map(item => `${item.contractType}: ${item.reason}`).join(' ') + ' Live prices remain available; this market will not be traded.';
+                market.reason = market.rejectedContracts.map(item => `${item.contractType}: ${item.reason}`).join(' ');
+                if (this.strategyId !== 'over2') market.connection = 'UNAVAILABLE';
             } else if (market.pipSize === null) {
-                market.reason = 'Deriv did not provide valid quote precision; live prices remain visible but digit trading is disabled.';
+                market.reason = 'Deriv did not provide valid quote precision for digit extraction.';
+                if (this.strategyId !== 'over2') market.connection = 'UNAVAILABLE';
             } else {
-                market.reason = 'Digit Matches contract availability verified by Deriv.';
+                market.reason = 'Required contract availability verified by Deriv.';
+            }
+            if (this.strategyId !== 'over2') {
+                if (market.connection === 'UNAVAILABLE') return this.snapshot();
+                const historyId = ++this.requestSequence;
+                this.historyRequests.set(historyId, contractSymbol);
+                market.historyStatus = 'PENDING';
+                market.historyRequestedAt = now;
+                if (!send({ ticks_history: contractSymbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
+                    this.historyRequests.delete(historyId);
+                    market.historyStatus = 'FAILED';
+                    market.reason = 'Historical request could not be sent; live ticks can still build evidence.';
+                }
+                if (send({ ticks: contractSymbol, subscribe: 1 })) {
+                    market.connection = 'VERIFYING';
+                } else {
+                    market.connection = 'UNAVAILABLE';
+                    market.reason = 'Could not subscribe to live market ticks.';
+                }
             }
             return this.snapshot();
         }
