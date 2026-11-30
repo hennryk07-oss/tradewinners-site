@@ -3,7 +3,7 @@ import type { TickSample } from '../engine';
 
 const samplesAt = (now: number, count = 120): TickSample[] =>
     Array.from({ length: count }, (_, index) => ({
-        quote: 100 + (index % 2 === 0 ? 0 : 0.0001),
+        quote: 100 + index * 0.0001 + Math.sin(index / 8) * 0.0002,
         digit: index % 10,
         epoch: now - count + index,
     }));
