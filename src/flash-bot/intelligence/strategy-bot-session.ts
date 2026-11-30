@@ -1,4 +1,4 @@
-import { isFlashOver2TriggerDigit, type TickSample } from '../engine';
+import type { TickSample } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
@@ -378,7 +378,7 @@ export class StrategyBotSession {
                 if (data.subscription?.id) this.pending.subscriptionIds.add(String(data.subscription.id));
                 if (data.proposal?.id) {
                     const echo = data.echo_req || {};
-                    this.pending.quotes[contractType] = {
+                    const receivedQuote: StrategyQuote = {
                         ...data.proposal,
                         streamed: Boolean(data.subscription?.id),
                         contract_type: echo.contract_type,
@@ -386,6 +386,12 @@ export class StrategyBotSession {
                         barrier: echo.barrier,
                         barrier2: echo.barrier2,
                     };
+                    if (this.strategyId === 'over2' && this.pending.digitMatchQuotes) {
+                        this.pending.digitMatchQuotes.set(Number(echo.barrier), receivedQuote);
+                        this.pending.quotes.DIGITMATCH = receivedQuote;
+                    } else {
+                        this.pending.quotes[contractType] = receivedQuote;
+                    }
                 } else {
                     this.lastReason = 'Deriv returned no proposal ID for ' + contractType + '.';
                 }
