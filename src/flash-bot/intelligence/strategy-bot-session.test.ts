@@ -238,7 +238,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('ends Diamond scanning after 45 seconds without forcing a trade', () => {
+    it('continues Diamond live scanning after each 45-second observation window', () => {
         jest.useFakeTimers();
         try {
             const { socket, sent } = createSocket();
@@ -250,10 +250,14 @@ describe('StrategyBotSession account-mode execution guard', () => {
             expect(session.start('demo', config).started).toBe(true);
             expect(session.getSnapshot().active).toBe(true);
             jest.advanceTimersByTime(45_250);
-            expect(session.getSnapshot().active).toBe(false);
-            expect(session.getSnapshot().phase).toBe('STOPPED');
-            expect(session.getSnapshot().lastReason).toMatch(/45 seconds.*No trade was forced/i);
+            expect(session.getSnapshot().active).toBe(true);
+            expect(session.getSnapshot().phase).toBe('SCANNING');
+            expect(session.getSnapshot().lastReason).toMatch(/45-second.*scanning continues automatically/i);
+            jest.advanceTimersByTime(45_250);
+            expect(session.getSnapshot().active).toBe(true);
+            expect(session.getSnapshot().phase).toBe('SCANNING');
             expect(sent.some(item => 'buy' in item)).toBe(false);
+            session.stop();
         } finally {
             jest.useRealTimers();
         }
