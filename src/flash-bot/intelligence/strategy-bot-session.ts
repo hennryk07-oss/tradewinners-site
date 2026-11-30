@@ -423,7 +423,7 @@ export class StrategyBotSession {
                     this.lastReason = 'Internal candidate reconciliation failed after buy acknowledgement. Stop and reconcile the portfolio.';
                 } else {
                     this.forgetProposalSubscriptions(this.pending);
-                    this.activeContract = { id, symbol: candidate.symbol, contractType: candidate.contractType };
+                    this.activeContract = { id, symbol: candidate.symbol, contractType: candidate.contractType === 'DIGITMATCH' ? 'DIGITMATCH · ' + candidate.digitMatchTarget : candidate.contractType };
                     this.risk.opened();
                     this.pending = null;
                     this.phase = 'OPEN_CONTRACT';
@@ -709,36 +709,49 @@ export class StrategyBotSession {
             this.publish();
             return;
         }
+        const selectedDigit = pending.selectedMatchDigit;
+        const selectedDigitQuote = selectedDigit === undefined ? undefined : pending.digitMatchQuotes?.get(selectedDigit);
+        const evaluationQuotes = this.strategyId === 'over2'
+            ? { DIGITMATCH: selectedDigitQuote }
+            : pending.quotes;
         const evaluation = evaluateStrategyEngine(
             this.strategyId,
             pending.samples,
-            pending.quotes,
-            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'over2' ? { diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
+            evaluationQuotes,
+            {
+                ...this.toEngineConfig(pending.symbol, pending.config),
+                ...(this.strategyId === 'over2' ? { digitMatchTarget: selectedDigit, diagnosticEvidenceOnly: true } : {}),
+                ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}),
+            },
         );
         const candidate = evaluation.candidate;
         if (this.strategyId === 'over2' && candidate) {
-            const quoteSpotTime = Number(pending.quotes.DIGITOVER?.spot_time);
+            const quoteSpotTime = Number(selectedDigitQuote?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
             const signalStillCurrent = Boolean(
-                latestSample &&
-                pending.signalDigit !== undefined &&
-                pending.signalEpoch !== undefined &&
-                latestSample.digit === pending.signalDigit &&
-                latestSample.epoch === pending.signalEpoch
+                latestSample && pending.signalDigit !== undefined && pending.signalEpoch !== undefined &&
+                latestSample.digit === pending.signalDigit && latestSample.epoch === pending.signalEpoch
             );
-            if (!latestSample || !signalStillCurrent || !isFlashOver2TriggerDigit(latestSample.digit) ||
+            const scoreStillQualified = Boolean(
+                pending.digitMatchAnalysis?.selected &&
+                pending.digitMatchAnalysis.selected.confidenceScore >= 80 &&
+                pending.digitMatchAnalysis.selected.digit === selectedDigit &&
+                candidate.digitMatchTarget === selectedDigit &&
+                candidate.contractType === 'DIGITMATCH'
+            );
+            if (!latestSample || !signalStillCurrent || !scoreStillQualified ||
                 latestAgeSeconds < -2 || latestAgeSeconds > 2 ||
                 !Number.isFinite(quoteSpotTime) || quoteSpotTime !== pending.signalEpoch ||
                 quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
-                this.lastReason = 'Flash AI final check failed: the original 0/1 cursor signal or its tick-matched Deriv quote is no longer fresh. No purchase was sent.';
+                this.lastReason = 'Flash Digit Matches final check failed: the selected digit score, original live tick, or tick-matched Deriv quote is no longer valid. No purchase was sent.';
                 this.forgetProposalSubscriptions(pending);
                 this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
                 this.publish();
                 return;
             }
-            this.lastReason = 'Flash AI 0/1 cursor signal and tick-matched one-tick Over 2 quote confirmed; submitting after final account-risk checks.';
+            this.lastReason = 'Flash Sniper Target Analysis selected digit ' + selectedDigit + ' at ' + pending.digitMatchAnalysis!.selected!.confidenceScore + '/100. Its fresh one-tick Digit Matches quote is tick-aligned; final account-risk checks are next.';
         }
         if (this.strategyId === 'flash-combo' && candidate) {
             const currentSamples = this.scanner.getSamples(pending.symbol);
@@ -783,7 +796,7 @@ export class StrategyBotSession {
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
-            (this.strategyId === 'over2' && (candidate.contractType !== 'DIGITOVER' || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
+            (this.strategyId === 'over2' && (candidate.contractType !== 'DIGITMATCH' || candidate.durationTicks !== 1 || candidate.barriers !== undefined || !Number.isInteger(candidate.digitMatchTarget) || candidate.digitMatchTarget !== pending.selectedMatchDigit)) ||
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'parity' &&
@@ -837,7 +850,7 @@ export class StrategyBotSession {
             return;
         }
         const reqId = ++this.requestSequence;
-        this.selectedContractType = candidate.contractType;
+        this.selectedContractType = candidate.contractType === 'DIGITMATCH' ? 'DIGITMATCH · ' + candidate.digitMatchTarget : candidate.contractType;
         pending.candidate = candidate;
         pending.buyRequestId = reqId;
         this.phase = 'BUYING';
