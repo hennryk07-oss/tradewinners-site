@@ -925,7 +925,7 @@ const SmartTrader = () => {
             </section>
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
-                    <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>Diamond Bot ticket</h2></div></div>
+                    <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>SmartTrader Diamond ticket</h2></div></div>
                     <div className='diamond-dashboard__market-pickers'>
                         <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                         <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{(availableContractTypes.length ? availableContractTypes : CONTRACTS.map(item => item.value)).map(value => { const item = CONTRACTS.find(option => option.value === value); return <option key={value} value={value}>{item?.label || value.replace(/([A-Z])/g, ' $1').trim()}</option>; })}</select></label>
