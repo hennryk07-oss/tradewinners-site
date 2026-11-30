@@ -259,7 +259,7 @@ export default function DiamondEvenDashboard() {
       maxDailyLoss: Number(settings.stopLoss),
       maxDailyProfit: Number(settings.targetProfit),
       maxConsecutiveLosses: 2, // Stop Diamond after two consecutive losing contracts.
-      martingale: settings.martingale,
+      martingale: false,
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
         !Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 ||
@@ -321,7 +321,7 @@ export default function DiamondEvenDashboard() {
               <label>STAKE ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>SESSION STOP-LOSS ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <label className="seven-diamond-even__martingale-field">MARTINGALE <span className="seven-diamond-even__martingale-value">{settings.martingale ? '1.5× ON' : 'OFF'}</span><input className="seven-diamond-even__martingale-toggle" type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <div className="seven-diamond-even__martingale-field"><b>MARTINGALE</b><span className="seven-diamond-even__martingale-value">DISABLED · FIXED STAKE ONLY</span></div>
 
             </div>
           </section>
