@@ -233,7 +233,7 @@ export default function DiamondEvenDashboard() {
 
   const resetLossLock = () => {
     if (!sessionRef.current || !account) return;
-    if (!window.confirm('RESET CONSECUTIVE-LOSS LOCK?\\n\\nThis acknowledges the previous losing streak only. It does NOT erase today’s recorded profit/loss or raise the daily stop-loss. Trading will not restart automatically; you must press START BOT separately.')) return;
+    if (!window.confirm('RESET CONSECUTIVE-LOSS LOCK?\n\nThis acknowledges the previous losing streak only. It does NOT erase today’s recorded profit/loss or raise the daily stop-loss. Trading will not restart automatically; you must press START BOT separately.')) return;
     const config = {
       stake: Number(settings.stake), currency: snapshot.currency,
       maxDailyLoss: Number(settings.stopLoss), maxDailyProfit: Number(settings.targetProfit),
