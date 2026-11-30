@@ -139,9 +139,16 @@ export function evaluateDigitComboStrategy(
     if (cursorTriggered && !DIGIT_COMBO_LEGS[strategyId].some(leg => leg.contractType === input.triggeredContractType)) {
         return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Cursor trigger does not map to an allowed contract leg.' }], reason: 'Invalid cursor-triggered contract; stand aside.' };
     }
+    const now = input.nowEpoch ?? Math.floor(Date.now() / 1000);
+    if (cursorTriggered) {
+        const latest = clean[clean.length - 1];
+        const age = latest ? now - latest.epoch : Infinity;
+        if (!latest || latest.digit !== 9 || !Number.isFinite(age) || age < -2 || age > 2) {
+            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live digit 9 is required for the Hybrid Under 7 cursor trigger.' }], reason: 'No current digit 9 trigger; stand aside.' };
+        }
+    }
     const split = Math.floor(clean.length * 0.8);
     const holdout = cursorTriggered ? [] : clean.slice(split);
-    const now = input.nowEpoch ?? Math.floor(Date.now() / 1000);
     for (const leg of DIGIT_COMBO_LEGS[strategyId].filter(item => !cursorTriggered || item.contractType === input.triggeredContractType)) {
         const proposal = proposals[leg.contractType];
         if (!proposal) { rejected.push({ leg: leg.label, reason: 'Waiting for its fresh Deriv proposal.' }); continue; }
