@@ -25,7 +25,8 @@ const PROPOSAL_TIMEOUT_MS = 5000;
 /**
  * Account-scoped execution lifecycle for the five digit-combination strategies.
  * All entries require Deriv market/contract verification, fresh streamed
- * proposals, untouched holdout evidence, account reconciliation and risk gates.
+ * proposals, account reconciliation and risk gates. Evidence-based strategies
+ * retain their holdout gate; Hybrid Under 7 uses its explicit live digit-9 trigger.
  */
 export class DigitComboBotSession {
     private readonly strategyId: DigitComboStrategyId;
