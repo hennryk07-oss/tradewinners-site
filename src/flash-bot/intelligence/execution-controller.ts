@@ -186,6 +186,10 @@ export class CapitalEfficiencyGuardian {
     this.dailyNet += Number.isFinite(netPnl) ? netPnl : 0;
     this.consecutiveLosses = netPnl < 0 ? this.consecutiveLosses + 1 : 0;
   }
+  /** Restore an explicitly acknowledged streak count without changing daily PnL or exposure. */
+  restoreConsecutiveLosses(count: number): void {
+    this.consecutiveLosses = Number.isInteger(count) ? Math.max(0, Math.min(1000, count)) : this.consecutiveLosses;
+  }
   get dailyNetPnl(): number { return this.dailyNet; }
   get lossesInARow(): number { return this.consecutiveLosses; }
   get exposure(): number { return this.openExposure; }
