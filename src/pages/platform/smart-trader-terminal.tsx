@@ -449,9 +449,8 @@ const SmartTrader = () => {
                 if (openTrade.current) setContractConfirmation(current => current ? { ...current, quote: quote.toFixed(pip), digit: String(digit) } : current);
                 if (running.current) {
                     const current = latestOptions.current;
-                    const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'];
+                    const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
                     if (current && digitContracts.includes(current.contractType)) {
-                        const targetDigit = Number(current.barrier);
                         const currentDigitWins = isWinningDigitForContract(current.contractType, digit, current.barrier);
                         const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
                         const targetTouched = currentDigitWins && !previousDigitWins;
@@ -459,7 +458,7 @@ const SmartTrader = () => {
                             // Trigger on the exact live tick that touches the user's selected digit.
                             // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
-                            const message = `Target digit ${targetDigit} touched by live cursor · requesting immediate Deriv proposal`;
+                            const message = `Live cursor digit ${digit} entered the GREEN winning set for ${current.contractType} · requesting a fresh Deriv proposal`;
                             setSniperStatus(message);
                             setSignal(message);
                             log(message);
