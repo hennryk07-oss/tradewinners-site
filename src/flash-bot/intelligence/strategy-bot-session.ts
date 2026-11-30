@@ -17,7 +17,7 @@ import { evaluateBackgroundLayers, type BackgroundLayerResult } from './backgrou
 import { type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
-import { type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 
 export type StrategyBotConfig = {
     stake: number;
