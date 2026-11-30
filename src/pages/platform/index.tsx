@@ -47,8 +47,8 @@ const bots: BotCard[] = [
   {
     title: 'Hybrid AI',
     eyebrow: 'ADAPTIVE BACKGROUND INTELLIGENCE',
-    description: 'Hybrid AI Under 7 workspace. A live last digit of 9 confirms an entry before a one-tick Deriv proposal is requested.',
-    href: '/hybrid-ai-sniper',
+    description: 'Hybrid AI analysis tools are available inside the Smart Trader workspace. Open it to access the integrated intelligence and trading controls.',
+    href: '/smart-trader',
     accent: 'violet',
     artwork: 'https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&w=900&q=85',
     status: 'WORKSPACE AVAILABLE',
