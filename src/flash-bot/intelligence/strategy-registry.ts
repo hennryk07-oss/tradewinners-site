@@ -26,8 +26,8 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
     },
     over2: {
         id: 'over2',
-        name: 'Flash Digit Matches',
-        contractTypes: ['DIGITMATCH'],
+        name: 'Flash AI Over / Under',
+        contractTypes: ['DIGITOVER', 'DIGITUNDER'],
         status: 'available',
         defaultDurationTicks: 1,
         minimumStake: 0.01,

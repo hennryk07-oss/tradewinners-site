@@ -39,6 +39,9 @@ export default function EvenOddDashboard() {
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
   const [selectedMarket, setSelectedMarket] = useState('1HZ10V');
+  const [predictionMode, setPredictionMode] = useState<'AUTO' | 'MANUAL'>('AUTO');
+  const [manualDirection, setManualDirection] = useState<'OVER' | 'UNDER'>('OVER');
+  const [manualBarrier, setManualBarrier] = useState(2);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [tradeAuthorized, setTradeAuthorized] = useState(false);
@@ -191,6 +194,9 @@ export default function EvenOddDashboard() {
     const config = {
       stake: Number(settings.stake),
       currency: snapshot.currency,
+      flashMode: predictionMode,
+      flashDirection: manualDirection,
+      flashBarrier: manualBarrier,
       ...(settings.stopLoss.trim() ? { maxDailyLoss: Number(settings.stopLoss) } : {}),
       maxDailyProfit: Number(settings.targetProfit),
       ...(settings.maxConsecutiveLosses.trim() ? { maxConsecutiveLosses: Number(settings.maxConsecutiveLosses) } : {}),
@@ -239,6 +245,15 @@ export default function EvenOddDashboard() {
               <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES · OPTIONAL<input type="number" min="1" max="1000" step="1" placeholder="Leave blank for no limit" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
             </div>
           </section>
+          <section className="seven-even-odd__prediction" aria-label="Flash AI prediction selection">
+            <div className="seven-even-odd__prediction-head"><div><small>LIVE DIGIT PREDICTION</small><strong>Over / Under selection</strong></div><span>{predictionMode === 'AUTO' ? 'AUTO ENGINE' : 'MANUAL PICK'}</span></div>
+            <div className="seven-even-odd__prediction-modes"><button type="button" className={predictionMode === 'AUTO' ? 'selected' : ''} onClick={() => setPredictionMode('AUTO')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>AUTOMATIC</button><button type="button" className={predictionMode === 'MANUAL' ? 'selected' : ''} onClick={() => setPredictionMode('MANUAL')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>MANUAL</button></div>
+            {predictionMode === 'MANUAL' ? <>
+              <div className="seven-even-odd__prediction-directions"><button type="button" className={manualDirection === 'OVER' ? 'selected' : ''} onClick={() => { setManualDirection('OVER'); if (manualBarrier === 9) setManualBarrier(8); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DIGIT OVER</button><button type="button" className={manualDirection === 'UNDER' ? 'selected' : ''} onClick={() => { setManualDirection('UNDER'); if (manualBarrier === 0) setManualBarrier(1); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DIGIT UNDER</button></div>
+              <div className="seven-even-odd__prediction-digits" aria-label="Choose digit barrier">{Array.from({ length: 10 }, (_, digit) => <button type="button" key={digit} className={manualBarrier === digit ? 'selected' : ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || (manualDirection === 'OVER' ? digit === 9 : digit === 0)} onClick={() => setManualBarrier(digit)}>{digit}</button>)}</div>
+              <p>Choose a barrier: Over accepts 0–8; Under accepts 1–9. This is the contract barrier, not a guaranteed next digit.</p>
+            </> : <p>Flash reads the latest live digits and selects a valid Over/Under direction and barrier automatically.</p>}
+          </section>
           <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
         <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button></div>
@@ -250,7 +265,7 @@ export default function EvenOddDashboard() {
             <div className="seven-even-odd__primary-stat"><small>CURRENT STAKE</small><strong>{'$' + Number(settings.stake || 0).toFixed(2)}</strong></div>
             <div className="seven-even-odd__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
             <div className="seven-even-odd__detail-grid">
-              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>AI SELECTED CONTRACT</small><strong>{snapshot.selectedContractType || 'Evaluating opportunities'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>LIVE SELECTED CONTRACT</small><strong>{snapshot.selectedContractType || (predictionMode === 'MANUAL' ? manualDirection + ' ' + manualBarrier : 'Evaluating live digits')}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a fresh live quote'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
             </div>
             <section className="seven-even-odd__market-prices">
               <div className="seven-even-odd__market-prices-head"><small>LIVE VOLATILITY INDEX PRICES</small><b>{snapshot.marketPrices?.filter(item => item.latestQuote !== null).length || 0} / 13 LIVE</b></div>

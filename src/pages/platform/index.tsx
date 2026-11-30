@@ -46,8 +46,8 @@ const bots: BotCard[] = [
   },
   {
     title: 'Flash AI',
-    eyebrow: 'DIGIT MATCHES · ONE-TICK ENTRY',
-    description: 'Flash AI scans digits 0–9 and executes one-tick Digit Matches when a qualified target is found.',
+    eyebrow: 'LIVE OVER / UNDER · ONE-TICK ENTRY',
+    description: 'Flash AI reads the latest live digits and selects one-tick Digit Over or Digit Under contracts, with manual barrier selection from 0–9.',
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',

@@ -27,9 +27,10 @@ export type StrategyEngineConfig = {
     barriers?: InOutBarrierConfig;
     /** Internal strategy-session contract allowlist; never supplied by dashboard input. */
     allowedContracts?: readonly StrategyContractType[];
-    /** Diamond-only: keep historical holdout statistics diagnostic while sniper timing selects entries. */
+    /** Keep historical holdout statistics diagnostic for fast Flash execution. */
     diagnosticEvidenceOnly?: boolean;
-    digitMatchTarget?: number;
+    flashDirection?: 'OVER' | 'UNDER';
+    flashBarrier?: number;
 };
 export type StrategyTradeCandidate = {
     strategyId: NewStrategyId;
@@ -44,7 +45,7 @@ export type StrategyTradeCandidate = {
     conservativeExpectedNet: number;
     evidence: StrategyEvidence;
     barriers?: InOutBarrierConfig;
-    digitMatchTarget?: number;
+    digitBarrier?: number;
 };
 export type StrategyEngineEvaluation = {
     strategyId: NewStrategyId;
@@ -57,7 +58,7 @@ export type StrategyEngineEvaluation = {
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
-    over2: ['DIGITMATCH'],
+    over2: ['DIGITOVER', 'DIGITUNDER'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -77,6 +78,20 @@ function isInOut(type: StrategyContractType): boolean {
     return type === 'EXPIRYRANGE' || type === 'EXPIRYMISS';
 }
 
+export type FlashLivePrediction = { direction: 'OVER' | 'UNDER'; barrier: number };
+
+/** Live-digit routing heuristic only; it does not predict or guarantee the next tick. */
+export function selectFlashLivePrediction(samples: TickSample[]): FlashLivePrediction | null {
+    const digits = samples.slice(-30).map(sample => sample.digit).filter(digit => Number.isInteger(digit) && digit >= 0 && digit <= 9);
+    if (!digits.length) return null;
+    const ordered = [...digits].sort((a, b) => a - b);
+    const median = ordered[Math.floor(ordered.length / 2)];
+    const latest = digits[digits.length - 1];
+    return latest >= median
+        ? { direction: 'UNDER', barrier: Math.max(1, Math.min(9, median)) }
+        : { direction: 'OVER', barrier: Math.max(0, Math.min(8, median)) };
+}
+
 export function buildStrategyProposalRequests(
     strategyId: NewStrategyId,
     config: StrategyEngineConfig,
@@ -86,8 +101,12 @@ export function buildStrategyProposalRequests(
     if (!/^[A-Z]{3}$/.test(config.currency)) throw new Error('A valid account currency is required.');
     const durationTicks = config.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId];
     if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Duration must be a positive whole number of ticks.');
-    if (strategyId === 'over2' && durationTicks !== 1) throw new Error('Flash AI Digit Matches is configured for exactly one tick.');
-    if (strategyId === 'over2' && (!Number.isInteger(config.digitMatchTarget) || config.digitMatchTarget! < 0 || config.digitMatchTarget! > 9)) throw new Error('Flash AI Digit Matches requires a selected digit from 0 through 9.');
+    if (strategyId === 'over2' && durationTicks !== 1) throw new Error('Flash AI Over/Under is configured for exactly one tick.');
+    if (strategyId === 'over2' && (!config.flashDirection || !Number.isInteger(config.flashBarrier) ||
+        (config.flashDirection === 'OVER' && (config.flashBarrier! < 0 || config.flashBarrier! > 8)) ||
+        (config.flashDirection === 'UNDER' && (config.flashBarrier! < 1 || config.flashBarrier! > 9)))) {
+        throw new Error('Flash AI requires an Over barrier from 0–8 or an Under barrier from 1–9.');
+    }
     if (strategyId === 'flash-combo' && (config.symbol !== '1HZ10V' || durationTicks !== 1)) {
         throw new Error('Flash AI is restricted to Volatility 10 (1s), symbol 1HZ10V, with one-tick contracts.');
     }
@@ -98,6 +117,10 @@ export function buildStrategyProposalRequests(
         config.barriers.lowerBarrier >= config.barriers.upperBarrier)) {
         throw new Error('In / Out requires explicit ascending lower and upper barrier offsets.');
     }
+    if (strategyId === 'over2') {
+        const contractType: StrategyContractType = config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
+        return [buildDerivProposal({ symbol: config.symbol, contractType, stake: config.stake, currency: config.currency, durationTicks, barrier: config.flashBarrier! })];
+    }
     return CONTRACTS[strategyId].map(contractType => {
         const input: DerivProposalInput = {
             symbol: config.symbol, contractType, stake: config.stake, currency: config.currency, durationTicks,
@@ -106,7 +129,6 @@ export function buildStrategyProposalRequests(
                 barrier2: config.barriers!.upperBarrier,
             } : {}),
         };
-        if (strategyId === 'over2') input.barrier = String(config.digitMatchTarget);
         return buildDerivProposal(input);
     });
 }
@@ -142,8 +164,13 @@ export function validateStrategyQuote(
             Number(quote.barrier2) !== expected.barriers.upperBarrier) {
             return { valid: false, reason: 'Proposal barriers do not match the configured In / Out offsets.' };
         }
-    } else if (contractType === 'DIGITMATCH') {
-        if (!Number.isInteger(expected.digitMatchTarget) || Number(quote.barrier) !== expected.digitMatchTarget || quote.barrier2 !== undefined) return { valid: false, reason: 'Digit Matches proposal must use the selected digit barrier.' };
+    } else if (strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER')) {
+        const expectedType = expected.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
+        const minBarrier = contractType === 'DIGITOVER' ? 0 : 1;
+        const maxBarrier = contractType === 'DIGITOVER' ? 8 : 9;
+        if (contractType !== expectedType || !Number.isInteger(expected.flashBarrier) || expected.flashBarrier! < minBarrier || expected.flashBarrier! > maxBarrier || Number(quote.barrier) !== expected.flashBarrier || quote.barrier2 !== undefined) {
+            return { valid: false, reason: 'Flash Over/Under proposal direction or barrier does not match the selected prediction.' };
+        }
     } else if (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') {
         const expectedBarrier = contractType === 'DIGITOVER' ? 2 : 8;
         if (Number(quote.barrier) !== expectedBarrier || quote.barrier2 !== undefined) {
@@ -189,7 +216,7 @@ export function evaluateStrategyEngine(
         const breakEvenProbability = validation.cost / validation.payout;
         const evidence = evaluateStrategyEvidence({
             strategyId, contractType, samples, durationTicks, breakEvenProbability,
-            ...(strategyId === 'over2' ? { digitMatchTarget: config.digitMatchTarget } : {}),
+            ...(strategyId === 'over2' ? { digitBarrier: config.flashBarrier } : {}),
             ...(strategyId === 'in-out' && config.barriers ? {
                 lowerBarrier: config.barriers.lowerBarrier,
                 upperBarrier: config.barriers.upperBarrier,
@@ -211,7 +238,7 @@ export function evaluateStrategyEngine(
             strategyId, contractType, symbol: config.symbol, stake: config.stake, durationTicks,
             proposalId: quote.id!, askPrice: validation.cost, payout: validation.payout,
             breakEvenProbability, conservativeExpectedNet, evidence,
-            ...(strategyId === 'over2' ? { digitMatchTarget: config.digitMatchTarget } : {}),
+            ...(strategyId === 'over2' ? { digitBarrier: config.flashBarrier } : {}),
             ...(strategyId === 'in-out' && config.barriers ? { barriers: config.barriers } : {}),
         });
     }
@@ -221,7 +248,7 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? (strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
+            ? (strategyId === 'over2' ? `Live digit selection chose ${config.flashDirection} ${config.flashBarrier}; the fresh one-tick quote is validated.` : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
             : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };
 }

@@ -24,7 +24,7 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         return { scanner, sent, send };
     };
 
-    it('keeps all Flash market prices streaming even when Digit Matches is unavailable', () => {
+    it('keeps all Flash market prices streaming even when Over/Under contracts are unavailable', () => {
         const scanner = new StrategyMarketScanner('over2', ['R_10']);
         const sent: Record<string, unknown>[] = [];
         const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };

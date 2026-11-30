@@ -32,7 +32,7 @@ type MarketState = {
     reason: string | null;
 };
 
-// Fetch a short bounded history; Flash's sniper engine can qualify from 30 ticks.
+// Fetch a short bounded history; Flash's live-digit selector can start from 30 ticks.
 // Live streaming continues in the background and never waits for a 1,000-tick gate.
 // Other strategies retain the original history window; Flash uses a shorter warm-up.
 const HISTORY_COUNT = 120;
@@ -193,8 +193,8 @@ export class StrategyMarketScanner {
                     market.reason = 'Could not verify contract availability; live price collection continues independently.';
                 }
                 if (this.strategyId === 'over2') {
-                    // Background Fetching Engine: stream every active index for the dashboard,
-                    // even when Digit Matches is unavailable on that market.
+                    // Background Fetching Engine: stream active volatility indexes for prices and live digits,
+                    // independently of contract availability on each market.
                     const historyId = ++this.requestSequence;
                     this.historyRequests.set(historyId, symbol);
                     market.historyStatus = 'PENDING';

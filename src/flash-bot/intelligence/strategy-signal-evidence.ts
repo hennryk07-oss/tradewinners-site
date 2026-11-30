@@ -1,7 +1,7 @@
 import type { TickSample } from '../engine';
 import type { StrategyId } from './strategy-registry';
 
-export type StrategyContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITMATCH' | 'DIGITEVEN' | 'DIGITODD' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
+export type StrategyContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
 export type StrategyRegime = 'STABLE' | 'CHANGING' | 'INSUFFICIENT';
 export type StrategyEvidence = {
     strategyId: StrategyId;
@@ -25,7 +25,7 @@ export type StrategyEvidenceInput = {
     breakEvenProbability: number;
     lowerBarrier?: number;
     upperBarrier?: number;
-    digitMatchTarget?: number;
+    digitBarrier?: number;
 };
 
 function wilsonLowerBound(wins: number, count: number): number {
@@ -72,11 +72,12 @@ function outcome(input: StrategyEvidenceInput, index: number): boolean | null {
     const start = samples[index];
     const end = samples[index + durationTicks];
     if (!start || !end) return null;
-    if (contractType === 'DIGITOVER') return end.digit > 2;
-    if (contractType === 'DIGITUNDER') return end.digit < 8;
+    const digitBarrier = Number.isInteger(input.digitBarrier) ? input.digitBarrier! :
+        input.strategyId === 'flash-combo' ? (contractType === 'DIGITOVER' ? 2 : 8) : Number.NaN;
+    if (contractType === 'DIGITOVER') return Number.isInteger(digitBarrier) && end.digit > digitBarrier;
+    if (contractType === 'DIGITUNDER') return Number.isInteger(digitBarrier) && end.digit < digitBarrier;
     if (contractType === 'DIGITEVEN') return end.digit % 2 === 0;
     if (contractType === 'DIGITODD') return end.digit % 2 === 1;
-    if (contractType === 'DIGITMATCH') return Number.isInteger(input.digitMatchTarget) && end.digit === input.digitMatchTarget;
 
     const startQuote = Number(start.quote), endQuote = Number(end.quote);
     if (!Number.isFinite(startQuote) || !Number.isFinite(endQuote)) return null;
@@ -115,7 +116,7 @@ export function evaluateStrategyEvidence(input: StrategyEvidenceInput): Strategy
     const observations = { ...empty };
     const validContract = (
         input.strategyId === 'flash-combo' && ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(input.contractType) ||
-        input.strategyId === 'over2' && input.contractType === 'DIGITMATCH' ||
+        input.strategyId === 'over2' && ['DIGITOVER', 'DIGITUNDER'].includes(input.contractType) ||
         input.strategyId === 'parity' && ['DIGITEVEN', 'DIGITODD'].includes(input.contractType) ||
         input.strategyId === 'rise-fall' && ['CALL', 'PUT'].includes(input.contractType) ||
         input.strategyId === 'asian' && ['ASIANU', 'ASIAND'].includes(input.contractType) ||
@@ -133,6 +134,10 @@ export function evaluateStrategyEvidence(input: StrategyEvidenceInput): Strategy
     }
     if (!Number.isFinite(input.breakEvenProbability) || input.breakEvenProbability <= 0 || input.breakEvenProbability >= 1) {
         return { ...base, reason: 'A valid proposal-derived break-even probability is required.' };
+    }
+    if (input.strategyId === 'over2' && (!Number.isInteger(input.digitBarrier) || input.digitBarrier! < 0 || input.digitBarrier! > 9 ||
+        (input.contractType === 'DIGITOVER' && input.digitBarrier! > 8) || (input.contractType === 'DIGITUNDER' && input.digitBarrier! < 1))) {
+        return { ...base, reason: 'A valid Over/Under digit barrier is required.' };
     }
     if (input.strategyId === 'in-out' && (
         !Number.isFinite(input.lowerBarrier) || !Number.isFinite(input.upperBarrier) ||
