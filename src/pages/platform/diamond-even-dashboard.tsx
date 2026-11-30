@@ -231,6 +231,19 @@ export default function DiamondEvenDashboard() {
     setSettings(previous => ({ ...previous, [key]: value }));
   };
 
+  const resetLossLock = () => {
+    if (!sessionRef.current || !account) return;
+    if (!window.confirm('RESET CONSECUTIVE-LOSS LOCK?\\n\\nThis acknowledges the previous losing streak only. It does NOT erase today’s recorded profit/loss or raise the daily stop-loss. Trading will not restart automatically; you must press START BOT separately.')) return;
+    const config = {
+      stake: Number(settings.stake), currency: snapshot.currency,
+      maxDailyLoss: Number(settings.stopLoss), maxDailyProfit: Number(settings.targetProfit),
+      maxConsecutiveLosses: 2, martingale: false,
+    };
+    const result = sessionRef.current.resetConsecutiveLossLock(accountMode, config);
+    setError(result.reset ? '' : result.reason);
+    setStatus(result.reset ? 'LOSS LOCK RESET · BOT STILL STOPPED' : 'RISK RESET BLOCKED');
+  };
+
   const startBot = () => {
     if (!tradeAuthorized) {
       setError('Deriv Trade permission is required. Press AUTHORIZE TRADE ACCESS and approve the Trade permission before starting.');
@@ -315,7 +328,7 @@ export default function DiamondEvenDashboard() {
           <div className="seven-diamond-even__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
         {settlementNotice && <div key={settlementNotice.id} className="seven-diamond-even__win-banner" aria-live="polite"><strong>🏆 WIN +{currency} {settlementNotice.pnl.toFixed(2)}</strong><span>Trade settled successfully</span></div>}
-        <div className="seven-diamond-even__run-controls"><button type="button" className="seven-diamond-even__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-diamond-even__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button></div>
+        <div className="seven-diamond-even__run-controls"><button type="button" className="seven-diamond-even__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-diamond-even__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button>{snapshot.consecutiveLosses >= 2 && !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId && <button type="button" className="seven-diamond-even__start" onClick={resetLossLock} disabled={!tradeAuthorized || !snapshot.connected || !snapshot.portfolioReady}>ACKNOWLEDGE &amp; RESET LOSS LOCK</button>}</div>
         {error && <div className="seven-diamond-even__error" role="alert">{error}</div>}
         <section className="seven-diamond-even__white-panel">
           <div className="seven-diamond-even__tabs" role="tablist" aria-label="Diamond Parity Bot views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
