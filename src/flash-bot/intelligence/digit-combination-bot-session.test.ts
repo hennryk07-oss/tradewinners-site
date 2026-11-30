@@ -36,8 +36,8 @@ describe('SEVEN 7 digit-combination demo session', () => {
         return { now, proposals: sent.filter(item => item.proposal === 1) };
     };
 
-    const sendWinningProposalPair = (session: DigitComboBotSession, now: number, proposals: Record<string, unknown>[]) => {
-        expect(proposals).toHaveLength(2);
+    const sendWinningProposals = (session: DigitComboBotSession, now: number, proposals: Record<string, unknown>[], strategyId: DigitComboStrategyId) => {
+        expect(proposals).toHaveLength(strategyId === 'over2-under7' ? 1 : 2);
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'proposal-sub-' + index },
             proposal: { id: 'proposal-' + index, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
@@ -118,7 +118,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
     it('keeps purchases locked by default until external execution validation is completed', () => {
         const { session, sent } = setup();
         const { now, proposals } = prepareProposalRequests(session, sent);
-        sendWinningProposalPair(session, now, proposals);
+        sendWinningProposals(session, now, proposals, 'over2-under7');
         expect(sent.some(item => item.buy)).toBe(false);
         expect(session.getSnapshot().lastReason).toMatch(/automated purchases are locked/i);
     });
@@ -134,7 +134,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         (strategyId, digit) => {
             const { session, sent, updates } = setup(true, strategyId);
             const { now, proposals } = prepareProposalRequests(session, sent, digit, strategyId);
-            sendWinningProposalPair(session, now, proposals);
+            sendWinningProposals(session, now, proposals, strategyId);
             const buy = sent.find(item => item.buy);
             expect(buy).toBeDefined();
             expect(buy?.buy).toMatch(/^proposal-/);
