@@ -245,7 +245,7 @@ export default function DiamondEvenDashboard() {
       currency: snapshot.currency,
       maxDailyLoss: Number(settings.stopLoss),
       maxDailyProfit: Number(settings.targetProfit),
-      maxConsecutiveLosses: 100,
+      maxConsecutiveLosses: 2, // Stop Diamond after two consecutive losing contracts.
       martingale: settings.martingale,
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
