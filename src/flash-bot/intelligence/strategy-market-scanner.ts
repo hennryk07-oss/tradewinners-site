@@ -38,6 +38,13 @@ const MAX_SAMPLES = 1200;
 
 // active_symbols.pip_size is the minimum quote increment (for example 0.01),
 // while tick/history pip_size is the decimal-place count (for example 2).
+/** Extract the last displayed decimal digit using Deriv's quote precision. */
+export function extractLastDecimalDigit(quote: number, decimalPlaces: number): number | null {
+    if (!Number.isFinite(quote) || !Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 10) return null;
+    const digits = quote.toFixed(decimalPlaces).replace(/\D/g, '');
+    return digits.length ? Number(digits[digits.length - 1]) : null;
+}
+
 function decimalPlacesFromStep(step: unknown): number | null {
     const value = Number(step);
     if (!Number.isFinite(value) || value <= 0) return null;
@@ -243,10 +250,8 @@ export class StrategyMarketScanner {
             const historical = prices.map((raw: unknown, index: number) => ({
                 quote: Number(raw), epoch: Number(times[index]), digit: 0,
             })).filter((sample: TickSample) => Number.isFinite(sample.quote) && Number.isFinite(sample.epoch))
-                .map((sample: TickSample) => {
-                    const digits = Number(sample.quote).toFixed(pipSize as number).replace(/\D/g, '');
-                    return { ...sample, digit: Number(digits[digits.length - 1]) };
-                }).filter((sample: TickSample) => Number.isInteger(sample.digit) && sample.digit >= 0 && sample.digit <= 9);
+                .map((sample: TickSample) => ({ ...sample, digit: extractLastDecimalDigit(sample.quote, pipSize as number) ?? -1 }))
+                .filter((sample: TickSample) => Number.isInteger(sample.digit) && sample.digit >= 0 && sample.digit <= 9);
             this.ingest(market, historical);
             market.historyStatus = historical.length ? 'LOADED' : 'FAILED';
             if (!historical.length) market.reason = 'Deriv returned no valid historical ticks.';
@@ -261,9 +266,8 @@ export class StrategyMarketScanner {
             const pipSize = Number.isInteger(Number(data.tick.pip_size)) && data.tick.pip_size !== undefined
                 ? Number(data.tick.pip_size) : market.pipSize;
             if (!Number.isFinite(quote) || !Number.isFinite(epoch) || pipSize === null) return null;
-            const digits = quote.toFixed(pipSize).replace(/\D/g, '');
-            const digit = Number(digits[digits.length - 1]);
-            if (!Number.isInteger(digit) || digit < 0 || digit > 9) return null;
+            const digit = extractLastDecimalDigit(quote, pipSize);
+            if (digit === null) return null;
             market.connection = 'SUBSCRIBED';
             this.ingest(market, [{ quote, epoch, digit }]);
             return this.snapshot();
