@@ -1,4 +1,14 @@
-import { StrategyMarketScanner } from './strategy-market-scanner';
+import { extractLastDecimalDigit, StrategyMarketScanner } from './strategy-market-scanner';
+
+describe('Deriv quote-precision digit extraction', () => {
+    it('reads the displayed final decimal digit without losing trailing zeroes', () => {
+        expect(extractLastDecimalDigit(9712.4, 2)).toBe(0);
+        expect(extractLastDecimalDigit(9712.41, 2)).toBe(1);
+        expect(extractLastDecimalDigit(9712.4, 3)).toBe(0);
+        expect(extractLastDecimalDigit(Number.NaN, 2)).toBeNull();
+        expect(extractLastDecimalDigit(9712.4, 11)).toBeNull();
+    });
+});
 
 describe('SEVEN 7 strategy-scoped market scanner', () => {
     const setup = (strategyId: 'parity' | 'rise-fall' | 'asian' | 'in-out', duration: number) => {
