@@ -39,6 +39,25 @@ function runDigitProcessingEngine(samples: TickSample[]): TickSample[] {
     .slice(-MAX_TICKS);
 }
 
+type DigitTickWindow = { recent: TickSample[]; prior: TickSample[]; latestDigit: number };
+
+/** Digit Processor Engine: split the validated stream into bounded analysis windows. */
+function runDigitProcessorEngine(samples: TickSample[]): DigitTickWindow {
+  const recent = samples.slice(-120);
+  return { recent, prior: samples.slice(-600, -120), latestDigit: recent[recent.length - 1].digit };
+}
+
+/** Data Analysis Engine: derive the baseline and current observation windows. */
+function runDataAnalysisEngine(window: DigitTickWindow): { recentRate: Map<number, number>; priorRate: Map<number, number> } {
+  const recentRate = new Map<number, number>();
+  const priorRate = new Map<number, number>();
+  for (let digit = 0; digit <= 9; digit++) {
+    recentRate.set(digit, window.recent.filter(item => item.digit === digit).length / window.recent.length);
+    priorRate.set(digit, window.prior.length ? window.prior.filter(item => item.digit === digit).length / window.prior.length : 0.1);
+  }
+  return { recentRate, priorRate };
+}
+
 /** Digit Recognition Engine: count each observed digit in the recent window. */
 function runDigitRecognitionEngine(recent: TickSample[]): Map<number, number> {
   const counts = new Map<number, number>(Array.from({ length: 10 }, (_, digit) => [digit, 0]));
@@ -86,17 +105,16 @@ function runDigitPredictionEngine(samples: TickSample[], latestDigit: number): M
 
 /** Digit Picker Algorithms Engine: rank frequency, repetition, transitions and recency. */
 function runDigitPickerAlgorithmsEngine(samples: TickSample[]): DigitFeatures[] {
-  const recent = samples.slice(-120);
-  const prior = samples.slice(-600, -120);
-  const latestDigit = recent[recent.length - 1].digit;
+  const window = runDigitProcessorEngine(samples);
+  const { recent, prior, latestDigit } = window;
+  const dataAnalysis = runDataAnalysisEngine(window);
   const counts = runDigitRecognitionEngine(recent);
   const repetitions = runRepetitionDetectionEngine(recent);
   const transitions = runDigitPredictionEngine(samples, latestDigit);
   const features: DigitFeatures[] = [];
   for (let digit = 0; digit <= 9; digit++) {
     const recentRate = (counts.get(digit) ?? 0) / recent.length;
-    const priorCount = prior.filter(item => item.digit === digit).length;
-    const priorRate = prior.length ? priorCount / prior.length : 0.1;
+    const priorRate = dataAnalysis.priorRate.get(digit) ?? 0.1;
     const frequencyScore = clamp(50 + (recentRate - priorRate) * 500, 0, 100);
     const lastIndex = samples.map(item => item.digit).lastIndexOf(digit);
     const ticksSinceSeen = lastIndex < 0 ? samples.length : samples.length - 1 - lastIndex;
@@ -131,10 +149,19 @@ function runMetricsEngine(features: DigitFeatures[]): DigitMatchScore[] {
   })).sort((a, b) => b.confidenceScore - a.confidenceScore || a.digit - b.digit);
 }
 
-/** Digit Selection Engine + Sniper Target Analysis Engine: choose any top-ranked digit clearing threshold. */
+/** Digit Selector Algorithm: choose the highest-ranked candidate without hard-coding a digit. */
+function runDigitSelectorAlgorithm(scores: DigitMatchScore[]): DigitMatchScore | null {
+  return scores[0] ?? null;
+}
+
+/** Sniper Target Analysis Engine: apply the strict configured signal threshold. */
+function runSniperTargetAnalysisEngine(candidate: DigitMatchScore | null, threshold: number): DigitMatchScore | null {
+  return candidate && candidate.confidenceScore >= threshold ? candidate : null;
+}
+
+/** Digit Selection Engine: coordinate the selector algorithm and sniper target check. */
 function runDigitSelectionEngine(scores: DigitMatchScore[], threshold: number): DigitMatchScore | null {
-  const best = scores[0];
-  return best && best.confidenceScore >= threshold ? best : null;
+  return runSniperTargetAnalysisEngine(runDigitSelectorAlgorithm(scores), threshold);
 }
 
 /**
