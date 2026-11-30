@@ -441,7 +441,7 @@ export class StrategyBotSession {
             // is then published last so it remains visible instead of being overwritten
             // by the next discovery/quote-poll pulse.
             if (this.phase === 'SCANNING') this.tryRequestProposal();
-            if (this.sniperParity && this.diamondScanStartedAt > 0 &&
+            if (this.sniperParity && this.diamondScanStartedAt >= 0 &&
                 Date.now() - this.diamondScanStartedAt >= DIAMOND_MAX_SCAN_MS &&
                 this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
                 // A scan window is a diagnostic checkpoint, not a session stop.
