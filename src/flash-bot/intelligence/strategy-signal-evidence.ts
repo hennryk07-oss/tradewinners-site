@@ -1,7 +1,7 @@
 import type { TickSample } from '../engine';
 import type { StrategyId } from './strategy-registry';
 
-export type StrategyContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITMATCH' | 'DIGITEVEN' | 'DIGITODD' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
+export type StrategyContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
 export type StrategyRegime = 'STABLE' | 'CHANGING' | 'INSUFFICIENT';
 export type StrategyEvidence = {
     strategyId: StrategyId;
@@ -72,8 +72,10 @@ function outcome(input: StrategyEvidenceInput, index: number): boolean | null {
     const start = samples[index];
     const end = samples[index + durationTicks];
     if (!start || !end) return null;
-    if (contractType === 'DIGITOVER') return Number.isInteger(input.digitBarrier) && end.digit > input.digitBarrier!;
-    if (contractType === 'DIGITUNDER') return Number.isInteger(input.digitBarrier) && end.digit < input.digitBarrier!;
+    const digitBarrier = Number.isInteger(input.digitBarrier) ? input.digitBarrier! :
+        input.strategyId === 'flash-combo' ? (contractType === 'DIGITOVER' ? 2 : 8) : Number.NaN;
+    if (contractType === 'DIGITOVER') return Number.isInteger(digitBarrier) && end.digit > digitBarrier;
+    if (contractType === 'DIGITUNDER') return Number.isInteger(digitBarrier) && end.digit < digitBarrier;
     if (contractType === 'DIGITEVEN') return end.digit % 2 === 0;
     if (contractType === 'DIGITODD') return end.digit % 2 === 1;
 
