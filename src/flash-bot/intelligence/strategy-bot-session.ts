@@ -18,7 +18,7 @@ import { type BackgroundDigitProcessorSnapshot } from './background-digit-proces
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
-import { analyzeFlashDigitMatches, type DigitMatchAnalysis } from './flash-digit-match-engine';
+import { analyzeFlashDigitMatches, FLASH_DIGIT_MATCH_MINIMUM_TICKS, FLASH_DIGIT_MATCH_SIGNAL_THRESHOLD, type DigitMatchAnalysis } from './flash-digit-match-engine';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -106,6 +106,7 @@ const DIAMOND_MINIMUM_SAMPLES = 1;
 const DIAMOND_PROPOSAL_TIMEOUT_MS = 8000;
 const DIAMOND_QUOTE_FRESHNESS_SECONDS = 5;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
+const FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS = 5000;
 
 function marketHasRequiredContracts(strategyId: NewStrategyId, available: string[], parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH'): boolean {
     if (strategyId === 'parity') {
@@ -318,7 +319,7 @@ export class StrategyBotSession {
 
     handleMessage(data: any): void {
         if (!data) return;
-        if (this.phase === 'REQUESTING_QUOTES' && this.pending && Date.now() - this.pending.createdAt >= (this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS)) {
+        if (this.phase === 'REQUESTING_QUOTES' && this.pending && Date.now() - this.pending.createdAt >= (this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : this.strategyId === 'over2' ? FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS)) {
             this.expirePendingProposals();
         }
         if (data.msg_type === 'balance' && data.balance) {
@@ -511,7 +512,7 @@ export class StrategyBotSession {
         if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Digit Matches needs a bounded sample window for background pattern analysis.
-        const minimumSamples = this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const minimumSamples = this.strategyId === 'over2' ? FLASH_DIGIT_MATCH_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract))
@@ -539,7 +540,7 @@ export class StrategyBotSession {
                 this.lastReason = market.symbol + ': waiting for a fresh live tick; stale ticks cannot initiate Digit Matches.';
                 return;
             }
-            digitMatchAnalysis = analyzeFlashDigitMatches(samples, 80);
+            digitMatchAnalysis = analyzeFlashDigitMatches(samples, FLASH_DIGIT_MATCH_SIGNAL_THRESHOLD);
             if (!digitMatchAnalysis.selected) {
                 this.phase = 'SCANNING';
                 this.lastReason = digitMatchAnalysis.reason;
@@ -584,7 +585,7 @@ export class StrategyBotSession {
         let requests: Record<string, unknown>[];
         try {
             requests = this.strategyId === 'over2'
-                ? Array.from({ length: 10 }, (_, digit) => buildStrategyProposalRequests('over2', { ...engineConfig, digitMatchTarget: digit })[0])
+                ? selectedMatchDigit === undefined ? [] : buildStrategyProposalRequests('over2', { ...engineConfig, digitMatchTarget: selectedMatchDigit })
                 : buildStrategyProposalRequests(this.strategyId, engineConfig);
             if (this.strategyId === 'parity' && this.sniperParity) {
                 requests = requests.filter(request => request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD');
@@ -595,8 +596,8 @@ export class StrategyBotSession {
             }
             if (this.strategyId === 'over2') {
                 const digits = requests.map(request => Number(request.barrier)).sort((a, b) => a - b);
-                if (requests.length !== 10 || requests.some(request => request.contract_type !== 'DIGITMATCH' || Number(request.duration) !== 1 || request.duration_unit !== 't' || 'barrier2' in request) || digits.some((digit, index) => digit !== index)) {
-                    throw new Error('Flash Digit Matches safety lock: exactly ten one-tick DIGITMATCH proposals with barriers 0 through 9 are required.');
+                if (requests.length !== 1 || selectedMatchDigit === undefined || requests.some(request => request.contract_type !== 'DIGITMATCH' || Number(request.duration) !== 1 || request.duration_unit !== 't' || Number(request.barrier) !== selectedMatchDigit || 'barrier2' in request) || digits.length !== 1) {
+                    throw new Error('Flash Digit Matches safety lock: exactly one one-tick DIGITMATCH proposal for the Sniper-selected digit is required.');
                 }
             }
             // Flash Combo is isolated to Volatility 10 (1s) and its four fixed contracts.
@@ -665,7 +666,7 @@ export class StrategyBotSession {
         this.lastProposalAt = Date.now();
         this.selectedMarket = market.symbol;
         if (this.proposalTimeout) clearTimeout(this.proposalTimeout);
-        this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS);
+        this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : this.strategyId === 'over2' ? FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS);
         this.phase = 'REQUESTING_QUOTES';
         this.lastReason = 'Checking live executable quotes for the selected strategy.';
         const sent = outboundRequests.every(request => this.send(request));
@@ -688,7 +689,7 @@ export class StrategyBotSession {
         this.forgetProposalSubscriptions(pending);
         this.pending = null;
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
-        this.lastReason = `Deriv proposal timed out after ${this.sniperParity ? '8' : Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; scanning will continue.`;
+        this.lastReason = `Deriv proposal timed out after ${this.sniperParity ? '8' : this.strategyId === 'over2' ? '5' : Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; scanning will continue.`;
         this.publish();
     }
 
@@ -699,7 +700,7 @@ export class StrategyBotSession {
         const latestSamples = this.scanner.getSamples(pending.symbol);
         // Other strategy families retain the generic regime re-check. Parity
         // relies on its own holdout evidence and fresh streamed proposals.
-        if (this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') {
+        if (this.strategyId !== 'parity' && this.strategyId !== 'flash-combo' && this.strategyId !== 'over2') {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(latestSamples));
             if (!regimeGate.allowed) {
                 this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
@@ -740,20 +741,20 @@ export class StrategyBotSession {
             const quoteSpotTime = Number(selectedDigitQuote?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
-            const signalStillCurrent = Boolean(
+            const signalStillFresh = Boolean(
                 latestSample && pending.signalDigit !== undefined && pending.signalEpoch !== undefined &&
-                latestSample.digit === pending.signalDigit && latestSample.epoch === pending.signalEpoch
+                latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2
             );
             const scoreStillQualified = Boolean(
                 pending.digitMatchAnalysis?.selected &&
-                pending.digitMatchAnalysis.selected.confidenceScore >= 80 &&
+                pending.digitMatchAnalysis.selected.confidenceScore >= FLASH_DIGIT_MATCH_SIGNAL_THRESHOLD &&
                 pending.digitMatchAnalysis.selected.digit === selectedDigit &&
                 candidate.digitMatchTarget === selectedDigit &&
                 candidate.contractType === 'DIGITMATCH'
             );
-            if (!latestSample || !signalStillCurrent || !scoreStillQualified ||
+            if (!latestSample || !signalStillFresh || !scoreStillQualified ||
                 latestAgeSeconds < -2 || latestAgeSeconds > 2 ||
-                !Number.isFinite(quoteSpotTime) || quoteSpotTime !== pending.signalEpoch ||
+                !Number.isFinite(quoteSpotTime) || pending.signalEpoch === undefined || Math.abs(quoteSpotTime - pending.signalEpoch) > 2 ||
                 quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
                 this.lastReason = 'Flash Digit Matches final check failed: the selected digit score, original live tick, or tick-matched Deriv quote is no longer valid. No purchase was sent.';
                 this.forgetProposalSubscriptions(pending);
