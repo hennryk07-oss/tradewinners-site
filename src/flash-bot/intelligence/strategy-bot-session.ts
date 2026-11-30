@@ -18,12 +18,13 @@ import { type BackgroundDigitProcessorSnapshot } from './background-digit-proces
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import { analyzeFlashDigitMatches, type DigitMatchAnalysis } from './flash-digit-match-engine';
 
 export type StrategyBotConfig = {
     stake: number;
     currency: string;
-    maxDailyLoss: number;
-    maxConsecutiveLosses: number;
+    maxDailyLoss?: number;
+    maxConsecutiveLosses?: number;
     maxDailyProfit?: number;
     martingale?: boolean;
     barriers?: InOutBarrierConfig;
@@ -57,6 +58,8 @@ export type StrategyBotSnapshot = {
     /** Diamond-only private timing and target analysis; never rendered in the dashboard. */
     paritySniperAnalysis?: DiamondParitySniperSnapshot;
     aiPrediction?: BackgroundIntelligenceSnapshot['aiPrediction'];
+    marketPrices?: Array<{ symbol: string; latestQuote: number | null; connection: string }>;
+    digitMatchAnalysis?: DigitMatchAnalysis;
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -80,12 +83,16 @@ type PendingProposal = {
     /** Original fresh live tick that initiated the paired parity quote request. */
     signalDigit?: number;
     signalEpoch?: number;
+    requestDigits?: Map<number, number>;
+    digitMatchQuotes?: Map<number, StrategyQuote>;
+    digitMatchAnalysis?: DigitMatchAnalysis;
+    selectedMatchDigit?: number;
 };
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
-    over2: ['DIGITOVER'],
+    over2: ['DIGITMATCH'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -222,10 +229,10 @@ export class StrategyBotSession {
         if (this.activeContract || this.pending) return this.reject('An order or open contract is already being processed.');
         if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
-        if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
+        if (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) return this.reject('Daily loss limit must be a positive amount or left blank.');
         if (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) return this.reject('Target profit must be a positive amount.');
-        if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000) {
-            return this.reject('Consecutive-loss safety limit must be between one and one thousand.');
+        if (config.maxConsecutiveLosses !== undefined && (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000)) {
+            return this.reject('Consecutive-loss safety limit must be between one and one thousand, or left blank.');
         }
         if (this.strategyId === 'in-out' && (!config.barriers ||
             !Number.isFinite(config.barriers.lowerBarrier) ||
@@ -236,8 +243,8 @@ export class StrategyBotSession {
         this.config = { ...config };
         this.rollRiskDay();
         this.risk = new CapitalEfficiencyGuardian({
-            maxDailyLoss: config.maxDailyLoss,
-            maxConsecutiveLosses: config.maxConsecutiveLosses,
+            ...(config.maxDailyLoss !== undefined ? { maxDailyLoss: config.maxDailyLoss } : {}),
+            ...(config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: config.maxConsecutiveLosses } : {}),
             maxSimultaneousExposure: 1,
             minimumBalance: 0.01,
         });
@@ -944,7 +951,7 @@ export class StrategyBotSession {
         this.consecutiveLosses = 0;
         this.persistedLossStreak = 0;
         if (this.config) {
-            this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
+            this.risk = new CapitalEfficiencyGuardian({ ...(this.config.maxDailyLoss !== undefined ? { maxDailyLoss: this.config.maxDailyLoss } : {}), ...(this.config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: this.config.maxConsecutiveLosses } : {}), maxSimultaneousExposure: 1, minimumBalance: 0.01 });
             if (this.activeContract) this.risk.opened();
         }
         this.persistDailyResults();
