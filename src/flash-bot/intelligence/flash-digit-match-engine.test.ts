@@ -6,7 +6,7 @@ describe('Flash Digit Matches background intelligence', () => {
       quote: 100 + index * 0.01, epoch: index + 1, digit: index % 10,
     }));
     for (let index = 0; index < 120; index++) {
-      const digit = index >= 115 ? 7 : index % 4 === 0 ? 7 : index % 6;
+      const digit = index >= 90 ? 7 : index % 7;
       samples.push({ quote: 105 + index * 0.01, epoch: 481 + index, digit });
     }
     const result = analyzeFlashDigitMatches(samples, 80);
@@ -31,7 +31,7 @@ describe('Flash Digit Matches background intelligence', () => {
       quote: 100 + index * 0.01, epoch: index + 1, digit: index % 10,
     }));
     for (let index = 0; index < 120; index++) {
-      const digit = index >= 115 ? 7 : index % 4 === 0 ? 7 : index % 6;
+      const digit = index >= 90 ? 7 : index % 7;
       samples.push({ quote: 105 + index * 0.01, epoch: 481 + index, digit });
     }
     const result = analyzeFlashDigitMatches(samples, 80);
