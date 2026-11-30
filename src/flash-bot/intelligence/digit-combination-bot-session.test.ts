@@ -60,6 +60,33 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.stop();
     });
 
+    it('requests only Under 7 on a fresh live digit 9 without waiting for the 100-tick holdout', () => {
+        const { session, sent } = setup(true, 'over2-under7');
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', config).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols);
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for);
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
+            tick: { symbol: 'R_10', quote: 100.09, epoch: now, pip_size: 2 } });
+        const requests = sent.filter(item => item.proposal === 1);
+        expect(requests).toHaveLength(1);
+        expect(requests[0]).toMatchObject({
+            contract_type: 'DIGITUNDER', barrier: '7', duration: 1, duration_unit: 't',
+        });
+        expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
+        session.stop();
+    });
+
     it('requires a connected account and a reconciled empty portfolio before scanning', () => {
         const { session, sent } = setup();
         session.setConnected(true);
