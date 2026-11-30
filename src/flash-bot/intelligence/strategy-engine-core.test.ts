@@ -67,6 +67,25 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(result.candidate?.durationTicks).toBe(1);
     });
 
+    it('allows a fresh Flash 0/1 cursor signal to request a validated Over 2 quote without a 100-tick evidence gate', () => {
+        const samples = [
+            { quote: 100.01, epoch: now - 2, digit: 4 },
+            { quote: 100.02, epoch: now - 1, digit: 6 },
+            { quote: 100.03, epoch: now, digit: 0 },
+        ];
+        const proposals = {
+            DIGITOVER: quote('DIGITOVER', { underlying_symbol: 'R_100', barrier: '2' }),
+        };
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now };
+        expect(evaluateStrategyEngine('over2', samples, proposals, config).candidate).toBeNull();
+        const cursorTriggered = evaluateStrategyEngine('over2', samples, proposals, {
+            ...config, diagnosticEvidenceOnly: true,
+        });
+        expect(cursorTriggered.candidate).toMatchObject({
+            strategyId: 'over2', contractType: 'DIGITOVER', durationTicks: 1, symbol: 'R_100',
+        });
+    });
+
     it('builds independent parity proposals for Even and Odd', () => {
         const requests = buildStrategyProposalRequests('parity', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
         expect(requests.map(item => item.contract_type)).toEqual(['DIGITEVEN', 'DIGITODD']);
