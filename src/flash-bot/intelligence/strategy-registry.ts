@@ -27,7 +27,7 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
     over2: {
         id: 'over2',
         name: 'Over 2',
-        contractTypes: ['DIGITOVER'],
+        contractTypes: ['DIGITMATCH'],
         status: 'available',
         defaultDurationTicks: 1,
         minimumStake: 0.01,
