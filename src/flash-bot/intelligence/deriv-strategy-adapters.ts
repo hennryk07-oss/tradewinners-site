@@ -46,13 +46,21 @@ export function buildDerivProposal(input: DerivProposalInput): Record<string, un
         subscribe: 1,
     };
 
-    if (input.contractType === 'DIGITOVER') request.barrier = '2';
+    if (input.contractType === 'DIGITOVER') {
+        const barrier = input.barrier === undefined ? 2 : Number(input.barrier);
+        if (!Number.isInteger(barrier) || barrier < 0 || barrier > 8) throw new Error('Digit Over requires a barrier from 0 through 8.');
+        request.barrier = String(barrier);
+    }
     if (input.contractType === 'DIGITMATCH') {
         const digit = Number(input.barrier);
         if (!Number.isInteger(digit) || digit < 0 || digit > 9) throw new Error('Digit Matches requires a digit barrier from 0 through 9.');
         request.barrier = String(digit);
     }
-    if (input.contractType === 'DIGITUNDER') request.barrier = '8';
+    if (input.contractType === 'DIGITUNDER') {
+        const barrier = input.barrier === undefined ? 8 : Number(input.barrier);
+        if (!Number.isInteger(barrier) || barrier < 1 || barrier > 9) throw new Error('Digit Under requires a barrier from 1 through 9.');
+        request.barrier = String(barrier);
+    }
 
     if (input.contractType === 'EXPIRYRANGE' || input.contractType === 'EXPIRYMISS') {
         const lower = numericBarrier(input.barrier, 'Lower barrier');
@@ -73,7 +81,7 @@ const STRATEGY_ADAPTERS: StrategyAdapter[] = [
     },
     {
         strategyId: 'over2',
-        supportedContractTypes: ['DIGITMATCH'],
+        supportedContractTypes: ['DIGITOVER', 'DIGITUNDER'],
         buildProposal: buildDerivProposal,
     },
     {
