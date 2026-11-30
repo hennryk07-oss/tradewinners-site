@@ -26,6 +26,25 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
     });
 
+    it('restores the original Flash AI as a one-tick Digit Over 2 strategy across volatility markets', () => {
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now };
+        const requests = buildStrategyProposalRequests('over2', config);
+        expect(requests).toHaveLength(1);
+        expect(requests[0]).toMatchObject({
+            contract_type: 'DIGITOVER', barrier: '2', duration: 1, duration_unit: 't',
+        });
+        expect('barrier2' in requests[0]).toBe(false);
+        expect(validateStrategyQuote('over2', 'DIGITOVER', quote('DIGITOVER', {
+            underlying_symbol: 'R_100', barrier: '2',
+        }), config).valid).toBe(true);
+        expect(validateStrategyQuote('over2', 'DIGITOVER', quote('DIGITOVER', {
+            underlying_symbol: 'R_100', barrier: '3',
+        }), config).valid).toBe(false);
+        expect(() => buildStrategyProposalRequests('over2', {
+            symbol: 'R_100', stake: 0.35, currency: 'USD', durationTicks: 2,
+        })).not.toThrow();
+    });
+
     it('validates exact digit barriers and selects the strongest evidence-qualified Flash contract', () => {
         const config = { symbol: '1HZ10V', stake: 0.35, currency: 'USD', nowEpoch: now };
         expect(validateStrategyQuote('flash-combo', 'DIGITOVER', quote('DIGITOVER', { underlying_symbol: '1HZ10V', barrier: '2' }), config).valid).toBe(true);
