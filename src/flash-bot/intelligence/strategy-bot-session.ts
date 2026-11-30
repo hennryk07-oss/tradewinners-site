@@ -37,6 +37,7 @@ export type StrategyBotSnapshot = {
     phase: 'OFFLINE' | 'WAITING_FOR_PORTFOLIO' | 'SCANNING' | 'REQUESTING_QUOTES' | 'BUYING' | 'OPEN_CONTRACT' | 'STOPPED';
     sampleCount: number;
     latestDigit?: number | null;
+    latestQuote?: number | null;
     latestParity?: 'EVEN' | 'ODD' | null;
     selectedContractType?: string | null;
     eligibleMarkets: number;
@@ -997,6 +998,7 @@ export class StrategyBotSession {
             phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             latestDigit: diagnosticSamples.length ? diagnosticSamples[diagnosticSamples.length - 1].digit : null,
+            latestQuote: diagnosticMarket?.latestQuote ?? null,
             latestParity: diagnosticSamples.length ? (diagnosticSamples[diagnosticSamples.length - 1].digit % 2 === 0 ? 'EVEN' : 'ODD') : null,
             eligibleMarkets: readyMarkets.length,
             marketScan: {
