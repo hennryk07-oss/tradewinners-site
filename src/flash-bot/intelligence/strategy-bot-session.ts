@@ -1011,7 +1011,7 @@ export class StrategyBotSession {
 
     private publish(): void {
         const snapshots = this.scanner.snapshot();
-        const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const minimum = this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
@@ -1078,12 +1078,14 @@ export class StrategyBotSession {
 
     getSnapshot(): StrategyBotSnapshot {
         const snapshots = this.scanner.snapshot();
-        const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const minimum = this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
             || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
+        const digitMatchAnalysis = this.strategyId === 'over2' ? analyzeFlashDigitMatches(diagnosticSamples, 80) : undefined;
+        const marketPrices = snapshots.map(item => ({ symbol: item.symbol, latestQuote: item.latestQuote, connection: item.connection }));
         const backgroundLayers = evaluateBackgroundLayers({
             connected: this.connected, portfolioReady: this.portfolioReady,
             selectedMarket: diagnosticMarket?.symbol ?? null,
