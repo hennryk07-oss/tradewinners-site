@@ -16,21 +16,21 @@ describe('Flash Digit Matches background intelligence', () => {
     expect(result.selected?.digit).toBe(7);
   });
 
-  it('does not invent a score before the 120-tick observation window is ready', () => {
-    const samples = Array.from({ length: 119 }, (_, index) => ({
+  it('does not invent a score before the 30-tick fast observation window is ready', () => {
+    const samples = Array.from({ length: 29 }, (_, index) => ({
       quote: 100 + index * 0.01, epoch: index + 1, digit: index % 7,
     }));
     const result = analyzeFlashDigitMatches(samples, 80);
     expect(result.selected).toBeNull();
     expect(result.scores).toHaveLength(0);
-    expect(result.reason).toMatch(/120 live and historical ticks/i);
+    expect(result.reason).toMatch(/30 live and historical ticks/i);
   });
 
-  it('stands aside when a balanced digit stream has no 80/100 candidate', () => {
+  it('stands aside when a balanced digit stream has no 65/100 candidate', () => {
     const samples = Array.from({ length: 240 }, (_, index) => ({
       quote: 100 + index * 0.01, epoch: index + 1, digit: index % 10,
     }));
-    const result = analyzeFlashDigitMatches(samples, 80);
+    const result = analyzeFlashDigitMatches(samples, 65);
     expect(result.scores).toHaveLength(10);
     expect(result.selected).toBeNull();
     expect(result.reason).toMatch(/without forcing a trade/i);
