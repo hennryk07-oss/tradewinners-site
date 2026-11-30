@@ -61,10 +61,11 @@ describe('StrategyBotSession account-mode execution guard', () => {
             price = Number((price + moves[seed % moves.length] * 0.01).toFixed(2));
             prices.push(price);
         }
-        prices[prices.length - 1] = Number((Math.floor(prices[prices.length - 2] * 10) / 10 + 0.02).toFixed(2));
+        prices[prices.length - 1] = Number((Math.floor(prices[prices.length - 2] * 10) / 10 + 0.01).toFixed(2));
+        const liveTriggerQuote = Number((Math.floor(prices[prices.length - 1] * 10) / 10 + 0.02).toFixed(2));
         const history = sent.find(item => item.ticks_history);
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices, times: prices.map((_, i) => now - prices.length + i) } });
-        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-ticks' }, tick: { symbol: '1HZ10V', quote: prices[prices.length - 1], epoch: now, pip_size: 2 } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-ticks' }, tick: { symbol: '1HZ10V', quote: liveTriggerQuote, epoch: now, pip_size: 2 } });
         const proposals = sent.filter(item => item.proposal === 1);
         expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT']);
         expect(proposals.find(item => item.contract_type === 'DIGITOVER')?.barrier).toBe('2');
@@ -76,7 +77,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
 
     it('allows a real account to start only after balance and empty-portfolio reconciliation', () => {
         const { socket, sent } = createSocket();
-        const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-1');
+        const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-REAL-1', 'real');
         session.setConnected(true);
         const blocked = session.start('real', config);
         expect(blocked.started).toBe(false);
@@ -110,7 +111,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
     it.each(['demo', 'real'] as const)('runs the Rise/Fall candle signal through fresh proposals, %s buy and settlement', accountType => {
         const { socket, sent } = createSocket();
         const updates: any[] = [];
-        const session = new StrategyBotSession('rise-fall', socket, snapshot => updates.push(snapshot), 'CR-DEMO-RF-FLOW');
+        const session = new StrategyBotSession('rise-fall', socket, snapshot => updates.push(snapshot), 'CR-' + accountType.toUpperCase() + '-RF-FLOW', accountType);
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
         session.requestAccountSync();
