@@ -512,8 +512,8 @@ export class StrategyBotSession {
             this.lastSniperSignalKey = signalKey;
             this.lastReason = 'Fresh tick received. Requesting both one-tick Even and Odd Deriv quotes for payout-adjusted evidence comparison.';
         }
-        // Non-Diamond strategies retain their original strategy-specific entry path.
-        // Diamond uses the live parity cursor; background diagnostics never veto a fresh signal.
+        // Non-Diamond strategies retain their strategy-specific entry path.
+        // Diamond requests both parity quotes and lets payout-adjusted chronological holdout evidence choose—or reject—the side.
         const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
@@ -709,7 +709,11 @@ export class StrategyBotSession {
             const quoteAgeSeconds = Date.now() / 1000 - quotedSpotTime;
             const latestTickFresh = latestAgeSeconds >= -2 && latestAgeSeconds <= 2;
             const quoteMatchesLatestTick = Number.isFinite(quotedSpotTime) && quotedSpotTime === latestSample?.epoch;
-            if (!sniperAnalysis.timingReady || !latestTickFresh || !quoteMatchesLatestTick ||
+            const bothParityQuotesMatchLatestTick = (['DIGITEVEN', 'DIGITODD'] as const).every(type => {
+                const quote = pending.quotes[type];
+                return Boolean(quote?.id && quote.streamed === true && Number(quote.spot_time) === latestSample?.epoch);
+            });
+            if (!sniperAnalysis.timingReady || !latestTickFresh || !quoteMatchesLatestTick || !bothParityQuotesMatchLatestTick ||
                 !Number.isFinite(quotedSpotTime) || quoteAgeSeconds < -1 || quoteAgeSeconds > 2 ||
                 !candidate.evidence.eligibleForProposal || candidate.conservativeExpectedNet <= 0) {
                 this.lastReason = 'Diamond sniper found no fresh quote-validated positive chronological holdout edge. No purchase sent; it will reassess on the next live tick.';
@@ -947,7 +951,7 @@ export class StrategyBotSession {
             includeSniperEngines: true,
             diamondParity: this.strategyId === 'parity' && this.sniperParity,
             parityQuoteCount: Object.keys(this.pending?.quotes ?? {}).filter(type => type === 'DIGITEVEN' || type === 'DIGITODD').length,
-            parityTickQuoteAligned: Boolean(this.pending && diagnosticSamples.length && ['DIGITEVEN', 'DIGITODD'].some(type => Number(this.pending?.quotes[type as StrategyContractType]?.spot_time) === diagnosticSamples[diagnosticSamples.length - 1].epoch)),
+            parityTickQuoteAligned: Boolean(this.pending && diagnosticSamples.length && (['DIGITEVEN', 'DIGITODD'] as const).every(type => { const quote = this.pending?.quotes[type]; return Boolean(quote?.id && quote.streamed === true && Number(quote.spot_time) === diagnosticSamples[diagnosticSamples.length - 1].epoch); })),
             parityEdgeCleared: Boolean(this.pending?.candidate?.evidence.eligibleForProposal && this.pending.candidate.conservativeExpectedNet > 0),
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
@@ -1004,7 +1008,7 @@ export class StrategyBotSession {
             includeSniperEngines: true,
             diamondParity: this.strategyId === 'parity' && this.sniperParity,
             parityQuoteCount: Object.keys(this.pending?.quotes ?? {}).filter(type => type === 'DIGITEVEN' || type === 'DIGITODD').length,
-            parityTickQuoteAligned: Boolean(this.pending && diagnosticSamples.length && ['DIGITEVEN', 'DIGITODD'].some(type => Number(this.pending?.quotes[type as StrategyContractType]?.spot_time) === diagnosticSamples[diagnosticSamples.length - 1].epoch)),
+            parityTickQuoteAligned: Boolean(this.pending && diagnosticSamples.length && (['DIGITEVEN', 'DIGITODD'] as const).every(type => { const quote = this.pending?.quotes[type]; return Boolean(quote?.id && quote.streamed === true && Number(quote.spot_time) === diagnosticSamples[diagnosticSamples.length - 1].epoch); })),
             parityEdgeCleared: Boolean(this.pending?.candidate?.evidence.eligibleForProposal && this.pending.candidate.conservativeExpectedNet > 0),
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
