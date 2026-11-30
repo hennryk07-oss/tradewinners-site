@@ -491,10 +491,10 @@ export class StrategyBotSession {
             this.lastReason = 'Diamond risk cooldown active after settlement. Waiting before a new independent live signal.';
             return;
         }
-        if (!this.sniperParity && this.strategyId !== 'over2' && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
+        if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
-        // Flash Over 2 is cursor-triggered: a fresh 0/1 live tick is sufficient once Deriv has verified the market and contract. Other strategies retain their evidence warm-up.
-        const minimumSamples = this.strategyId === 'over2' ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        // Flash Digit Matches needs a bounded sample window for background pattern analysis.
+        const minimumSamples = this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract))
@@ -512,20 +512,27 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        let digitMatchAnalysis: DigitMatchAnalysis | undefined;
+        let selectedMatchDigit: number | undefined;
         if (this.strategyId === 'over2') {
             const latest = samples[samples.length - 1];
             const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
-            if (!latest || ageSeconds < -2 || ageSeconds > 2 || !isFlashOver2TriggerDigit(latest.digit)) {
+            if (!latest || ageSeconds < -2 || ageSeconds > 2) {
                 this.phase = 'SCANNING';
-                this.lastReason = !latest || ageSeconds < -2 || ageSeconds > 2
-                    ? market.symbol + ': waiting for a fresh live cursor tick; stale ticks cannot trigger Flash AI.'
-                    : market.symbol + ': live digit ' + latest.digit + ' is not the Flash Over 2 confirmation digit (0 or 1); waiting for the next cursor signal.';
+                this.lastReason = market.symbol + ': waiting for a fresh live tick; stale ticks cannot initiate Digit Matches.';
                 return;
             }
-            const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit;
+            digitMatchAnalysis = analyzeFlashDigitMatches(samples, 80);
+            if (!digitMatchAnalysis.selected) {
+                this.phase = 'SCANNING';
+                this.lastReason = digitMatchAnalysis.reason;
+                return;
+            }
+            selectedMatchDigit = digitMatchAnalysis.selected.digit;
+            const signalKey = market.symbol + ':' + latest.epoch + ':MATCH:' + selectedMatchDigit;
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
-            this.lastReason = 'Flash AI confirmed live cursor digit ' + latest.digit + ' on ' + market.symbol + '; requesting a fresh one-tick Digit Over 2 quote and checking account risk.';
+            this.lastReason = 'Flash Sniper Target Analysis selected digit ' + selectedMatchDigit + ' with signal score ' + digitMatchAnalysis.selected.confidenceScore + '/100. Requesting fresh one-tick Digit Matches quotes for all ten digits.';
         }
         if (this.strategyId === 'flash-combo') {
             const flashSniper = this.evaluateHybridAnalysis(samples);
@@ -559,7 +566,9 @@ export class StrategyBotSession {
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
         try {
-            requests = buildStrategyProposalRequests(this.strategyId, engineConfig);
+            requests = this.strategyId === 'over2'
+                ? Array.from({ length: 10 }, (_, digit) => buildStrategyProposalRequests('over2', { ...engineConfig, digitMatchTarget: digit })[0])
+                : buildStrategyProposalRequests(this.strategyId, engineConfig);
             if (this.strategyId === 'parity' && this.sniperParity) {
                 requests = requests.filter(request => request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD');
                 if (requests.length !== 2) throw new Error('Diamond sniper firewall: both parity quotes are required for evidence comparison.');
@@ -568,10 +577,9 @@ export class StrategyBotSession {
                 if (requests.length !== 1) throw new Error('Parity contract firewall: only the configured parity contract may be requested.');
             }
             if (this.strategyId === 'over2') {
-                if (requests.length !== 1 || requests[0].contract_type !== 'DIGITOVER' ||
-                    String(requests[0].barrier) !== '2' || Number(requests[0].duration) !== 1 ||
-                    requests[0].duration_unit !== 't' || 'barrier2' in requests[0]) {
-                    throw new Error('Flash AI safety lock: only one-tick Digit Over 2 (barrier 2) proposals are permitted.');
+                const digits = requests.map(request => Number(request.barrier)).sort((a, b) => a - b);
+                if (requests.length !== 10 || requests.some(request => request.contract_type !== 'DIGITMATCH' || Number(request.duration) !== 1 || request.duration_unit !== 't' || 'barrier2' in request) || digits.some((digit, index) => digit !== index)) {
+                    throw new Error('Flash Digit Matches safety lock: exactly ten one-tick DIGITMATCH proposals with barriers 0 through 9 are required.');
                 }
             }
             // Flash Combo is isolated to Volatility 10 (1s) and its four fixed contracts.
@@ -618,17 +626,20 @@ export class StrategyBotSession {
             return;
         }
         const requestIds = new Map<number, StrategyContractType>();
-        const byContract = new Map<StrategyContractType, Record<string, unknown>>();
+        const requestDigits = new Map<number, number>();
+        const outboundRequests: Record<string, unknown>[] = [];
         requests.forEach((request, index) => {
-            const contractType = this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index];
+            const contractType = this.strategyId === 'over2' ? 'DIGITMATCH' as StrategyContractType : this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index];
             const reqId = ++this.requestSequence;
             requestIds.set(reqId, contractType);
-            byContract.set(contractType, { ...request, req_id: reqId });
+            if (this.strategyId === 'over2') requestDigits.set(reqId, Number(request.barrier));
+            outboundRequests.push({ ...request, req_id: reqId });
         });
         const proposalSignalTick = samples[samples.length - 1];
         this.pending = {
             symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(),
             quotes: {}, subscriptionIds: new Set(), createdAt: Date.now(),
+            ...(this.strategyId === 'over2' ? { requestDigits, digitMatchQuotes: new Map<number, StrategyQuote>(), digitMatchAnalysis, selectedMatchDigit } : {}),
             ...((isSniperParity || this.strategyId === 'over2') && proposalSignalTick ? {
                 signalDigit: proposalSignalTick.digit,
                 signalEpoch: proposalSignalTick.epoch,
@@ -640,7 +651,7 @@ export class StrategyBotSession {
         this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS);
         this.phase = 'REQUESTING_QUOTES';
         this.lastReason = 'Checking live executable quotes for the selected strategy.';
-        const sent = [...byContract.values()].every(request => this.send(request));
+        const sent = outboundRequests.every(request => this.send(request));
         if (!sent) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
             this.forgetProposalSubscriptions(this.pending);
