@@ -3,6 +3,7 @@ import { InOutEngine } from './in-out-engine';
 import { ParityEngine } from './parity-engine';
 import { RiseFallEngine } from './rise-fall-engine';
 import { buildStrategyBuyRequest, buildStrategyProposalRequests, evaluateStrategyEngine, validateStrategyQuote } from './strategy-engine-core';
+import { isFlashOver2TriggerDigit } from '../engine';
 import type { StrategyQuote } from './strategy-engine-core';
 
 const now = 1_800_000_000;
@@ -24,6 +25,11 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(requests.find(item => item.contract_type === 'DIGITUNDER')?.barrier).toBe('8');
         expect(requests.filter(item => item.contract_type === 'CALL' || item.contract_type === 'PUT').every(item => !('barrier' in item))).toBe(true);
         expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
+    });
+
+    it('uses only live cursor digits 0 and 1 as Flash Over 2 entry confirmation', () => {
+        expect([0, 1].map(isFlashOver2TriggerDigit)).toEqual([true, true]);
+        expect([2, 3, 9, -1, 1.5].map(isFlashOver2TriggerDigit)).toEqual([false, false, false, false, false]);
     });
 
     it('restores the original Flash AI as a one-tick Digit Over 2 strategy across volatility markets', () => {
