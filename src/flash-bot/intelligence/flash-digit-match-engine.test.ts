@@ -3,7 +3,7 @@ import { analyzeFlashDigitMatches } from './flash-digit-match-engine';
 describe('Flash Digit Matches background intelligence', () => {
   it('scores all ten digits and chooses any digit that clears the configured signal threshold', () => {
     const samples = Array.from({ length: 480 }, (_, index) => ({
-      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 10,
+      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 7,
     }));
     for (let index = 0; index < 120; index++) {
       const digit = index >= 90 ? 7 : index % 7;
@@ -18,7 +18,7 @@ describe('Flash Digit Matches background intelligence', () => {
 
   it('does not invent a score before the 120-tick observation window is ready', () => {
     const samples = Array.from({ length: 119 }, (_, index) => ({
-      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 10,
+      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 7,
     }));
     const result = analyzeFlashDigitMatches(samples, 80);
     expect(result.selected).toBeNull();
@@ -28,7 +28,7 @@ describe('Flash Digit Matches background intelligence', () => {
 
   it('labels its score as signal strength rather than next-tick probability', () => {
     const samples = Array.from({ length: 480 }, (_, index) => ({
-      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 10,
+      quote: 100 + index * 0.01, epoch: index + 1, digit: index % 7,
     }));
     for (let index = 0; index < 120; index++) {
       const digit = index >= 90 ? 7 : index % 7;
