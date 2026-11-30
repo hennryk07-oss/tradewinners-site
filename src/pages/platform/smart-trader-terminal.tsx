@@ -52,6 +52,17 @@ const digitFromQuote = (quote: number, pipSize: number) => {
     return Number(fixed.replace('.', '').slice(-1));
 };
 
+const isWinningDigitForContract = (contractType: string, digit: number, barrier: number) => {
+    if (!Number.isInteger(digit) || digit < 0 || digit > 9 || !Number.isFinite(barrier)) return false;
+    if (contractType === 'DIGITOVER') return digit > barrier;
+    if (contractType === 'DIGITUNDER') return digit < barrier;
+    if (contractType === 'DIGITMATCH') return digit === barrier;
+    if (contractType === 'DIGITDIFF') return digit !== barrier;
+    if (contractType === 'DIGITEVEN') return digit % 2 === 0;
+    if (contractType === 'DIGITODD') return digit % 2 === 1;
+    return false;
+};
+
 const SmartTrader = () => {
     const [ownerAccess, setOwnerAccess] = useState(false);
     const socket = useRef<WebSocket | null>(null);
@@ -425,8 +436,9 @@ const SmartTrader = () => {
                     connected: true,
                     portfolioReady: portfolioClearRef.current,
                     liveTick: true,
-                    selectedDigit: activeOptions && ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'].includes(activeOptions.contractType)
-                        ? Number(activeOptions.barrier) : null,
+                    selectedDigit: activeOptions && ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(activeOptions.contractType) &&
+                        isWinningDigitForContract(activeOptions.contractType, digit, Number(activeOptions.barrier))
+                        ? digit : null,
                 });
                 setTickCount(samples.current.length);
                 setLatestQuote(quote.toFixed(pip));
@@ -438,7 +450,9 @@ const SmartTrader = () => {
                     const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'];
                     if (current && digitContracts.includes(current.contractType)) {
                         const targetDigit = Number(current.barrier);
-                        const targetTouched = digit === targetDigit && previousDigit !== targetDigit;
+                        const currentDigitWins = isWinningDigitForContract(current.contractType, digit, targetDigit);
+                        const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, targetDigit);
+                        const targetTouched = currentDigitWins && !previousDigitWins;
                         if (targetTouched && hybridAIAnalysis.current?.sniper.entryReady === true && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
                             // Trigger on the exact live tick that touches the user's selected digit.
                             // Deriv still requires a fresh proposal response before a safe BUY.
@@ -448,8 +462,12 @@ const SmartTrader = () => {
                             setSignal(message);
                             log(message);
                             requestProposalRef.current();
+                        } else if (!pendingProposal.current && !openTrade.current && !currentDigitWins) {
+                            const message = `Live cursor ${digit} landed on a BLACK / losing digit for ${current.contractType}; ignored. Waiting for a green winning digit.`;
+                            setSniperStatus(message);
+                            setSignal(message);
                         } else if (!pendingProposal.current && !openTrade.current) {
-                            setSniperStatus(`Live cursor ${digit} · waiting for selected digit ${targetDigit} · ${current.duration} ${current.durationUnit === 't' ? 'ticks' : current.durationUnit}`);
+                            setSniperStatus(`Live cursor ${digit} is in the GREEN winning range · waiting for a fresh entry transition · ${current.duration} ${current.durationUnit === 't' ? 'ticks' : current.durationUnit}`);
                         }
                     } else {
                         requestProposalRef.current();
@@ -465,6 +483,14 @@ const SmartTrader = () => {
                 proposalSubscriptionId.current = Number(data.subscription?.id) || null;
                 const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol };
                 const validation = validateSmartTraderProposal(proposal, current);
+                const latestLiveSample = samples.current[samples.current.length - 1];
+                const isDigitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(current.contractType);
+                if (isDigitContract && (!latestLiveSample ||
+                    !isWinningDigitForContract(current.contractType, latestLiveSample.digit, Number(current.barrier)))) {
+                    setSignal('Cursor moved to a BLACK / losing digit before purchase. Proposal discarded; no trade submitted.');
+                    setSniperStatus('Black digit ignored · waiting for the cursor to enter the green winning range again.');
+                    return;
+                }
                 if (!validation.valid) {
                     setSignal(validation.reason);
                     return;
@@ -868,7 +894,7 @@ const SmartTrader = () => {
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
                     <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='TradeWinners Pro'/></div>
-                    <div><small>TRADEWINNERS PRO · SMARTTRADER DIAMOND</small><h1>Diamond 💎 Bot</h1><p>Premium trading workspace · Powered by Deriv</p></div>
+                    <div><small>TRADEWINNERS PRO · SMARTTRADER DIAMOND</small><h1>SmartTrader Diamond 💎</h1><p>Premium trading workspace · Powered by Deriv</p></div>
                 </div>
                 <nav className='diamond-dashboard__nav'><Link to='/'>Platform Home</Link><span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span></nav>
             </header>
