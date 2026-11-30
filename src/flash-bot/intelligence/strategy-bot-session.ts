@@ -472,7 +472,7 @@ export class StrategyBotSession {
         if (!this.sniperParity && this.strategyId !== 'over2' && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over 2 is cursor-triggered: a fresh 0/1 live tick is sufficient once Deriv has verified the market and contract. Other strategies retain their evidence warm-up.
-        const minimumSamples = this.strategyId === 'over2' ? 1 : this.strategyId === 'parity' && this.sniperParity ? MINIMUM_SAMPLES : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const minimumSamples = this.strategyId === 'over2' || (this.strategyId === 'parity' && this.sniperParity) ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract))
@@ -525,16 +525,13 @@ export class StrategyBotSession {
             const signalKey = market.symbol + ':' + latest.epoch + ':' + sniper.latestParity;
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
-            const regime = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
-            if (!regime.allowed) {
-                this.phase = 'SCANNING';
-                this.lastReason = 'Diamond market-regime filter says STAND ASIDE: ' + regime.reason;
-                return;
-            }
-            this.lastReason = 'Fresh tick passed the market-regime filter. Requesting both one-tick Even and Odd Deriv quotes for payout-adjusted evidence comparison.';
+            // Diamond's Sniper Target Analysis is a live-cursor selector, not a 100-tick
+            // market classifier. Historical regime metrics remain diagnostic; they do not
+            // block the fresh tick from requesting exact one-tick Deriv quotes.
+            this.lastReason = 'Sniper target ' + sniper.selectedDigit + ' (' + sniper.latestParity + ') is fresh. Requesting paired one-tick Even/Odd quotes for the selected live signal.';
         }
         // Non-Diamond strategies retain their strategy-specific entry path.
-        // Diamond requests both parity quotes and lets payout-adjusted chronological holdout evidence choose—or reject—the side.
+        // Diamond requests both parity quotes; the fresh live Sniper target selects the side, and both quotes must remain tick-aligned.
         const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
@@ -677,7 +674,7 @@ export class StrategyBotSession {
             this.strategyId,
             pending.samples,
             pending.quotes,
-            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'over2' ? { diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
+            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'over2' ? { diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: [pending.signalDigit !== undefined && pending.signalDigit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
         );
         const candidate = evaluation.candidate;
         if (this.strategyId === 'over2' && candidate) {
@@ -734,9 +731,11 @@ export class StrategyBotSession {
                 const quote = pending.quotes[type];
                 return Boolean(quote?.id && quote.streamed === true && Number.isFinite(Number(quote.spot_time)) && Math.abs(Number(quote.spot_time) - (latestSample?.epoch ?? 0)) <= 2);
             });
-            if (!sniperAnalysis.timingReady || !latestTickFresh || !quoteMatchesLatestTick || !bothParityQuotesMatchLatestTick ||
+            const originalSignalStillCurrent = pending.signalDigit !== undefined && pending.signalEpoch !== undefined &&
+                latestSample?.digit === pending.signalDigit && latestSample?.epoch === pending.signalEpoch;
+            if (!sniperAnalysis.timingReady || !originalSignalStillCurrent || !latestTickFresh || !quoteMatchesLatestTick || !bothParityQuotesMatchLatestTick ||
                 !Number.isFinite(quotedSpotTime) || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
-                this.lastReason = 'Diamond execution guard: waiting for fresh, tick-aligned Even and Odd quotes. The payout-adjusted holdout edge test remains mandatory before any purchase.';
+                this.lastReason = 'Diamond execution guard: waiting for fresh, tick-aligned Even and Odd quotes. The selected live target, exact quote timestamps and account-risk checks remain mandatory before any purchase.';
                 this.forgetProposalSubscriptions(pending); this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
             }
