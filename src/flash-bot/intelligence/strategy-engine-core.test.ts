@@ -2,8 +2,7 @@ import { AsianEngine } from './asian-engine';
 import { InOutEngine } from './in-out-engine';
 import { ParityEngine } from './parity-engine';
 import { RiseFallEngine } from './rise-fall-engine';
-import { buildStrategyBuyRequest, buildStrategyProposalRequests, evaluateStrategyEngine, validateStrategyQuote } from './strategy-engine-core';
-import { isFlashOver2TriggerDigit } from '../engine';
+import { buildStrategyBuyRequest, buildStrategyProposalRequests, evaluateStrategyEngine, selectFlashLivePrediction, validateStrategyQuote } from './strategy-engine-core';
 import type { StrategyQuote } from './strategy-engine-core';
 
 const now = 1_800_000_000;
@@ -27,68 +26,30 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
     });
 
-    it('uses only live cursor digits 0 and 1 as Flash Over 2 entry confirmation', () => {
-        expect([0, 1].map(isFlashOver2TriggerDigit)).toEqual([true, true]);
-        expect([2, 3, 9, -1, 1.5].map(isFlashOver2TriggerDigit)).toEqual([false, false, false, false, false]);
+    it('builds valid one-tick Over and Under proposals with manually selected barriers', () => {
+        const overConfig = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, flashDirection: 'OVER' as const, flashBarrier: 0 };
+        const underConfig = { ...overConfig, flashDirection: 'UNDER' as const, flashBarrier: 9 };
+        expect(buildStrategyProposalRequests('over2', overConfig)[0]).toMatchObject({ contract_type: 'DIGITOVER', barrier: '0', duration: 1, duration_unit: 't' });
+        expect(buildStrategyProposalRequests('over2', underConfig)[0]).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '9', duration: 1, duration_unit: 't' });
+        expect(validateStrategyQuote('over2', 'DIGITOVER', quote('DIGITOVER', { underlying_symbol: 'R_100', barrier: '0' }), overConfig).valid).toBe(true);
+        expect(validateStrategyQuote('over2', 'DIGITUNDER', quote('DIGITUNDER', { underlying_symbol: 'R_100', barrier: '9' }), underConfig).valid).toBe(true);
+        expect(() => buildStrategyProposalRequests('over2', { ...overConfig, flashBarrier: 9 })).toThrow(/Over barrier from 0–8/);
+        expect(() => buildStrategyProposalRequests('over2', { ...underConfig, flashBarrier: 0 })).toThrow(/Over barrier from 0–8/);
     });
 
-    it('builds one-tick Digit Matches proposals for any manually selected digit', () => {
-        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, digitMatchTarget: 7 };
-        const requests = buildStrategyProposalRequests('over2', config);
-        expect(requests).toHaveLength(1);
-        expect(requests[0]).toMatchObject({
-            contract_type: 'DIGITMATCH', barrier: '7', duration: 1, duration_unit: 't',
-        });
-        expect('barrier2' in requests[0]).toBe(false);
-        expect(validateStrategyQuote('over2', 'DIGITMATCH', quote('DIGITMATCH', {
-            underlying_symbol: 'R_100', barrier: '7',
-        }), config).valid).toBe(true);
-        expect(validateStrategyQuote('over2', 'DIGITMATCH', quote('DIGITMATCH', {
-            underlying_symbol: 'R_100', barrier: '3',
-        }), config).valid).toBe(false);
-        expect(() => buildStrategyProposalRequests('over2', {
-            symbol: 'R_100', stake: 0.35, currency: 'USD', durationTicks: 2, digitMatchTarget: 7,
-        })).toThrow(/exactly one tick/);
+    it('selects an automatic Over/Under barrier from the latest live digits', () => {
+        const samples = Array.from({ length: 30 }, (_, index) => ({ quote: 100 + index * 0.01, epoch: index + 1, digit: index % 4 }));
+        expect(selectFlashLivePrediction(samples)).toEqual({ direction: 'UNDER', barrier: 2 });
+        const highSamples = Array.from({ length: 30 }, (_, index) => ({ quote: 100 + index * 0.01, epoch: index + 1, digit: 6 + (index % 4) }));
+        expect(selectFlashLivePrediction(highSamples)).toEqual({ direction: 'UNDER', barrier: 8 });
+        expect(selectFlashLivePrediction([])).toBeNull();
     });
 
-    it('validates exact digit barriers and selects the strongest evidence-qualified Flash contract', () => {
-        const config = { symbol: '1HZ10V', stake: 0.35, currency: 'USD', nowEpoch: now };
-        expect(validateStrategyQuote('flash-combo', 'DIGITOVER', quote('DIGITOVER', { underlying_symbol: '1HZ10V', barrier: '2' }), config).valid).toBe(true);
-        expect(validateStrategyQuote('flash-combo', 'DIGITUNDER', quote('DIGITUNDER', { underlying_symbol: '1HZ10V', barrier: '8' }), config).valid).toBe(true);
-        expect(validateStrategyQuote('flash-combo', 'DIGITUNDER', quote('DIGITUNDER', { underlying_symbol: '1HZ10V', barrier: '7' }), config).valid).toBe(false);
-        const samples = Array.from({ length: 220 }, (_, index) => ({ quote: 100 + index * 0.01, epoch: index + 1, digit: 3 + (index % 7) }));
-        const result = evaluateStrategyEngine('flash-combo', samples, {
-            DIGITOVER: quote('DIGITOVER', { underlying_symbol: '1HZ10V', barrier: '2' }),
-            DIGITUNDER: quote('DIGITUNDER', { underlying_symbol: '1HZ10V', barrier: '8' }),
-            CALL: quote('CALL', { underlying_symbol: '1HZ10V' }), PUT: quote('PUT', { underlying_symbol: '1HZ10V' }),
-        }, config);
-        expect(result.candidate?.contractType).toBe('DIGITOVER');
-        expect(result.candidate?.symbol).toBe('1HZ10V');
-        expect(result.candidate?.durationTicks).toBe(1);
-    });
-
-    it('builds the complete ten-digit Flash proposal pool without a hard-coded target digit', () => {
-        const requests = Array.from({ length: 10 }, (_, digit) => buildStrategyProposalRequests('over2', {
-            symbol: 'R_10', stake: 0.35, currency: 'USD', digitMatchTarget: digit,
-        })[0]);
-        expect(requests).toHaveLength(10);
-        expect(requests.map(item => item.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
-        expect(requests.map(item => Number(item.barrier)).sort((a, b) => a - b)).toEqual([0,1,2,3,4,5,6,7,8,9]);
-        expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
-    });
-
-    it('evaluates a selected Digit Matches target against its exact streamed proposal', () => {
-        const samples = Array.from({ length: 120 }, (_, index) => ({
-            quote: 100 + index * 0.01, epoch: now - 119 + index, digit: index % 10,
-        }));
-        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, digitMatchTarget: 7 };
-        const proposals = { DIGITMATCH: quote('DIGITMATCH', { underlying_symbol: 'R_100', barrier: '7' }) };
-        const evaluation = evaluateStrategyEngine('over2', samples, proposals, {
-            ...config, diagnosticEvidenceOnly: true,
-        });
-        expect(evaluation.candidate).toMatchObject({
-            strategyId: 'over2', contractType: 'DIGITMATCH', digitMatchTarget: 7, durationTicks: 1, symbol: 'R_100',
-        });
+    it('evaluates the exact selected Over/Under contract and barrier', () => {
+        const samples = Array.from({ length: 120 }, (_, index) => ({ quote: 100 + index * 0.01, epoch: now - 119 + index, digit: index % 10 }));
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, flashDirection: 'OVER' as const, flashBarrier: 3, diagnosticEvidenceOnly: true };
+        const result = evaluateStrategyEngine('over2', samples, { DIGITOVER: quote('DIGITOVER', { underlying_symbol: 'R_100', barrier: '3' }) }, config);
+        expect(result.candidate).toMatchObject({ strategyId: 'over2', contractType: 'DIGITOVER', digitBarrier: 3, durationTicks: 1, symbol: 'R_100' });
     });
 
     it('builds independent parity proposals for Even and Odd', () => {
