@@ -52,12 +52,13 @@ const digitFromQuote = (quote: number, pipSize: number) => {
     return Number(fixed.replace('.', '').slice(-1));
 };
 
-const isWinningDigitForContract = (contractType: string, digit: number, barrier: number) => {
-    if (!Number.isInteger(digit) || digit < 0 || digit > 9 || !Number.isFinite(barrier)) return false;
-    if (contractType === 'DIGITOVER') return digit > barrier;
-    if (contractType === 'DIGITUNDER') return digit < barrier;
-    if (contractType === 'DIGITMATCH') return digit === barrier;
-    if (contractType === 'DIGITDIFF') return digit !== barrier;
+const isWinningDigitForContract = (contractType: string, digit: number, barrier: number | string) => {
+    const barrierValue = typeof barrier === 'string' && barrier.trim() === '' ? NaN : Number(barrier);
+    if (!Number.isInteger(digit) || digit < 0 || digit > 9 || !Number.isFinite(barrierValue)) return false;
+    if (contractType === 'DIGITOVER') return digit > barrierValue;
+    if (contractType === 'DIGITUNDER') return digit < barrierValue;
+    if (contractType === 'DIGITMATCH') return digit === barrierValue;
+    if (contractType === 'DIGITDIFF') return digit !== barrierValue;
     if (contractType === 'DIGITEVEN') return digit % 2 === 0;
     if (contractType === 'DIGITODD') return digit % 2 === 1;
     return false;
@@ -437,7 +438,7 @@ const SmartTrader = () => {
                     portfolioReady: portfolioClearRef.current,
                     liveTick: true,
                     selectedDigit: activeOptions && ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(activeOptions.contractType) &&
-                        isWinningDigitForContract(activeOptions.contractType, digit, Number(activeOptions.barrier))
+                        isWinningDigitForContract(activeOptions.contractType, digit, activeOptions.barrier)
                         ? digit : null,
                 });
                 setTickCount(samples.current.length);
@@ -450,8 +451,8 @@ const SmartTrader = () => {
                     const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'];
                     if (current && digitContracts.includes(current.contractType)) {
                         const targetDigit = Number(current.barrier);
-                        const currentDigitWins = isWinningDigitForContract(current.contractType, digit, targetDigit);
-                        const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, targetDigit);
+                        const currentDigitWins = isWinningDigitForContract(current.contractType, digit, current.barrier);
+                        const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
                         const targetTouched = currentDigitWins && !previousDigitWins;
                         if (targetTouched && hybridAIAnalysis.current?.sniper.entryReady === true && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
                             // Trigger on the exact live tick that touches the user's selected digit.
@@ -486,7 +487,10 @@ const SmartTrader = () => {
                 const latestLiveSample = samples.current[samples.current.length - 1];
                 const isDigitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(current.contractType);
                 if (isDigitContract && (!latestLiveSample ||
-                    !isWinningDigitForContract(current.contractType, latestLiveSample.digit, Number(current.barrier)))) {
+                    !isWinningDigitForContract(current.contractType, latestLiveSample.digit, current.barrier))) {
+                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                    proposalSubscriptionId.current = null;
+                    sniperReady.current = false;
                     setSignal('Cursor moved to a BLACK / losing digit before purchase. Proposal discarded; no trade submitted.');
                     setSniperStatus('Black digit ignored · waiting for the cursor to enter the green winning range again.');
                     return;
