@@ -966,27 +966,6 @@ const SmartTrader = () => {
             {error && <p className='diamond-dashboard__error' role='alert'>{error}</p>}
             </section>
             <section className='diamond-dashboard__white-panel'>
-                <section className={`smart-trader__monitor smart-trader__monitor--scanner ${isRunning ? 'is-running' : ''}`} aria-live='polite'>
-                    <div className='smart-trader__monitor-head'><div><small>EXECUTION MONITOR · LIVE SCANNER</small><h2>{isRunning ? 'Autonomous market scan active' : connected ? 'Market scanner standing by' : 'Scanner awaiting Deriv feed'}</h2></div><span className={isRunning ? 'open' : ''}>{isRunning ? 'SCANNING' : connected ? 'STANDBY' : 'OFFLINE'}</span></div>
-                    <div className='diamond-bot__scanner-layout'>
-                        <div className='diamond-bot__scanner-radar' role='img' aria-label='Animated market scanner with clockwise and anticlockwise radar sweeps'>
-                            <div className='diamond-bot__scanner-grid'></div>
-                            <div className='diamond-bot__scanner-ring diamond-bot__scanner-ring--cw'></div>
-                            <div className='diamond-bot__scanner-ring diamond-bot__scanner-ring--ccw'></div>
-                            <div className='diamond-bot__scanner-sweep diamond-bot__scanner-sweep--cw'></div>
-                            <div className='diamond-bot__scanner-sweep diamond-bot__scanner-sweep--ccw'></div>
-                            <div className='diamond-bot__scanner-center'>💎</div>
-                            <i className='diamond-bot__scanner-dot diamond-bot__scanner-dot--one'></i><i className='diamond-bot__scanner-dot diamond-bot__scanner-dot--two'></i><i className='diamond-bot__scanner-dot diamond-bot__scanner-dot--three'></i>
-                        </div>
-                        <div className='diamond-bot__scanner-readout'>
-                            <strong>{isRunning ? 'ANALYSING ENTRY CONDITIONS' : 'MARKET ENTRY SCANNER'}</strong>
-                            <p>{signal}</p>
-                            <div className='diamond-bot__scanner-steps'><span><i/>LIVE PRICE FEED</span><span><i/>SIGNAL FILTER</span><span><i/>ENTRY VALIDATION</span></div>
-                            <small>{connected ? `Market: ${MARKETS.find(item => item.value === market)?.label || market} · Last digit: ${lastDigit} · Quote: ${latestQuote}` : 'Connect Deriv to receive live market data. Animation is a visual scanner, not a trade signal.'}</small>
-                        </div>
-                    </div>
-                    {(lossStreak > 0 || cooldownSeconds > 0) && <div className='diamond-bot__recovery-status' role='status'><strong>{cooldownSeconds > 0 ? 'SAFETY PAUSE' : recoveryEnabled ? 'RECOVERY TRACKER' : 'LOSS TRACKER'}</strong><span>{cooldownSeconds > 0 ? 'Next trade in ' + cooldownSeconds + 's' : 'Consecutive losses: ' + lossStreak + ' · Recovery level ' + recoveryLevel}</span></div>}
-                </section>
                 <div className='diamond-dashboard__tabs' role='tablist' aria-label='SmartTrader Diamond views'>
                     <button type='button' role='tab' aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button>
                     <button type='button' role='tab' aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button>
