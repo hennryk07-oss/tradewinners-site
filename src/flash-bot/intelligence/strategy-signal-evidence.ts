@@ -1,7 +1,7 @@
 import type { TickSample } from '../engine';
 import type { StrategyId } from './strategy-registry';
 
-export type StrategyContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
+export type StrategyContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITMATCH' | 'DIGITEVEN' | 'DIGITODD' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
 export type StrategyRegime = 'STABLE' | 'CHANGING' | 'INSUFFICIENT';
 export type StrategyEvidence = {
     strategyId: StrategyId;
@@ -25,6 +25,7 @@ export type StrategyEvidenceInput = {
     breakEvenProbability: number;
     lowerBarrier?: number;
     upperBarrier?: number;
+    digitMatchTarget?: number;
 };
 
 function wilsonLowerBound(wins: number, count: number): number {
@@ -75,6 +76,7 @@ function outcome(input: StrategyEvidenceInput, index: number): boolean | null {
     if (contractType === 'DIGITUNDER') return end.digit < 8;
     if (contractType === 'DIGITEVEN') return end.digit % 2 === 0;
     if (contractType === 'DIGITODD') return end.digit % 2 === 1;
+    if (contractType === 'DIGITMATCH') return Number.isInteger(input.digitMatchTarget) && end.digit === input.digitMatchTarget;
 
     const startQuote = Number(start.quote), endQuote = Number(end.quote);
     if (!Number.isFinite(startQuote) || !Number.isFinite(endQuote)) return null;
@@ -113,7 +115,7 @@ export function evaluateStrategyEvidence(input: StrategyEvidenceInput): Strategy
     const observations = { ...empty };
     const validContract = (
         input.strategyId === 'flash-combo' && ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(input.contractType) ||
-        input.strategyId === 'over2' && input.contractType === 'DIGITOVER' ||
+        input.strategyId === 'over2' && input.contractType === 'DIGITMATCH' ||
         input.strategyId === 'parity' && ['DIGITEVEN', 'DIGITODD'].includes(input.contractType) ||
         input.strategyId === 'rise-fall' && ['CALL', 'PUT'].includes(input.contractType) ||
         input.strategyId === 'asian' && ['ASIANU', 'ASIAND'].includes(input.contractType) ||
