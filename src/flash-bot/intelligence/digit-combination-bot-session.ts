@@ -210,15 +210,16 @@ export class DigitComboBotSession {
         const cooldownMs = cursorUnder7 ? 500 : 12000;
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.contract || Date.now() - this.lastProposalAt < cooldownMs) return;
         const legs = DIGIT_COMBO_LEGS[this.strategyId];
+        const requiredLegs = cursorUnder7 ? legs.filter(leg => leg.contractType === 'DIGITUNDER') : legs;
         const allMarkets = this.scanner.snapshot();
         const markets = allMarkets.filter(m =>
             m.connection === 'SUBSCRIBED' &&
             (cursorUnder7 ? m.symbol === liveSymbol && m.sampleCount >= 1 : m.sampleCount >= 100) &&
-            legs.every(leg => m.availableContracts.includes(leg.contractType))
+            requiredLegs.every(leg => m.availableContracts.includes(leg.contractType))
         ).sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets[0];
         if (!market) {
-            const verified = allMarkets.filter(item => legs.every(leg => item.availableContracts.includes(leg.contractType)));
+            const verified = allMarkets.filter(item => requiredLegs.every(leg => item.availableContracts.includes(leg.contractType)));
             const checked = allMarkets.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length;
             const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
@@ -392,7 +393,9 @@ export class DigitComboBotSession {
         const markets = this.scanner.snapshot();
         const readyMarkets = markets.filter(m => m.connection === 'SUBSCRIBED' &&
             (this.strategyId === 'over2-under7' ? m.sampleCount >= 1 : m.sampleCount >= 100) &&
-            DIGIT_COMBO_LEGS[this.strategyId].every(leg => m.availableContracts.includes(leg.contractType)));
+            (this.strategyId === 'over2-under7'
+                ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITUNDER')
+                : DIGIT_COMBO_LEGS[this.strategyId]).every(leg => m.availableContracts.includes(leg.contractType)));
         const diagnosticMarket = markets.find(item => item.symbol === this.selectedMarket)
             || markets.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
@@ -400,7 +403,9 @@ export class DigitComboBotSession {
             connected: this.connected, portfolioReady: this.portfolioReady,
             selectedMarket: diagnosticMarket?.symbol ?? null,
             availableContracts: diagnosticMarket?.availableContracts ?? [],
-            requiredContracts: DIGIT_COMBO_LEGS[this.strategyId].map(leg => leg.contractType),
+            requiredContracts: (this.strategyId === 'over2-under7'
+                ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITUNDER')
+                : DIGIT_COMBO_LEGS[this.strategyId]).map(leg => leg.contractType),
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: this.strategyId === 'over2-under7' ? 1 : 100,
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
@@ -414,7 +419,9 @@ export class DigitComboBotSession {
             marketScan: {
                 candidates: markets.length,
                 discovered: markets.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length,
-                contractVerified: markets.filter(item => DIGIT_COMBO_LEGS[this.strategyId].every(leg => item.availableContracts.includes(leg.contractType))).length,
+                contractVerified: markets.filter(item => (this.strategyId === 'over2-under7'
+                    ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITUNDER')
+                    : DIGIT_COMBO_LEGS[this.strategyId]).every(leg => item.availableContracts.includes(leg.contractType))).length,
                 dataReady: readyMarkets.length,
                 unavailable: markets.filter(item => item.connection === 'UNAVAILABLE').length,
             },
