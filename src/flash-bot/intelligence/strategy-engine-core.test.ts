@@ -17,6 +17,23 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(() => buildStrategyProposalRequests('flash-combo', { symbol: '1HZ10V', stake: 0.35, currency: 'USD', durationTicks: 2 })).toThrow(/one-tick/);
     });
 
+    it('restores original Flash AI as a multi-market Over 2 strategy with barrier 2', () => {
+        const requests = buildStrategyProposalRequests('over2', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
+        expect(requests).toHaveLength(1);
+        expect(requests[0]).toMatchObject({ contract_type: 'DIGITOVER', barrier: '2', duration: 1, duration_unit: 't' });
+        const samples = Array.from({ length: 220 }, (_, index) => ({
+            quote: 100 + index * 0.01,
+            epoch: index + 1,
+            digit: 3 + (index % 7),
+        }));
+        const result = evaluateStrategyEngine('over2', samples, {
+            DIGITOVER: quote('DIGITOVER', { barrier: '2' }),
+        }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
+        expect(result.candidate?.contractType).toBe('DIGITOVER');
+        expect(result.candidate?.symbol).toBe('R_100');
+        expect(result.candidate?.durationTicks).toBe(1);
+    });
+
     it('builds the Flash AI proposal pool with fixed digit barriers', () => {
         const requests = buildStrategyProposalRequests('flash-combo', { symbol: '1HZ10V', stake: 0.35, currency: 'USD' });
         expect(requests.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT']);
