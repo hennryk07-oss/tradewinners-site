@@ -29,6 +29,7 @@ export type StrategyEngineConfig = {
     allowedContracts?: readonly StrategyContractType[];
     /** Diamond-only: keep historical holdout statistics diagnostic while sniper timing selects entries. */
     diagnosticEvidenceOnly?: boolean;
+    digitMatchTarget?: number;
 };
 export type StrategyTradeCandidate = {
     strategyId: NewStrategyId;
@@ -43,6 +44,7 @@ export type StrategyTradeCandidate = {
     conservativeExpectedNet: number;
     evidence: StrategyEvidence;
     barriers?: InOutBarrierConfig;
+    digitMatchTarget?: number;
 };
 export type StrategyEngineEvaluation = {
     strategyId: NewStrategyId;
@@ -55,7 +57,7 @@ export type StrategyEngineEvaluation = {
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
-    over2: ['DIGITOVER'],
+    over2: ['DIGITMATCH'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -84,7 +86,8 @@ export function buildStrategyProposalRequests(
     if (!/^[A-Z]{3}$/.test(config.currency)) throw new Error('A valid account currency is required.');
     const durationTicks = config.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId];
     if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Duration must be a positive whole number of ticks.');
-    if (strategyId === 'over2' && durationTicks !== 1) throw new Error('Flash AI Over 2 is configured for exactly one tick.');
+    if (strategyId === 'over2' && durationTicks !== 1) throw new Error('Flash AI Digit Matches is configured for exactly one tick.');
+    if (strategyId === 'over2' && (!Number.isInteger(config.digitMatchTarget) || config.digitMatchTarget! < 0 || config.digitMatchTarget! > 9)) throw new Error('Flash AI Digit Matches requires a selected digit from 0 through 9.');
     if (strategyId === 'flash-combo' && (config.symbol !== '1HZ10V' || durationTicks !== 1)) {
         throw new Error('Flash AI is restricted to Volatility 10 (1s), symbol 1HZ10V, with one-tick contracts.');
     }
@@ -103,6 +106,7 @@ export function buildStrategyProposalRequests(
                 barrier2: config.barriers!.upperBarrier,
             } : {}),
         };
+        if (strategyId === 'over2') input.barrier = String(config.digitMatchTarget);
         return buildDerivProposal(input);
     });
 }
@@ -138,6 +142,8 @@ export function validateStrategyQuote(
             Number(quote.barrier2) !== expected.barriers.upperBarrier) {
             return { valid: false, reason: 'Proposal barriers do not match the configured In / Out offsets.' };
         }
+    } else if (contractType === 'DIGITMATCH') {
+        if (!Number.isInteger(expected.digitMatchTarget) || Number(quote.barrier) !== expected.digitMatchTarget || quote.barrier2 !== undefined) return { valid: false, reason: 'Digit Matches proposal must use the selected digit barrier.' };
     } else if (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') {
         const expectedBarrier = contractType === 'DIGITOVER' ? 2 : 8;
         if (Number(quote.barrier) !== expectedBarrier || quote.barrier2 !== undefined) {
@@ -183,6 +189,7 @@ export function evaluateStrategyEngine(
         const breakEvenProbability = validation.cost / validation.payout;
         const evidence = evaluateStrategyEvidence({
             strategyId, contractType, samples, durationTicks, breakEvenProbability,
+            ...(strategyId === 'over2' ? { digitMatchTarget: config.digitMatchTarget } : {}),
             ...(strategyId === 'in-out' && config.barriers ? {
                 lowerBarrier: config.barriers.lowerBarrier,
                 upperBarrier: config.barriers.upperBarrier,
@@ -204,6 +211,7 @@ export function evaluateStrategyEngine(
             strategyId, contractType, symbol: config.symbol, stake: config.stake, durationTicks,
             proposalId: quote.id!, askPrice: validation.cost, payout: validation.payout,
             breakEvenProbability, conservativeExpectedNet, evidence,
+            ...(strategyId === 'over2' ? { digitMatchTarget: config.digitMatchTarget } : {}),
             ...(strategyId === 'in-out' && config.barriers ? { barriers: config.barriers } : {}),
         });
     }

@@ -8,8 +8,8 @@ export type StrategyDefinition = {
     status: StrategyStatus;
     defaultDurationTicks: number;
     minimumStake: number;
-    maxConsecutiveLosses: number;
-    maxDailyLoss: number;
+    maxConsecutiveLosses?: number;
+    maxDailyLoss?: number;
     maxOpenContracts: number;
 };
 
@@ -26,13 +26,11 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
     },
     over2: {
         id: 'over2',
-        name: 'Over 2',
-        contractTypes: ['DIGITOVER'],
+        name: 'Flash Digit Matches',
+        contractTypes: ['DIGITMATCH'],
         status: 'available',
         defaultDurationTicks: 1,
         minimumStake: 0.01,
-        maxConsecutiveLosses: 3,
-        maxDailyLoss: 5,
         maxOpenContracts: 1,
     },
     parity: {

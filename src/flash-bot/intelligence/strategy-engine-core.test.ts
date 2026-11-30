@@ -32,22 +32,22 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect([2, 3, 9, -1, 1.5].map(isFlashOver2TriggerDigit)).toEqual([false, false, false, false, false]);
     });
 
-    it('restores the original Flash AI as a one-tick Digit Over 2 strategy across volatility markets', () => {
-        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now };
+    it('builds one-tick Digit Matches proposals for any manually selected digit', () => {
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, digitMatchTarget: 7 };
         const requests = buildStrategyProposalRequests('over2', config);
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({
-            contract_type: 'DIGITOVER', barrier: '2', duration: 1, duration_unit: 't',
+            contract_type: 'DIGITMATCH', barrier: '7', duration: 1, duration_unit: 't',
         });
         expect('barrier2' in requests[0]).toBe(false);
-        expect(validateStrategyQuote('over2', 'DIGITOVER', quote('DIGITOVER', {
-            underlying_symbol: 'R_100', barrier: '2',
+        expect(validateStrategyQuote('over2', 'DIGITMATCH', quote('DIGITMATCH', {
+            underlying_symbol: 'R_100', barrier: '7',
         }), config).valid).toBe(true);
-        expect(validateStrategyQuote('over2', 'DIGITOVER', quote('DIGITOVER', {
+        expect(validateStrategyQuote('over2', 'DIGITMATCH', quote('DIGITMATCH', {
             underlying_symbol: 'R_100', barrier: '3',
         }), config).valid).toBe(false);
         expect(() => buildStrategyProposalRequests('over2', {
-            symbol: 'R_100', stake: 0.35, currency: 'USD', durationTicks: 2,
+            symbol: 'R_100', stake: 0.35, currency: 'USD', durationTicks: 2, digitMatchTarget: 7,
         })).toThrow(/exactly one tick/);
     });
 
@@ -67,22 +67,27 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(result.candidate?.durationTicks).toBe(1);
     });
 
-    it('allows a fresh Flash 0/1 cursor signal to request a validated Over 2 quote without a 100-tick evidence gate', () => {
-        const samples = [
-            { quote: 100.01, epoch: now - 2, digit: 4 },
-            { quote: 100.02, epoch: now - 1, digit: 6 },
-            { quote: 100.03, epoch: now, digit: 0 },
-        ];
-        const proposals = {
-            DIGITOVER: quote('DIGITOVER', { underlying_symbol: 'R_100', barrier: '2' }),
-        };
-        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now };
-        expect(evaluateStrategyEngine('over2', samples, proposals, config).candidate).toBeNull();
-        const cursorTriggered = evaluateStrategyEngine('over2', samples, proposals, {
+    it('builds the complete ten-digit Flash proposal pool without a hard-coded target digit', () => {
+        const requests = Array.from({ length: 10 }, (_, digit) => buildStrategyProposalRequests('over2', {
+            symbol: 'R_10', stake: 0.35, currency: 'USD', digitMatchTarget: digit,
+        })[0]);
+        expect(requests).toHaveLength(10);
+        expect(requests.map(item => item.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
+        expect(requests.map(item => Number(item.barrier)).sort((a, b) => a - b)).toEqual([0,1,2,3,4,5,6,7,8,9]);
+        expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
+    });
+
+    it('evaluates a selected Digit Matches target against its exact streamed proposal', () => {
+        const samples = Array.from({ length: 120 }, (_, index) => ({
+            quote: 100 + index * 0.01, epoch: now - 119 + index, digit: index % 10,
+        }));
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, digitMatchTarget: 7 };
+        const proposals = { DIGITMATCH: quote('DIGITMATCH', { underlying_symbol: 'R_100', barrier: '7' }) };
+        const evaluation = evaluateStrategyEngine('over2', samples, proposals, {
             ...config, diagnosticEvidenceOnly: true,
         });
-        expect(cursorTriggered.candidate).toMatchObject({
-            strategyId: 'over2', contractType: 'DIGITOVER', durationTicks: 1, symbol: 'R_100',
+        expect(evaluation.candidate).toMatchObject({
+            strategyId: 'over2', contractType: 'DIGITMATCH', digitMatchTarget: 7, durationTicks: 1, symbol: 'R_100',
         });
     });
 

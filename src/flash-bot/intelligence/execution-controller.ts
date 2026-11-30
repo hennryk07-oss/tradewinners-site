@@ -151,8 +151,10 @@ export class SingleTradeGate {
 }
 
 export type RiskLimits = {
-  maxDailyLoss: number;
-  maxConsecutiveLosses: number;
+  /** Omit to let the user run without an automatic daily-loss threshold. */
+  maxDailyLoss?: number;
+  /** Omit to disable the automatic consecutive-loss stop. */
+  maxConsecutiveLosses?: number;
   maxSimultaneousExposure: number;
   minimumBalance: number;
 };
@@ -172,10 +174,12 @@ export class CapitalEfficiencyGuardian {
   canOpen(stake: number, balance: number): { allowed: boolean; reason?: string } {
     if (!Number.isFinite(stake) || stake < this.limits.minimumBalance) return { allowed: false, reason: 'Configured stake is below the minimum.' };
     if (!Number.isFinite(balance) || balance < stake) return { allowed: false, reason: 'Available balance is insufficient.' };
-    if (this.dailyNet <= -Math.abs(this.limits.maxDailyLoss)) return { allowed: false, reason: 'Maximum daily loss reached.' };
-    const remainingLossBudget = Math.max(0, Math.abs(this.limits.maxDailyLoss) + this.dailyNet);
-    if (stake > remainingLossBudget + 0.000001) return { allowed: false, reason: 'This stake could exceed the remaining daily-loss limit if the contract loses.' };
-    if (this.consecutiveLosses >= this.limits.maxConsecutiveLosses) return { allowed: false, reason: 'Maximum consecutive losses reached.' };
+    if (this.limits.maxDailyLoss !== undefined) {
+      if (this.dailyNet <= -Math.abs(this.limits.maxDailyLoss)) return { allowed: false, reason: 'Maximum daily loss reached.' };
+      const remainingLossBudget = Math.max(0, Math.abs(this.limits.maxDailyLoss) + this.dailyNet);
+      if (stake > remainingLossBudget + 0.000001) return { allowed: false, reason: 'This stake could exceed the remaining daily-loss limit if the contract loses.' };
+    }
+    if (this.limits.maxConsecutiveLosses !== undefined && this.consecutiveLosses >= this.limits.maxConsecutiveLosses) return { allowed: false, reason: 'Maximum consecutive losses reached.' };
     if (this.openExposure >= this.limits.maxSimultaneousExposure) return { allowed: false, reason: 'Maximum simultaneous exposure reached.' };
     return { allowed: true };
   }

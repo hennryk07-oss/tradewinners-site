@@ -1,4 +1,4 @@
-import { isFlashOver2TriggerDigit, type TickSample } from '../engine';
+import type { TickSample } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
@@ -18,12 +18,13 @@ import { type BackgroundDigitProcessorSnapshot } from './background-digit-proces
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import { analyzeFlashDigitMatches, type DigitMatchAnalysis } from './flash-digit-match-engine';
 
 export type StrategyBotConfig = {
     stake: number;
     currency: string;
-    maxDailyLoss: number;
-    maxConsecutiveLosses: number;
+    maxDailyLoss?: number;
+    maxConsecutiveLosses?: number;
     maxDailyProfit?: number;
     martingale?: boolean;
     barriers?: InOutBarrierConfig;
@@ -57,6 +58,7 @@ export type StrategyBotSnapshot = {
     /** Diamond-only private timing and target analysis; never rendered in the dashboard. */
     paritySniperAnalysis?: DiamondParitySniperSnapshot;
     aiPrediction?: BackgroundIntelligenceSnapshot['aiPrediction'];
+    marketPrices?: Array<{ symbol: string; latestQuote: number | null; connection: string }>;
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -80,12 +82,15 @@ type PendingProposal = {
     /** Original fresh live tick that initiated the paired parity quote request. */
     signalDigit?: number;
     signalEpoch?: number;
+    requestDigits?: Map<number, number>;
+    digitMatchQuotes?: Map<number, StrategyQuote>;
+    selectedMatchDigit?: number;
 };
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
-    over2: ['DIGITOVER'],
+    over2: ['DIGITMATCH'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -204,6 +209,13 @@ export class StrategyBotSession {
         this.publish();
     }
 
+    /** Start the read-only volatility price tape before the user starts automation. */
+    startMarketFeed(): void {
+        if (!this.connected || this.strategyId !== 'over2') return;
+        this.scanner.start(this.send);
+        this.publish();
+    }
+
     requestAccountSync(): void {
         this.send({ balance: 1, subscribe: 1, req_id: ++this.requestSequence });
         this.send({ portfolio: 1, req_id: ++this.requestSequence });
@@ -222,10 +234,10 @@ export class StrategyBotSession {
         if (this.activeContract || this.pending) return this.reject('An order or open contract is already being processed.');
         if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
-        if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
+        if (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) return this.reject('Daily loss limit must be a positive amount or left blank.');
         if (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) return this.reject('Target profit must be a positive amount.');
-        if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000) {
-            return this.reject('Consecutive-loss safety limit must be between one and one thousand.');
+        if (config.maxConsecutiveLosses !== undefined && (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000)) {
+            return this.reject('Consecutive-loss safety limit must be between one and one thousand, or left blank.');
         }
         if (this.strategyId === 'in-out' && (!config.barriers ||
             !Number.isFinite(config.barriers.lowerBarrier) ||
@@ -236,8 +248,8 @@ export class StrategyBotSession {
         this.config = { ...config };
         this.rollRiskDay();
         this.risk = new CapitalEfficiencyGuardian({
-            maxDailyLoss: config.maxDailyLoss,
-            maxConsecutiveLosses: config.maxConsecutiveLosses,
+            ...(config.maxDailyLoss !== undefined ? { maxDailyLoss: config.maxDailyLoss } : {}),
+            ...(config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: config.maxConsecutiveLosses } : {}),
             maxSimultaneousExposure: 1,
             minimumBalance: 0.01,
         });
@@ -269,11 +281,11 @@ export class StrategyBotSession {
         if (!this.connected || !this.portfolioReady) return { reset: false, reason: 'Reconnect and reconcile the Deriv portfolio before resetting the loss lock.' };
         if (this.active || this.pending || this.activeContract) return { reset: false, reason: 'Stop is unavailable while an order or contract is being processed.' };
         if (!Number.isFinite(config.stake) || config.stake <= 0 || this.balance === null || this.balance < config.stake) return { reset: false, reason: 'Configured stake or available balance is invalid.' };
-        if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 || (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) || !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000) return { reset: false, reason: 'Risk settings are invalid.' };
+        if ((config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) || (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) || (config.maxConsecutiveLosses !== undefined && (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000))) return { reset: false, reason: 'Risk settings are invalid.' };
         this.rollRiskDay();
         this.config = { ...config };
         if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) return { reset: false, reason: 'Loss lock was not reset because the recorded session profit target has already been reached.' };
-        this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: config.maxDailyLoss, maxConsecutiveLosses: config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
+        this.risk = new CapitalEfficiencyGuardian({ ...(config.maxDailyLoss !== undefined ? { maxDailyLoss: config.maxDailyLoss } : {}), ...(config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: config.maxConsecutiveLosses } : {}), maxSimultaneousExposure: 1, minimumBalance: 0.01 });
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.risk.restoreConsecutiveLosses(0);
         const remainingRisk = this.risk.canOpen(config.stake, this.balance);
@@ -290,7 +302,7 @@ export class StrategyBotSession {
     stop(reason = 'Bot stopped. Any open contract will continue to settle normally.'): void {
         this.active = false;
         this.stopExecutionClock();
-        this.scanner.stop(this.send);
+        if (this.strategyId !== 'over2') this.scanner.stop(this.send);
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
         else if (this.pending) {
@@ -371,7 +383,7 @@ export class StrategyBotSession {
                 if (data.subscription?.id) this.pending.subscriptionIds.add(String(data.subscription.id));
                 if (data.proposal?.id) {
                     const echo = data.echo_req || {};
-                    this.pending.quotes[contractType] = {
+                    const receivedQuote: StrategyQuote = {
                         ...data.proposal,
                         streamed: Boolean(data.subscription?.id),
                         contract_type: echo.contract_type,
@@ -379,6 +391,17 @@ export class StrategyBotSession {
                         barrier: echo.barrier,
                         barrier2: echo.barrier2,
                     };
+                    if (this.strategyId === 'over2' && this.pending.digitMatchQuotes) {
+                        const expectedDigit = this.pending.requestDigits?.get(requestId);
+                        if (expectedDigit === undefined || Number(echo.barrier) !== expectedDigit) {
+                            this.lastReason = 'Deriv returned a Digit Matches proposal with a mismatched digit barrier. That quote is discarded.';
+                        } else {
+                            this.pending.digitMatchQuotes.set(expectedDigit, receivedQuote);
+                            this.pending.quotes.DIGITMATCH = receivedQuote;
+                        }
+                    } else {
+                        this.pending.quotes[contractType] = receivedQuote;
+                    }
                 } else {
                     this.lastReason = 'Deriv returned no proposal ID for ' + contractType + '.';
                 }
@@ -410,7 +433,7 @@ export class StrategyBotSession {
                     this.lastReason = 'Internal candidate reconciliation failed after buy acknowledgement. Stop and reconcile the portfolio.';
                 } else {
                     this.forgetProposalSubscriptions(this.pending);
-                    this.activeContract = { id, symbol: candidate.symbol, contractType: candidate.contractType };
+                    this.activeContract = { id, symbol: candidate.symbol, contractType: candidate.contractType === 'DIGITMATCH' ? 'DIGITMATCH · ' + candidate.digitMatchTarget : candidate.contractType };
                     this.risk.opened();
                     this.pending = null;
                     this.phase = 'OPEN_CONTRACT';
@@ -484,10 +507,10 @@ export class StrategyBotSession {
             this.lastReason = 'Diamond risk cooldown active after settlement. Waiting before a new independent live signal.';
             return;
         }
-        if (!this.sniperParity && this.strategyId !== 'over2' && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
+        if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
-        // Flash Over 2 is cursor-triggered: a fresh 0/1 live tick is sufficient once Deriv has verified the market and contract. Other strategies retain their evidence warm-up.
-        const minimumSamples = this.strategyId === 'over2' ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        // Flash Digit Matches needs a bounded sample window for background pattern analysis.
+        const minimumSamples = this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract))
@@ -505,20 +528,27 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        let digitMatchAnalysis: DigitMatchAnalysis | undefined;
+        let selectedMatchDigit: number | undefined;
         if (this.strategyId === 'over2') {
             const latest = samples[samples.length - 1];
             const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
-            if (!latest || ageSeconds < -2 || ageSeconds > 2 || !isFlashOver2TriggerDigit(latest.digit)) {
+            if (!latest || ageSeconds < -2 || ageSeconds > 2) {
                 this.phase = 'SCANNING';
-                this.lastReason = !latest || ageSeconds < -2 || ageSeconds > 2
-                    ? market.symbol + ': waiting for a fresh live cursor tick; stale ticks cannot trigger Flash AI.'
-                    : market.symbol + ': live digit ' + latest.digit + ' is not the Flash Over 2 confirmation digit (0 or 1); waiting for the next cursor signal.';
+                this.lastReason = market.symbol + ': waiting for a fresh live tick; stale ticks cannot initiate Digit Matches.';
                 return;
             }
-            const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit;
+            digitMatchAnalysis = analyzeFlashDigitMatches(samples, 80);
+            if (!digitMatchAnalysis.selected) {
+                this.phase = 'SCANNING';
+                this.lastReason = digitMatchAnalysis.reason;
+                return;
+            }
+            selectedMatchDigit = digitMatchAnalysis.selected.digit;
+            const signalKey = market.symbol + ':' + latest.epoch + ':MATCH:' + selectedMatchDigit;
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
-            this.lastReason = 'Flash AI confirmed live cursor digit ' + latest.digit + ' on ' + market.symbol + '; requesting a fresh one-tick Digit Over 2 quote and checking account risk.';
+            this.lastReason = 'Flash Sniper Target Analysis selected digit ' + selectedMatchDigit + ' with signal score ' + digitMatchAnalysis.selected.confidenceScore + '/100. Requesting fresh one-tick Digit Matches quotes for all ten digits.';
         }
         if (this.strategyId === 'flash-combo') {
             const flashSniper = this.evaluateHybridAnalysis(samples);
@@ -547,12 +577,14 @@ export class StrategyBotSession {
         }
         // Non-Diamond strategies retain their strategy-specific entry path.
         // Diamond requests both parity quotes; the fresh live Sniper target selects the side, and both quotes must remain tick-aligned.
-        const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
+        const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1)) : 0);
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
         try {
-            requests = buildStrategyProposalRequests(this.strategyId, engineConfig);
+            requests = this.strategyId === 'over2'
+                ? Array.from({ length: 10 }, (_, digit) => buildStrategyProposalRequests('over2', { ...engineConfig, digitMatchTarget: digit })[0])
+                : buildStrategyProposalRequests(this.strategyId, engineConfig);
             if (this.strategyId === 'parity' && this.sniperParity) {
                 requests = requests.filter(request => request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD');
                 if (requests.length !== 2) throw new Error('Diamond sniper firewall: both parity quotes are required for evidence comparison.');
@@ -561,10 +593,9 @@ export class StrategyBotSession {
                 if (requests.length !== 1) throw new Error('Parity contract firewall: only the configured parity contract may be requested.');
             }
             if (this.strategyId === 'over2') {
-                if (requests.length !== 1 || requests[0].contract_type !== 'DIGITOVER' ||
-                    String(requests[0].barrier) !== '2' || Number(requests[0].duration) !== 1 ||
-                    requests[0].duration_unit !== 't' || 'barrier2' in requests[0]) {
-                    throw new Error('Flash AI safety lock: only one-tick Digit Over 2 (barrier 2) proposals are permitted.');
+                const digits = requests.map(request => Number(request.barrier)).sort((a, b) => a - b);
+                if (requests.length !== 10 || requests.some(request => request.contract_type !== 'DIGITMATCH' || Number(request.duration) !== 1 || request.duration_unit !== 't' || 'barrier2' in request) || digits.some((digit, index) => digit !== index)) {
+                    throw new Error('Flash Digit Matches safety lock: exactly ten one-tick DIGITMATCH proposals with barriers 0 through 9 are required.');
                 }
             }
             // Flash Combo is isolated to Volatility 10 (1s) and its four fixed contracts.
@@ -611,17 +642,20 @@ export class StrategyBotSession {
             return;
         }
         const requestIds = new Map<number, StrategyContractType>();
-        const byContract = new Map<StrategyContractType, Record<string, unknown>>();
+        const requestDigits = new Map<number, number>();
+        const outboundRequests: Record<string, unknown>[] = [];
         requests.forEach((request, index) => {
-            const contractType = this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index];
+            const contractType = this.strategyId === 'over2' ? 'DIGITMATCH' as StrategyContractType : this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index];
             const reqId = ++this.requestSequence;
             requestIds.set(reqId, contractType);
-            byContract.set(contractType, { ...request, req_id: reqId });
+            if (this.strategyId === 'over2') requestDigits.set(reqId, Number(request.barrier));
+            outboundRequests.push({ ...request, req_id: reqId });
         });
         const proposalSignalTick = samples[samples.length - 1];
         this.pending = {
             symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(),
             quotes: {}, subscriptionIds: new Set(), createdAt: Date.now(),
+            ...(this.strategyId === 'over2' ? { requestDigits, digitMatchQuotes: new Map<number, StrategyQuote>(), digitMatchAnalysis, selectedMatchDigit } : {}),
             ...((isSniperParity || this.strategyId === 'over2') && proposalSignalTick ? {
                 signalDigit: proposalSignalTick.digit,
                 signalEpoch: proposalSignalTick.epoch,
@@ -633,7 +667,7 @@ export class StrategyBotSession {
         this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS);
         this.phase = 'REQUESTING_QUOTES';
         this.lastReason = 'Checking live executable quotes for the selected strategy.';
-        const sent = [...byContract.values()].every(request => this.send(request));
+        const sent = outboundRequests.every(request => this.send(request));
         if (!sent) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
             this.forgetProposalSubscriptions(this.pending);
@@ -685,36 +719,49 @@ export class StrategyBotSession {
             this.publish();
             return;
         }
+        const selectedDigit = pending.selectedMatchDigit;
+        const selectedDigitQuote = selectedDigit === undefined ? undefined : pending.digitMatchQuotes?.get(selectedDigit);
+        const evaluationQuotes = this.strategyId === 'over2'
+            ? { DIGITMATCH: selectedDigitQuote }
+            : pending.quotes;
         const evaluation = evaluateStrategyEngine(
             this.strategyId,
             pending.samples,
-            pending.quotes,
-            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'over2' ? { diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
+            evaluationQuotes,
+            {
+                ...this.toEngineConfig(pending.symbol, pending.config),
+                ...(this.strategyId === 'over2' ? { digitMatchTarget: selectedDigit, diagnosticEvidenceOnly: true } : {}),
+                ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}),
+            },
         );
         const candidate = evaluation.candidate;
         if (this.strategyId === 'over2' && candidate) {
-            const quoteSpotTime = Number(pending.quotes.DIGITOVER?.spot_time);
+            const quoteSpotTime = Number(selectedDigitQuote?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
             const signalStillCurrent = Boolean(
-                latestSample &&
-                pending.signalDigit !== undefined &&
-                pending.signalEpoch !== undefined &&
-                latestSample.digit === pending.signalDigit &&
-                latestSample.epoch === pending.signalEpoch
+                latestSample && pending.signalDigit !== undefined && pending.signalEpoch !== undefined &&
+                latestSample.digit === pending.signalDigit && latestSample.epoch === pending.signalEpoch
             );
-            if (!latestSample || !signalStillCurrent || !isFlashOver2TriggerDigit(latestSample.digit) ||
+            const scoreStillQualified = Boolean(
+                pending.digitMatchAnalysis?.selected &&
+                pending.digitMatchAnalysis.selected.confidenceScore >= 80 &&
+                pending.digitMatchAnalysis.selected.digit === selectedDigit &&
+                candidate.digitMatchTarget === selectedDigit &&
+                candidate.contractType === 'DIGITMATCH'
+            );
+            if (!latestSample || !signalStillCurrent || !scoreStillQualified ||
                 latestAgeSeconds < -2 || latestAgeSeconds > 2 ||
                 !Number.isFinite(quoteSpotTime) || quoteSpotTime !== pending.signalEpoch ||
                 quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
-                this.lastReason = 'Flash AI final check failed: the original 0/1 cursor signal or its tick-matched Deriv quote is no longer fresh. No purchase was sent.';
+                this.lastReason = 'Flash Digit Matches final check failed: the selected digit score, original live tick, or tick-matched Deriv quote is no longer valid. No purchase was sent.';
                 this.forgetProposalSubscriptions(pending);
                 this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
                 this.publish();
                 return;
             }
-            this.lastReason = 'Flash AI 0/1 cursor signal and tick-matched one-tick Over 2 quote confirmed; submitting after final account-risk checks.';
+            this.lastReason = 'Flash Sniper Target Analysis selected digit ' + selectedDigit + ' at ' + pending.digitMatchAnalysis!.selected!.confidenceScore + '/100. Its fresh one-tick Digit Matches quote is tick-aligned; final account-risk checks are next.';
         }
         if (this.strategyId === 'flash-combo' && candidate) {
             const currentSamples = this.scanner.getSamples(pending.symbol);
@@ -759,7 +806,7 @@ export class StrategyBotSession {
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
-            (this.strategyId === 'over2' && (candidate.contractType !== 'DIGITOVER' || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
+            (this.strategyId === 'over2' && (candidate.contractType !== 'DIGITMATCH' || candidate.durationTicks !== 1 || candidate.barriers !== undefined || !Number.isInteger(candidate.digitMatchTarget) || candidate.digitMatchTarget !== pending.selectedMatchDigit)) ||
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'parity' &&
@@ -813,7 +860,7 @@ export class StrategyBotSession {
             return;
         }
         const reqId = ++this.requestSequence;
-        this.selectedContractType = candidate.contractType;
+        this.selectedContractType = candidate.contractType === 'DIGITMATCH' ? 'DIGITMATCH · ' + candidate.digitMatchTarget : candidate.contractType;
         pending.candidate = candidate;
         pending.buyRequestId = reqId;
         this.phase = 'BUYING';
@@ -860,10 +907,10 @@ export class StrategyBotSession {
             contractId: active.id, contractType: active.contractType, pnl, status, symbol: active.symbol,
         }, ...this.history].slice(0, 50);
         this.activeContract = null;
-        if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) {
+        if (this.config?.maxConsecutiveLosses !== undefined && this.consecutiveLosses >= this.config.maxConsecutiveLosses) {
             this.active = false;
             this.lastReason = 'Consecutive-loss limit reached. New purchases are blocked.';
-        } else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) {
+        } else if (this.config?.maxDailyLoss !== undefined && this.dailyNet <= -Math.abs(this.config.maxDailyLoss)) {
             this.active = false;
             this.lastReason = 'Maximum daily loss reached. New purchases are blocked.';
         } else if (this.config?.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
@@ -882,7 +929,7 @@ export class StrategyBotSession {
         }
         if (!this.active) {
             this.stopExecutionClock();
-            this.scanner.stop(this.send);
+            if (this.strategyId !== 'over2') this.scanner.stop(this.send);
         }
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
         this.publish();
@@ -944,7 +991,7 @@ export class StrategyBotSession {
         this.consecutiveLosses = 0;
         this.persistedLossStreak = 0;
         if (this.config) {
-            this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
+            this.risk = new CapitalEfficiencyGuardian({ ...(this.config.maxDailyLoss !== undefined ? { maxDailyLoss: this.config.maxDailyLoss } : {}), ...(this.config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: this.config.maxConsecutiveLosses } : {}), maxSimultaneousExposure: 1, minimumBalance: 0.01 });
             if (this.activeContract) this.risk.opened();
         }
         this.persistDailyResults();
@@ -974,12 +1021,13 @@ export class StrategyBotSession {
 
     private publish(): void {
         const snapshots = this.scanner.snapshot();
-        const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const minimum = this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
             || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
+        const marketPrices = snapshots.map(item => ({ symbol: item.symbol, latestQuote: item.latestQuote, connection: item.connection }));
         const backgroundLayers = evaluateBackgroundLayers({
             connected: this.connected, portfolioReady: this.portfolioReady,
             selectedMarket: diagnosticMarket?.symbol ?? null,
@@ -1022,6 +1070,7 @@ export class StrategyBotSession {
             dailyNet: this.dailyNet,
             lastReason: this.lastReason,
             history: [...this.history],
+            marketPrices,
             backgroundLayers,
             ...runBackgroundIntelligence(diagnosticSamples, {
                 strategyId: this.strategyId,
@@ -1037,12 +1086,13 @@ export class StrategyBotSession {
 
     getSnapshot(): StrategyBotSnapshot {
         const snapshots = this.scanner.snapshot();
-        const minimum = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const minimum = this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
             || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
+        const marketPrices = snapshots.map(item => ({ symbol: item.symbol, latestQuote: item.latestQuote, connection: item.connection }));
         const backgroundLayers = evaluateBackgroundLayers({
             connected: this.connected, portfolioReady: this.portfolioReady,
             selectedMarket: diagnosticMarket?.symbol ?? null,
@@ -1076,7 +1126,8 @@ export class StrategyBotSession {
             selectedMarket: this.selectedMarket, selectedContractType: this.activeContract?.contractType ?? this.selectedContractType,
             openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
-            dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
+            dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], marketPrices,
+            backgroundLayers,
             ...runBackgroundIntelligence(diagnosticSamples, {
                 strategyId: this.strategyId,
                 connected: this.connected,

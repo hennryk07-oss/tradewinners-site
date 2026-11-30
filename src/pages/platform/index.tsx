@@ -46,8 +46,8 @@ const bots: BotCard[] = [
   },
   {
     title: 'Flash AI',
-    eyebrow: 'OVER 2 · FAST ENTRY CONFIRMATION',
-    description: 'Flash AI Over 2. A live last digit of 0 or 1 confirms an entry before a one-tick Deriv proposal is requested.',
+    eyebrow: 'DIGIT MATCHES · ONE-TICK ENTRY',
+    description: 'Flash AI scans digits 0–9 and executes one-tick Digit Matches when a qualified target is found.',
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',
