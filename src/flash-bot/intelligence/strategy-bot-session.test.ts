@@ -199,6 +199,27 @@ describe('StrategyBotSession account-mode execution guard', () => {
         }
     });
 
+    it('ends Diamond scanning after 120 seconds without forcing a trade', () => {
+        jest.useFakeTimers();
+        try {
+            const { socket, sent } = createSocket();
+            const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-DIAMOND', 'demo', 'BOTH', true);
+            session.setConnected(true);
+            session.requestAccountSync();
+            session.handleMessage({ msg_type: 'balance', balance: { balance: 10, currency: 'USD' } });
+            session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+            expect(session.start('demo', config).started).toBe(true);
+            expect(session.getSnapshot().active).toBe(true);
+            jest.advanceTimersByTime(120_250);
+            expect(session.getSnapshot().active).toBe(false);
+            expect(session.getSnapshot().phase).toBe('STOPPED');
+            expect(session.getSnapshot().lastReason).toMatch(/120 seconds.*No trade was forced/i);
+            expect(sent.some(item => 'buy' in item)).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('blocks when the account already has an open contract', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('asian', socket, () => undefined, 'CR-DEMO-3');

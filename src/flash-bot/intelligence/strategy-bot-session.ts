@@ -93,6 +93,7 @@ const MINIMUM_SAMPLES = 100;
 const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 500;
 const EXECUTION_PULSE_MS = 250;
+const DIAMOND_MAX_SCAN_MS = 120_000;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
 
 function marketHasRequiredContracts(strategyId: NewStrategyId, available: string[], parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH'): boolean {
@@ -144,6 +145,8 @@ export class StrategyBotSession {
     private readonly sniperParity: boolean;
     private lastSniperSignalKey: string | null = null;
     private nextEntryAllowedAt = 0;
+    /** Diamond scan deadline; no-signal scans stop instead of running indefinitely. */
+    private diamondScanStartedAt = 0;
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
     /** Persisted independently so an acknowledged streak reset never erases daily PnL. */
@@ -238,6 +241,7 @@ export class StrategyBotSession {
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
         this.selectedMarket = this.preferredMarket;
+        this.diamondScanStartedAt = this.sniperParity ? Date.now() : 0;
         this.active = true;
         this.phase = 'SCANNING';
         this.lastReason = this.sniperParity
@@ -424,6 +428,12 @@ export class StrategyBotSession {
                 this.stopExecutionClock();
                 return;
             }
+            if (this.sniperParity && this.diamondScanStartedAt > 0 &&
+                Date.now() - this.diamondScanStartedAt >= DIAMOND_MAX_SCAN_MS &&
+                this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
+                this.stop('Diamond scan window ended after 120 seconds without a qualified entry. No trade was forced. Press START to begin a new bounded scan.');
+                return;
+            }
             if (this.phase === 'SCANNING') this.tryRequestProposal();
         }, EXECUTION_PULSE_MS);
     }
@@ -454,6 +464,11 @@ export class StrategyBotSession {
 
     private tryRequestProposal(): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
+        if (this.sniperParity && Date.now() < this.nextEntryAllowedAt) {
+            this.phase = 'SCANNING';
+            this.lastReason = 'Diamond risk cooldown active after settlement. Waiting before a new independent live signal.';
+            return;
+        }
         if (!this.sniperParity && this.strategyId !== 'over2' && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over 2 is cursor-triggered: a fresh 0/1 live tick is sufficient once Deriv has verified the market and contract. Other strategies retain their evidence warm-up.
@@ -510,7 +525,13 @@ export class StrategyBotSession {
             const signalKey = market.symbol + ':' + latest.epoch + ':' + sniper.latestParity;
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
-            this.lastReason = 'Fresh tick received. Requesting both one-tick Even and Odd Deriv quotes for payout-adjusted evidence comparison.';
+            const regime = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
+            if (!regime.allowed) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Diamond market-regime filter says STAND ASIDE: ' + regime.reason;
+                return;
+            }
+            this.lastReason = 'Fresh tick passed the market-regime filter. Requesting both one-tick Even and Odd Deriv quotes for payout-adjusted evidence comparison.';
         }
         // Non-Diamond strategies retain their strategy-specific entry path.
         // Diamond requests both parity quotes and lets payout-adjusted chronological holdout evidence choose—or reject—the side.
@@ -806,7 +827,11 @@ export class StrategyBotSession {
             return;
         }
         const status = String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')).toLowerCase();
-        if (this.sniperParity) { this.nextEntryAllowedAt = 0; this.persistCooldown(); }
+        if (this.sniperParity) {
+            this.nextEntryAllowedAt = Date.now() + (pnl < 0 ? 30_000 : pnl > 0 ? 2_000 : 10_000);
+            this.persistCooldown();
+            this.diamondScanStartedAt = Date.now();
+        }
         this.rollRiskDay();
         this.risk.settled(pnl);
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
@@ -830,11 +855,11 @@ export class StrategyBotSession {
             this.active = false;
             this.lastReason = 'Target profit reached. New purchases are blocked.';
         } else if (this.sniperParity && pnl < 0) {
-            this.lastReason = 'Loss recorded. Fixed stake retained; the next distinct fresh live parity tick may trigger immediately. Session loss and consecutive-loss limits remain active.';
+            this.lastReason = 'Loss recorded. Revenge trading blocked for 30 seconds; fixed stake only, then a fresh market-regime and live-tick check.';
         } else if (this.sniperParity && pnl > 0) {
-            this.lastReason = 'Win recorded. Fixed stake retained; the next fresh live parity tick can trigger immediately.';
+            this.lastReason = 'Win recorded. Fixed stake retained; a fresh independently validated signal may enter after a 2-second pacing pause.';
         } else if (this.sniperParity) {
-            this.lastReason = 'Flat settlement recorded. Waiting for the next fresh live parity tick.';
+            this.lastReason = 'Flat settlement recorded. Waiting 10 seconds before a fresh independent signal.';
         } else {
             this.lastReason = this.config?.martingale
                 ? 'Contract settled. The optional 1.5× progression is bounded by the consecutive-loss limit; waiting for the next validated opportunity.'
