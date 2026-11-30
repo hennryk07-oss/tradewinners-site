@@ -21,7 +21,7 @@ export type BackgroundLayerInput = {
     proposalEdgeCleared: boolean;
     riskAllowed: boolean;
     nowEpoch?: number;
-    includeDiamondEvenSniper?: boolean;
+    includeSniperEngines?: boolean;
 };
 
 const result = (id: number, name: string, status: BackgroundLayerStatus, detail: string): BackgroundLayerResult =>
@@ -70,7 +70,14 @@ export function evaluateBackgroundLayers(input: BackgroundLayerInput): Backgroun
     const contractReady = input.requiredContracts.length > 0 &&
         input.requiredContracts.every(contract => input.availableContracts.includes(contract));
     const fresh = latest ? Math.max(0, now - latest.epoch) <= 30 : false;
-    const latestIsEven = Boolean(latest && latest.digit % 2 === 0);
+    const digitAllowed = (digit: number) => input.requiredContracts.some(contract =>
+        contract === 'DIGITOVER' ? digit > 2 :
+        contract === 'DIGITUNDER' ? digit < 8 :
+        contract === 'DIGITEVEN' ? digit % 2 === 0 :
+        contract === 'DIGITODD' ? digit % 2 === 1 : true);
+    const latestEligible = Boolean(latest && digitAllowed(latest.digit));
+    const candidateDigits = Array.from({ length: 10 }, (_, digit) => digit).filter(digitAllowed);
+    const sniperReady = count >= 100 && fresh && latestEligible && drift <= 0.35 && longestStreak <= 3;
 
     return [
         result(1, 'Connection integrity', input.connected ? 'READY' : 'WAITING', input.connected ? 'Deriv WebSocket connected' : 'Waiting for Deriv connection'),
@@ -91,19 +98,19 @@ export function evaluateBackgroundLayers(input: BackgroundLayerInput): Backgroun
         result(16, 'Chronological holdout evidence', count >= input.minimumSamples && holdoutCount >= 20 ? 'READY' : 'WAITING', holdoutCount + ' untouched holdout observations available'),
         result(17, 'Fresh proposal and payout edge', input.proposalFresh && input.proposalEdgeCleared ? 'READY' : 'WAITING', input.proposalFresh ? (input.proposalEdgeCleared ? 'Fresh proposal cleared the strategy edge check' : 'Proposal received; edge validation is pending or failed') : 'Waiting for fresh contract-matched proposal'),
         result(18, 'Capital protection', input.riskAllowed ? 'READY' : 'WAITING', input.riskAllowed ? 'Configured stake and loss limits permit evaluation' : 'Waiting for account/risk readiness'),
-        ...(input.includeDiamondEvenSniper ? [
-        result(19, 'Timing Engine', fresh && latestIsEven ? 'READY' : 'WAITING', fresh ? (latestIsEven ? 'Fresh Even last-digit timing trigger' : 'Waiting for an Even last-digit trigger') : 'Waiting for a fresh live tick'),
-        result(20, 'Sniper Analysis Engine', count >= 100 && fresh && latest?.digit % 2 === 0 && drift <= 0.35 && longestStreak <= 3 ? 'READY' : count ? 'WAITING' : 'WAITING', count >= 100 ? 'Evaluating Even-digit recency, distribution drift and repetition before entry' : 'Collecting the minimum tick sample for sniper analysis'),
+        ...(input.includeSniperEngines ? [
+        result(19, 'Timing Engine', fresh && latestEligible ? 'READY' : 'WAITING', fresh ? (latestEligible ? 'Fresh live digit is inside this strategy’s eligible contract range' : 'Current digit is outside the strategy’s winning range; ignore it') : 'Waiting for a fresh live tick'),
+        result(20, 'Sniper Analysis Engine', sniperReady ? 'READY' : 'WAITING', count >= 100 ? 'Evaluating strategy-eligible digits, recency, distribution drift and repetition before entry' : 'Collecting the minimum tick sample for sniper analysis'),
         result(21, 'Fetching Digit Engine', count ? 'READY' : 'WAITING', count ? 'Live tick stream contains ' + count + ' valid extracted digits' : 'Waiting for live Deriv ticks'),
-        result(22, 'Digit-Selection Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Comparing even-digit frequency, recency and distribution' : 'Collecting observations for digit selection'),
-        result(23, 'Digit-Picker Algorithms Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Scoring candidate even digits from observed and recent distributions' : 'Waiting for sufficient digit history'),
+        result(22, 'Digit-Selection Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Comparing eligible digit frequency, recency and distribution' : 'Collecting observations for digit selection'),
+        result(23, 'Digit-Picker Algorithms Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Scoring strategy-eligible candidates from observed and recent distributions' : 'Waiting for sufficient digit history'),
         result(24, 'Background Fetching Engine', input.connected && fresh ? 'READY' : 'WAITING', input.connected && fresh ? 'Live Deriv feed is updating the rolling history' : 'Waiting for a connected, fresh market feed'),
         result(25, 'Digit Processing Engine', count ? 'READY' : 'WAITING', count ? 'Validated quote precision and extracted final digits' : 'Waiting for valid tick samples'),
         result(26, 'Digit Recognition Engine', validRatio >= 0.98 && count ? 'READY' : count ? 'BLOCKED' : 'WAITING', count ? Math.round(validRatio * 100) + '% valid digit observations' : 'Waiting for digit observations'),
-        result(27, 'Digit Picker Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Candidate ranking restricted to digits 0, 2, 4, 6 and 8' : 'Waiting for enough observations to rank Even digits'),
+        result(27, 'Digit Picker Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Candidate ranking restricted to strategy-eligible digits: ' + candidateDigits.join(', ') : 'Waiting for enough observations to rank eligible digits'),
         result(28, 'Repetition Detection Engine', count ? 'READY' : 'WAITING', count ? 'Latest same-digit streak: ' + currentStreak + '; longest streak: ' + longestStreak : 'Waiting for repetition history'),
         result(29, 'AI Prediction Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Statistical context assembled; descriptive analysis only, not a guaranteed next-tick prediction' : 'Waiting for sufficient historical context'),
-        result(30, 'Sniper Target Analysis Engine', count >= 100 && latestIsEven && fresh && drift <= 0.35 && longestStreak <= 3 ? 'READY' : 'WAITING', count >= 100 ? 'Selecting and validating the strongest observed Even-digit target before proposal and risk checks' : 'Collecting historical ticks for target ranking')
+        result(30, 'Sniper Target Analysis Engine', sniperReady ? 'READY' : 'WAITING', count >= 100 ? 'Selecting and validating a strategy-eligible live target before proposal and risk checks' : 'Collecting historical ticks for target ranking')
         ] : []),
     ];
 }

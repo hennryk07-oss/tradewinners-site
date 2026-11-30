@@ -143,6 +143,7 @@ export class StrategyBotSession {
     private readonly parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH';
     private readonly sniperParity: boolean;
     private lastSniperSignalKey: string | null = null;
+    private nextEntryAllowedAt = 0;
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
     /** Persisted independently so an acknowledged streak reset never erases daily PnL. */
@@ -164,6 +165,7 @@ export class StrategyBotSession {
         this.sniperParity = sniperParity;
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
+        this.restoreCooldown();
         this.send = payload => {
             if (socket.readyState !== 1) return false;
             socket.send(JSON.stringify(payload));
@@ -461,6 +463,11 @@ export class StrategyBotSession {
 
     private tryRequestProposal(): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
+        if (this.sniperParity && Date.now() < this.nextEntryAllowedAt) {
+            this.phase = 'SCANNING';
+            this.lastReason = 'Risk cooldown active after the previous settlement. Waiting before evaluating a new independent live signal.';
+            return;
+        }
         if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         const minimumSamples = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
@@ -481,6 +488,14 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        if (this.strategyId === 'flash-combo') {
+            const flashSniper = this.evaluateHybridAnalysis(samples);
+            if (!flashSniper.sniper.entryReady) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Flash AI sniper is standing aside: ' + flashSniper.sniper.reason;
+                return;
+            }
+        }
         const isSniperParity = this.strategyId === 'parity' && this.sniperParity;
         if (isSniperParity) {
             const sniper = runDiamondParitySniperAnalysis(samples);
@@ -494,14 +509,16 @@ export class StrategyBotSession {
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
             this.lastReason = 'Sniper target ' + sniper.latestDigit + ' selected ' + sniper.latestParity + '. Requesting its one-tick live Deriv quote.';
-            if (sniper.latestParity === 'ODD') {
-                const oddRegime = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
-                if (!oddRegime.allowed) { this.lastReason = 'ODD signal held by live market-condition filter: ' + oddRegime.reason; return; }
+            const regime = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
+            if (!regime.allowed) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Diamond market-direction/regime analysis says STAND ASIDE: ' + regime.reason;
+                return;
             }
         }
         // Parity digit timing is handled by Diamond's dedicated sniper pipeline.
         // Other strategy families retain their existing market-regime checks.
-        if (this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') {
+        if (this.strategyId !== 'parity' || this.sniperParity) {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
             if (!regimeGate.allowed) {
                 this.phase = 'SCANNING';
@@ -509,8 +526,8 @@ export class StrategyBotSession {
                 return;
             }
         }
-        const martingaleStep = this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0;
-        const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep) };
+        const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
+        const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
         try {
@@ -534,7 +551,7 @@ export class StrategyBotSession {
                     !('barrier' in request) && !('barrier2' in request));
                 if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
                     requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't') || !barriersValid || market.symbol !== '1HZ10V') {
-                    throw new Error('Flash Bot safety lock: only one-tick Over 2, Under 8, CALL and PUT proposals on 1HZ10V are permitted.');
+                    throw new Error('Flash AI safety lock: only one-tick Over 2, Under 8, CALL and PUT proposals on 1HZ10V are permitted.');
                 }
             }
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
@@ -651,6 +668,21 @@ export class StrategyBotSession {
             { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: [latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
         );
         const candidate = evaluation.candidate;
+        if (this.strategyId === 'flash-combo' && candidate) {
+            const currentSamples = this.scanner.getSamples(pending.symbol);
+            const originalSignal = pending.samples[pending.samples.length - 1];
+            const latestSignal = currentSamples[currentSamples.length - 1];
+            const finalFlashSniper = this.evaluateHybridAnalysis(currentSamples);
+            if (!latestSignal || !originalSignal || latestSignal.epoch !== originalSignal.epoch ||
+                latestSignal.digit !== originalSignal.digit || !finalFlashSniper.sniper.entryReady) {
+                this.lastReason = 'Flash AI final Sniper check failed: live signal changed or the market/timing filter is no longer ready. Proposal discarded; no purchase sent.';
+                this.forgetProposalSubscriptions(pending);
+                this.pending = null;
+                this.phase = this.active ? 'SCANNING' : 'STOPPED';
+                this.publish();
+                return;
+            }
+        }
         const sniperAnalysis = this.strategyId === 'parity' && this.sniperParity
             ? runDiamondParitySniperAnalysis(latestSamples) : null;
         // Diamond's sniper pipeline is the entry selector. Historical holdout statistics
@@ -757,6 +789,7 @@ export class StrategyBotSession {
             return;
         }
         const status = String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')).toLowerCase();
+        if (this.sniperParity) { this.nextEntryAllowedAt = Date.now() + (pnl < 0 ? 30_000 : pnl > 0 ? 2_000 : 10_000); this.persistCooldown(); }
         this.rollRiskDay();
         this.risk.settled(pnl);
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
@@ -779,6 +812,12 @@ export class StrategyBotSession {
         } else if (this.config?.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
             this.active = false;
             this.lastReason = 'Target profit reached. New purchases are blocked.';
+        } else if (this.sniperParity && pnl < 0) {
+            this.lastReason = 'Loss recorded. Revenge trading blocked: 30-second cooldown, fixed stake only, then a fresh market-regime and live-tick check.';
+        } else if (this.sniperParity && pnl > 0) {
+            this.lastReason = 'Win recorded. Fixed stake retained; after a short pacing pause, only a fresh independently validated market signal may trigger another trade.';
+        } else if (this.sniperParity) {
+            this.lastReason = 'Flat settlement recorded. Waiting through the safety pause before checking a new live signal.';
         } else {
             this.lastReason = this.config?.martingale
                 ? 'Contract settled. The optional 1.5× progression is bounded by the consecutive-loss limit; waiting for the next validated opportunity.'
@@ -795,6 +834,27 @@ export class StrategyBotSession {
     private dayKey(): string { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }
 
     private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.strategyId; }
+
+    private cooldownStorageKey(): string { return this.storageKey() + ':cooldown'; }
+
+    private restoreCooldown(): void {
+        if (!this.sniperParity) return;
+        try {
+            if (typeof sessionStorage === 'undefined') return;
+            const until = Number(sessionStorage.getItem(this.cooldownStorageKey()));
+            if (Number.isFinite(until) && until > Date.now()) this.nextEntryAllowedAt = until;
+            else sessionStorage.removeItem(this.cooldownStorageKey());
+        } catch { /* In-memory cooldown remains active for this session. */ }
+    }
+
+    private persistCooldown(): void {
+        if (!this.sniperParity) return;
+        try {
+            if (typeof sessionStorage === 'undefined') return;
+            if (this.nextEntryAllowedAt > Date.now()) sessionStorage.setItem(this.cooldownStorageKey(), String(this.nextEntryAllowedAt));
+            else sessionStorage.removeItem(this.cooldownStorageKey());
+        } catch { /* In-memory cooldown remains active for this session. */ }
+    }
 
     private restoreDailyResults(): void {
         this.riskDayKey = this.dayKey();
@@ -870,7 +930,7 @@ export class StrategyBotSession {
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
-            includeDiamondEvenSniper: this.strategyId === 'parity' && this.sniperParity,
+            includeSniperEngines: true,
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
@@ -903,7 +963,7 @@ export class StrategyBotSession {
             history: [...this.history],
             backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
-            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
+            backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples),
             ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         });
     }
@@ -923,7 +983,7 @@ export class StrategyBotSession {
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
-            includeDiamondEvenSniper: this.strategyId === 'parity' && this.sniperParity,
+            includeSniperEngines: true,
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
@@ -947,7 +1007,7 @@ export class StrategyBotSession {
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
-            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
+            backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples),
             ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         };
     }

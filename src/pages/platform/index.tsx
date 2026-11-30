@@ -15,19 +15,19 @@ type BotCard = {
 
 const bots: BotCard[] = [
   {
-    title: 'Smart Trader',
+    title: 'SmartTrader Diamond',
     eyebrow: 'INTELLIGENT TRADING WORKSPACE',
-    description: 'Your established Deriv workspace for live market monitoring, digit analysis and strategy execution.',
+    description: 'Your SmartTrader Diamond workspace for live market monitoring, green-digit entry filtering and strategy execution.',
     href: '/smart-trader',
     accent: 'mint',
     symbol: 'S7',
     tag: 'CORE WORKSPACE',
-    action: 'Explore Smart Trader',
+    action: 'Explore SmartTrader Diamond',
   },
   {
     title: 'Diamond Bot',
-    eyebrow: 'EVEN-ONLY TRADING WORKSPACE',
-    description: 'An independent Even-only Deriv terminal with its own account connection, stake controls, risk settings and trade history.',
+    eyebrow: 'EVEN / ODD PARITY WORKSPACE',
+    description: 'An independent Even/Odd Deriv terminal with its own account connection, stake controls, risk settings and trade history.',
     href: '/diamond-even',
     accent: 'violet',
     symbol: '◆',
@@ -37,7 +37,7 @@ const bots: BotCard[] = [
   {
     title: 'Flash AI',
     eyebrow: 'FAST MARKET ANALYSIS',
-    description: 'Open the existing Flash AI workspace for its dedicated digit-strategy analysis and trading controls.',
+    description: 'Original Flash AI workspace with its dedicated Over 2, Under 8 and directional contract analysis on Volatility 10 (1s).',
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',

@@ -1,5 +1,6 @@
 import type { TickSample } from '../engine';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
+import { evaluateMarketRegimeEntryGate } from '@/services/market-regime-intelligence.service';
 
 export type HybridAIAnalysisSnapshot = {
     sampleCount: number;
@@ -55,7 +56,7 @@ export function evaluateHybridAIBackground(
     options: HybridAIAnalysisOptions,
 ): HybridAIAnalysisSnapshot {
     const now = options.nowEpoch ?? Math.floor(Date.now() / 1000);
-    const minimum = options.minimumSamples ?? 60;
+    const minimum = options.minimumSamples ?? 100;
     const analysis = runBackgroundDigitProcessor(rawSamples);
     const ordered = rawSamples
         .filter(sample => Number.isFinite(sample.epoch) && Number.isFinite(sample.quote) &&
@@ -63,16 +64,21 @@ export function evaluateHybridAIBackground(
         .sort((a, b) => a.epoch - b.epoch);
     const latest = ordered.length ? ordered[ordered.length - 1] : null;
     const age = latest ? now - latest.epoch : null;
-    const fresh = age !== null && age >= -2 && age <= 3;
+    const fresh = age !== null && age >= -2 && age <= 2;
     const integrity = analysis.digitRecognition.integrity;
     const enoughHistory = analysis.processedSamples >= minimum;
     const selectedDigit = Number.isInteger(options.selectedDigit) &&
         Number(options.selectedDigit) >= 0 && Number(options.selectedDigit) <= 9
         ? Number(options.selectedDigit) : null;
     const selectedDigitTouched = selectedDigit !== null && latest?.digit === selectedDigit;
+    const regimeGate = evaluateMarketRegimeEntryGate(ordered.map(sample => ({
+        quote: Number(sample.quote), digit: sample.digit, epoch: sample.epoch,
+    })));
+    const repetitionReady = analysis.repetitionPatterns.latestRun <= 3;
     const entryReady = Boolean(
         options.connected && options.portfolioReady && options.liveTick &&
-        fresh && enoughHistory && integrity >= 0.98 && selectedDigitTouched,
+        fresh && enoughHistory && integrity >= 0.98 && selectedDigitTouched &&
+        repetitionReady && regimeGate.allowed,
     );
 
     let sniperReason = 'Waiting for a live tick matching the selected strategy digit.';
@@ -81,9 +87,11 @@ export function evaluateHybridAIBackground(
     else if (!enoughHistory) sniperReason = 'Collecting clean tick history (' + analysis.processedSamples + '/' + minimum + ').';
     else if (integrity < 0.98) sniperReason = 'Tick integrity is below the 98% validation threshold.';
     else if (!fresh) sniperReason = 'Latest market tick is stale or has an invalid timestamp.';
-    else if (!selectedDigitTouched) sniperReason = 'Waiting for the selected digit to appear on a fresh live tick.';
+    else if (!selectedDigitTouched) sniperReason = 'Waiting for the selected strategy-eligible digit to appear on a fresh live tick.';
+    else if (!repetitionReady) sniperReason = 'Repetition detector blocked an extended same-digit run.';
+    else if (!regimeGate.allowed) sniperReason = regimeGate.reason;
     else if (!options.liveTick) sniperReason = 'Historical observations cannot trigger a Sniper entry.';
-    else sniperReason = 'Fresh selected digit confirmed; continue to Deriv proposal and risk validation.';
+    else sniperReason = 'Fresh eligible digit confirmed; market-regime, repetition, proposal and risk checks remain mandatory.';
 
     return {
         sampleCount: analysis.processedSamples,
