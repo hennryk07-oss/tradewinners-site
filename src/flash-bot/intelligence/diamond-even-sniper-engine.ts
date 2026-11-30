@@ -8,10 +8,9 @@ export function runDiamondParitySniperAnalysis(raw:TickSample[]):DiamondParitySn
  const digitRanking=Array.from({length:10},(_,digit)=>{const observedRate=counts[digit]/(samples.length||1),recentRate=recentCounts[digit]/(recent.length||1),recency=lastSeen[digit]<0?0:1/(1+samples.length-1-lastSeen[digit]);return{digit,observedRate,recentRate,recency,score:observedRate*.45+recentRate*.4+recency*.15}}).sort((a,b)=>b.score-a.score||a.digit-b.digit);
  const freq=(w:TickSample[])=>{const c=Array(10).fill(0) as number[];w.forEach(s=>c[s.digit]++);return c.map(n=>n/(w.length||1))},a=freq(recent),b=freq(prior),distributionDrift=prior.length===50?a.reduce((sum,v,i)=>sum+Math.abs(v-b[i]),0)/2:null;
  let repetitionRun=0;if(latestDigit!==null)for(let i=samples.length-1;i>=0&&samples[i].digit===latestDigit;i--)repetitionRun++;
- const age=latest?Date.now()/1000-latest.epoch:Infinity,timingReady=samples.length>=100&&age>=-2&&age<=2&&latestParity!==null,entryEligible=timingReady&&repetitionRun<=3;
- let reason='Warming up live Deriv ticks; 100 valid samples and a fresh tick are required.';
- if(samples.length>=100&&!timingReady)reason='Waiting for a fresh Deriv tick; stale ticks cannot trigger an order.';
- else if(timingReady&&repetitionRun>3)reason='Repetition filter is cooling down an extended same-digit streak.';
- else if(entryEligible)reason='Live final digit '+latestDigit+' selected '+latestParity+'. Fresh quote and capital checks remain mandatory.';
+ const age=latest?Date.now()/1000-latest.epoch:Infinity,timingReady=age>=-2&&age<=2&&latestParity!==null,entryEligible=timingReady;
+ let reason='Waiting for the first fresh live Deriv tick.';
+ if(latest&&!timingReady)reason='Waiting for a fresh Deriv tick; stale ticks cannot trigger an order.';
+ else if(entryEligible)reason='Live final digit '+latestDigit+' selected '+latestParity+'. Historical frequency, repetition and drift remain diagnostic only; a fresh exact Deriv quote and capital checks are mandatory.';
  return{samples:samples.length,latestDigit,latestParity,selectedDigit:latestDigit,digitRanking,repetitionRun,distributionDrift,timingReady,entryEligible,reason};
 }
