@@ -138,6 +138,8 @@ export class StrategyBotSession {
     private marketCursor = 0;
     // Timestamp of the most recently accepted live tick; historical warm-up never sets this.
     private lastLiveTickAt = 0;
+    /** Diamond-only settlement cooldown prevents rapid re-entry after a loss. */
+    private nextEntryAllowedAt = 0;
     private readonly accountId: string;
     private readonly accountType: 'demo' | 'real';
     private readonly parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH';
@@ -433,6 +435,11 @@ export class StrategyBotSession {
 
     private tryRequestProposal(): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
+        if (this.sniperParity && Date.now() < this.nextEntryAllowedAt) {
+            this.phase = 'SCANNING';
+            this.lastReason = 'Risk cooldown active after the previous settlement. Waiting before evaluating a new independent live signal.';
+            return;
+        }
         if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         const minimumSamples = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
@@ -466,9 +473,14 @@ export class StrategyBotSession {
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
             this.lastReason = 'Sniper target ' + sniper.latestDigit + ' selected ' + sniper.latestParity + '. Requesting its one-tick live Deriv quote.';
-            if (sniper.latestParity === 'ODD') {
-                const oddRegime = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
-                if (!oddRegime.allowed) { this.lastReason = 'ODD signal held by live market-condition filter: ' + oddRegime.reason; return; }
+            // Apply the same live price-regime gate to BOTH parities. A digit's
+            // parity alone is not a directional edge; unstable/choppy/bursty
+            // markets must be skipped rather than traded blindly.
+            const regime = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
+            if (!regime.allowed) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Diamond market-direction/regime analysis says STAND ASIDE: ' + regime.reason;
+                return;
             }
         }
         // Parity digit timing is handled by Diamond's dedicated sniper pipeline.
@@ -481,8 +493,9 @@ export class StrategyBotSession {
                 return;
             }
         }
-        const martingaleStep = this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0;
-        const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep) };
+        // Diamond never chases losses. It always requests the configured fixed stake.
+        const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
+        const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
         try {
@@ -736,6 +749,9 @@ export class StrategyBotSession {
         this.persistDailyResults();
         this.dailyNet += pnl;
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
+        // A loss triggers a 30-second no-revenge pause; a win still requires a
+        // fresh tick/quote and gets a short 2-second pacing interval.
+        this.nextEntryAllowedAt = Date.now() + (pnl < 0 ? 30_000 : pnl > 0 ? 2_000 : 10_000);
         this.completedTrades += 1;
         this.history = [{
             contractId: active.id, contractType: active.contractType, pnl, status, symbol: active.symbol,
@@ -751,9 +767,11 @@ export class StrategyBotSession {
             this.active = false;
             this.lastReason = 'Target profit reached. New purchases are blocked.';
         } else {
-            this.lastReason = this.config?.martingale
-                ? 'Contract settled. The optional 1.5× progression is bounded by the consecutive-loss limit; waiting for the next validated opportunity.'
-                : 'Contract settled. Fixed stake retained; waiting for the next independently validated opportunity.';
+            this.lastReason = pnl < 0
+                ? 'Loss recorded. Revenge trading blocked: 30-second cooldown, fixed stake only, then a fresh market-regime and live-tick check.'
+                : pnl > 0
+                    ? 'Win recorded. Fixed stake retained; after a short pacing pause, only a fresh independently validated market signal may trigger another trade.'
+                    : 'Contract settled flat. Waiting for a fresh signal after the safety pause.';
         }
         if (!this.active) {
             this.stopExecutionClock();
