@@ -84,6 +84,7 @@ type PendingProposal = {
     signalEpoch?: number;
     requestDigits?: Map<number, number>;
     digitMatchQuotes?: Map<number, StrategyQuote>;
+    digitMatchAnalysis?: DigitMatchAnalysis;
     selectedMatchDigit?: number;
 };
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
