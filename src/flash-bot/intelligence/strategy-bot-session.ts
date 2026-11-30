@@ -14,9 +14,10 @@ import {
 import type { StrategyContractType } from './strategy-signal-evidence';
 import { CapitalEfficiencyGuardian } from './execution-controller';
 import { evaluateBackgroundLayers, type BackgroundLayerResult } from './background-analysis-layers';
-import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
+import { type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
-import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import { runBackgroundIntelligence } from './background-intelligence-coordinator';
+import { type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -1007,9 +1008,15 @@ export class StrategyBotSession {
             lastReason: this.lastReason,
             history: [...this.history],
             backgroundLayers,
-            hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
-            backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples),
-            ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
+            ...runBackgroundIntelligence(diagnosticSamples, {
+                strategyId: this.strategyId,
+                connected: this.connected,
+                portfolioReady: this.portfolioReady,
+                liveTick: this.active && Date.now() - this.lastLiveTickAt <= 3000,
+                selectedDigit: null,
+                diamondParity: this.strategyId === 'parity' && this.sniperParity,
+                hybridAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
+            }),
         });
     }
 
@@ -1055,9 +1062,15 @@ export class StrategyBotSession {
             openContractId: this.activeContract?.id ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
-            hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
-            backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples),
-            ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
+            ...runBackgroundIntelligence(diagnosticSamples, {
+                strategyId: this.strategyId,
+                connected: this.connected,
+                portfolioReady: this.portfolioReady,
+                liveTick: this.active && Date.now() - this.lastLiveTickAt <= 3000,
+                selectedDigit: null,
+                diamondParity: this.strategyId === 'parity' && this.sniperParity,
+                hybridAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
+            }),
         };
     }
 }
