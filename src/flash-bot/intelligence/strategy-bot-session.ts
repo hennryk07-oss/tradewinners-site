@@ -696,6 +696,22 @@ export class StrategyBotSession {
             { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: [latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
         );
         const candidate = evaluation.candidate;
+        if (this.strategyId === 'over2' && candidate) {
+            const quoteSpotTime = Number(pending.quotes.DIGITOVER?.spot_time);
+            const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
+            const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
+            if (!latestSample || !isEligibleEntryDigit(latestSample.digit) ||
+                latestAgeSeconds < -2 || latestAgeSeconds > 2 ||
+                !Number.isFinite(quoteSpotTime) || quoteAgeSeconds < -2 || quoteAgeSeconds > 2 ||
+                detectRepetition(latestSamples)) {
+                this.lastReason = 'Flash AI final Over 2 check failed: the live digit or Deriv quote is stale, outside the winning range, or repeated. No purchase was sent.';
+                this.forgetProposalSubscriptions(pending);
+                this.pending = null;
+                this.phase = this.active ? 'SCANNING' : 'STOPPED';
+                this.publish();
+                return;
+            }
+        }
         if (this.strategyId === 'flash-combo' && candidate) {
             const currentSamples = this.scanner.getSamples(pending.symbol);
             const originalSignal = pending.samples[pending.samples.length - 1];
