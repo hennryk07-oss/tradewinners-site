@@ -21,3 +21,10 @@ declare module '*.xml' {
   const content: string;
   export default content;
 }
+
+
+// 3. SVG assets imported by React components are handled by the bundler.
+declare module '*.svg' {
+  const assetUrl: string;
+  export default assetUrl;
+}
