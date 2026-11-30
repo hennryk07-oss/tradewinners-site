@@ -15,14 +15,14 @@ type BotCard = {
 
 const bots: BotCard[] = [
   {
-    title: 'Smart Trader',
+    title: 'SmartTrader Diamond',
     eyebrow: 'INTELLIGENT TRADING WORKSPACE',
-    description: 'Your established Deriv workspace for live market monitoring, digit analysis and strategy execution.',
+    description: 'Your SmartTrader Diamond workspace for live market monitoring, green-digit entry filtering and strategy execution.',
     href: '/smart-trader',
     accent: 'mint',
     symbol: 'S7',
     tag: 'CORE WORKSPACE',
-    action: 'Explore Smart Trader',
+    action: 'Explore SmartTrader Diamond',
   },
   {
     title: 'Diamond Bot',
