@@ -241,7 +241,9 @@ export class StrategyBotSession {
         this.selectedMarket = this.preferredMarket;
         this.active = true;
         this.phase = 'SCANNING';
-        this.lastReason = 'Background scanner started for the selected account. Waiting for a Deriv-verified market, sufficient history and a stable market-regime classification.';
+        this.lastReason = this.sniperParity
+            ? 'Diamond live parity scanner started. The next fresh Deriv tick selects Even or Odd; no historical warmup or market-regime holdout is required.'
+            : 'Background scanner started for the selected account. Waiting for a Deriv-verified market and strategy-specific live signal.';
         this.scanner.start(this.send);
         this.startExecutionClock();
         this.publish();
@@ -465,7 +467,7 @@ export class StrategyBotSession {
 
     private tryRequestProposal(): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
-        if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
+        if (!this.sniperParity && this.strategyId !== 'over2' && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over 2 is cursor-triggered: a fresh 0/1 live tick is sufficient once Deriv has verified the market and contract. Other strategies retain their evidence warm-up.
         const minimumSamples = this.strategyId === 'over2' || this.sniperParity ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
