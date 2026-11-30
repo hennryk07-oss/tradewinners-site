@@ -249,9 +249,17 @@ const SmartTrader = () => {
     }, []);
 
     const stop = useCallback((reason: string) => {
+        // Stop immediately: invalidate any outstanding proposal and unsubscribe its stream.
+        // A purchase already accepted by Deriv cannot be cancelled here; it is still reconciled
+        // and settled, but no subsequent proposal will be submitted.
         running.current = false;
         pendingProposal.current = false;
         pendingProposalId.current = 0;
+        const activeProposalSubscription = proposalSubscriptionId.current;
+        if (activeProposalSubscription !== null && socket.current?.readyState === WebSocket.OPEN) {
+            socket.current.send(JSON.stringify({ forget: activeProposalSubscription }));
+        }
+        proposalSubscriptionId.current = null;
         sniperReady.current = false;
         setIsRunning(false);
         setSignal(reason);
@@ -913,7 +921,7 @@ const SmartTrader = () => {
 
     return (
         <main className='smart-trader'>
-            {targetCompleteOpen && <div className='diamond-bot__target-backdrop' role='dialog' aria-modal='true' aria-labelledby='diamond-target-title'><section className='diamond-bot__target-card'><div className='diamond-bot__target-gem' aria-hidden='true'>💎</div><p className='diamond-bot__target-eyebrow'>SEVEN 7 · SMARTTRADER DIAMOND</p><h2 id='diamond-target-title'>CONGRATS</h2><p className='diamond-bot__target-message'>SESSION COMPLETE 🎉</p><button type='button' onClick={() => setTargetCompleteOpen(false)}>OK</button></section></div>}
+            {targetCompleteOpen && <div className='diamond-bot__target-backdrop' role='dialog' aria-modal='true' aria-labelledby='diamond-target-title'><section className='diamond-bot__target-card'><div className='diamond-bot__target-gem' aria-hidden='true'>💎</div><p className='diamond-bot__target-eyebrow'>SEVEN 7 · SMARTTRADER DIAMOND</p><h2 id='diamond-target-title'>CONGRATULATIONS 🎊</h2><p className='diamond-bot__target-message'>TARGET PROFIT REACHED</p><button type='button' onClick={() => setTargetCompleteOpen(false)}>OK</button></section></div>}
             
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
@@ -946,7 +954,7 @@ const SmartTrader = () => {
                     {['TICKHIGH','TICKLOW'].includes(contractType) && <label>PREDICTED TICK NUMBER<input type='number' min='1' step='1' disabled={isRunning} value={selectedTick} onChange={e => setSelectedTick(e.target.value)} /></label>}
                     <label>DURATION UNIT<select value={durationUnit} disabled={isRunning} onChange={e => setDurationUnit(e.target.value as 't' | 's' | 'm' | 'h' | 'd')}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option><option value='h'>Hours</option><option value='d'>Days</option></select></label>
                     <label>BASE STAKE ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
-                    <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' disabled={isRunning} checked={martingaleEnabled} onChange={e => setMartingaleEnabled(e.target.checked)} /><small>{martingaleEnabled ? 'ON · next stake increases after a loss' : 'OFF · fixed base stake'}</small></label>
+                    <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('Martingale manually switched ' + (enabled ? 'ON · 1.5× after a loss.' : 'OFF · fixed base stake.')); }} /><small>{martingaleEnabled ? 'ON · next stake increases 1.5× after a loss' : 'OFF · fixed base stake'}</small></label>
                     <label className='smart-trader__toggle-row'><span>RECOVERY MODE</span><input type='checkbox' disabled={isRunning} checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} /><small>{recoveryEnabled ? 'ON · manual recovery limit selected below' : 'OFF · not activated automatically'}</small></label>
                     {recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
                     <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>
@@ -988,6 +996,11 @@ const SmartTrader = () => {
                         <strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{item.pnl >= 0 ? '+' : '-'}{Math.abs(item.pnl).toFixed(2)} {currency}</strong>
                     </div>) : <p className='diamond-dashboard__empty'>No settled trades yet. Completed contracts will appear here.</p>}
                 </div>}
+            </section>
+            <section className='diamond-dashboard__profit-box' aria-live='polite'>
+                <div><small>SESSION PROFIT</small><h2>YOUR PROFIT</h2></div>
+                <strong className={profit >= 0 ? 'positive' : 'negative'}>{profit >= 0 ? '+' : '-'}{Math.abs(profit).toFixed(2)} {currency}</strong>
+                <p>Updated from settled Deriv contracts in this session.</p>
             </section>
             <Link className='diamond-dashboard__back' to='/'>← Back to SEVEN 7 homepage</Link>
             {contractConfirmation && <div className={'diamond-bot__confirm-backdrop' + (contractConfirmation.outcome ? ' has-settled ' + contractConfirmation.outcome : '')} role='dialog' aria-modal='true' aria-label='Contract confirmation'>
