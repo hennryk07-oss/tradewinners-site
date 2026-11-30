@@ -2,6 +2,7 @@ import type { TickSample } from '../engine';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot, type HybridAIAnalysisOptions } from './hybrid-ai-engine';
 import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import { runBackgroundAIPrediction, type BackgroundAIPredictionSnapshot } from './background-ai-prediction-engine';
 
 export type BackgroundIntelligenceOptions = HybridAIAnalysisOptions & {
     strategyId: string;
@@ -14,6 +15,7 @@ export type BackgroundIntelligenceSnapshot = {
     hybridAIAnalysis: HybridAIAnalysisSnapshot;
     backgroundDigitAnalysis: BackgroundDigitProcessorSnapshot;
     paritySniperAnalysis?: DiamondParitySniperSnapshot;
+    aiPrediction: BackgroundAIPredictionSnapshot;
     metrics: {
         processedSamples: number;
         discardedSamples: number;
@@ -44,11 +46,13 @@ export function runBackgroundIntelligence(
     const paritySniperAnalysis = options.diamondParity
         ? runDiamondParitySniperAnalysis(samples)
         : undefined;
+    const aiPrediction = runBackgroundAIPrediction(samples);
 
     return {
         hybridAIAnalysis,
         backgroundDigitAnalysis,
         ...(paritySniperAnalysis ? { paritySniperAnalysis } : {}),
+        aiPrediction,
         metrics: {
             processedSamples: backgroundDigitAnalysis.processedSamples,
             discardedSamples: backgroundDigitAnalysis.discardedSamples,
