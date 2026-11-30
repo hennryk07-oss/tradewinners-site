@@ -1048,6 +1048,7 @@ export class StrategyBotSession {
             balance: this.balance, currency: this.currency, phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             latestDigit: diagnosticSamples.length ? diagnosticSamples[diagnosticSamples.length - 1].digit : null,
+            latestQuote: diagnosticMarket?.latestQuote ?? null,
             latestParity: diagnosticSamples.length ? (diagnosticSamples[diagnosticSamples.length - 1].digit % 2 === 0 ? 'EVEN' : 'ODD') : null,
             eligibleMarkets: readyMarkets.length,
             marketScan: {
