@@ -28,6 +28,25 @@ describe('SEVEN 7 background intelligence stack', () => {
         expect(layers[7].detail).toContain('120 / 100');
     });
 
+    it('marks Diamond live Sniper engines ready from a fresh tick without requiring 100 historical samples', () => {
+        const now = Math.floor(Date.now() / 1000);
+        const samples = [{ quote: 100.27, epoch: now, digit: 7 }];
+        const layers = evaluateBackgroundLayers({
+            connected: true, portfolioReady: true, selectedMarket: '1HZ10V',
+            availableContracts: ['DIGITEVEN', 'DIGITODD'], requiredContracts: ['DIGITEVEN', 'DIGITODD'],
+            latestEpoch: now, samples, minimumSamples: 1, proposalFresh: false,
+            proposalEdgeCleared: false, riskAllowed: true, nowEpoch: now,
+            includeSniperEngines: true, diamondParity: true,
+        });
+        expect(layers.find(layer => layer.name === 'Timing Engine')?.status).toBe('READY');
+        expect(layers.find(layer => layer.name === 'Sniper Analysis Engine')?.status).toBe('READY');
+        expect(layers.find(layer => layer.name === 'Digit-Selection Engine')?.status).toBe('READY');
+        expect(layers.find(layer => layer.name === 'Digit Picker Engine')?.detail).toContain('7 (ODD)');
+        expect(layers.find(layer => layer.name === 'Sniper Target Analysis Engine')?.status).toBe('READY');
+        expect(layers.find(layer => layer.name === 'Sniper Target Analysis Engine')?.detail).toContain('tick-matched Deriv quotes');
+        expect(layers.find(layer => layer.name === 'AI Prediction Engine')?.status).toBe('WAITING');
+    });
+
     it('keeps missing live data in a waiting diagnostic state instead of a permanent scanner loop', () => {
         const layers = evaluateBackgroundLayers({
             connected: false,
