@@ -153,20 +153,6 @@ const Layout = observer(() => {
             <Body>
                 <Outlet />
             </Body>
-            {!isCallbackPage && (
-                <a
-                    className='profitmax-whatsapp'
-                    href='https://wa.me/254756135373'
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    aria-label='Open SEVEN 7 customer care on WhatsApp'
-                    title='Contact SEVEN 7 customer care'
-                >
-                    <span className='profitmax-support-lines' aria-hidden='true'><i/><i/><i/></span>
-                    <span className='profitmax-support-copy'><strong>Customer Care</strong><small>Chat with our support team</small></span>
-                    <span className='profitmax-support-arrow' aria-hidden='true'>↗</span>
-                </a>
-            )}
             {!isCallbackPage && isDesktop && <Footer />}
         </div>
     );
