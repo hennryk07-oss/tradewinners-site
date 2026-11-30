@@ -42,7 +42,7 @@ describe('SEVEN 7 independent strategy engines', () => {
         }), config).valid).toBe(false);
         expect(() => buildStrategyProposalRequests('over2', {
             symbol: 'R_100', stake: 0.35, currency: 'USD', durationTicks: 2,
-        })).not.toThrow();
+        })).toThrow(/exactly one tick/);
     });
 
     it('validates exact digit barriers and selects the strongest evidence-qualified Flash contract', () => {
