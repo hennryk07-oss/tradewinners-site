@@ -3,6 +3,7 @@ import { InOutEngine } from './in-out-engine';
 import { ParityEngine } from './parity-engine';
 import { RiseFallEngine } from './rise-fall-engine';
 import { buildStrategyBuyRequest, buildStrategyProposalRequests, evaluateStrategyEngine, validateStrategyQuote } from './strategy-engine-core';
+import { isFlashOver2TriggerDigit } from '../engine';
 import type { StrategyQuote } from './strategy-engine-core';
 
 const now = 1_800_000_000;
@@ -24,6 +25,11 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(requests.find(item => item.contract_type === 'DIGITUNDER')?.barrier).toBe('8');
         expect(requests.filter(item => item.contract_type === 'CALL' || item.contract_type === 'PUT').every(item => !('barrier' in item))).toBe(true);
         expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
+    });
+
+    it('uses only live cursor digits 0 and 1 as Flash Over 2 entry confirmation', () => {
+        expect([0, 1].map(isFlashOver2TriggerDigit)).toEqual([true, true]);
+        expect([2, 3, 9, -1, 1.5].map(isFlashOver2TriggerDigit)).toEqual([false, false, false, false, false]);
     });
 
     it('restores the original Flash AI as a one-tick Digit Over 2 strategy across volatility markets', () => {
@@ -59,6 +65,25 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(result.candidate?.contractType).toBe('DIGITOVER');
         expect(result.candidate?.symbol).toBe('1HZ10V');
         expect(result.candidate?.durationTicks).toBe(1);
+    });
+
+    it('allows a fresh Flash 0/1 cursor signal to request a validated Over 2 quote without a 100-tick evidence gate', () => {
+        const samples = [
+            { quote: 100.01, epoch: now - 2, digit: 4 },
+            { quote: 100.02, epoch: now - 1, digit: 6 },
+            { quote: 100.03, epoch: now, digit: 0 },
+        ];
+        const proposals = {
+            DIGITOVER: quote('DIGITOVER', { underlying_symbol: 'R_100', barrier: '2' }),
+        };
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now };
+        expect(evaluateStrategyEngine('over2', samples, proposals, config).candidate).toBeNull();
+        const cursorTriggered = evaluateStrategyEngine('over2', samples, proposals, {
+            ...config, diagnosticEvidenceOnly: true,
+        });
+        expect(cursorTriggered.candidate).toMatchObject({
+            strategyId: 'over2', contractType: 'DIGITOVER', durationTicks: 1, symbol: 'R_100',
+        });
     });
 
     it('builds independent parity proposals for Even and Odd', () => {

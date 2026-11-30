@@ -20,6 +20,31 @@ describe('SEVEN 7 digit-combination engines', () => {
         expect(DIGIT_COMBO_LEGS['odd-over1'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITODD', undefined], ['DIGITOVER', '1']]);
     });
 
+    it('accepts a tick-triggered Under 7 leg without a 100-tick holdout while validating its streamed quote', () => {
+        const requests = buildDigitComboProposalRequests('over2-under7', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
+        const underRequest = requests.find(item => item.contract_type === 'DIGITUNDER');
+        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 9, quote: 100.09, epoch: now }], {
+            DIGITUNDER: proposal({ contractType: 'DIGITUNDER', barrier: '7' }),
+        }, {
+            symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, triggeredContractType: 'DIGITUNDER',
+        });
+        expect(underRequest).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '7', duration: 1, duration_unit: 't' });
+        expect(result.candidate?.leg).toMatchObject({ contractType: 'DIGITUNDER', barrier: '7' });
+        expect(result.candidate?.holdoutObservations).toBe(0);
+        expect(result.reason).toMatch(/live cursor trigger/i);
+    });
+
+    it('rejects a cursor-triggered Under 7 evaluation unless the latest sample is a fresh digit 9', () => {
+        const under = DIGIT_COMBO_LEGS['over2-under7'][1];
+        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 8, quote: 100.08, epoch: now }], {
+            DIGITUNDER: proposal(under),
+        }, {
+            symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, triggeredContractType: 'DIGITUNDER',
+        });
+        expect(result.candidate).toBeNull();
+        expect(result.reason).toMatch(/digit 9/i);
+    });
+
     it('builds one-tick fixed-stake proposals for both alternatives', () => {
         const requests = buildDigitComboProposalRequests('over5-under5', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
         expect(requests).toHaveLength(2);

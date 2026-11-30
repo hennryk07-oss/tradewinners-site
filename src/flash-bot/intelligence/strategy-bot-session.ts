@@ -1,4 +1,4 @@
-import { detectRepetition, isEligibleEntryDigit, pickDigitCandidate, type TickSample } from '../engine';
+import { isFlashOver2TriggerDigit, type TickSample } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
@@ -341,7 +341,8 @@ export class StrategyBotSession {
                 }
             }
         }
-        if (scan && this.active) this.tryRequestProposal();
+        // Historical, discovery and contract-availability responses never authorize an entry.
+        if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal();
 
         if (data.error && this.pending) {
             const requestId = Number(data.req_id);
@@ -471,7 +472,8 @@ export class StrategyBotSession {
         }
         if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
-        const minimumSamples = this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        // Flash Over 2 is cursor-triggered: a fresh 0/1 live tick is sufficient once Deriv has verified the market and contract. Other strategies retain their evidence warm-up.
+        const minimumSamples = this.strategyId === 'over2' ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract) && (!this.sniperParity || (() => { const latest = this.scanner.getSamples(item.symbol).slice(-1)[0]; return Boolean(latest && item.availableContracts.includes(latest.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD')); })()))
@@ -492,22 +494,17 @@ export class StrategyBotSession {
         if (this.strategyId === 'over2') {
             const latest = samples[samples.length - 1];
             const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
-            if (!latest || ageSeconds < -2 || ageSeconds > 2 || !isEligibleEntryDigit(latest.digit) ||
-                !pickDigitCandidate(samples) || detectRepetition(samples)) {
+            if (!latest || ageSeconds < -2 || ageSeconds > 2 || !isFlashOver2TriggerDigit(latest.digit)) {
                 this.phase = 'SCANNING';
                 this.lastReason = !latest || ageSeconds < -2 || ageSeconds > 2
-                    ? market.symbol + ': waiting for a fresh live tick; stale ticks cannot trigger Flash AI.'
-                    : !isEligibleEntryDigit(latest.digit)
-                        ? market.symbol + ': live digit ' + latest.digit + ' is outside the Over 2 winning entry range (3–9); ignored.'
-                        : detectRepetition(samples)
-                            ? market.symbol + ': repetition filter blocked this digit sequence; waiting for a fresh independent setup.'
-                            : market.symbol + ': digit-selection evidence is not ready; standing aside.';
+                    ? market.symbol + ': waiting for a fresh live cursor tick; stale ticks cannot trigger Flash AI.'
+                    : market.symbol + ': live digit ' + latest.digit + ' is not the Flash Over 2 confirmation digit (0 or 1); waiting for the next cursor signal.';
                 return;
             }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit;
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
-            this.lastReason = 'Flash AI selected live Over 2 winning digit ' + latest.digit + ' on ' + market.symbol + '; checking a fresh one-tick quote and risk limits.';
+            this.lastReason = 'Flash AI confirmed live cursor digit ' + latest.digit + ' on ' + market.symbol + '; requesting a fresh one-tick Digit Over 2 quote and checking account risk.';
         }
         if (this.strategyId === 'flash-combo') {
             const flashSniper = this.evaluateHybridAnalysis(samples);
@@ -617,9 +614,9 @@ export class StrategyBotSession {
         this.pending = {
             symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(),
             quotes: {}, subscriptionIds: new Set(), createdAt: Date.now(),
-            ...(isSniperParity && proposalSignalTick ? {
+            ...((isSniperParity || this.strategyId === 'over2') && proposalSignalTick ? {
                 signalDigit: proposalSignalTick.digit,
-                signalParity: proposalSignalTick.digit % 2 === 0 ? 'EVEN' as const : 'ODD' as const,
+                ...(isSniperParity ? { signalParity: proposalSignalTick.digit % 2 === 0 ? 'EVEN' as const : 'ODD' as const } : {}),
                 signalEpoch: proposalSignalTick.epoch,
             } : {}),
         };
@@ -685,24 +682,32 @@ export class StrategyBotSession {
             this.strategyId,
             pending.samples,
             pending.quotes,
-            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: [latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
+            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'over2' ? { diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: [latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
         );
         const candidate = evaluation.candidate;
         if (this.strategyId === 'over2' && candidate) {
             const quoteSpotTime = Number(pending.quotes.DIGITOVER?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
-            if (!latestSample || !isEligibleEntryDigit(latestSample.digit) ||
+            const signalStillCurrent = Boolean(
+                latestSample &&
+                pending.signalDigit !== undefined &&
+                pending.signalEpoch !== undefined &&
+                latestSample.digit === pending.signalDigit &&
+                latestSample.epoch === pending.signalEpoch
+            );
+            if (!latestSample || !signalStillCurrent || !isFlashOver2TriggerDigit(latestSample.digit) ||
                 latestAgeSeconds < -2 || latestAgeSeconds > 2 ||
-                !Number.isFinite(quoteSpotTime) || quoteAgeSeconds < -2 || quoteAgeSeconds > 2 ||
-                detectRepetition(latestSamples)) {
-                this.lastReason = 'Flash AI final Over 2 check failed: the live digit or Deriv quote is stale, outside the winning range, or repeated. No purchase was sent.';
+                !Number.isFinite(quoteSpotTime) || quoteSpotTime !== pending.signalEpoch ||
+                quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
+                this.lastReason = 'Flash AI final check failed: the original 0/1 cursor signal or its tick-matched Deriv quote is no longer fresh. No purchase was sent.';
                 this.forgetProposalSubscriptions(pending);
                 this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
                 this.publish();
                 return;
             }
+            this.lastReason = 'Flash AI 0/1 cursor signal and tick-matched one-tick Over 2 quote confirmed; submitting after final account-risk checks.';
         }
         if (this.strategyId === 'flash-combo' && candidate) {
             const currentSamples = this.scanner.getSamples(pending.symbol);
