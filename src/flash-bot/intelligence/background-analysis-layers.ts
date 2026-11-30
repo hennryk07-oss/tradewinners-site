@@ -22,6 +22,11 @@ export type BackgroundLayerInput = {
     riskAllowed: boolean;
     nowEpoch?: number;
     includeSniperEngines?: boolean;
+    /** Diamond-only paired-quote execution diagnostics. */
+    diamondParity?: boolean;
+    parityQuoteCount?: number;
+    parityTickQuoteAligned?: boolean;
+    parityEdgeCleared?: boolean;
 };
 
 const result = (id: number, name: string, status: BackgroundLayerStatus, detail: string): BackgroundLayerResult =>
@@ -111,6 +116,11 @@ export function evaluateBackgroundLayers(input: BackgroundLayerInput): Backgroun
         result(28, 'Repetition Detection Engine', count ? 'READY' : 'WAITING', count ? 'Latest same-digit streak: ' + currentStreak + '; longest streak: ' + longestStreak : 'Waiting for repetition history'),
         result(29, 'AI Prediction Engine', count >= 100 ? 'READY' : 'WAITING', count >= 100 ? 'Statistical context assembled; descriptive analysis only, not a guaranteed next-tick prediction' : 'Waiting for sufficient historical context'),
         result(30, 'Sniper Target Analysis Engine', sniperReady ? 'READY' : 'WAITING', count >= 100 ? 'Selecting and validating a strategy-eligible live target before proposal and risk checks' : 'Collecting historical ticks for target ranking')
+        ] : []),
+        ...(input.diamondParity ? [
+            result(31, 'Diamond paired parity quote engine', input.parityQuoteCount === 2 ? 'READY' : 'WAITING', input.parityQuoteCount === 2 ? 'Both one-tick Even and Odd proposals received for direct comparison' : 'Waiting for both fresh Even and Odd proposals; a single quote cannot authorize entry'),
+            result(32, 'Tick-to-quote synchronization guard', input.parityTickQuoteAligned ? 'READY' : 'WAITING', input.parityTickQuoteAligned ? 'Proposal spot timestamp matches the latest accepted live tick' : 'Waiting for quote timestamp to match the latest tick; changed or stale market quotes are rejected'),
+            result(33, 'Payout-adjusted holdout edge gate', input.parityEdgeCleared ? 'READY' : 'WAITING', input.parityEdgeCleared ? 'Selected parity side passed chronological holdout confidence and positive conservative expected-net checks' : 'No parity side has yet passed the conservative holdout edge and payout checks'),
         ] : []),
     ];
 }
