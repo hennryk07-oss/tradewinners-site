@@ -3,7 +3,7 @@ import { evaluateStrategyEvidence, type StrategyEvidence, type StrategyContractT
 import { buildDerivProposal, type DerivProposalInput } from './deriv-strategy-adapters';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 
-export type NewStrategyId = 'flash-combo' | 'parity' | 'rise-fall' | 'asian' | 'in-out';
+export type NewStrategyId = 'flash-combo' | 'over2' | 'parity' | 'rise-fall' | 'asian' | 'in-out';
 export type StrategyQuote = {
     id?: string;
     streamed?: boolean;
@@ -55,6 +55,7 @@ export type StrategyEngineEvaluation = {
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
+    over2: ['DIGITOVER'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -63,6 +64,7 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
 
 export const DEFAULT_STRATEGY_DURATION: Record<NewStrategyId, number> = {
     'flash-combo': 1,
+    over2: 1,
     parity: 1,
     'rise-fall': 1,
     asian: 5,
