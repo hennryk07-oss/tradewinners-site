@@ -1,9 +1,9 @@
 import { evaluateHybridAIBackground } from './hybrid-ai-engine';
 import type { TickSample } from '../engine';
 
-const samplesAt = (now: number, count = 80): TickSample[] =>
+const samplesAt = (now: number, count = 120): TickSample[] =>
     Array.from({ length: count }, (_, index) => ({
-        quote: 100 + index / 100,
+        quote: 100 + (index % 2 === 0 ? 0 : 0.0001),
         digit: index % 10,
         epoch: now - count + index,
     }));
