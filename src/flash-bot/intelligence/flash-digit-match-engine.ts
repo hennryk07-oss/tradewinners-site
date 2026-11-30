@@ -48,11 +48,11 @@ function runDigitProcessorEngine(samples: TickSample[]): DigitTickWindow {
 }
 
 /** Data Analysis Engine: derive the baseline and current observation windows. */
-function runDataAnalysisEngine(window: DigitTickWindow): { recentRate: Map<number, number>; priorRate: Map<number, number> } {
+function runDataAnalysisEngine(window: DigitTickWindow, counts: Map<number, number>): { recentRate: Map<number, number>; priorRate: Map<number, number> } {
   const recentRate = new Map<number, number>();
   const priorRate = new Map<number, number>();
   for (let digit = 0; digit <= 9; digit++) {
-    recentRate.set(digit, window.recent.filter(item => item.digit === digit).length / window.recent.length);
+    recentRate.set(digit, (counts.get(digit) ?? 0) / window.recent.length);
     priorRate.set(digit, window.prior.length ? window.prior.filter(item => item.digit === digit).length / window.prior.length : 0.1);
   }
   return { recentRate, priorRate };
@@ -106,14 +106,14 @@ function runDigitPredictionEngine(samples: TickSample[], latestDigit: number): M
 /** Digit Picker Algorithms Engine: rank frequency, repetition, transitions and recency. */
 function runDigitPickerAlgorithmsEngine(samples: TickSample[]): DigitFeatures[] {
   const window = runDigitProcessorEngine(samples);
-  const { recent, prior, latestDigit } = window;
-  const dataAnalysis = runDataAnalysisEngine(window);
+  const { recent, latestDigit } = window;
   const counts = runDigitRecognitionEngine(recent);
+  const dataAnalysis = runDataAnalysisEngine(window, counts);
   const repetitions = runRepetitionDetectionEngine(recent);
   const transitions = runDigitPredictionEngine(samples, latestDigit);
   const features: DigitFeatures[] = [];
   for (let digit = 0; digit <= 9; digit++) {
-    const recentRate = (counts.get(digit) ?? 0) / recent.length;
+    const recentRate = dataAnalysis.recentRate.get(digit) ?? 0;
     const priorRate = dataAnalysis.priorRate.get(digit) ?? 0.1;
     const frequencyScore = clamp(50 + (recentRate - priorRate) * 500, 0, 100);
     const lastIndex = samples.map(item => item.digit).lastIndexOf(digit);
