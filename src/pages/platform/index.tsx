@@ -46,8 +46,8 @@ const bots: BotCard[] = [
   },
   {
     title: 'Flash AI',
-    eyebrow: 'OVER 2 · FAST ENTRY CONFIRMATION',
-    description: 'Flash AI Digit Matches scans all digits 0–9 and selects a one-tick match when the background sniper signal score reaches 80/100.',
+    eyebrow: 'DIGIT MATCHES · ONE-TICK ENTRY',
+    description: 'Flash AI scans digits 0–9 and executes one-tick Digit Matches when a qualified target is found.',
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',
