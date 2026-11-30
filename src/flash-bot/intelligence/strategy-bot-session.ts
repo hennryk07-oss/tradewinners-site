@@ -551,7 +551,7 @@ export class StrategyBotSession {
                     !('barrier' in request) && !('barrier2' in request));
                 if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
                     requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't') || !barriersValid || market.symbol !== '1HZ10V') {
-                    throw new Error('Flash Bot safety lock: only one-tick Over 2, Under 8, CALL and PUT proposals on 1HZ10V are permitted.');
+                    throw new Error('Flash AI safety lock: only one-tick Over 2, Under 8, CALL and PUT proposals on 1HZ10V are permitted.');
                 }
             }
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
