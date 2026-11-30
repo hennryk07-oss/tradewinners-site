@@ -255,6 +255,7 @@ export class StrategyBotSession {
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 || !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1) return { reset: false, reason: 'Risk settings are invalid.' };
         this.rollRiskDay();
         this.config = { ...config };
+        if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) return { reset: false, reason: 'Loss lock was not reset because the recorded session profit target has already been reached.' };
         this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: config.maxDailyLoss, maxConsecutiveLosses: config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.risk.restoreConsecutiveLosses(0);
