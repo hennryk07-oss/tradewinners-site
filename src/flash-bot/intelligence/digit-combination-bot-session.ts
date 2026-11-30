@@ -20,6 +20,7 @@ type Pending = {
     signalEpoch?: number;
 };
 type Active = { id: string; symbol: string; contractType: string; subscriptionId?: string };
+const PROPOSAL_TIMEOUT_MS = 5000;
 
 /**
  * Account-scoped execution lifecycle for the five digit-combination strategies.
@@ -41,6 +42,7 @@ export class DigitComboBotSession {
     private phase: StrategyBotSnapshot['phase'] = 'OFFLINE';
     private sequence = 92000;
     private pending: Pending | null = null;
+    private proposalTimeout: ReturnType<typeof setTimeout> | null = null;
     private contract: Active | null = null;
     private config: StrategyBotConfig | null = null;
     private risk = new CapitalEfficiencyGuardian();
@@ -107,7 +109,9 @@ export class DigitComboBotSession {
         this.selectedMarket = null;
         this.lastProposalAt = 0;
         this.phase = 'SCANNING';
-        this.reason = 'Background analysis is checking Deriv-verified markets and fresh strategy-specific proposals.';
+        this.reason = this.strategyId === 'over2-under7'
+            ? 'Waiting for a fresh live cursor digit 9 on a Deriv-verified market; the Under 7 proposal and account risk will be checked before purchase.'
+            : 'Background analysis is checking Deriv-verified markets and fresh strategy-specific proposals.';
         this.scanner.start(this.send);
         this.publish();
         return { started: true, reason: this.reason };
@@ -116,6 +120,7 @@ export class DigitComboBotSession {
     stop(reason = 'Bot stopped. Any accepted contract will continue to settle normally.'): void {
         this.active = false;
         this.scanner.stop(this.send);
+        if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
         else if (this.pending) { this.forget(this.pending); this.pending = null; this.phase = this.contract ? 'OPEN_CONTRACT' : (this.connected ? 'STOPPED' : 'OFFLINE'); }
         else this.phase = this.contract ? 'OPEN_CONTRACT' : (this.connected ? 'STOPPED' : 'OFFLINE');
@@ -255,21 +260,36 @@ export class DigitComboBotSession {
             symbol: market.symbol, samples, requestIds: ids, received: new Set(), quotes: {}, subscriptions: new Set(),
             ...(triggeredContractType && latest ? { signalDigit: latest.digit, signalEpoch: latest.epoch } : {}),
         };
+        if (this.proposalTimeout) clearTimeout(this.proposalTimeout);
+        this.proposalTimeout = setTimeout(() => this.expirePendingProposal(), PROPOSAL_TIMEOUT_MS);
         if (signalKey) this.lastCursorSignalKey = signalKey;
         this.selectedMarket = market.symbol; this.lastProposalAt = Date.now(); this.phase = 'REQUESTING_QUOTES';
         this.reason = triggeredContractType
             ? 'Hybrid AI confirmed live digit 9; requesting a fresh one-tick Digit Under 7 quote.'
             : 'Requesting streamed quotes for both exact digit-combination contract legs.';
         if (!sent.every(request => this.send(request))) {
+            if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
             this.forget(this.pending); this.pending = null; this.phase = 'SCANNING';
             this.reason = 'Proposal request could not be sent. No purchase was submitted.';
         }
+    }
+
+    private expirePendingProposal(): void {
+        const pending = this.pending;
+        if (!pending || this.phase !== 'REQUESTING_QUOTES') return;
+        if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
+        const missing = [...pending.requestIds.entries()].filter(([id]) => !pending.received.has(id)).map(([, type]) => type);
+        this.forget(pending); this.pending = null;
+        this.phase = this.active ? 'SCANNING' : 'STOPPED';
+        this.reason = 'Deriv proposal timed out for ' + (missing.join(' and ') || 'an unknown contract') + '. No purchase was sent; waiting for a new live signal.';
+        this.publish();
     }
 
     private allReceived(): boolean { return !!this.pending && [...this.pending.requestIds.keys()].every(id => this.pending!.received.has(id)); }
 
     private finishEvaluation(): void {
         if (!this.pending || !this.config) return;
+        if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         const pending = this.pending;
         const evaluation = evaluateDigitComboStrategy(this.strategyId, this.scanner.getSamples(pending.symbol), pending.quotes, {
             symbol: pending.symbol, stake: this.config.stake, currency: this.currency,
