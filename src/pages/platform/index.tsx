@@ -27,7 +27,7 @@ const bots: BotCard[] = [
   {
     title: 'Diamond Bot',
     eyebrow: 'EVEN-ONLY TRADING WORKSPACE',
-    description: 'An independent Even-only Deriv terminal with its own account connection, stake controls, risk settings and trade history.',
+    description: 'An independent Even/Odd Deriv terminal with its own account connection, stake controls, risk settings and trade history.',
     href: '/diamond-even',
     accent: 'violet',
     symbol: '◆',
