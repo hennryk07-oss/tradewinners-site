@@ -448,7 +448,7 @@ const SmartTrader = () => {
                 if (openTrade.current) setContractConfirmation(current => current ? { ...current, quote: quote.toFixed(pip), digit: String(digit) } : current);
                 if (running.current) {
                     const current = latestOptions.current;
-                    const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF'];
+                    const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
                     if (current && digitContracts.includes(current.contractType)) {
                         const currentDigitWins = isWinningDigitForContract(current.contractType, digit, current.barrier);
                         const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
