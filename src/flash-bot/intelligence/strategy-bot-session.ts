@@ -488,6 +488,14 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        if (this.strategyId === 'flash-combo') {
+            const flashSniper = this.evaluateHybridAnalysis(samples);
+            if (!flashSniper.sniper.entryReady) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Flash AI sniper is standing aside: ' + flashSniper.sniper.reason;
+                return;
+            }
+        }
         const isSniperParity = this.strategyId === 'parity' && this.sniperParity;
         if (isSniperParity) {
             const sniper = runDiamondParitySniperAnalysis(samples);
@@ -660,6 +668,21 @@ export class StrategyBotSession {
             { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: [latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
         );
         const candidate = evaluation.candidate;
+        if (this.strategyId === 'flash-combo' && candidate) {
+            const currentSamples = this.scanner.getSamples(pending.symbol);
+            const originalSignal = pending.samples[pending.samples.length - 1];
+            const latestSignal = currentSamples[currentSamples.length - 1];
+            const finalFlashSniper = this.evaluateHybridAnalysis(currentSamples);
+            if (!latestSignal || !originalSignal || latestSignal.epoch !== originalSignal.epoch ||
+                latestSignal.digit !== originalSignal.digit || !finalFlashSniper.sniper.entryReady) {
+                this.lastReason = 'Flash AI final Sniper check failed: live signal changed or the market/timing filter is no longer ready. Proposal discarded; no purchase sent.';
+                this.forgetProposalSubscriptions(pending);
+                this.pending = null;
+                this.phase = this.active ? 'SCANNING' : 'STOPPED';
+                this.publish();
+                return;
+            }
+        }
         const sniperAnalysis = this.strategyId === 'parity' && this.sniperParity
             ? runDiamondParitySniperAnalysis(latestSamples) : null;
         // Diamond's sniper pipeline is the entry selector. Historical holdout statistics
