@@ -160,6 +160,8 @@ export class StrategyBotSession {
     private readonly parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH';
     private readonly sniperParity: boolean;
     private lastSniperSignalKey: string | null = null;
+    /** Avoid recycling the two most recently selected Flash DigitMatch targets. */
+    private recentFlashTargetDigits: number[] = [];
     private nextEntryAllowedAt = 0;
     /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
     private diamondScanElapsedMs = 0;
@@ -540,7 +542,7 @@ export class StrategyBotSession {
                 this.lastReason = market.symbol + ': waiting for a fresh live tick; stale ticks cannot initiate Digit Matches.';
                 return;
             }
-            digitMatchAnalysis = analyzeFlashDigitMatches(samples, FLASH_DIGIT_MATCH_SIGNAL_THRESHOLD);
+            digitMatchAnalysis = analyzeFlashDigitMatches(samples, FLASH_DIGIT_MATCH_SIGNAL_THRESHOLD, this.recentFlashTargetDigits);
             if (!digitMatchAnalysis.selected) {
                 this.phase = 'SCANNING';
                 this.lastReason = digitMatchAnalysis.reason;
@@ -550,7 +552,8 @@ export class StrategyBotSession {
             const signalKey = market.symbol + ':' + latest.epoch + ':MATCH:' + selectedMatchDigit;
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
-            this.lastReason = 'Flash Sniper Target Analysis selected digit ' + selectedMatchDigit + ' with signal score ' + digitMatchAnalysis.selected.confidenceScore + '/100. Requesting fresh one-tick Digit Matches quotes for all ten digits.';
+            this.recentFlashTargetDigits = [...this.recentFlashTargetDigits, selectedMatchDigit].slice(-2);
+            this.lastReason = 'Flash Digit Selection Engine dynamically selected digit ' + selectedMatchDigit + ' with signal score ' + digitMatchAnalysis.selected.confidenceScore + '/100. The two most recent targets are excluded from the next selection; requesting one fresh one-tick Digit Matches quote.';
         }
         if (this.strategyId === 'flash-combo') {
             const flashSniper = this.evaluateHybridAnalysis(samples);
