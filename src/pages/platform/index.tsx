@@ -1,227 +1,170 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import './platform.scss';
-import smartTraderAndroid from './robot-portraits/smart-trader-android.svg';
-import diamondAndroid from './robot-portraits/diamond-android.svg';
-import flashAndroid from './robot-portraits/flash-ai-android.svg';
-import hybridAndroid from './robot-portraits/hybrid-ai-android.svg';
 
 type BotCard = {
   title: string;
   eyebrow: string;
   description: string;
-  href: string;
-  accent: 'mint' | 'violet' | 'blue' | 'orange';
-  symbol: string;
-  image: string;
-  imageAlt: string;
-  tag: string;
+  href?: string;
+  accent: string;
+  artwork: string;
+  status: string;
   action: string;
+  featured?: boolean;
 };
 
 const bots: BotCard[] = [
   {
     title: 'Smart Trader',
-    eyebrow: 'INTELLIGENT TRADING WORKSPACE',
-    description: 'Your established Deriv workspace for live market monitoring, digit analysis and strategy execution.',
+    eyebrow: 'INTELLIGENT TRADING ASSISTANT',
+    description: 'Your established Deriv workspace for live market monitoring, digit analysis and risk-aware execution.',
     href: '/smart-trader',
-    accent: 'mint',
-    symbol: 'S7',
-    image: smartTraderAndroid,
-    imageAlt: 'Original futuristic female android portrait in teal and emerald armor',
-    tag: 'CORE WORKSPACE',
-    action: 'Explore Smart Trader',
+    accent: 'cyan',
+    artwork: 'https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=900&q=85',
+    status: 'AVAILABLE',
+    action: 'OPEN BOT',
+    featured: true,
   },
   {
     title: 'Diamond Bot',
-    eyebrow: 'EVEN-ONLY TRADING WORKSPACE',
-    description: 'An independent Even-only Deriv terminal with its own account connection, stake controls, risk settings and trade history.',
-    href: '/diamond-even',
-    accent: 'violet',
-    symbol: '◆',
-    image: diamondAndroid,
-    imageAlt: 'Original futuristic female android portrait in violet and diamond-inspired armor',
-    tag: 'DIAMOND SERIES',
-    action: 'Explore Diamond Bot',
+    eyebrow: 'PREMIUM AI EXPERIENCE',
+    description: 'A new premium trading system is being designed. Its own strategy and workspace will be built next.',
+    accent: 'gold',
+    artwork: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=900&q=85',
+    status: 'IN DEVELOPMENT',
+    action: 'COMING SOON',
   },
   {
     title: 'Flash AI',
     eyebrow: 'FAST MARKET ANALYSIS',
-    description: 'Open the existing Flash AI workspace for its dedicated digit-strategy analysis and trading controls.',
+    description: 'Quick digit-strategy analysis with its existing dedicated Flash AI workspace.',
     href: '/even-odd',
     accent: 'blue',
-    symbol: 'ϟ',
-    image: flashAndroid,
-    imageAlt: 'Original futuristic female android portrait in electric blue armor',
-    tag: 'AI WORKSPACE',
-    action: 'Explore Flash AI',
+    artwork: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=900&q=85',
+    status: 'AVAILABLE',
+    action: 'OPEN BOT',
   },
   {
     title: 'Hybrid AI',
     eyebrow: 'ADAPTIVE BACKGROUND INTELLIGENCE',
-    description: 'Hybrid analysis capabilities are available inside the Smart Trader workspace. Continue there to use the existing tools.',
+    description: 'Hybrid analysis layers support the existing SmartTrader experience. Its engine remains in place.',
     href: '/smart-trader',
-    accent: 'orange',
-    symbol: '∞',
-    image: hybridAndroid,
-    imageAlt: 'Original futuristic female android portrait in warm gold and copper armor',
-    tag: 'SMART TRADER SUITE',
-    action: 'Open Smart Trader',
+    accent: 'violet',
+    artwork: 'https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?auto=format&fit=crop&w=900&q=85',
+    status: 'AVAILABLE',
+    action: 'OPEN WORKSPACE',
   },
 ];
 
 const Platform = () => {
   const [menuOpen, setMenuOpen] = useState(false);
-  const closeMenu = () => setMenuOpen(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/seven7/me', { credentials: 'same-origin' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => setIsAdmin(data?.member?.role === 'admin'))
+      .catch(() => setIsAdmin(false));
+  }, []);
 
   return (
-    <main className="tw-home" id="home">
-      <header className="tw-header">
-        <Link to="/" className="tw-brand" aria-label="SEVEN 7 home" onClick={closeMenu}>
-          <span className="tw-brand-mark">7</span>
-          <span className="tw-brand-copy"><strong>SEVEN 7</strong><small>TRADEWINNERS AI</small></span>
+    <main className="tw-home">
+      <aside className="tw-sidebar">
+        <Link to="/" className="tw-logo" aria-label="TradeWinners AI home">
+          <span className="tw-logo-mark">TW</span>
+          <span>TRADEWINNERS<br />AI</span>
         </Link>
-
-        <button className="tw-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>
-          <span/><span/><span/>
-        </button>
-
-        <nav className={`tw-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
-          <a className="is-active" href="#home" onClick={closeMenu}>Home</a>
-          <a href="#bots" onClick={closeMenu}>Trading bots</a>
-          <a href="#christmas" onClick={closeMenu}>Christmas offers</a>
-          <a href="#about" onClick={closeMenu}>About</a>
-          <a href="#support" onClick={closeMenu}>Support</a>
-          <Link to="/funds" onClick={closeMenu}>Commission Centre</Link>
+        <nav className="tw-side-nav" aria-label="Main navigation">
+          <a className="is-active" href="#home" onClick={() => setMenuOpen(false)}><span>⌂</span>Home</a>
+          <a href="#bots" onClick={() => setMenuOpen(false)}><span>▦</span>All Bots</a>
+          <Link to="/funds"><span>♙</span>Commission</Link>
+          <a href="#support" onClick={() => setMenuOpen(false)}><span>◉</span>Support</a>
+          <a href="#about" onClick={() => setMenuOpen(false)}><span>▣</span>About</a>
+          <Link to="/smart-trader"><span>⚙</span>Settings</Link>
+          {isAdmin && <Link to="/smart-trader-admin"><span>♜</span>Admin Centre</Link>}
         </nav>
-
-        <div className="tw-header-actions">
-          <span className="tw-deriv-note"><i/> Connect Deriv inside your workspace</span>
-          <Link to="/smart-trader" className="tw-login-link">Open platform <b>↗</b></Link>
+        <div className="tw-sidebar-bottom">
+          <div className="tw-mini-chart" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div>
+          <p>Trade smarter<br /><em>with AI</em></p>
         </div>
-      </header>
+      </aside>
 
-      <section className="tw-hero" aria-labelledby="tw-hero-title">
-        <div className="tw-hero-stars" aria-hidden="true">
-          <i className="star star-a">✦</i><i className="star star-b">✧</i><i className="star star-c">✦</i>
-          <i className="star star-d">✧</i><i className="star star-e">✦</i><i className="star star-f">✧</i>
-          <i className="star star-g">✦</i><i className="star star-h">✧</i>
-        </div>
-        <div className="tw-hero-content">
-          <div className="tw-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE SEASON <span>🎄</span></div>
-          <p className="tw-eyebrow">WELCOME TO THE SEVEN 7 EXPERIENCE</p>
-          <h1 id="tw-hero-title">Your trading tools.<br/><em>One bright destination.</em></h1>
-          <p className="tw-hero-description">Explore colourful, purpose-built trading workspaces. Choose a bot, connect your Deriv account securely and manage each strategy in its own dedicated space.</p>
-          <div className="tw-hero-actions">
-            <a className="tw-primary-button" href="#bots">Explore trading bots <span>↗</span></a>
-            <a className="tw-secondary-button" href="#about">Discover SEVEN 7</a>
+      <div className="tw-main">
+        <header className="tw-topbar">
+          <button className="tw-mobile-menu" type="button" aria-label="Toggle menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>☰</button>
+          <div className="tw-online"><i/> Platform Online</div>
+          <div className="tw-top-actions">
+            <div className="tw-account-switch" aria-label="Account mode shortcuts">
+              <Link to="/smart-trader" className="selected">Demo</Link>
+              <Link to="/smart-trader">Real</Link>
+            </div>
+            <Link to="/smart-trader" className="tw-profile" aria-label="Open account workspace">♙</Link>
           </div>
-          <div className="tw-hero-footnote"><span className="tw-live-dot"/> YOUR WORKSPACES. ONE DESTINATION.</div>
-        </div>
-        <div className="tw-hero-art" aria-hidden="true">
-          <div className="tw-art-glow"/>
-          <div className="tw-art-ring ring-one"/><div className="tw-art-ring ring-two"/>
-          <div className="tw-art-core"><span>7</span><small>SEVEN</small></div>
-          <div className="tw-art-chip chip-top">AI <b>✦</b></div>
-          <div className="tw-art-chip chip-bottom">TRADE SMARTER <b>↗</b></div>
-          <div className="tw-gift gift-one">🎁</div><div className="tw-gift gift-two">✨</div>
-        </div>
-        <div className="tw-hero-bottomline"><span>SEVEN 7 · TRADEWINNERS AI</span><span>BUILT FOR CLARITY. DESIGNED FOR DISCOVERY.</span></div>
-      </section>
+        </header>
 
-      <section className="tw-trust-strip" aria-label="Platform highlights">
-        <div><span className="tw-strip-icon">✦</span><p><strong>Purpose-built workspaces</strong><small>Dedicated tools for each strategy</small></p></div>
-        <div><span className="tw-strip-icon">◈</span><p><strong>Your account, your control</strong><small>Connect securely inside each bot</small></p></div>
-        <div><span className="tw-strip-icon">⌁</span><p><strong>One organised platform</strong><small>Find your tools in one place</small></p></div>
-      </section>
+        {menuOpen && <nav className="tw-mobile-drawer" aria-label="Mobile navigation">
+          <a href="#home" onClick={() => setMenuOpen(false)}>Home</a>
+          <a href="#bots" onClick={() => setMenuOpen(false)}>All Bots</a>
+          <Link to="/funds">Commission</Link>
+          <a href="#support" onClick={() => setMenuOpen(false)}>Support</a>
+          <a href="#about" onClick={() => setMenuOpen(false)}>About</a>
+          <Link to="/smart-trader">Settings</Link>
+        </nav>}
 
-      <section className="tw-bots-section" id="bots">
-        <div className="tw-section-top">
-          <div><p className="tw-eyebrow">FIND YOUR WORKSPACE</p><h2>Meet the <em>trading bots.</em></h2></div>
-          <p className="tw-section-description">Choose a workspace to view its tools and controls. Each bot keeps its own trading session and settings.</p>
-        </div>
-        <div className="tw-bot-grid">
-          {bots.map((bot, index) => (
-            <Link key={bot.title} to={bot.href} className={`tw-bot-card tw-${bot.accent}`}>
-              <div className="tw-bot-card-top">
-                <span className="tw-bot-tag">{bot.tag}</span>
-                <span className="tw-bot-index">0{index + 1}</span>
-              </div>
-              <div className="tw-bot-photo">
-                <img src={bot.image} alt={bot.imageAlt} loading="lazy"/>
-                <span className="tw-bot-photo-brand"><b>{bot.symbol}</b> SEVEN 7</span>
-                <span className="tw-bot-photo-glow" aria-hidden="true"/>
-              </div>
-              <div className="tw-bot-card-copy">
-                <p>{bot.eyebrow}</p>
-                <h3>{bot.title}</h3>
-                <span className="tw-bot-description">{bot.description}</span>
-              </div>
-              <div className="tw-bot-card-action"><strong>{bot.action}</strong><span>↗</span></div>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="tw-victory" aria-labelledby="tw-victory-title">
-        <div className="tw-victory-copy">
-          <span className="tw-victory-kicker">A SEVEN 7 MOMENT</span>
-          <h2 id="tw-victory-title">Big smiles.<br/><em>Bright possibilities.</em></h2>
-          <p>See the Smart Trader workspace on mobile and explore how a settled trade is displayed. The phone artwork is an illustrative interface, not a customer result. Every trade is different and losses are possible.</p>
-          <Link to="/smart-trader" className="tw-victory-cta">Explore Smart Trader <b>↗</b></Link>
-          <small className="tw-victory-disclaimer">Illustrative Smart Trader screen only — not a verified customer testimonial or evidence of live winnings. Trading involves risk.</small>
-        </div>
-        <div className="tw-victory-visual">
-          <div className="tw-victory-photo-wrap">
-            <img src="https://images.pexels.com/photos/5356720/pexels-photo-5356720.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="Joyful woman holding her smartphone outdoors" loading="lazy"/>
-            <span className="tw-victory-shirt-mark">SEVEN 7</span>
-            <span className="tw-victory-spark spark-one">✦</span><span className="tw-victory-spark spark-two">✧</span>
+        <section className="tw-hero" id="home">
+          <div className="tw-hero-image" role="img" aria-label="Futuristic AI trading intelligence artwork"/>
+          <div className="tw-hero-shade"/>
+          <div className="tw-hero-copy">
+            <div className="tw-kicker"><i/> YOUR INTELLIGENT TRADING PLATFORM</div>
+            <h1><span>TRADEWINNERS</span> AI</h1>
+            <p>Meet your trading intelligence.</p>
+            <a className="tw-hero-cta" href="#bots">Explore bots <b>›</b></a>
           </div>
-          <div className="tw-victory-phone" aria-label="Illustrative Smart Trader trade result screen on a phone">
-            <div className="tw-phone-speaker"/>
-            <div className="tw-phone-brand"><b>7</b><span>SEVEN 7 <small>SMART TRADER</small></span></div>
-            <div className="tw-phone-label">ACCOUNT BALANCE · ILLUSTRATIVE VALUE</div>
-            <strong className="tw-phone-profit">$1,000.57 <small>USD</small></strong>
-            <div className="tw-phone-label">TRADE RESULT · SAMPLE VIEW</div>
-            <div className="tw-phone-status">✓ SETTLED · SAMPLE</div>
-            <div className="tw-phone-divider"/>
-            <div className="tw-phone-row"><span>Contract</span><b>Over 2</b></div>
-            <div className="tw-phone-row"><span>Stake</span><b>1.00 USD</b></div>
-            <div className="tw-phone-row"><span>Market</span><b>Volatility 100</b></div>
-            <small className="tw-phone-foot">Illustrative interface · not live account data</small>
+          <div className="tw-hero-orbit" aria-hidden="true"><span>✧</span><i/><b/></div>
+          <div className="tw-hero-caption">INTELLIGENCE IN MOTION <span>·</span> BUILT FOR BETTER DECISIONS</div>
+        </section>
+
+        <section className="tw-bots" id="bots">
+          <div className="tw-section-title"><span/><h2>Choose your <em>AI</em> bot</h2><span/></div>
+          <div className="tw-bot-grid">
+            {bots.map(bot => {
+              const content = <>
+                <div className="tw-bot-image" style={{ backgroundImage: `linear-gradient(180deg,rgba(4,7,13,.05),rgba(4,7,13,.94)),url("${bot.artwork}")` }}>
+                  <span className="tw-bot-status">{bot.status === 'AVAILABLE' ? '✓ ' : '◆ '}{bot.status}</span>
+                  <div className="tw-bot-symbol">{bot.accent === 'gold' ? '◇' : bot.accent === 'cyan' ? '▥' : bot.accent === 'blue' ? 'ϟ' : '∞'}</div>
+                </div>
+                <div className="tw-bot-copy">
+                  <small>{bot.eyebrow}</small>
+                  <h3>{bot.title}</h3>
+                  <p>{bot.description}</p>
+                  <span className="tw-bot-action">{bot.action} <b>›</b></span>
+                </div>
+              </>;
+              return bot.href
+                ? <Link key={bot.title} to={bot.href} className={`tw-bot-card tw-${bot.accent}`}>{content}</Link>
+                : <article key={bot.title} className={`tw-bot-card tw-${bot.accent} is-coming`}>{content}</article>;
+            })}
           </div>
-          <span className="tw-victory-confetti confetti-one">✦</span><span className="tw-victory-confetti confetti-two">✧</span>
-        </div>
-      </section>
+        </section>
 
-      <section className="tw-christmas" id="christmas">
-        <div className="tw-christmas-stars" aria-hidden="true"><i>✦</i><i>✧</i><i>✦</i><i>✧</i><i>✦</i></div>
-        <div className="tw-christmas-copy">
-          <span className="tw-christmas-label">🎄 SEVEN 7 CHRISTMAS SPECIAL</span>
-          <h2>Make this season<br/>a little more <em>brilliant.</em></h2>
-          <p>Celebrate the season with a fresh look at the SEVEN 7 platform. Explore the bot collection, discover each workspace and find the tools that fit your trading approach.</p>
-          <a href="#bots" className="tw-christmas-button">Explore the festive collection <b>↗</b></a>
-        </div>
-        <div className="tw-christmas-gift" aria-hidden="true"><div className="gift-glow"/><span>🎁</span><small>A SEASON OF POSSIBILITIES</small></div>
-        <div className="tw-christmas-bottom">SEASONAL HIGHLIGHTS <span>✦</span> EXPLORE · DISCOVER · TRADE RESPONSIBLY</div>
-      </section>
+        <section className="tw-benefits" id="about">
+          <div><b>♢</b><span>Secure &amp; Reliable</span></div>
+          <i/>
+          <div><b>ϟ</b><span>Real-Time Analysis</span></div>
+          <i/>
+          <div><b>▥</b><span>Advanced AI Engine</span></div>
+          <i/>
+          <div id="support"><b>◉</b><span>Support &amp; Help</span></div>
+          <a href="#home">Trade with Confidence <b>›</b></a>
+        </section>
 
-      <section className="tw-about" id="about">
-        <div className="tw-about-mark">7</div>
-        <div className="tw-about-copy"><p className="tw-eyebrow">THE SEVEN 7 PLATFORM</p><h2>Everything starts<br/>with the <em>right workspace.</em></h2><p>SEVEN 7 brings its available trading workspaces together in one clear destination. Account authorization, balances, strategy controls and trade history remain inside their respective bot workspaces.</p></div>
-        <Link to="/smart-trader" className="tw-about-link">Enter platform <b>↗</b></Link>
-      </section>
-
-      <section className="tw-support" id="support">
-        <div><p className="tw-eyebrow">WE'RE HERE TO HELP</p><h2>Need a hand?</h2><p>For platform assistance, contact the support team through the available support channels.</p></div>
-        <Link to="/smart-trader">Visit your workspace <b>↗</b></Link>
-      </section>
-
-      <footer className="tw-footer">
-        <Link to="/" className="tw-footer-brand"><b>7</b><span>SEVEN 7<small>TRADEWINNERS AI</small></span></Link>
-        <span className="tw-footer-risk">Trading involves risk. No profit is guaranteed.</span>
-        <a href="#home">Back to top ↑</a>
-      </footer>
+        <footer className="tw-footer">
+          <span className="tw-footer-brand">TW <b>TRADEWINNERS AI</b></span>
+          <span>Trading involves risk. No profit is guaranteed.</span>
+          <a href="#home">BACK TO TOP ↑</a>
+        </footer>
+      </div>
     </main>
   );
 };
