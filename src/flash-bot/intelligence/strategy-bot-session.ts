@@ -1,4 +1,4 @@
-import type { TickSample } from '../engine';
+import { detectRepetition, isEligibleEntryDigit, pickDigitCandidate, type TickSample } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
@@ -84,6 +84,7 @@ type ActiveContract = { id: string; symbol: string; contractType: string; subscr
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
+    over2: ['DIGITOVER'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -481,6 +482,26 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        if (this.strategyId === 'over2') {
+            const latest = samples[samples.length - 1];
+            const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
+            if (!latest || ageSeconds < -2 || ageSeconds > 2 || !isEligibleEntryDigit(latest.digit) ||
+                !pickDigitCandidate(samples) || detectRepetition(samples)) {
+                this.phase = 'SCANNING';
+                this.lastReason = !latest || ageSeconds > 2
+                    ? market.symbol + ': waiting for a fresh live tick; stale ticks cannot trigger Flash AI.'
+                    : !isEligibleEntryDigit(latest.digit)
+                        ? market.symbol + ': live digit ' + latest.digit + ' is outside the original Over 2 winning entry range (3–9); ignored.'
+                        : detectRepetition(samples)
+                            ? market.symbol + ': repetition filter blocked this digit sequence; waiting for a fresh independent setup.'
+                            : market.symbol + ': digit-selection and sniper evidence are not ready; standing aside.';
+                return;
+            }
+            const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit;
+            if (signalKey === this.lastSniperSignalKey) return;
+            this.lastSniperSignalKey = signalKey;
+            this.lastReason = 'Flash AI sniper selected live winning-range digit ' + latest.digit + ' on ' + market.symbol + '; checking the fresh Over 2 quote and risk limits.';
+        }
         const isSniperParity = this.strategyId === 'parity' && this.sniperParity;
         if (isSniperParity) {
             const sniper = runDiamondParitySniperAnalysis(samples);
@@ -535,6 +556,13 @@ export class StrategyBotSession {
                 if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
                     requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't') || !barriersValid || market.symbol !== '1HZ10V') {
                     throw new Error('Flash Bot safety lock: only one-tick Over 2, Under 8, CALL and PUT proposals on 1HZ10V are permitted.');
+                }
+            }
+            if (this.strategyId === 'over2') {
+                if (requests.length !== 1 || requests[0].contract_type !== 'DIGITOVER' ||
+                    String(requests[0].barrier) !== '2' || Number(requests[0].duration) !== 1 ||
+                    requests[0].duration_unit !== 't' || 'barrier2' in requests[0]) {
+                    throw new Error('Flash AI safety lock: only one-tick Digit Over 2 (barrier 2) proposals are permitted.');
                 }
             }
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
@@ -677,6 +705,7 @@ export class StrategyBotSession {
         if (candidate && (candidate.strategyId !== this.strategyId ||
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
+            (this.strategyId === 'over2' && (candidate.contractType !== 'DIGITOVER' || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'parity' &&
                 ((this.sniperParity ? candidate.contractType !== (latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD') : candidate.contractType !== 'DIGITEVEN' || (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract)) ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
@@ -870,7 +899,7 @@ export class StrategyBotSession {
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
-            includeDiamondEvenSniper: this.strategyId === 'parity' && this.sniperParity,
+            includeSniperEngines: true,
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
@@ -903,7 +932,7 @@ export class StrategyBotSession {
             history: [...this.history],
             backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
-            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
+            backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples),
             ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         });
     }
