@@ -54,13 +54,14 @@ const digitFromQuote = (quote: number, pipSize: number) => {
 
 const isWinningDigitForContract = (contractType: string, digit: number, barrier: number | string) => {
     const barrierValue = typeof barrier === 'string' && barrier.trim() === '' ? NaN : Number(barrier);
-    if (!Number.isInteger(digit) || digit < 0 || digit > 9 || !Number.isFinite(barrierValue)) return false;
+    if (!Number.isInteger(digit) || digit < 0 || digit > 9) return false;
+    if (contractType === 'DIGITEVEN') return digit % 2 === 0;
+    if (contractType === 'DIGITODD') return digit % 2 === 1;
+    if (!Number.isFinite(barrierValue)) return false;
     if (contractType === 'DIGITOVER') return digit > barrierValue;
     if (contractType === 'DIGITUNDER') return digit < barrierValue;
     if (contractType === 'DIGITMATCH') return digit === barrierValue;
     if (contractType === 'DIGITDIFF') return digit !== barrierValue;
-    if (contractType === 'DIGITEVEN') return digit % 2 === 0;
-    if (contractType === 'DIGITODD') return digit % 2 === 1;
     return false;
 };
 
