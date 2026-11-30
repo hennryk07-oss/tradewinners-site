@@ -1,4 +1,4 @@
-import { chooseBestDuration, detectRepetition, estimateDuration, isEligibleEntryDigit, pickDigitCandidate, type TickSample } from '../engine';
+import type { TickSample } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
@@ -37,7 +37,6 @@ export type StrategyBotSnapshot = {
     phase: 'OFFLINE' | 'WAITING_FOR_PORTFOLIO' | 'SCANNING' | 'REQUESTING_QUOTES' | 'BUYING' | 'OPEN_CONTRACT' | 'STOPPED';
     sampleCount: number;
     latestDigit?: number | null;
-    latestQuote?: number | null;
     latestParity?: 'EVEN' | 'ODD' | null;
     selectedContractType?: string | null;
     eligibleMarkets: number;
@@ -70,10 +69,8 @@ type PendingProposal = {
     samples: TickSample[];
     config: StrategyBotConfig;
     requestIds: Map<number, StrategyContractType>;
-    requestDurations: Map<number, number>;
     received: Set<number>;
     quotes: Partial<Record<StrategyContractType, StrategyQuote>>;
-    quotesByDuration: Partial<Record<number, StrategyQuote>>;
     subscriptionIds: Set<string>;
     buyRequestId?: number;
     candidate?: StrategyTradeCandidate;
@@ -87,7 +84,6 @@ type ActiveContract = { id: string; symbol: string; contractType: string; subscr
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
-    over2: ['DIGITOVER'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -371,7 +367,7 @@ export class StrategyBotSession {
                 if (data.subscription?.id) this.pending.subscriptionIds.add(String(data.subscription.id));
                 if (data.proposal?.id) {
                     const echo = data.echo_req || {};
-                    const quote: StrategyQuote = {
+                    this.pending.quotes[contractType] = {
                         ...data.proposal,
                         streamed: Boolean(data.subscription?.id),
                         contract_type: echo.contract_type,
@@ -379,12 +375,6 @@ export class StrategyBotSession {
                         barrier: echo.barrier,
                         barrier2: echo.barrier2,
                     };
-                    if (this.strategyId === 'over2') {
-                        const duration = this.pending.requestDurations.get(requestId) || 1;
-                        this.pending.quotesByDuration[duration] = quote;
-                    } else {
-                        this.pending.quotes[contractType] = quote;
-                    }
                 } else {
                     this.lastReason = 'Deriv returned no proposal ID for ' + contractType + '.';
                 }
@@ -498,26 +488,6 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
-        if (this.strategyId === 'over2') {
-            const latest = samples[samples.length - 1];
-            const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
-            if (!latest || ageSeconds < -2 || ageSeconds > 2 || !isEligibleEntryDigit(latest.digit) ||
-                !pickDigitCandidate(samples) || detectRepetition(samples)) {
-                this.phase = 'SCANNING';
-                this.lastReason = !latest || ageSeconds > 2
-                    ? market.symbol + ': waiting for a fresh live tick; stale ticks cannot trigger Flash AI.'
-                    : !isEligibleEntryDigit(latest.digit)
-                        ? market.symbol + ': live digit ' + latest.digit + ' is outside the original Over 2 winning entry range (3–9); ignored.'
-                        : detectRepetition(samples)
-                            ? market.symbol + ': repetition filter blocked this digit sequence; waiting for a fresh independent setup.'
-                            : market.symbol + ': digit-selection and sniper evidence are not ready; standing aside.';
-                return;
-            }
-            const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit;
-            if (signalKey === this.lastSniperSignalKey) return;
-            this.lastSniperSignalKey = signalKey;
-            this.lastReason = 'Flash AI sniper selected live winning-range digit ' + latest.digit + ' on ' + market.symbol + '; checking the fresh Over 2 quote and risk limits.';
-        }
         const isSniperParity = this.strategyId === 'parity' && this.sniperParity;
         if (isSniperParity) {
             const sniper = runDiamondParitySniperAnalysis(samples);
@@ -540,7 +510,7 @@ export class StrategyBotSession {
         }
         // Parity digit timing is handled by Diamond's dedicated sniper pipeline.
         // Other strategy families retain their existing market-regime checks.
-        if ((this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') || this.sniperParity) {
+        if (this.strategyId !== 'parity' || this.sniperParity) {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
             if (!regimeGate.allowed) {
                 this.phase = 'SCANNING';
@@ -553,9 +523,7 @@ export class StrategyBotSession {
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
         try {
-            requests = this.strategyId === 'over2'
-                ? [1, 2].flatMap(durationTicks => buildStrategyProposalRequests(this.strategyId, { ...engineConfig, durationTicks }))
-                : buildStrategyProposalRequests(this.strategyId, engineConfig);
+            requests = buildStrategyProposalRequests(this.strategyId, engineConfig);
             if (this.strategyId === 'parity' && this.sniperParity) {
                 const latest = samples[samples.length - 1];
                 const selectedContract = latest && latest.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD';
@@ -575,16 +543,7 @@ export class StrategyBotSession {
                     !('barrier' in request) && !('barrier2' in request));
                 if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
                     requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't') || !barriersValid || market.symbol !== '1HZ10V') {
-                    throw new Error('Legacy Flash Combo safety lock: only its four fixed one-tick proposals on 1HZ10V are permitted.');
-                }
-            }
-            if (this.strategyId === 'over2') {
-                const validDurations = new Set(requests.map(request => Number(request.duration)));
-                if (requests.length !== 2 || !validDurations.has(1) || !validDurations.has(2) ||
-                    requests.some(request => request.contract_type !== 'DIGITOVER' ||
-                        String(request.barrier) !== '2' || ![1, 2].includes(Number(request.duration)) ||
-                        request.duration_unit !== 't' || 'barrier2' in request)) {
-                    throw new Error('Flash AI safety lock: only one- and two-tick Digit Over 2 (barrier 2) proposals are permitted.');
+                    throw new Error('Flash Bot safety lock: only one-tick Over 2, Under 8, CALL and PUT proposals on 1HZ10V are permitted.');
                 }
             }
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
@@ -619,19 +578,17 @@ export class StrategyBotSession {
             return;
         }
         const requestIds = new Map<number, StrategyContractType>();
-        const requestDurations = new Map<number, number>();
-        const outboundRequests: Record<string, unknown>[] = [];
+        const byContract = new Map<StrategyContractType, Record<string, unknown>>();
         requests.forEach((request, index) => {
-            const contractType = this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index] || String(request.contract_type) as StrategyContractType;
+            const contractType = this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index];
             const reqId = ++this.requestSequence;
             requestIds.set(reqId, contractType);
-            requestDurations.set(reqId, Number(request.duration) || 1);
-            outboundRequests.push({ ...request, req_id: reqId });
+            byContract.set(contractType, { ...request, req_id: reqId });
         });
         const proposalSignalTick = samples[samples.length - 1];
         this.pending = {
-            symbol: market.symbol, samples, config: tradeConfig, requestIds, requestDurations, received: new Set(),
-            quotes: {}, quotesByDuration: {}, subscriptionIds: new Set(), createdAt: Date.now(),
+            symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(),
+            quotes: {}, subscriptionIds: new Set(), createdAt: Date.now(),
             ...(isSniperParity && proposalSignalTick ? {
                 signalDigit: proposalSignalTick.digit,
                 signalParity: proposalSignalTick.digit % 2 === 0 ? 'EVEN' as const : 'ODD' as const,
@@ -644,7 +601,7 @@ export class StrategyBotSession {
         this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), this.sniperParity ? 2500 : PROPOSAL_RESPONSE_TIMEOUT_MS);
         this.phase = 'REQUESTING_QUOTES';
         this.lastReason = 'Checking live executable quotes for the selected strategy.';
-        const sent = outboundRequests.every(request => this.send(request));
+        const sent = [...byContract.values()].every(request => this.send(request));
         if (!sent) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
             this.forgetProposalSubscriptions(this.pending);
@@ -675,7 +632,7 @@ export class StrategyBotSession {
         const latestSamples = this.scanner.getSamples(pending.symbol);
         // Other strategy families retain the generic regime re-check. Parity
         // relies on its own holdout evidence and fresh streamed proposals.
-        if ((this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') || this.sniperParity) {
+        if (this.strategyId !== 'parity' && this.strategyId !== 'flash-combo') {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(latestSamples));
             if (!regimeGate.allowed) {
                 this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
@@ -696,40 +653,12 @@ export class StrategyBotSession {
             this.publish();
             return;
         }
-        if (this.strategyId === 'over2' && (!isEligibleEntryDigit(latestSample.digit) ||
-            !pickDigitCandidate(latestSamples) || detectRepetition(latestSamples))) {
-            this.lastReason = 'Flash AI live sniper changed before the quote completed. A black digit, weak digit-selection score, or repetition pattern blocks purchase.';
-            this.forgetProposalSubscriptions(pending);
-            this.pending = null;
-            this.phase = this.active ? 'SCANNING' : 'STOPPED';
-            this.publish();
-            return;
-        }
-        const evaluation = this.strategyId === 'over2'
-            ? (() => {
-                const bestDuration = chooseBestDuration({
-                    1: estimateDuration(pending.samples, 1),
-                    2: estimateDuration(pending.samples, 2),
-                }, {
-                    1: pending.quotesByDuration[1],
-                    2: pending.quotesByDuration[2],
-                }, pending.config.stake);
-                if (!bestDuration) {
-                    return evaluateStrategyEngine('over2', pending.samples, {}, {
-                        ...this.toEngineConfig(pending.symbol, pending.config), durationTicks: 1,
-                    });
-                }
-                const selectedQuote = pending.quotesByDuration[bestDuration.duration];
-                return evaluateStrategyEngine('over2', pending.samples, { DIGITOVER: selectedQuote }, {
-                    ...this.toEngineConfig(pending.symbol, pending.config), durationTicks: bestDuration.duration,
-                });
-            })()
-            : evaluateStrategyEngine(
-                this.strategyId,
-                pending.samples,
-                pending.quotes,
-                { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: [latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
-            );
+        const evaluation = evaluateStrategyEngine(
+            this.strategyId,
+            pending.samples,
+            pending.quotes,
+            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: [latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
+        );
         const candidate = evaluation.candidate;
         const sniperAnalysis = this.strategyId === 'parity' && this.sniperParity
             ? runDiamondParitySniperAnalysis(latestSamples) : null;
@@ -757,7 +686,6 @@ export class StrategyBotSession {
         if (candidate && (candidate.strategyId !== this.strategyId ||
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
-            (this.strategyId === 'over2' && (candidate.contractType !== 'DIGITOVER' || ![1, 2].includes(candidate.durationTicks) || candidate.barriers !== undefined)) ||
             (this.strategyId === 'parity' &&
                 ((this.sniperParity ? candidate.contractType !== (latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD') : candidate.contractType !== 'DIGITEVEN' || (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract)) ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
@@ -935,8 +863,6 @@ export class StrategyBotSession {
         this.dailyNet = 0;
         this.consecutiveLosses = 0;
         this.persistedLossStreak = 0;
-        this.nextEntryAllowedAt = 0;
-        this.persistCooldown();
         if (this.config) {
             this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: this.config.maxDailyLoss, maxConsecutiveLosses: this.config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
             if (this.activeContract) this.risk.opened();
@@ -955,17 +881,14 @@ export class StrategyBotSession {
     private evaluateHybridAnalysis(samples: TickSample[]): HybridAIAnalysisSnapshot {
         const latest = samples[samples.length - 1];
         const previous = samples[samples.length - 2];
-        const isLegacyFlashComboTrigger = this.strategyId === 'flash-combo' &&
+        const isFlashComboTrigger = this.strategyId === 'flash-combo' &&
             latest !== undefined && (latest.digit === 2 || latest.digit === 8) &&
             previous?.digit !== latest.digit;
-        const isOriginalFlashAiTrigger = this.strategyId === 'over2' &&
-            latest !== undefined && isEligibleEntryDigit(latest.digit) &&
-            !(previous && isEligibleEntryDigit(previous.digit));
         return evaluateHybridAIBackground(samples, {
             connected: this.connected,
             portfolioReady: this.portfolioReady,
-            liveTick: this.active && Date.now() - this.lastLiveTickAt <= 2000,
-            selectedDigit: isOriginalFlashAiTrigger || isLegacyFlashComboTrigger ? latest!.digit : null,
+            liveTick: this.active && Date.now() - this.lastLiveTickAt <= 3000,
+            selectedDigit: isFlashComboTrigger ? latest!.digit : null,
         });
     }
 
@@ -985,7 +908,7 @@ export class StrategyBotSession {
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
             includeSniperEngines: true,
-            proposalFresh: Boolean(this.pending && (Object.keys(this.pending.quotes).length || Object.keys(this.pending.quotesByDuration).length)),
+            proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
         });
@@ -998,7 +921,6 @@ export class StrategyBotSession {
             phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             latestDigit: diagnosticSamples.length ? diagnosticSamples[diagnosticSamples.length - 1].digit : null,
-            latestQuote: diagnosticMarket?.latestQuote ?? null,
             latestParity: diagnosticSamples.length ? (diagnosticSamples[diagnosticSamples.length - 1].digit % 2 === 0 ? 'EVEN' : 'ODD') : null,
             eligibleMarkets: readyMarkets.length,
             marketScan: {
@@ -1018,6 +940,7 @@ export class StrategyBotSession {
             history: [...this.history],
             backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
+            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
             backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples),
             ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         });
@@ -1038,8 +961,8 @@ export class StrategyBotSession {
             requiredContracts: this.strategyId === 'parity' && this.parityContract !== 'BOTH' ? [this.parityContract] : CONTRACTS[this.strategyId],
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
-            includeSniperEngines: true,
-            proposalFresh: Boolean(this.pending && (Object.keys(this.pending.quotes).length || Object.keys(this.pending.quotesByDuration).length)),
+            includeDiamondEvenSniper: this.strategyId === 'parity' && this.sniperParity,
+            proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
         });
@@ -1048,7 +971,6 @@ export class StrategyBotSession {
             balance: this.balance, currency: this.currency, phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             latestDigit: diagnosticSamples.length ? diagnosticSamples[diagnosticSamples.length - 1].digit : null,
-            latestQuote: diagnosticMarket?.latestQuote ?? null,
             latestParity: diagnosticSamples.length ? (diagnosticSamples[diagnosticSamples.length - 1].digit % 2 === 0 ? 'EVEN' : 'ODD') : null,
             eligibleMarkets: readyMarkets.length,
             marketScan: {
@@ -1063,7 +985,7 @@ export class StrategyBotSession {
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
-            backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples),
+            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
             ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         };
     }
