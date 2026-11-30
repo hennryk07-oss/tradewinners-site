@@ -60,15 +60,17 @@ function runDataAnalysisEngine(window: DigitTickWindow, counts: Map<number, numb
 
 /** Digit Recognition Engine: count each observed digit in the recent window. */
 function runDigitRecognitionEngine(recent: TickSample[]): Map<number, number> {
-  const counts = new Map<number, number>(Array.from({ length: 10 }, (_, digit) => [digit, 0]));
+  const counts = new Map<number, number>();
+  for (let digit = 0; digit <= 9; digit++) counts.set(digit, 0);
   for (const sample of recent) counts.set(sample.digit, (counts.get(sample.digit) ?? 0) + 1);
   return counts;
 }
 
 /** Repetition Detection Engine: measure observed runs for each candidate digit. */
 function runRepetitionDetectionEngine(recent: TickSample[]): Map<number, number> {
-  const runs = new Map<number, number>(Array.from({ length: 10 }, (_, digit) => [digit, 0]));
-  const longest = new Map<number, number>(Array.from({ length: 10 }, (_, digit) => [digit, 0]));
+  const runs = new Map<number, number>();
+  const longest = new Map<number, number>();
+  for (let digit = 0; digit <= 9; digit++) { runs.set(digit, 0); longest.set(digit, 0); }
   let currentDigit = -1;
   let currentRun = 0;
   for (const sample of recent) {
@@ -86,7 +88,8 @@ function runRepetitionDetectionEngine(recent: TickSample[]): Map<number, number>
 /** Digit Prediction Engine: estimate empirical next-digit transitions from the latest digit.
  * This is historical conditional frequency, not a prediction guarantee. */
 function runDigitPredictionEngine(samples: TickSample[], latestDigit: number): Map<number, number> {
-  const transitions = new Map<number, number>(Array.from({ length: 10 }, (_, digit) => [digit, 0]));
+  const transitions = new Map<number, number>();
+  for (let digit = 0; digit <= 9; digit++) transitions.set(digit, 0);
   let observations = 0;
   for (let index = 0; index < samples.length - 1; index++) {
     if (samples[index].digit !== latestDigit) continue;
