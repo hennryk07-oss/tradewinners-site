@@ -276,11 +276,11 @@ export class StrategyBotSession {
         if (!this.connected || !this.portfolioReady) return { reset: false, reason: 'Reconnect and reconcile the Deriv portfolio before resetting the loss lock.' };
         if (this.active || this.pending || this.activeContract) return { reset: false, reason: 'Stop is unavailable while an order or contract is being processed.' };
         if (!Number.isFinite(config.stake) || config.stake <= 0 || this.balance === null || this.balance < config.stake) return { reset: false, reason: 'Configured stake or available balance is invalid.' };
-        if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 || (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) || !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000) return { reset: false, reason: 'Risk settings are invalid.' };
+        if ((config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) || (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) || (config.maxConsecutiveLosses !== undefined && (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000))) return { reset: false, reason: 'Risk settings are invalid.' };
         this.rollRiskDay();
         this.config = { ...config };
         if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) return { reset: false, reason: 'Loss lock was not reset because the recorded session profit target has already been reached.' };
-        this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: config.maxDailyLoss, maxConsecutiveLosses: config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
+        this.risk = new CapitalEfficiencyGuardian({ ...(config.maxDailyLoss !== undefined ? { maxDailyLoss: config.maxDailyLoss } : {}), ...(config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: config.maxConsecutiveLosses } : {}), maxSimultaneousExposure: 1, minimumBalance: 0.01 });
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.risk.restoreConsecutiveLosses(0);
         const remainingRisk = this.risk.canOpen(config.stake, this.balance);
@@ -554,7 +554,7 @@ export class StrategyBotSession {
         }
         // Non-Diamond strategies retain their strategy-specific entry path.
         // Diamond requests both parity quotes; the fresh live Sniper target selects the side, and both quotes must remain tick-aligned.
-        const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
+        const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, (this.config.maxConsecutiveLosses ?? 1000) - 1)) : 0);
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
@@ -867,10 +867,10 @@ export class StrategyBotSession {
             contractId: active.id, contractType: active.contractType, pnl, status, symbol: active.symbol,
         }, ...this.history].slice(0, 50);
         this.activeContract = null;
-        if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) {
+        if (this.config?.maxConsecutiveLosses !== undefined && this.consecutiveLosses >= this.config.maxConsecutiveLosses) {
             this.active = false;
             this.lastReason = 'Consecutive-loss limit reached. New purchases are blocked.';
-        } else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) {
+        } else if (this.config?.maxDailyLoss !== undefined && this.dailyNet <= -Math.abs(this.config.maxDailyLoss)) {
             this.active = false;
             this.lastReason = 'Maximum daily loss reached. New purchases are blocked.';
         } else if (this.config?.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
