@@ -84,6 +84,7 @@ export function buildStrategyProposalRequests(
     if (!/^[A-Z]{3}$/.test(config.currency)) throw new Error('A valid account currency is required.');
     const durationTicks = config.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId];
     if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Duration must be a positive whole number of ticks.');
+    if (strategyId === 'over2' && durationTicks !== 1) throw new Error('Flash AI Over 2 is configured for exactly one tick.');
     if (strategyId === 'flash-combo' && (config.symbol !== '1HZ10V' || durationTicks !== 1)) {
         throw new Error('Flash AI is restricted to Volatility 10 (1s), symbol 1HZ10V, with one-tick contracts.');
     }
