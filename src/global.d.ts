@@ -1,8 +1,3 @@
-declare module '*.svg' {
-    const assetUrl: string;
-    export default assetUrl;
-}
-
 // Google Drive API Type Definitions
 interface DriveFileListParams {
     pageSize?: number;
