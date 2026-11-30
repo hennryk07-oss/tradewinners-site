@@ -16,6 +16,16 @@ describe('Flash Digit Matches background intelligence', () => {
     expect(result.selected?.digit).toBe(7);
   });
 
+  it('can qualify a strong candidate as soon as the 30-tick warm-up is met', () => {
+    const samples = Array.from({ length: 30 }, (_, index) => ({
+      quote: 100 + index * 0.01, epoch: index + 1, digit: index < 15 ? index % 5 : 7,
+    }));
+    const result = analyzeFlashDigitMatches(samples);
+    expect(result.scores).toHaveLength(10);
+    expect(result.selected?.digit).toBe(7);
+    expect(result.selected?.confidenceScore).toBeGreaterThanOrEqual(65);
+  });
+
   it('does not invent a score before the 30-tick fast observation window is ready', () => {
     const samples = Array.from({ length: 29 }, (_, index) => ({
       quote: 100 + index * 0.01, epoch: index + 1, digit: index % 7,
