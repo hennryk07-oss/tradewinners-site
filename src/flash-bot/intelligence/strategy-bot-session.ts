@@ -437,6 +437,10 @@ export class StrategyBotSession {
                 this.stopExecutionClock();
                 return;
             }
+            // Let the normal scanner update its status first. The checkpoint message
+            // is then published last so it remains visible instead of being overwritten
+            // by the next discovery/quote-poll pulse.
+            if (this.phase === 'SCANNING') this.tryRequestProposal();
             if (this.sniperParity && this.diamondScanStartedAt > 0 &&
                 Date.now() - this.diamondScanStartedAt >= DIAMOND_MAX_SCAN_MS &&
                 this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
@@ -447,7 +451,6 @@ export class StrategyBotSession {
                 this.lastReason = 'Diamond completed a 45-second observation window without a qualified entry. Live scanning continues automatically; no trade was forced.';
                 this.publish();
             }
-            if (this.phase === 'SCANNING') this.tryRequestProposal();
         }, EXECUTION_PULSE_MS);
     }
 
