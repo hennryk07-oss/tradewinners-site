@@ -537,16 +537,8 @@ export class StrategyBotSession {
                 return;
             }
         }
-        // Parity digit timing is handled by Diamond's dedicated sniper pipeline.
-        // Other strategy families retain their existing market-regime checks.
-        if (this.strategyId !== 'parity' || this.sniperParity) {
-            const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(samples));
-            if (!regimeGate.allowed) {
-                this.phase = 'SCANNING';
-                this.lastReason = market.symbol + ': ' + regimeGate.reason + ' Rotating to the next eligible market.';
-                return;
-            }
-        }
+        // Non-Diamond strategies retain their original strategy-specific entry path.
+        // Diamond's parity-only regime gate above is intentionally unchanged.
         const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, this.config.maxConsecutiveLosses - 1)) : 0);
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
