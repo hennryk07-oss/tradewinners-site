@@ -55,6 +55,7 @@ export class DigitComboBotSession {
     private dailyResults: number[] = [];
     private history: StrategyBotSnapshot['history'] = [];
     private reason = 'Connect a Deriv account to begin.';
+    private selectedAccountType: 'demo' | 'real' = 'demo';
     private riskDay = '';
 
     constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string, allowPurchases = false) {
@@ -97,6 +98,7 @@ export class DigitComboBotSession {
         if (!Number.isFinite(config.stake) || config.stake < 0.01 || this.balance === null || this.balance < config.stake) return this.reject('Fixed stake is invalid or the selected account balance is insufficient.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) return this.reject('Consecutive-loss limit must be between one and three.');
+        this.selectedAccountType = accountType;
         this.config = { ...config };
         this.rollRiskDay();
         this.risk = new CapitalEfficiencyGuardian({ maxDailyLoss: config.maxDailyLoss, maxConsecutiveLosses: config.maxConsecutiveLosses, maxSimultaneousExposure: 1, minimumBalance: 0.01 });
@@ -142,7 +144,7 @@ export class DigitComboBotSession {
                 this.reason = 'Existing open contract(s) detected. Trading remains blocked until the portfolio is clear.';
                 this.phase = 'WAITING_FOR_PORTFOLIO';
             } else if (this.portfolioReady) {
-                this.reason = 'Demo portfolio reconciled: zero open contracts.';
+                this.reason = 'Deriv portfolio reconciled: zero open contracts.';
                 if (this.phase === 'WAITING_FOR_PORTFOLIO') this.phase = 'STOPPED';
             } else {
                 this.reason = 'Portfolio response was incomplete; trading remains blocked.';
@@ -192,7 +194,7 @@ export class DigitComboBotSession {
                 this.forget(this.pending);
                 this.contract = { id, symbol: candidate.symbol, contractType: candidate.leg.contractType };
                 this.risk.opened(); this.pending = null; this.phase = 'OPEN_CONTRACT';
-                this.reason = 'One fixed-stake demo contract opened. Waiting for Deriv settlement.';
+                this.reason = 'One fixed-stake ' + this.selectedAccountType.toUpperCase() + ' contract opened. Waiting for Deriv settlement.';
                 this.send({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1 });
             }
         }
@@ -225,7 +227,7 @@ export class DigitComboBotSession {
             this.phase = 'SCANNING';
             if (!checked) this.reason = 'Discovering active Deriv volatility markets and checking this bot’s exact contract legs.';
             else if (!verified.length) this.reason = 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
-            else if (cursorUnder7) this.reason = 'Under 7 is waiting for a fresh live digit 9 on a market where Deriv has verified both contract legs.';
+            else if (cursorUnder7) this.reason = 'Under 7 is waiting for a fresh live digit 9 on a market where Deriv has verified the Under 7 contract.';
             else this.reason = `Both contract legs are verified on ${verified.length} market(s). Building the minimum 100-tick evidence window in the background; strongest current sample: ${bestSamples}.`;
             return;
         }
@@ -330,7 +332,7 @@ export class DigitComboBotSession {
         }
         const req_id = ++this.sequence;
         pending.candidate = candidate; pending.buyRequestId = req_id; this.phase = 'BUYING';
-        this.reason = 'Holdout, streamed proposal, account and risk checks passed. Submitting one demo buy.';
+        this.reason = 'Fresh streamed proposal, account reconciliation and risk checks passed. Submitting one fixed-stake ' + this.selectedAccountType.toUpperCase() + ' buy.';
         if (!this.send({ buy: candidate.proposalId, price: candidate.stake, req_id })) {
             this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED';
             this.reason = 'Buy request could not be sent. No retry will be attempted.';
@@ -351,7 +353,7 @@ export class DigitComboBotSession {
         this.contract = null;
         if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Consecutive-loss limit reached. New purchases are blocked.'; }
         else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Maximum daily loss reached. New purchases are blocked.'; }
-        else this.reason = 'Demo contract settled. Waiting for the next independently validated opportunity.';
+        else this.reason = this.selectedAccountType.toUpperCase() + ' contract settled. Waiting for the next live cursor signal.';
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
     }
 
