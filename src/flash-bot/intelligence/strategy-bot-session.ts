@@ -457,7 +457,7 @@ export class StrategyBotSession {
         if (!this.sniperParity && this.strategyId !== 'over2' && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over 2 is cursor-triggered: a fresh 0/1 live tick is sufficient once Deriv has verified the market and contract. Other strategies retain their evidence warm-up.
-        const minimumSamples = this.strategyId === 'over2' ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
+        const minimumSamples = this.strategyId === 'over2' || (this.strategyId === 'parity' && this.sniperParity) ? 1 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : MINIMUM_SAMPLES;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract))
@@ -656,7 +656,7 @@ export class StrategyBotSession {
             this.strategyId,
             pending.samples,
             pending.quotes,
-            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'over2' ? { diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
+            { ...this.toEngineConfig(pending.symbol, pending.config), ...(this.strategyId === 'over2' ? { diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const, diagnosticEvidenceOnly: true } : {}) },
         );
         const candidate = evaluation.candidate;
         if (this.strategyId === 'over2' && candidate) {
@@ -708,19 +708,18 @@ export class StrategyBotSession {
             const quotedSpotTime = Number(pending.quotes[candidate.contractType]?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quotedSpotTime;
             const latestTickFresh = latestAgeSeconds >= -2 && latestAgeSeconds <= 2;
-            const quoteMatchesLatestTick = Number.isFinite(quotedSpotTime) && quotedSpotTime === latestSample?.epoch;
+            const quoteMatchesLatestTick = Number.isFinite(quotedSpotTime) && Math.abs(quotedSpotTime - (latestSample?.epoch ?? 0)) <= 2;
             const bothParityQuotesMatchLatestTick = (['DIGITEVEN', 'DIGITODD'] as const).every(type => {
                 const quote = pending.quotes[type];
-                return Boolean(quote?.id && quote.streamed === true && Number(quote.spot_time) === latestSample?.epoch);
+                return Boolean(quote?.id && quote.streamed === true && Number.isFinite(Number(quote.spot_time)) && Math.abs(Number(quote.spot_time) - (latestSample?.epoch ?? 0)) <= 2);
             });
             if (!sniperAnalysis.timingReady || !latestTickFresh || !quoteMatchesLatestTick || !bothParityQuotesMatchLatestTick ||
-                !Number.isFinite(quotedSpotTime) || quoteAgeSeconds < -1 || quoteAgeSeconds > 2 ||
-                !candidate.evidence.eligibleForProposal || candidate.conservativeExpectedNet <= 0) {
-                this.lastReason = 'Diamond sniper found no fresh quote-validated positive chronological holdout edge. No purchase sent; it will reassess on the next live tick.';
+                !Number.isFinite(quotedSpotTime) || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
+                this.lastReason = 'Diamond execution guard: waiting for fresh, tick-aligned Even and Odd quotes. Historical holdout statistics remain diagnostic and cannot block the live execution loop.';
                 this.forgetProposalSubscriptions(pending); this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
             }
-            this.lastReason = 'Diamond selected ' + candidate.contractType + ' using chronological holdout evidence and live payout pricing; the proposal timestamp matches the latest tick and capital checks passed.';
+            this.lastReason = 'Diamond selected ' + candidate.contractType + ' from the validated live parity quotes; both quote timestamps are fresh and account-risk checks are next.';
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
