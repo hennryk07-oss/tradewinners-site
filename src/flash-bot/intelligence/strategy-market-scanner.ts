@@ -56,9 +56,11 @@ function decimalPlacesFromStep(step: unknown): number | null {
 }
 
 /**
- * Strategy-scoped Deriv market feed. It verifies each market's exact contract
- * types and tick-duration limits before subscribing. It only collects market
- * evidence: it never requests proposals, buys contracts, or emits trade signals.
+ * Background Fetching Engine.
+ * Strategy-scoped Deriv market feed. It discovers the enabled volatility markets,
+ * verifies exact contract types, loads bounded tick history and streams live ticks.
+ * It only collects market evidence: it never requests proposals, buys contracts,
+ * or emits trade signals. Its telemetry is consumed by the private strategy session.
  */
 export class StrategyMarketScanner {
     private readonly strategyId: StrategyId;
