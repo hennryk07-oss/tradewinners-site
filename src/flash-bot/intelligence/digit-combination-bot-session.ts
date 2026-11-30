@@ -16,6 +16,8 @@ type Pending = {
     subscriptions: Set<string>;
     candidate?: DigitComboCandidate;
     buyRequestId?: number;
+    signalDigit?: number;
+    signalEpoch?: number;
 };
 type Active = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 
@@ -44,6 +46,7 @@ export class DigitComboBotSession {
     private risk = new CapitalEfficiencyGuardian();
     private selectedMarket: string | null = null;
     private lastProposalAt = 0;
+    private lastCursorSignalKey: string | null = null;
     private completedTrades = 0;
     private consecutiveLosses = 0;
     private dailyNet = 0;
@@ -141,7 +144,8 @@ export class DigitComboBotSession {
             }
         }
         const scan = this.scanner.handleMessage(data, this.send);
-        if (scan && this.active) this.tryProposals();
+        // Historical responses can warm diagnostics but must never authorize a cursor-triggered trade.
+        if (data.msg_type === 'tick' && scan && this.active) this.tryProposals(String(data.tick?.symbol ?? ''));
 
         if (data.error && this.pending) {
             const req = Number(data.req_id);
@@ -196,34 +200,66 @@ export class DigitComboBotSession {
         this.publish();
     }
 
-    private tryProposals(): void {
-        if (!this.active || !this.config || !this.portfolioReady || this.pending || this.contract || Date.now() - this.lastProposalAt < 12000) return;
+    private tryProposals(liveSymbol: string): void {
+        const cursorUnder7 = this.strategyId === 'over2-under7';
+        const cooldownMs = cursorUnder7 ? 500 : 12000;
+        if (!this.active || !this.config || !this.portfolioReady || this.pending || this.contract || Date.now() - this.lastProposalAt < cooldownMs) return;
         const legs = DIGIT_COMBO_LEGS[this.strategyId];
-        const markets = this.scanner.snapshot().filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 100 &&
-            legs.every(leg => m.availableContracts.includes(leg.contractType))).sort((a, b) => b.sampleCount - a.sampleCount);
-        const market = markets.find(item => item.symbol !== this.selectedMarket) || markets[0];
+        const allMarkets = this.scanner.snapshot();
+        const markets = allMarkets.filter(m =>
+            m.connection === 'SUBSCRIBED' &&
+            (cursorUnder7 ? m.symbol === liveSymbol && m.sampleCount >= 1 : m.sampleCount >= 100) &&
+            legs.every(leg => m.availableContracts.includes(leg.contractType))
+        ).sort((a, b) => b.sampleCount - a.sampleCount);
+        const market = markets[0];
         if (!market) {
-            const scan = this.scanner.snapshot();
-            const verified = scan.filter(item => DIGIT_COMBO_LEGS[this.strategyId].every(leg => item.availableContracts.includes(leg.contractType)));
-            const checked = scan.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length;
-            const bestSamples = scan.reduce((best, item) => Math.max(best, item.sampleCount), 0);
+            const verified = allMarkets.filter(item => legs.every(leg => item.availableContracts.includes(leg.contractType)));
+            const checked = allMarkets.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length;
+            const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
             if (!checked) this.reason = 'Discovering active Deriv volatility markets and checking this bot’s exact contract legs.';
             else if (!verified.length) this.reason = 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
+            else if (cursorUnder7) this.reason = 'Under 7 is waiting for a fresh live digit 9 on a market where Deriv has verified both contract legs.';
             else this.reason = `Both contract legs are verified on ${verified.length} market(s). Building the minimum 100-tick evidence window in the background; strongest current sample: ${bestSamples}.`;
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
-        const requests = buildDigitComboProposalRequests(this.strategyId, { symbol: market.symbol, stake: this.config.stake, currency: this.currency });
+        const latest = samples[samples.length - 1];
+        const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
+        const triggeredContractType: DigitComboContractType | undefined = cursorUnder7 && latest &&
+            Number.isFinite(ageSeconds) && ageSeconds >= -2 && ageSeconds <= 2 && latest.digit === 9
+                ? 'DIGITUNDER' : undefined;
+        if (cursorUnder7 && !triggeredContractType) {
+            this.phase = 'SCANNING';
+            this.reason = !latest || ageSeconds < -2 || ageSeconds > 2
+                ? 'Under 7 is waiting for a fresh live cursor tick; stale ticks cannot trigger execution.'
+                : 'Hybrid Under 7 is waiting for cursor confirmation digit 9.';
+            return;
+        }
+        const signalKey = cursorUnder7 && latest ? market.symbol + ':' + latest.epoch + ':' + latest.digit : null;
+        if (signalKey && signalKey === this.lastCursorSignalKey) return;
+        const requests = buildDigitComboProposalRequests(this.strategyId, { symbol: market.symbol, stake: this.config.stake, currency: this.currency })
+            .filter(request => !triggeredContractType || request.contract_type === triggeredContractType);
+        if (triggeredContractType && (requests.length !== 1 || requests[0].contract_type !== 'DIGITUNDER' || String(requests[0].barrier) !== '7')) {
+            this.active = false; this.scanner.stop(this.send); this.phase = 'STOPPED';
+            this.reason = 'Hybrid Under 7 contract firewall blocked a non-Under-7 or mismatched barrier proposal.';
+            return;
+        }
         const ids = new Map<number, DigitComboContractType>();
         const sent: Record<string, unknown>[] = [];
-        requests.forEach((request, index) => {
-            const type = legs[index].contractType, req_id = ++this.sequence;
+        requests.forEach(request => {
+            const type = String(request.contract_type) as DigitComboContractType, req_id = ++this.sequence;
             ids.set(req_id, type); sent.push({ ...request, req_id });
         });
-        this.pending = { symbol: market.symbol, samples, requestIds: ids, received: new Set(), quotes: {}, subscriptions: new Set() };
+        this.pending = {
+            symbol: market.symbol, samples, requestIds: ids, received: new Set(), quotes: {}, subscriptions: new Set(),
+            ...(triggeredContractType && latest ? { signalDigit: latest.digit, signalEpoch: latest.epoch } : {}),
+        };
+        if (signalKey) this.lastCursorSignalKey = signalKey;
         this.selectedMarket = market.symbol; this.lastProposalAt = Date.now(); this.phase = 'REQUESTING_QUOTES';
-        this.reason = 'Requesting streamed quotes for both exact digit-combination contract legs.';
+        this.reason = triggeredContractType
+            ? 'Hybrid AI confirmed live digit 9; requesting a fresh one-tick Digit Under 7 quote.'
+            : 'Requesting streamed quotes for both exact digit-combination contract legs.';
         if (!sent.every(request => this.send(request))) {
             this.forget(this.pending); this.pending = null; this.phase = 'SCANNING';
             this.reason = 'Proposal request could not be sent. No purchase was submitted.';
@@ -237,11 +273,26 @@ export class DigitComboBotSession {
         const pending = this.pending;
         const evaluation = evaluateDigitComboStrategy(this.strategyId, this.scanner.getSamples(pending.symbol), pending.quotes, {
             symbol: pending.symbol, stake: this.config.stake, currency: this.currency,
+            ...(pending.signalDigit === 9 ? { triggeredContractType: 'DIGITUNDER' as const } : {}),
         });
         const candidate = evaluation.candidate;
         if (!candidate) {
             this.reason = evaluation.rejected.map(item => item.leg + ': ' + item.reason).join(' · ') || evaluation.reason;
             this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; return;
+        }
+        if (pending.signalDigit !== undefined && pending.signalEpoch !== undefined) {
+            const liveSamples = this.scanner.getSamples(pending.symbol);
+            const latest = liveSamples[liveSamples.length - 1];
+            const proposalSpotTime = Number(pending.quotes.DIGITUNDER?.spot_time);
+            const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
+            if (!latest || latest.digit !== pending.signalDigit || latest.epoch !== pending.signalEpoch ||
+                latest.digit !== 9 || ageSeconds < -2 || ageSeconds > 2 ||
+                !Number.isFinite(proposalSpotTime) || proposalSpotTime !== pending.signalEpoch ||
+                candidate.leg.contractType !== 'DIGITUNDER' || candidate.leg.barrier !== '7') {
+                this.reason = 'Hybrid Under 7 final check failed: digit 9 or its exact tick-matched Deriv quote is no longer current. No purchase was sent.';
+                this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; return;
+            }
+            this.reason = 'Hybrid AI digit 9 confirmation and tick-matched one-tick Under 7 proposal validated; checking account risk.';
         }
         if (!this.active || !this.portfolioReady || this.contract) {
             this.reason = 'Execution state changed before purchase; no contract was bought.';
@@ -319,7 +370,8 @@ export class DigitComboBotSession {
 
     private snapshot(): StrategyBotSnapshot {
         const markets = this.scanner.snapshot();
-        const readyMarkets = markets.filter(m => m.connection === 'SUBSCRIBED' && m.sampleCount >= 100 &&
+        const readyMarkets = markets.filter(m => m.connection === 'SUBSCRIBED' &&
+            (this.strategyId === 'over2-under7' ? m.sampleCount >= 1 : m.sampleCount >= 100) &&
             DIGIT_COMBO_LEGS[this.strategyId].every(leg => m.availableContracts.includes(leg.contractType)));
         const diagnosticMarket = markets.find(item => item.symbol === this.selectedMarket)
             || markets.find(item => item.connection === 'SUBSCRIBED');
@@ -330,7 +382,7 @@ export class DigitComboBotSession {
             availableContracts: diagnosticMarket?.availableContracts ?? [],
             requiredContracts: DIGIT_COMBO_LEGS[this.strategyId].map(leg => leg.contractType),
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
-            samples: diagnosticSamples, minimumSamples: 100,
+            samples: diagnosticSamples, minimumSamples: this.strategyId === 'over2-under7' ? 1 : 100,
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
