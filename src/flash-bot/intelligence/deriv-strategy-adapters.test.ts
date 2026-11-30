@@ -23,10 +23,12 @@ describe('SEVEN 7 Deriv streaming proposal adapters', () => {
         }
     });
 
-    it('keeps Over 2 barrier fixed at 2', () => {
-        expect(buildDerivProposal({
-            symbol: 'R_100', contractType: 'DIGITOVER', stake: 0.35, currency: 'USD', durationTicks: 1,
-        }).barrier).toBe('2');
+    it('passes validated dynamic Over and Under barriers to Deriv', () => {
+        expect(buildDerivProposal({ symbol: 'R_100', contractType: 'DIGITOVER', stake: 0.35, currency: 'USD', durationTicks: 1, barrier: 6 }).barrier).toBe('6');
+        expect(buildDerivProposal({ symbol: 'R_100', contractType: 'DIGITUNDER', stake: 0.35, currency: 'USD', durationTicks: 1, barrier: 3 }).barrier).toBe('3');
+        expect(buildDerivProposal({ symbol: 'R_100', contractType: 'DIGITOVER', stake: 0.35, currency: 'USD', durationTicks: 1 }).barrier).toBe('2');
+        expect(() => buildDerivProposal({ symbol: 'R_100', contractType: 'DIGITOVER', stake: 0.35, currency: 'USD', durationTicks: 1, barrier: 9 })).toThrow(/0 through 8/);
+        expect(() => buildDerivProposal({ symbol: 'R_100', contractType: 'DIGITUNDER', stake: 0.35, currency: 'USD', durationTicks: 1, barrier: 0 })).toThrow(/1 through 9/);
     });
 
     it('requires ordered explicit barriers for both In/Out contracts', () => {
