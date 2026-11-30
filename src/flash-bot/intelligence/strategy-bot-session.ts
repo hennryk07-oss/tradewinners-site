@@ -963,7 +963,6 @@ export class StrategyBotSession {
             history: [...this.history],
             backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
-            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
             backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples),
             ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         });
@@ -1008,7 +1007,6 @@ export class StrategyBotSession {
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], backgroundLayers,
             hybridAIAnalysis: this.evaluateHybridAnalysis(diagnosticSamples),
-            ...(this.strategyId === 'parity' ? { backgroundDigitAnalysis: runBackgroundDigitProcessor(diagnosticSamples) } : {}),
             ...(this.strategyId === 'parity' && this.sniperParity ? { paritySniperAnalysis: runDiamondParitySniperAnalysis(diagnosticSamples) } : {}),
         };
     }
