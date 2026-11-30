@@ -61,7 +61,7 @@ export default function EvenOddDashboard() {
       socketRef.current = ws;
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
-        const session = new StrategyBotSession('flash-combo', ws, setSnapshot, selected.account_id, selected.account_type);
+        const session = new StrategyBotSession('over2', ws, setSnapshot, selected.account_id, selected.account_type);
         sessionRef.current = session;
         session.setConnected(true);
         session.requestAccountSync();
@@ -190,7 +190,7 @@ export default function EvenOddDashboard() {
       maxDailyLoss: Number(settings.stopLoss),
       maxDailyProfit: Number(settings.targetProfit),
       maxConsecutiveLosses: Number(settings.maxConsecutiveLosses),
-      martingale: settings.martingale,
+      martingale: false,
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
         !Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 ||
@@ -200,7 +200,7 @@ export default function EvenOddDashboard() {
       return;
     }
     if (accountMode === 'real' && !window.confirm(
-      'REAL ACCOUNT WARNING\n\nThe Flash AI can submit real Deriv contracts and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
+      'REAL ACCOUNT WARNING\n\nFlash AI can submit real Deriv Digit Over 2 contracts and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
     )) return;
     setError('');
     const result = sessionRef.current.start(accountMode, config);
@@ -230,7 +230,7 @@ export default function EvenOddDashboard() {
               <label>STAKE ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>SESSION STOP-LOSS ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <label className="seven-even-odd__martingale-field">MARTINGALE <span className="seven-even-odd__martingale-value">{settings.martingale ? '1.5× ON' : 'OFF'}</span><input className="seven-even-odd__martingale-toggle" type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <div className="seven-even-odd__martingale-field"><b>MARTINGALE</b><span className="seven-even-odd__martingale-value">DISABLED · FIXED STAKE ONLY</span></div>
               <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES<select value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
             </div>
           </section>
@@ -245,7 +245,7 @@ export default function EvenOddDashboard() {
             <div className="seven-even-odd__primary-stat"><small>CURRENT STAKE</small><strong>{'$' + Number(settings.stake || 0).toFixed(2)}</strong></div>
             <div className="seven-even-odd__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
             <div className="seven-even-odd__detail-grid">
-              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>STRATEGY POOL</small><strong>Over 2 · Under 8 · Rise/Fall</strong></article><article><small>AI SELECTED CONTRACT</small><strong>{snapshot.selectedContractType || 'Evaluating opportunities'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>LIVE CURRENT PRICE</small><strong>{snapshot.latestQuote === null || snapshot.latestQuote === undefined ? 'Waiting for live tick' : snapshot.latestQuote}</strong></article><article><small>MARKETS SCANNED</small><strong>{snapshot.marketScan?.candidates ?? 0} / 13</strong></article><article><small>ELIGIBLE MARKETS</small><strong>{snapshot.eligibleMarkets}</strong></article><article><small>STRATEGY POOL</small><strong>Digit Over 2 · Barrier 2 · Live 13-market scan</strong></article><article><small>AI SELECTED CONTRACT</small><strong>{snapshot.selectedContractType || 'Evaluating opportunities'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a qualified setup'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
             </div>
           </> : <div className="seven-even-odd__history-view"><div className="seven-even-odd__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.length ? snapshot.history.map(item => <div className="seven-even-odd__history-row" key={item.contractId}><span><b>{item.contractType}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + '$' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-even-odd__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>

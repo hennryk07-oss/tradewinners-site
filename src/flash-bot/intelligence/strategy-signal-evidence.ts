@@ -113,6 +113,7 @@ export function evaluateStrategyEvidence(input: StrategyEvidenceInput): Strategy
     const observations = { ...empty };
     const validContract = (
         input.strategyId === 'flash-combo' && ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(input.contractType) ||
+        input.strategyId === 'over2' && input.contractType === 'DIGITOVER' ||
         input.strategyId === 'parity' && ['DIGITEVEN', 'DIGITODD'].includes(input.contractType) ||
         input.strategyId === 'rise-fall' && ['CALL', 'PUT'].includes(input.contractType) ||
         input.strategyId === 'asian' && ['ASIANU', 'ASIAND'].includes(input.contractType) ||

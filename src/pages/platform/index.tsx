@@ -37,7 +37,7 @@ const bots: BotCard[] = [
   {
     title: 'Flash AI',
     eyebrow: 'FAST MARKET ANALYSIS',
-    description: 'Original Flash AI workspace with its dedicated Over 2, Under 8 and directional contract analysis on Volatility 10 (1s).',
+    description: 'Original Over 2 Flash AI workspace with live scanning across 13 Volatility markets, digit-selection intelligence and one- or two-tick entry timing.',
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',
