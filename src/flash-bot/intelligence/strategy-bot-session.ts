@@ -573,7 +573,7 @@ export class StrategyBotSession {
                     !('barrier' in request) && !('barrier2' in request));
                 if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
                     requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't') || !barriersValid || market.symbol !== '1HZ10V') {
-                    throw new Error('Flash Bot safety lock: only one-tick Over 2, Under 8, CALL and PUT proposals on 1HZ10V are permitted.');
+                    throw new Error('Legacy Flash Combo safety lock: only its four fixed one-tick proposals on 1HZ10V are permitted.');
                 }
             }
             if (this.strategyId === 'over2') {
@@ -957,7 +957,7 @@ export class StrategyBotSession {
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
             includeSniperEngines: true,
-            proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
+            proposalFresh: Boolean(this.pending && (Object.keys(this.pending.quotes).length || Object.keys(this.pending.quotesByDuration).length)),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
         });
@@ -1010,7 +1010,7 @@ export class StrategyBotSession {
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: minimum,
             includeSniperEngines: true,
-            proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
+            proposalFresh: Boolean(this.pending && (Object.keys(this.pending.quotes).length || Object.keys(this.pending.quotesByDuration).length)),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
         });
