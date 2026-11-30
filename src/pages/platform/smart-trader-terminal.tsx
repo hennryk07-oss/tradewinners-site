@@ -486,14 +486,28 @@ const SmartTrader = () => {
                 const validation = validateSmartTraderProposal(proposal, current);
                 const latestLiveSample = samples.current[samples.current.length - 1];
                 const isDigitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(current.contractType);
-                if (isDigitContract && (!latestLiveSample ||
-                    !isWinningDigitForContract(current.contractType, latestLiveSample.digit, current.barrier))) {
-                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
-                    proposalSubscriptionId.current = null;
-                    sniperReady.current = false;
-                    setSignal('Cursor moved to a BLACK / losing digit before purchase. Proposal discarded; no trade submitted.');
-                    setSniperStatus('Black digit ignored · waiting for the cursor to enter the green winning range again.');
-                    return;
+                if (isDigitContract) {
+                    const cursorStillGreen = Boolean(latestLiveSample &&
+                        isWinningDigitForContract(current.contractType, latestLiveSample.digit, current.barrier));
+                    const finalSniperCheck = evaluateHybridAIBackground(samples.current, {
+                        connected: true,
+                        portfolioReady: portfolioClearRef.current,
+                        liveTick: true,
+                        selectedDigit: cursorStillGreen && latestLiveSample ? latestLiveSample.digit : null,
+                    });
+                    hybridAIAnalysis.current = finalSniperCheck;
+                    if (!cursorStillGreen || !finalSniperCheck.sniper.entryReady) {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
+                        sniperReady.current = false;
+                        setSignal(cursorStillGreen
+                            ? 'Final Sniper / market-regime check failed. Proposal discarded; no trade submitted.'
+                            : 'Cursor moved to a BLACK / losing digit before purchase. Proposal discarded; no trade submitted.');
+                        setSniperStatus(cursorStillGreen
+                            ? finalSniperCheck.sniper.reason
+                            : 'Black digit ignored · waiting for the cursor to enter the green winning range again.');
+                        return;
+                    }
                 }
                 if (!validation.valid) {
                     setSignal(validation.reason);
