@@ -32,9 +32,9 @@ type MarketState = {
     reason: string | null;
 };
 
-// A bounded 120-tick warm-up supplies 100 observations plus a 20% holdout.
-// Live streaming continues in the background; no 1,000-tick gate is used.
-const HISTORY_COUNT = 120;
+// Fetch a short bounded history; Flash's sniper engine can qualify from 30 ticks.
+// Live streaming continues in the background and never waits for a 1,000-tick gate.
+const HISTORY_COUNT = 60;
 const HISTORY_TIMEOUT_MS = 20000;
 const MAX_SAMPLES = 1200;
 
