@@ -954,14 +954,17 @@ export class StrategyBotSession {
     private evaluateHybridAnalysis(samples: TickSample[]): HybridAIAnalysisSnapshot {
         const latest = samples[samples.length - 1];
         const previous = samples[samples.length - 2];
-        const isFlashComboTrigger = this.strategyId === 'flash-combo' &&
+        const isLegacyFlashComboTrigger = this.strategyId === 'flash-combo' &&
             latest !== undefined && (latest.digit === 2 || latest.digit === 8) &&
             previous?.digit !== latest.digit;
+        const isOriginalFlashAiTrigger = this.strategyId === 'over2' &&
+            latest !== undefined && isEligibleEntryDigit(latest.digit) &&
+            !(previous && isEligibleEntryDigit(previous.digit));
         return evaluateHybridAIBackground(samples, {
             connected: this.connected,
             portfolioReady: this.portfolioReady,
-            liveTick: this.active && Date.now() - this.lastLiveTickAt <= 3000,
-            selectedDigit: isFlashComboTrigger ? latest!.digit : null,
+            liveTick: this.active && Date.now() - this.lastLiveTickAt <= 2000,
+            selectedDigit: isOriginalFlashAiTrigger || isLegacyFlashComboTrigger ? latest!.digit : null,
         });
     }
 
