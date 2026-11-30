@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
+import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import './even-odd-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -22,9 +23,9 @@ type BotSettings = {
 
 const defaultSettings: BotSettings = {
   stake: '0.35',
-  stopLoss: '5.00',
+  stopLoss: '',
   targetProfit: '5.00',
-  maxConsecutiveLosses: '3',
+  maxConsecutiveLosses: '',
   martingale: false,
 };
 
@@ -37,6 +38,7 @@ export default function EvenOddDashboard() {
   const [accounts, setAccounts] = useState<DerivAccount[]>([]);
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
+  const [selectedMarket, setSelectedMarket] = useState('1HZ10V');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [tradeAuthorized, setTradeAuthorized] = useState(false);
@@ -62,6 +64,7 @@ export default function EvenOddDashboard() {
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
         const session = new StrategyBotSession('over2', ws, setSnapshot, selected.account_id, selected.account_type);
+        session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
         session.requestAccountSync();
@@ -95,7 +98,7 @@ export default function EvenOddDashboard() {
       setError(cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.');
       setStatus('Connection failed');
     }
-  }, []);
+  }, [selectedMarket]);
 
   const restoreSession = useCallback(async () => {
     if (restoringRef.current) return;
@@ -187,16 +190,16 @@ export default function EvenOddDashboard() {
     const config = {
       stake: Number(settings.stake),
       currency: snapshot.currency,
-      maxDailyLoss: Number(settings.stopLoss),
+      ...(settings.stopLoss.trim() ? { maxDailyLoss: Number(settings.stopLoss) } : {}),
       maxDailyProfit: Number(settings.targetProfit),
-      maxConsecutiveLosses: Number(settings.maxConsecutiveLosses),
+      ...(settings.maxConsecutiveLosses.trim() ? { maxConsecutiveLosses: Number(settings.maxConsecutiveLosses) } : {}),
       martingale: settings.martingale,
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
-        !Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 ||
+        (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) ||
         !Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0 ||
-        !Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) {
-      setError('Check your stake, stop-loss, target-profit and consecutive-loss settings.');
+        (config.maxConsecutiveLosses !== undefined && (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000))) {
+      setError('Check your stake, optional loss limits and target-profit settings.');
       return;
     }
     if (accountMode === 'real' && !window.confirm(
@@ -227,11 +230,12 @@ export default function EvenOddDashboard() {
           <div className="seven-even-odd__balance-card"><div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : '$' + snapshot.balance.toFixed(2)}</strong><span>{currency}</span></div><span className="seven-even-odd__wallet-icon">▣</span></div>
           <section className="seven-even-odd__configuration" aria-labelledby="even-odd-config-title"><div className="seven-even-odd__configuration-head"><h2 id="even-odd-config-title">FLASH AI CONFIGURATION</h2><button type="button" onClick={() => setSettingsOpen(true)}>ACCOUNT SETTINGS ⚙</button></div>
             <div className="seven-even-odd__config-grid">
+              <label>VOLATILITY MARKET<select value={selectedMarket} onChange={event => { setSelectedMarket(event.target.value); sessionRef.current?.selectMarket(event.target.value); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{DEFAULT_MARKET_REGISTRY.map(item => <option key={item.symbol} value={item.symbol}>{item.label} · {item.symbol}</option>)}</select></label>
               <label>STAKE ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <label>SESSION STOP-LOSS ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>SESSION STOP-LOSS ({currency}) · OPTIONAL<input type="number" min="0.01" step="0.01" placeholder="Leave blank for no limit" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label className="seven-even-odd__martingale-field">MARTINGALE <span className="seven-even-odd__martingale-value">{settings.martingale ? '1.5× ON' : 'OFF'}</span><input className="seven-even-odd__martingale-toggle" type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES<select value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+              <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES · OPTIONAL<input type="number" min="1" max="1000" step="1" placeholder="Leave blank for no limit" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
             </div>
           </section>
           <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
