@@ -118,23 +118,27 @@ export function evaluateDigitComboStrategy(
     strategyId: DigitComboStrategyId,
     samples: TickSample[],
     proposals: Partial<Record<DigitComboContractType, DigitComboProposal>>,
-    input: { symbol: string; stake: number; currency: string; nowEpoch?: number },
+    input: { symbol: string; stake: number; currency: string; nowEpoch?: number; triggeredContractType?: DigitComboContractType },
 ): DigitComboEvaluation {
     const requests = buildDigitComboProposalRequests(strategyId, input);
     const rejected: DigitComboEvaluation['rejected'] = [];
     const candidates: DigitComboCandidate[] = [];
-    if (samples.length < 100) {
+    const cursorTriggered = input.triggeredContractType !== undefined;
+    if (!cursorTriggered && samples.length < 100) {
         return { strategyId, requests, candidate: null, rejected: DIGIT_COMBO_LEGS[strategyId].map(leg => ({
             leg: leg.label, reason: 'At least 100 expiry-aligned historical ticks are required.',
         })), reason: 'Insufficient history; stand aside.' };
     }
     const clean = samples.filter(item => Number.isInteger(item.digit) && item.digit >= 0 && item.digit <= 9)
         .sort((a, b) => a.epoch - b.epoch);
-    if (clean.length < 100) return { strategyId, requests, candidate: null, rejected: [{ leg: 'all', reason: 'Insufficient valid digit observations.' }], reason: 'Insufficient valid history; stand aside.' };
+    if (!cursorTriggered && clean.length < 100) return { strategyId, requests, candidate: null, rejected: [{ leg: 'all', reason: 'Insufficient valid digit observations.' }], reason: 'Insufficient valid history; stand aside.' };
+    if (cursorTriggered && !DIGIT_COMBO_LEGS[strategyId].some(leg => leg.contractType === input.triggeredContractType)) {
+        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Cursor trigger does not map to an allowed contract leg.' }], reason: 'Invalid cursor-triggered contract; stand aside.' };
+    }
     const split = Math.floor(clean.length * 0.8);
-    const holdout = clean.slice(split);
+    const holdout = cursorTriggered ? [] : clean.slice(split);
     const now = input.nowEpoch ?? Math.floor(Date.now() / 1000);
-    for (const leg of DIGIT_COMBO_LEGS[strategyId]) {
+    for (const leg of DIGIT_COMBO_LEGS[strategyId].filter(item => !cursorTriggered || item.contractType === input.triggeredContractType)) {
         const proposal = proposals[leg.contractType];
         if (!proposal) { rejected.push({ leg: leg.label, reason: 'Waiting for its fresh Deriv proposal.' }); continue; }
         const cost = Number(proposal.ask_price), payout = Number(proposal.payout);
@@ -155,19 +159,19 @@ export function evaluateDigitComboStrategy(
             rejected.push({ leg: leg.label, reason: 'Unexpected barrier on a parity contract.' });
             continue;
         }
-        const wins = holdout.filter(sample => isWinningDigit(leg, sample.digit)).length;
+        const wins = cursorTriggered ? 0 : holdout.filter(sample => isWinningDigit(leg, sample.digit)).length;
         const count = holdout.length;
-        const lower = wilsonLowerBound(wins, count);
+        const lower = cursorTriggered ? 0 : wilsonLowerBound(wins, count);
         const breakEven = cost / payout;
-        const expectedNet = lower * payout - cost;
-        if (count < 20 || lower <= breakEven || expectedNet <= 0) {
+        const expectedNet = cursorTriggered ? 0 : lower * payout - cost;
+        if (!cursorTriggered && (count < 20 || lower <= breakEven || expectedNet <= 0)) {
             rejected.push({ leg: leg.label, reason: 'Untouched holdout does not clear proposal break-even with a conservative confidence bound.' });
             continue;
         }
         candidates.push({
             strategyId, leg, proposalId: proposal.id, symbol: input.symbol, stake: cost, payout,
             breakEvenProbability: breakEven, holdoutWins: wins, holdoutObservations: count,
-            holdoutRate: wins / count, wilsonLowerBound: lower, conservativeExpectedNet: expectedNet,
+            holdoutRate: count ? wins / count : 0, wilsonLowerBound: lower, conservativeExpectedNet: expectedNet,
         });
     }
     candidates.sort((a, b) => b.conservativeExpectedNet - a.conservativeExpectedNet);
@@ -175,7 +179,9 @@ export function evaluateDigitComboStrategy(
     return {
         strategyId, requests, candidate, rejected,
         reason: candidate
-            ? 'One strategy leg cleared the historical holdout and fresh proposal checks. Demo risk controls and contract-availability checks are still mandatory.'
+            ? cursorTriggered
+                ? 'A live cursor trigger selected one exact strategy leg; its fresh streamed Deriv proposal is validated. This is trigger execution, not a prediction or evidence of profitability.'
+                : 'One strategy leg cleared the historical holdout and fresh proposal checks. Account risk controls and contract-availability checks are still mandatory.'
             : 'Neither leg passed all independent evidence and proposal checks; stand aside.',
     };
 }
