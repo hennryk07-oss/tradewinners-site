@@ -211,6 +211,13 @@ export class StrategyBotSession {
         this.publish();
     }
 
+    /** Start the read-only volatility price tape before the user starts automation. */
+    startMarketFeed(): void {
+        if (!this.connected || this.strategyId !== 'over2') return;
+        this.scanner.start(this.send);
+        this.publish();
+    }
+
     requestAccountSync(): void {
         this.send({ balance: 1, subscribe: 1, req_id: ++this.requestSequence });
         this.send({ portfolio: 1, req_id: ++this.requestSequence });
@@ -297,7 +304,7 @@ export class StrategyBotSession {
     stop(reason = 'Bot stopped. Any open contract will continue to settle normally.'): void {
         this.active = false;
         this.stopExecutionClock();
-        this.scanner.stop(this.send);
+        if (this.strategyId !== 'over2') this.scanner.stop(this.send);
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
         else if (this.pending) {
@@ -567,7 +574,7 @@ export class StrategyBotSession {
         }
         // Non-Diamond strategies retain their strategy-specific entry path.
         // Diamond requests both parity quotes; the fresh live Sniper target selects the side, and both quotes must remain tick-aligned.
-        const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, (this.config.maxConsecutiveLosses ?? 1000) - 1)) : 0);
+        const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1)) : 0);
         const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
@@ -919,7 +926,7 @@ export class StrategyBotSession {
         }
         if (!this.active) {
             this.stopExecutionClock();
-            this.scanner.stop(this.send);
+            if (this.strategyId !== 'over2') this.scanner.stop(this.send);
         }
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
         this.publish();
