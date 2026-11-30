@@ -21,6 +21,8 @@ type MarketState = {
     symbol: string;
     connection: StrategyMarketConnection;
     samples: TickSample[];
+    latestQuote: number | null;
+    latestEpoch: number | null;
     pipSize: number | null;
     subscriptionId?: string;
     availableContracts: string[];
@@ -79,7 +81,7 @@ export class StrategyMarketScanner {
         this.durationTicks = durationTicks;
         this.symbols = [...new Set(symbols.map(symbol => symbol.trim()).filter(symbol => /^[A-Z0-9_]+$/.test(symbol)))].slice(0, 13);
         this.symbols.forEach(symbol => this.markets.set(symbol, {
-            symbol, connection: 'OFFLINE', samples: [], pipSize: null,
+            symbol, connection: 'OFFLINE', samples: [], latestQuote: null, latestEpoch: null, pipSize: null,
             availableContracts: [], rejectedContracts: [], historyStatus: 'NOT_REQUESTED', historyRequestedAt: null, reason: null,
         }));
     }
@@ -89,6 +91,8 @@ export class StrategyMarketScanner {
         this.markets.forEach(market => {
             market.connection = 'DISCOVERING';
             market.samples = [];
+            market.latestQuote = null;
+            market.latestEpoch = null;
             market.availableContracts = [];
             market.rejectedContracts = [];
             market.historyStatus = 'NOT_REQUESTED';
@@ -155,8 +159,7 @@ export class StrategyMarketScanner {
                 this.contractRequests.delete(requestId);
                 const market = this.markets.get(contractSymbol);
                 if (market) {
-                    market.connection = 'UNAVAILABLE';
-                    market.reason = String(data.error.message || 'Deriv rejected contract availability lookup.');
+                    market.reason = String(data.error.message || 'Deriv rejected contract availability lookup; live price collection continues independently.');
                 }
             }
             if (requestId === this.discoveryRequestId) {
@@ -184,8 +187,22 @@ export class StrategyMarketScanner {
                 this.contractRequests.set(requestId, symbol);
                 if (!send({ contracts_for: symbol, req_id: requestId })) {
                     this.contractRequests.delete(requestId);
+                    market.reason = 'Could not verify contract availability; live price collection continues independently.';
+                }
+                // Background Fetching Engine: stream every active index for the dashboard,
+                // even when Digit Matches is unavailable on that market.
+                const historyId = ++this.requestSequence;
+                this.historyRequests.set(historyId, symbol);
+                market.historyStatus = 'PENDING';
+                market.historyRequestedAt = now;
+                if (!send({ ticks_history: symbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
+                    this.historyRequests.delete(historyId);
+                    market.historyStatus = 'FAILED';
+                    market.reason = 'Historical tick request failed; live price collection continues.';
+                }
+                if (!send({ ticks: symbol, subscribe: 1 })) {
                     market.connection = 'UNAVAILABLE';
-                    market.reason = 'Could not request Deriv contract availability.';
+                    market.reason = 'Could not subscribe to live market prices.';
                 }
             });
             return this.snapshot();
@@ -202,29 +219,11 @@ export class StrategyMarketScanner {
                 contractType: item.contractType, reason: item.reason,
             }));
             if (!market.availableContracts.length) {
-                market.connection = 'UNAVAILABLE';
-                market.reason = market.rejectedContracts.map(item => `${item.contractType}: ${item.reason}`).join(' ');
-                return this.snapshot();
-            }
-            if (market.pipSize === null) {
-                market.connection = 'UNAVAILABLE';
-                market.reason = 'Deriv did not provide valid quote precision for this market.';
-                return this.snapshot();
-            }
-            const historyId = ++this.requestSequence;
-            this.historyRequests.set(historyId, contractSymbol);
-            market.historyStatus = 'PENDING';
-            market.historyRequestedAt = now;
-            if (!send({ ticks_history: contractSymbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
-                this.historyRequests.delete(historyId);
-                market.historyStatus = 'FAILED';
-                market.reason = 'Historical request could not be sent; live ticks can still build evidence.';
-            }
-            if (send({ ticks: contractSymbol, subscribe: 1 })) {
-                market.connection = 'VERIFYING';
+                market.reason = market.rejectedContracts.map(item => `${item.contractType}: ${item.reason}`).join(' ') + ' Live prices remain available; this market will not be traded.';
+            } else if (market.pipSize === null) {
+                market.reason = 'Deriv did not provide valid quote precision; live prices remain visible but digit trading is disabled.';
             } else {
-                market.connection = 'UNAVAILABLE';
-                market.reason = 'Could not subscribe to live market ticks.';
+                market.reason = 'Digit Matches contract availability verified by Deriv.';
             }
             return this.snapshot();
         }
@@ -267,11 +266,13 @@ export class StrategyMarketScanner {
             const quote = Number(data.tick.quote), epoch = Number(data.tick.epoch);
             const pipSize = Number.isInteger(Number(data.tick.pip_size)) && data.tick.pip_size !== undefined
                 ? Number(data.tick.pip_size) : market.pipSize;
-            if (!Number.isFinite(quote) || !Number.isFinite(epoch) || pipSize === null) return null;
-            const digit = extractLastDecimalDigit(quote, pipSize);
-            if (digit === null) return null;
+            if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return null;
+            market.latestQuote = quote;
+            market.latestEpoch = epoch;
             market.connection = 'SUBSCRIBED';
-            this.ingest(market, [{ quote, epoch, digit }]);
+            if (pipSize === null) return this.snapshot();
+            const digit = extractLastDecimalDigit(quote, pipSize);
+            if (digit !== null) this.ingest(market, [{ quote, epoch, digit }]);
             return this.snapshot();
         }
         return null;
@@ -287,8 +288,8 @@ export class StrategyMarketScanner {
             symbol: market.symbol,
             connection: market.connection,
             sampleCount: market.samples.length,
-            latestQuote: market.samples.length ? market.samples[market.samples.length - 1].quote : null,
-            latestEpoch: market.samples.length ? market.samples[market.samples.length - 1].epoch : null,
+            latestQuote: market.latestQuote,
+            latestEpoch: market.latestEpoch,
             availableContracts: [...market.availableContracts],
             rejectedContracts: [...market.rejectedContracts],
             historyStatus: market.historyStatus,
