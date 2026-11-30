@@ -28,7 +28,9 @@ type DigitFeatures = {
   observations: number;
 };
 
-const MINIMUM_TICKS = 120;
+export const FLASH_DIGIT_MATCH_MINIMUM_TICKS = 30;
+export const FLASH_DIGIT_MATCH_SIGNAL_THRESHOLD = 65;
+const MINIMUM_TICKS = FLASH_DIGIT_MATCH_MINIMUM_TICKS;
 const MAX_TICKS = 1200;
 
 /** Digit Processing Engine: sanitize, order and bound the incoming tick stream. */
@@ -172,10 +174,10 @@ function runDigitSelectionEngine(scores: DigitMatchScore[], threshold: number): 
  * The 0–100 value is a heuristic signal-strength score, NOT the probability
  * that a digit will appear on the next independent Deriv tick.
  */
-export function analyzeFlashDigitMatches(samples: TickSample[], threshold = 80): DigitMatchAnalysis {
+export function analyzeFlashDigitMatches(samples: TickSample[], threshold = FLASH_DIGIT_MATCH_SIGNAL_THRESHOLD): DigitMatchAnalysis {
   const clean = runDigitProcessingEngine(samples);
   if (clean.length < MINIMUM_TICKS) {
-    return { selected: null, scores: [], threshold, reason: 'Collecting at least 120 live and historical ticks for background analysis.' };
+    return { selected: null, scores: [], threshold, reason: 'Collecting at least 30 live and historical ticks for fast background analysis.' };
   }
   const scores = runMetricsEngine(runDigitPickerAlgorithmsEngine(clean));
   const selected = runDigitSelectionEngine(scores, threshold);
