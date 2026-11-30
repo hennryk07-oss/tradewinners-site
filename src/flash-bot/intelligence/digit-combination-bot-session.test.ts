@@ -84,6 +84,14 @@ describe('SEVEN 7 digit-combination demo session', () => {
             contract_type: 'DIGITUNDER', barrier: '7', duration: 1, duration_unit: 't',
         });
         expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
+        session.handleMessage({
+            msg_type: 'proposal', req_id: requests[0].req_id, subscription: { id: 'under7-proposal-sub' },
+            proposal: { id: 'under7-fresh-proposal', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: 'R_10', barrier: '7' },
+        });
+        const buy = sent.find(item => item.buy);
+        expect(buy).toBeDefined();
+        expect(buy?.buy).toBe('under7-fresh-proposal');
         session.stop();
     });
 
