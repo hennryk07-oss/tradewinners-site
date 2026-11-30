@@ -154,8 +154,8 @@ export class StrategyBotSession {
     private readonly sniperParity: boolean;
     private lastSniperSignalKey: string | null = null;
     private nextEntryAllowedAt = 0;
-    /** Diamond scan deadline; no-signal scans stop instead of running indefinitely. */
-    private diamondScanStartedAt = 0;
+    /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
+    private diamondScanElapsedMs = 0;
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
     /** Persisted independently so an acknowledged streak reset never erases daily PnL. */
@@ -250,7 +250,7 @@ export class StrategyBotSession {
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
         this.selectedMarket = this.preferredMarket;
-        this.diamondScanStartedAt = this.sniperParity ? Date.now() : 0;
+        this.diamondScanElapsedMs = 0;
         this.active = true;
         this.phase = 'SCANNING';
         this.lastReason = this.sniperParity
@@ -441,13 +441,12 @@ export class StrategyBotSession {
             // is then published last so it remains visible instead of being overwritten
             // by the next discovery/quote-poll pulse.
             if (this.phase === 'SCANNING') this.tryRequestProposal();
-            if (this.sniperParity && this.diamondScanStartedAt >= 0 &&
-                Date.now() - this.diamondScanStartedAt >= DIAMOND_MAX_SCAN_MS &&
+            if (this.sniperParity && (this.diamondScanElapsedMs += EXECUTION_PULSE_MS) >= DIAMOND_MAX_SCAN_MS &&
                 this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
                 // A scan window is a diagnostic checkpoint, not a session stop.
                 // Keep the live feed subscribed and continue waiting for a fresh,
                 // quote-aligned opportunity; never force a purchase to end a scan.
-                this.diamondScanStartedAt = Date.now();
+                this.diamondScanElapsedMs = 0;
                 this.lastReason = 'Diamond completed a 45-second observation window without a qualified entry. Live scanning continues automatically; no trade was forced.';
                 this.publish();
             }
@@ -846,7 +845,7 @@ export class StrategyBotSession {
         if (this.sniperParity) {
             this.nextEntryAllowedAt = Date.now() + (pnl < 0 ? 30_000 : pnl > 0 ? 2_000 : 10_000);
             this.persistCooldown();
-            this.diamondScanStartedAt = Date.now();
+            this.diamondScanElapsedMs = 0;
         }
         this.rollRiskDay();
         this.risk.settled(pnl);
