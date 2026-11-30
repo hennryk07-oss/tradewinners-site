@@ -27,10 +27,15 @@ describe('Flash Digit Matches background intelligence', () => {
   });
 
   it('labels its score as signal strength rather than next-tick probability', () => {
-    const samples = Array.from({ length: 600 }, (_, index) => ({
+    const samples = Array.from({ length: 480 }, (_, index) => ({
       quote: 100 + index * 0.01, epoch: index + 1, digit: index % 10,
     }));
+    for (let index = 0; index < 120; index++) {
+      const digit = index >= 115 ? 7 : index % 4 === 0 ? 7 : index % 6;
+      samples.push({ quote: 105 + index * 0.01, epoch: 481 + index, digit });
+    }
     const result = analyzeFlashDigitMatches(samples, 80);
+    expect(result.selected).not.toBeNull();
     expect(result.reason).toMatch(/not a next-tick win probability/i);
   });
 });
