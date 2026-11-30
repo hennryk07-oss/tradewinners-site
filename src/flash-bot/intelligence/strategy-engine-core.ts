@@ -104,7 +104,7 @@ export function buildStrategyProposalRequests(
     if (strategyId === 'over2' && durationTicks !== 1) throw new Error('Flash AI Over/Under is configured for exactly one tick.');
     if (strategyId === 'over2' && (!config.flashDirection || !Number.isInteger(config.flashBarrier) ||
         (config.flashDirection === 'OVER' && (config.flashBarrier! < 0 || config.flashBarrier! > 8)) ||
-        (config.flashDirection === 'UNDER' && (config.flashBarrier! < 1 || config.flashBarrier! > 9))) {
+        (config.flashDirection === 'UNDER' && (config.flashBarrier! < 1 || config.flashBarrier! > 9)))) {
         throw new Error('Flash AI requires an Over barrier from 0–8 or an Under barrier from 1–9.');
     }
     if (strategyId === 'flash-combo' && (config.symbol !== '1HZ10V' || durationTicks !== 1)) {
