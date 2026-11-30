@@ -238,7 +238,7 @@ export class StrategyMarketScanner {
                 this.historyRequests.set(historyId, contractSymbol);
                 market.historyStatus = 'PENDING';
                 market.historyRequestedAt = now;
-                if (!send({ ticks_history: contractSymbol, count: this.strategyId === 'over2' ? FLASH_HISTORY_COUNT : HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
+                if (!send({ ticks_history: contractSymbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
                     this.historyRequests.delete(historyId);
                     market.historyStatus = 'FAILED';
                     market.reason = 'Historical request could not be sent; live ticks can still build evidence.';
