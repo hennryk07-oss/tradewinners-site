@@ -75,6 +75,10 @@ type PendingProposal = {
     buyRequestId?: number;
     candidate?: StrategyTradeCandidate;
     createdAt: number;
+    /** Live parity captured when Diamond requested this proposal. */
+    signalDigit?: number;
+    signalParity?: 'EVEN' | 'ODD';
+    signalEpoch?: number;
 };
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 
@@ -288,7 +292,24 @@ export class StrategyBotSession {
         }
 
         const scan = this.scanner.handleMessage(data, this.send);
-        if (data.msg_type === 'tick' && scan !== null) this.lastLiveTickAt = Date.now();
+        if (data.msg_type === 'tick' && scan !== null) {
+            this.lastLiveTickAt = Date.now();
+            // Diamond must abandon an in-flight quote as soon as the live parity flips.
+            // The next execution pulse will request a quote for the newly observed parity.
+            if (this.sniperParity && this.strategyId === 'parity' && this.pending &&
+                String(data.tick?.symbol ?? '') === this.pending.symbol) {
+                const liveSamples = this.scanner.getSamples(this.pending.symbol);
+                const liveTick = liveSamples[liveSamples.length - 1];
+                const liveParity = liveTick ? (liveTick.digit % 2 === 0 ? 'EVEN' : 'ODD') : null;
+                if (liveTick && this.pending.signalParity && liveParity !== this.pending.signalParity) {
+                    if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
+                    this.forgetProposalSubscriptions(this.pending);
+                    this.pending = null;
+                    this.phase = this.active ? 'SCANNING' : 'STOPPED';
+                    this.lastReason = 'Live parity flipped to ' + liveParity + ' before the quote completed. Old ' + (liveParity === 'EVEN' ? 'ODD' : 'EVEN') + ' proposal cancelled; refreshing for ' + liveParity + '.';
+                }
+            }
+        }
         if (scan && this.active) this.tryRequestProposal();
 
         if (data.error && this.pending) {
@@ -527,7 +548,16 @@ export class StrategyBotSession {
             requestIds.set(reqId, contractType);
             byContract.set(contractType, { ...request, req_id: reqId });
         });
-        this.pending = { symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(), quotes: {}, subscriptionIds: new Set(), createdAt: Date.now() };
+        const proposalSignalTick = samples[samples.length - 1];
+        this.pending = {
+            symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(),
+            quotes: {}, subscriptionIds: new Set(), createdAt: Date.now(),
+            ...(isSniperParity && proposalSignalTick ? {
+                signalDigit: proposalSignalTick.digit,
+                signalParity: proposalSignalTick.digit % 2 === 0 ? 'EVEN' as const : 'ODD' as const,
+                signalEpoch: proposalSignalTick.epoch,
+            } : {}),
+        };
         this.lastProposalAt = Date.now();
         this.selectedMarket = market.symbol;
         if (this.proposalTimeout) clearTimeout(this.proposalTimeout);
@@ -578,7 +608,7 @@ export class StrategyBotSession {
         }
         const latestSample = latestSamples[latestSamples.length - 1];
         const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
-        if (!latestSample || !Number.isInteger(latestSample.digit) || latestAgeSeconds > 5) {
+        if (!latestSample || !Number.isInteger(latestSample.digit) || latestAgeSeconds > (this.sniperParity && this.strategyId === 'parity' ? 2 : 5)) {
             this.lastReason = 'Latest market tick is missing or stale; discarding this quote pair and continuing the scan.';
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
@@ -602,10 +632,14 @@ export class StrategyBotSession {
         if (candidate && sniperAnalysis) {
             const expectedParityContract = latestSample.digit % 2 === 0 ? 'DIGITEVEN' : 'DIGITODD';
             const quotedSpotTime = Number(pending.quotes[candidate.contractType]?.spot_time);
-            const tickQuoteAge = Math.abs(quotedSpotTime - latestSample.epoch);
-            if (!sniperAnalysis.entryEligible || candidate.contractType !== expectedParityContract ||
-                !Number.isFinite(quotedSpotTime) || tickQuoteAge > 1.5) {
-                this.lastReason = 'Live parity or market tick changed while the quote was in flight. Stale proposal discarded; no late purchase sent.';
+            const signalParity = latestSample.digit % 2 === 0 ? 'EVEN' : 'ODD';
+            const signalStillCurrent = pending.signalParity === signalParity &&
+                pending.signalDigit === latestSample.digit && pending.signalEpoch === latestSample.epoch;
+            // Deriv's proposal spot_time must identify the exact tick used for the
+            // parity decision. A nearby timestamp is not sufficient for a one-tick trade.
+            if (!sniperAnalysis.entryEligible || !signalStillCurrent || candidate.contractType !== expectedParityContract ||
+                !Number.isFinite(quotedSpotTime) || quotedSpotTime !== latestSample.epoch) {
+                this.lastReason = 'Live digit, parity, or Deriv quote timestamp changed while the proposal was in flight. Stale proposal discarded; no late purchase sent.';
                 this.forgetProposalSubscriptions(pending); this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
             }
