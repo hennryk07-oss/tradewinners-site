@@ -29,6 +29,8 @@ type MarketState = {
     rejectedContracts: { contractType: string; reason: string }[];
     historyStatus: StrategyMarketSnapshot['historyStatus'];
     historyRequestedAt: number | null;
+    subscriptionRequestedAt: number | null;
+    subscriptionAttempts: number;
     reason: string | null;
 };
 
@@ -91,7 +93,8 @@ export class StrategyMarketScanner {
         this.symbols = [...new Set(symbols.map(symbol => symbol.trim()).filter(symbol => /^[A-Z0-9_]+$/.test(symbol)))].slice(0, 13);
         this.symbols.forEach(symbol => this.markets.set(symbol, {
             symbol, connection: 'OFFLINE', samples: [], latestQuote: null, latestEpoch: null, pipSize: null,
-            availableContracts: [], rejectedContracts: [], historyStatus: 'NOT_REQUESTED', historyRequestedAt: null, reason: null,
+            availableContracts: [], rejectedContracts: [], historyStatus: 'NOT_REQUESTED', historyRequestedAt: null,
+            subscriptionRequestedAt: null, subscriptionAttempts: 0, reason: null,
         }));
     }
 
@@ -106,6 +109,8 @@ export class StrategyMarketScanner {
             market.rejectedContracts = [];
             market.historyStatus = 'NOT_REQUESTED';
             market.historyRequestedAt = null;
+            market.subscriptionRequestedAt = null;
+            market.subscriptionAttempts = 0;
             market.reason = null;
         });
         this.active = true;
@@ -166,6 +171,20 @@ export class StrategyMarketScanner {
                     market.reason = 'Deriv market discovery timed out after ' + MAX_SCAN_REQUEST_ATTEMPTS + ' attempts. Reconnect Deriv and restart the bot.';
                 });
                 return;
+            }
+        }
+        for (const market of this.markets.values()) {
+            if (market.connection !== 'VERIFYING' || market.subscriptionRequestedAt === null ||
+                now - market.subscriptionRequestedAt < DISCOVERY_TIMEOUT_MS) continue;
+            if (market.subscriptionAttempts < MAX_SCAN_REQUEST_ATTEMPTS &&
+                send({ ticks: market.symbol, subscribe: 1 })) {
+                market.subscriptionAttempts += 1;
+                market.subscriptionRequestedAt = now;
+                market.reason = 'Live tick stream did not respond; retrying subscription (' + market.subscriptionAttempts + ' of ' + MAX_SCAN_REQUEST_ATTEMPTS + ').';
+            } else {
+                market.connection = 'UNAVAILABLE';
+                market.subscriptionRequestedAt = null;
+                market.reason = 'Live tick stream did not respond after ' + MAX_SCAN_REQUEST_ATTEMPTS + ' attempts. Market skipped; no order was sent.';
             }
         }
         for (const [requestId, symbol] of [...this.contractRequests.entries()]) {
@@ -294,6 +313,9 @@ export class StrategyMarketScanner {
                     if (!send({ ticks: symbol, subscribe: 1 })) {
                         market.connection = 'UNAVAILABLE';
                         market.reason = 'Could not subscribe to live market prices.';
+                    } else {
+                        market.subscriptionRequestedAt = now;
+                        market.subscriptionAttempts = 1;
                     }
                 }
             });
@@ -334,6 +356,8 @@ export class StrategyMarketScanner {
                 }
                 if (send({ ticks: contractSymbol, subscribe: 1 })) {
                     market.connection = 'VERIFYING';
+                    market.subscriptionRequestedAt = now;
+                    market.subscriptionAttempts = 1;
                 } else {
                     market.connection = 'UNAVAILABLE';
                     market.reason = 'Could not subscribe to live market ticks.';
@@ -377,6 +401,8 @@ export class StrategyMarketScanner {
             const market = this.markets.get(String(data.tick.symbol));
             if (!market || (market.connection !== 'VERIFYING' && market.connection !== 'SUBSCRIBED')) return null;
             if (data.subscription?.id) market.subscriptionId = String(data.subscription.id);
+            market.subscriptionRequestedAt = null;
+            market.subscriptionAttempts = 0;
             const quote = Number(data.tick.quote), epoch = Number(data.tick.epoch);
             const pipSize = Number.isInteger(Number(data.tick.pip_size)) && data.tick.pip_size !== undefined
                 ? Number(data.tick.pip_size) : market.pipSize;
