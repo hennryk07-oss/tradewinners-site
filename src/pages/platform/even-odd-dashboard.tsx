@@ -119,7 +119,7 @@ export default function EvenOddDashboard() {
         disconnectHandled = true;
         if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
         socketRef.current = null;
-        sessionRef.current?.stop('Deriv connection lost. Automation stopped; reconnecting safely.');
+        sessionRef.current?.setConnected(false);
         sessionRef.current = null;
         setConnecting(false);
         setError(message + ' Attempting to restore the Deriv connection.');
@@ -214,6 +214,14 @@ export default function EvenOddDashboard() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not restore Deriv authorization.');
       setStatus('Account authorization needs attention');
+      if (getAuthInfo()?.access_token && reconnectTimerRef.current === null && reconnectAttemptsRef.current < 5) {
+        const attempt = ++reconnectAttemptsRef.current;
+        const delay = Math.min(30000, 1000 * (2 ** (attempt - 1)));
+        reconnectTimerRef.current = window.setTimeout(() => {
+          reconnectTimerRef.current = null;
+          void restoreSessionRef.current();
+        }, delay);
+      }
     } finally {
       restoringRef.current = false;
     }
