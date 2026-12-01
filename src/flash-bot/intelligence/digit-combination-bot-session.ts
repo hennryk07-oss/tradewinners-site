@@ -18,6 +18,7 @@ type Pending = {
     buyRequestId?: number;
     signalDigit?: number;
     signalEpoch?: number;
+    duration?: 1 | 2;
 };
 type Active = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 const PROPOSAL_TIMEOUT_MS = 5000;
@@ -179,6 +180,7 @@ export class DigitComboBotSession {
                         contract_type: String(echo.contract_type || ''), underlying_symbol: String(echo.underlying_symbol || ''),
                         spot_time: data.proposal.spot_time, valid_to: data.proposal.valid_to,
                         ...(echo.barrier !== undefined ? { barrier: echo.barrier } : {}),
+                        ...(echo.duration !== undefined ? { duration: echo.duration } : {}),
                     };
                 } else this.reason = 'Deriv returned no proposal ID for ' + type + '.';
                 if (this.allReceived()) this.finishEvaluation();
@@ -247,7 +249,8 @@ export class DigitComboBotSession {
         }
         const signalKey = cursorUnder7 && latest ? market.symbol + ':' + latest.epoch + ':' + latest.digit : null;
         if (signalKey && signalKey === this.lastCursorSignalKey) return;
-        const requests = buildDigitComboProposalRequests(this.strategyId, { symbol: market.symbol, stake: this.config.stake, currency: this.currency })
+        const duration: 1 | 2 = triggeredContractType ? 2 : 1;
+        const requests = buildDigitComboProposalRequests(this.strategyId, { symbol: market.symbol, stake: this.config.stake, currency: this.currency, duration })
             .filter(request => !triggeredContractType || request.contract_type === triggeredContractType);
         if (triggeredContractType && (requests.length !== 1 || requests[0].contract_type !== 'DIGITUNDER' || String(requests[0].barrier) !== '7')) {
             this.active = false; this.scanner.stop(this.send); this.phase = 'STOPPED';
@@ -262,14 +265,14 @@ export class DigitComboBotSession {
         });
         this.pending = {
             symbol: market.symbol, samples, requestIds: ids, received: new Set(), quotes: {}, subscriptions: new Set(),
-            ...(triggeredContractType && latest ? { signalDigit: latest.digit, signalEpoch: latest.epoch } : {}),
+            ...(triggeredContractType && latest ? { signalDigit: latest.digit, signalEpoch: latest.epoch, duration } : {}),
         };
         if (this.proposalTimeout) clearTimeout(this.proposalTimeout);
         this.proposalTimeout = setTimeout(() => this.expirePendingProposal(), PROPOSAL_TIMEOUT_MS);
         if (signalKey) this.lastCursorSignalKey = signalKey;
         this.selectedMarket = market.symbol; this.lastProposalAt = Date.now(); this.phase = 'REQUESTING_QUOTES';
         this.reason = triggeredContractType
-            ? 'Hybrid AI confirmed live digit 9; requesting a fresh one-tick Digit Under 7 quote.'
+            ? 'Hybrid AI confirmed live digit 9; requesting a fresh two-tick Digit Under 7 quote.'
             : 'Requesting streamed quotes for both exact digit-combination contract legs.';
         if (!sent.every(request => this.send(request))) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
@@ -297,6 +300,7 @@ export class DigitComboBotSession {
         const pending = this.pending;
         const evaluation = evaluateDigitComboStrategy(this.strategyId, this.scanner.getSamples(pending.symbol), pending.quotes, {
             symbol: pending.symbol, stake: this.config.stake, currency: this.currency,
+            ...(pending.duration ? { duration: pending.duration } : {}),
             ...(pending.signalDigit === 9 ? { triggeredContractType: 'DIGITUNDER' as const } : {}),
         });
         const candidate = evaluation.candidate;
