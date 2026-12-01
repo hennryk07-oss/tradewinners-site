@@ -59,7 +59,7 @@ export type StrategyEngineEvaluation = {
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
-    over2: ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'],1
+    over2: ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
