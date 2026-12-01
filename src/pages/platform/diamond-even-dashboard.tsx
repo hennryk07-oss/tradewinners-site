@@ -4,6 +4,7 @@ import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
 import './diamond-even-dashboard.scss';
+import TargetProfitCelebration from './target-profit-celebration';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const DIAMOND_MARKETS = [
@@ -62,6 +63,9 @@ export default function DiamondEvenDashboard() {
   const socketRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const restoringRef = useRef(false);
+  const [targetProfitCelebrationOpen, setTargetProfitCelebrationOpen] = useState(false);
+  const targetSessionWasActive = useRef(false);
+  const targetCelebrationShown = useRef(false);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptsRef = useRef(0);
 
@@ -313,7 +317,23 @@ export default function DiamondEvenDashboard() {
   const modeAccounts = accounts.filter(item => item.account_type === accountMode);
   const currency = snapshot.currency || account?.currency || 'USD';
 
+  useEffect(() => {
+    if (snapshot.active) {
+      targetSessionWasActive.current = true;
+      targetCelebrationShown.current = false;
+      return;
+    }
+    const target = Number(settings.targetProfit);
+    if (targetSessionWasActive.current && !targetCelebrationShown.current && target > 0 &&
+        snapshot.dailyNet >= target && snapshot.lastReason.toLowerCase().includes('target profit reached')) {
+      targetCelebrationShown.current = true;
+      setTargetProfitCelebrationOpen(true);
+    }
+  }, [snapshot.active, snapshot.dailyNet, snapshot.lastReason, settings.targetProfit]);
+
   return (
+    <>
+      <TargetProfitCelebration open={targetProfitCelebrationOpen} botName="Diamond Bot" onClose={() => setTargetProfitCelebrationOpen(false)} />
     <main className="seven-diamond-even">
       <header className="seven-diamond-even__topbar"><Link to="/" className="seven-diamond-even__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>DIAMOND BOT WORKSPACE</small></span></Link><nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav></header>
       <div className="seven-diamond-even__content">
@@ -363,5 +383,6 @@ export default function DiamondEvenDashboard() {
         <p>Connect through Deriv secure authorization. No API token is entered or displayed. Diamond Bot is isolated from SmartTrader Diamond and Flash AI. It compares fresh one-tick DIGITEVEN and DIGITODD quotes; the latest digit is not a prediction of the next tick. Diamond automatically compares both fresh one-tick parity quotes and can retain the recent winning side when live quote scores are close, while switching when the market quote advantage is clear. Martingale is optional, manually controlled, and capped at one 1.5× step by the two-loss stop. Keep Demo selected while verifying execution.</p><button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>DONE</button>
       </section></div>}
     </main>
+    </>
   );
 }
