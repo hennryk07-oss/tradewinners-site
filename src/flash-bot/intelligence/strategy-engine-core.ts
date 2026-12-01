@@ -255,7 +255,7 @@ export function evaluateStrategyEngine(
             strategyId, contractType, symbol: config.symbol, stake: config.stake, durationTicks,
             proposalId: quote.id!, askPrice: validation.cost, payout: validation.payout,
             breakEvenProbability, conservativeExpectedNet, evidence,
-            ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'AUTO' || config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashBarrier } : {}),
+            ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashBarrier } : {}),
             ...(strategyId === 'in-out' && config.barriers ? { barriers: config.barriers } : {}),
         });
     }
