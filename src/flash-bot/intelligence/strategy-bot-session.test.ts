@@ -499,6 +499,8 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(proposals.map(item => Number(item.barrier))).toEqual([2, 7]);
         expect(proposals.map(item => Number(item.amount))).toEqual([0.18, 0.17]);
         expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-paired-ticks' }, tick: { symbol: '1HZ10V', quote: 100.14, epoch: now + 1, pip_size: 2 } });
+        expect(sent.filter(item => item.proposal === 1)).toHaveLength(2);
 
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'flash-paired-proposal-' + index },
