@@ -155,7 +155,7 @@ function App() {
                         sessionStorage.removeItem('tw_smarttrader_auth_error');
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
-                        window.history.replaceState({}, '', '/smart-trader');
+                        window.history.replaceState({}, '', '/');
                         window.dispatchEvent(new PopStateEvent('popstate'));
                         window.dispatchEvent(new Event('tw-smarttrader-authorized'));
                         return;
@@ -175,7 +175,7 @@ function App() {
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
                     }
-                    window.history.replaceState({}, '', strategyReturnTo || primeReturnTo || '/bots');
+                    window.history.replaceState({}, '', '/');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
@@ -193,7 +193,7 @@ function App() {
                 if (smartTraderAuthorizationPending) {
                     sessionStorage.removeItem('tw_smarttrader_oauth_pending');
                     sessionStorage.setItem('tw_smarttrader_auth_error', error instanceof Error ? error.message : 'SmartTrader authorization failed.');
-                    window.history.replaceState({}, '', '/smart-trader');
+                    window.history.replaceState({}, '', '/');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('tw-smarttrader-auth-failed'));
                 }
