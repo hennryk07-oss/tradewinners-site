@@ -2,10 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import './platform.scss';
 import './platform-install.scss';
-import smartTraderAndroid from './robot-portraits/smart-trader-android.svg';
-import diamondAndroid from './robot-portraits/diamond-android.svg';
-import flashAndroid from './robot-portraits/flash-ai-android.svg';
-import hybridAndroid from './robot-portraits/hybrid-ai-android.svg';
 
 type BotCard = {
   title: string;
@@ -14,8 +10,8 @@ type BotCard = {
   href: string;
   accent: 'mint' | 'violet' | 'blue' | 'orange';
   symbol: string;
-  image: string;
-  imageAlt: string;
+  tier: 'VIP' | 'FREE';
+  botKey?: 'smart-trader' | 'hybrid-ai' | 'flash-ai';
   tag: string;
   action: string;
 };
@@ -27,10 +23,9 @@ const bots: BotCard[] = [
     description: 'Live Deriv market monitoring, contract selection and controlled strategy execution in your dedicated Smart Trader workspace.',
     href: '/smart-trader',
     accent: 'mint',
-    symbol: 'S7',
-    image: smartTraderAndroid,
-    imageAlt: 'Original SEVEN 7 female android artwork in teal and emerald armor for Smart Trader',
-    tag: 'CORE WORKSPACE',
+    symbol: 'S',
+    tier: 'VIP', botKey: 'smart-trader',
+    tag: 'VIP ACCESS',
     action: 'Open Smart Trader',
   },
   {
@@ -39,10 +34,9 @@ const bots: BotCard[] = [
     description: 'An independent parity workspace that selects Even or Odd from current Deriv tick conditions, with its own account connection and session risk controls.',
     href: '/diamond-even',
     accent: 'violet',
-    symbol: '◆',
-    image: diamondAndroid,
-    imageAlt: 'Original SEVEN 7 female android artwork in violet diamond-inspired armor',
-    tag: 'DIAMOND SERIES',
+    symbol: 'D',
+    tier: 'FREE',
+    tag: 'FREE ACCESS',
     action: 'Open Diamond Bot',
   },
   {
@@ -52,21 +46,19 @@ const bots: BotCard[] = [
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',
-    image: flashAndroid,
-    imageAlt: 'Original SEVEN 7 female android artwork in electric blue armor for Flash AI',
-    tag: 'AI WORKSPACE',
+    tier: 'VIP', botKey: 'flash-ai',
+    tag: 'VIP ACCESS',
     action: 'Open Flash AI',
   },
   {
     title: 'Hybrid AI',
     eyebrow: 'UNDER 7 · ADAPTIVE INTELLIGENCE',
     description: 'Hybrid AI uses a last digit of 9 as entry confirmation before Under 7 execution. Its integrated controls are available inside Smart Trader.',
-    href: '/smart-trader',
+    href: '/smart-trader?bot=hybrid',
     accent: 'orange',
-    symbol: '∞',
-    image: hybridAndroid,
-    imageAlt: 'Original SEVEN 7 female android artwork in warm gold and copper armor for Hybrid AI',
-    tag: 'SMART TRADER SUITE',
+    symbol: 'H',
+    tier: 'VIP', botKey: 'hybrid-ai',
+    tag: 'VIP ACCESS',
     action: 'Open Hybrid AI',
   },
 ];
@@ -76,18 +68,35 @@ const Platform = () => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [installedBots, setInstalledBots] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('seven7_installed_bots') || '[]'); } catch { return []; } });
   const [installProgress, setInstallProgress] = useState<Record<string, number>>({});
+  const [pendingBot, setPendingBot] = useState<BotCard | null>(null);
+  const [accessCode, setAccessCode] = useState('');
+  const [accessError, setAccessError] = useState('');
+  const [accessBusy, setAccessBusy] = useState(false);
   const installTimers = useRef<Record<string, number>>({});
 
   useEffect(() => {
     let active = true;
-    fetch('/api/seven7/me', { credentials: 'same-origin' })
+    fetch('/api/smart-trader/access', { credentials: 'same-origin', cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
-      .then(data => { if (active) setIsAdmin(data?.member?.role === 'admin'); })
+      .then(data => { if (active) setIsAdmin(data?.authorized === true); })
       .catch(() => { if (active) setIsAdmin(false); });
     return () => { active = false; };
   }, []);
 
   const closeMenu = () => setMenuOpen(false);
+  const redeemBotCode = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!pendingBot?.botKey) return;
+    setAccessBusy(true); setAccessError('');
+    try {
+      const response = await fetch('/api/vip-bots/access', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'redeem', bot: pendingBot.botKey, code: accessCode.trim() }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'This code could not unlock the selected bot.');
+      setInstalledBots(current => { const next = current.includes(pendingBot.title) ? current : [...current, pendingBot.title]; try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch {} return next; });
+      setPendingBot(null); setAccessCode('');
+    } catch (error) { setAccessError(error instanceof Error ? error.message : 'Code verification failed.'); }
+    finally { setAccessBusy(false); }
+  };
 
   const installBot = (title: string) => {
     if (installedBots.includes(title) || installTimers.current[title]) return;
@@ -99,11 +108,17 @@ const Platform = () => {
       if (progress >= 100) {
         window.clearInterval(installTimers.current[title]);
         delete installTimers.current[title];
-        setInstalledBots(current => {
-          const next = current.includes(title) ? current : [...current, title];
-          try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch { /* Installation remains available for this page session. */ }
-          return next;
-        });
+        const selected = bots.find(item => item.title === title);
+        if (!selected || selected.tier === 'FREE') {
+          setInstalledBots(current => { const next = current.includes(title) ? current : [...current, title]; try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch {} return next; });
+        } else {
+          fetch('/api/vip-bots/access?bot=' + encodeURIComponent(selected.botKey || ''), { credentials: 'same-origin', cache: 'no-store' })
+            .then(response => response.ok ? response.json() : null)
+            .then(data => {
+              if (data?.authorized) setInstalledBots(current => { const next = current.includes(title) ? current : [...current, title]; try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch {} return next; });
+              else { setPendingBot(selected); setAccessCode(''); setAccessError(''); }
+            }).catch(() => { setPendingBot(selected); setAccessError('Could not verify access. Please try again.'); });
+        }
       }
     }, 24);
   };
@@ -187,13 +202,11 @@ const Platform = () => {
             return (
               <article key={bot.title} className={`tw-bot-card tw-${bot.accent}`}>
                 <div className="tw-bot-card-top">
-                  <span className="tw-bot-tag">{bot.tag}</span>
+                  <span className={'tw-bot-tag tw-tier-' + bot.tier.toLowerCase()}>{bot.tier}</span>
                   <span className="tw-bot-index">0{index + 1}</span>
                 </div>
-                <div className="tw-bot-photo">
-                  <img src={bot.image} alt={bot.imageAlt} loading="lazy"/>
-                  <span className="tw-bot-photo-brand"><b>{bot.symbol}</b> SEVEN 7</span>
-                  <span className="tw-bot-photo-glow" aria-hidden="true"/>
+                <div className={'tw-bot-emblem tw-emblem-' + bot.accent} aria-label={bot.title + ' logo'}>
+                  <span>{bot.symbol}</span><i aria-hidden="true"/><small>{bot.title.toUpperCase()}</small>
                 </div>
                 <div className="tw-bot-card-copy">
                   <p>{bot.eyebrow}</p>
@@ -204,7 +217,7 @@ const Platform = () => {
                   <Link to={bot.href} className="tw-bot-install-action is-installed"><strong>Explore Bot</strong><span>↗</span></Link>
                 ) : (
                   <button type="button" className="tw-bot-install-action" onClick={() => installBot(bot.title)} disabled={progress !== undefined}>
-                    <strong>{progress !== undefined ? `Installing · ${progress}%` : `Install ${bot.title}`}</strong><span>{progress !== undefined ? `${progress}%` : '↓'}</span>
+                    <strong>{progress !== undefined ? `Preparing · ${progress}%` : `Download ${bot.title}`}</strong><span>{progress !== undefined ? `${progress}%` : '↓'}</span>
                     {progress !== undefined && <i className="tw-bot-install-progress"><b style={{ width: `${progress}%` }}/></i>}
                   </button>
                 )}
@@ -214,6 +227,18 @@ const Platform = () => {
         </div>
       </section>
 
+      {pendingBot && <div className="tw-vip-modal-backdrop" role="presentation">
+        <section className="tw-vip-modal" role="dialog" aria-modal="true" aria-labelledby="tw-vip-title">
+          <button type="button" className="tw-vip-close" onClick={() => setPendingBot(null)} aria-label="Close">×</button>
+          <span className="tw-vip-modal-mark">7</span><p className="tw-vip-modal-kicker">PRIVATE VIP ACCESS</p>
+          <h2 id="tw-vip-title">Unlock {pendingBot.title}</h2>
+          <p>Enter the unique access code issued for this bot. Codes for other bots will not work here.</p>
+          <form onSubmit={redeemBotCode}><label htmlFor="tw-vip-code">Bot access code</label>
+            <input id="tw-vip-code" type="password" autoComplete="off" value={accessCode} onChange={event => setAccessCode(event.target.value)} placeholder="Enter your private code" required minLength={20}/>
+            {accessError && <small role="alert">{accessError}</small>}
+            <button type="submit" disabled={accessBusy}>{accessBusy ? 'VERIFYING CODE…' : 'UNLOCK BOT'}</button>
+          </form><small className="tw-vip-modal-note">Need a code? Contact SEVEN 7 Customer Care.</small>
+        </section></div>}
       <section className="tw-christmas" id="christmas">
         <div className="tw-christmas-stars" aria-hidden="true"><i>✦</i><i>✧</i><i>✦</i><i>✧</i><i>✦</i></div>
         <div className="tw-christmas-copy">
