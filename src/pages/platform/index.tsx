@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import './platform.scss';
+import './platform-install.scss';
 import smartTraderAndroid from './robot-portraits/smart-trader-android.svg';
 import diamondAndroid from './robot-portraits/diamond-android.svg';
 import flashAndroid from './robot-portraits/flash-ai-android.svg';
