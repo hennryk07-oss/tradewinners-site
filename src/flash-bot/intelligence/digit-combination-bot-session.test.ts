@@ -41,7 +41,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'proposal-sub-' + index },
             proposal: { id: 'proposal-' + index, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: request.contract_type, underlying_symbol: request.underlying_symbol, barrier: request.barrier },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: request.underlying_symbol, barrier: request.barrier, duration: request.duration },
         }));
     };
 
