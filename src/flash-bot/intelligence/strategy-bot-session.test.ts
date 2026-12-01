@@ -517,6 +517,13 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(session.getSnapshot().phase).toBe('OPEN_CONTRACT');
         expect(session.getSnapshot().openContractId).toBeTruthy();
         expect(sent.filter(item => item.proposal_open_contract === 1)).toHaveLength(2);
+        session.handleMessage({ msg_type: 'proposal_open_contract', proposal_open_contract: { contract_id: 70001, is_sold: 1, profit: 0.10, status: 'won' } });
+        expect(session.getSnapshot().phase).toBe('OPEN_CONTRACT');
+        session.handleMessage({ msg_type: 'proposal_open_contract', proposal_open_contract: { contract_id: 70002, is_sold: 1, profit: -0.05, status: 'lost' } });
+        expect(session.getSnapshot().completedTrades).toBe(2);
+        expect(session.getSnapshot().dailyNet).toBeCloseTo(0.05, 8);
+        expect(session.getSnapshot().phase).toBe('SCANNING');
+        expect(session.getSnapshot().lastReason).toMatch(/combined signal result: \+USD 0\.05/i);
         session.stop();
     });
 
