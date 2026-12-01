@@ -259,7 +259,7 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? (strategyId === 'over2' ? `Live digit selection chose ${config.flashDirection} ${config.flashBarrier}; the fresh one-tick quote is validated.` : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
+            ? (strategyId === 'over2' ? (config.flashMode === 'AUTO' ? `Automatic Flash compared the four fixed one-tick quotes and selected ${candidate.contractType}.` : `Manual Flash selected ${config.flashDirection} ${config.flashBarrier}; its fresh one-tick quote is validated.`) : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
             : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };
 }
