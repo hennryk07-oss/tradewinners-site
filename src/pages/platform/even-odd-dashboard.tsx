@@ -48,6 +48,30 @@ export default function EvenOddDashboard() {
   const [activeTab, setActiveTab] = useState<'bot' | 'history'>('bot');
   const socketRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StrategyBotSession | null>(null);
+  const winAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lossAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lastSoundOutcomeRef = useRef('');
+
+  const playFlashSound = (outcome: 'win' | 'loss') => {
+    const audioRef = outcome === 'win' ? winAudioRef : lossAudioRef;
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = 1;
+    audio.currentTime = 0;
+    void audio.play().catch(() => setError('Flash AI sound playback was blocked by the browser. Tap a Test sound button once, then retry.'));
+  };
+
+  const primeFlashAudio = () => {
+    try {
+      if (!winAudioRef.current) { winAudioRef.current = new Audio('/sounds/win.mp3'); winAudioRef.current.preload = 'auto'; }
+      if (!lossAudioRef.current) { lossAudioRef.current = new Audio('/sounds/loss.mp3'); lossAudioRef.current.preload = 'auto'; }
+      for (const audio of [winAudioRef.current, lossAudioRef.current]) {
+        if (!audio) continue;
+        audio.muted = true;
+        void audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
+      }
+    } catch { /* Audio must never block trading. */ }
+  };
   const restoringRef = useRef(false);
   const [targetProfitCelebrationOpen, setTargetProfitCelebrationOpen] = useState(false);
   const targetSessionWasActive = useRef(false);
@@ -188,6 +212,7 @@ export default function EvenOddDashboard() {
   };
 
   const startBot = () => {
+    primeFlashAudio();
     if (!tradeAuthorized) {
       setError('Deriv Trade permission is required. Press AUTHORIZE TRADE ACCESS and approve the Trade permission before starting.');
       return;
@@ -232,6 +257,14 @@ export default function EvenOddDashboard() {
   const currency = snapshot.currency || account?.currency || 'USD';
 
   useEffect(() => {
+    const reason = snapshot.lastReason;
+    if (!reason || reason === lastSoundOutcomeRef.current) return;
+    lastSoundOutcomeRef.current = reason;
+    if (reason.startsWith('Both contracts settled. Combined signal result: +')) playFlashSound('win');
+    else if (reason.startsWith('Both contracts settled. Combined signal result: -')) playFlashSound('loss');
+  }, [snapshot.lastReason]);
+
+  useEffect(() => {
     if (snapshot.active) {
       targetSessionWasActive.current = true;
       targetCelebrationShown.current = false;
@@ -260,8 +293,11 @@ export default function EvenOddDashboard() {
               <label>STAKE ({currency})<input type="number" min="0.02" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>SESSION STOP-LOSS ({currency}) · OPTIONAL<input type="number" min="0.01" step="0.01" placeholder="Leave blank for no limit" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <label className="seven-even-odd__martingale-field">MARTINGALE <span className="seven-even-odd__martingale-value">{settings.martingale ? '1.5× ON' : 'OFF'}</span><input className="seven-even-odd__martingale-toggle" type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES · OPTIONAL<input type="number" min="1" max="1000" step="1" placeholder="Leave blank for no limit" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+            </div>
+            <div className="seven-even-odd__control-row">
+              <div className="seven-even-odd__martingale-card"><div><b>MARTINGALE · 1.5×</b><small>{settings.martingale ? 'ON · increases the next total stake by 1.5× after a losing signal' : 'OFF · keeps the configured base stake'}</small></div><label className="seven-even-odd__switch" aria-label="Toggle Flash AI Martingale"><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/><span /></label><strong>{settings.martingale ? 'ON' : 'OFF'}</strong></div>
+              <div className="seven-even-odd__sound-card"><div><b>TRADE SOUNDS</b><small>Win and loss sounds play automatically after each paired signal settles.</small></div><div className="seven-even-odd__sound-actions"><button type="button" onClick={() => playFlashSound('win')}>▶ Test win 🏆</button><button type="button" onClick={() => playFlashSound('loss')}>▶ Test loss</button></div></div>
             </div>
             <small className="seven-even-odd__stake-note">One total stake is split between Over 2 and Under 7 for each signal. Minimum total stake: 0.02 {currency}.</small>
           </section>
