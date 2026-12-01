@@ -92,7 +92,7 @@ type ActiveContract = { id: string; symbol: string; contractType: string; subscr
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
-    over2: ['DIGITOVER', 'DIGITUNDER'],
+    over2: ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -110,7 +110,7 @@ const DIAMOND_PROPOSAL_TIMEOUT_MS = 8000;
 const DIAMOND_QUOTE_FRESHNESS_SECONDS = 5;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
 const FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS = 5000;
-const FLASH_OVER_UNDER_MINIMUM_TICKS = 30;
+const FLASH_OVER_UNDER_MINIMUM_TICKS = 1;
 
 function marketHasRequiredContracts(strategyId: NewStrategyId, available: string[], parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH'): boolean {
     if (strategyId === 'parity') {
