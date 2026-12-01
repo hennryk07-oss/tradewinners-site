@@ -72,6 +72,8 @@ const Platform = () => {
   const [accessCode, setAccessCode] = useState('');
   const [accessError, setAccessError] = useState('');
   const [accessBusy, setAccessBusy] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [accessLocked, setAccessLocked] = useState(false);
   const installTimers = useRef<Record<string, number>>({});
 
   useEffect(() => {
@@ -93,20 +95,22 @@ const Platform = () => {
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('vip');
     const requestedBot = bots.find(bot => bot.botKey === requested);
-    if (requestedBot) { setPendingBot(requestedBot); setAccessCode(''); }
+    if (requestedBot) { setPendingBot(requestedBot); setAccessCode(''); fetch('/api/vip-bots/access?bot=' + encodeURIComponent(requestedBot.botKey || ''), { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(data => { setFailedAttempts(data.attemptsUsed || 0); setAccessLocked(data.locked === true); }).catch(() => {}); }
   }, []);
 
   const closeMenu = () => setMenuOpen(false);
   const redeemBotCode = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!pendingBot?.botKey) return;
+    if (accessLocked) return;
     setAccessBusy(true); setAccessError('');
     try {
       const response = await fetch('/api/vip-bots/access', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'redeem', bot: pendingBot.botKey, code: accessCode.trim() }) });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'This code could not unlock the selected bot.');
+      if (!response.ok) { setFailedAttempts(data.attemptsUsed || failedAttempts); setAccessLocked(data.locked === true); throw new Error(data.error || 'This code could not unlock the selected bot.'); }
+      setFailedAttempts(0); setAccessLocked(false);
       setInstalledBots(current => { const next = current.includes(pendingBot.title) ? current : [...current, pendingBot.title]; try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch {} return next; });
-      setPendingBot(null); setAccessCode('');
+      setPendingBot(null); setAccessCode(''); setFailedAttempts(0); setAccessLocked(false);
     } catch (error) { setAccessError(error instanceof Error ? error.message : 'Code verification failed.'); }
     finally { setAccessBusy(false); }
   };
@@ -129,7 +133,7 @@ const Platform = () => {
             .then(response => response.ok ? response.json() : null)
             .then(data => {
               if (data?.authorized) setInstalledBots(current => { const next = current.includes(title) ? current : [...current, title]; try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch {} return next; });
-              else { setPendingBot(selected); setAccessCode(''); setAccessError(''); }
+              else { setPendingBot(selected); setAccessCode(''); setAccessError(''); setFailedAttempts(data?.attemptsUsed || 0); setAccessLocked(data?.locked === true); }
             }).catch(() => { setPendingBot(selected); setAccessError('Could not verify access. Please try again.'); });
         }
       }
@@ -243,14 +247,17 @@ const Platform = () => {
       {pendingBot && <div className="tw-vip-modal-backdrop" role="presentation">
         <section className="tw-vip-modal" role="dialog" aria-modal="true" aria-labelledby="tw-vip-title">
           <button type="button" className="tw-vip-close" onClick={() => setPendingBot(null)} aria-label="Close">×</button>
-          <span className="tw-vip-modal-mark">7</span><p className="tw-vip-modal-kicker">PRIVATE VIP ACCESS</p>
+          <span className="tw-vip-modal-mark" aria-hidden="true">{accessLocked || failedAttempts > 0 ? '🔓' : '🔒'}</span><p className="tw-vip-modal-kicker">PRIVATE VIP ACCESS · {pendingBot.title.toUpperCase()}</p>
           <h2 id="tw-vip-title">Unlock {pendingBot.title}</h2>
           <p>Enter the unique access code issued for this bot. Codes for other bots will not work here.</p>
           <form onSubmit={redeemBotCode}><label htmlFor="tw-vip-code">Bot access code</label>
-            <input id="tw-vip-code" type="password" autoComplete="off" value={accessCode} onChange={event => setAccessCode(event.target.value)} placeholder="Enter your private code" required minLength={20}/>
+            <input id="tw-vip-code" type="password" autoComplete="off" value={accessCode} onChange={event => setAccessCode(event.target.value)} placeholder="Enter your private code" required minLength={20} disabled={accessLocked}/>
+            <small className="tw-vip-attempt-count">🔒 {Math.max(0, 3 - failedAttempts)} of 3 attempts remaining</small>
             {accessError && <small role="alert">{accessError}</small>}
-            <button type="submit" disabled={accessBusy}>{accessBusy ? 'VERIFYING CODE…' : 'UNLOCK BOT'}</button>
-          </form><small className="tw-vip-modal-note">Need a code? Contact SEVEN 7 Customer Care.</small>
+            {failedAttempts > 0 && !accessLocked && <p className="tw-vip-broken-lock" role="status">🔓 Padlock broken · Incorrect code. Try again carefully.</p>}
+            {accessLocked && <p className="tw-vip-locked-message" role="alert">🔒 You have exceeded 3 attempts. Please contact Customer Care to restore access.</p>}
+            <button type="submit" disabled={accessBusy || accessLocked}>{accessBusy ? 'VERIFYING CODE…' : accessLocked ? 'ACCESS LOCKED' : 'UNLOCK BOT'}</button>
+          </form><small className="tw-vip-modal-note">Need a code or help unlocking? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small>
         </section></div>}
       <section className="tw-christmas" id="christmas">
         <div className="tw-christmas-stars" aria-hidden="true"><i>✦</i><i>✧</i><i>✦</i><i>✧</i><i>✦</i></div>
