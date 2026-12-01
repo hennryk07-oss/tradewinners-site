@@ -169,6 +169,9 @@ describe('StrategyBotSession account-mode execution guard', () => {
             history: { prices: [100.18], times: [now - 1] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-manual-under7-ticks' },
             tick: { symbol: '1HZ10V', quote: 100.18, epoch: now, pip_size: 2 } });
+        expect(sent.some(item => item.proposal === 1)).toBe(false);
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-manual-under7-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.19, epoch: now + 1, pip_size: 2 } });
         const proposal = sent.find(item => item.proposal === 1);
         expect(proposal?.contract_type).toBe('DIGITUNDER');
         expect(proposal?.barrier).toBe('7');
