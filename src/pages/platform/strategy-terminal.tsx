@@ -96,7 +96,7 @@ export default function StrategyTerminal() {
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
-                }}
+                }
                 reconnectAttemptRef.current = 0;
                 setAccount(selected);
                 setStatus(`CONNECTED · ${selected.account_type.toUpperCase()}`);
