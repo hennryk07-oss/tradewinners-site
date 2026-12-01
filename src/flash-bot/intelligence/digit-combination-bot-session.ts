@@ -320,7 +320,7 @@ export class DigitComboBotSession {
                 this.reason = 'Hybrid Under 7 final check failed: digit 9 or its exact tick-matched Deriv quote is no longer current. No purchase was sent.';
                 this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; return;
             }
-            this.reason = 'Hybrid AI digit 9 confirmation and tick-matched one-tick Under 7 proposal validated; checking account risk.';
+            this.reason = 'Hybrid AI digit 9 confirmation and tick-matched two-tick Under 7 proposal validated; checking account risk.';
         }
         if (!this.active || !this.portfolioReady || this.contract) {
             this.reason = 'Execution state changed before purchase; no contract was bought.';
