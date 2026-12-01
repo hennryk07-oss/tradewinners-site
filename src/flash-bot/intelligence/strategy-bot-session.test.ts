@@ -432,6 +432,17 @@ describe('StrategyBotSession account-mode execution guard', () => {
             session.handleMessage({ msg_type: 'balance', balance: { balance: 10, currency: 'USD' } });
             session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
             expect(session.start('demo', config).started).toBe(true);
+            const discovery = sent.find(item => item.active_symbols === 'full');
+            const now = Math.floor(Date.now() / 1000);
+            session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
+            const availability = sent.find(item => item.contracts_for === 'R_10');
+            session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+                { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITODD', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+            const history = sent.find(item => item.ticks_history === 'R_10');
+            session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.01], times: [now - 1] } });
+            session.handleMessage({ msg_type: 'tick', subscription: { id: 'diamond-scan-ticks' }, tick: { symbol: 'R_10', quote: 100.01, epoch: now, pip_size: 2 } });
             expect(session.getSnapshot().active).toBe(true);
             jest.advanceTimersByTime(45_250);
             expect(session.getSnapshot().active).toBe(true);
