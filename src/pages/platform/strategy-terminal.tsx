@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
+import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
@@ -112,10 +112,14 @@ export default function StrategyTerminal() {
         if (restoringRef.current || !validId) return;
         restoringRef.current = true;
         try {
-            const auth = getAuthInfo();
+            let auth = getAuthInfo();
             if (!auth?.access_token) {
                 setStatus(`AUTHORIZE DERIV ${accountMode.toUpperCase()} ACCOUNT`);
                 return;
+            }
+            if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30_000) {
+                if (!auth.refresh_token) throw new Error('Deriv access token expired. Please reconnect your account.');
+                auth = await refreshAccessToken(auth.refresh_token, APP_ID);
             }
             let accounts = DerivWSAccountsService.getStoredAccounts() || [];
             try { accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token); } catch { /* Fall back to the cached authorized account list. */ }

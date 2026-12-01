@@ -90,8 +90,8 @@ export function getAuthInfo(): AuthInfo | null {
   if (!raw) return null;
 
   const authInfo: AuthInfo = JSON.parse(raw);
-  if (authInfo.expires_at && Date.now() > authInfo.expires_at * 1000) {
-    return null; // Token expired
+  if (authInfo.expires_at && Date.now() > authInfo.expires_at * 1000 && !authInfo.refresh_token) {
+    return null; // Expired access token without a refresh credential
   }
   return authInfo;
 }

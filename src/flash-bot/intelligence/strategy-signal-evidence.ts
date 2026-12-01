@@ -116,7 +116,7 @@ export function evaluateStrategyEvidence(input: StrategyEvidenceInput): Strategy
     const observations = { ...empty };
     const validContract = (
         input.strategyId === 'flash-combo' && ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(input.contractType) ||
-        input.strategyId === 'over2' && ['DIGITOVER', 'DIGITUNDER'].includes(input.contractType) ||
+        input.strategyId === 'over2' && ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'].includes(input.contractType) ||
         input.strategyId === 'parity' && ['DIGITEVEN', 'DIGITODD'].includes(input.contractType) ||
         input.strategyId === 'rise-fall' && ['CALL', 'PUT'].includes(input.contractType) ||
         input.strategyId === 'asian' && ['ASIANU', 'ASIAND'].includes(input.contractType) ||
@@ -135,7 +135,7 @@ export function evaluateStrategyEvidence(input: StrategyEvidenceInput): Strategy
     if (!Number.isFinite(input.breakEvenProbability) || input.breakEvenProbability <= 0 || input.breakEvenProbability >= 1) {
         return { ...base, reason: 'A valid proposal-derived break-even probability is required.' };
     }
-    if (input.strategyId === 'over2' && (!Number.isInteger(input.digitBarrier) || input.digitBarrier! < 0 || input.digitBarrier! > 9 ||
+    if (input.strategyId === 'over2' && (input.contractType === 'DIGITOVER' || input.contractType === 'DIGITUNDER') && (!Number.isInteger(input.digitBarrier) || input.digitBarrier! < 0 || input.digitBarrier! > 9 ||
         (input.contractType === 'DIGITOVER' && input.digitBarrier! > 8) || (input.contractType === 'DIGITUNDER' && input.digitBarrier! < 1))) {
         return { ...base, reason: 'A valid Over/Under digit barrier is required.' };
     }

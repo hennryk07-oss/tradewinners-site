@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { getAuthInfo, initiateLogin } from '@/external/deriv-core';
+import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
@@ -109,10 +109,14 @@ export default function EvenOddDashboard() {
     if (restoringRef.current) return;
     restoringRef.current = true;
     try {
-      const auth = getAuthInfo();
+      let auth = getAuthInfo();
       if (!auth?.access_token) {
         setStatus('Authorize Deriv with trading permission to connect.');
         return;
+      }
+      if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30_000) {
+        if (!auth.refresh_token) throw new Error('Deriv access token expired. Please reconnect your account.');
+        auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
       const list = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
       setAccounts(list);
@@ -257,8 +261,8 @@ export default function EvenOddDashboard() {
             {predictionMode === 'MANUAL' ? <>
               <div className="seven-even-odd__prediction-directions"><button type="button" className={manualDirection === 'OVER' ? 'selected' : ''} onClick={() => { setManualDirection('OVER'); if (manualBarrier === 9) setManualBarrier(8); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DIGIT OVER</button><button type="button" className={manualDirection === 'UNDER' ? 'selected' : ''} onClick={() => { setManualDirection('UNDER'); if (manualBarrier === 0) setManualBarrier(1); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DIGIT UNDER</button></div>
               <div className="seven-even-odd__prediction-digits" aria-label="Choose digit barrier">{Array.from({ length: 10 }, (_, digit) => <button type="button" key={digit} className={manualBarrier === digit ? 'selected' : ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || (manualDirection === 'OVER' ? digit === 9 : digit === 0)} onClick={() => setManualBarrier(digit)}>{digit}</button>)}</div>
-              <p>Choose a barrier: Over accepts 0–8; Under accepts 1–9. This is the contract barrier, not a guaranteed next digit.</p>
-            </> : <p>Flash reads the latest live digits and selects a valid Over/Under direction and barrier automatically.</p>}
+              <p>Manual Under waits for a live digit above your selected barrier (for example, Under 7 waits for 8 or 9). Manual Over waits for digit 0 as entry confirmation. These are entry filters, not predictions.</p>
+            </> : <p>Automatic mode waits for digit 0 or 8/9, requests fresh one-tick quotes for Over 2, Under 8, Even and Odd, compares the valid quotes, then submits only the strongest eligible contract. It never opens all four together.</p>}
           </section>
           <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>

@@ -6,7 +6,6 @@ import {
     buildStrategyBuyRequest,
     buildStrategyProposalRequests,
     evaluateStrategyEngine,
-    selectFlashLivePrediction,
     type FlashLivePrediction,
     type InOutBarrierConfig,
     type NewStrategyId,
@@ -93,7 +92,7 @@ type ActiveContract = { id: string; symbol: string; contractType: string; subscr
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
-    over2: ['DIGITOVER', 'DIGITUNDER'],
+    over2: ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'],
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -111,7 +110,7 @@ const DIAMOND_PROPOSAL_TIMEOUT_MS = 8000;
 const DIAMOND_QUOTE_FRESHNESS_SECONDS = 5;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
 const FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS = 5000;
-const FLASH_OVER_UNDER_MINIMUM_TICKS = 30;
+const FLASH_OVER_UNDER_MINIMUM_TICKS = 1;
 
 function marketHasRequiredContracts(strategyId: NewStrategyId, available: string[], parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH'): boolean {
     if (strategyId === 'parity') {
@@ -120,7 +119,7 @@ function marketHasRequiredContracts(strategyId: NewStrategyId, available: string
             : available.includes(parityContract);
     }
     const required = CONTRACTS[strategyId];
-    return strategyId === 'flash-combo'
+    return strategyId === 'flash-combo' || strategyId === 'over2'
         ? required.every(type => available.includes(type))
         : required.some(type => available.includes(type));
 }
@@ -406,7 +405,9 @@ export class StrategyBotSession {
                         barrier: echo.barrier,
                         barrier2: echo.barrier2,
                     };
-                    if (this.strategyId === 'over2' && (String(echo.contract_type) !== contractType || Number(echo.barrier) !== this.pending.flashBarrier || contractType !== (this.pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))) {
+                    if (this.strategyId === 'over2' && this.pending.config.flashMode === 'AUTO' && ((contractType === 'DIGITOVER' && (Number(echo.barrier) !== 2 || echo.barrier2 !== undefined)) || (contractType === 'DIGITUNDER' && (Number(echo.barrier) !== 8 || echo.barrier2 !== undefined)) || ((contractType === 'DIGITEVEN' || contractType === 'DIGITODD') && (echo.barrier !== undefined || echo.barrier2 !== undefined)))) {
+                        this.lastReason = 'Deriv returned an unexpected Flash contract or barrier. That quote is discarded.';
+                    } else if (this.strategyId === 'over2' && this.pending.config.flashMode !== 'AUTO' && (String(echo.contract_type) !== contractType || Number(echo.barrier) !== this.pending.flashBarrier || contractType !== (this.pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))) {
                         this.lastReason = 'Deriv returned an Over/Under proposal with a mismatched direction or barrier. That quote is discarded.';
                     } else {
                         this.pending.quotes[contractType] = receivedQuote;
@@ -442,7 +443,7 @@ export class StrategyBotSession {
                     this.lastReason = 'Internal candidate reconciliation failed after buy acknowledgement. Stop and reconcile the portfolio.';
                 } else {
                     this.forgetProposalSubscriptions(this.pending);
-                    this.activeContract = { id, symbol: candidate.symbol, contractType: candidate.strategyId === 'over2' ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType };
+                    this.activeContract = { id, symbol: candidate.symbol, contractType: candidate.strategyId === 'over2' && (candidate.contractType === 'DIGITOVER' || candidate.contractType === 'DIGITUNDER') ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType };
                     this.risk.opened();
                     this.pending = null;
                     this.phase = 'OPEN_CONTRACT';
@@ -506,6 +507,9 @@ export class StrategyBotSession {
             stake: config.stake,
             currency: this.currency,
             barriers: config.barriers,
+            flashMode: config.flashMode,
+            flashDirection: config.flashDirection,
+            flashBarrier: config.flashBarrier,
         };
     }
 
@@ -546,27 +550,18 @@ export class StrategyBotSession {
                 this.lastReason = market.symbol + ': waiting for a fresh live tick; stale ticks cannot initiate Over/Under trades.';
                 return;
             }
-            flashPrediction = this.config.flashMode === 'MANUAL'
-                ? { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! }
-                : selectFlashLivePrediction(samples) ?? undefined;
-            if (!flashPrediction) {
-                this.phase = 'SCANNING';
-                this.lastReason = 'Collecting valid live digits before selecting an Over/Under barrier.';
-                return;
+            if (this.config.flashMode === 'MANUAL') {
+                flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! };
+                const confirmed = flashPrediction.direction === 'UNDER' ? latest.digit > flashPrediction.barrier! : latest.digit === 0;
+                if (!confirmed) { this.phase = 'SCANNING'; this.lastReason = flashPrediction.direction === 'UNDER' ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.' : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.'; return; }
+            } else if (latest.digit !== 0 && latest.digit !== 8 && latest.digit !== 9) {
+                this.phase = 'SCANNING'; this.lastReason = 'Automatic Flash is waiting for digit 0 (Over 2) or digit 8/9 (Under 8) as entry confirmation.'; return;
             }
-            const selectedContract = flashPrediction.direction === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
-            if (!market.availableContracts.includes(selectedContract)) {
-                this.phase = 'SCANNING';
-                this.lastReason = market.symbol + ': Deriv has not verified ' + selectedContract + ' for this market; no unsupported proposal will be sent.';
-                return;
-            }
-            this.selectedContractType = selectedContract + ' ' + (flashPrediction.direction === 'OVER' ? '>' : '<') + ' ' + flashPrediction.barrier;
-            const signalKey = market.symbol + ':' + latest.epoch + ':' + flashPrediction.direction + ':' + flashPrediction.barrier;
+            const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + (flashPrediction?.direction || 'AUTO');
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
-            this.lastReason = this.config.flashMode === 'MANUAL'
-                ? 'Manual prediction selected ' + flashPrediction.direction + ' ' + flashPrediction.barrier + '. Checking its fresh one-tick Deriv quote.'
-                : 'Live Digit Selection Engine chose ' + flashPrediction.direction + ' ' + flashPrediction.barrier + ' from the latest 30 digits. Checking its fresh one-tick Deriv quote.';
+            this.selectedContractType = this.config.flashMode === 'AUTO' ? 'AUTO · OVER 2 / UNDER 8 / EVEN / ODD' : (flashPrediction!.direction === 'OVER' ? 'DIGITOVER > ' : 'DIGITUNDER < ') + flashPrediction!.barrier;
+            this.lastReason = this.config.flashMode === 'AUTO' ? 'Entry confirmation found. Requesting all four fresh one-tick quotes and comparing their payout-adjusted value.' : 'Manual ' + flashPrediction!.direction + ' ' + flashPrediction!.barrier + ' entry confirmed. Checking its fresh one-tick quote.';
         }
         if (this.strategyId === 'flash-combo') {
             const flashSniper = this.evaluateHybridAnalysis(samples);
@@ -603,7 +598,7 @@ export class StrategyBotSession {
         let requests: Record<string, unknown>[];
         try {
             requests = this.strategyId === 'over2'
-                ? !flashPrediction ? [] : buildStrategyProposalRequests('over2', { ...engineConfig, flashDirection: flashPrediction.direction, flashBarrier: flashPrediction.barrier })
+                ? buildStrategyProposalRequests('over2', { ...engineConfig, flashMode: this.config.flashMode, ...(flashPrediction ? { flashDirection: flashPrediction.direction, flashBarrier: flashPrediction.barrier } : {}) })
                 : buildStrategyProposalRequests(this.strategyId, engineConfig);
             if (this.strategyId === 'parity' && this.sniperParity) {
                 requests = requests.filter(request => request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD');
@@ -613,10 +608,9 @@ export class StrategyBotSession {
                 if (requests.length !== 1) throw new Error('Parity contract firewall: only the configured parity contract may be requested.');
             }
             if (this.strategyId === 'over2') {
-                const expectedType = flashPrediction?.direction === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
-                if (requests.length !== 1 || !flashPrediction || requests.some(request => request.contract_type !== expectedType || Number(request.duration) !== 1 || request.duration_unit !== 't' || Number(request.barrier) !== flashPrediction!.barrier || 'barrier2' in request)) {
-                    throw new Error('Flash Over/Under safety lock: exactly one valid one-tick proposal for the selected direction and barrier is required.');
-                }
+                const expected = this.config.flashMode === 'AUTO' ? ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'] : [flashPrediction?.direction === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'];
+                const valid = requests.every(request => Number(request.duration) === 1 && request.duration_unit === 't' && (request.contract_type === 'DIGITOVER' ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 2 : flashPrediction?.barrier) && !('barrier2' in request) : request.contract_type === 'DIGITUNDER' ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 8 : flashPrediction?.barrier) && !('barrier2' in request) : (request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD') && !('barrier' in request) && !('barrier2' in request)));
+                if (requests.length !== expected.length || expected.some(type => !requests.some(request => request.contract_type === type)) || !valid) throw new Error('Flash AI safety lock: only fixed Over 2, Under 8, Even and Odd one-tick quotes—or the chosen manual Over/Under quote—are permitted.');
             }
             // Flash Combo is isolated to Volatility 10 (1s) and its four fixed contracts.
             if (this.strategyId === 'flash-combo') {
@@ -743,7 +737,7 @@ export class StrategyBotSession {
             pending.quotes,
             {
                 ...this.toEngineConfig(pending.symbol, pending.config),
-                ...(this.strategyId === 'over2' ? { flashDirection: pending.flashDirection, flashBarrier: pending.flashBarrier, diagnosticEvidenceOnly: true } : {}),
+                ...(this.strategyId === 'over2' ? { flashMode: pending.config.flashMode, flashDirection: pending.flashDirection, flashBarrier: pending.flashBarrier, diagnosticEvidenceOnly: true } : {}),
                 ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : {}),
             },
         );
@@ -778,16 +772,18 @@ export class StrategyBotSession {
             const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
             const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined && latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2);
-            const predictionStillMatches = candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier;
+            const predictionStillMatches = pending.config.flashMode === 'AUTO'
+                ? (candidate.contractType === 'DIGITOVER' ? candidate.digitBarrier === 2 && pending.signalDigit === 0 : candidate.contractType === 'DIGITUNDER' ? candidate.digitBarrier === 8 && (pending.signalDigit === 8 || pending.signalDigit === 9) : candidate.contractType === 'DIGITEVEN' || candidate.contractType === 'DIGITODD')
+                : candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier;
             if (!latestSample || !signalStillFresh || !predictionStillMatches || latestAgeSeconds < -2 || latestAgeSeconds > 2 || !Number.isFinite(quoteSpotTime) || pending.signalEpoch === undefined || Math.abs(quoteSpotTime - pending.signalEpoch) > 2 || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
-                this.lastReason = 'Flash Over/Under final check failed: the live tick, selected direction/barrier or tick-aligned Deriv quote is stale or mismatched. No purchase was sent.';
+                this.lastReason = 'Flash final check failed: entry confirmation, selected contract or tick-aligned Deriv quote is stale or mismatched. No purchase was sent.';
                 this.forgetProposalSubscriptions(pending);
                 this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
                 this.publish();
                 return;
             }
-            this.lastReason = 'Flash live prediction ' + pending.flashDirection + ' ' + pending.flashBarrier + ' and its fresh one-tick Deriv quote are tick-aligned; final account-risk checks are next.';
+            this.lastReason = pending.config.flashMode === 'AUTO' ? 'Flash selected ' + candidate.contractType + ' after comparing all four fresh quotes; entry confirmation and quote timestamps are aligned.' : 'Flash live prediction ' + pending.flashDirection + ' ' + pending.flashBarrier + ' and its fresh one-tick Deriv quote are tick-aligned; final account-risk checks are next.';
         }
         if (this.strategyId === 'flash-combo' && candidate) {
             const currentSamples = this.scanner.getSamples(pending.symbol);
@@ -832,7 +828,7 @@ export class StrategyBotSession {
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
-            (this.strategyId === 'over2' && ((candidate.contractType !== 'DIGITOVER' && candidate.contractType !== 'DIGITUNDER') || candidate.durationTicks !== 1 || candidate.barriers !== undefined || candidate.digitBarrier !== pending.flashBarrier || candidate.contractType !== (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))) ||
+            (this.strategyId === 'over2' && (candidate.durationTicks !== 1 || candidate.barriers !== undefined || (pending.config.flashMode === 'AUTO' ? (!['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) || (candidate.contractType === 'DIGITOVER' && candidate.digitBarrier !== 2) || (candidate.contractType === 'DIGITUNDER' && candidate.digitBarrier !== 8)) : ((candidate.contractType !== 'DIGITOVER' && candidate.contractType !== 'DIGITUNDER') || candidate.digitBarrier !== pending.flashBarrier || candidate.contractType !== (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))))) ||
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'parity' &&
