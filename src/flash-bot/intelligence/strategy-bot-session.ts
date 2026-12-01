@@ -548,7 +548,7 @@ export class StrategyBotSession {
     }
 
     private tryRequestProposal(): void {
-        if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract) return;
+        if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract || this.pairedContracts.size) return;
         if (this.sniperParity && Date.now() < this.nextEntryAllowedAt) {
             this.phase = 'SCANNING';
             this.lastReason = 'Diamond risk cooldown active after settlement. Waiting before a new independent live signal.';
