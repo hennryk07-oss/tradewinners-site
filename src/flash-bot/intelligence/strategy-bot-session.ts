@@ -141,7 +141,7 @@ function marketHasRequiredContracts(
 /**
  * Account-scoped parity execution coordinator. It never handles OAuth tokens;
  * callers supply a Deriv-authorized WebSocket URL and the verified account type.
- * One contract at a time, with bounded stake and session-risk controls.
+ * Paired Flash may hold two linked one-tick contracts; other modes retain their existing execution limits.
  */
 export class StrategyBotSession {
     private readonly strategyId: NewStrategyId;
