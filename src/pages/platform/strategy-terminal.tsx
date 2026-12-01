@@ -6,7 +6,7 @@ import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intell
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
-type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId;
+type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct';
 import './strategy-terminal.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -25,6 +25,7 @@ const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: st
 const engines: Record<TerminalStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
     ...digitComboEngines,
     ...legacyEngines,
+    'sniper-direct': { number: '08', name: 'SEVEN 7 Sniper', subtitle: 'Direct live-tick trigger · digits 3–6', contracts: 'OVER 2 + UNDER 7', duration: '1 tick', detail: 'Uses the selected live market only. A real tick ending in 3, 4, 5 or 6 triggers fresh one-tick Over 2 and Under 7 quotes, then submits both buys concurrently from one split total stake.' },
 };
 
 const initialSnapshot: StrategyBotSnapshot = {
@@ -42,6 +43,9 @@ export default function StrategyTerminal() {
     const sessionRef = useRef<StrategyBotSession | null>(null);
     const digitComboSessionRef = useRef<DigitComboBotSession | null>(null);
     const restoringRef = useRef(false);
+    const reconnectAttemptRef = useRef(0);
+    const reconnectTimerRef = useRef<number | null>(null);
+    const restoreSessionRef = useRef<(() => Promise<void>) | null>(null);
     const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
     const [sniperAnalysisDismissed, setSniperAnalysisDismissed] = useState(false);
     const [account, setAccount] = useState<DerivAccount | null>(null);
@@ -51,15 +55,21 @@ export default function StrategyTerminal() {
     const [stake, setStake] = useState('0.35');
     const [maxDailyLoss, setMaxDailyLoss] = useState('5.00');
     const [maxLosses, setMaxLosses] = useState('3');
+    const [maxDailyProfit, setMaxDailyProfit] = useState('');
+    const [selectedMarket, setSelectedMarket] = useState('R_100');
 
-    const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
+    const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string, market = selectedMarket) => {
         if (!validId) return;
         setAccount(null);
         sessionRef.current?.stop('Replacing the selected Deriv account connection.');
         digitComboSessionRef.current?.stop('Replacing the selected Deriv account connection.');
         sessionRef.current = null;
         digitComboSessionRef.current = null;
-        socketRef.current?.close();
+        const previousSocket = socketRef.current;
+        socketRef.current = null;
+        previousSocket?.close();
+        if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
         setConnecting(true);
         setStatus(`GENERATING SECURE ${selected.account_type.toUpperCase()} LINK`);
         try {
@@ -68,7 +78,16 @@ export default function StrategyTerminal() {
             socketRef.current = ws;
             ws.onopen = () => {
                 if (socketRef.current !== ws) return;
-                if (Object.prototype.hasOwnProperty.call(digitComboEngines, validId)) {
+                if (validId === 'sniper-direct') {
+                    const session = new StrategyBotSession('over2', ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, {
+                        marketSymbols: [market],
+                        loadHistory: false,
+                        riskNamespace: 'sniper-direct',
+                    });
+                    sessionRef.current = session;
+                    session.setConnected(true);
+                    session.requestAccountSync();
+                } else if (Object.prototype.hasOwnProperty.call(digitComboEngines, validId)) {
                     const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id, true);
                     digitComboSessionRef.current = session;
                     session.setConnected(true);
@@ -79,6 +98,7 @@ export default function StrategyTerminal() {
                     session.setConnected(true);
                     session.requestAccountSync();
                 }
+                reconnectAttemptRef.current = 0;
                 setAccount(selected);
                 setStatus(`CONNECTED · ${selected.account_type.toUpperCase()}`);
                 setConnecting(false);
@@ -98,15 +118,25 @@ export default function StrategyTerminal() {
                 if (socketRef.current !== ws) return;
                 sessionRef.current?.setConnected(false);
                 digitComboSessionRef.current?.setConnected(false);
-                setStatus('DISCONNECTED');
                 setConnecting(false);
+                if (validId === 'sniper-direct' && reconnectAttemptRef.current < 5) {
+                    reconnectAttemptRef.current += 1;
+                    const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 16000);
+                    setStatus('CONNECTION LOST · RECONNECTING');
+                    reconnectTimerRef.current = window.setTimeout(() => {
+                        reconnectTimerRef.current = null;
+                        void restoreSessionRef.current?.().catch(() => setStatus('RECONNECT FAILED · PRESS RECONNECT'));
+                    }, delay);
+                } else {
+                    setStatus('DISCONNECTED · PRESS RECONNECT');
+                }
             };
         } catch (error) {
             setConnecting(false);
             setStatus('CONNECTION FAILED');
             setSnapshot(old => ({ ...old, lastReason: error instanceof Error ? error.message : `Could not create the Deriv ${selected.account_type} connection.` }));
         }
-    }, [validId]);
+    }, [selectedMarket, validId]);
 
     const restoreSession = useCallback(async () => {
         if (restoringRef.current || !validId) return;
@@ -137,14 +167,18 @@ export default function StrategyTerminal() {
     }, [accountMode, connectAccount, validId]);
 
     useEffect(() => {
+        restoreSessionRef.current = restoreSession;
         void restoreSession();
         window.addEventListener('seven7-deriv-authorized', restoreSession);
         return () => {
             window.removeEventListener('seven7-deriv-authorized', restoreSession);
+            if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = null;
             sessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
             digitComboSessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
-            socketRef.current?.close();
+            const socket = socketRef.current;
             socketRef.current = null;
+            socket?.close();
         };
     }, [restoreSession]);
 
@@ -183,12 +217,19 @@ export default function StrategyTerminal() {
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
             maxConsecutiveLosses: Number(maxLosses),
-            
+            ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
+            ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
         if (accountMode === 'real' && !window.confirm('REAL ACCOUNT WARNING: This bot can place live Deriv contracts using your real funds. Losses are possible. Start this bot on the selected real account?')) return;
         const result = digitComboSessionRef.current?.start(accountMode, config) || sessionRef.current?.start(accountMode, config);
         setStatus(result?.started ? `RUNNING · ${accountMode.toUpperCase()}` : 'START BLOCKED');
         if (result?.started) setSniperAnalysisDismissed(false);
+    };
+
+    const changeSniperMarket = (symbol: string) => {
+        if (snapshot.active || snapshot.openContractId || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
+        setSelectedMarket(symbol);
+        if (account) setStatus('SWITCHING LIVE MARKET · RECONNECTING');
     };
 
     const stopBot = () => {
@@ -205,7 +246,7 @@ export default function StrategyTerminal() {
         '1HZ50V': 'Volatility 50 (1s)', '1HZ75V': 'Volatility 75 (1s)',
         '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
     };
-    const phaseLabel = snapshot.phase.replace(/_/g, ' ');
+    const phaseLabel = validId === 'sniper-direct' && snapshot.phase === 'SCANNING' ? 'WAITING FOR LIVE TICK' : snapshot.phase.replace(/_/g, ' ');
     if (!engine || !validId) {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
     }
@@ -255,8 +296,13 @@ export default function StrategyTerminal() {
                     </div>
 
                     <div className="seven-bot-workspace__settings">
-                        <label>STAKE PER TRADE ({snapshot.currency})
-                            <input type="number" min="0.01" step="0.01" value={stake} onChange={event => setStake(event.target.value)} />
+                        {validId === 'sniper-direct' && <label>LIVE MARKET
+                            <select value={selectedMarket} onChange={event => changeSniperMarket(event.target.value)} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
+                                {Object.entries(marketLabels).map(([symbol, label]) => <option key={symbol} value={symbol}>{label} · {symbol}</option>)}
+                            </select>
+                        </label>}
+                        <label>{validId === 'sniper-direct' ? 'TOTAL STAKE PER SIGNAL' : 'STAKE PER TRADE'} ({snapshot.currency})
+                            <input type="number" min={validId === 'sniper-direct' ? '0.02' : '0.01'} step="0.01" value={stake} onChange={event => setStake(event.target.value)} />
                         </label>
                         <label>MAXIMUM DAILY LOSS ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} />
@@ -264,14 +310,17 @@ export default function StrategyTerminal() {
                         <label>MAXIMUM CONSECUTIVE LOSSES
                             <input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} />
                         </label>
+                        {validId === 'sniper-direct' && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
+                            <input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} placeholder="No daily target" />
+                        </label>}
                     </div>
 
                     <div className="seven-bot-workspace__actions">
-                        <button className="is-start" onClick={startBot} disabled={!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
+                        <button className="is-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
-                    {snapshot.active && snapshot.phase === 'SCANNING' && !sniperAnalysisDismissed && <section className="seven-bot-workspace__sniper-analysis" role="status" aria-live="polite"><span className="seven-bot-workspace__sniper-orbit" aria-hidden="true"><i /></span><div><b>AI SNIPER TARGET ANALYSIS ENGINE</b><p>Scanning fresh live digits for this bot’s entry trigger. The panel will close when an entry signal is identified.</p><div className="seven-bot-workspace__sniper-track"><i /></div></div></section>}
-                    <p className="seven-bot-workspace__safety">{accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
+                    {validId !== 'sniper-direct' && snapshot.active && snapshot.phase === 'SCANNING' && !sniperAnalysisDismissed && <section className="seven-bot-workspace__sniper-analysis" role="status" aria-live="polite"><span className="seven-bot-workspace__sniper-orbit" aria-hidden="true"><i /></span><div><b>AI SNIPER TARGET ANALYSIS ENGINE</b><p>Scanning fresh live digits for this bot’s entry trigger. The panel will close when an entry signal is identified.</p><div className="seven-bot-workspace__sniper-track"><i /></div></div></section>}
+                    <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
                 </section>
 
                 <section className="seven-bot-workspace__white">
@@ -284,7 +333,11 @@ export default function StrategyTerminal() {
                         <article><small>COMPLETED TRADES</small><b>{snapshot.completedTrades}</b></article>
                         <article><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></article>
                         <article><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
-                        <article><small>OPEN CONTRACT</small><b>{snapshot.openContractId || 'None'}</b></article>
+                        {validId === 'sniper-direct' && <article><small>LIVE MARKET PRICE</small><b>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.latestQuote?.toString() ?? '—'}</b></article>}
+                        {validId === 'sniper-direct' && <article><small>LIVE LAST DIGIT</small><b>{snapshot.latestDigit ?? '—'}</b></article>}
+                        {validId === 'sniper-direct' && <article><small>RECENT WINS / LOSSES</small><b>{snapshot.history.filter(item => item.pnl > 0).length} / {snapshot.history.filter(item => item.pnl < 0).length}</b></article>}
+                        <article><small>{validId === 'sniper-direct' ? 'OPEN PAIRED CONTRACTS' : 'OPEN CONTRACT'}</small><b>{validId === 'sniper-direct' ? (snapshot.openContractIds?.join(' · ') || 'None') : (snapshot.openContractId || 'None')}</b></article>
+                        {validId === 'sniper-direct' && <article><small>SIGNAL → BUY REQUEST</small><b>{snapshot.executionLatencyMs === null || snapshot.executionLatencyMs === undefined ? '—' : snapshot.executionLatencyMs + ' ms'}</b></article>}
                     </div>
 
                     <div className="seven-bot-workspace__engine-status">

@@ -483,9 +483,45 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(result.reason).toMatch(/barrier/i);
     });
 
-    it('executes Over 2 and Under 7 together from one split stake on entry digits 3 through 6', () => {
+    it('direct Sniper subscribes only to its selected live market and never requests tick history', () => {
         const { socket, sent } = createSocket();
-        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-PAIRED');
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-SNIPER', 'demo', 'BOTH', false, {
+            marketSymbols: ['R_100'],
+            loadHistory: false,
+            riskNamespace: 'sniper-direct',
+        });
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, stake: 0.35, flashMode: 'PAIRED' }).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: 'R_100', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === 'R_100');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+            { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+        ] } });
+
+        expect(sent.some(item => item.ticks_history)).toBe(false);
+        expect(sent.some(item => item.ticks === 'R_100' && item.subscribe === 1)).toBe(true);
+        expect(sent.some(item => item.contracts_for && item.contracts_for !== 'R_100')).toBe(false);
+
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'sniper-live-ticks' }, tick: { symbol: 'R_100', quote: 100.12, epoch: now, pip_size: 2 } });
+        expect(sent.filter(item => item.proposal === 1)).toHaveLength(0);
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'sniper-live-ticks' }, tick: { symbol: 'R_100', quote: 100.13, epoch: now + 1, pip_size: 2 } });
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER']);
+        expect(proposals.map(item => Number(item.barrier))).toEqual([2, 7]);
+        session.stop();
+        expect(sent.some(item => item.forget === 'sniper-live-ticks')).toBe(true);
+    });
+
+    it.each([3, 4, 5, 6])('executes Over 2 and Under 7 together from one split stake on trigger digit %i', digit => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-PAIRED-' + digit);
         const now = Math.floor(Date.now() / 1000);
         session.selectMarket('1HZ10V');
         session.setConnected(true);
@@ -502,8 +538,8 @@ describe('StrategyBotSession account-mode execution guard', () => {
             { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
         ] } });
         const history = sent.find(item => item.ticks_history === '1HZ10V');
-        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.13], times: [now - 1] } });
-        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-paired-ticks' }, tick: { symbol: '1HZ10V', quote: 100.13, epoch: now, pip_size: 2 } });
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.10 + digit / 100], times: [now - 1] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-paired-ticks' }, tick: { symbol: '1HZ10V', quote: 100.10 + digit / 100, epoch: now, pip_size: 2 } });
 
         const proposals = sent.filter(item => item.proposal === 1);
         expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER']);
@@ -534,6 +570,56 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(session.getSnapshot().dailyNet).toBeCloseTo(0.05, 8);
         expect(session.getSnapshot().phase).toBe('SCANNING');
         expect(session.getSnapshot().lastReason).toMatch(/combined signal result: \+USD 0\.05/i);
+        session.stop();
+    });
+
+    it('deduplicates a qualifying tick and safely reconciles a one-leg buy rejection', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-SNIPER-PARTIAL', 'demo', 'BOTH', false, {
+            marketSymbols: ['R_100'],
+            loadHistory: false,
+            riskNamespace: 'sniper-direct',
+        });
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, stake: 0.35, flashMode: 'PAIRED' }).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: 'R_100', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === 'R_100');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+            { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+        ] } });
+        const tick = { msg_type: 'tick', subscription: { id: 'sniper-partial-ticks' }, tick: { symbol: 'R_100', quote: 100.13, epoch: now, pip_size: 2 } };
+        session.handleMessage(tick);
+        session.handleMessage(tick);
+        expect(sent.filter(item => item.proposal === 1)).toHaveLength(2);
+
+        const proposals = sent.filter(item => item.proposal === 1);
+        proposals.forEach((request, index) => session.handleMessage({
+            msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'sniper-partial-proposal-' + index },
+            proposal: { id: 'sniper-partial-' + request.contract_type, ask_price: request.amount, payout: Number(request.amount) * 1.8, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_100', barrier: request.barrier, duration: 1, duration_unit: 't' },
+        }));
+        const buys = sent.filter(item => 'buy' in item);
+        expect(buys).toHaveLength(2);
+        session.handleMessage({ msg_type: 'buy', req_id: buys[0].req_id, buy: { contract_id: 81001 } });
+        session.handleMessage({ msg_type: 'error', req_id: buys[1].req_id, error: { message: 'Second leg rejected by Deriv.' } });
+
+        expect(session.getSnapshot().active).toBe(false);
+        expect(session.getSnapshot().phase).toBe('OPEN_CONTRACT');
+        expect(session.getSnapshot().openContractIds).toEqual(['81001']);
+        expect(sent.filter(item => item.portfolio === 1).length).toBeGreaterThan(1);
+        expect(sent.filter(item => 'buy' in item)).toHaveLength(2);
+
+        session.handleMessage({ msg_type: 'proposal_open_contract', proposal_open_contract: { contract_id: 81001, is_sold: 1, profit: -0.18, status: 'lost' } });
+        expect(session.getSnapshot().active).toBe(false);
+        expect(session.getSnapshot().phase).toBe('STOPPED');
+        expect(sent.filter(item => 'buy' in item)).toHaveLength(2);
         session.stop();
     });
 

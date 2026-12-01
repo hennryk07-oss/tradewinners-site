@@ -44,6 +44,7 @@ const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-
 const SmartTraderAdmin = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader-admin'));
 const EvenOddDashboard = lazyWithChunkRecovery(() => import('../pages/platform/even-odd-dashboard'));
 const DiamondEvenDashboard = lazyWithChunkRecovery(() => import('../pages/platform/diamond-even-dashboard'));
+const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -83,6 +84,7 @@ const router = createBrowserRouter(
             <Route path='bots' element={<BotHub />} />
             <Route path='deriv' element={<AppRoot />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
+            <Route path='bots/sniper-direct' element={<StrategyTerminal />} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
             <Route path='smart-trader' element={<SmartTrader />} />
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
@@ -163,11 +165,11 @@ function App() {
 
                     const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
                     const primeReturnTo = sessionStorage.getItem('seven7_prime_return_to');
-                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even') {
+                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even' || strategyReturnTo === '/bots/sniper-direct') {
                         const grantedScopes = String(authInfo.scope || '').split(/[ ,]+/).filter(Boolean);
-                        if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting the Even/Odd bot.');
+                        if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting the selected bot.');
                         if (strategyReturnTo === '/diamond-even') localStorage.setItem('seven7_diamond_even_trade_authorized', '1');
-                        else localStorage.setItem('seven7_even_odd_trade_authorized', '1');
+                        else if (strategyReturnTo === '/even-odd') localStorage.setItem('seven7_even_odd_trade_authorized', '1');
                     }
                     sessionStorage.removeItem('seven7_strategy_return_to');
                     sessionStorage.removeItem('seven7_prime_return_to');
@@ -175,13 +177,18 @@ function App() {
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
                     }
-                    window.history.replaceState({}, '', '/');
+                    window.history.replaceState({}, '', strategyReturnTo === '/bots/sniper-direct' ? strategyReturnTo : '/');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
                     throw new Error('Deriv did not return any active trading accounts for this application.');
                 }
             } catch (error) {
+                if (sessionStorage.getItem('seven7_strategy_return_to') === '/bots/sniper-direct') {
+                    sessionStorage.removeItem('seven7_strategy_return_to');
+                    window.history.replaceState({}, '', '/bots/sniper-direct');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                }
                 if (sessionStorage.getItem('seven7_strategy_return_to') === '/even-odd') {
                     localStorage.removeItem('seven7_even_odd_trade_authorized');
                     window.dispatchEvent(new Event('seven7-even-odd-auth-failed'));

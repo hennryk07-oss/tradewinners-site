@@ -1,4 +1,5 @@
 import type { TickSample } from '../engine';
+import { isSniperEntryDigit } from '../sniper-engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
@@ -48,6 +49,9 @@ export type StrategyBotSnapshot = {
     marketScan?: { candidates: number; discovered: number; contractVerified: number; dataReady: number; unavailable: number };
     selectedMarket: string | null;
     openContractId: string | null;
+    openContractIds?: string[];
+    /** Signal-to-buy-request processing time; not an exchange execution guarantee. */
+    executionLatencyMs?: number | null;
     completedTrades: number;
     consecutiveLosses: number;
     dailyNet: number;
@@ -181,6 +185,7 @@ export class StrategyBotSession {
     private readonly accountType: 'demo' | 'real';
     private readonly parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH';
     private readonly sniperParity: boolean;
+    private readonly riskNamespace: string;
     private lastSniperSignalKey: string | null = null;
     private nextEntryAllowedAt = 0;
     /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
@@ -189,6 +194,7 @@ export class StrategyBotSession {
     private dailyResults: number[] = [];
     /** Persisted independently so an acknowledged streak reset never erases daily PnL. */
     private persistedLossStreak: number | null = null;
+    private lastExecutionLatencyMs: number | null = null;
 
     constructor(
         strategyId: NewStrategyId,
@@ -198,12 +204,14 @@ export class StrategyBotSession {
         accountType: 'demo' | 'real' = 'demo',
         parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
         sniperParity = false,
+        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string } = {},
     ) {
         this.strategyId = strategyId;
         this.accountId = accountId;
         this.accountType = accountType;
         this.parityContract = parityContract;
         this.sniperParity = sniperParity;
+        this.riskNamespace = options.riskNamespace || strategyId;
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
         this.restoreCooldown();
@@ -212,8 +220,12 @@ export class StrategyBotSession {
             socket.send(JSON.stringify(payload));
             return true;
         };
-        const symbols = strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
-        this.scanner = new StrategyMarketScanner(strategyId, symbols);
+        const requestedSymbols = options.marketSymbols?.filter(symbol => /^[A-Z0-9_]+$/.test(symbol)) ?? [];
+        const symbols = requestedSymbols.length
+            ? requestedSymbols
+            : strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
+        this.preferredMarket = requestedSymbols[0] ?? this.preferredMarket;
+        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory });
     }
 
     selectMarket(symbol: string): void {
@@ -298,7 +310,9 @@ export class StrategyBotSession {
         this.phase = 'SCANNING';
         this.lastReason = this.sniperParity
             ? 'Diamond live parity switcher started. It compares fresh Deriv Even/Odd quotes on each live tick; historical evidence is diagnostic, while account-risk checks remain active.'
-            : 'Background scanner started for the selected account. Waiting for a Deriv-verified market and strategy-specific live signal.';
+            : this.strategyId === 'over2' && config.flashMode === 'PAIRED'
+                ? 'SEVEN 7 Sniper is connected to the selected live market. Waiting for an actual tick digit from 3 to 6; no prediction or history warm-up is used.'
+                : 'Background scanner started for the selected account. Waiting for a Deriv-verified market and strategy-specific live signal.';
         this.scanner.start(this.send);
         this.startExecutionClock();
         this.publish();
@@ -333,7 +347,7 @@ export class StrategyBotSession {
     stop(reason = 'Bot stopped. Any open contract will continue to settle normally.'): void {
         this.active = false;
         this.stopExecutionClock();
-        if (this.strategyId !== 'over2') this.scanner.stop(this.send);
+        if (this.strategyId !== 'over2' || this.riskNamespace === 'sniper-direct') this.scanner.stop(this.send);
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         if (this.pending?.buyRequestId || this.pending?.buyRequestIds?.size) this.phase = 'BUYING';
         else if (this.pending) {
@@ -587,7 +601,13 @@ export class StrategyBotSession {
                 this.lastReason = market.symbol + ': waiting for a fresh live tick; stale ticks cannot initiate Over/Under trades.';
                 return;
             }
-            if (this.config.flashMode === 'PAIRED') { if (![3,4,5,6].includes(latest.digit)) { this.phase = 'SCANNING'; return; } }
+            if (this.config.flashMode === 'PAIRED') {
+                if (!isSniperEntryDigit(latest.digit)) {
+                    this.phase = 'SCANNING';
+                    this.lastReason = 'Waiting for the next actual live tick digit 3, 4, 5 or 6 on ' + market.symbol + '. No prediction or history warm-up is used.';
+                    return;
+                }
+            }
             else if (this.config.flashMode === 'MANUAL') { flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! }; const confirmed = flashPrediction.direction === 'UNDER' ? latest.digit > flashPrediction.barrier! : latest.digit === 0; if (!confirmed) { this.phase = 'SCANNING'; this.lastReason = flashPrediction.direction === 'UNDER' ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.' : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.'; return; } }
             else if (latest.digit !== 0 && latest.digit !== 8 && latest.digit !== 9) { this.phase = 'SCANNING'; this.lastReason = 'Automatic Flash is waiting for digit 0 (Over 2) or digit 8/9 (Under 8) as entry confirmation.'; return; }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + (flashPrediction?.direction || this.config.flashMode || 'AUTO');
@@ -951,10 +971,10 @@ export class StrategyBotSession {
     }
 
     private finishPairedProposalEvaluation(): void { const pending=this.pending;const totalConfig=this.config;if(!pending||!totalConfig||pending.signalDigit===undefined||pending.signalEpoch===undefined)return;const samples=this.scanner.getSamples(pending.symbol);const latest=samples[samples.length-1];const now=Date.now()/1000;
-        if(!latest||![3,4,5,6].includes(pending.signalDigit)||latest.epoch!==pending.signalEpoch||latest.digit!==pending.signalDigit||now-pending.signalEpoch < -2||now-pending.signalEpoch>2||now-latest.epoch < -2||now-latest.epoch>2){this.discardPairedProposal('Signal changed or became stale before both contracts could be purchased. No purchase was sent.');return;}
+        if(!latest||!isSniperEntryDigit(pending.signalDigit)||latest.epoch!==pending.signalEpoch||latest.digit!==pending.signalDigit||now-pending.signalEpoch < -2||now-pending.signalEpoch>2||now-latest.epoch < -2||now-latest.epoch>2){this.discardPairedProposal('Signal changed or became stale before both contracts could be purchased. No purchase was sent.');return;}
         const types:Array<'DIGITOVER'|'DIGITUNDER'>=['DIGITOVER','DIGITUNDER'];const candidates=new Map<StrategyContractType,StrategyTradeCandidate>();for(const type of types){const quote=pending.quotes[type];const barrier=type==='DIGITOVER'?2:7;const spot=Number(quote?.spot_time);if(!quote?.id||quote.streamed!==true||quote.contract_type!==type||quote.underlying_symbol!==pending.symbol||Number(quote.barrier)!==barrier||quote.barrier2!==undefined||!Number.isFinite(spot)||spot!==pending.signalEpoch||Math.abs(now-spot)>2){this.discardPairedProposal('Both fresh quotes must match this signal, market and fixed barriers. No purchase was sent.');return;}const stake=pending.pairLegStakes?.get(type)??pending.config.stake;const ev=evaluateStrategyEngine('over2',pending.samples,{[type]:quote},{...this.toEngineConfig(pending.symbol,{...pending.config,stake}),flashMode:'PAIRED',allowedContracts:[type],diagnosticEvidenceOnly:true});if(!ev.candidate||ev.candidate.digitBarrier!==barrier||ev.candidate.durationTicks!==1){this.discardPairedProposal('A contract quote failed Deriv price, payout or one-tick validation. Neither contract was purchased.');return;}candidates.set(type,ev.candidate);}
         const expectedTotal=[...(pending.pairLegStakes?.values() ?? [])].reduce((sum,amount)=>sum+amount,0) || totalConfig.stake;const totalCost=[...candidates.values()].reduce((s,x)=>s+x.askPrice,0);if(candidates.size!==2||Math.abs(totalCost-expectedTotal)>0.000001||totalCost>(this.balance??0)){this.discardPairedProposal('Combined contract cost does not equal the single configured stake or exceeds available balance. No purchase was sent.');return;}const risk=this.risk.canOpen(expectedTotal,this.balance??0);if(!risk.allowed){this.active=false;this.scanner.stop(this.send);this.discardPairedProposal('Capital protection stopped the paired trade: '+risk.reason);return;}
-        const ids=new Map<number,StrategyContractType>();const buys:Record<string,unknown>[]=[];for(const type of types){const req_id=++this.requestSequence;ids.set(req_id,type);buys.push(buildStrategyBuyRequest(candidates.get(type)!,req_id));}pending.buyRequestIds=ids;pending.buyResponses=new Set();pending.pairCandidates=candidates;pending.pairFailed=false;pending.candidate=candidates.get('DIGITOVER');this.phase='BUYING';this.lastReason='SIGNAL FOUND. Submitting both validated contracts from one combined stake.';for(let i=0;i<buys.length;i++)if(!this.send(buys[i])){pending.pairFailed=true;this.active=false;for(let j=i;j<buys.length;j++)pending.buyResponses.add(Number(buys[j].req_id));this.lastReason='A paired buy request could not be sent. Any sent leg will be reconciled; no retry will be attempted.';break;}if(pending.pairFailed&&pending.buyResponses.size===pending.buyRequestIds.size)this.finishPairedBuyResponses();this.publish(); }
+        const ids=new Map<number,StrategyContractType>();const buys:Record<string,unknown>[]=[];for(const type of types){const req_id=++this.requestSequence;ids.set(req_id,type);buys.push(buildStrategyBuyRequest(candidates.get(type)!,req_id));}pending.buyRequestIds=ids;pending.buyResponses=new Set();pending.pairCandidates=candidates;pending.pairFailed=false;pending.candidate=candidates.get('DIGITOVER');this.lastExecutionLatencyMs=Math.max(0,Date.now()-pending.createdAt);this.phase='BUYING';this.lastReason='SIGNAL FOUND. Both quotes validated; submitting Over 2 + Under 7 concurrently. Signal-to-buy request: '+this.lastExecutionLatencyMs+' ms.';for(let i=0;i<buys.length;i++)if(!this.send(buys[i])){pending.pairFailed=true;this.active=false;for(let j=i;j<buys.length;j++)pending.buyResponses.add(Number(buys[j].req_id));this.lastReason='A paired buy request could not be sent. Any sent leg will be reconciled; no retry will be attempted.';break;}if(pending.pairFailed&&pending.buyResponses.size===pending.buyRequestIds.size)this.finishPairedBuyResponses();this.publish(); }
     private discardPairedProposal(reason:string):void{if(this.pending)this.forgetProposalSubscriptions(this.pending);this.pending=null;this.phase=this.active?'SCANNING':'STOPPED';this.lastReason=reason;this.publish();}
     private finishPairedBuyResponses():void{const pending=this.pending;if(!pending?.buyRequestIds||!pending.buyResponses||[...pending.buyRequestIds.keys()].some(id=>!pending.buyResponses!.has(id)))return;this.forgetProposalSubscriptions(pending);this.pending=null;const accepted=[...this.pairedContracts.keys()];const early=pending.earlySettlements;this.pairedRound={remaining:new Set(accepted),net:0,failed:Boolean(pending.pairFailed)||accepted.length!==2};if(accepted.length!==2){this.active=false;this.scanner.stop(this.send);this.portfolioReady=false;this.send({portfolio:1,req_id:++this.requestSequence});this.lastReason=accepted.length?'Only one leg of the paired signal was accepted. It will settle normally; new trading is locked until reconciliation.':'Neither paired purchase was confirmed. Portfolio reconciliation is required before restarting.';}else this.lastReason='Both one-tick contracts were accepted from the single combined stake. Waiting for both settlements.';this.phase=accepted.length?'OPEN_CONTRACT':'WAITING_FOR_PORTFOLIO';early?.forEach(x=>this.settlePaired(x));}
     private settlePaired(contract:any):void{const id=String(contract.contract_id);const active=this.pairedContracts.get(id);if(!active||!this.pairedRound)return;const pnl=Number(contract.profit);if(!Number.isFinite(pnl)){this.active=false;this.phase='STOPPED';this.lastReason='Paired contract settlement omitted valid profit. Trading halted for reconciliation.';return;}const status=String(contract.status||(pnl>0?'won':pnl<0?'lost':'flat')).toLowerCase();this.risk.settled(pnl);this.pairedRound.net+=pnl;this.pairedRound.remaining.delete(id);this.dailyResults.push(pnl);this.dailyNet+=pnl;this.persistDailyResults();this.completedTrades++;this.history=[{contractId:id,contractType:active.contractType,pnl,status,symbol:active.symbol},...this.history].slice(0,50);if(active.subscriptionId)this.send({forget:active.subscriptionId});this.pairedContracts.delete(id);if(this.pairedRound.remaining.size){this.lastReason='One contract settled. Waiting for the other leg so the combined signal result can be reconciled.';return;}const net=this.pairedRound.net;const failed=this.pairedRound.failed;this.pairedRound=null;this.consecutiveLosses=net<0?this.consecutiveLosses+1:0;this.risk.restoreConsecutiveLosses(this.consecutiveLosses);this.persistedLossStreak=this.consecutiveLosses;this.persistDailyResults();if(failed||(this.config?.maxConsecutiveLosses!==undefined&&this.consecutiveLosses>=this.config.maxConsecutiveLosses)||(this.config?.maxDailyLoss!==undefined&&this.dailyNet<=-Math.abs(this.config.maxDailyLoss))||(this.config?.maxDailyProfit!==undefined&&this.dailyNet>=this.config.maxDailyProfit)){this.active=false;this.scanner.stop(this.send);this.lastReason=failed?'Partial paired execution reconciled. Trading remains stopped.':'Paired signal settled; configured account risk limit reached. Trading stopped.';}else this.lastReason='Both contracts settled. Combined signal result: '+(net>=0?'+':'-')+this.currency+' '+Math.abs(net).toFixed(2)+'. Waiting for a new independent signal.';this.phase=this.active?'SCANNING':'STOPPED';this.publish();}
@@ -1025,7 +1045,7 @@ export class StrategyBotSession {
 
     private dayKey(): string { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }
 
-    private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.strategyId; }
+    private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.riskNamespace; }
 
     private cooldownStorageKey(): string { return this.storageKey() + ':cooldown'; }
 
@@ -1154,6 +1174,8 @@ export class StrategyBotSession {
             selectedMarket: this.selectedMarket,
             selectedContractType: this.activeContract?.contractType ?? (this.pairedContracts.size ? 'PAIRED OVER 2 / UNDER 7' : this.selectedContractType),
             openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
+            openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
+            executionLatencyMs: this.lastExecutionLatencyMs,
             completedTrades: this.completedTrades,
             consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet,
@@ -1214,6 +1236,8 @@ export class StrategyBotSession {
             },
             selectedMarket: this.selectedMarket, selectedContractType: this.activeContract?.contractType ?? (this.pairedContracts.size ? 'PAIRED OVER 2 / UNDER 7' : this.selectedContractType),
             openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
+            openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
+            executionLatencyMs: this.lastExecutionLatencyMs,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], marketPrices,
             backgroundLayers,
