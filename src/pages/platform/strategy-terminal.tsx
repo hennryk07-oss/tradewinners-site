@@ -316,7 +316,7 @@ export default function StrategyTerminal() {
                     </div>
 
                     <div className="seven-bot-workspace__actions">
-                        <button className="is-start" onClick={startBot} disabled={!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
+                        <button className="is-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
                     {validId !== 'sniper-direct' && snapshot.active && snapshot.phase === 'SCANNING' && !sniperAnalysisDismissed && <section className="seven-bot-workspace__sniper-analysis" role="status" aria-live="polite"><span className="seven-bot-workspace__sniper-orbit" aria-hidden="true"><i /></span><div><b>AI SNIPER TARGET ANALYSIS ENGINE</b><p>Scanning fresh live digits for this bot’s entry trigger. The panel will close when an entry signal is identified.</p><div className="seven-bot-workspace__sniper-track"><i /></div></div></section>}
