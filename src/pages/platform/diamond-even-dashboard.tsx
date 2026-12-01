@@ -334,8 +334,8 @@ export default function DiamondEvenDashboard() {
             <section className={'seven-diamond-even__sniper ' + (snapshot.active ? 'is-scanning' : '') + (snapshot.phase === 'BUYING' ? ' is-buying' : '')} aria-live="polite">
               <div className="seven-diamond-even__sniper-orbit"><span className="orbit-clockwise"/><span className="orbit-counterclockwise"/><b>💎</b></div>
               <div className="seven-diamond-even__sniper-copy"><small>DIAMOND LIVE SIGNAL</small>
-                <strong>{snapshot.phase === 'BUYING' ? 'BUY ORDER SUBMITTED' : snapshot.phase === 'REQUESTING_QUOTES' ? 'CHECKING LIVE DERIV QUOTES' : snapshot.phase === 'OPEN_CONTRACT' ? 'CONTRACT OPEN · SETTLING' : snapshot.active ? 'LIVE DIGIT TARGET ARMED' : snapshot.phase === 'STOPPED' ? 'BOT STOPPED' : snapshot.connected ? 'READY TO START' : 'CONNECT DERIV ACCOUNT'}</strong>
-                <span>{snapshot.active ? 'Sniper target: ' + (snapshot.paritySniperAnalysis?.selectedDigit ?? '—') + ' (' + (snapshot.paritySniperAnalysis?.latestParity ?? '—') + ') · ' + snapshot.sampleCount + ' ticks · ' + (snapshot.selectedMarket || selectedSymbol) : snapshot.lastReason}</span>
+                <strong>{snapshot.phase === 'BUYING' ? 'BUY ORDER SUBMITTED' : snapshot.phase === 'REQUESTING_QUOTES' ? 'CHECKING LIVE DERIV QUOTES' : snapshot.phase === 'OPEN_CONTRACT' ? 'CONTRACT OPEN · SETTLING' : snapshot.active ? 'LIVE SIGNAL MONITORING' : snapshot.phase === 'STOPPED' ? 'BOT STOPPED' : snapshot.connected ? 'READY TO START' : 'CONNECT DERIV ACCOUNT'}</strong>
+                <span>{snapshot.active ? 'Live digit: ' + (snapshot.paritySniperAnalysis?.selectedDigit ?? '—') + ' (' + (snapshot.paritySniperAnalysis?.latestParity ?? '—') + ') · ' + (snapshot.selectedMarket || selectedSymbol) + ' · ' + snapshot.lastReason : snapshot.lastReason}</span>
               </div>
               {(snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES') && <div className="seven-diamond-even__trade-loader" aria-label="Trade processing"/>}
             </section>

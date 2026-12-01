@@ -104,7 +104,9 @@ const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 500;
 const EXECUTION_PULSE_MS = 250;
 const DIAMOND_MAX_SCAN_MS = 45_000;
-const DIAMOND_MINIMUM_SAMPLES = MINIMUM_SAMPLES;
+// Diamond uses its fresh live cursor as the signal; it must not wait for the
+// generic 100-tick historical warm-up before requesting executable quotes.
+const DIAMOND_MINIMUM_SAMPLES = 1;
 const DIAMOND_PROPOSAL_TIMEOUT_MS = 8000;
 const DIAMOND_QUOTE_FRESHNESS_SECONDS = 5;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
