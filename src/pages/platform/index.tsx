@@ -203,7 +203,7 @@ const Platform = () => {
           <p className="tw-section-description">Choose a workspace to view its tools and controls. Each bot keeps its own trading session and settings.</p>
         </div>
         <div className="tw-bot-grid">
-          {bots.map((bot, index) => {
+          {[bots[0], bots[3], bots[2], bots[1]].map((bot, index) => {
             const installed = installedBots.includes(bot.title);
             const progress = installProgress[bot.title];
             return (
@@ -218,7 +218,7 @@ const Platform = () => {
                 <div className="tw-bot-card-copy">
                   <p>{bot.eyebrow}</p>
                   <h3>{bot.title}</h3>
-                  <span className="tw-bot-description">{bot.description}</span>
+                  <span className="tw-bot-description">{bot.description}</span><small className="tw-bot-access-note">{bot.tier === "FREE" ? "Free access · No code required" : "VIP access · Individual bot code required"}</small>
                 </div>
                 {installed ? (
                   <a href={bot.href} className="tw-bot-install-action is-installed"><strong>Explore Bot</strong><span>↗</span></a>
