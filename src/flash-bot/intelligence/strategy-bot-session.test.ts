@@ -571,4 +571,53 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+    it('deduplicates a qualifying tick and safely reconciles a one-leg buy rejection', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-SNIPER-PARTIAL', 'demo', 'BOTH', false, {
+            marketSymbols: ['R_100'],
+            loadHistory: false,
+        });
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, stake: 0.35, flashMode: 'PAIRED' }).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: 'R_100', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === 'R_100');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+            { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+        ] } });
+        const tick = { msg_type: 'tick', subscription: { id: 'sniper-partial-ticks' }, tick: { symbol: 'R_100', quote: 100.13, epoch: now, pip_size: 2 } };
+        session.handleMessage(tick);
+        session.handleMessage(tick);
+        expect(sent.filter(item => item.proposal === 1)).toHaveLength(2);
+
+        const proposals = sent.filter(item => item.proposal === 1);
+        proposals.forEach((request, index) => session.handleMessage({
+            msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'sniper-partial-proposal-' + index },
+            proposal: { id: 'sniper-partial-' + request.contract_type, ask_price: request.amount, payout: Number(request.amount) * 1.8, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_100', barrier: request.barrier, duration: 1, duration_unit: 't' },
+        }));
+        const buys = sent.filter(item => 'buy' in item);
+        expect(buys).toHaveLength(2);
+        session.handleMessage({ msg_type: 'buy', req_id: buys[0].req_id, buy: { contract_id: 81001 } });
+        session.handleMessage({ msg_type: 'error', req_id: buys[1].req_id, error: { message: 'Second leg rejected by Deriv.' } });
+
+        expect(session.getSnapshot().active).toBe(false);
+        expect(session.getSnapshot().phase).toBe('OPEN_CONTRACT');
+        expect(session.getSnapshot().openContractIds).toEqual(['81001']);
+        expect(sent.filter(item => item.portfolio === 1).length).toBeGreaterThan(1);
+        expect(sent.filter(item => 'buy' in item)).toHaveLength(2);
+
+        session.handleMessage({ msg_type: 'proposal_open_contract', proposal_open_contract: { contract_id: 81001, is_sold: 1, profit: -0.18, status: 'lost' } });
+        expect(session.getSnapshot().active).toBe(false);
+        expect(session.getSnapshot().phase).toBe('STOPPED');
+        expect(sent.filter(item => 'buy' in item)).toHaveLength(2);
+        session.stop();
+    });
+
 });
