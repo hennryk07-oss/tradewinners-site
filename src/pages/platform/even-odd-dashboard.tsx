@@ -49,23 +49,20 @@ export default function EvenOddDashboard() {
   const socketRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const winAudioRef = useRef<HTMLAudioElement | null>(null);
-  const lossAudioRef = useRef<HTMLAudioElement | null>(null);
   const lastSoundOutcomeRef = useRef('');
 
-  const playFlashSound = (outcome: 'win' | 'loss') => {
-    const audioRef = outcome === 'win' ? winAudioRef : lossAudioRef;
-    const audio = audioRef.current;
+  const playFlashWinSound = () => {
+    const audio = winAudioRef.current;
     if (!audio) return;
     audio.volume = 1;
     audio.currentTime = 0;
-    void audio.play().catch(() => setError('Flash AI sound playback was blocked by the browser. Tap a Test sound button once, then retry.'));
+    void audio.play().catch(() => { /* Browser autoplay restrictions must never affect trading. */ });
   };
 
   const primeFlashAudio = () => {
     try {
       if (!winAudioRef.current) { winAudioRef.current = new Audio('/sounds/win.mp3'); winAudioRef.current.preload = 'auto'; }
-      if (!lossAudioRef.current) { lossAudioRef.current = new Audio('/sounds/loss.mp3'); lossAudioRef.current.preload = 'auto'; }
-      for (const audio of [winAudioRef.current, lossAudioRef.current]) {
+      for (const audio of [winAudioRef.current]) {
         if (!audio) continue;
         audio.muted = true;
         void audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
@@ -260,8 +257,7 @@ export default function EvenOddDashboard() {
     const reason = snapshot.lastReason;
     if (!reason || reason === lastSoundOutcomeRef.current) return;
     lastSoundOutcomeRef.current = reason;
-    if (reason.startsWith('Both contracts settled. Combined signal result: +')) playFlashSound('win');
-    else if (reason.startsWith('Both contracts settled. Combined signal result: -')) playFlashSound('loss');
+    if (reason.startsWith('Both contracts settled. Combined signal result: +')) playFlashWinSound();
   }, [snapshot.lastReason]);
 
   useEffect(() => {
@@ -297,7 +293,6 @@ export default function EvenOddDashboard() {
             </div>
             <div className="seven-even-odd__control-row">
               <div className="seven-even-odd__martingale-card"><div><b>MARTINGALE · 1.5×</b><small>{settings.martingale ? 'ON · increases the next total stake by 1.5× after a losing signal' : 'OFF · keeps the configured base stake'}</small></div><label className="seven-even-odd__switch" aria-label="Toggle Flash AI Martingale"><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/><span /></label><strong>{settings.martingale ? 'ON' : 'OFF'}</strong></div>
-              <div className="seven-even-odd__sound-card"><div><b>TRADE SOUNDS</b><small>Win and loss sounds play automatically after each paired signal settles.</small></div><div className="seven-even-odd__sound-actions"><button type="button" onClick={() => playFlashSound('win')}>▶ Test win 🏆</button><button type="button" onClick={() => playFlashSound('loss')}>▶ Test loss</button></div></div>
             </div>
             <small className="seven-even-odd__stake-note">One total stake is split between Over 2 and Under 7 for each signal. Minimum total stake: 0.02 {currency}.</small>
           </section>
