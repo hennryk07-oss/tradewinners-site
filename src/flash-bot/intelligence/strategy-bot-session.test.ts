@@ -238,7 +238,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('lets Diamond request and buy on the first live tick without a 100-tick warm-up', () => {
+    it('requires a bounded historical evidence window before Diamond requests paired quotes', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-DIAMOND-FIRST-TICK', 'demo', 'BOTH', true);
         const now = Math.floor(Date.now() / 1000);
@@ -256,18 +256,13 @@ describe('StrategyBotSession account-mode execution guard', () => {
                 { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
                 { contract_type: 'DIGITODD', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } });
-        // Deliberately omit historical data: a fresh live tick must be enough to request quotes.
+        // One fresh tick is not enough evidence to justify an EVEN/ODD purchase.
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'diamond-first-tick' },
             tick: { symbol: 'R_10', quote: 100.01, epoch: now, pip_size: 2 } });
-        const proposals = sent.filter(item => item.proposal === 1);
-        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITEVEN', 'DIGITODD']);
-        expect(proposals.every(item => item.subscribe === 1)).toBe(true);
-        proposals.forEach((request, index) => session.handleMessage({
-            msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'diamond-first-proposal-' + index },
-            proposal: { id: 'diamond-first-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10' },
-        }));
-        expect(sent.some(item => item.buy === 'diamond-first-DIGITEVEN')).toBe(true);
+        expect(sent.some(item => item.proposal === 1)).toBe(false);
+        expect(sent.some(item => 'buy' in item)).toBe(false);
+        expect(session.getSnapshot().active).toBe(true);
+        expect(session.getSnapshot().phase).toBe('SCANNING');
         session.stop();
     });
 
