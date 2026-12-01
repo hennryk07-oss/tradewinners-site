@@ -740,7 +740,7 @@ export class StrategyBotSession {
             {
                 ...this.toEngineConfig(pending.symbol, pending.config),
                 ...(this.strategyId === 'over2' ? { flashDirection: pending.flashDirection, flashBarrier: pending.flashBarrier, diagnosticEvidenceOnly: true } : {}),
-                ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : {}),
+                ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : {}),
             },
         );
         const candidate = evaluation.candidate;

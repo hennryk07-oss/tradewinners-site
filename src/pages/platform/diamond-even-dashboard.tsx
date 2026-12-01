@@ -332,11 +332,7 @@ export default function DiamondEvenDashboard() {
           <div className="seven-diamond-even__tabs" role="tablist" aria-label="Diamond Bot views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
             <section className={'seven-diamond-even__sniper ' + (snapshot.active ? 'is-scanning' : '') + (snapshot.phase === 'BUYING' ? ' is-buying' : '')} aria-live="polite">
-              <div className="seven-diamond-even__sniper-orbit"><span className="orbit-clockwise"/><span className="orbit-counterclockwise"/><b>💎</b></div>
-              <div className="seven-diamond-even__sniper-copy"><small>DIAMOND LIVE SIGNAL</small>
-                <strong>{snapshot.phase === 'BUYING' ? 'BUY ORDER SUBMITTED' : snapshot.phase === 'REQUESTING_QUOTES' ? 'CHECKING LIVE DERIV QUOTES' : snapshot.phase === 'OPEN_CONTRACT' ? 'CONTRACT OPEN · SETTLING' : snapshot.active ? 'LIVE SIGNAL MONITORING' : snapshot.phase === 'STOPPED' ? 'BOT STOPPED' : snapshot.connected ? 'READY TO START' : 'CONNECT DERIV ACCOUNT'}</strong>
-                <span>{snapshot.active ? 'Live digit: ' + (snapshot.paritySniperAnalysis?.selectedDigit ?? '—') + ' (' + (snapshot.paritySniperAnalysis?.latestParity ?? '—') + ') · ' + (snapshot.selectedMarket || selectedSymbol) + ' · ' + snapshot.lastReason : snapshot.lastReason}</span>
-              </div>
+              <div className="seven-diamond-even__sniper-orbit" role="img" aria-label={snapshot.active ? 'Diamond scanner animation running' : 'Diamond scanner animation idle'}><span className="orbit-clockwise"/><span className="orbit-counterclockwise"/><b>💎</b></div>
               {(snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES') && <div className="seven-diamond-even__trade-loader" aria-label="Trade processing"/>}
             </section>
             <section className="seven-diamond-even__market-picker" aria-label="Market selection">
@@ -345,7 +341,6 @@ export default function DiamondEvenDashboard() {
                 {DIAMOND_MARKETS.map(item => <option key={item.symbol} value={item.symbol}>{item.label}</option>)}
               </select>
               <div className="seven-diamond-even__live-price"><span><small>LIVE CURRENT PRICE</small><b>{DIAMOND_MARKETS.find(item => item.symbol === selectedSymbol)?.label}</b></span><strong>{liveQuote === null ? 'Waiting for live tick…' : liveQuote.toFixed(quotePipSize)}</strong><em>{liveQuote === null ? 'CONNECTING' : '● LIVE'}</em></div>
-              <div className="seven-diamond-even__sniper-meta">Live sniper target: <b>{snapshot.paritySniperAnalysis?.selectedDigit ?? '—'} ({snapshot.paritySniperAnalysis?.latestParity ?? '—'})</b> · Live market: <b>{selectedSymbol}</b></div>
             </section>
           </> : <div className="seven-diamond-even__history-view"><div className="seven-diamond-even__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.length ? snapshot.history.map(item => <div className="seven-diamond-even__history-row" key={item.contractId}><span><b>{item.contractType === 'DIGITEVEN' ? 'EVEN' : 'ODD'}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + currency + ' ' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-diamond-even__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>
