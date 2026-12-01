@@ -246,7 +246,7 @@ export default function StrategyTerminal() {
         '1HZ50V': 'Volatility 50 (1s)', '1HZ75V': 'Volatility 75 (1s)',
         '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
     };
-    const phaseLabel = snapshot.phase.replace(/_/g, ' ');
+    const phaseLabel = validId === 'sniper-direct' && snapshot.phase === 'SCANNING' ? 'WAITING FOR LIVE TICK' : snapshot.phase.replace(/_/g, ' ');
     if (!engine || !validId) {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
     }
@@ -320,7 +320,7 @@ export default function StrategyTerminal() {
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
                     {validId !== 'sniper-direct' && snapshot.active && snapshot.phase === 'SCANNING' && !sniperAnalysisDismissed && <section className="seven-bot-workspace__sniper-analysis" role="status" aria-live="polite"><span className="seven-bot-workspace__sniper-orbit" aria-hidden="true"><i /></span><div><b>AI SNIPER TARGET ANALYSIS ENGINE</b><p>Scanning fresh live digits for this bot’s entry trigger. The panel will close when an entry signal is identified.</p><div className="seven-bot-workspace__sniper-track"><i /></div></div></section>}
-                    <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
+                    <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
                 </section>
 
                 <section className="seven-bot-workspace__white">
