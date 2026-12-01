@@ -72,6 +72,7 @@ export default function EvenOddDashboard() {
   const restoringRef = useRef(false);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptsRef = useRef(0);
+  const connectionTimeoutRef = useRef<number | null>(null);
   const restoreSessionRef = useRef<() => Promise<void>>(async () => {});
   const lastMessageAtRef = useRef(Date.now());
   const [targetProfitCelebrationOpen, setTargetProfitCelebrationOpen] = useState(false);
@@ -116,6 +117,7 @@ export default function EvenOddDashboard() {
       const handleDisconnect = (message: string) => {
         if (socketRef.current !== ws || disconnectHandled) return;
         disconnectHandled = true;
+        if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
         socketRef.current = null;
         sessionRef.current?.stop('Deriv connection lost. Automation stopped; reconnecting safely.');
         sessionRef.current = null;
@@ -125,8 +127,15 @@ export default function EvenOddDashboard() {
         scheduleReconnect();
       };
       lastMessageAtRef.current = Date.now();
+      connectionTimeoutRef.current = window.setTimeout(() => {
+        if (socketRef.current === ws && ws.readyState === WebSocket.CONNECTING) {
+          handleDisconnect('Deriv connection timed out.');
+          try { ws.close(); } catch { /* The socket may already be closed. */ }
+        }
+      }, 15000);
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
+        if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
         reconnectAttemptsRef.current = 0;
         if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
         setError('');
@@ -156,8 +165,17 @@ export default function EvenOddDashboard() {
       ws.onclose = () => handleDisconnect('Deriv connection closed.');
     } catch (cause) {
       setConnecting(false);
-      setError(cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.');
-      setStatus('Connection failed');
+      const message = cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.';
+      setError(message);
+      setStatus('Connection failed · attempting recovery');
+      if (getAuthInfo()?.access_token && reconnectTimerRef.current === null && reconnectAttemptsRef.current < 5) {
+        const attempt = ++reconnectAttemptsRef.current;
+        const delay = Math.min(30000, 1000 * (2 ** (attempt - 1)));
+        reconnectTimerRef.current = window.setTimeout(() => {
+          reconnectTimerRef.current = null;
+          void restoreSessionRef.current();
+        }, delay);
+      }
     }
   }, [selectedMarket]);
 
@@ -175,7 +193,14 @@ export default function EvenOddDashboard() {
         if (!auth.refresh_token) throw new Error('Deriv access token expired. Please reconnect your account.');
         auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
-      const list = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      let list: DerivAccount[];
+      try {
+        list = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      } catch (firstError) {
+        if (!auth.refresh_token) throw firstError;
+        auth = await refreshAccessToken(auth.refresh_token, APP_ID);
+        list = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      }
       setAccounts(list);
       const stored = localStorage.getItem('active_loginid');
       const selected = list.find(item => item.account_type === accountMode && item.account_id === stored)
@@ -238,6 +263,7 @@ export default function EvenOddDashboard() {
       document.removeEventListener('visibilitychange', resumeDerivConnection);
       window.removeEventListener('focus', resumeDerivConnection);
       if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+      if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
       sessionRef.current?.stop('Flash AI dashboard closed. Any open contract will settle normally.');
       const activeSocket = socketRef.current;
       socketRef.current = null;
@@ -253,6 +279,7 @@ export default function EvenOddDashboard() {
     socketRef.current = null;
     activeSocket?.close();
     if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+    if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
     reconnectAttemptsRef.current = 0;
     sessionRef.current = null;
     setAccount(null);
