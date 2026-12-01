@@ -43,6 +43,7 @@ export default function StrategyTerminal() {
     const digitComboSessionRef = useRef<DigitComboBotSession | null>(null);
     const restoringRef = useRef(false);
     const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
+    const [sniperAnalysisDismissed, setSniperAnalysisDismissed] = useState(false);
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
     const [status, setStatus] = useState('OFFLINE');
@@ -166,6 +167,10 @@ export default function StrategyTerminal() {
         }
     };
 
+    useEffect(() => {
+        if (snapshot.active && snapshot.phase !== 'SCANNING' && snapshot.phase !== 'WAITING_FOR_PORTFOLIO') setSniperAnalysisDismissed(true);
+    }, [snapshot.active, snapshot.phase]);
+
     const startBot = () => {
         if (!validId || !account || account.account_type !== accountMode || (!sessionRef.current && !digitComboSessionRef.current)) return;
         const amount = Number(stake);
@@ -179,6 +184,7 @@ export default function StrategyTerminal() {
         if (accountMode === 'real' && !window.confirm('REAL ACCOUNT WARNING: This bot can place live Deriv contracts using your real funds. Losses are possible. Start this bot on the selected real account?')) return;
         const result = digitComboSessionRef.current?.start(accountMode, config) || sessionRef.current?.start(accountMode, config);
         setStatus(result?.started ? `RUNNING · ${accountMode.toUpperCase()}` : 'START BLOCKED');
+        if (result?.started) setSniperAnalysisDismissed(false);
     };
 
     const stopBot = () => {
@@ -260,6 +266,7 @@ export default function StrategyTerminal() {
                         <button className="is-start" onClick={startBot} disabled={!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
+                    {snapshot.active && !sniperAnalysisDismissed && <section className="seven-bot-workspace__sniper-analysis" role="status" aria-live="polite"><span className="seven-bot-workspace__sniper-orbit" aria-hidden="true"><i /></span><div><b>AI SNIPER TARGET ANALYSIS ENGINE</b><p>Scanning fresh live digits for this bot’s entry trigger. The panel will close when an entry signal is identified.</p><div className="seven-bot-workspace__sniper-track"><i /></div></div></section>}
                     <p className="seven-bot-workspace__safety">{accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
                 </section>
 
