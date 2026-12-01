@@ -3,6 +3,7 @@ interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Recor
 interface D1Database { prepare(sql: string): D1Statement }
 interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 import { hasSmartTraderAccess, smartTraderCustomerAccessApi } from './smart-trader/customer-access';
+import { vipBotAccessApi, guardVipWorkspace } from './smart-trader/vip-bot-access';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -432,6 +433,10 @@ export default {
     });
    } catch { return json({ error: 'Deriv authentication is temporarily unavailable. Please try again.' }, 502); }
   }
+  const vipAccessResponse = await vipBotAccessApi(request, env, url);
+  if (vipAccessResponse) return vipAccessResponse;
+  const vipWorkspaceGuard = await guardVipWorkspace(request, env, url);
+  if (vipWorkspaceGuard) return vipWorkspaceGuard;
   const promotionResponse = await seven7PromotionApi(request, env, url);
   if (promotionResponse) return promotionResponse;
   const customerAccessResponse = await smartTraderCustomerAccessApi(request, env, url, hasDiamondOwnerAccess(request, env));
