@@ -70,6 +70,10 @@ export default function EvenOddDashboard() {
     } catch { /* Audio must never block trading. */ }
   };
   const restoringRef = useRef(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptsRef = useRef(0);
+  const restoreSessionRef = useRef<() => Promise<void>>(async () => {});
+  const lastMessageAtRef = useRef(Date.now());
   const [targetProfitCelebrationOpen, setTargetProfitCelebrationOpen] = useState(false);
   const targetSessionWasActive = useRef(false);
   const targetCelebrationShown = useRef(false);
@@ -77,7 +81,9 @@ export default function EvenOddDashboard() {
   const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
     sessionRef.current?.stop('Switching the selected Deriv account.');
     sessionRef.current = null;
-    socketRef.current?.close();
+    const previousSocket = socketRef.current;
+    socketRef.current = null;
+    previousSocket?.close();
     setAccount(null);
     setConnecting(true);
     setError('');
@@ -86,8 +92,44 @@ export default function EvenOddDashboard() {
       const url = await DerivWSAccountsService.fetchOTPWebSocketURL(accessToken, selected.account_id);
       const ws = new WebSocket(url);
       socketRef.current = ws;
+      let disconnectHandled = false;
+      const scheduleReconnect = () => {
+        if (reconnectTimerRef.current !== null) return;
+        if (!getAuthInfo()?.access_token) {
+          setError('Your Deriv login is no longer available. Please authorize your account again.');
+          setStatus('Deriv authorization required');
+          return;
+        }
+        if (reconnectAttemptsRef.current >= 5) {
+          setError('Deriv could not reconnect after five attempts. Open Account Settings and reauthorize if needed.');
+          setStatus('Automatic reconnection paused');
+          return;
+        }
+        const attempt = ++reconnectAttemptsRef.current;
+        const delay = Math.min(30000, 1000 * (2 ** (attempt - 1)));
+        setStatus('Deriv disconnected · reconnecting (' + attempt + '/5)…');
+        reconnectTimerRef.current = window.setTimeout(() => {
+          reconnectTimerRef.current = null;
+          void restoreSessionRef.current();
+        }, delay);
+      };
+      const handleDisconnect = (message: string) => {
+        if (socketRef.current !== ws || disconnectHandled) return;
+        disconnectHandled = true;
+        socketRef.current = null;
+        sessionRef.current?.stop('Deriv connection lost. Automation stopped; reconnecting safely.');
+        sessionRef.current = null;
+        setConnecting(false);
+        setError(message + ' Attempting to restore the Deriv connection.');
+        setStatus('Deriv disconnected · new purchases stopped');
+        scheduleReconnect();
+      };
+      lastMessageAtRef.current = Date.now();
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
+        reconnectAttemptsRef.current = 0;
+        if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+        setError('');
         const session = new StrategyBotSession('over2', ws, setSnapshot, selected.account_id, selected.account_type);
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
@@ -101,24 +143,17 @@ export default function EvenOddDashboard() {
       };
       ws.onmessage = event => {
         if (socketRef.current !== ws) return;
+        lastMessageAtRef.current = Date.now();
         try {
           const message = JSON.parse(String(event.data));
           sessionRef.current?.handleMessage(message);
         } catch { /* Ignore malformed WebSocket frames. */ }
       };
       ws.onerror = () => {
-        if (socketRef.current !== ws) return;
-        sessionRef.current?.setConnected(false);
-        setConnecting(false);
-        setError('Deriv connection failed. Reconnect and check your account authorization.');
-        setStatus('Connection error');
+        handleDisconnect('Deriv connection failed.');
+        try { ws.close(); } catch { /* The socket may already be closed. */ }
       };
-      ws.onclose = () => {
-        if (socketRef.current !== ws) return;
-        sessionRef.current?.setConnected(false);
-        setConnecting(false);
-        setStatus('Deriv disconnected · new purchases stopped');
-      };
+      ws.onclose = () => handleDisconnect('Deriv connection closed.');
     } catch (cause) {
       setConnecting(false);
       setError(cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.');
@@ -132,6 +167,7 @@ export default function EvenOddDashboard() {
     try {
       let auth = getAuthInfo();
       if (!auth?.access_token) {
+        setError('Your Deriv login is unavailable. Open Account Settings and authorize your account again.');
         setStatus('Authorize Deriv with trading permission to connect.');
         return;
       }
@@ -157,6 +193,7 @@ export default function EvenOddDashboard() {
       restoringRef.current = false;
     }
   }, [accountMode, connectAccount]);
+  restoreSessionRef.current = restoreSession;
 
   const authorizeAccount = useCallback(async () => {
     setError('');
@@ -174,6 +211,19 @@ export default function EvenOddDashboard() {
 
   useEffect(() => {
     void restoreSession();
+    const resumeDerivConnection = () => {
+      if (document.visibilityState !== 'visible') return;
+      const ws = socketRef.current;
+      if (ws?.readyState === WebSocket.OPEN && Date.now() - lastMessageAtRef.current > 30_000) {
+        try { ws.close(); } catch { /* The close handler will schedule a safe reconnect. */ }
+        return;
+      }
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+        if (reconnectTimerRef.current === null) void restoreSessionRef.current();
+      }
+    };
+    document.addEventListener('visibilitychange', resumeDerivConnection);
+    window.addEventListener('focus', resumeDerivConnection);
     try { setTradeAuthorized(localStorage.getItem('seven7_even_odd_trade_authorized') === '1'); } catch { setTradeAuthorized(false); }
     const onAuthorized = () => {
       try { setTradeAuthorized(localStorage.getItem('seven7_even_odd_trade_authorized') === '1'); } catch { setTradeAuthorized(false); }
@@ -185,9 +235,13 @@ export default function EvenOddDashboard() {
     return () => {
       window.removeEventListener('seven7-deriv-authorized', onAuthorized);
       window.removeEventListener('seven7-even-odd-auth-failed', onAuthFailed);
+      document.removeEventListener('visibilitychange', resumeDerivConnection);
+      window.removeEventListener('focus', resumeDerivConnection);
+      if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
       sessionRef.current?.stop('Flash AI dashboard closed. Any open contract will settle normally.');
-      socketRef.current?.close();
+      const activeSocket = socketRef.current;
       socketRef.current = null;
+      activeSocket?.close();
       sessionRef.current = null;
     };
   }, [restoreSession]);
@@ -195,7 +249,11 @@ export default function EvenOddDashboard() {
   const changeAccountMode = (mode: 'demo' | 'real') => {
     if (mode === accountMode || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || snapshot.openContractId) return;
     sessionRef.current?.stop('Changing account mode.');
-    socketRef.current?.close();
+    const activeSocket = socketRef.current;
+    socketRef.current = null;
+    activeSocket?.close();
+    if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+    reconnectAttemptsRef.current = 0;
     sessionRef.current = null;
     setAccount(null);
     setSnapshot(initialSnapshot);
