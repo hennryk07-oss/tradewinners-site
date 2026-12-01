@@ -198,6 +198,7 @@ export class StrategyBotSession {
         accountType: 'demo' | 'real' = 'demo',
         parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
         sniperParity = false,
+        options: { marketSymbols?: string[]; loadHistory?: boolean } = {},
     ) {
         this.strategyId = strategyId;
         this.accountId = accountId;
@@ -212,8 +213,12 @@ export class StrategyBotSession {
             socket.send(JSON.stringify(payload));
             return true;
         };
-        const symbols = strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
-        this.scanner = new StrategyMarketScanner(strategyId, symbols);
+        const requestedSymbols = options.marketSymbols?.filter(symbol => /^[A-Z0-9_]+$/.test(symbol)) ?? [];
+        const symbols = requestedSymbols.length
+            ? requestedSymbols
+            : strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
+        this.preferredMarket = requestedSymbols[0] ?? this.preferredMarket;
+        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory });
     }
 
     selectMarket(symbol: string): void {
@@ -298,7 +303,9 @@ export class StrategyBotSession {
         this.phase = 'SCANNING';
         this.lastReason = this.sniperParity
             ? 'Diamond live parity switcher started. It compares fresh Deriv Even/Odd quotes on each live tick; historical evidence is diagnostic, while account-risk checks remain active.'
-            : 'Background scanner started for the selected account. Waiting for a Deriv-verified market and strategy-specific live signal.';
+            : this.strategyId === 'over2' && config.flashMode === 'PAIRED'
+                ? 'SEVEN 7 Sniper is connected to the selected live market. Waiting for an actual tick digit from 3 to 6; no prediction or history warm-up is used.'
+                : 'Background scanner started for the selected account. Waiting for a Deriv-verified market and strategy-specific live signal.';
         this.scanner.start(this.send);
         this.startExecutionClock();
         this.publish();
@@ -587,7 +594,13 @@ export class StrategyBotSession {
                 this.lastReason = market.symbol + ': waiting for a fresh live tick; stale ticks cannot initiate Over/Under trades.';
                 return;
             }
-            if (this.config.flashMode === 'PAIRED') { if (![3,4,5,6].includes(latest.digit)) { this.phase = 'SCANNING'; return; } }
+            if (this.config.flashMode === 'PAIRED') {
+                if (![3, 4, 5, 6].includes(latest.digit)) {
+                    this.phase = 'SCANNING';
+                    this.lastReason = 'Waiting for the next actual live tick digit 3, 4, 5 or 6 on ' + market.symbol + '. No prediction or history warm-up is used.';
+                    return;
+                }
+            }
             else if (this.config.flashMode === 'MANUAL') { flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! }; const confirmed = flashPrediction.direction === 'UNDER' ? latest.digit > flashPrediction.barrier! : latest.digit === 0; if (!confirmed) { this.phase = 'SCANNING'; this.lastReason = flashPrediction.direction === 'UNDER' ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.' : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.'; return; } }
             else if (latest.digit !== 0 && latest.digit !== 8 && latest.digit !== 9) { this.phase = 'SCANNING'; this.lastReason = 'Automatic Flash is waiting for digit 0 (Over 2) or digit 8/9 (Under 8) as entry confirmation.'; return; }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + (flashPrediction?.direction || this.config.flashMode || 'AUTO');
