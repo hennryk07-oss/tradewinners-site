@@ -300,7 +300,14 @@ export default function EvenOddDashboard() {
         </section>
         <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button></div>
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
-        <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}><span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>{snapshot.active && (snapshot.phase === 'REQUESTING_QUOTES' || snapshot.phase === 'BUYING') && <strong>SIGNAL FOUND</strong>}</section>
+        <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
+          <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
+          <div className="seven-even-odd__signal-readout">
+            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING PAIRED ENTRY' : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? 'PAIRED CONTRACTS OPEN' : snapshot.active ? 'LIVE DIGIT MONITOR' : 'FLASH AI SIGNAL'}</small>
+            <strong className="seven-even-odd__signal-digit">{snapshot.latestDigit ?? '—'}</strong>
+            <span>{snapshot.phase === 'BUYING' ? 'Submitting Over 2 + Under 7' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Digit ' + (snapshot.latestDigit ?? '—') + ' · validating same-tick quotes' : snapshot.phase === 'OPEN_CONTRACT' ? 'Over 2 + Under 7 · awaiting settlement' : snapshot.active ? ([3, 4, 5, 6].includes(snapshot.latestDigit ?? -1) ? 'Qualified digit · waiting for aligned quotes' : 'Waiting for a live digit from 3 to 6') : 'Entry digits: 3 · 4 · 5 · 6'}</span>
+          </div>
+        </section>
         <section className="seven-even-odd__white-panel">
           <div className="seven-even-odd__tabs" role="tablist" aria-label="Flash AI views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
