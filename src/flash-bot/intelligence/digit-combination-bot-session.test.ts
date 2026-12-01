@@ -41,7 +41,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'proposal-sub-' + index },
             proposal: { id: 'proposal-' + index, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: request.contract_type, underlying_symbol: request.underlying_symbol, barrier: request.barrier },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: request.underlying_symbol, barrier: request.barrier, duration: request.duration },
         }));
     };
 
@@ -81,13 +81,13 @@ describe('SEVEN 7 digit-combination demo session', () => {
         const requests = sent.filter(item => item.proposal === 1);
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({
-            contract_type: 'DIGITUNDER', barrier: '7', duration: 1, duration_unit: 't',
+            contract_type: 'DIGITUNDER', barrier: '7', duration: 2, duration_unit: 't',
         });
         expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
         session.handleMessage({
             msg_type: 'proposal', req_id: requests[0].req_id, subscription: { id: 'under7-proposal-sub' },
             proposal: { id: 'under7-fresh-proposal', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: 'R_10', barrier: '7' },
+            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: 'R_10', barrier: '7', duration: 2 },
         });
         const buy = sent.find(item => item.buy);
         expect(buy).toBeDefined();

@@ -23,6 +23,7 @@ export type DigitComboProposal = {
     valid_to: number | string;
     streamed: boolean;
     barrier?: string | number;
+    duration?: number | string;
 };
 export type DigitComboCandidate = {
     strategyId: DigitComboStrategyId;
@@ -88,19 +89,20 @@ function wilsonLowerBound(wins: number, count: number): number {
 
 export function buildDigitComboProposalRequests(
     strategyId: DigitComboStrategyId,
-    input: { symbol: string; stake: number; currency: string },
+    input: { symbol: string; stake: number; currency: string; duration?: 1 | 2 },
 ): Record<string, unknown>[] {
     if (!Object.prototype.hasOwnProperty.call(DIGIT_COMBO_LEGS, strategyId)) throw new Error('Unknown digit-combination strategy.');
     if (!/^[A-Z0-9_]+$/.test(input.symbol)) throw new Error('A valid Deriv market symbol is required.');
     if (!Number.isFinite(input.stake) || input.stake <= 0) throw new Error('A positive fixed stake is required.');
     if (!/^[A-Z]{3}$/.test(input.currency)) throw new Error('A valid account currency is required.');
+    if (input.duration !== undefined && input.duration !== 1 && input.duration !== 2) throw new Error('Contract duration must be one or two ticks.');
     return DIGIT_COMBO_LEGS[strategyId].map(leg => ({
         proposal: 1,
         amount: input.stake,
         basis: 'stake',
         contract_type: leg.contractType,
         currency: input.currency,
-        duration: 1,
+        duration: input.duration ?? 1,
         duration_unit: 't',
         underlying_symbol: input.symbol,
         ...(leg.barrier !== undefined ? { barrier: leg.barrier } : {}),
@@ -119,7 +121,7 @@ export function evaluateDigitComboStrategy(
     strategyId: DigitComboStrategyId,
     samples: TickSample[],
     proposals: Partial<Record<DigitComboContractType, DigitComboProposal>>,
-    input: { symbol: string; stake: number; currency: string; nowEpoch?: number; triggeredContractType?: DigitComboContractType },
+    input: { symbol: string; stake: number; currency: string; duration?: 1 | 2; nowEpoch?: number; triggeredContractType?: DigitComboContractType },
 ): DigitComboEvaluation {
     const requests = buildDigitComboProposalRequests(strategyId, input);
     const rejected: DigitComboEvaluation['rejected'] = [];
@@ -155,7 +157,7 @@ export function evaluateDigitComboStrategy(
         const cost = Number(proposal.ask_price), payout = Number(proposal.payout);
         const spotTime = Number(proposal.spot_time), validTo = Number(proposal.valid_to);
         if (!proposal.id || proposal.streamed !== true || proposal.contract_type !== leg.contractType ||
-            proposal.underlying_symbol !== input.symbol || !Number.isFinite(cost) ||
+            proposal.underlying_symbol !== input.symbol || Number(proposal.duration ?? 1) !== (input.duration ?? 1) || !Number.isFinite(cost) ||
             Math.abs(cost - input.stake) > 0.000001 || !Number.isFinite(payout) || payout <= cost ||
             !Number.isFinite(spotTime) || spotTime > now + 2 || now - spotTime > 5 ||
             !Number.isFinite(validTo) || validTo <= now) {

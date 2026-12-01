@@ -5,6 +5,7 @@ const now = 1_800_000_000;
 const proposal = (leg: { contractType: string; barrier?: string }): DigitComboProposal => ({
     id: 'fresh-stream', streamed: true, contract_type: leg.contractType, underlying_symbol: 'R_100',
     ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30,
+    duration: 1,
     ...(leg.barrier !== undefined ? { barrier: leg.barrier } : {}),
 });
 const samples = (digit: number) => Array.from({ length: 200 }, (_, index) => ({
@@ -43,6 +44,12 @@ describe('SEVEN 7 digit-combination engines', () => {
         });
         expect(result.candidate).toBeNull();
         expect(result.reason).toMatch(/digit 9/i);
+    });
+
+    it('builds a two-tick proposal when the Hybrid Under 7 trigger explicitly requests it', () => {
+        const requests = buildDigitComboProposalRequests('over2-under7', { symbol: 'R_100', stake: 0.35, currency: 'USD', duration: 2 });
+        expect(requests).toHaveLength(2);
+        expect(requests.find(x => x.contract_type === 'DIGITUNDER')).toMatchObject({ barrier: '7', duration: 2, duration_unit: 't' });
     });
 
     it('builds one-tick fixed-stake proposals for both alternatives', () => {
