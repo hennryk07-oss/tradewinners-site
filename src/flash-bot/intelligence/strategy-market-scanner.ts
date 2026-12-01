@@ -286,6 +286,8 @@ export class StrategyMarketScanner {
         }
 
         if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.discoveryRequestId) {
+            this.discoveryRequestId = null;
+            this.discoveryRequestedAt = 0;
             const activeSymbols = new Map<string, any>((data.active_symbols || []).map((item: any) =>
                 [String(item.underlying_symbol ?? item.symbol ?? ''), item] as [string, any]));
             this.markets.forEach((market, symbol) => {
