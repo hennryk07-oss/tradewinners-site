@@ -15,6 +15,8 @@ export type StrategyQuote = {
     underlying_symbol?: string;
     barrier?: string | number;
     barrier2?: string | number;
+    duration?: number | string;
+    duration_unit?: string;
 };
 export type InOutBarrierConfig = { lowerBarrier: number; upperBarrier: number };
 export type StrategyEngineConfig = {
