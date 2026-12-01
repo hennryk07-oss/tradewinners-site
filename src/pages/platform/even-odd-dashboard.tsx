@@ -315,7 +315,9 @@ export default function EvenOddDashboard() {
     const config = {
       stake: Number(settings.stake),
       currency: snapshot.currency,
-      flashMode: 'PAIRED' as const,
+      flashMode: 'MANUAL' as const,
+      flashDirection: 'UNDER' as const,
+      flashBarrier: 7,
       ...(settings.stopLoss.trim() ? { maxDailyLoss: Number(settings.stopLoss) } : {}),
       maxDailyProfit: Number(settings.targetProfit),
       ...(settings.maxConsecutiveLosses.trim() ? { maxConsecutiveLosses: Number(settings.maxConsecutiveLosses) } : {}),
@@ -351,7 +353,7 @@ export default function EvenOddDashboard() {
     const reason = snapshot.lastReason;
     if (!reason || reason === lastSoundOutcomeRef.current) return;
     lastSoundOutcomeRef.current = reason;
-    if (reason.startsWith('Both contracts settled. Combined signal result: +')) playFlashWinSound();
+    if (reason.startsWith('Contract settled. Result: +')) playFlashWinSound();
   }, [snapshot.lastReason]);
 
   useEffect(() => {
@@ -388,7 +390,7 @@ export default function EvenOddDashboard() {
             <div className="seven-even-odd__control-row">
               <div className="seven-even-odd__martingale-card"><div><b>MARTINGALE · 1.5×</b><small>{settings.martingale ? 'ON · increases the next total stake by 1.5× after a losing signal' : 'OFF · keeps the configured base stake'}</small></div><label className="seven-even-odd__switch" aria-label="Toggle Flash AI Martingale"><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/><span /></label><strong>{settings.martingale ? 'ON' : 'OFF'}</strong></div>
             </div>
-            <small className="seven-even-odd__stake-note">One total stake is split between Over 2 and Under 7 for each signal. Minimum total stake: 0.02 {currency}.</small>
+            <small className="seven-even-odd__stake-note">The full configured stake is used for one Under 7 contract when the live last digit is exactly 9. No Over 2 trades. {currency}.</small>
           </section>
           <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
@@ -397,9 +399,9 @@ export default function EvenOddDashboard() {
         <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
           <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
           <div className="seven-even-odd__signal-readout">
-            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING PAIRED ENTRY' : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? 'PAIRED CONTRACTS OPEN' : snapshot.active ? 'LIVE DIGIT MONITOR' : 'FLASH AI SIGNAL'}</small>
+            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING UNDER 7 ENTRY' : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? 'UNDER 7 CONTRACT OPEN' : snapshot.active ? 'LIVE DIGIT MONITOR' : 'FLASH AI SIGNAL'}</small>
             <strong className="seven-even-odd__signal-digit">{snapshot.latestDigit ?? '—'}</strong>
-            <span>{snapshot.phase === 'BUYING' ? 'Submitting Over 2 + Under 7' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Digit ' + (snapshot.latestDigit ?? '—') + ' · validating same-tick quotes' : snapshot.phase === 'OPEN_CONTRACT' ? 'Over 2 + Under 7 · awaiting settlement' : snapshot.active ? ([3, 4, 5, 6].includes(snapshot.latestDigit ?? -1) ? 'Qualified digit · waiting for aligned quotes' : 'Waiting for a live digit from 3 to 6') : 'Entry digits: 3 · 4 · 5 · 6'}</span>
+            <span>{snapshot.phase === 'BUYING' ? 'Submitting Under 7 only' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Digit ' + (snapshot.latestDigit ?? '—') + ' · validating same-tick quotes' : snapshot.phase === 'OPEN_CONTRACT' ? 'Under 7 · awaiting settlement' : snapshot.active ? (snapshot.latestDigit === 9 ? 'Digit 9 confirmed · requesting Under 7 quote' : 'Waiting for the exact live digit 9') : 'Entry digit: 9 · Under 7 only'}</span>
           </div>
         </section>
         <section className="seven-even-odd__white-panel">
