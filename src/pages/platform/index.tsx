@@ -66,7 +66,7 @@ const bots: BotCard[] = [
 const Platform = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [installedBots, setInstalledBots] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('seven7_installed_bots') || '[]'); } catch { return []; } });
+  const [installedBots, setInstalledBots] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('seven7_installed_bots') || '[]').filter((name: string) => name === 'Diamond Bot'); } catch { return []; } });
   const [installProgress, setInstallProgress] = useState<Record<string, number>>({});
   const [pendingBot, setPendingBot] = useState<BotCard | null>(null);
   const [accessCode, setAccessCode] = useState('');
@@ -81,6 +81,13 @@ const Platform = () => {
       .then(data => { if (active) setIsAdmin(data?.authorized === true); })
       .catch(() => { if (active) setIsAdmin(false); });
     return () => { active = false; };
+    Promise.all(bots.filter(bot => bot.tier === 'VIP' && bot.botKey).map(async bot => {
+      try {
+        const response = await fetch('/api/vip-bots/access?bot=' + encodeURIComponent(bot.botKey || ''), { credentials: 'same-origin', cache: 'no-store' });
+        const data = response.ok ? await response.json() : null;
+        if (active && data?.authorized) setInstalledBots(current => current.includes(bot.title) ? current : [...current, bot.title]);
+      } catch { /* Server verification remains authoritative when the user opens the bot. */ }
+    }));
   }, []);
 
   const closeMenu = () => setMenuOpen(false);
@@ -214,7 +221,7 @@ const Platform = () => {
                   <span className="tw-bot-description">{bot.description}</span>
                 </div>
                 {installed ? (
-                  <Link to={bot.href} className="tw-bot-install-action is-installed"><strong>Explore Bot</strong><span>↗</span></Link>
+                  <a href={bot.href} className="tw-bot-install-action is-installed"><strong>Explore Bot</strong><span>↗</span></a>
                 ) : (
                   <button type="button" className="tw-bot-install-action" onClick={() => installBot(bot.title)} disabled={progress !== undefined}>
                     <strong>{progress !== undefined ? `Preparing · ${progress}%` : `Download ${bot.title}`}</strong><span>{progress !== undefined ? `${progress}%` : '↓'}</span>
