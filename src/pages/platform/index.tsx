@@ -90,6 +90,12 @@ const Platform = () => {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('vip');
+    const requestedBot = bots.find(bot => bot.botKey === requested);
+    if (requestedBot) { setPendingBot(requestedBot); setAccessCode(''); }
+  }, []);
+
   const closeMenu = () => setMenuOpen(false);
   const redeemBotCode = async (event: React.FormEvent) => {
     event.preventDefault();
