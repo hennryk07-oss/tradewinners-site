@@ -189,35 +189,18 @@ const SmartTrader = () => {
     }, [log]);
 
     const playLossSound = useCallback(() => {
-        // A soft, descending three-note chime: gentle feedback without a harsh alarm.
-        try {
-            const AudioContextClass = window.AudioContext;
-            if (!AudioContextClass) return;
-            const context = new AudioContextClass();
-            const now = context.currentTime;
-            const master = context.createGain();
-            master.gain.setValueAtTime(0.0001, now);
-            master.gain.exponentialRampToValueAtTime(0.12, now + 0.035);
-            master.gain.exponentialRampToValueAtTime(0.0001, now + 0.82);
-            master.connect(context.destination);
-            [587.33, 493.88, 392.00].forEach((frequency, index) => {
-                const oscillator = context.createOscillator();
-                const noteGain = context.createGain();
-                const start = now + index * 0.19;
-                oscillator.type = 'sine';
-                oscillator.frequency.setValueAtTime(frequency, start);
-                noteGain.gain.setValueAtTime(0.0001, start);
-                noteGain.gain.exponentialRampToValueAtTime(0.55, start + 0.025);
-                noteGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.34);
-                oscillator.connect(noteGain);
-                noteGain.connect(master);
-                oscillator.start(start);
-                oscillator.stop(start + 0.36);
-            });
-            window.setTimeout(() => { void context.close(); }, 1100);
-        } catch {
-            log('Loss chime is unavailable in this browser session.');
+        // Use the bundled, subdued descending loss sound; it is primed in the START gesture
+        // so mobile browsers can play it when Deriv confirms a losing settlement.
+        const audio = lossAudio.current;
+        if (!audio) {
+            log('Loss audio is not ready in this browser session.');
+            return;
         }
+        audio.volume = 1;
+        audio.currentTime = 0;
+        void audio.play().catch(() => {
+            log('Loss audio could not play in this browser session.');
+        });
     }, [log]);
 
     const recordTradingEvent = useCallback((eventType: string, eventId: string, details: Record<string, unknown>) => {
@@ -594,8 +577,8 @@ const SmartTrader = () => {
                 const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
                 recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
                 recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
-                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing TradeWinners Pro win chime.'); }
-                else if (pnl < 0) { playLossSound(); log('LOSS confirmed by Deriv settlement · playing the Diamond loss sound.'); }
+                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing the Smart Trader win sound.'); }
+                else if (pnl < 0) { playLossSound(); log('LOSS confirmed by Deriv settlement · playing the Smart Trader loss sound.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
                 if (pnl >= 0) {
