@@ -479,6 +479,18 @@ export class StrategyBotSession {
                 this.stopExecutionClock();
                 return;
             }
+            // Watchdog discovery and availability requests even when Deriv's socket
+            // becomes silent; request-level timeouts must not depend on another tick.
+            this.scanner.watchdog(this.send);
+            if (!this.scanner.isActive) {
+                this.active = false;
+                this.stopExecutionClock();
+                const failedMarket = this.scanner.snapshot().find(item => item.reason);
+                this.phase = 'STOPPED';
+                this.lastReason = failedMarket?.reason || 'Deriv market discovery stopped after bounded retries. Reconnect and restart; no order was sent.';
+                this.publish();
+                return;
+            }
             // Proposal requests are triggered by newly accepted live ticks in handleMessage().
             // Do not poll the same scanner snapshot on every 250ms pulse: that can overwrite
             // the 45-second checkpoint with repetitive discovery text and cannot create a
