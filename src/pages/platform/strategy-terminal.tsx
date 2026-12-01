@@ -301,7 +301,7 @@ export default function StrategyTerminal() {
                             </select>
                         </label>}
                         <label>{validId === 'sniper-direct' ? 'TOTAL STAKE PER SIGNAL' : 'STAKE PER TRADE'} ({snapshot.currency})
-                            <input type="number" min="0.01" step="0.01" value={stake} onChange={event => setStake(event.target.value)} />
+                            <input type="number" min={validId === 'sniper-direct' ? '0.02' : '0.01'} step="0.01" value={stake} onChange={event => setStake(event.target.value)} />
                         </label>
                         <label>MAXIMUM DAILY LOSS ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} />
