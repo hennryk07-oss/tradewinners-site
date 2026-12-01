@@ -488,6 +488,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-SNIPER', 'demo', 'BOTH', false, {
             marketSymbols: ['R_100'],
             loadHistory: false,
+            riskNamespace: 'sniper-direct',
         });
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
@@ -577,6 +578,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-SNIPER-PARTIAL', 'demo', 'BOTH', false, {
             marketSymbols: ['R_100'],
             loadHistory: false,
+            riskNamespace: 'sniper-direct',
         });
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
