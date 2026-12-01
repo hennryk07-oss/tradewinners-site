@@ -31,7 +31,7 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
         status: 'available',
         defaultDurationTicks: 1,
         minimumStake: 0.01,
-        maxOpenContracts: 1,
+        maxOpenContracts: 2,
     },
     parity: {
         id: 'parity',
