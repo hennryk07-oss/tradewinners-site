@@ -159,7 +159,7 @@ const Platform = () => {
 
         <div className="tw-header-actions">
           <span className="tw-deriv-note"><i/> Connect Deriv inside your workspace</span>
-          <Link to="/smart-trader" className="tw-login-link">Open platform <b>↗</b></Link>
+          <a href="/smart-trader" className="tw-login-link">Open platform <b>↗</b></a>
         </div>
       </header>
 
@@ -261,7 +261,7 @@ const Platform = () => {
       <section className="tw-about" id="about">
         <div className="tw-about-mark">7</div>
         <div className="tw-about-copy"><p className="tw-eyebrow">THE SEVEN 7 PLATFORM</p><h2>Everything starts<br/>with the <em>right workspace.</em></h2><p>SEVEN 7 brings its available trading workspaces together in one clear destination. Account authorization, balances, strategy controls and trade history remain inside their respective bot workspaces.</p></div>
-        <Link to="/smart-trader" className="tw-about-link">Enter platform <b>↗</b></Link>
+        <a href="/smart-trader" className="tw-about-link">Enter platform <b>↗</b></a>
       </section>
 
       <section className="tw-support" id="support">
