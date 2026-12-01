@@ -238,7 +238,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('requires a bounded historical evidence window before Diamond requests paired quotes', () => {
+    it('requests paired Diamond quotes on the first fresh live tick without a 100-tick warm-up', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-DIAMOND-FIRST-TICK', 'demo', 'BOTH', true);
         const now = Math.floor(Date.now() / 1000);
@@ -256,13 +256,16 @@ describe('StrategyBotSession account-mode execution guard', () => {
                 { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
                 { contract_type: 'DIGITODD', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } });
-        // One fresh tick is not enough evidence to justify an EVEN/ODD purchase.
+        // One fresh live tick is enough to start the paired quote check. It is
+        // not enough to buy: both streamed Deriv quotes and all final safeguards remain required.
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'diamond-first-tick' },
             tick: { symbol: 'R_10', quote: 100.01, epoch: now, pip_size: 2 } });
-        expect(sent.some(item => item.proposal === 1)).toBe(false);
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITEVEN', 'DIGITODD']);
+        expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
         expect(sent.some(item => 'buy' in item)).toBe(false);
         expect(session.getSnapshot().active).toBe(true);
-        expect(session.getSnapshot().phase).toBe('SCANNING');
+        expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
         session.stop();
     });
 
