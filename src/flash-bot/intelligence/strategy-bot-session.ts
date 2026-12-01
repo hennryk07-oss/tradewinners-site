@@ -28,7 +28,7 @@ export type StrategyBotConfig = {
     maxDailyProfit?: number;
     martingale?: boolean;
     barriers?: InOutBarrierConfig;
-    flashMode?: 'AUTO' | 'MANUAL';
+    flashMode?: 'AUTO' | 'MANUAL' | 'PAIRED';
     flashDirection?: 'OVER' | 'UNDER';
     flashBarrier?: number;
 };
@@ -80,6 +80,12 @@ type PendingProposal = {
     quotes: Partial<Record<StrategyContractType, StrategyQuote>>;
     subscriptionIds: Set<string>;
     buyRequestId?: number;
+    buyRequestIds?: Map<number, StrategyContractType>;
+    buyResponses?: Set<number>;
+    pairCandidates?: Map<StrategyContractType, StrategyTradeCandidate>;
+    pairFailed?: boolean;
+    pairLegStakes?: Map<StrategyContractType, number>;
+    earlySettlements?: Map<string, any>;
     candidate?: StrategyTradeCandidate;
     createdAt: number;
     /** Original fresh live tick that initiated the paired parity quote request. */
@@ -89,6 +95,7 @@ type PendingProposal = {
     flashBarrier?: number;
 };
 type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
+type PairedRound = { remaining: Set<string>; net: number; failed: boolean };
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
@@ -116,7 +123,7 @@ function marketHasRequiredContracts(
     strategyId: NewStrategyId,
     available: string[],
     parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
-    requiredFlashContract?: 'DIGITOVER' | 'DIGITUNDER',
+    requiredFlashContract?: 'DIGITOVER' | 'DIGITUNDER' | 'PAIRED',
 ): boolean {
     if (strategyId === 'parity') {
         return parityContract === 'BOTH'
@@ -127,9 +134,7 @@ function marketHasRequiredContracts(
     if (strategyId === 'flash-combo') return required.every(type => available.includes(type));
     // Manual mode must verify the exact selected leg; AUTO may compare any
     // Deriv-verified subset of its four fixed one-tick contracts.
-    if (strategyId === 'over2') return requiredFlashContract
-        ? available.includes(requiredFlashContract)
-        : required.some(type => available.includes(type));
+    if (strategyId === 'over2') return requiredFlashContract === 'PAIRED' ? ['DIGITOVER', 'DIGITUNDER'].every(type => available.includes(type)) : requiredFlashContract ? available.includes(requiredFlashContract) : required.some(type => available.includes(type));
     return required.some(type => available.includes(type));
 }
 
@@ -154,6 +159,8 @@ export class StrategyBotSession {
     private proposalTimeout: ReturnType<typeof setTimeout> | null = null;
     private executionTimer: ReturnType<typeof setInterval> | null = null;
     private activeContract: ActiveContract | null = null;
+    private readonly pairedContracts = new Map<string, ActiveContract>();
+    private pairedRound: PairedRound | null = null;
     private lastProposalAt = 0;
     private completedTrades = 0;
     private consecutiveLosses = 0;
@@ -248,7 +255,7 @@ export class StrategyBotSession {
             this.requestAccountSync();
             return this.reject('Waiting for a fresh Deriv portfolio response. Start again after it confirms zero open contracts.');
         }
-        if (this.activeContract || this.pending) return this.reject('An order or open contract is already being processed.');
+        if (this.activeContract || this.pairedContracts.size || this.pending) return this.reject('An order or open contract is already being processed.');
         if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) return this.reject('Daily loss limit must be a positive amount or left blank.');
@@ -273,7 +280,7 @@ export class StrategyBotSession {
         this.risk = new CapitalEfficiencyGuardian({
             ...(config.maxDailyLoss !== undefined ? { maxDailyLoss: config.maxDailyLoss } : {}),
             ...(config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: config.maxConsecutiveLosses } : {}),
-            maxSimultaneousExposure: 1,
+            maxSimultaneousExposure: this.strategyId === 'over2' && config.flashMode === 'PAIRED' ? 2 : 1,
             minimumBalance: 0.01,
         });
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
@@ -302,13 +309,13 @@ export class StrategyBotSession {
     resetConsecutiveLossLock(accountType: 'demo' | 'real', config: StrategyBotConfig): { reset: boolean; reason: string } {
         if (accountType !== this.accountType) return { reset: false, reason: 'Selected account type does not match this Deriv session.' };
         if (!this.connected || !this.portfolioReady) return { reset: false, reason: 'Reconnect and reconcile the Deriv portfolio before resetting the loss lock.' };
-        if (this.active || this.pending || this.activeContract) return { reset: false, reason: 'Stop is unavailable while an order or contract is being processed.' };
+        if (this.active || this.pending || this.activeContract || this.pairedContracts.size) return { reset: false, reason: 'Stop is unavailable while an order or contract is being processed.' };
         if (!Number.isFinite(config.stake) || config.stake <= 0 || this.balance === null || this.balance < config.stake) return { reset: false, reason: 'Configured stake or available balance is invalid.' };
         if ((config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) || (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) || (config.maxConsecutiveLosses !== undefined && (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000))) return { reset: false, reason: 'Risk settings are invalid.' };
         this.rollRiskDay();
         this.config = { ...config };
         if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) return { reset: false, reason: 'Loss lock was not reset because the recorded session profit target has already been reached.' };
-        this.risk = new CapitalEfficiencyGuardian({ ...(config.maxDailyLoss !== undefined ? { maxDailyLoss: config.maxDailyLoss } : {}), ...(config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: config.maxConsecutiveLosses } : {}), maxSimultaneousExposure: 1, minimumBalance: 0.01 });
+        this.risk = new CapitalEfficiencyGuardian({ ...(config.maxDailyLoss !== undefined ? { maxDailyLoss: config.maxDailyLoss } : {}), ...(config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: config.maxConsecutiveLosses } : {}), maxSimultaneousExposure: this.strategyId === 'over2' && config.flashMode === 'PAIRED' ? 2 : 1, minimumBalance: 0.01 });
         this.dailyResults.forEach(pnl => { this.risk.opened(); this.risk.settled(pnl); });
         this.risk.restoreConsecutiveLosses(0);
         const remainingRisk = this.risk.canOpen(config.stake, this.balance);
@@ -327,13 +334,13 @@ export class StrategyBotSession {
         this.stopExecutionClock();
         if (this.strategyId !== 'over2') this.scanner.stop(this.send);
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
-        if (this.pending?.buyRequestId) this.phase = 'BUYING';
+        if (this.pending?.buyRequestId || this.pending?.buyRequestIds?.size) this.phase = 'BUYING';
         else if (this.pending) {
             this.forgetProposalSubscriptions(this.pending);
             this.pending = null;
             this.phase = this.activeContract ? 'OPEN_CONTRACT' : (this.connected ? 'STOPPED' : 'OFFLINE');
-        } else if (!this.activeContract) this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
-        else this.phase = 'OPEN_CONTRACT';
+        } else if (this.activeContract || this.pairedContracts.size) this.phase = 'OPEN_CONTRACT';
+        else this.phase = this.connected ? 'STOPPED' : 'OFFLINE';
         this.lastReason = reason;
         this.publish();
     }
@@ -383,6 +390,7 @@ export class StrategyBotSession {
 
         if (data.error && this.pending) {
             const requestId = Number(data.req_id);
+            if (this.pending.buyRequestIds?.has(requestId)) { this.pending.buyResponses ??= new Set(); this.pending.buyResponses.add(requestId); this.pending.pairFailed = true; this.active = false; this.lastReason = 'One paired purchase was rejected by Deriv. The other leg will be reconciled; no retry will be attempted.'; if ([...this.pending.buyRequestIds.keys()].every(id => this.pending!.buyResponses!.has(id))) this.finishPairedBuyResponses(); this.publish(); return; }
             if (this.pending.buyRequestId === requestId) {
                 this.forgetProposalSubscriptions(this.pending);
                 this.pending = null;
@@ -414,7 +422,7 @@ export class StrategyBotSession {
                         barrier: echo.barrier,
                         barrier2: echo.barrier2,
                     };
-                    if (this.strategyId === 'over2' && this.pending.config.flashMode === 'AUTO' && ((contractType === 'DIGITOVER' && (Number(echo.barrier) !== 2 || echo.barrier2 !== undefined)) || (contractType === 'DIGITUNDER' && (Number(echo.barrier) !== 8 || echo.barrier2 !== undefined)) || ((contractType === 'DIGITEVEN' || contractType === 'DIGITODD') && (echo.barrier !== undefined || echo.barrier2 !== undefined)))) {
+                    if (this.strategyId === 'over2' && (this.pending.config.flashMode === 'AUTO' || this.pending.config.flashMode === 'PAIRED') && ((contractType === 'DIGITOVER' && (Number(echo.barrier) !== 2 || echo.barrier2 !== undefined)) || (contractType === 'DIGITUNDER' && (Number(echo.barrier) !== (this.pending.config.flashMode === 'PAIRED' ? 7 : 8) || echo.barrier2 !== undefined)) || ((contractType === 'DIGITEVEN' || contractType === 'DIGITODD') && (echo.barrier !== undefined || echo.barrier2 !== undefined)))) {
                         this.lastReason = 'Deriv returned an unexpected Flash contract or barrier. That quote is discarded.';
                     } else if (this.strategyId === 'over2' && this.pending.config.flashMode !== 'AUTO' && (String(echo.contract_type) !== contractType || Number(echo.barrier) !== this.pending.flashBarrier || contractType !== (this.pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))) {
                         this.lastReason = 'Deriv returned an Over/Under proposal with a mismatched direction or barrier. That quote is discarded.';
@@ -431,6 +439,7 @@ export class StrategyBotSession {
             }
         }
 
+        if (data.msg_type === 'buy' && this.phase === 'BUYING' && this.pending?.buyRequestIds?.has(Number(data.req_id))) { const reqId=Number(data.req_id); const type=this.pending.buyRequestIds.get(reqId)!; this.pending.buyResponses??=new Set(); this.pending.buyResponses.add(reqId); if(data.buy?.contract_id){const id=String(data.buy.contract_id);const candidate=this.pending.pairCandidates?.get(type);if(candidate){this.pairedContracts.set(id,{id,symbol:candidate.symbol,contractType:type+(type==='DIGITOVER'?' > 2':' < 7')});this.risk.opened();this.send({proposal_open_contract:1,contract_id:data.buy.contract_id,subscribe:1});}else{this.pending.pairFailed=true;this.active=false;}}else{this.pending.pairFailed=true;this.active=false;this.lastReason='A paired buy response had no contract ID. Portfolio reconciliation is required; no retry will be attempted.';}if([...this.pending.buyRequestIds.keys()].every(id=>this.pending!.buyResponses!.has(id)))this.finishPairedBuyResponses();this.publish();return; }
         if (data.msg_type === 'buy' && this.phase === 'BUYING' && this.pending && Number(data.req_id) === this.pending.buyRequestId) {
             if (!data.buy?.contract_id) {
                 this.forgetProposalSubscriptions(this.pending);
@@ -462,6 +471,7 @@ export class StrategyBotSession {
             }
         }
 
+        if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract && this.pairedContracts.has(String(data.proposal_open_contract.contract_id))) { if(this.pending?.buyRequestIds&&this.pending.buyResponses?.size!==this.pending.buyRequestIds.size&&data.proposal_open_contract.is_sold){this.pending.earlySettlements??=new Map();this.pending.earlySettlements.set(String(data.proposal_open_contract.contract_id),data.proposal_open_contract);this.publish();return;} const pair=this.pairedContracts.get(String(data.proposal_open_contract.contract_id))!;if(data.subscription?.id)pair.subscriptionId=String(data.subscription.id);if(data.proposal_open_contract.is_sold)this.settlePaired(data.proposal_open_contract); }
         if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract &&
             this.activeContract && String(data.proposal_open_contract.contract_id) === this.activeContract.id) {
             if (data.subscription?.id) this.activeContract.subscriptionId = String(data.subscription.id);
@@ -545,9 +555,7 @@ export class StrategyBotSession {
         const allMarkets = this.scanner.snapshot();
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
         const minimumSamples = this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
-        const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL'
-            ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER')
-            : undefined;
+        const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') : this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 'PAIRED' : undefined;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract, requiredManualContract))
@@ -576,18 +584,14 @@ export class StrategyBotSession {
                 this.lastReason = market.symbol + ': waiting for a fresh live tick; stale ticks cannot initiate Over/Under trades.';
                 return;
             }
-            if (this.config.flashMode === 'MANUAL') {
-                flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! };
-                const confirmed = flashPrediction.direction === 'UNDER' ? latest.digit > flashPrediction.barrier! : latest.digit === 0;
-                if (!confirmed) { this.phase = 'SCANNING'; this.lastReason = flashPrediction.direction === 'UNDER' ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.' : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.'; return; }
-            } else if (latest.digit !== 0 && latest.digit !== 8 && latest.digit !== 9) {
-                this.phase = 'SCANNING'; this.lastReason = 'Automatic Flash is waiting for digit 0 (Over 2) or digit 8/9 (Under 8) as entry confirmation.'; return;
-            }
-            const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + (flashPrediction?.direction || 'AUTO');
+            if (this.config.flashMode === 'PAIRED') { if (![3,4,5,6].includes(latest.digit)) { this.phase = 'SCANNING'; return; } }
+            else if (this.config.flashMode === 'MANUAL') { flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! }; const confirmed = flashPrediction.direction === 'UNDER' ? latest.digit > flashPrediction.barrier! : latest.digit === 0; if (!confirmed) { this.phase = 'SCANNING'; this.lastReason = flashPrediction.direction === 'UNDER' ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.' : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.'; return; } }
+            else if (latest.digit !== 0 && latest.digit !== 8 && latest.digit !== 9) { this.phase = 'SCANNING'; this.lastReason = 'Automatic Flash is waiting for digit 0 (Over 2) or digit 8/9 (Under 8) as entry confirmation.'; return; }
+            const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + (flashPrediction?.direction || this.config.flashMode || 'AUTO');
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
-            this.selectedContractType = this.config.flashMode === 'AUTO' ? 'AUTO · OVER 2 / UNDER 8 / EVEN / ODD' : (flashPrediction!.direction === 'OVER' ? 'DIGITOVER > ' : 'DIGITUNDER < ') + flashPrediction!.barrier;
-            this.lastReason = this.config.flashMode === 'AUTO' ? 'Entry confirmation found. Requesting all four fresh one-tick quotes and comparing their payout-adjusted value.' : 'Manual ' + flashPrediction!.direction + ' ' + flashPrediction!.barrier + ' entry confirmed. Checking its fresh one-tick quote.';
+            this.selectedContractType = this.config.flashMode === 'PAIRED' ? 'PAIRED OVER 2 / UNDER 7' : this.config.flashMode === 'AUTO' ? 'AUTO' : (flashPrediction!.direction === 'OVER' ? 'DIGITOVER > ' : 'DIGITUNDER < ') + flashPrediction!.barrier;
+            this.lastReason = this.config.flashMode === 'PAIRED' ? 'SIGNAL FOUND. Validating both fresh one-tick quotes for one combined stake.' : this.config.flashMode === 'AUTO' ? 'Entry confirmation found. Requesting fresh one-tick quotes.' : 'Manual ' + flashPrediction!.direction + ' ' + flashPrediction!.barrier + ' entry confirmed. Checking its fresh one-tick quote.';
         }
         if (this.strategyId === 'flash-combo') {
             const flashSniper = this.evaluateHybridAnalysis(samples);
@@ -619,12 +623,13 @@ export class StrategyBotSession {
         const martingaleStep = this.config.martingale
             ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1))
             : 0;
-        const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep) };
+        const totalTradeStake = this.config.stake * Math.pow(1.5, martingaleStep);
+        const tradeConfig = { ...this.config, stake: this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? totalTradeStake / 2 : totalTradeStake };
+        const pairLegStakes = new Map<StrategyContractType, number>(); if (this.strategyId === 'over2' && this.config.flashMode === 'PAIRED') { const minor = Math.round(totalTradeStake * 100); pairLegStakes.set('DIGITOVER', Math.ceil(minor / 2) / 100); pairLegStakes.set('DIGITUNDER', Math.floor(minor / 2) / 100); }
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
         try {
-            requests = this.strategyId === 'over2'
-                ? buildStrategyProposalRequests('over2', { ...engineConfig, flashMode: this.config.flashMode, ...(flashPrediction ? { flashDirection: flashPrediction.direction, flashBarrier: flashPrediction.barrier } : {}) })
+            requests = this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? (['DIGITOVER','DIGITUNDER'] as const).flatMap(type => buildStrategyProposalRequests('over2', { ...engineConfig, stake: pairLegStakes.get(type)!, flashMode: 'PAIRED' }).filter(request => request.contract_type === type)) : this.strategyId === 'over2' ? buildStrategyProposalRequests('over2', { ...engineConfig, flashMode: this.config.flashMode, ...(flashPrediction ? { flashDirection: flashPrediction.direction, flashBarrier: flashPrediction.barrier } : {}) })
                 : buildStrategyProposalRequests(this.strategyId, engineConfig);
             if (this.strategyId === 'over2') {
                 // Only request contract types Deriv verified for this exact market.
@@ -647,17 +652,15 @@ export class StrategyBotSession {
             }
             if (this.strategyId === 'over2') {
                 const expected = requests.map(request => String(request.contract_type));
-                const allowed = this.config.flashMode === 'AUTO'
-                    ? ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD']
-                    : [flashPrediction?.direction === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'];
+                const allowed = this.config.flashMode === 'AUTO' ? ['DIGITOVER','DIGITUNDER','DIGITEVEN','DIGITODD'] : this.config.flashMode === 'PAIRED' ? ['DIGITOVER','DIGITUNDER'] : [flashPrediction?.direction === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'];
                 const valid = requests.every(request => allowed.includes(String(request.contract_type)) &&
                     Number(request.duration) === 1 && request.duration_unit === 't' &&
                     (request.contract_type === 'DIGITOVER'
                         ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 2 : flashPrediction?.barrier) && !('barrier2' in request)
                         : request.contract_type === 'DIGITUNDER'
-                            ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 8 : flashPrediction?.barrier) && !('barrier2' in request)
+                            ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 8 : this.config.flashMode === 'PAIRED' ? 7 : flashPrediction?.barrier) && !('barrier2' in request)
                             : (request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD') && !('barrier' in request) && !('barrier2' in request)));
-                if (!expected.length || expected.some(type => !allowed.includes(type)) || !valid) throw new Error('Flash AI safety lock: only Deriv-verified fixed Over 2, Under 8, Even and Odd one-tick quotes—or the chosen manual Over/Under quote—are permitted.');
+                if (!expected.length || expected.some(type => !allowed.includes(type)) || !valid) throw new Error('Flash AI safety lock: only the configured Deriv-verified one-tick Flash contracts and fixed barriers are permitted.');
             }
             // Flash Combo is isolated to Volatility 10 (1s) and its four fixed contracts.
             if (this.strategyId === 'flash-combo') {
@@ -715,6 +718,7 @@ export class StrategyBotSession {
             symbol: market.symbol, samples, config: tradeConfig, requestIds, received: new Set(),
             quotes: {}, subscriptionIds: new Set(), createdAt: Date.now(),
             ...(this.strategyId === 'over2' && flashPrediction ? { flashDirection: flashPrediction.direction, flashBarrier: flashPrediction.barrier } : {}),
+            ...(this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? { pairLegStakes } : {}),
             ...((isSniperParity || this.strategyId === 'over2') && proposalSignalTick ? {
                 signalDigit: proposalSignalTick.digit,
                 signalEpoch: proposalSignalTick.epoch,
@@ -752,6 +756,7 @@ export class StrategyBotSession {
 
     private finishProposalEvaluation(): void {
         if (!this.pending || !this.config) return;
+        if (this.strategyId === 'over2' && this.pending.config.flashMode === 'PAIRED') { this.finishPairedProposalEvaluation(); return; }
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         const pending = this.pending;
         const latestSamples = this.scanner.getSamples(pending.symbol);
@@ -942,6 +947,14 @@ export class StrategyBotSession {
         }
     }
 
+    private finishPairedProposalEvaluation(): void { const pending=this.pending;const totalConfig=this.config;if(!pending||!totalConfig||pending.signalDigit===undefined||pending.signalEpoch===undefined)return;const samples=this.scanner.getSamples(pending.symbol);const latest=samples[samples.length-1];const now=Date.now()/1000;
+        if(!latest||![3,4,5,6].includes(pending.signalDigit)||latest.digit!==pending.signalDigit||latest.epoch!==pending.signalEpoch||now-latest.epoch < -2||now-latest.epoch>2){this.discardPairedProposal('Signal changed or became stale before both contracts could be purchased. No purchase was sent.');return;}
+        const types:Array<'DIGITOVER'|'DIGITUNDER'>=['DIGITOVER','DIGITUNDER'];const candidates=new Map<StrategyContractType,StrategyTradeCandidate>();for(const type of types){const quote=pending.quotes[type];const barrier=type==='DIGITOVER'?2:7;const spot=Number(quote?.spot_time);if(!quote?.id||quote.streamed!==true||quote.contract_type!==type||quote.underlying_symbol!==pending.symbol||Number(quote.barrier)!==barrier||quote.barrier2!==undefined||!Number.isFinite(spot)||Math.abs(spot-pending.signalEpoch)>2||Math.abs(now-spot)>2){this.discardPairedProposal('Both fresh quotes must match this signal, market and fixed barriers. No purchase was sent.');return;}const stake=pending.pairLegStakes?.get(type)??pending.config.stake;const ev=evaluateStrategyEngine('over2',pending.samples,{[type]:quote},{...this.toEngineConfig(pending.symbol,{...pending.config,stake}),flashMode:'PAIRED',allowedContracts:[type],diagnosticEvidenceOnly:true});if(!ev.candidate||ev.candidate.digitBarrier!==barrier||ev.candidate.durationTicks!==1){this.discardPairedProposal('A contract quote failed Deriv price, payout or one-tick validation. Neither contract was purchased.');return;}candidates.set(type,ev.candidate);}
+        const totalCost=[...candidates.values()].reduce((s,x)=>s+x.askPrice,0);if(candidates.size!==2||Math.abs(totalCost-totalConfig.stake)>0.000001||totalCost>(this.balance??0)){this.discardPairedProposal('Combined contract cost does not equal the single configured stake or exceeds available balance. No purchase was sent.');return;}const risk=this.risk.canOpen(totalConfig.stake,this.balance??0);if(!risk.allowed){this.active=false;this.scanner.stop(this.send);this.discardPairedProposal('Capital protection stopped the paired trade: '+risk.reason);return;}
+        const ids=new Map<number,StrategyContractType>();const buys:Record<string,unknown>[]=[];for(const type of types){const req_id=++this.requestSequence;ids.set(req_id,type);buys.push(buildStrategyBuyRequest(candidates.get(type)!,req_id));}pending.buyRequestIds=ids;pending.buyResponses=new Set();pending.pairCandidates=candidates;pending.pairFailed=false;pending.candidate=candidates.get('DIGITOVER');this.phase='BUYING';this.lastReason='SIGNAL FOUND. Submitting both validated contracts from one combined stake.';for(let i=0;i<buys.length;i++)if(!this.send(buys[i])){pending.pairFailed=true;this.active=false;for(let j=i;j<buys.length;j++)pending.buyResponses.add(Number(buys[j].req_id));this.lastReason='A paired buy request could not be sent. Any sent leg will be reconciled; no retry will be attempted.';break;}if(pending.pairFailed&&pending.buyResponses.size===pending.buyRequestIds.size)this.finishPairedBuyResponses();this.publish(); }
+    private discardPairedProposal(reason:string):void{if(this.pending)this.forgetProposalSubscriptions(this.pending);this.pending=null;this.phase=this.active?'SCANNING':'STOPPED';this.lastReason=reason;this.publish();}
+    private finishPairedBuyResponses():void{const pending=this.pending;if(!pending?.buyRequestIds||!pending.buyResponses||[...pending.buyRequestIds.keys()].some(id=>!pending.buyResponses!.has(id)))return;this.forgetProposalSubscriptions(pending);this.pending=null;const accepted=[...this.pairedContracts.keys()];const early=pending.earlySettlements;this.pairedRound={remaining:new Set(accepted),net:0,failed:Boolean(pending.pairFailed)||accepted.length!==2};if(accepted.length!==2){this.active=false;this.scanner.stop(this.send);this.portfolioReady=false;this.send({portfolio:1,req_id:++this.requestSequence});this.lastReason=accepted.length?'Only one leg of the paired signal was accepted. It will settle normally; new trading is locked until reconciliation.':'Neither paired purchase was confirmed. Portfolio reconciliation is required before restarting.';}else this.lastReason='Both one-tick contracts were accepted from the single combined stake. Waiting for both settlements.';this.phase=accepted.length?'OPEN_CONTRACT':'WAITING_FOR_PORTFOLIO';early?.forEach(x=>this.settlePaired(x));}
+    private settlePaired(contract:any):void{const id=String(contract.contract_id);const active=this.pairedContracts.get(id);if(!active||!this.pairedRound)return;const pnl=Number(contract.profit);if(!Number.isFinite(pnl)){this.active=false;this.phase='STOPPED';this.lastReason='Paired contract settlement omitted valid profit. Trading halted for reconciliation.';return;}const status=String(contract.status||(pnl>0?'won':pnl<0?'lost':'flat')).toLowerCase();this.risk.settled(pnl);this.pairedRound.net+=pnl;this.pairedRound.remaining.delete(id);this.dailyResults.push(pnl);this.dailyNet+=pnl;this.completedTrades++;this.history=[{contractId:id,contractType:active.contractType,pnl,status,symbol:active.symbol},...this.history].slice(0,50);if(active.subscriptionId)this.send({forget:active.subscriptionId});this.pairedContracts.delete(id);if(this.pairedRound.remaining.size){this.lastReason='One contract settled. Waiting for the other leg so the combined signal result can be reconciled.';return;}const net=this.pairedRound.net;const failed=this.pairedRound.failed;this.pairedRound=null;this.consecutiveLosses=net<0?this.consecutiveLosses+1:0;this.persistedLossStreak=this.consecutiveLosses;this.persistDailyResults();if(failed||(this.config?.maxConsecutiveLosses!==undefined&&this.consecutiveLosses>=this.config.maxConsecutiveLosses)||(this.config?.maxDailyLoss!==undefined&&this.dailyNet<=-Math.abs(this.config.maxDailyLoss))||(this.config?.maxDailyProfit!==undefined&&this.dailyNet>=this.config.maxDailyProfit)){this.active=false;this.scanner.stop(this.send);this.lastReason=failed?'Partial paired execution reconciled. Trading remains stopped.':'Paired signal settled; configured account risk limit reached. Trading stopped.';}else this.lastReason='Both contracts settled. Combined signal result: '+(net>=0?'+':'-')+this.currency+' '+Math.abs(net).toFixed(2)+'. Waiting for a new independent signal.';this.phase=this.active?'SCANNING':'STOPPED';this.publish();}
     private forgetProposalSubscriptions(pending: PendingProposal): void {
         pending.subscriptionIds.forEach(id => this.send({ forget: id }));
         pending.subscriptionIds.clear();
@@ -1063,8 +1076,9 @@ export class StrategyBotSession {
         this.consecutiveLosses = 0;
         this.persistedLossStreak = 0;
         if (this.config) {
-            this.risk = new CapitalEfficiencyGuardian({ ...(this.config.maxDailyLoss !== undefined ? { maxDailyLoss: this.config.maxDailyLoss } : {}), ...(this.config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: this.config.maxConsecutiveLosses } : {}), maxSimultaneousExposure: 1, minimumBalance: 0.01 });
+            this.risk = new CapitalEfficiencyGuardian({ ...(this.config.maxDailyLoss !== undefined ? { maxDailyLoss: this.config.maxDailyLoss } : {}), ...(this.config.maxConsecutiveLosses !== undefined ? { maxConsecutiveLosses: this.config.maxConsecutiveLosses } : {}), maxSimultaneousExposure: this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 2 : 1, minimumBalance: 0.01 });
             if (this.activeContract) this.risk.opened();
+            this.pairedContracts.forEach(() => this.risk.opened());
         }
         this.persistDailyResults();
     }
@@ -1135,8 +1149,8 @@ export class StrategyBotSession {
                 unavailable: snapshots.filter(item => item.connection === 'UNAVAILABLE').length,
             },
             selectedMarket: this.selectedMarket,
-            selectedContractType: this.activeContract?.contractType ?? this.selectedContractType,
-            openContractId: this.activeContract?.id ?? null,
+            selectedContractType: this.activeContract?.contractType ?? (this.pairedContracts.size ? 'PAIRED OVER 2 / UNDER 7' : this.selectedContractType),
+            openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
             completedTrades: this.completedTrades,
             consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet,
@@ -1195,8 +1209,8 @@ export class StrategyBotSession {
                 dataReady: readyMarkets.length,
                 unavailable: snapshots.filter(item => item.connection === 'UNAVAILABLE').length,
             },
-            selectedMarket: this.selectedMarket, selectedContractType: this.activeContract?.contractType ?? this.selectedContractType,
-            openContractId: this.activeContract?.id ?? null,
+            selectedMarket: this.selectedMarket, selectedContractType: this.activeContract?.contractType ?? (this.pairedContracts.size ? 'PAIRED OVER 2 / UNDER 7' : this.selectedContractType),
+            openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
             completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], marketPrices,
             backgroundLayers,
