@@ -347,7 +347,7 @@ export class StrategyBotSession {
     stop(reason = 'Bot stopped. Any open contract will continue to settle normally.'): void {
         this.active = false;
         this.stopExecutionClock();
-        if (this.strategyId !== 'over2') this.scanner.stop(this.send);
+        if (this.strategyId !== 'over2' || this.riskNamespace === 'sniper-direct') this.scanner.stop(this.send);
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         if (this.pending?.buyRequestId || this.pending?.buyRequestIds?.size) this.phase = 'BUYING';
         else if (this.pending) {
