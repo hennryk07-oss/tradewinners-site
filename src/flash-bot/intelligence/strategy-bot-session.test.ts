@@ -515,6 +515,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER']);
         expect(proposals.map(item => Number(item.barrier))).toEqual([2, 7]);
         session.stop();
+        expect(sent.some(item => item.forget === 'sniper-live-ticks')).toBe(true);
     });
 
     it.each([3, 4, 5, 6])('executes Over 2 and Under 7 together from one split stake on trigger digit %i', digit => {
