@@ -659,7 +659,7 @@ export class StrategyBotSession {
                 const valid = requests.every(request => allowed.includes(String(request.contract_type)) &&
                     Number(request.duration) === 1 && request.duration_unit === 't' &&
                     (request.contract_type === 'DIGITOVER'
-                        ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 2 : flashPrediction?.barrier) && !('barrier2' in request)
+                        ? Number(request.barrier) === (this.config.flashMode === 'AUTO' || this.config.flashMode === 'PAIRED' ? 2 : flashPrediction?.barrier) && !('barrier2' in request)
                         : request.contract_type === 'DIGITUNDER'
                             ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 8 : this.config.flashMode === 'PAIRED' ? 7 : flashPrediction?.barrier) && !('barrier2' in request)
                             : (request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD') && !('barrier' in request) && !('barrier2' in request)));
