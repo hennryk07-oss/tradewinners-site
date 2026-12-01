@@ -119,9 +119,11 @@ function marketHasRequiredContracts(strategyId: NewStrategyId, available: string
             : available.includes(parityContract);
     }
     const required = CONTRACTS[strategyId];
-    return strategyId === 'flash-combo' || strategyId === 'over2'
-        ? required.every(type => available.includes(type))
-        : required.some(type => available.includes(type));
+    if (strategyId === 'flash-combo') return required.every(type => available.includes(type));
+    // Flash AUTO compares whichever of its four fixed contracts Deriv actually
+    // supports on this market. One unavailable contract must not block the others.
+    if (strategyId === 'over2') return required.some(type => available.includes(type));
+    return required.some(type => available.includes(type));
 }
 
 /**
@@ -600,6 +602,18 @@ export class StrategyBotSession {
             requests = this.strategyId === 'over2'
                 ? buildStrategyProposalRequests('over2', { ...engineConfig, flashMode: this.config.flashMode, ...(flashPrediction ? { flashDirection: flashPrediction.direction, flashBarrier: flashPrediction.barrier } : {}) })
                 : buildStrategyProposalRequests(this.strategyId, engineConfig);
+            if (this.strategyId === 'over2') {
+                // Only request contract types Deriv verified for this exact market.
+                // AUTO still compares every supported leg; MANUAL requires its chosen leg.
+                requests = requests.filter(request => market.availableContracts.includes(String(request.contract_type)));
+                if (!requests.length) {
+                    this.phase = 'SCANNING';
+                    this.lastReason = this.config.flashMode === 'MANUAL'
+                        ? 'The selected manual contract is not available on this market. Scanning continues without submitting an order.'
+                        : 'No supported Flash one-tick contracts are available on this market. Scanning continues.';
+                    return;
+                }
+            }
             if (this.strategyId === 'parity' && this.sniperParity) {
                 requests = requests.filter(request => request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD');
                 if (requests.length !== 2) throw new Error('Diamond sniper firewall: both parity quotes are required for evidence comparison.');
@@ -608,9 +622,18 @@ export class StrategyBotSession {
                 if (requests.length !== 1) throw new Error('Parity contract firewall: only the configured parity contract may be requested.');
             }
             if (this.strategyId === 'over2') {
-                const expected = this.config.flashMode === 'AUTO' ? ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'] : [flashPrediction?.direction === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'];
-                const valid = requests.every(request => Number(request.duration) === 1 && request.duration_unit === 't' && (request.contract_type === 'DIGITOVER' ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 2 : flashPrediction?.barrier) && !('barrier2' in request) : request.contract_type === 'DIGITUNDER' ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 8 : flashPrediction?.barrier) && !('barrier2' in request) : (request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD') && !('barrier' in request) && !('barrier2' in request)));
-                if (requests.length !== expected.length || expected.some(type => !requests.some(request => request.contract_type === type)) || !valid) throw new Error('Flash AI safety lock: only fixed Over 2, Under 8, Even and Odd one-tick quotes—or the chosen manual Over/Under quote—are permitted.');
+                const expected = requests.map(request => String(request.contract_type));
+                const allowed = this.config.flashMode === 'AUTO'
+                    ? ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD']
+                    : [flashPrediction?.direction === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'];
+                const valid = requests.every(request => allowed.includes(String(request.contract_type)) &&
+                    Number(request.duration) === 1 && request.duration_unit === 't' &&
+                    (request.contract_type === 'DIGITOVER'
+                        ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 2 : flashPrediction?.barrier) && !('barrier2' in request)
+                        : request.contract_type === 'DIGITUNDER'
+                            ? Number(request.barrier) === (this.config.flashMode === 'AUTO' ? 8 : flashPrediction?.barrier) && !('barrier2' in request)
+                            : (request.contract_type === 'DIGITEVEN' || request.contract_type === 'DIGITODD') && !('barrier' in request) && !('barrier2' in request)));
+                if (!expected.length || expected.some(type => !allowed.includes(type)) || !valid) throw new Error('Flash AI safety lock: only Deriv-verified fixed Over 2, Under 8, Even and Odd one-tick quotes—or the chosen manual Over/Under quote—are permitted.');
             }
             // Flash Combo is isolated to Volatility 10 (1s) and its four fixed contracts.
             if (this.strategyId === 'flash-combo') {

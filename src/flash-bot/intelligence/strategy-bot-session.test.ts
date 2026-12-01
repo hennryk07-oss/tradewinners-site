@@ -75,6 +75,41 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+    it('Flash AUTO requests only Deriv-verified contract legs when a market supports a subset', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-PARTIAL');
+        const now = Math.floor(Date.now() / 1000);
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, flashMode: 'AUTO' }).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+
+        const history = sent.find(item => item.ticks_history === '1HZ10V');
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
+            history: { prices: [100.10], times: [now - 1] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-partial-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.10, epoch: now, pip_size: 2 } });
+
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITEVEN']);
+        expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
+        expect(proposals.some(item => item.contract_type === 'DIGITUNDER' || item.contract_type === 'DIGITODD')).toBe(false);
+        expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
+        session.stop();
+    });
+
     it('allows a real account to start only after balance and empty-portfolio reconciliation', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-REAL-1', 'real');
