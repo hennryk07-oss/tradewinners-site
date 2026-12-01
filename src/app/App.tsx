@@ -184,6 +184,11 @@ function App() {
                     throw new Error('Deriv did not return any active trading accounts for this application.');
                 }
             } catch (error) {
+                if (sessionStorage.getItem('seven7_strategy_return_to') === '/bots/sniper-direct') {
+                    sessionStorage.removeItem('seven7_strategy_return_to');
+                    window.history.replaceState({}, '', '/bots/sniper-direct');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                }
                 if (sessionStorage.getItem('seven7_strategy_return_to') === '/even-odd') {
                     localStorage.removeItem('seven7_even_odd_trade_authorized');
                     window.dispatchEvent(new Event('seven7-even-odd-auth-failed'));
