@@ -332,7 +332,9 @@ export default function StrategyTerminal() {
                         <article><small>COMPLETED TRADES</small><b>{snapshot.completedTrades}</b></article>
                         <article><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></article>
                         <article><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
-                        <article><small>OPEN CONTRACT</small><b>{snapshot.openContractId || 'None'}</b></article>
+                        {validId === 'sniper-direct' && <article><small>LIVE LAST DIGIT</small><b>{snapshot.latestDigit ?? '—'}</b></article>}
+                        <article><small>{validId === 'sniper-direct' ? 'OPEN PAIRED CONTRACTS' : 'OPEN CONTRACT'}</small><b>{validId === 'sniper-direct' ? (snapshot.openContractIds?.join(' · ') || 'None') : (snapshot.openContractId || 'None')}</b></article>
+                        {validId === 'sniper-direct' && <article><small>SIGNAL → BUY REQUEST</small><b>{snapshot.executionLatencyMs === null || snapshot.executionLatencyMs === undefined ? '—' : snapshot.executionLatencyMs + ' ms'}</b></article>}
                     </div>
 
                     <div className="seven-bot-workspace__engine-status">
