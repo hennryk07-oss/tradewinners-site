@@ -80,14 +80,14 @@ const Platform = () => {
       .then(response => response.ok ? response.json() : null)
       .then(data => { if (active) setIsAdmin(data?.authorized === true); })
       .catch(() => { if (active) setIsAdmin(false); });
-    return () => { active = false; };
-    Promise.all(bots.filter(bot => bot.tier === 'VIP' && bot.botKey).map(async bot => {
+    void Promise.all(bots.filter(bot => bot.tier === 'VIP' && bot.botKey).map(async bot => {
       try {
         const response = await fetch('/api/vip-bots/access?bot=' + encodeURIComponent(bot.botKey || ''), { credentials: 'same-origin', cache: 'no-store' });
         const data = response.ok ? await response.json() : null;
         if (active && data?.authorized) setInstalledBots(current => current.includes(bot.title) ? current : [...current, bot.title]);
       } catch { /* Server verification remains authoritative when the user opens the bot. */ }
     }));
+    return () => { active = false; };
   }, []);
 
   const closeMenu = () => setMenuOpen(false);
