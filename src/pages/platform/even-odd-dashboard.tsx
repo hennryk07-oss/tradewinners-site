@@ -37,6 +37,7 @@ export default function EvenOddDashboard() {
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [accounts, setAccounts] = useState<DerivAccount[]>([]);
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
+  const [sniperAnalysisDismissed, setSniperAnalysisDismissed] = useState(false);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
   const [selectedMarket, setSelectedMarket] = useState('1HZ10V');
   const [predictionMode, setPredictionMode] = useState<'AUTO' | 'MANUAL'>('AUTO');
@@ -182,6 +183,10 @@ export default function EvenOddDashboard() {
     setSettings(previous => ({ ...previous, [key]: value }));
   };
 
+  useEffect(() => {
+    if (snapshot.active && snapshot.phase !== 'SCANNING' && snapshot.phase !== 'WAITING_FOR_PORTFOLIO') setSniperAnalysisDismissed(true);
+  }, [snapshot.active, snapshot.phase]);
+
   const startBot = () => {
     if (!tradeAuthorized) {
       setError('Deriv Trade permission is required. Press AUTHORIZE TRADE ACCESS and approve the Trade permission before starting.');
@@ -215,6 +220,7 @@ export default function EvenOddDashboard() {
     setError('');
     const result = sessionRef.current.start(accountMode, config);
     setStatus(result.started ? 'BOT RUNNING · ' + accountMode.toUpperCase() : 'START BLOCKED');
+    if (result.started) setSniperAnalysisDismissed(false);
     if (!result.started) setError(result.reason);
   };
 
@@ -258,6 +264,7 @@ export default function EvenOddDashboard() {
         </section>
         <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button></div>
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
+        {snapshot.active && !sniperAnalysisDismissed && <section className="seven-even-odd__sniper-analysis" role="status" aria-live="polite"><span className="seven-even-odd__sniper-orbit" aria-hidden="true"><i /></span><div><b>AI SNIPER TARGET ANALYSIS ENGINE</b><p>Scanning fresh live digits for a valid Over / Under entry signal. This panel closes automatically when the entry signal is identified.</p><div className="seven-even-odd__sniper-track"><i /></div></div></section>}
         <section className="seven-even-odd__white-panel">
           <div className="seven-even-odd__tabs" role="tablist" aria-label="Flash AI views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
