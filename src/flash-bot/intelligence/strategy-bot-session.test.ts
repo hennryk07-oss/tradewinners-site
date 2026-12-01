@@ -146,6 +146,40 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+    it('manual Flash can execute its selected Under 7 one-tick contract', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-MANUAL-UNDER7');
+        const now = Math.floor(Date.now() / 1000);
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, flashMode: 'MANUAL', flashDirection: 'UNDER', flashBarrier: 7 }).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        const history = sent.find(item => item.ticks_history === '1HZ10V');
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
+            history: { prices: [100.18], times: [now - 1] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-manual-under7-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.18, epoch: now, pip_size: 2 } });
+        const proposal = sent.find(item => item.proposal === 1);
+        expect(proposal?.contract_type).toBe('DIGITUNDER');
+        expect(proposal?.barrier).toBe('7');
+        session.handleMessage({ msg_type: 'proposal', req_id: proposal?.req_id,
+            subscription: { id: 'flash-manual-under7-proposal' },
+            proposal: { id: 'flash-manual-under7-id', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: '1HZ10V', barrier: '7' } });
+        expect(sent.find(item => item.buy)?.buy).toBe('flash-manual-under7-id');
+        session.stop();
+    });
+
     it('manual Flash waits for its selected contract instead of silently scanning another leg', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-MANUAL-LEG');
@@ -366,6 +400,26 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(session.getSnapshot().active).toBe(true);
         expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
         session.stop();
+    });
+
+    it('stops with a clear reason after bounded silent market-discovery retries', () => {
+        jest.useFakeTimers();
+        try {
+            const { socket } = createSocket();
+            const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-DISCOVERY-TIMEOUT');
+            session.setConnected(true);
+            session.requestAccountSync();
+            session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+            session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+            expect(session.start('demo', { ...config, flashMode: 'AUTO' }).started).toBe(true);
+            jest.advanceTimersByTime(24_500);
+            expect(session.getSnapshot().active).toBe(false);
+            expect(session.getSnapshot().phase).toBe('STOPPED');
+            expect(session.getSnapshot().lastReason).toMatch(/market discovery timed out after 3 attempts/i);
+            session.stop();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('continues Diamond live scanning after each 45-second observation window', () => {
