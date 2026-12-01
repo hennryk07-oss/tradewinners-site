@@ -25,12 +25,14 @@ type BotSettings = {
   stake: string;
   stopLoss: string;
   targetProfit: string;
+  martingale: boolean;
 };
 
 const defaultSettings: BotSettings = {
   stake: '5.00',
   stopLoss: '20.00',
   targetProfit: '50.00',
+  martingale: false,
 };
 
 export default function DiamondEvenDashboard() {
@@ -235,7 +237,7 @@ export default function DiamondEvenDashboard() {
     const config = {
       stake: Number(settings.stake), currency: snapshot.currency,
       maxDailyLoss: Number(settings.stopLoss), maxDailyProfit: Number(settings.targetProfit),
-      maxConsecutiveLosses: 2, martingale: false,
+      maxConsecutiveLosses: 2, martingale: settings.martingale,
     };
     const result = sessionRef.current.resetConsecutiveLossLock(accountMode, config);
     setError(result.reset ? '' : result.reason);
@@ -256,8 +258,8 @@ export default function DiamondEvenDashboard() {
       currency: snapshot.currency,
       maxDailyLoss: Number(settings.stopLoss),
       maxDailyProfit: Number(settings.targetProfit),
-      maxConsecutiveLosses: 2, // Stop Diamond after two consecutive losing contracts.
-      martingale: false, // Diamond always uses fixed stake; progression is disabled.
+      maxConsecutiveLosses: 2, // One bounded 1.5× step at most when Martingale is manually enabled.
+      martingale: settings.martingale,
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
         !Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 ||
@@ -319,7 +321,7 @@ export default function DiamondEvenDashboard() {
               <label>STAKE ({currency})<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>SESSION STOP-LOSS ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <div className="seven-diamond-even__martingale-field"><span>STAKE MODE</span><strong className="seven-diamond-even__martingale-value">FIXED STAKE · MARTINGALE OFF</strong></div>
+              <label className="seven-diamond-even__martingale-field">MARTINGALE <strong className="seven-diamond-even__martingale-value">{settings.martingale ? '1.5× ON · MAX ONE STEP' : 'OFF · FIXED STAKE'}</strong><input className="seven-diamond-even__martingale-toggle" type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
 
             </div>
           </section>
@@ -334,7 +336,10 @@ export default function DiamondEvenDashboard() {
             <section className={'seven-diamond-even__sniper ' + (snapshot.active ? 'is-scanning' : '') + (snapshot.phase === 'BUYING' ? ' is-buying' : '')} aria-live="polite">
               <div className="seven-diamond-even__sniper-orbit" role="img" aria-label={snapshot.active ? 'Diamond scanner animation running' : 'Diamond scanner animation idle'}><span className="orbit-clockwise"/><span className="orbit-counterclockwise"/><b>💎</b></div>
               {(snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES') && <div className="seven-diamond-even__trade-loader" aria-label="Trade processing"/>}
+              {snapshot.phase === 'REQUESTING_QUOTES' && <div className="seven-diamond-even__signal-found" role="status"><strong>✓ SIGNAL FOUND · {snapshot.latestParity || 'LIVE'}</strong><span>Comparing fresh EVEN and ODD quotes before execution</span></div>}
+              {snapshot.phase === 'BUYING' && <div className="seven-diamond-even__signal-found is-buying" role="status"><strong>EXECUTING · {snapshot.selectedContractType || 'PARITY'}</strong><span>Validated quote accepted · submitting one contract</span></div>}
             </section>
+            <div className="seven-diamond-even__session-stats"><div><small>SESSION PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet >= 0 ? '+' : '−'}{currency} {Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div><div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : currency + ' ' + snapshot.balance.toFixed(2)}</strong></div><div><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></div></div>
             <section className="seven-diamond-even__market-picker" aria-label="Market selection">
               <label htmlFor="diamond-market-select">MARKET · VOLATILITY INDEX</label>
               <select id="diamond-market-select" value={selectedSymbol} onChange={event => { selectedSymbolRef.current = event.target.value; setSelectedSymbol(event.target.value); sessionRef.current?.selectMarket(event.target.value); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
@@ -351,7 +356,7 @@ export default function DiamondEvenDashboard() {
         <div className="seven-diamond-even__account-actions"><small>DERIV ACCOUNT · {account ? account.account_type.toUpperCase() + ' · ' + account.account_id : 'NOT CONNECTED'}</small><div className="seven-diamond-even__account-modes"><button type="button" className={accountMode === 'demo' ? 'selected' : ''} onClick={() => changeAccountMode('demo')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button><button type="button" className={accountMode === 'real' ? 'selected' : ''} onClick={() => changeAccountMode('real')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button></div>
           {modeAccounts.length > 1 && <select aria-label="Select Deriv account" value={account?.account_id || ''} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} onChange={event => { const selected = modeAccounts.find(item => item.account_id === event.target.value); const auth = getAuthInfo(); if (selected && auth?.access_token) void connectAccount(selected, auth.access_token); }}>{modeAccounts.map(item => <option key={item.account_id} value={item.account_id}>{item.account_id}</option>)}</select>}
           <button type="button" onClick={() => void authorizeAccount()} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{connecting ? 'CONNECTING…' : tradeAuthorized ? 'REAUTHORIZE TRADE' : 'AUTHORIZE TRADE ACCESS'}</button><small>{snapshot.portfolioReady ? 'Balance synced · no open contracts' : snapshot.connected ? 'Checking balance and open contracts…' : 'Secure Deriv authorization required'}</small><small className={tradeAuthorized ? 'trade-ready' : 'trade-required'}>{tradeAuthorized ? 'Trade permission confirmed' : 'Trade permission required'}</small></div>
-        <p>Connect through Deriv secure authorization. No API token is entered or displayed. Diamond Bot is isolated from SmartTrader Diamond and Flash AI. It compares fresh one-tick DIGITEVEN and DIGITODD quotes; the latest digit is not a prediction of the next tick. Diamond requires a positive payout-adjusted chronological holdout edge before buying and will stand aside when evidence is weak. Fixed stake only; Martingale is disabled. Keep Demo selected while verifying execution.</p><button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>DONE</button>
+        <p>Connect through Deriv secure authorization. No API token is entered or displayed. Diamond Bot is isolated from SmartTrader Diamond and Flash AI. It compares fresh one-tick DIGITEVEN and DIGITODD quotes; the latest digit is not a prediction of the next tick. Diamond automatically compares both fresh one-tick parity quotes and can retain the recent winning side when live quote scores are close, while switching when the market quote advantage is clear. Martingale is optional, manually controlled, and capped at one 1.5× step by the two-loss stop. Keep Demo selected while verifying execution.</p><button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>DONE</button>
       </section></div>}
     </main>
   );
