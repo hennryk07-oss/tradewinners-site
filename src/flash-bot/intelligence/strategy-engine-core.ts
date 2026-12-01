@@ -31,6 +31,7 @@ export type StrategyEngineConfig = {
     diagnosticEvidenceOnly?: boolean;
     flashDirection?: 'OVER' | 'UNDER';
     flashBarrier?: number;
+    flashMode?: 'AUTO' | 'MANUAL';
 };
 export type StrategyTradeCandidate = {
     strategyId: NewStrategyId;
@@ -58,7 +59,7 @@ export type StrategyEngineEvaluation = {
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
-    over2: ['DIGITOVER', 'DIGITUNDER'],
+    over2: ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'],1
     parity: ['DIGITEVEN', 'DIGITODD'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
@@ -102,7 +103,7 @@ export function buildStrategyProposalRequests(
     const durationTicks = config.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId];
     if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Duration must be a positive whole number of ticks.');
     if (strategyId === 'over2' && durationTicks !== 1) throw new Error('Flash AI Over/Under is configured for exactly one tick.');
-    if (strategyId === 'over2' && (!config.flashDirection || !Number.isInteger(config.flashBarrier) ||
+    if (strategyId === 'over2' && config.flashMode !== 'AUTO' && (!config.flashDirection || !Number.isInteger(config.flashBarrier) ||
         (config.flashDirection === 'OVER' && (config.flashBarrier! < 0 || config.flashBarrier! > 8)) ||
         (config.flashDirection === 'UNDER' && (config.flashBarrier! < 1 || config.flashBarrier! > 9)))) {
         throw new Error('Flash AI requires an Over barrier from 0–8 or an Under barrier from 1–9.');
@@ -118,6 +119,12 @@ export function buildStrategyProposalRequests(
         throw new Error('In / Out requires explicit ascending lower and upper barrier offsets.');
     }
     if (strategyId === 'over2') {
+        if (config.flashMode === 'AUTO') return [
+            buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITOVER', stake: config.stake, currency: config.currency, durationTicks, barrier: 2 }),
+            buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITUNDER', stake: config.stake, currency: config.currency, durationTicks, barrier: 8 }),
+            buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITEVEN', stake: config.stake, currency: config.currency, durationTicks }),
+            buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITODD', stake: config.stake, currency: config.currency, durationTicks }),
+        ];
         const contractType: StrategyContractType = config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
         return [buildDerivProposal({ symbol: config.symbol, contractType, stake: config.stake, currency: config.currency, durationTicks, barrier: config.flashBarrier! })];
     }
@@ -165,12 +172,16 @@ export function validateStrategyQuote(
             return { valid: false, reason: 'Proposal barriers do not match the configured In / Out offsets.' };
         }
     } else if (strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER')) {
-        const expectedType = expected.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
+        const autoBarrier = contractType === 'DIGITOVER' ? 2 : 8;
+        const expectedBarrier = expected.flashMode === 'AUTO' ? autoBarrier : expected.flashBarrier;
+        const expectedType = expected.flashMode === 'AUTO' ? contractType : expected.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
         const minBarrier = contractType === 'DIGITOVER' ? 0 : 1;
         const maxBarrier = contractType === 'DIGITOVER' ? 8 : 9;
-        if (contractType !== expectedType || !Number.isInteger(expected.flashBarrier) || expected.flashBarrier! < minBarrier || expected.flashBarrier! > maxBarrier || Number(quote.barrier) !== expected.flashBarrier || quote.barrier2 !== undefined) {
-            return { valid: false, reason: 'Flash Over/Under proposal direction or barrier does not match the selected prediction.' };
+        if (contractType !== expectedType || !Number.isInteger(expectedBarrier) || expectedBarrier! < minBarrier || expectedBarrier! > maxBarrier || Number(quote.barrier) !== expectedBarrier || quote.barrier2 !== undefined) {
+            return { valid: false, reason: 'Flash Over/Under proposal direction or barrier does not match the selected signal.' };
         }
+    } else if (strategyId === 'over2' && (contractType === 'DIGITEVEN' || contractType === 'DIGITODD')) {
+        if (quote.barrier !== undefined || quote.barrier2 !== undefined) return { valid: false, reason: 'Parity proposals must not include digit barriers.' };
     } else if (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') {
         const expectedBarrier = contractType === 'DIGITOVER' ? 2 : 8;
         if (Number(quote.barrier) !== expectedBarrier || quote.barrier2 !== undefined) {
@@ -216,7 +227,7 @@ export function evaluateStrategyEngine(
         const breakEvenProbability = validation.cost / validation.payout;
         const evidence = evaluateStrategyEvidence({
             strategyId, contractType, samples, durationTicks, breakEvenProbability,
-            ...(strategyId === 'over2' ? { digitBarrier: config.flashBarrier } : {}),
+            ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashBarrier } : {}),
             ...(strategyId === 'in-out' && config.barriers ? {
                 lowerBarrier: config.barriers.lowerBarrier,
                 upperBarrier: config.barriers.upperBarrier,
