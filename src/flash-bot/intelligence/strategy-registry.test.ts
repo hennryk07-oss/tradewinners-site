@@ -5,7 +5,7 @@ describe('SEVEN 7 strategy adapter registry', () => {
         expect(Object.keys(STRATEGY_REGISTRY)).toHaveLength(11);
         expect(Object.keys(STRATEGY_REGISTRY)).toEqual(expect.arrayContaining(['over2-under7', 'over5-under5', 'over3-under8', 'even-under7', 'odd-over1']));
         Object.entries(STRATEGY_REGISTRY).forEach(([id, strategy]) => {
-            expect(strategy.maxOpenContracts).toBe(1);
+            expect(strategy.maxOpenContracts).toBe(id === 'over2' ? 2 : 1);
             if (id === 'over2') {
                 expect(strategy.maxConsecutiveLosses).toBeUndefined();
                 expect(strategy.maxDailyLoss).toBeUndefined();
