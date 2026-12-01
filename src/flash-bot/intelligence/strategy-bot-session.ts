@@ -6,7 +6,6 @@ import {
     buildStrategyBuyRequest,
     buildStrategyProposalRequests,
     evaluateStrategyEngine,
-    selectFlashLivePrediction,
     type FlashLivePrediction,
     type InOutBarrierConfig,
     type NewStrategyId,
@@ -738,7 +737,7 @@ export class StrategyBotSession {
             pending.quotes,
             {
                 ...this.toEngineConfig(pending.symbol, pending.config),
-                ...(this.strategyId === 'over2' ? { flashDirection: pending.flashDirection, flashBarrier: pending.flashBarrier, diagnosticEvidenceOnly: true } : {}),
+                ...(this.strategyId === 'over2' ? { flashMode: pending.config.flashMode, flashDirection: pending.flashDirection, flashBarrier: pending.flashBarrier, diagnosticEvidenceOnly: true } : {}),
                 ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : {}),
             },
         );
@@ -773,16 +772,18 @@ export class StrategyBotSession {
             const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
             const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined && latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2);
-            const predictionStillMatches = candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier;
+            const predictionStillMatches = pending.config.flashMode === 'AUTO'
+                ? (candidate.contractType === 'DIGITOVER' ? candidate.digitBarrier === 2 && pending.signalDigit === 0 : candidate.contractType === 'DIGITUNDER' ? candidate.digitBarrier === 8 && (pending.signalDigit === 8 || pending.signalDigit === 9) : candidate.contractType === 'DIGITEVEN' || candidate.contractType === 'DIGITODD')
+                : candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier;
             if (!latestSample || !signalStillFresh || !predictionStillMatches || latestAgeSeconds < -2 || latestAgeSeconds > 2 || !Number.isFinite(quoteSpotTime) || pending.signalEpoch === undefined || Math.abs(quoteSpotTime - pending.signalEpoch) > 2 || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
-                this.lastReason = 'Flash Over/Under final check failed: the live tick, selected direction/barrier or tick-aligned Deriv quote is stale or mismatched. No purchase was sent.';
+                this.lastReason = 'Flash final check failed: entry confirmation, selected contract or tick-aligned Deriv quote is stale or mismatched. No purchase was sent.';
                 this.forgetProposalSubscriptions(pending);
                 this.pending = null;
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
                 this.publish();
                 return;
             }
-            this.lastReason = 'Flash live prediction ' + pending.flashDirection + ' ' + pending.flashBarrier + ' and its fresh one-tick Deriv quote are tick-aligned; final account-risk checks are next.';
+            this.lastReason = pending.config.flashMode === 'AUTO' ? 'Flash selected ' + candidate.contractType + ' after comparing all four fresh quotes; entry confirmation and quote timestamps are aligned.' : 'Flash live prediction ' + pending.flashDirection + ' ' + pending.flashBarrier + ' and its fresh one-tick Deriv quote are tick-aligned; final account-risk checks are next.';
         }
         if (this.strategyId === 'flash-combo' && candidate) {
             const currentSamples = this.scanner.getSamples(pending.symbol);
@@ -827,7 +828,7 @@ export class StrategyBotSession {
         }
         // Final pre-buy contract firewall, independent of UI routing.
         if (candidate && (candidate.strategyId !== this.strategyId ||
-            (this.strategyId === 'over2' && ((candidate.contractType !== 'DIGITOVER' && candidate.contractType !== 'DIGITUNDER') || candidate.durationTicks !== 1 || candidate.barriers !== undefined || candidate.digitBarrier !== pending.flashBarrier || candidate.contractType !== (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))) ||
+            (this.strategyId === 'over2' && (candidate.durationTicks !== 1 || candidate.barriers !== undefined || (pending.config.flashMode === 'AUTO' ? (!['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) || (candidate.contractType === 'DIGITOVER' && candidate.digitBarrier !== 2) || (candidate.contractType === 'DIGITUNDER' && candidate.digitBarrier !== 8)) : ((candidate.contractType !== 'DIGITOVER' && candidate.contractType !== 'DIGITUNDER') || candidate.digitBarrier !== pending.flashBarrier || candidate.contractType !== (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))))) ||
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'parity' &&
