@@ -1,0 +1,43 @@
+type D1Stmt={bind(...v:unknown[]):D1Stmt;first<T>():Promise<T|null>;run():Promise<unknown>};
+type Env={TRADING_DB:{prepare(sql:string):D1Stmt};SMART_TRADER_OWNER_ACCESS_CODE?:string};
+const json=(body:unknown,status=200,headers:Record<string,string>={})=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
+const validBot=(v:unknown):v is string=>typeof v==="string"&&["smart-trader","hybrid-ai","flash-ai"].includes(v);
+const digest=async(v:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v)))).map(x=>x.toString(16).padStart(2,"0")).join("");
+const randomHex=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return Array.from(a).map(x=>x.toString(16).padStart(2,"0")).join("").toUpperCase()};
+const cookie=(r:Request,name:string)=>(r.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1)||"";
+const owner=(r:Request,e:Env)=>{const a=e.SMART_TRADER_OWNER_ACCESS_CODE||"",b=cookie(r,"diamond_owner_access");let d=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)d|=(a.charCodeAt(i%Math.max(1,a.length))||0)^(b.charCodeAt(i%Math.max(1,b.length))||0);return a.length>=32&&d===0};
+const sessionCookie=(bot:string)=>"seven7_vip_"+bot.replace(/-/g,"_");
+async function hasVipBotAccess(r:Request,e:Env,bot:string){if(owner(r,e))return true;const token=cookie(r,sessionCookie(bot));if(!/^[A-F0-9]{64}$/.test(token))return false;const row=await e.TRADING_DB.prepare("SELECT expires_at FROM vip_bot_sessions WHERE bot_key=? AND token_hash=?").bind(bot,await digest(token)).first<{expires_at:string}>();return !!row&&Date.parse(row.expires_at)>Date.now()}
+export async function vipBotAccessApi(r:Request,e:Env,u:URL):Promise<Response|null>{
+ if(u.pathname!=="/api/vip-bots/access")return null;
+ if(r.headers.get("Origin")&&r.headers.get("Origin")!==u.origin)return json({error:"Invalid request origin."},403);
+ const body=r.method==="POST"?await r.json().catch(()=>null) as Record<string,unknown>|null:null;
+ const bot=r.method==="GET"?u.searchParams.get("bot"):body?.bot;
+ if(!validBot(bot))return json({error:"Select a valid VIP bot."},400);
+ if(r.method==="GET")return json({authorized:await hasVipBotAccess(r,e,bot),owner:owner(r,e)});
+ if(r.method!=="POST")return json({error:"Method not allowed."},405);
+ if(r.headers.get("Origin")!==u.origin)return json({error:"Invalid request origin."},403);
+ if(body?.action==="generate"){
+  if(!owner(r,e))return json({error:"Administrator access required."},401);
+  const code="S7-"+randomHex(16);
+  await e.TRADING_DB.prepare("INSERT INTO vip_bot_codes(bot_key,code_hash,created_at) VALUES(?,?,?) ON CONFLICT(bot_key) DO UPDATE SET code_hash=excluded.code_hash,created_at=excluded.created_at").bind(bot,await digest(code),new Date().toISOString()).run();
+  await e.TRADING_DB.prepare("DELETE FROM vip_bot_sessions WHERE bot_key=?").bind(bot).run();
+  return json({ok:true,bot,code,message:"Copy this code now. It is shown only once; generating another will replace it."});
+ }
+ if(body?.action==="redeem"){
+  if(typeof body.code!=="string"||body.code.length<20||body.code.length>80)return json({error:"Enter the VIP access code."},400);
+  const row=await e.TRADING_DB.prepare("SELECT code_hash FROM vip_bot_codes WHERE bot_key=?").bind(bot).first<{code_hash:string}>();
+  if(!row||await digest(body.code.trim().toUpperCase())!==row.code_hash)return json({error:"That code is not valid for this bot."},401);
+  const token=randomHex(32),expires=new Date(Date.now()+30*24*60*60*1000).toISOString();
+  await e.TRADING_DB.prepare("INSERT INTO vip_bot_sessions(bot_key,token_hash,expires_at) VALUES(?,?,?)").bind(bot,await digest(token),expires).run();
+  return json({ok:true,authorized:true},200,{"set-cookie":sessionCookie(bot)+"="+token+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000"});
+ }
+ return json({error:"Unsupported VIP access action."},400);
+}
+export async function guardVipWorkspace(r:Request,e:Env,u:URL):Promise<Response|null>{
+ let bot:string|null=null;
+ if(u.pathname==="/smart-trader")bot=u.searchParams.get("bot")==="hybrid"?"hybrid-ai":"smart-trader";
+ if(u.pathname==="/even-odd")bot="flash-ai";
+ if(!bot||await hasVipBotAccess(r,e,bot))return null;
+ return Response.redirect(u.origin+"/?vip="+encodeURIComponent(bot),302);
+}
