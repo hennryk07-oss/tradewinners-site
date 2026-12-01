@@ -31,7 +31,7 @@ export type StrategyEngineConfig = {
     diagnosticEvidenceOnly?: boolean;
     flashDirection?: 'OVER' | 'UNDER';
     flashBarrier?: number;
-    flashMode?: 'AUTO' | 'MANUAL';
+    flashMode?: 'AUTO' | 'MANUAL' | 'PAIRED';
 };
 export type StrategyTradeCandidate = {
     strategyId: NewStrategyId;
@@ -103,7 +103,7 @@ export function buildStrategyProposalRequests(
     const durationTicks = config.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId];
     if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Duration must be a positive whole number of ticks.');
     if (strategyId === 'over2' && durationTicks !== 1) throw new Error('Flash AI Over/Under is configured for exactly one tick.');
-    if (strategyId === 'over2' && config.flashMode !== 'AUTO' && (!config.flashDirection || !Number.isInteger(config.flashBarrier) ||
+    if (strategyId === 'over2' && config.flashMode !== 'AUTO' && config.flashMode !== 'PAIRED' && (!config.flashDirection || !Number.isInteger(config.flashBarrier) ||
         (config.flashDirection === 'OVER' && (config.flashBarrier! < 0 || config.flashBarrier! > 8)) ||
         (config.flashDirection === 'UNDER' && (config.flashBarrier! < 1 || config.flashBarrier! > 9)))) {
         throw new Error('Flash AI requires an Over barrier from 0–8 or an Under barrier from 1–9.');
@@ -119,6 +119,10 @@ export function buildStrategyProposalRequests(
         throw new Error('In / Out requires explicit ascending lower and upper barrier offsets.');
     }
     if (strategyId === 'over2') {
+        if (config.flashMode === 'PAIRED') return [
+            buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITOVER', stake: config.stake, currency: config.currency, durationTicks, barrier: 2 }),
+            buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITUNDER', stake: config.stake, currency: config.currency, durationTicks, barrier: 7 }),
+        ];
         if (config.flashMode === 'AUTO') return [
             buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITOVER', stake: config.stake, currency: config.currency, durationTicks, barrier: 2 }),
             buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITUNDER', stake: config.stake, currency: config.currency, durationTicks, barrier: 8 }),
@@ -173,8 +177,8 @@ export function validateStrategyQuote(
         }
     } else if (strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER')) {
         const autoBarrier = contractType === 'DIGITOVER' ? 2 : 8;
-        const expectedBarrier = expected.flashMode === 'AUTO' ? autoBarrier : expected.flashBarrier;
-        const expectedType = expected.flashMode === 'AUTO' ? contractType : expected.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
+        const expectedBarrier = expected.flashMode === 'AUTO' ? autoBarrier : expected.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : expected.flashBarrier;
+        const expectedType = expected.flashMode === 'AUTO' || expected.flashMode === 'PAIRED' ? contractType : expected.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER';
         const minBarrier = contractType === 'DIGITOVER' ? 0 : 1;
         const maxBarrier = contractType === 'DIGITOVER' ? 8 : 9;
         if (contractType !== expectedType || !Number.isInteger(expectedBarrier) || expectedBarrier! < minBarrier || expectedBarrier! > maxBarrier || Number(quote.barrier) !== expectedBarrier || quote.barrier2 !== undefined) {
@@ -227,7 +231,7 @@ export function evaluateStrategyEngine(
         const breakEvenProbability = validation.cost / validation.payout;
         const evidence = evaluateStrategyEvidence({
             strategyId, contractType, samples, durationTicks, breakEvenProbability,
-            ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashBarrier } : {}),
+            ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'AUTO' || config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashBarrier } : {}),
             ...(strategyId === 'in-out' && config.barriers ? {
                 lowerBarrier: config.barriers.lowerBarrier,
                 upperBarrier: config.barriers.upperBarrier,
@@ -259,7 +263,7 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? (strategyId === 'over2' ? (config.flashMode === 'AUTO' ? `Automatic Flash compared the four fixed one-tick quotes and selected ${candidate.contractType}.` : `Manual Flash selected ${config.flashDirection} ${config.flashBarrier}; its fresh one-tick quote is validated.`) : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
+            ? (strategyId === 'over2' ? (config.flashMode === 'AUTO' ? `Automatic Flash compared the four fixed one-tick quotes and selected ${candidate.contractType}.` : config.flashMode === 'PAIRED' ? `Paired Flash validated ${candidate.contractType} at its fixed one-tick barrier.` : `Manual Flash selected ${config.flashDirection} ${config.flashBarrier}; its fresh one-tick quote is validated.`) : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
             : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };
 }
