@@ -82,6 +82,7 @@ export default function StrategyTerminal() {
                     const session = new StrategyBotSession('over2', ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, {
                         marketSymbols: [market],
                         loadHistory: false,
+                        riskNamespace: 'sniper-direct',
                     });
                     sessionRef.current = session;
                     session.setConnected(true);
