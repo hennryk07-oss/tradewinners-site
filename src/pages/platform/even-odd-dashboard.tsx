@@ -70,14 +70,22 @@ export default function EvenOddDashboard() {
     } catch { /* Audio must never block trading. */ }
   };
   const restoringRef = useRef(false);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptsRef = useRef(0);
+  const connectionTimeoutRef = useRef<number | null>(null);
+  const restoreSessionRef = useRef<() => Promise<void>>(async () => {});
+  const lastMessageAtRef = useRef(Date.now());
   const [targetProfitCelebrationOpen, setTargetProfitCelebrationOpen] = useState(false);
   const targetSessionWasActive = useRef(false);
   const targetCelebrationShown = useRef(false);
 
   const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
+    if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
     sessionRef.current?.stop('Switching the selected Deriv account.');
     sessionRef.current = null;
-    socketRef.current?.close();
+    const previousSocket = socketRef.current;
+    socketRef.current = null;
+    previousSocket?.close();
     setAccount(null);
     setConnecting(true);
     setError('');
@@ -86,8 +94,52 @@ export default function EvenOddDashboard() {
       const url = await DerivWSAccountsService.fetchOTPWebSocketURL(accessToken, selected.account_id);
       const ws = new WebSocket(url);
       socketRef.current = ws;
+      let disconnectHandled = false;
+      const scheduleReconnect = () => {
+        if (reconnectTimerRef.current !== null) return;
+        if (!getAuthInfo()?.access_token) {
+          setError('Your Deriv login is no longer available. Please authorize your account again.');
+          setStatus('Deriv authorization required');
+          return;
+        }
+        if (reconnectAttemptsRef.current >= 5) {
+          setError('Deriv could not reconnect after five attempts. Open Account Settings and reauthorize if needed.');
+          setStatus('Automatic reconnection paused');
+          return;
+        }
+        const attempt = ++reconnectAttemptsRef.current;
+        const delay = Math.min(30000, 1000 * (2 ** (attempt - 1)));
+        setStatus('Deriv disconnected · reconnecting (' + attempt + '/5)…');
+        reconnectTimerRef.current = window.setTimeout(() => {
+          reconnectTimerRef.current = null;
+          void restoreSessionRef.current();
+        }, delay);
+      };
+      const handleDisconnect = (message: string) => {
+        if (socketRef.current !== ws || disconnectHandled) return;
+        disconnectHandled = true;
+        if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
+        socketRef.current = null;
+        sessionRef.current?.setConnected(false);
+        sessionRef.current = null;
+        setConnecting(false);
+        setError(message + ' Attempting to restore the Deriv connection.');
+        setStatus('Deriv disconnected · new purchases stopped');
+        scheduleReconnect();
+      };
+      lastMessageAtRef.current = Date.now();
+      connectionTimeoutRef.current = window.setTimeout(() => {
+        if (socketRef.current === ws && ws.readyState === WebSocket.CONNECTING) {
+          handleDisconnect('Deriv connection timed out.');
+          try { ws.close(); } catch { /* The socket may already be closed. */ }
+        }
+      }, 15000);
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
+        if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
+        reconnectAttemptsRef.current = 0;
+        if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+        setError('');
         const session = new StrategyBotSession('over2', ws, setSnapshot, selected.account_id, selected.account_type);
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
@@ -101,28 +153,30 @@ export default function EvenOddDashboard() {
       };
       ws.onmessage = event => {
         if (socketRef.current !== ws) return;
+        lastMessageAtRef.current = Date.now();
         try {
           const message = JSON.parse(String(event.data));
           sessionRef.current?.handleMessage(message);
         } catch { /* Ignore malformed WebSocket frames. */ }
       };
       ws.onerror = () => {
-        if (socketRef.current !== ws) return;
-        sessionRef.current?.setConnected(false);
-        setConnecting(false);
-        setError('Deriv connection failed. Reconnect and check your account authorization.');
-        setStatus('Connection error');
+        handleDisconnect('Deriv connection failed.');
+        try { ws.close(); } catch { /* The socket may already be closed. */ }
       };
-      ws.onclose = () => {
-        if (socketRef.current !== ws) return;
-        sessionRef.current?.setConnected(false);
-        setConnecting(false);
-        setStatus('Deriv disconnected · new purchases stopped');
-      };
+      ws.onclose = () => handleDisconnect('Deriv connection closed.');
     } catch (cause) {
       setConnecting(false);
-      setError(cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.');
-      setStatus('Connection failed');
+      const message = cause instanceof Error ? cause.message : 'Could not connect to the selected Deriv account.';
+      setError(message);
+      setStatus('Connection failed · attempting recovery');
+      if (getAuthInfo()?.access_token && reconnectTimerRef.current === null && reconnectAttemptsRef.current < 5) {
+        const attempt = ++reconnectAttemptsRef.current;
+        const delay = Math.min(30000, 1000 * (2 ** (attempt - 1)));
+        reconnectTimerRef.current = window.setTimeout(() => {
+          reconnectTimerRef.current = null;
+          void restoreSessionRef.current();
+        }, delay);
+      }
     }
   }, [selectedMarket]);
 
@@ -132,6 +186,7 @@ export default function EvenOddDashboard() {
     try {
       let auth = getAuthInfo();
       if (!auth?.access_token) {
+        setError('Your Deriv login is unavailable. Open Account Settings and authorize your account again.');
         setStatus('Authorize Deriv with trading permission to connect.');
         return;
       }
@@ -139,7 +194,14 @@ export default function EvenOddDashboard() {
         if (!auth.refresh_token) throw new Error('Deriv access token expired. Please reconnect your account.');
         auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
-      const list = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      let list: DerivAccount[];
+      try {
+        list = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      } catch (firstError) {
+        if (!auth.refresh_token) throw firstError;
+        auth = await refreshAccessToken(auth.refresh_token, APP_ID);
+        list = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      }
       setAccounts(list);
       const stored = localStorage.getItem('active_loginid');
       const selected = list.find(item => item.account_type === accountMode && item.account_id === stored)
@@ -153,10 +215,19 @@ export default function EvenOddDashboard() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not restore Deriv authorization.');
       setStatus('Account authorization needs attention');
+      if (getAuthInfo()?.access_token && reconnectTimerRef.current === null && reconnectAttemptsRef.current < 5) {
+        const attempt = ++reconnectAttemptsRef.current;
+        const delay = Math.min(30000, 1000 * (2 ** (attempt - 1)));
+        reconnectTimerRef.current = window.setTimeout(() => {
+          reconnectTimerRef.current = null;
+          void restoreSessionRef.current();
+        }, delay);
+      }
     } finally {
       restoringRef.current = false;
     }
   }, [accountMode, connectAccount]);
+  restoreSessionRef.current = restoreSession;
 
   const authorizeAccount = useCallback(async () => {
     setError('');
@@ -174,6 +245,19 @@ export default function EvenOddDashboard() {
 
   useEffect(() => {
     void restoreSession();
+    const resumeDerivConnection = () => {
+      if (document.visibilityState !== 'visible') return;
+      const ws = socketRef.current;
+      if (ws?.readyState === WebSocket.OPEN && Date.now() - lastMessageAtRef.current > 30_000) {
+        try { ws.close(); } catch { /* The close handler will schedule a safe reconnect. */ }
+        return;
+      }
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+        if (reconnectTimerRef.current === null) void restoreSessionRef.current();
+      }
+    };
+    document.addEventListener('visibilitychange', resumeDerivConnection);
+    window.addEventListener('focus', resumeDerivConnection);
     try { setTradeAuthorized(localStorage.getItem('seven7_even_odd_trade_authorized') === '1'); } catch { setTradeAuthorized(false); }
     const onAuthorized = () => {
       try { setTradeAuthorized(localStorage.getItem('seven7_even_odd_trade_authorized') === '1'); } catch { setTradeAuthorized(false); }
@@ -185,9 +269,14 @@ export default function EvenOddDashboard() {
     return () => {
       window.removeEventListener('seven7-deriv-authorized', onAuthorized);
       window.removeEventListener('seven7-even-odd-auth-failed', onAuthFailed);
+      document.removeEventListener('visibilitychange', resumeDerivConnection);
+      window.removeEventListener('focus', resumeDerivConnection);
+      if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+      if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
       sessionRef.current?.stop('Flash AI dashboard closed. Any open contract will settle normally.');
-      socketRef.current?.close();
+      const activeSocket = socketRef.current;
       socketRef.current = null;
+      activeSocket?.close();
       sessionRef.current = null;
     };
   }, [restoreSession]);
@@ -195,7 +284,12 @@ export default function EvenOddDashboard() {
   const changeAccountMode = (mode: 'demo' | 'real') => {
     if (mode === accountMode || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || snapshot.openContractId) return;
     sessionRef.current?.stop('Changing account mode.');
-    socketRef.current?.close();
+    const activeSocket = socketRef.current;
+    socketRef.current = null;
+    activeSocket?.close();
+    if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
+    if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
+    reconnectAttemptsRef.current = 0;
     sessionRef.current = null;
     setAccount(null);
     setSnapshot(initialSnapshot);
@@ -300,7 +394,14 @@ export default function EvenOddDashboard() {
         </section>
         <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button></div>
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
-        <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}><span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>{snapshot.active && (snapshot.phase === 'REQUESTING_QUOTES' || snapshot.phase === 'BUYING') && <strong>SIGNAL FOUND</strong>}</section>
+        <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
+          <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
+          <div className="seven-even-odd__signal-readout">
+            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING PAIRED ENTRY' : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? 'PAIRED CONTRACTS OPEN' : snapshot.active ? 'LIVE DIGIT MONITOR' : 'FLASH AI SIGNAL'}</small>
+            <strong className="seven-even-odd__signal-digit">{snapshot.latestDigit ?? '—'}</strong>
+            <span>{snapshot.phase === 'BUYING' ? 'Submitting Over 2 + Under 7' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Digit ' + (snapshot.latestDigit ?? '—') + ' · validating same-tick quotes' : snapshot.phase === 'OPEN_CONTRACT' ? 'Over 2 + Under 7 · awaiting settlement' : snapshot.active ? ([3, 4, 5, 6].includes(snapshot.latestDigit ?? -1) ? 'Qualified digit · waiting for aligned quotes' : 'Waiting for a live digit from 3 to 6') : 'Entry digits: 3 · 4 · 5 · 6'}</span>
+          </div>
+        </section>
         <section className="seven-even-odd__white-panel">
           <div className="seven-even-odd__tabs" role="tablist" aria-label="Flash AI views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
