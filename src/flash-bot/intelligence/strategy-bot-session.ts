@@ -112,7 +112,12 @@ const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
 const FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS = 5000;
 const FLASH_OVER_UNDER_MINIMUM_TICKS = 1;
 
-function marketHasRequiredContracts(strategyId: NewStrategyId, available: string[], parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH'): boolean {
+function marketHasRequiredContracts(
+    strategyId: NewStrategyId,
+    available: string[],
+    parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
+    requiredFlashContract?: 'DIGITOVER' | 'DIGITUNDER',
+): boolean {
     if (strategyId === 'parity') {
         return parityContract === 'BOTH'
             ? ['DIGITEVEN', 'DIGITODD'].every(type => available.includes(type))
@@ -120,9 +125,11 @@ function marketHasRequiredContracts(strategyId: NewStrategyId, available: string
     }
     const required = CONTRACTS[strategyId];
     if (strategyId === 'flash-combo') return required.every(type => available.includes(type));
-    // Flash AUTO compares whichever of its four fixed contracts Deriv actually
-    // supports on this market. One unavailable contract must not block the others.
-    if (strategyId === 'over2') return required.some(type => available.includes(type));
+    // Manual mode must verify the exact selected leg; AUTO may compare any
+    // Deriv-verified subset of its four fixed one-tick contracts.
+    if (strategyId === 'over2') return requiredFlashContract
+        ? available.includes(requiredFlashContract)
+        : required.some(type => available.includes(type));
     return required.some(type => available.includes(type));
 }
 
@@ -526,20 +533,25 @@ export class StrategyBotSession {
         const allMarkets = this.scanner.snapshot();
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
         const minimumSamples = this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL'
+            ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER')
+            : undefined;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
-                marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract))
+                marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract, requiredManualContract))
             .sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.length ? markets[this.marketCursor % markets.length] : undefined;
         if (market) this.marketCursor = (this.marketCursor + 1) % markets.length;
         if (!market) {
-            const verified = allMarkets.filter(item => marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
+            const verified = allMarkets.filter(item => marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract, requiredManualContract));
             const checked = allMarkets.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length;
             const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
             if (!checked) this.lastReason = 'Discovering active Deriv volatility markets and checking this strategy’s contract types.';
-            else if (!verified.length) this.lastReason = 'Deriv has not confirmed the required contract types on any checked volatility market. Unsupported markets are being skipped.';
-            else this.lastReason = `Contract availability is confirmed on ${verified.length} market(s). Collecting strategy history; strongest current sample: ${bestSamples} ticks.`;
+            else if (requiredManualContract && this.preferredMarket && allMarkets.some(item => item.symbol === this.preferredMarket && item.connection === 'SUBSCRIBED')) {
+                this.lastReason = this.preferredMarket + ': Deriv has not verified the selected manual ' + (requiredManualContract === 'DIGITOVER' ? 'Over' : 'Under') + ' contract for one tick. No substitute contract will be purchased.';
+            } else if (!verified.length) this.lastReason = 'Deriv has not confirmed an eligible contract on the checked markets. Unsupported contracts are skipped; no order is sent.';
+            else this.lastReason = `Contract availability is confirmed on ${verified.length} market(s). Waiting for the next fresh strategy entry digit; current history: ${bestSamples} ticks.`;
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
