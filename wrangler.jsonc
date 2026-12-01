@@ -9,7 +9,9 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": [
-      "/api/*"
+      "/api/*",
+      "/smart-trader",
+      "/even-odd"
     ]
   },
   "durable_objects": {

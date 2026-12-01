@@ -9,3 +9,41 @@
 .tw-bot-install-progress b { display:block; height:100%; background:#fff; transition:width .04s linear; }
 .tw-bot-card { min-height:370px; }
 @media(max-width:760px) { .tw-bot-card { min-height:0; } .tw-bot-install-action { min-height:46px; } }
+
+
+/* Classic SEVEN 7 bot emblems and VIP access */
+.tw-bot-card { min-height:390px; padding:22px 20px 18px; border-radius:18px; border-color:#dfe6ef; box-shadow:0 12px 32px #102b4310; }
+.tw-bot-card:hover { transform:translateY(-5px); box-shadow:0 20px 42px #102b4318; }
+.tw-bot-card-top { min-height:24px; }
+.tw-bot-tag { background:#f2f4f8; color:#66758a; }
+.tw-bot-tag.tw-tier-vip { color:#8b641e; background:linear-gradient(110deg,#fff5d9,#f7e5b6); border:1px solid #ead39b; }
+.tw-bot-tag.tw-tier-free { color:#087e68; background:#e6f7f1; border:1px solid #bce9d9; }
+.tw-bot-emblem { width:100%; height:148px; margin:19px 0 18px; position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:8px; border:1px solid color-mix(in srgb,var(--accent),white 72%); border-radius:15px; background:linear-gradient(145deg,color-mix(in srgb,var(--accent),white 93%),#fff 72%); }
+.tw-bot-emblem:before,.tw-bot-emblem:after { content:''; position:absolute; border:1px solid color-mix(in srgb,var(--accent),transparent 75%); border-radius:50%; transform:rotate(-24deg); }
+.tw-bot-emblem:before { width:170px;height:95px; }
+.tw-bot-emblem:after { width:120px;height:120px; transform:rotate(34deg); }
+.tw-bot-emblem>span { z-index:1; width:70px;height:70px;display:grid;place-items:center;border-radius:22px;background:linear-gradient(145deg,var(--accent),color-mix(in srgb,var(--accent),#132a40 28%));color:#fff;font:800 36px Manrope,sans-serif;box-shadow:0 10px 24px color-mix(in srgb,var(--accent),transparent 70%); }
+.tw-bot-emblem>i { position:absolute; width:7px;height:7px;right:26%;top:28%;border-radius:50%;background:var(--accent);box-shadow:0 0 0 7px color-mix(in srgb,var(--accent),transparent 88%); }
+.tw-bot-emblem>small { z-index:1;color:var(--accent);font:800 8px 'DM Sans',sans-serif;letter-spacing:.22em; }
+.tw-emblem-violet { background:linear-gradient(145deg,#f2efff,#fff 78%); }
+.tw-emblem-blue { background:linear-gradient(145deg,#edf5ff,#fff 78%); }
+.tw-emblem-orange { background:linear-gradient(145deg,#fff5e8,#fff 78%); }
+.tw-bot-card-copy h3 { font-size:22px; }
+.tw-bot-install-action { margin-top:18px; min-height:46px; border-radius:10px; justify-content:center; gap:16px; letter-spacing:.04em; box-shadow:0 8px 18px color-mix(in srgb,var(--accent),transparent 82%); }
+.tw-bot-install-action.is-installed { background:#102b43; }
+.tw-vip-modal-backdrop { position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:#091d30b8;backdrop-filter:blur(7px); }
+.tw-vip-modal { width:min(100%,440px);position:relative;padding:30px;border:1px solid #e5eaf0;border-radius:20px;background:#fff;box-shadow:0 28px 90px #06172a55;color:#1c3048; }
+.tw-vip-close { position:absolute;top:12px;right:14px;width:34px;height:34px;border:0;border-radius:50%;background:#f0f3f7;color:#40516a;font-size:23px;cursor:pointer; }
+.tw-vip-modal-mark { width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:#102b43;color:#f4d58f;font:800 29px Manrope; }
+.tw-vip-modal-kicker { margin:19px 0 7px;color:#9a712d;font-size:9px;font-weight:900;letter-spacing:.18em; }
+.tw-vip-modal h2 { margin:0;color:#172d45;font:800 27px Manrope;letter-spacing:-.04em; }
+.tw-vip-modal>p:not(.tw-vip-modal-kicker) { color:#718096;font-size:12px;line-height:1.7; }
+.tw-vip-modal form { display:grid;gap:10px;margin-top:20px; }
+.tw-vip-modal label { color:#35475e;font-size:11px;font-weight:800; }
+.tw-vip-modal input { width:100%;min-height:48px;padding:0 13px;border:1px solid #d7e0e9;border-radius:9px;background:#fbfcfe;color:#1c3048;font-size:13px; }
+.tw-vip-modal form button { min-height:47px;border:0;border-radius:9px;background:#102b43;color:#fff;font-size:10px;font-weight:900;letter-spacing:.08em;cursor:pointer; }
+.tw-vip-modal form small { color:#b42318;font-size:11px; }
+.tw-vip-modal-note { display:block;margin-top:15px;color:#8592a4;font-size:10px; }
+@media(max-width:760px) { .tw-bot-card { padding:13px 12px 14px; } .tw-bot-emblem { height:126px;margin:16px 0 14px; } .tw-bot-emblem>span { width:60px;height:60px;font-size:31px; } .tw-vip-modal { padding:24px 20px; } }
+
+.tw-bot-access-note { display:block;margin-top:9px;color:#8793a4;font-size:8px;font-weight:800;letter-spacing:.025em; }
