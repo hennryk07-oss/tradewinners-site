@@ -7,7 +7,7 @@ const randomHex=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);ret
 const cookie=(r:Request,name:string)=>(r.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1)||"";
 const owner=(r:Request,e:Env)=>{const a=e.SMART_TRADER_OWNER_ACCESS_CODE||"",b=cookie(r,"diamond_owner_access");let d=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)d|=(a.charCodeAt(i%Math.max(1,a.length))||0)^(b.charCodeAt(i%Math.max(1,b.length))||0);return a.length>=32&&d===0};
 const sessionCookie=(bot:string)=>"seven7_vip_"+bot.replace(/-/g,"_");
-async function hasVipBotAccess(r:Request,e:Env,bot:string){if(owner(r,e))return true;const token=cookie(r,sessionCookie(bot));if(!/^[A-F0-9]{64}$/.test(token))return false;const row=await e.TRADING_DB.prepare("SELECT expires_at FROM vip_bot_sessions WHERE bot_key=? AND token_hash=?").bind(bot,await digest(token)).first<{expires_at:string}>();return !!row&&Date.parse(row.expires_at)>Date.now()}
+export async function hasVipBotAccess(r:Request,e:Env,bot:string){if(owner(r,e))return true;const token=cookie(r,sessionCookie(bot));if(!/^[A-F0-9]{64}$/.test(token))return false;const row=await e.TRADING_DB.prepare("SELECT expires_at FROM vip_bot_sessions WHERE bot_key=? AND token_hash=?").bind(bot,await digest(token)).first<{expires_at:string}>();return !!row&&Date.parse(row.expires_at)>Date.now()}
 export async function vipBotAccessApi(r:Request,e:Env,u:URL):Promise<Response|null>{
  if(u.pathname!=="/api/vip-bots/access")return null;
  if(r.headers.get("Origin")&&r.headers.get("Origin")!==u.origin)return json({error:"Invalid request origin."},403);
