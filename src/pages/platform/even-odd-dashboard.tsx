@@ -192,7 +192,7 @@ export default function EvenOddDashboard() {
   };
 
   useEffect(() => {
-    if (snapshot.active && snapshot.phase !== 'SCANNING' && snapshot.phase !== 'WAITING_FOR_PORTFOLIO') setSniperAnalysisDismissed(true);
+    setSniperAnalysisDismissed(snapshot.active && snapshot.phase !== 'SCANNING' && snapshot.phase !== 'WAITING_FOR_PORTFOLIO');
   }, [snapshot.active, snapshot.phase]);
 
   const startBot = () => {
