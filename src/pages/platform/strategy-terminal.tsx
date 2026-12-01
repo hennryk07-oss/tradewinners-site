@@ -296,7 +296,7 @@ export default function StrategyTerminal() {
 
                     <div className="seven-bot-workspace__settings">
                         {validId === 'sniper-direct' && <label>LIVE MARKET
-                            <select value={selectedMarket} onChange={event => changeSniperMarket(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
+                            <select value={selectedMarket} onChange={event => changeSniperMarket(event.target.value)} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
                                 {Object.entries(marketLabels).map(([symbol, label]) => <option key={symbol} value={symbol}>{label} · {symbol}</option>)}
                             </select>
                         </label>}
