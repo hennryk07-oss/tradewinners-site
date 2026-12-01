@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import './platform.scss';
 import smartTraderAndroid from './robot-portraits/smart-trader-android.svg';
@@ -73,6 +73,9 @@ const bots: BotCard[] = [
 const Platform = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [installedBots, setInstalledBots] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('seven7_installed_bots') || '[]'); } catch { return []; } });
+  const [installProgress, setInstallProgress] = useState<Record<string, number>>({});
+  const installTimers = useRef<Record<string, number>>({});
 
   useEffect(() => {
     let active = true;
@@ -84,6 +87,30 @@ const Platform = () => {
   }, []);
 
   const closeMenu = () => setMenuOpen(false);
+
+  const installBot = (title: string) => {
+    if (installedBots.includes(title) || installTimers.current[title]) return;
+    let progress = 0;
+    setInstallProgress(current => ({ ...current, [title]: 0 }));
+    installTimers.current[title] = window.setInterval(() => {
+      progress = Math.min(100, progress + 1);
+      setInstallProgress(current => ({ ...current, [title]: progress }));
+      if (progress >= 100) {
+        window.clearInterval(installTimers.current[title]);
+        delete installTimers.current[title];
+        setInstalledBots(current => {
+          const next = current.includes(title) ? current : [...current, title];
+          try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch { /* Installation remains available for this page session. */ }
+          return next;
+        });
+      }
+    }, 24);
+  };
+
+  useEffect(() => () => {
+    Object.values(installTimers.current).forEach(timer => window.clearInterval(timer));
+    installTimers.current = {};
+  }, []);
 
   return (
     <main className="tw-home" id="home">
@@ -153,25 +180,36 @@ const Platform = () => {
           <p className="tw-section-description">Choose a workspace to view its tools and controls. Each bot keeps its own trading session and settings.</p>
         </div>
         <div className="tw-bot-grid">
-          {bots.map((bot, index) => (
-            <Link key={bot.title} to={bot.href} className={`tw-bot-card tw-${bot.accent}`}>
-              <div className="tw-bot-card-top">
-                <span className="tw-bot-tag">{bot.tag}</span>
-                <span className="tw-bot-index">0{index + 1}</span>
-              </div>
-              <div className="tw-bot-photo">
-                <img src={bot.image} alt={bot.imageAlt} loading="lazy"/>
-                <span className="tw-bot-photo-brand"><b>{bot.symbol}</b> SEVEN 7</span>
-                <span className="tw-bot-photo-glow" aria-hidden="true"/>
-              </div>
-              <div className="tw-bot-card-copy">
-                <p>{bot.eyebrow}</p>
-                <h3>{bot.title}</h3>
-                <span className="tw-bot-description">{bot.description}</span>
-              </div>
-              <div className="tw-bot-card-action"><strong>{bot.action}</strong><span>↗</span></div>
-            </Link>
-          ))}
+          {bots.map((bot, index) => {
+            const installed = installedBots.includes(bot.title);
+            const progress = installProgress[bot.title];
+            return (
+              <article key={bot.title} className={`tw-bot-card tw-${bot.accent}`}>
+                <div className="tw-bot-card-top">
+                  <span className="tw-bot-tag">{bot.tag}</span>
+                  <span className="tw-bot-index">0{index + 1}</span>
+                </div>
+                <div className="tw-bot-photo">
+                  <img src={bot.image} alt={bot.imageAlt} loading="lazy"/>
+                  <span className="tw-bot-photo-brand"><b>{bot.symbol}</b> SEVEN 7</span>
+                  <span className="tw-bot-photo-glow" aria-hidden="true"/>
+                </div>
+                <div className="tw-bot-card-copy">
+                  <p>{bot.eyebrow}</p>
+                  <h3>{bot.title}</h3>
+                  <span className="tw-bot-description">{bot.description}</span>
+                </div>
+                {installed ? (
+                  <Link to={bot.href} className="tw-bot-install-action is-installed"><strong>Explore Bot</strong><span>↗</span></Link>
+                ) : (
+                  <button type="button" className="tw-bot-install-action" onClick={() => installBot(bot.title)} disabled={progress !== undefined}>
+                    <strong>{progress !== undefined ? `Installing · ${progress}%` : `Install ${bot.title}`}</strong><span>{progress !== undefined ? `${progress}%` : '↓'}</span>
+                    {progress !== undefined && <i className="tw-bot-install-progress"><b style={{ width: `${progress}%` }}/></i>}
+                  </button>
+                )}
+              </article>
+            );
+          })}
         </div>
       </section>
 
