@@ -200,7 +200,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         }
     });
 
-    it('evaluates both parity sides and does not let the latest tick dictate the contract', () => {
+    it('evaluates both parity quotes without making historical holdout a hard entry lock', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-DIAMOND-EDGE', 'demo', 'BOTH', true);
         const now = Math.floor(Date.now() / 1000);
@@ -222,7 +222,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         const history = sent.find(item => item.ticks_history);
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
             history: { prices, times: prices.map((_, index) => now - prices.length + index) } });
-        // The current cursor is ODD, but the independent holdout sample strongly favors EVEN.
+        // The current cursor is ODD. Historical holdout is diagnostic only; live paired quotes and final safeguards decide whether a proposal can proceed.
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'diamond-live-ticks' },
             tick: { symbol: 'R_10', quote: 100.01, epoch: now, pip_size: 2 } });
         const proposals = sent.filter(item => item.proposal === 1);
