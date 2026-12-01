@@ -185,6 +185,7 @@ export class StrategyBotSession {
     private readonly accountType: 'demo' | 'real';
     private readonly parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH';
     private readonly sniperParity: boolean;
+    private readonly riskNamespace: string;
     private lastSniperSignalKey: string | null = null;
     private nextEntryAllowedAt = 0;
     /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
@@ -203,13 +204,14 @@ export class StrategyBotSession {
         accountType: 'demo' | 'real' = 'demo',
         parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
         sniperParity = false,
-        options: { marketSymbols?: string[]; loadHistory?: boolean } = {},
+        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string } = {},
     ) {
         this.strategyId = strategyId;
         this.accountId = accountId;
         this.accountType = accountType;
         this.parityContract = parityContract;
         this.sniperParity = sniperParity;
+        this.riskNamespace = options.riskNamespace || strategyId;
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
         this.restoreCooldown();
@@ -1043,7 +1045,7 @@ export class StrategyBotSession {
 
     private dayKey(): string { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }
 
-    private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.strategyId; }
+    private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.riskNamespace; }
 
     private cooldownStorageKey(): string { return this.storageKey() + ':cooldown'; }
 
