@@ -157,6 +157,8 @@ export class StrategyBotSession {
     private selectedMarket: string | null = null;
     private preferredMarket: string | null = null;
     private selectedContractType: string | null = null;
+    /** Last winning parity is only a tie-breaker; a clear live quote advantage can switch sides. */
+    private preferredParity: 'DIGITEVEN' | 'DIGITODD' | null = null;
     private marketCursor = 0;
     // Timestamp of the most recently accepted live tick; historical warm-up never sets this.
     private lastLiveTickAt = 0;
@@ -593,8 +595,10 @@ export class StrategyBotSession {
         }
         // Non-Diamond strategies retain their strategy-specific entry path.
         // Diamond requests both parity quotes; the fresh live Sniper target selects the side, and both quotes must remain tick-aligned.
-        const martingaleStep = this.sniperParity ? 0 : (this.config.martingale ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1)) : 0);
-        const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep), ...(this.sniperParity ? { martingale: false } : {}) };
+        const martingaleStep = this.config.martingale
+            ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1))
+            : 0;
+        const tradeConfig = { ...this.config, stake: this.config.stake * Math.pow(1.5, martingaleStep) };
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
         let requests: Record<string, unknown>[];
         try {
@@ -733,7 +737,7 @@ export class StrategyBotSession {
             this.publish();
             return;
         }
-        const evaluation = evaluateStrategyEngine(
+        let evaluation = evaluateStrategyEngine(
             this.strategyId,
             pending.samples,
             pending.quotes,
@@ -743,6 +747,30 @@ export class StrategyBotSession {
                 ...(this.strategyId === 'parity' && this.sniperParity ? { allowedContracts: ['DIGITEVEN', 'DIGITODD'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : {}),
             },
         );
+        if (this.strategyId === 'parity' && this.sniperParity) {
+            const parityConfig = { ...this.toEngineConfig(pending.symbol, pending.config), diagnosticEvidenceOnly: true };
+            const even = evaluateStrategyEngine('parity', pending.samples, pending.quotes, { ...parityConfig, allowedContracts: ['DIGITEVEN'] as const }).candidate;
+            const odd = evaluateStrategyEngine('parity', pending.samples, pending.quotes, { ...parityConfig, allowedContracts: ['DIGITODD'] as const }).candidate;
+            const advantage = Math.max(0.005, pending.config.stake * 0.02);
+            let selected: StrategyTradeCandidate | null = null;
+            if (even && odd) {
+                const difference = even.conservativeExpectedNet - odd.conservativeExpectedNet;
+                if (this.preferredParity && Math.abs(difference) <= advantage) {
+                    selected = this.preferredParity === 'DIGITEVEN' ? even : odd;
+                } else if (Math.abs(difference) > advantage) {
+                    selected = difference > 0 ? even : odd;
+                } else {
+                    selected = even.payout / even.askPrice >= odd.payout / odd.askPrice ? even : odd;
+                }
+            } else selected = even || odd || null;
+            evaluation = {
+                ...evaluation,
+                candidate: selected,
+                reason: selected
+                    ? `Automatic parity switcher selected ${selected.contractType} from the paired live quote comparison${this.preferredParity ? '; recent winning side used only as a close-score tie-breaker' : ''}.`
+                    : evaluation.reason,
+            };
+        }
         const candidate = evaluation.candidate;
         if (this.strategyId === 'over2' && candidate) {
             const flashQuote = pending.quotes[candidate.contractType];
@@ -888,6 +916,9 @@ export class StrategyBotSession {
         }
         const status = String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')).toLowerCase();
         if (this.sniperParity) {
+            if (pnl > 0 && (active.contractType === 'DIGITEVEN' || active.contractType === 'DIGITODD')) {
+                this.preferredParity = active.contractType;
+            }
             this.nextEntryAllowedAt = Date.now() + (pnl < 0 ? 30_000 : pnl > 0 ? 2_000 : 10_000);
             this.persistCooldown();
             this.diamondScanElapsedMs = 0;
