@@ -43,6 +43,9 @@ export default function StrategyTerminal() {
     const sessionRef = useRef<StrategyBotSession | null>(null);
     const digitComboSessionRef = useRef<DigitComboBotSession | null>(null);
     const restoringRef = useRef(false);
+    const reconnectAttemptRef = useRef(0);
+    const reconnectTimerRef = useRef<number | null>(null);
+    const restoreSessionRef = useRef<(() => Promise<void>) | null>(null);
     const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
     const [sniperAnalysisDismissed, setSniperAnalysisDismissed] = useState(false);
     const [account, setAccount] = useState<DerivAccount | null>(null);
@@ -62,7 +65,11 @@ export default function StrategyTerminal() {
         digitComboSessionRef.current?.stop('Replacing the selected Deriv account connection.');
         sessionRef.current = null;
         digitComboSessionRef.current = null;
-        socketRef.current?.close();
+        const previousSocket = socketRef.current;
+        socketRef.current = null;
+        previousSocket?.close();
+        if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
         setConnecting(true);
         setStatus(`GENERATING SECURE ${selected.account_type.toUpperCase()} LINK`);
         try {
@@ -90,6 +97,7 @@ export default function StrategyTerminal() {
                     session.setConnected(true);
                     session.requestAccountSync();
                 }}
+                reconnectAttemptRef.current = 0;
                 setAccount(selected);
                 setStatus(`CONNECTED · ${selected.account_type.toUpperCase()}`);
                 setConnecting(false);
@@ -109,8 +117,18 @@ export default function StrategyTerminal() {
                 if (socketRef.current !== ws) return;
                 sessionRef.current?.setConnected(false);
                 digitComboSessionRef.current?.setConnected(false);
-                setStatus('DISCONNECTED');
                 setConnecting(false);
+                if (validId === 'sniper-direct' && reconnectAttemptRef.current < 5) {
+                    reconnectAttemptRef.current += 1;
+                    const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 16000);
+                    setStatus('CONNECTION LOST · RECONNECTING');
+                    reconnectTimerRef.current = window.setTimeout(() => {
+                        reconnectTimerRef.current = null;
+                        void restoreSessionRef.current?.().catch(() => setStatus('RECONNECT FAILED · PRESS RECONNECT'));
+                    }, delay);
+                } else {
+                    setStatus('DISCONNECTED · PRESS RECONNECT');
+                }
             };
         } catch (error) {
             setConnecting(false);
@@ -148,14 +166,18 @@ export default function StrategyTerminal() {
     }, [accountMode, connectAccount, validId]);
 
     useEffect(() => {
+        restoreSessionRef.current = restoreSession;
         void restoreSession();
         window.addEventListener('seven7-deriv-authorized', restoreSession);
         return () => {
             window.removeEventListener('seven7-deriv-authorized', restoreSession);
+            if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = null;
             sessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
             digitComboSessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
-            socketRef.current?.close();
+            const socket = socketRef.current;
             socketRef.current = null;
+            socket?.close();
         };
     }, [restoreSession]);
 
@@ -206,11 +228,7 @@ export default function StrategyTerminal() {
     const changeSniperMarket = (symbol: string) => {
         if (snapshot.active || snapshot.openContractId || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
         setSelectedMarket(symbol);
-        if (account) {
-            const auth = getAuthInfo();
-            if (auth?.access_token) void connectAccount(account, auth.access_token, symbol);
-            else setStatus('Reconnect Deriv to apply the selected market.');
-        }
+        if (account) setStatus('SWITCHING LIVE MARKET · RECONNECTING');
     };
 
     const stopBot = () => {
