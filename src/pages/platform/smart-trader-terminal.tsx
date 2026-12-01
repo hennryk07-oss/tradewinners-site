@@ -18,6 +18,7 @@ import { type HybridAIAnalysisSnapshot } from '@/flash-bot/intelligence/hybrid-a
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
+import TargetProfitCelebration from './target-profit-celebration';
 
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
 type TradeRow = { id: string; contract: string; market: string; pnl: number; status: string; time: string };
@@ -921,7 +922,7 @@ const SmartTrader = () => {
 
     return (
         <main className='smart-trader'>
-            {targetCompleteOpen && <div className='diamond-bot__target-backdrop' role='dialog' aria-modal='true' aria-labelledby='diamond-target-title'><section className='diamond-bot__target-card'><div className='diamond-bot__target-gem' aria-hidden='true'>💎</div><p className='diamond-bot__target-eyebrow'>SEVEN 7 · SMARTTRADER DIAMOND</p><h2 id='diamond-target-title'>CONGRATULATIONS 🎊</h2><p className='diamond-bot__target-message'>TARGET PROFIT REACHED</p><button type='button' onClick={() => setTargetCompleteOpen(false)}>OK</button></section></div>}
+            <TargetProfitCelebration open={targetCompleteOpen} botName='Smart Trader' onClose={() => setTargetCompleteOpen(false)} />
             
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>

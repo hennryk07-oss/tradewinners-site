@@ -5,6 +5,7 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import './even-odd-dashboard.scss';
+import TargetProfitCelebration from './target-profit-celebration';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const initialSnapshot: StrategyBotSnapshot = {
@@ -52,6 +53,9 @@ export default function EvenOddDashboard() {
   const socketRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const restoringRef = useRef(false);
+  const [targetProfitCelebrationOpen, setTargetProfitCelebrationOpen] = useState(false);
+  const targetSessionWasActive = useRef(false);
+  const targetCelebrationShown = useRef(false);
 
   const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
     sessionRef.current?.stop('Switching the selected Deriv account.');
@@ -238,7 +242,23 @@ export default function EvenOddDashboard() {
   const modeAccounts = accounts.filter(item => item.account_type === accountMode);
   const currency = snapshot.currency || account?.currency || 'USD';
 
+  useEffect(() => {
+    if (snapshot.active) {
+      targetSessionWasActive.current = true;
+      targetCelebrationShown.current = false;
+      return;
+    }
+    const target = Number(settings.targetProfit);
+    if (targetSessionWasActive.current && !targetCelebrationShown.current && target > 0 &&
+        snapshot.dailyNet >= target && snapshot.lastReason.toLowerCase().includes('target profit reached')) {
+      targetCelebrationShown.current = true;
+      setTargetProfitCelebrationOpen(true);
+    }
+  }, [snapshot.active, snapshot.dailyNet, snapshot.lastReason, settings.targetProfit]);
+
   return (
+    <>
+      <TargetProfitCelebration open={targetProfitCelebrationOpen} botName="Flash AI" onClose={() => setTargetProfitCelebrationOpen(false)} />
     <main className="seven-even-odd">
       <header className="seven-even-odd__topbar"><Link to="/" className="seven-even-odd__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>FLASH AI WORKSPACE</small></span></Link><nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav></header>
       <div className="seven-even-odd__content">
@@ -302,5 +322,6 @@ export default function EvenOddDashboard() {
         <p>Connect through Deriv secure authorization. No API token is entered or displayed. Keep Demo selected while verifying execution.</p><button className="save-settings" type="button" onClick={() => setSettingsOpen(false)}>DONE</button>
       </section></div>}
     </main>
+    </>
   );
 }

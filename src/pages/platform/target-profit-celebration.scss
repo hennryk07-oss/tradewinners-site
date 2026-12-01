@@ -1,0 +1,11 @@
+.seven7-target-celebration { position:fixed; inset:0; z-index:10000; display:grid; place-items:center; padding:20px; background:#061a2cbb; backdrop-filter:blur(8px); animation:seven7-target-fade .25s ease both; }
+.seven7-target-celebration__card { width:min(100%,440px); position:relative; overflow:hidden; padding:34px 28px 28px; border:1px solid #f5d48b; border-radius:24px; background:radial-gradient(circle at 50% 0%,#fff5d9,#fff 58%); box-shadow:0 24px 80px #00182d66; text-align:center; animation:seven7-target-pop .45s cubic-bezier(.2,.8,.2,1) both; }
+.seven7-target-celebration__sparkles { color:#d49b2e; font-size:23px; letter-spacing:8px; }
+.seven7-target-celebration__trophy { width:88px; height:88px; margin:12px auto 15px; display:grid; place-items:center; border-radius:50%; background:linear-gradient(145deg,#fff0bc,#f6d47b); font-size:45px; box-shadow:0 10px 30px #d99c3033; }
+.seven7-target-celebration__card>p { margin:0 0 10px; color:#9a7529; font-size:9px; font-weight:900; letter-spacing:.18em; }
+.seven7-target-celebration__card h2 { margin:0; color:#18324a; font:900 clamp(25px,6vw,34px)/1.1 Manrope, sans-serif; letter-spacing:-.05em; }
+.seven7-target-celebration__card>strong { display:block; margin:12px 0; color:#0b9b78; font-size:13px; letter-spacing:.12em; }
+.seven7-target-celebration__card>span { display:block; color:#68788b; font-size:12px; line-height:1.7; }
+.seven7-target-celebration__card>button { min-width:145px; margin-top:23px; padding:13px 20px; border:0; border-radius:9px; background:#102f46; color:#fff; font-size:10px; font-weight:900; letter-spacing:.12em; cursor:pointer; }
+@keyframes seven7-target-fade { from { opacity:0; } to { opacity:1; } }
+@keyframes seven7-target-pop { from { opacity:0; transform:translateY(14px) scale(.96); } to { opacity:1; transform:translateY(0) scale(1); } }
