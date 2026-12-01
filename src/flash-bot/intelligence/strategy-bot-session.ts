@@ -427,7 +427,7 @@ export class StrategyBotSession {
                     };
                     if (this.strategyId === 'over2' && (this.pending.config.flashMode === 'AUTO' || this.pending.config.flashMode === 'PAIRED') && ((contractType === 'DIGITOVER' && (Number(echo.barrier) !== 2 || echo.barrier2 !== undefined)) || (contractType === 'DIGITUNDER' && (Number(echo.barrier) !== (this.pending.config.flashMode === 'PAIRED' ? 7 : 8) || echo.barrier2 !== undefined)) || ((contractType === 'DIGITEVEN' || contractType === 'DIGITODD') && (echo.barrier !== undefined || echo.barrier2 !== undefined)))) {
                         this.lastReason = 'Deriv returned an unexpected Flash contract or barrier. That quote is discarded.';
-                    } else if (this.strategyId === 'over2' && this.pending.config.flashMode !== 'AUTO' && (String(echo.contract_type) !== contractType || Number(echo.barrier) !== this.pending.flashBarrier || contractType !== (this.pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))) {
+                    } else if (this.strategyId === 'over2' && this.pending.config.flashMode === 'MANUAL' && (String(echo.contract_type) !== contractType || Number(echo.barrier) !== this.pending.flashBarrier || contractType !== (this.pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))) {
                         this.lastReason = 'Deriv returned an Over/Under proposal with a mismatched direction or barrier. That quote is discarded.';
                     } else {
                         this.pending.quotes[contractType] = receivedQuote;
