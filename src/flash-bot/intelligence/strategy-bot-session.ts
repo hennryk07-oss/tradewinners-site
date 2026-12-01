@@ -257,6 +257,7 @@ export class StrategyBotSession {
         }
         if (this.activeContract || this.pairedContracts.size || this.pending) return this.reject('An order or open contract is already being processed.');
         if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
+        if (this.strategyId === 'over2' && config.flashMode === 'PAIRED' && (config.stake < 0.02 || Math.abs(config.stake - Math.round(config.stake * 100) / 100) > 0.000001)) return this.reject('Paired Flash requires a total stake of at least 0.02 with no more than two decimal places so both contract legs receive a valid amount.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) return this.reject('Daily loss limit must be a positive amount or left blank.');
         if (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) return this.reject('Target profit must be a positive amount.');
