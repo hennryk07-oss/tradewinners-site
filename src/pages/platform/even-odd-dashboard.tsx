@@ -80,6 +80,7 @@ export default function EvenOddDashboard() {
   const targetCelebrationShown = useRef(false);
 
   const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
+    if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
     sessionRef.current?.stop('Switching the selected Deriv account.');
     sessionRef.current = null;
     const previousSocket = socketRef.current;
