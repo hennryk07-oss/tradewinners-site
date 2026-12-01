@@ -519,7 +519,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
 
     it.each([3, 4, 5, 6])('executes Over 2 and Under 7 together from one split stake on trigger digit %i', digit => {
         const { socket, sent } = createSocket();
-        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-PAIRED');
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-PAIRED-' + digit);
         const now = Math.floor(Date.now() / 1000);
         session.selectMarket('1HZ10V');
         session.setConnected(true);
