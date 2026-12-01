@@ -503,7 +503,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'flash-paired-proposal-' + index },
             proposal: { id: 'flash-paired-' + request.contract_type, ask_price: request.amount, payout: Number(request.amount) * 1.8, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: request.contract_type, underlying_symbol: '1HZ10V', barrier: request.barrier },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: '1HZ10V', barrier: request.barrier, duration: 1, duration_unit: 't' },
         }));
 
         const buys = sent.filter(item => 'buy' in item);
