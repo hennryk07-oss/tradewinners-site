@@ -422,6 +422,8 @@ export class StrategyBotSession {
                         underlying_symbol: echo.underlying_symbol,
                         barrier: echo.barrier,
                         barrier2: echo.barrier2,
+                        duration: echo.duration,
+                        duration_unit: echo.duration_unit,
                     };
                     if (this.strategyId === 'over2' && (this.pending.config.flashMode === 'AUTO' || this.pending.config.flashMode === 'PAIRED') && ((contractType === 'DIGITOVER' && (Number(echo.barrier) !== 2 || echo.barrier2 !== undefined)) || (contractType === 'DIGITUNDER' && (Number(echo.barrier) !== (this.pending.config.flashMode === 'PAIRED' ? 7 : 8) || echo.barrier2 !== undefined)) || ((contractType === 'DIGITEVEN' || contractType === 'DIGITODD') && (echo.barrier !== undefined || echo.barrier2 !== undefined)))) {
                         this.lastReason = 'Deriv returned an unexpected Flash contract or barrier. That quote is discarded.';
