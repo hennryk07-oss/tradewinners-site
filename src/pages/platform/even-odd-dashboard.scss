@@ -45,7 +45,11 @@
 .seven-even-odd__ai-logo{position:relative;display:grid;place-items:center;flex:none;width:54px;height:54px;border:2px solid #a99af0;border-right-color:#38d9a4;border-radius:50%;animation:seven-flash-ai-clockwise 2.2s linear infinite}
 .seven-even-odd__ai-logo i{position:absolute;inset:7px;border:2px dashed #48e1b0;border-left-color:#a99af0;border-radius:50%;animation:seven-flash-ai-anticlockwise 1.5s linear infinite}
 .seven-even-odd__ai-logo b{font-size:13px;letter-spacing:.08em;color:#fff}
-.seven-even-odd__ai-indicator strong{font-size:12px;letter-spacing:.14em;color:#61f0bd;text-shadow:0 0 12px #31d5a077}
+.seven-even-odd__signal-readout{display:grid;justify-items:center;gap:3px;min-width:0;text-align:center}
+.seven-even-odd__signal-readout>small{font-size:9px;font-weight:800;letter-spacing:.16em;color:#c7c2ff}
+.seven-even-odd__signal-readout>span{font-size:11px;color:#e7e5ff}
+.seven-even-odd__ai-indicator .seven-even-odd__signal-digit{font-size:30px;line-height:1.05;letter-spacing:0;color:#61f0bd;text-shadow:0 0 14px #31d5a077}
+@media(max-width:520px){.seven-even-odd__ai-indicator{gap:10px}.seven-even-odd__ai-logo{width:44px;height:44px}.seven-even-odd__signal-readout>span{font-size:10px}}
 @keyframes seven-flash-ai-clockwise{to{transform:rotate(360deg)}}
 @keyframes seven-flash-ai-anticlockwise{to{transform:rotate(-360deg)}}
 @media(prefers-reduced-motion:reduce){.seven-even-odd__ai-logo,.seven-even-odd__ai-logo i{animation:none}}
