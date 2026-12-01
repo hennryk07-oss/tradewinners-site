@@ -759,8 +759,8 @@ export class StrategyBotSession {
 
     private finishProposalEvaluation(): void {
         if (!this.pending || !this.config) return;
-        if (this.strategyId === 'over2' && this.pending.config.flashMode === 'PAIRED') { this.finishPairedProposalEvaluation(); return; }
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
+        if (this.strategyId === 'over2' && this.pending.config.flashMode === 'PAIRED') { this.finishPairedProposalEvaluation(); return; }
         const pending = this.pending;
         const latestSamples = this.scanner.getSamples(pending.symbol);
         // Other strategy families retain the generic regime re-check. Parity
