@@ -38,6 +38,9 @@ type MarketState = {
 const HISTORY_COUNT = 120;
 const FLASH_HISTORY_COUNT = 60;
 const HISTORY_TIMEOUT_MS = 20000;
+const DISCOVERY_TIMEOUT_MS = 8000;
+const CONTRACT_AVAILABILITY_TIMEOUT_MS = 8000;
+const MAX_SCAN_REQUEST_ATTEMPTS = 3;
 const MAX_SAMPLES = 1200;
 
 // active_symbols.pip_size is the minimum quote increment (for example 0.01),
@@ -75,6 +78,10 @@ export class StrategyMarketScanner {
     private readonly historyRequests = new Map<number, string>();
     private requestSequence = 70000;
     private discoveryRequestId: number | null = null;
+    private discoveryRequestedAt = 0;
+    private discoveryAttempts = 0;
+    private readonly contractRequestStartedAt = new Map<number, number>();
+    private readonly contractAttempts = new Map<string, number>();
     private active = false;
 
     constructor(strategyId: StrategyId, symbols: string[], durationTicks = STRATEGY_REGISTRY[strategyId].defaultDurationTicks) {
@@ -102,20 +109,91 @@ export class StrategyMarketScanner {
             market.reason = null;
         });
         this.active = true;
+        this.discoveryAttempts = 0;
+        this.contractAttempts.clear();
+        this.contractRequestStartedAt.clear();
+        this.requestDiscovery(send, Date.now());
+    }
+
+    private requestDiscovery(send: Send, now: number): void {
+        this.discoveryAttempts += 1;
         this.discoveryRequestId = ++this.requestSequence;
+        this.discoveryRequestedAt = now;
         if (!send({ active_symbols: 'full', req_id: this.discoveryRequestId })) {
+            this.discoveryRequestId = null;
             this.active = false;
             this.markets.forEach(market => {
                 market.connection = 'OFFLINE';
-                market.reason = 'Could not request Deriv active-symbol discovery.';
+                market.reason = 'Could not send Deriv market discovery request.';
             });
+        }
+    }
+
+    private requestContractAvailability(symbol: string, send: Send, now: number): void {
+        const attempt = (this.contractAttempts.get(symbol) ?? 0) + 1;
+        this.contractAttempts.set(symbol, attempt);
+        const requestId = ++this.requestSequence;
+        this.contractRequests.set(requestId, symbol);
+        this.contractRequestStartedAt.set(requestId, now);
+        const market = this.markets.get(symbol);
+        if (market) {
+            market.connection = market.connection === 'SUBSCRIBED' ? 'SUBSCRIBED' : 'VERIFYING';
+            market.reason = 'Verifying Deriv contract availability (attempt ' + attempt + ' of ' + MAX_SCAN_REQUEST_ATTEMPTS + ').';
+        }
+        if (!send({ contracts_for: symbol, req_id: requestId })) {
+            this.contractRequests.delete(requestId);
+            this.contractRequestStartedAt.delete(requestId);
+            if (market) {
+                market.connection = 'UNAVAILABLE';
+                market.reason = 'Could not send Deriv contract-availability request.';
+            }
+        }
+    }
+
+    /** Timeouts are checked by the session clock as well as on incoming messages,
+     * so a silent WebSocket cannot leave the engine stuck in discovery forever. */
+    watchdog(send: Send, now = Date.now()): void {
+        if (!this.active) return;
+        if (this.discoveryRequestId !== null && now - this.discoveryRequestedAt >= DISCOVERY_TIMEOUT_MS) {
+            if (this.discoveryAttempts < MAX_SCAN_REQUEST_ATTEMPTS) {
+                this.markets.forEach(market => { market.reason = 'Deriv market discovery timed out; retrying automatically.'; });
+                this.requestDiscovery(send, now);
+            } else {
+                this.discoveryRequestId = null;
+                this.active = false;
+                this.markets.forEach(market => {
+                    market.connection = 'UNAVAILABLE';
+                    market.reason = 'Deriv market discovery timed out after ' + MAX_SCAN_REQUEST_ATTEMPTS + ' attempts. Reconnect Deriv and restart the bot.';
+                });
+                return;
+            }
+        }
+        for (const [requestId, symbol] of [...this.contractRequests.entries()]) {
+            const startedAt = this.contractRequestStartedAt.get(requestId) ?? now;
+            if (now - startedAt < CONTRACT_AVAILABILITY_TIMEOUT_MS) continue;
+            this.contractRequests.delete(requestId);
+            this.contractRequestStartedAt.delete(requestId);
+            const attempt = this.contractAttempts.get(symbol) ?? MAX_SCAN_REQUEST_ATTEMPTS;
+            if (attempt < MAX_SCAN_REQUEST_ATTEMPTS) {
+                this.requestContractAvailability(symbol, send, now);
+            } else {
+                const market = this.markets.get(symbol);
+                if (market) {
+                    market.connection = 'UNAVAILABLE';
+                    market.availableContracts = [];
+                    market.reason = 'Deriv contract availability timed out after ' + MAX_SCAN_REQUEST_ATTEMPTS + ' attempts. This market is skipped; no trade was sent.';
+                }
+            }
         }
     }
 
     stop(send?: Send): void {
         this.active = false;
         this.discoveryRequestId = null;
+        this.discoveryRequestedAt = 0;
         this.contractRequests.clear();
+        this.contractRequestStartedAt.clear();
+        this.contractAttempts.clear();
         this.historyRequests.clear();
         this.markets.forEach(market => {
             if (send && market.subscriptionId) send({ forget: market.subscriptionId });
@@ -159,17 +237,31 @@ export class StrategyMarketScanner {
             const contractSymbol = this.contractRequests.get(requestId);
             if (contractSymbol) {
                 this.contractRequests.delete(requestId);
-                const market = this.markets.get(contractSymbol);
-                if (market) {
-                    market.reason = String(data.error.message || 'Deriv rejected contract availability lookup.');
-                    if (this.strategyId !== 'over2') market.connection = 'UNAVAILABLE';
+                this.contractRequestStartedAt.delete(requestId);
+                const attempt = this.contractAttempts.get(contractSymbol) ?? MAX_SCAN_REQUEST_ATTEMPTS;
+                if (attempt < MAX_SCAN_REQUEST_ATTEMPTS) {
+                    this.requestContractAvailability(contractSymbol, send, now);
+                } else {
+                    const market = this.markets.get(contractSymbol);
+                    if (market) {
+                        market.connection = 'UNAVAILABLE';
+                        market.availableContracts = [];
+                        market.reason = String(data.error.message || 'Deriv rejected contract availability lookup.') + ' Market skipped after ' + MAX_SCAN_REQUEST_ATTEMPTS + ' attempts.';
+                    }
                 }
             }
             if (requestId === this.discoveryRequestId) {
-                this.markets.forEach(market => {
-                    market.connection = 'UNAVAILABLE';
-                    market.reason = String(data.error.message || 'Deriv market discovery failed.');
-                });
+                this.discoveryRequestId = null;
+                if (this.discoveryAttempts < MAX_SCAN_REQUEST_ATTEMPTS) {
+                    this.markets.forEach(market => { market.reason = 'Deriv market discovery failed; retrying automatically.'; });
+                    this.requestDiscovery(send, now);
+                } else {
+                    this.active = false;
+                    this.markets.forEach(market => {
+                        market.connection = 'UNAVAILABLE';
+                        market.reason = String(data.error.message || 'Deriv market discovery failed.') + ' Reconnect Deriv and restart the bot.';
+                    });
+                }
             }
             return this.snapshot();
         }
@@ -186,12 +278,7 @@ export class StrategyMarketScanner {
                 }
                 market.pipSize = decimalPlacesFromStep(actual.pip_size);
                 market.connection = 'VERIFYING';
-                const requestId = ++this.requestSequence;
-                this.contractRequests.set(requestId, symbol);
-                if (!send({ contracts_for: symbol, req_id: requestId })) {
-                    this.contractRequests.delete(requestId);
-                    market.reason = 'Could not verify contract availability; live price collection continues independently.';
-                }
+                this.requestContractAvailability(symbol, send, now);
                 if (this.strategyId === 'over2') {
                     // Background Fetching Engine: stream active volatility indexes for prices and live digits,
                     // independently of contract availability on each market.
@@ -216,6 +303,8 @@ export class StrategyMarketScanner {
         const contractSymbol = this.contractRequests.get(Number(data.req_id));
         if (data.msg_type === 'contracts_for' && contractSymbol) {
             this.contractRequests.delete(Number(data.req_id));
+            this.contractRequestStartedAt.delete(Number(data.req_id));
+            this.contractAttempts.delete(contractSymbol);
             const market = this.markets.get(contractSymbol);
             if (!market) return this.snapshot();
             const checks = checkStrategyContractAvailability(data, this.strategyId, this.durationTicks);
