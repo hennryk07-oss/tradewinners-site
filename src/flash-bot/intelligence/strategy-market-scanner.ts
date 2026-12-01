@@ -85,11 +85,13 @@ export class StrategyMarketScanner {
     private readonly contractRequestStartedAt = new Map<number, number>();
     private readonly contractAttempts = new Map<string, number>();
     private active = false;
+    private readonly loadHistory: boolean;
 
-    constructor(strategyId: StrategyId, symbols: string[], durationTicks = STRATEGY_REGISTRY[strategyId].defaultDurationTicks) {
+    constructor(strategyId: StrategyId, symbols: string[], durationTicks = STRATEGY_REGISTRY[strategyId].defaultDurationTicks, options: { loadHistory?: boolean } = {}) {
         if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Strategy duration must be a positive whole number of ticks.');
         this.strategyId = strategyId;
         this.durationTicks = durationTicks;
+        this.loadHistory = options.loadHistory !== false;
         this.symbols = [...new Set(symbols.map(symbol => symbol.trim()).filter(symbol => /^[A-Z0-9_]+$/.test(symbol)))].slice(0, 13);
         this.symbols.forEach(symbol => this.markets.set(symbol, {
             symbol, connection: 'OFFLINE', samples: [], latestQuote: null, latestEpoch: null, pipSize: null,
@@ -301,16 +303,18 @@ export class StrategyMarketScanner {
                 market.connection = 'VERIFYING';
                 this.requestContractAvailability(symbol, send, now);
                 if (this.strategyId === 'over2') {
-                    // Background Fetching Engine: stream active volatility indexes for prices and live digits,
-                    // independently of contract availability on each market.
-                    const historyId = ++this.requestSequence;
-                    this.historyRequests.set(historyId, symbol);
-                    market.historyStatus = 'PENDING';
-                    market.historyRequestedAt = now;
-                    if (!send({ ticks_history: symbol, count: this.strategyId === 'over2' ? FLASH_HISTORY_COUNT : HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
-                        this.historyRequests.delete(historyId);
-                        market.historyStatus = 'FAILED';
-                        market.reason = 'Historical tick request failed; live price collection continues.';
+                    // The direct Sniper path deliberately skips history requests:
+                    // its only entry input is the next accepted live tick.
+                    if (this.loadHistory) {
+                        const historyId = ++this.requestSequence;
+                        this.historyRequests.set(historyId, symbol);
+                        market.historyStatus = 'PENDING';
+                        market.historyRequestedAt = now;
+                        if (!send({ ticks_history: symbol, count: FLASH_HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
+                            this.historyRequests.delete(historyId);
+                            market.historyStatus = 'FAILED';
+                            market.reason = 'Historical tick request failed; live price collection continues.';
+                        }
                     }
                     if (!send({ ticks: symbol, subscribe: 1 })) {
                         market.connection = 'UNAVAILABLE';
