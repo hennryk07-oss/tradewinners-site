@@ -47,7 +47,7 @@ const bots: BotCard[] = [
   {
     title: 'Flash AI',
     eyebrow: 'LIVE OVER / UNDER · ONE-TICK ENTRY',
-    description: 'Flash AI reads the latest live digits and selects one-tick Digit Over or Digit Under contracts, with manual barrier selection from 0–9.',
+    description: 'Flash AI compares fresh Over 2, Under 8, Even and Odd quotes in automatic mode, or follows your manual digit barrier with an entry-confirmation rule.',
     href: '/even-odd',
     accent: 'blue',
     symbol: 'ϟ',
