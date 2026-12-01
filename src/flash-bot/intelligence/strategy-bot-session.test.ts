@@ -471,4 +471,51 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(result.started).toBe(false);
         expect(result.reason).toMatch(/barrier/i);
     });
+
+    it('executes Over 2 and Under 7 together from one split stake on entry digits 3 through 6', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-PAIRED');
+        const now = Math.floor(Date.now() / 1000);
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, stake: 0.35, flashMode: 'PAIRED' }).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+            { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+        ] } });
+        const history = sent.find(item => item.ticks_history === '1HZ10V');
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.13], times: [now - 1] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-paired-ticks' }, tick: { symbol: '1HZ10V', quote: 100.13, epoch: now, pip_size: 2 } });
+
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER']);
+        expect(proposals.map(item => Number(item.barrier))).toEqual([2, 7]);
+        expect(proposals.map(item => Number(item.amount))).toEqual([0.18, 0.17]);
+        expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
+
+        proposals.forEach((request, index) => session.handleMessage({
+            msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'flash-paired-proposal-' + index },
+            proposal: { id: 'flash-paired-' + request.contract_type, ask_price: request.amount, payout: Number(request.amount) * 1.8, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: '1HZ10V', barrier: request.barrier },
+        }));
+
+        const buys = sent.filter(item => 'buy' in item);
+        expect(buys).toHaveLength(2);
+        expect(buys.reduce((sum, item) => sum + Number(item.price), 0)).toBeCloseTo(0.35, 8);
+        expect(session.getSnapshot().phase).toBe('BUYING');
+        session.handleMessage({ msg_type: 'buy', req_id: buys[0].req_id, buy: { contract_id: 70001 } });
+        session.handleMessage({ msg_type: 'buy', req_id: buys[1].req_id, buy: { contract_id: 70002 } });
+        expect(session.getSnapshot().phase).toBe('OPEN_CONTRACT');
+        expect(session.getSnapshot().openContractId).toBeTruthy();
+        expect(sent.filter(item => item.proposal_open_contract === 1)).toHaveLength(2);
+        session.stop();
+    });
+
 });
