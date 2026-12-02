@@ -26,7 +26,7 @@ export interface AuthConfig {
   /** Same-origin Worker endpoint used for the isolated SmartTrader token exchange. */
   tokenExchangeUrl?: string;
   /** Store this session separately from the main SEVEN 7 OAuth session. */
-  storageKey?: 'default' | 'smart-trader';
+  storageKey?: 'default' | 'smart-trader' | 'payment';
 }
 
 export interface AuthInfo {

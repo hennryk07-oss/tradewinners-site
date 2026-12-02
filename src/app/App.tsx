@@ -109,11 +109,13 @@ function App() {
         const handleCallback = async () => {
             const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1';
             const smartTraderAuthorizationPending = sessionStorage.getItem('tw_smarttrader_oauth_pending') === '1';
-            const preservedBotAuth = paymentAuthorizationPending
-                ? ['auth_info', 'deriv_accounts', 'active_loginid', 'account_type'].map(key => [key, localStorage.getItem(key)] as const)
-                : null;
             try {
-                const authInfo = await handleOAuthCallback(window.location.href, smartTraderAuthorizationPending ? {
+                const authInfo = await handleOAuthCallback(window.location.href, paymentAuthorizationPending ? {
+                    clientId: DERIV_APP_ID,
+                    redirectUri: window.location.origin,
+                    scopes: 'payment',
+                    storageKey: 'payment',
+                } : smartTraderAuthorizationPending ? {
                     clientId: SMART_TRADER_APP_ID,
                     redirectUri: getSmartTraderRedirectUri(),
                     scopes: 'trade',
@@ -128,10 +130,13 @@ function App() {
                 if (paymentAuthorizationPending) {
                     sessionStorage.removeItem('seven7_payment_auth_pending');
                     if (!authInfo.scope?.split(/[ ,]+/).includes('payment')) {
+                        sessionStorage.removeItem('seven7_payment_access_token');
+                        sessionStorage.removeItem('seven7_payment_access_token_expires_at');
                         sessionStorage.setItem('seven7_payment_auth_error', 'Deriv did not grant the payment permission. Ask the Deriv application owner to enable the payment OAuth scope, then reconnect.');
                         window.dispatchEvent(new Event('seven7-payment-auth-failed'));
                     } else {
                         sessionStorage.setItem('seven7_payment_access_token', authInfo.access_token);
+                        sessionStorage.setItem('seven7_payment_access_token_expires_at', String(authInfo.expires_at));
                         sessionStorage.removeItem('seven7_payment_auth_error');
                         window.dispatchEvent(new Event('seven7-payment-authorized'));
                     }
@@ -206,16 +211,13 @@ function App() {
                 }
                 if (sessionStorage.getItem('seven7_payment_auth_pending') === '1') {
                     sessionStorage.removeItem('seven7_payment_auth_pending');
+                    sessionStorage.removeItem('seven7_payment_access_token');
+                    sessionStorage.removeItem('seven7_payment_access_token_expires_at');
                     sessionStorage.setItem('seven7_payment_auth_error', error instanceof Error ? error.message : 'Deriv payment authorization failed.');
                     window.dispatchEvent(new Event('seven7-payment-auth-failed'));
                 }
                 console.error('OAuth callback error:', error);
             } finally {
-                // Payment-only OAuth must never replace or clear the bot's existing trade session.
-                preservedBotAuth?.forEach(([key, value]) => {
-                    if (value === null) localStorage.removeItem(key);
-                    else localStorage.setItem(key, value);
-                });
                 cleanupUrl(smartTraderAuthorizationPending ? getSmartTraderRedirectUri() : window.location.origin);
             }
         };
