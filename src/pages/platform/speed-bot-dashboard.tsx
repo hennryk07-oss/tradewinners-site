@@ -27,7 +27,12 @@ export default function SpeedBotDashboard() {
   const accountRef = useRef<DerivAccount|null>(null);
   const runningRef = useRef(false);
   const lastTriggerEpochRef = useRef<number|null>(null);
-  const dispatchBurstRef = useRef<(epoch:number)=>void>(()=>{});\n  const burstInFlightRef = useRef(false);\n  const symbolRef = useRef(symbol);\n  const runsRef = useRef(runs);\n  const stakeRef = useRef(stake);\n  symbolRef.current = symbol; runsRef.current = runs; stakeRef.current = stake;
+  const dispatchBurstRef = useRef<(epoch:number)=>void>(()=>{});
+  const burstInFlightRef = useRef(false);
+  const symbolRef = useRef(symbol);
+  const runsRef = useRef(runs);
+  const stakeRef = useRef(stake);
+  symbolRef.current = symbol; runsRef.current = runs; stakeRef.current = stake;
 
   const connect = useCallback(async () => {
     let auth = getAuthInfo();
@@ -88,14 +93,18 @@ export default function SpeedBotDashboard() {
         const resultStatus:RunResult['status']=outcome.order_submitted===true?'confirmed':outcome.order?.status==='UNKNOWN'?'unknown':'failed';
         return {...item,status:resultStatus,detail:outcome.message||outcome.order?.status||body?.stopped_reason||'No broker confirmation.',latency:elapsed};
       }));
-      setStatus((body?.confirmed||0)+' of '+count+' broker-confirmed purchases · '+(body?.stopped_reason||'batch complete'));\n      burstInFlightRef.current=false;
+      setStatus((body?.confirmed||0)+' of '+count+' broker-confirmed purchases · '+(body?.stopped_reason||'batch complete'));
+      burstInFlightRef.current=false;
     } catch {
       setResults(old=>old.map(item=>item.id.startsWith(prefix+'_')?{...item,status:'unknown',detail:'Batch response lost. Do not retry until Deriv reconciliation confirms the outcome.'}:item));
-      setStatus('Batch outcome unknown · reconcile with Deriv before restarting.');\n      burstInFlightRef.current=false;
+      setStatus('Batch outcome unknown · reconcile with Deriv before restarting.');
+      burstInFlightRef.current=false;
     }
   };
 
-  dispatchBurstRef.current = (epoch:number) => { void dispatchBurst(epoch); };\n\n  const start=()=>{if(!connected||!account){setError('Connect an account first.');return;}if(!Number.isFinite(Number(stake))||Number(stake)<=0){setError('Enter a valid stake.');return;}lastTriggerEpochRef.current=null;runningRef.current=true;setRunning(true);setError('');setStatus('ARMED · same-tick trigger is digit 9.');};
+  dispatchBurstRef.current = (epoch:number) => { void dispatchBurst(epoch); };
+
+  const start=()=>{if(!connected||!account){setError('Connect an account first.');return;}if(!Number.isFinite(Number(stake))||Number(stake)<=0){setError('Enter a valid stake.');return;}lastTriggerEpochRef.current=null;runningRef.current=true;setRunning(true);setError('');setStatus('ARMED · same-tick trigger is digit 9.');};
   const stop=()=>{runningRef.current=false;setRunning(false);setStatus('Emergency STOP · no new bursts will be triggered. In-flight broker requests may still complete.');};
   useEffect(()=>{void connect().catch(e=>setError(e instanceof Error?e.message:'Could not connect Deriv account.'));return()=>{runningRef.current=false;socketRef.current?.close();socketRef.current=null;};},[]);
   useEffect(()=>{const ws=socketRef.current;if(ws?.readyState===WebSocket.OPEN){ws.send(JSON.stringify({forget_all:'ticks'}));ws.send(JSON.stringify({ticks:symbol,subscribe:1}));}},[symbol]);
