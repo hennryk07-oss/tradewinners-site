@@ -65,6 +65,14 @@ const bots: BotCard[] = [
 
 const Platform = () => {
   const [menuOpen, setMenuOpen] = useState(false);
+  const offerDeadline = new Date('2026-12-23T23:59:59+03:00').getTime();
+  const [offerTimeLeft, setOfferTimeLeft] = useState(() => Math.max(0, offerDeadline - Date.now()));
+  useEffect(() => {
+    const updateCountdown = () => setOfferTimeLeft(Math.max(0, offerDeadline - Date.now()));
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [isAdmin, setIsAdmin] = useState(false);
   const [installedBots, setInstalledBots] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('seven7_installed_bots') || '[]').filter((name: string) => name === 'Diamond Bot'); } catch { return []; } });
   const [installProgress, setInstallProgress] = useState<Record<string, number>>({});
@@ -259,16 +267,37 @@ const Platform = () => {
             <button type="submit" disabled={accessBusy || accessLocked}>{accessBusy ? 'VERIFYING CODE…' : accessLocked ? 'ACCESS LOCKED' : 'UNLOCK BOT'}</button>
           </form><small className="tw-vip-modal-note">Need a code or help unlocking? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small>
         </section></div>}
-      <section className="tw-christmas" id="christmas">
-        <div className="tw-christmas-stars" aria-hidden="true"><i>✦</i><i>✧</i><i>✦</i><i>✧</i><i>✦</i></div>
-        <div className="tw-christmas-copy">
-          <span className="tw-christmas-label">🎄 SEVEN 7 CHRISTMAS SPECIAL</span>
-          <h2>Make this season<br/>a little more <em>brilliant.</em></h2>
-          <p>Celebrate the season with a fresh look at the SEVEN 7 platform. Explore the bot collection, discover each workspace and find the tools that fit your trading approach.</p>
-          <a href="#bots" className="tw-christmas-button">Explore the festive collection <b>↗</b></a>
+      <section className="tw-christmas tw-christmas-campaign" id="christmas">
+        <div className="tw-campaign-topline"><span>🎄 SEVEN 7 FESTIVE SEASON</span><span>LIMITED-TIME VIP OFFER</span></div>
+        <div className="tw-campaign-layout">
+          <div className="tw-campaign-copy">
+            <span className="tw-christmas-label">🎁 THE SEVEN 7 CHRISTMAS SPECIAL</span>
+            <h2>Give yourself<br/>a brighter <em>trading season.</em></h2>
+            <p>Celebrate the season with special pricing on eligible SEVEN 7 VIP bot subscriptions. Choose your workspace and contact our team to claim the offer.</p>
+            <div className="tw-campaign-price-row">
+              <div className="tw-price-ticket"><small>REGULAR PRICE</small><s>KSh 4,000</s></div>
+              <div className="tw-price-now"><small>FESTIVE OFFER</small><strong>KSh 1,500</strong></div>
+              <span className="tw-discount-sticker">63%<small>OFF</small></span>
+            </div>
+            <a className="tw-christmas-button" href="https://wa.me/254756135373?text=Hello%20SEVEN%207%2C%20I%20would%20like%20to%20claim%20the%20Christmas%20VIP%20bot%20offer." target="_blank" rel="noopener noreferrer">Claim your Christmas offer <b>↗</b></a>
+            <small className="tw-campaign-footnote">Offer applies to eligible VIP bot subscriptions. Diamond Bot remains free. Trading involves risk; no profit is guaranteed.</small>
+          </div>
+          <div className="tw-campaign-photo-wrap">
+            <img src="https://images.pexels.com/photos/5727896/pexels-photo-5727896.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="A family enjoying Christmas preparations together at home" loading="lazy"/>
+            <span className="tw-photo-sticker">MERRY<br/>CHRISTMAS <b>✦</b></span>
+            <div className="tw-photo-caption"><strong>Make room for what matters.</strong><span>Celebrate, connect and share the season.</span></div>
+          </div>
         </div>
-        <div className="tw-christmas-gift" aria-hidden="true"><div className="gift-glow"/><span>🎁</span><small>A SEASON OF POSSIBILITIES</small></div>
-        <div className="tw-christmas-bottom">SEASONAL HIGHLIGHTS <span>✦</span> EXPLORE · DISCOVER · TRADE RESPONSIBLY</div>
+        <div className="tw-countdown-panel">
+          <div><small>OFFER ENDS</small><strong>23 DECEMBER 2026</strong></div>
+          {offerTimeLeft > 0 ? <div className="tw-countdown-digits" aria-live="off">
+            <span><b>{Math.floor(offerTimeLeft / 86400000)}</b><small>DAYS</small></span>
+            <i>:</i><span><b>{String(Math.floor((offerTimeLeft % 86400000) / 3600000)).padStart(2,'0')}</b><small>HRS</small></span>
+            <i>:</i><span><b>{String(Math.floor((offerTimeLeft % 3600000) / 60000)).padStart(2,'0')}</b><small>MINS</small></span>
+            <i>:</i><span><b>{String(Math.floor((offerTimeLeft % 60000) / 1000)).padStart(2,'0')}</b><small>SECS</small></span>
+          </div> : <strong className="tw-offer-ended">THIS OFFER HAS ENDED</strong>}
+        </div>
+        <div className="tw-offer-ribbon">✦ SPECIAL FESTIVE PRICING ✦ WHILE THE OFFER LASTS ✦</div>
       </section>
 
       <section className="tw-about" id="about">
