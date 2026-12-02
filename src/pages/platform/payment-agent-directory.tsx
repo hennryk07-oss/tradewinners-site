@@ -17,6 +17,18 @@ type Agent = {
 };
 
 const PAYMENT_TOKEN_KEY = 'seven7_payment_access_token';
+const PAYMENT_TOKEN_EXPIRES_KEY = 'seven7_payment_access_token_expires_at';
+const getPaymentToken = () => {
+    const token = getPaymentToken();
+    if (!token) return null;
+    const expiresAt = Number(sessionStorage.getItem(PAYMENT_TOKEN_EXPIRES_KEY));
+    if (Number.isFinite(expiresAt) && expiresAt > 0 && Date.now() >= expiresAt * 1000) {
+        sessionStorage.removeItem(PAYMENT_TOKEN_KEY);
+        sessionStorage.removeItem(PAYMENT_TOKEN_EXPIRES_KEY);
+        return null;
+    }
+    return token;
+};
 const PAYMENT_PENDING_KEY = 'seven7_payment_auth_pending';
 
 const readAgents = (payload: any): Agent[] => {
@@ -63,7 +75,7 @@ const PaymentAgentDirectory = () => {
     }, []);
 
     const loadAgents = useCallback(async (selectedCurrency = currency) => {
-        const token = sessionStorage.getItem(PAYMENT_TOKEN_KEY);
+        const token = getPaymentToken();
         if (!token) {
             setConnected(false);
             setError('Connect Deriv payment access first. This is a separate permission from bot trading access.');
@@ -92,7 +104,7 @@ const PaymentAgentDirectory = () => {
     }, [currency]);
 
     useEffect(() => {
-        const token = sessionStorage.getItem(PAYMENT_TOKEN_KEY);
+        const token = getPaymentToken();
         const storedError = sessionStorage.getItem('seven7_payment_auth_error');
         if (storedError) setError(storedError);
         if (token) {
