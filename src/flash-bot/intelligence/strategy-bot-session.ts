@@ -1,5 +1,6 @@
 import type { TickSample } from '../engine';
 import { isSniperEntryDigit } from '../sniper-engine';
+import { isFlashOver2TriggerDigit } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
@@ -620,7 +621,7 @@ export class StrategyBotSession {
                 }
             }
             else if (this.config.flashMode === 'MANUAL') { flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! }; const under7Digit9Only = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 7; const confirmed = under7Digit9Only ? latest.digit === 9 : flashPrediction.direction === 'UNDER' ? latest.digit > flashPrediction.barrier! : latest.digit === 0; if (!confirmed) { this.phase = 'SCANNING'; this.lastReason = under7Digit9Only ? 'Flash AI Under 7 is waiting for the exact live entry digit 9.' : flashPrediction.direction === 'UNDER' ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.' : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.'; return; } }
-            else if (latest.digit !== 0 && latest.digit !== 8 && latest.digit !== 9) { this.phase = 'SCANNING'; this.lastReason = 'Automatic Flash is waiting for digit 0 (Over 2) or digit 8/9 (Under 8) as entry confirmation.'; return; }
+            else if (!isFlashOver2TriggerDigit(latest.digit)) { this.phase = 'SCANNING'; this.lastReason = 'Flash AI is waiting for a fresh live entry digit 8 or 9. Digit 0 is not an entry trigger.'; return; }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + (flashPrediction?.direction || this.config.flashMode || 'AUTO');
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
