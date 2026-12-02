@@ -34,11 +34,27 @@ def analyze_observation(payload: dict[str, Any]) -> dict[str, Any]:
     mean_absolute_return = sum(returns) / len(returns) if returns else 0.0
     analysis = analyze_market(ticks, str(payload.get("contract_type", "")))
 
+    if payload.get("strategy_id") == "flash-ai-under7":
+        recent_digits = [tick["digit"] for tick in ticks[-40:]]
+        under_seven = sum(1 for digit in recent_digits if digit < 7)
+        analysis["flash_ai_under7"] = {
+            "recent_digit_count": len(recent_digits),
+            "under_7_frequency": under_seven / len(recent_digits) if recent_digits else 0.0,
+            "latest_digit": recent_digits[-1] if recent_digits else None,
+            "latest_digit_is_9": bool(recent_digits and recent_digits[-1] == 9),
+            "repeated_last_digit_run": next(
+                (index for index, digit in enumerate(reversed(recent_digits), start=1)
+                 if digit != recent_digits[-1]), len(recent_digits)
+            ) if recent_digits else 0,
+            "execution_authority": "none",
+            "note": "Descriptive telemetry only; live Flash AI entry rules remain in the TypeScript execution engine.",
+        }
+
     return {
         "status": "observed",
         "engine": "tradewinners-python-background-engine",
         "engine_version": "0.2.0",
-        "strategy_id": "smart-trader-diamond",
+        "strategy_id": payload.get("strategy_id", "smart-trader-diamond"),
         "account_type": payload["account_type"],
         "symbol": payload["symbol"],
         "contract_type": payload["contract_type"],
