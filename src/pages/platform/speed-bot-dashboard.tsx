@@ -64,35 +64,35 @@ export default function SpeedBotDashboard() {
     ws.onclose=()=>{setConnected(false);runningRef.current=false;setRunning(false);setStatus('Connection closed. Reconnect before restarting.');};
   },[mode,symbol]);
 
-  const dispatchOne = async (epoch:number,index:number,selected:DerivAccount,token:string,unitStake:number) => {
-    const started=performance.now();
-    const id='speed9_'+selected.account_id+'_'+epoch+'_'+index;
-    setResults(old=>old.map(x=>x.id===id?{...x,status:'buying',detail:'Sending BUY request…'}:x));
-    try {
-      const response=await fetch('/api/speed-bot/execute/'+selected.account_type,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account_id:selected.account_id,symbol:symbolRef.current,stake:unitStake,idempotency_key:id,signal_id:'speed9_'+epoch+'_'+index})});
-      const body=await response.json();
-      const latency=Math.round(performance.now()-started);
-      const status:RunResult['status']=body?.order_submitted===true?'confirmed':body?.order?.status==='UNKNOWN'?'unknown':'failed';
-      setResults(old=>old.map(x=>x.id===id?{...x,status,detail:body?.message||body?.detail||('HTTP '+response.status),latency}:x));
-    } catch(e) {
-      setResults(old=>old.map(x=>x.id===id?{...x,status:'unknown',detail:'Network response lost. Reconcile before retrying.',latency:Math.round(performance.now()-started)}:x));
-    }
-  };
-
   const dispatchBurst = async (epoch:number) => {
     const selected=accountRef.current, token=tokenRef.current;
-    const count=Math.max(1,Math.min(20,Math.floor(Number(runs)||1)));
-    const unitStake=Number(stake);
+    const count=Math.max(1,Math.min(20,Math.floor(Number(runsRef.current)||1)));
+    const unitStake=Number(stakeRef.current);
     if(!selected||!token||!Number.isFinite(unitStake)||unitStake<=0){setError('Select an authorized account and valid stake.');return;}
     setTriggerCount(x=>x+1);
-    const ids=Array.from({length:count},(_,i)=>({id:'speed9_'+selected.account_id+'_'+epoch+'_'+(i+1),status:'queued' as const,detail:'Queued for controlled dispatch.'}));
+    const prefix='speed9_'+selected.account_id+'_'+epoch+'_'+crypto.randomUUID().replace(/-/g,'');
+    const ids=Array.from({length:count},(_,i)=>({id:prefix+'_'+(i+1),status:'queued' as const,detail:'Queued in the broker execution batch.'}));
     setResults(old=>[...ids,...old].slice(0,80));
-    setStatus('Digit 9 detected · dispatching '+count+' UNDER 8 orders.');
-    // Two in-flight requests keep the burst responsive without flooding Deriv or the engine.
-    let next=0;
-    const worker=async()=>{while(next<count){const index=next++;await dispatchOne(epoch,index+1,selected,token,unitStake);}};
-    await Promise.all([worker(),worker()]);
-    setStatus('Burst requests completed · review each broker result below.');
+    setStatus('Digit 9 detected · submitting '+count+' UNDER 8 runs.');
+    const started=performance.now();
+    try {
+      const response=await fetch('/api/speed-bot/burst/'+selected.account_type,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account_id:selected.account_id,symbol:symbolRef.current,stake:unitStake,quantity:count,idempotency_prefix:prefix,signal_prefix:prefix+'_sig'})});
+      const body=await response.json();
+      const elapsed=Math.round(performance.now()-started);
+      const outcomes=Array.isArray(body?.results)?body.results:[];
+      setResults(old=>old.map((item,index)=>{
+        if(!item.id.startsWith(prefix+'_'))return item;
+        const runIndex=Number(item.id.slice(prefix.length+1))-1;
+        const outcome=outcomes[runIndex];
+        if(!outcome)return {...item,status:response.ok?'failed':'unknown',detail:body?.stopped_reason||body?.detail||'No confirmed result returned; reconcile before retrying.',latency:elapsed};
+        const resultStatus:RunResult['status']=outcome.order_submitted===true?'confirmed':outcome.order?.status==='UNKNOWN'?'unknown':'failed';
+        return {...item,status:resultStatus,detail:outcome.message||outcome.order?.status||body?.stopped_reason||'No broker confirmation.',latency:elapsed};
+      }));
+      setStatus((body?.confirmed||0)+' of '+count+' broker-confirmed purchases · '+(body?.stopped_reason||'batch complete'));
+    } catch {
+      setResults(old=>old.map(item=>item.id.startsWith(prefix+'_')?{...item,status:'unknown',detail:'Batch response lost. Do not retry until Deriv reconciliation confirms the outcome.'}:item));
+      setStatus('Batch outcome unknown · reconcile with Deriv before restarting.');
+    }
   };
 
   dispatchBurstRef.current = (epoch:number) => { void dispatchBurst(epoch); };\n\n  const start=()=>{if(!connected||!account){setError('Connect an account first.');return;}if(!Number.isFinite(Number(stake))||Number(stake)<=0){setError('Enter a valid stake.');return;}lastTriggerEpochRef.current=null;runningRef.current=true;setRunning(true);setError('');setStatus('ARMED · same-tick trigger is digit 9.');};
