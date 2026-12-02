@@ -64,7 +64,7 @@ export default function SpeedBotDashboard() {
     ws.onclose=()=>{setConnected(false);runningRef.current=false;setRunning(false);setStatus('Connection closed. Reconnect before restarting.');};
   },[mode,symbol]);
 
-  const dispatchOne = async (epoch:number,index:number,total:number,selected:DerivAccount,token:string,unitStake:number) => {
+  const dispatchOne = async (epoch:number,index:number,selected:DerivAccount,token:string,unitStake:number) => {
     const started=performance.now();
     const id='speed9_'+selected.account_id+'_'+epoch+'_'+index;
     setResults(old=>old.map(x=>x.id===id?{...x,status:'buying',detail:'Sending BUY request…'}:x));
@@ -90,7 +90,7 @@ export default function SpeedBotDashboard() {
     setStatus('Digit 9 detected · dispatching '+count+' UNDER 8 orders.');
     // Two in-flight requests keep the burst responsive without flooding Deriv or the engine.
     let next=0;
-    const worker=async()=>{while(next<count){const index=next++;await dispatchOne(epoch,index+1,count,selected,token,unitStake);}};
+    const worker=async()=>{while(next<count){const index=next++;await dispatchOne(epoch,index+1,selected,token,unitStake);}};
     await Promise.all([worker(),worker()]);
     setStatus('Burst requests completed · review each broker result below.');
   };
@@ -99,7 +99,7 @@ export default function SpeedBotDashboard() {
   const stop=()=>{runningRef.current=false;setRunning(false);setStatus('Emergency STOP · no new bursts will be triggered. In-flight broker requests may still complete.');};
   useEffect(()=>{void connect().catch(e=>setError(e instanceof Error?e.message:'Could not connect Deriv account.'));return()=>{runningRef.current=false;socketRef.current?.close();socketRef.current=null;};},[]);
   useEffect(()=>{const ws=socketRef.current;if(ws?.readyState===WebSocket.OPEN){ws.send(JSON.stringify({forget_all:'ticks'}));ws.send(JSON.stringify({ticks:symbol,subscribe:1}));}},[symbol]);
-  useEffect(()=>{if(account?.account_type!==mode){stop();socketRef.current?.close();socketRef.current=null;setConnected(false);setAccount(null);accountRef.current=null;void connect().catch(e=>setError(e instanceof Error?e.message:'Account switch failed.'));}},[mode]);
+  useEffect(()=>{if(account && account.account_type!==mode){stop();socketRef.current?.close();socketRef.current=null;setConnected(false);setAccount(null);accountRef.current=null;void connect().catch(e=>setError(e instanceof Error?e.message:'Account switch failed.'));}},[mode]);
   const confirmed=results.filter(x=>x.status==='confirmed').length;
   const failed=results.filter(x=>x.status==='failed').length;
   const unknown=results.filter(x=>x.status==='unknown').length;
