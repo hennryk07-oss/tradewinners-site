@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
 import { generateOAuthURL } from '@/components/shared';
-import { getAuthInfo } from '@/external/deriv-core';
+import { getAuthInfo, getDefaultAuthInfo } from '@/external/deriv-core';
 import Button from '@/components/shared_ui/button';
 import useActiveAccount from '@/hooks/api/account/useActiveAccount';
 import { useApiBase } from '@/hooks/useApiBase';
@@ -48,7 +48,9 @@ const AppHeader = observer(() => {
     // token plus the persisted active login ID as a linked account, without
     // changing the token used by any bot or initiating another OAuth flow.
     const syncPersistedSession = useCallback(() => {
-        const auth = getAuthInfo();
+        // Smart Trader keeps its own token for its bot socket. The header may
+        // still use the primary platform token to recognize the signed-in user.
+        const auth = getAuthInfo() ?? getDefaultAuthInfo();
         const loginid = localStorage.getItem('active_loginid') || '';
         const isTokenValid = Boolean(auth?.access_token && (!auth.expires_at || Date.now() < auth.expires_at * 1000));
         setPersistedLoginid(isTokenValid ? loginid : '');
