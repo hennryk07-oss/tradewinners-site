@@ -52,12 +52,9 @@ export default function SpinBot() {
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
   const settingsRef = useRef(settings);
-  const readyRef = useRef(false);
   const busyRef = useRef(false);
   const stageRef = useRef<Stage>('idle');
   const requestIdRef = useRef(93000);
-  const proposalIdRef = useRef<string | null>(null);
-  const contractIdRef = useRef<string | null>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const soundTimerRef = useRef<number | null>(null);
   const rotationRef = useRef(0);
@@ -67,7 +64,6 @@ export default function SpinBot() {
 
   useEffect(() => { settingsRef.current = settings; try { localStorage.setItem('seven7_spin_bot_settings', JSON.stringify(settings)); } catch { /* Settings remain available in this page. */ } }, [settings]);
   useEffect(() => { accountRef.current = account; }, [account]);
-  useEffect(() => { readyRef.current = ready; }, [ready]);
 
   const stopSpinSound = useCallback(() => {
     if (soundTimerRef.current !== null) window.clearInterval(soundTimerRef.current);
@@ -162,7 +158,6 @@ export default function SpinBot() {
             busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setIsSpinning(false);
             setError('Deriv did not return a valid trade proposal.'); return;
           }
-          proposalIdRef.current = String(proposal.id);
           stageRef.current = 'buy';
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
           tradeTimeoutRef.current = window.setTimeout(() => {
@@ -179,7 +174,6 @@ export default function SpinBot() {
             setSessionStopped(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true);
             setError('Deriv did not confirm the purchased contract. Check contract history before another spin.'); return;
           }
-          contractIdRef.current = String(contractId);
           stageRef.current = 'contract';
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
           tradeTimeoutRef.current = window.setTimeout(() => {
@@ -230,7 +224,7 @@ export default function SpinBot() {
       };
       ws.onerror = () => {
         if (socketRef.current !== ws) return;
-        setConnected(false); setReady(false); setConnecting(false); setError('Deriv connection error. Reconnect from Settings.');
+        setConnected(false); setReady(false); setConnecting(false); setError('Deriv connection error. Reconnect from Settings.'); setSettingsOpen(true);
         if (busyRef.current && stageRef.current === 'proposal') { busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); }
         else if (busyRef.current) { setSessionStopped(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true); setError('Connection failed during a trade. Check Deriv contract history before another spin; automatic retry is disabled.'); }
         if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
@@ -317,7 +311,7 @@ export default function SpinBot() {
     }
     let contract: { contract_type: string; barrier?: string };
     try { contract = contractFor(settings); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a prediction.'); return; }
-    busyRef.current = true; stageRef.current = 'proposal'; proposalIdRef.current = null; contractIdRef.current = null;
+    busyRef.current = true; stageRef.current = 'proposal';
     setError(''); setResult(null); setIsSpinning(true); setWheelFast(true); setStatus('Requesting a fresh Deriv quote…');
     directionRef.current *= -1;
     startSpinSound();
