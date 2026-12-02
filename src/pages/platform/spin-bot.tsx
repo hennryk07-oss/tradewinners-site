@@ -44,6 +44,9 @@ export default function SpinBot() {
   const [wheelRotation, setWheelRotation] = useState(0);
   const [result, setResult] = useState<{ digit: number; won: boolean; pnl: number } | null>(null);
   const [sessionNet, setSessionNet] = useState(0);
+  const sessionNetRef = useRef(0);
+  const restoringRef = useRef(false);
+  const [wheelFast, setWheelFast] = useState(false);
   const [sessionStopped, setSessionStopped] = useState(false);
   const [status, setStatus] = useState('Connect a Deriv account in Settings');
   const socketRef = useRef<WebSocket | null>(null);
@@ -171,7 +174,8 @@ export default function SpinBot() {
           const pnl = Number(contract.profit || 0);
           const won = contract.status === 'won' || pnl > 0;
           const digit = lastDigit(contract.exit_tick_display_value ?? contract.exit_tick ?? contract.entry_tick_display_value) ?? 0;
-          const nextNet = sessionNet + pnl;
+          const nextNet = sessionNetRef.current + pnl;
+          sessionNetRef.current = nextNet;
           setSessionNet(nextNet);
           setResult({ digit, won, pnl });
           const delta = directionRef.current > 0
@@ -179,13 +183,18 @@ export default function SpinBot() {
             : -(360 * 7 + digit * 36);
           rotationRef.current += delta;
           setWheelRotation(rotationRef.current);
+          setWheelFast(false);
           stopSpinSound();
-          playResultSound(won);
-          setIsSpinning(false);
           busyRef.current = false;
           stageRef.current = 'idle';
           setReady(true);
           setStatus(won ? 'WIN · contract settled' : 'LOSS · contract settled');
+          if (resultTimeoutRef.current !== null) window.clearTimeout(resultTimeoutRef.current);
+          resultTimeoutRef.current = window.setTimeout(() => {
+            setResult({ digit, won, pnl });
+            setIsSpinning(false);
+            playResultSound(won);
+          }, 5500);
           if (contract.subscription?.id) ws.send(JSON.stringify({ forget: contract.subscription.id }));
           const sl = Number(settingsRef.current.stopLoss);
           const tp = Number(settingsRef.current.takeProfit);
@@ -208,10 +217,11 @@ export default function SpinBot() {
     } catch (cause) {
       setConnecting(false); setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv.'); setStatus('Connection failed');
     }
-  }, [playResultSound, sessionNet, stopSpinSound]);
+  }, [playResultSound, stopSpinSound]);
 
   const restoreConnection = useCallback(async () => {
-    if (connecting || accountRef.current) return;
+    if (restoringRef.current || accountRef.current) return;
+    restoringRef.current = true;
     setConnecting(true); setError('');
     try {
       let auth = getAuthInfo();
@@ -226,8 +236,8 @@ export default function SpinBot() {
       await connectSelectedAccount(selected, auth.access_token);
     } catch (cause) {
       setConnecting(false); setError(cause instanceof Error ? cause.message : 'Could not restore Deriv connection.');
-    }
-  }, [connectSelectedAccount, connecting]);
+    } finally { restoringRef.current = false; }
+  }, [connectSelectedAccount]);
 
   useEffect(() => {
     void restoreConnection();
@@ -280,7 +290,7 @@ export default function SpinBot() {
     let contract: { contract_type: string; barrier?: string };
     try { contract = contractFor(settings); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a prediction.'); return; }
     busyRef.current = true; stageRef.current = 'proposal'; proposalIdRef.current = null; contractIdRef.current = null;
-    setError(''); setResult(null); setIsSpinning(true); setStatus('Requesting a fresh Deriv quote…');
+    setError(''); setResult(null); setIsSpinning(true); setWheelFast(true); setStatus('Requesting a fresh Deriv quote…');
     directionRef.current *= -1;
     startSpinSound();
     const request: Record<string, unknown> = {
@@ -292,7 +302,7 @@ export default function SpinBot() {
     socketRef.current!.send(JSON.stringify(request));
   };
 
-  const resetSession = () => { if (busyRef.current) return; setSessionNet(0); setSessionStopped(false); setResult(null); setError(''); setStatus('Session risk limits reset'); };
+  const resetSession = () => { if (busyRef.current || isSpinning) return; sessionNetRef.current = 0; setSessionNet(0); setSessionStopped(false); setResult(null); setError(''); setStatus('Session risk limits reset'); };
   const changeAccountMode = (mode: 'demo' | 'real') => {
     if (busyRef.current) return;
     setSettings(current => ({ ...current, accountMode: mode }));
@@ -306,7 +316,7 @@ export default function SpinBot() {
       <button className="seven-spin__settings-trigger" type="button" aria-label="Open settings" onClick={() => setSettingsOpen(true)}>⚙</button>
       <div className="seven-spin__stage">
         <div className="seven-spin__pointer" aria-hidden="true" />
-        <div className={`seven-spin__wheel ${isSpinning ? 'is-spinning' : ''}`} style={{ transform: `rotate(${wheelRotation}deg)` }}>
+        <div className={`seven-spin__wheel ${wheelFast ? 'is-spinning' : ''}`} style={{ transform: `rotate(${wheelRotation}deg)` }}>
           {Array.from({ length: 10 }, (_, digit) => (
             <span key={digit} className={`seven-spin__digit ${settings.prediction ? (targetDigits.has(digit) ? 'is-target' : 'is-other') : ''}`} style={{ transform: `rotate(${digit * 36}deg) translateY(-132px) rotate(-${digit * 36}deg)` }}>{digit}</span>
           ))}
