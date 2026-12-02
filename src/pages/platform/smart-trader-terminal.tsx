@@ -15,6 +15,7 @@ import {
     type SmartTraderTick,
 } from '@/flash-bot/intelligence/smart-trader-engine';
 import { type HybridAIAnalysisSnapshot } from '@/flash-bot/intelligence/hybrid-ai-engine';
+import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligence/speed-bot-execution-engine';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
@@ -260,7 +261,21 @@ const SmartTrader = () => {
         if (!current || !running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current || !portfolioClearRef.current) return;
         if (cooldownUntil.current > Date.now()) return;
         if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType) && !sniperReady.current) return;
-        if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
+        if (speedBotMode) {
+            const riskBlock = getSpeedBotRiskBlock({
+                completedTrades: tradeCount,
+                maxTrades: Number(maxTrades),
+                sessionProfit: sessionProfit.current,
+                targetProfit: Number(takeProfitRef.current),
+                stopLoss: Number(stopLossRef.current),
+                stake: current.stake,
+                balance: Number(balanceRef.current),
+            });
+            if (riskBlock) {
+                stop(riskBlock);
+                return;
+            }
+        } else if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
             stop('Maximum trade count reached. Automation stopped.');
             return;
         }
@@ -468,9 +483,9 @@ const SmartTrader = () => {
                     const current = latestOptions.current;
                     const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
                     if (current && digitContracts.includes(current.contractType)) {
-                        const currentDigitWins = speedBotMode ? digit === 9 : isWinningDigitForContract(current.contractType, digit, current.barrier);
+                        const currentDigitWins = speedBotMode ? isFreshDigitStrike({ digit, epoch: sample.epoch, previousEpoch: speedTriggerEpoch.current, nowEpoch: Date.now() / 1000 }) : isWinningDigitForContract(current.contractType, digit, current.barrier);
                         const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
-                        const targetTouched = speedBotMode ? digit === 9 && sample.epoch !== speedTriggerEpoch.current : currentDigitWins && (previousDigit === null || !previousDigitWins);
+                        const targetTouched = speedBotMode ? currentDigitWins : currentDigitWins && (previousDigit === null || !previousDigitWins);
                         const liveTickAge = Date.now() / 1000 - sample.epoch;
                         const analysis = hybridAIAnalysis.current;
                         // Entry follows the actual contract's green winning set. The background
@@ -546,7 +561,24 @@ const SmartTrader = () => {
                 setSignal('Live proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
-                if (!Number.isFinite(amount) || amount > Number(balanceRef.current)) {
+                if (speedBotMode) {
+                    const riskBlock = getSpeedBotRiskBlock({
+                        completedTrades: tradeCount,
+                        maxTrades: Number(maxTrades),
+                        sessionProfit: sessionProfit.current,
+                        targetProfit: Number(takeProfitRef.current),
+                        stopLoss: Number(stopLossRef.current),
+                        stake: amount,
+                        balance: Number(balanceRef.current),
+                    });
+                    if (riskBlock) {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
+                        stop(riskBlock);
+                        return;
+                    }
+                }
+                if (!Number.isFinite(amount) || amount <= 0 || amount > Number(balanceRef.current)) {
                     stop('Insufficient balance for the proposed stake. Automation stopped.');
                     return;
                 }
@@ -816,12 +848,21 @@ const SmartTrader = () => {
         const target = Number(takeProfit);
         const lossLimit = Number(stopLoss);
         const ticks = Number(duration);
+        const tradeLimit = Number(maxTrades);
+        if (speedBotMode && (!Number.isInteger(tradeLimit) || tradeLimit < 1 || tradeLimit > 100)) {
+            setError('Maximum trades must be a whole number from 1 to 100.');
+            return;
+        }
         if (!Number.isFinite(amount) || amount <= 0 || (takeProfit.trim() && (!Number.isFinite(target) || target <= 0)) || !Number.isInteger(ticks) || ticks < 1) {
             setError('Enter a positive stake and a whole-number duration. Take Profit is optional.');
             return;
         }
         if (stopLoss.trim() && (!Number.isFinite(lossLimit) || lossLimit <= 0)) {
             setError('Stop Loss must be a positive amount, or left blank.');
+            return;
+        }
+        if (speedBotMode && (!Number.isFinite(Number(balance)) || Number(balance) <= 0)) {
+            setError('Waiting for Deriv to verify the account balance. Wait for the balance to load, then press START.');
             return;
         }
         if (Number(balance) > 0 && amount > Number(balance)) {
@@ -969,8 +1010,9 @@ const SmartTrader = () => {
                     {!speedBotMode && recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
                     {!speedBotMode && <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>}
                     <label>{speedBotMode ? 'TARGET PROFIT:' : 'FIXED SESSION PROFIT TARGET'} ({currency}) · {speedBotMode ? 'STOP BOT WHEN REACHED' : 'OPTIONAL'}<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
-                    <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
-                    <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' step='1' value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
+                    <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' disabled={speedBotMode && isRunning} placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
+                    <label>{speedBotMode ? 'MAXIMUM SEQUENTIAL STRIKES' : 'MAXIMUM TRADES PER SESSION'}<input type='number' min='1' max='100' step='1' disabled={speedBotMode && isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
+                    {speedBotMode && <p className='smart-trader__quote-status'>MULTI-STRIKE MODE · one order per fresh digit-9 tick · next strike waits for settlement · maximum {maxTrades || '0'} completed trades · no parallel buys</p>}
                     <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Fixed stake · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
                 </div>
             </div>
