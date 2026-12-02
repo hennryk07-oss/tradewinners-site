@@ -849,7 +849,7 @@ const SmartTrader = () => {
         const lossLimit = Number(stopLoss);
         const ticks = Number(duration);
         const tradeLimit = Number(maxTrades);
-        if (!Number.isInteger(tradeLimit) || tradeLimit < 1 || tradeLimit > 100) {
+        if (speedBotMode && (!Number.isInteger(tradeLimit) || tradeLimit < 1 || tradeLimit > 100)) {
             setError('Maximum trades must be a whole number from 1 to 100.');
             return;
         }
@@ -861,11 +861,11 @@ const SmartTrader = () => {
             setError('Stop Loss must be a positive amount, or left blank.');
             return;
         }
-        if (!Number.isFinite(Number(balance)) || Number(balance) <= 0) {
+        if (speedBotMode && (!Number.isFinite(Number(balance)) || Number(balance) <= 0)) {
             setError('Waiting for Deriv to verify the account balance. Wait for the balance to load, then press START.');
             return;
         }
-        if (amount > Number(balance)) {
+        if (Number(balance) > 0 && amount > Number(balance)) {
             setError('Stake is greater than the available account balance.');
             return;
         }
@@ -1010,8 +1010,8 @@ const SmartTrader = () => {
                     {!speedBotMode && recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
                     {!speedBotMode && <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>}
                     <label>{speedBotMode ? 'TARGET PROFIT:' : 'FIXED SESSION PROFIT TARGET'} ({currency}) · {speedBotMode ? 'STOP BOT WHEN REACHED' : 'OPTIONAL'}<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
-                    <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
-                    <label>{speedBotMode ? 'MAXIMUM SEQUENTIAL STRIKES' : 'MAXIMUM TRADES PER SESSION'}<input type='number' min='1' max='100' step='1' disabled={isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
+                    <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' disabled={speedBotMode && isRunning} placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
+                    <label>{speedBotMode ? 'MAXIMUM SEQUENTIAL STRIKES' : 'MAXIMUM TRADES PER SESSION'}<input type='number' min='1' max='100' step='1' disabled={speedBotMode && isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
                     {speedBotMode && <p className='smart-trader__quote-status'>MULTI-STRIKE MODE · one order per fresh digit-9 tick · next strike waits for settlement · maximum {maxTrades || '0'} completed trades · no parallel buys</p>}
                     <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Fixed stake · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
                 </div>
