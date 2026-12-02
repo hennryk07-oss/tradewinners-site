@@ -224,7 +224,7 @@ const SmartTrader = () => {
         void fetch('/api/trading/trades', {
             method: 'POST',
             headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
-            body: JSON.stringify({ account_id: linked.account_id, strategy_id: 'smart-trader-diamond', ...record }),
+            body: JSON.stringify({ account_id: linked.account_id, strategy_id: speedBotMode ? 'speed-bot' : 'smart-trader-diamond', ...record }),
         }).catch(() => undefined);
     }, []);
 
@@ -917,7 +917,7 @@ const SmartTrader = () => {
 
     return (
         <main className='smart-trader'>
-            <TargetProfitCelebration open={targetCompleteOpen} botName='Smart Trader' onClose={() => setTargetCompleteOpen(false)} />
+            <TargetProfitCelebration open={targetCompleteOpen} botName={speedBotMode ? 'SPEED BOT' : 'Smart Trader'} onClose={() => setTargetCompleteOpen(false)} />
             
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
