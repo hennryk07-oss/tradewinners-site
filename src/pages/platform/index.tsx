@@ -16,6 +16,14 @@ const BotArtwork = ({bot}:{bot:Bot}) => <div className={'s7-art s7-art--'+bot.ac
 
 const Platform = () => {
  const [menuOpen,setMenuOpen] = useState(false);
+ const offerDeadline = new Date('2026-12-23T23:59:59+03:00').getTime();
+ const [offerTimeLeft,setOfferTimeLeft] = useState(() => Math.max(0,offerDeadline-Date.now()));
+ useEffect(()=>{
+  const updateCountdown=()=>setOfferTimeLeft(Math.max(0,offerDeadline-Date.now()));
+  updateCountdown();
+  const timer=window.setInterval(updateCountdown,1000);
+  return ()=>window.clearInterval(timer);
+ },[]);
  const [isAdmin,setIsAdmin] = useState(false);
  const [authorizedBots,setAuthorizedBots] = useState<string[]>([]);
  const [pendingBot,setPendingBot] = useState<Bot|null>(null);
@@ -65,12 +73,16 @@ const Platform = () => {
  };
 
  return <main className="s7-home" id="home">
+  <div className="s7-falling-decor" aria-hidden="true">
+   <span className="s7-fall s7-fall--star">✦</span><span className="s7-fall s7-fall--star">✧</span><span className="s7-fall s7-fall--star">✦</span><span className="s7-fall s7-fall--star">✧</span><span className="s7-fall s7-fall--star">✦</span><span className="s7-fall s7-fall--star">✧</span><span className="s7-fall s7-fall--star">✦</span><span className="s7-fall s7-fall--star">✧</span>
+   <span className="s7-fall s7-fall--gift">🎁</span><span className="s7-fall s7-fall--gift">🎄</span><span className="s7-fall s7-fall--gift">🎁</span>
+  </div>
   <div className="s7-market-ticker" aria-label="SEVEN 7 trading workspaces">
    <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>DIAMOND <b>◆ PARITY</b></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>FOUR DEDICATED BOTS <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>DIAMOND <b>◆ PARITY</b></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>FOUR DEDICATED BOTS <b>✦</b></span></div>
   </div>
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
-   <button className="s7-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span/><span/><span/></button>
+   <button className="s7-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span aria-hidden="true">🛖</span></button>
    <nav className={'s7-nav '+(menuOpen?'is-open':'')} aria-label="Main navigation"><a href="#home" onClick={()=>setMenuOpen(false)}>Home</a><a href="#bots" onClick={()=>setMenuOpen(false)}>Trading bots</a><a href="#benefits" onClick={()=>setMenuOpen(false)}>Why SEVEN 7</a><a href="#christmas" onClick={()=>setMenuOpen(false)}>Christmas offers</a><a href="#support" onClick={()=>setMenuOpen(false)}>Support</a><Link to="/funds" onClick={()=>setMenuOpen(false)}>Funds history</Link>{isAdmin&&<Link to="/smart-trader-admin" onClick={()=>setMenuOpen(false)}>Admin centre</Link>}</nav>
    <a className="s7-header-cta" href="#bots">Explore bots <span>↗</span></a>
   </header>
@@ -99,7 +111,23 @@ const Platform = () => {
 
   <section className="s7-benefits" id="benefits"><div className="s7-benefits-heading"><p className="s7-eyebrow">THE SEVEN 7 DIFFERENCE</p><h2>A clearer way to<br/><em>choose your tools.</em></h2><p>Everything is organised around the workspace you choose, without replacing the dashboards and controls you already use.</p></div><div className="s7-benefit-list"><article><span>01</span><div><b>Purpose-built workspaces</b><p>Open the bot you want and work inside its own existing dashboard.</p></div></article><article><span>02</span><div><b>Familiar bot functionality</b><p>Your strategies, settings and execution controls stay where they belong.</p></div></article><article><span>03</span><div><b>Simple platform navigation</b><p>Find your trading tools, support and account resources from one homepage.</p></div></article></div></section>
 
-  <section className="s7-christmas" id="christmas"><div className="s7-christmas-stars" aria-hidden="true">✦　✧　🎄　✦　✧</div><div><span className="s7-christmas-label">🎁 SEVEN 7 CHRISTMAS SPECIAL</span><h2>A brighter season.<br/><em>A special VIP offer.</em></h2><p>Celebrate the festive season with special pricing on eligible SEVEN 7 VIP bot subscriptions. Contact our team for details.</p><a href="https://wa.me/254756135373?text=Hello%20SEVEN%207%2C%20please%20share%20the%20Christmas%20VIP%20bot%20offer." target="_blank" rel="noopener noreferrer" className="s7-button s7-button--gold">Explore Christmas offer <b>↗</b></a></div><div className="s7-christmas-art" aria-hidden="true"><span>🎁</span><b>SEASON<br/>OF SPARKLE</b><i>✦</i></div></section>
+  <section className="s7-christmas s7-christmas-campaign" id="christmas">
+   <div className="s7-campaign-topline"><span>🎄 SEVEN 7 FESTIVE SEASON</span><span>LIMITED-TIME VIP OFFER</span></div>
+   <div className="s7-campaign-layout">
+    <div className="s7-campaign-copy">
+     <span className="s7-christmas-label">🎁 THE SEVEN 7 CHRISTMAS SPECIAL</span>
+     <h2>Give yourself<br/>a brighter <em>trading season.</em></h2>
+     <p>Celebrate the season with special pricing on eligible SEVEN 7 VIP bot subscriptions. Choose your workspace and contact our team to claim the offer.</p>
+     <div className="s7-campaign-price-row"><div className="s7-price-ticket"><small>REGULAR PRICE</small><s>KSh 4,000</s></div><div className="s7-price-now"><small>FESTIVE OFFER</small><strong>KSh 1,500</strong></div><span className="s7-discount-sticker">63%<small>OFF</small></span></div>
+     <a className="s7-button s7-button--gold s7-christmas-claim" href="https://wa.me/254756135373?text=Hello%20SEVEN%207%2C%20I%20would%20like%20to%20claim%20the%20Christmas%20VIP%20bot%20offer." target="_blank" rel="noopener noreferrer">Claim your Christmas offer <b>↗</b></a>
+     <small className="s7-campaign-footnote">Offer applies to eligible VIP bot subscriptions. Diamond Bot remains free. Trading involves risk; no profit is guaranteed.</small>
+    </div>
+    <div className="s7-campaign-photo-wrap"><img src="https://images.pexels.com/photos/5727896/pexels-photo-5727896.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="A family enjoying Christmas preparations together at home" loading="lazy"/><span className="s7-photo-sticker">MERRY<br/>CHRISTMAS <b>✦</b></span><div className="s7-photo-caption"><strong>Make room for what matters.</strong><span>Celebrate, connect and share the season.</span></div></div>
+   </div>
+   <div className="s7-countdown-panel"><div><small>OFFER ENDS</small><strong>23 DECEMBER 2026</strong></div>
+    {offerTimeLeft>0?<div className="s7-countdown-digits" aria-live="off"><span><b>{Math.floor(offerTimeLeft/86400000)}</b><small>DAYS</small></span><i>:</i><span><b>{String(Math.floor((offerTimeLeft%86400000)/3600000)).padStart(2,'0')}</b><small>HRS</small></span><i>:</i><span><b>{String(Math.floor((offerTimeLeft%3600000)/60000)).padStart(2,'0')}</b><small>MINS</small></span><i>:</i><span><b>{String(Math.floor((offerTimeLeft%60000)/1000)).padStart(2,'0')}</b><small>SECS</small></span></div>:<strong className="s7-offer-ended">THIS OFFER HAS ENDED</strong>}
+   </div><div className="s7-offer-ribbon">✦ SPECIAL FESTIVE PRICING ✦ WHILE THE OFFER LASTS ✦</div>
+  </section>
 
   <section className="s7-support" id="support"><div><p className="s7-eyebrow">PERSONAL SUPPORT</p><h2>We're here when<br/><em>you need us.</em></h2><p>Questions about platform access or getting started? Our Customer Care team is ready to help.</p></div><a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer" className="s7-button s7-button--primary">Contact Customer Care <b>↗</b></a></section>
 
