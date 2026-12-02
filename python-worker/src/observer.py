@@ -41,7 +41,6 @@ def analyze_observation(payload: dict[str, Any]) -> dict[str, Any]:
             "recent_digit_count": len(recent_digits),
             "under_7_frequency": under_seven / len(recent_digits) if recent_digits else 0.0,
             "latest_digit": recent_digits[-1] if recent_digits else None,
-            "latest_digit_is_9": bool(recent_digits and recent_digits[-1] == 9),
             "repeated_last_digit_run": next(
                 (index for index, digit in enumerate(reversed(recent_digits), start=1)
                  if digit != recent_digits[-1]), len(recent_digits)
