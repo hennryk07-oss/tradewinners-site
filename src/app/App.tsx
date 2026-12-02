@@ -110,7 +110,7 @@ function App() {
 
         const handleCallback = async () => {
             const agentPaymentAuthorizationPending = sessionStorage.getItem('seven7_agent_payment_auth_pending') === '1';
-            const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1';
+            const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1' || localStorage.getItem('seven7_payment_auth_pending') === '1';
             const smartTraderAuthorizationPending = sessionStorage.getItem('tw_smarttrader_oauth_pending') === '1';
             try {
                 const authInfo = await handleOAuthCallback(window.location.href, agentPaymentAuthorizationPending ? {
@@ -159,6 +159,7 @@ function App() {
 
                 if (paymentAuthorizationPending) {
                     sessionStorage.removeItem('seven7_payment_auth_pending');
+                    localStorage.removeItem('seven7_payment_auth_pending');
                     if (!authInfo.scope?.split(/[ ,]+/).includes('payment')) {
                         sessionStorage.removeItem('seven7_payment_access_token');
                         sessionStorage.removeItem('seven7_payment_access_token_expires_at');
@@ -254,6 +255,7 @@ function App() {
                 }
                 if (sessionStorage.getItem('seven7_payment_auth_pending') === '1') {
                     sessionStorage.removeItem('seven7_payment_auth_pending');
+                    localStorage.removeItem('seven7_payment_auth_pending');
                     sessionStorage.removeItem('seven7_payment_access_token');
                     sessionStorage.removeItem('seven7_payment_access_token_expires_at');
                     sessionStorage.setItem('seven7_payment_auth_error', error instanceof Error ? error.message : 'Deriv payment authorization failed.');
