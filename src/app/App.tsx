@@ -150,8 +150,10 @@ function App() {
                     }
                     const returnTo = sessionStorage.getItem('seven7_agent_payment_return_to') || '/agent-portal';
                     sessionStorage.removeItem('seven7_agent_payment_return_to');
-                    window.history.replaceState({}, '', returnTo);
-                    window.dispatchEvent(new PopStateEvent('popstate'));
+                    // Force a real route load after OAuth. A synthetic popstate
+                    // can leave the SPA on the homepage while the portal listener
+                    // that should consume the authorization event is unmounted.
+                    window.location.replace(returnTo);
                     return;
                 }
 
@@ -242,7 +244,11 @@ function App() {
                     sessionStorage.removeItem('seven7_agent_payment_access_token');
                     sessionStorage.removeItem('seven7_agent_payment_access_token_expires_at');
                     sessionStorage.setItem('seven7_agent_payment_auth_error', error instanceof Error ? error.message : 'Agent payment authorization failed.');
-                    window.dispatchEvent(new Event('seven7-agent-payment-auth-failed'));
+                    const returnTo = sessionStorage.getItem('seven7_agent_payment_return_to') || '/agent-portal';
+                    sessionStorage.removeItem('seven7_agent_payment_return_to');
+                    // Return to the portal even on denial, expired state, or a
+                    // failed token exchange so the user sees the actual error.
+                    window.location.replace(returnTo);
                 }
                 if (sessionStorage.getItem('seven7_payment_auth_pending') === '1') {
                     sessionStorage.removeItem('seven7_payment_auth_pending');
@@ -253,7 +259,12 @@ function App() {
                 }
                 console.error('OAuth callback error:', error);
             } finally {
-                cleanupUrl(smartTraderAuthorizationPending ? getSmartTraderRedirectUri() : window.location.origin);
+                // handleOAuthCallback already removes OAuth parameters for agent
+                // callbacks. Do not rewrite the URL again while redirecting back
+                // to the portal.
+                if (!agentPaymentAuthorizationPending) {
+                    cleanupUrl(smartTraderAuthorizationPending ? getSmartTraderRedirectUri() : window.location.origin);
+                }
             }
         };
 
