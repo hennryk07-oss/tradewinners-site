@@ -334,7 +334,7 @@ export default function SpinBot() {
     }, 12000);
     const request: Record<string, unknown> = {
       proposal: 1, amount: stake, basis: 'stake', contract_type: contract.contract_type,
-      currency: account.currency || 'USD', duration: 1, duration_unit: 't', symbol: settings.market,
+      currency: account.currency || 'USD', duration: 1, duration_unit: 't', underlying_symbol: settings.market,
       req_id: ++requestIdRef.current,
     };
     if (contract.barrier !== undefined) request.barrier = contract.barrier;
