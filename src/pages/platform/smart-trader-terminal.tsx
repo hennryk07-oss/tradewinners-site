@@ -245,7 +245,7 @@ const SmartTrader = () => {
         // A purchase already accepted by Deriv cannot be cancelled here; it is still reconciled
         // and settled, but no subsequent proposal will be submitted.
         running.current = false;
-        if (speedBotMode) setSpeedAiVisible(false);
+        setSpeedAiVisible(false);
         pendingProposal.current = false;
         pendingProposalId.current = 0;
         const activeProposalSubscription = proposalSubscriptionId.current;
@@ -468,7 +468,7 @@ const SmartTrader = () => {
                 previousLiveDigit.current = digit;
                 const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
                 samples.current = [...samples.current, sample].slice(-600);
-                if (speedBotMode) runSpeedBotBackgroundEngines(sample, samples.current);
+                if (speedBotMode) runSpeedBotBackgroundEngines(sample, samples.current, pip);
                 const activeOptions = latestOptions.current;
                 hybridAIAnalysis.current = speedBotMode ? null : runBackgroundIntelligence(samples.current, {
                     strategyId: 'smart-trader',
@@ -1026,7 +1026,7 @@ const SmartTrader = () => {
             </div>
             <div className='diamond-dashboard__run-controls'>
                 <div className='smart-trader__actions'>
-                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected}>▶ START</button>
+                        <button className='smart-trader__start-btn' onClick={start} disabled={isRunning || !connected}>{speedBotMode ? '▶ START AI' : '▶ START'}</button>
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
             </div>
