@@ -29,3 +29,18 @@
 @keyframes seven-spin-fast{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 .seven-spin__center.is-win{border-color:#2bd18d;color:#56f0ad;box-shadow:0 0 0 4px #141b24,0 0 28px #16bd7b66}
 .seven-spin__center.is-loss{border-color:#e45b67;color:#ff7b85;box-shadow:0 0 0 4px #141b24,0 0 24px #e53e4b55}
+
+/* Settlement dashboard: appears as soon as Deriv confirms the contract outcome. */
+.seven-spin__result-dashboard{width:min(92vw,430px);margin:22px auto 34px;padding:18px 20px;border:1px solid #ffffff20;border-radius:16px;background:linear-gradient(145deg,#1d2733,#101720);box-shadow:0 14px 38px #0007;animation:seven-spin-result-enter .48s cubic-bezier(.2,.8,.2,1) both}
+.seven-spin__result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.seven-spin__result-heading strong{font-size:21px;font-weight:950;letter-spacing:.04em}
+.seven-spin__result-heading span,.seven-spin__profit-label,.seven-spin__session-total span{font-size:10px;font-weight:800;letter-spacing:.12em;color:#aab5c4}
+.seven-spin__result-dashboard.is-win .seven-spin__result-heading strong,.seven-spin__result-dashboard.is-win .seven-spin__profit-roll strong,.seven-spin__result-dashboard.is-win .seven-spin__session-total strong{color:#42e29c}
+.seven-spin__result-dashboard.is-loss .seven-spin__result-heading strong,.seven-spin__result-dashboard.is-loss .seven-spin__profit-roll strong,.seven-spin__result-dashboard.is-loss .seven-spin__session-total strong{color:#ff6874}
+.seven-spin__profit-roll{display:grid;gap:5px;overflow:hidden;margin-top:17px;padding:12px 0;border-top:1px solid #ffffff18;border-bottom:1px solid #ffffff18}
+.seven-spin__profit-roll strong{display:block;font-size:clamp(25px,7vw,34px);font-weight:950;font-variant-numeric:tabular-nums;animation:seven-spin-profit-roll .7s cubic-bezier(.16,1,.3,1) both}
+.seven-spin__session-total{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.seven-spin__session-total strong{font-size:14px;font-weight:900;font-variant-numeric:tabular-nums}
+@keyframes seven-spin-result-enter{from{opacity:0;transform:translateY(-24px)}to{opacity:1;transform:translateY(0)}}
+@keyframes seven-spin-profit-roll{from{opacity:0;transform:translateY(-110%)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.seven-spin__result-dashboard,.seven-spin__profit-roll strong{animation:none}}
