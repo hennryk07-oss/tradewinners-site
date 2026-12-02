@@ -783,3 +783,14 @@
 
 
 @keyframes speedBotPickerFade{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
+
+
+/* SPEED BOT: compact XML-bot-inspired execution feed (presentation only). */
+.speed-bot__execution-feed{display:grid;gap:12px;margin:14px 0 18px;padding:17px 18px;border:1px solid #dce6f1;border-radius:16px;background:linear-gradient(145deg,#f8fbff,#eef4fb);color:#17233a}
+.speed-bot__execution-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.speed-bot__execution-heading small{font-size:10px;font-weight:950;letter-spacing:.13em;color:#53647b}
+.speed-bot__execution-heading span{padding:6px 9px;border-radius:99px;background:#e2f7ec;color:#08784f;font-size:9px;font-weight:950;letter-spacing:.06em}
+.speed-bot__execution-feed>strong{display:block;min-height:28px;color:#126c4b;font-size:clamp(16px,4vw,20px);font-weight:950;line-height:1.35}
+.speed-bot__execution-feed>div:not(.speed-bot__execution-heading){display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:9px;border-top:1px solid #dce6f1}
+.speed-bot__execution-feed>div:not(.speed-bot__execution-heading) span{color:#7b8798;font-size:9px;font-weight:900;letter-spacing:.1em}
+.speed-bot__execution-feed>div:not(.speed-bot__execution-heading) b{color:#26364d;font-size:12px;font-weight:900;text-align:right}
