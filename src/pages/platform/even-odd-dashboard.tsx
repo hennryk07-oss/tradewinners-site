@@ -411,7 +411,7 @@ export default function EvenOddDashboard() {
               <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES · OPTIONAL<input type="number" min="1" max="1000" step="1" placeholder="Leave blank for no limit" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
             </div>
             <div className="seven-even-odd__control-row">
-              <div className="seven-even-odd__martingale-card"><div><b>MARTINGALE · 1.5×</b><small>{settings.martingale ? 'ON · increases the next total stake by 1.5× after a losing signal' : 'OFF · keeps the configured base stake'}</small></div><label className="seven-even-odd__switch" aria-label="Toggle Flash AI Martingale"><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/><span /></label><strong>{settings.martingale ? 'ON' : 'OFF'}</strong></div>
+              <div className="seven-even-odd__martingale-card"><div><b>MARTINGALE · 1.5×</b><small>{settings.martingale ? 'ON · increases the next stake by up to 1.5× after a loss, capped by the remaining stop-loss budget' : 'OFF · keeps the configured base stake'}</small></div><label className="seven-even-odd__switch" aria-label="Toggle Flash AI Martingale"><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/><span /></label><strong>{settings.martingale ? 'ON' : 'OFF'}</strong></div>
             </div>
             <small className="seven-even-odd__stake-note">The full configured stake is used for one Under 7 contract when the live last digit is exactly 9. No Over 2 trades. {currency}.</small>
           </section>
@@ -425,7 +425,7 @@ export default function EvenOddDashboard() {
           <div className="seven-even-odd__signal-readout">
             <small>{snapshot.phase === 'BUYING' ? 'EXECUTING UNDER 7 ENTRY' : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? 'UNDER 7 CONTRACT OPEN' : snapshot.active ? 'LIVE DIGIT MONITOR' : 'FLASH AI SIGNAL'}</small>
             <strong className="seven-even-odd__signal-digit">{snapshot.latestDigit ?? '—'}</strong>
-            <span>{snapshot.phase === 'BUYING' ? 'Submitting Under 7 only' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Digit ' + (snapshot.latestDigit ?? '—') + ' · validating same-tick quotes' : snapshot.phase === 'OPEN_CONTRACT' ? 'Under 7 · awaiting settlement' : snapshot.active ? (snapshot.latestDigit === 9 ? 'Digit 9 confirmed · requesting Under 7 quote' : 'Waiting for the exact live digit 9') : 'Entry digit: 9 · Under 7 only'}</span>
+            <span>{snapshot.phase === 'BUYING' ? 'Submitting Under 7 only' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Digit ' + (snapshot.latestDigit ?? '—') + ' · validating same-tick quotes' : snapshot.phase === 'OPEN_CONTRACT' ? 'Under 7 · awaiting settlement' : snapshot.active ? (snapshot.latestDigit === 9 ? 'Digit 9 observed · requires two distinct live 9 ticks' : 'Waiting for two consecutive live 9 ticks') : 'Entry digit: 9 · Under 7 only'}</span>
           </div>
         </section>
         <section className="seven-even-odd__white-panel">

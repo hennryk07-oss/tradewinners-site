@@ -199,6 +199,10 @@ export class StrategyBotSession {
     private flashPythonLastObservedCount = 0;
     private flashPythonLastObservedAt = 0;
     private flashPythonObservationInFlight = false;
+    /** Flash Under 7 requires two distinct consecutive live 9 ticks before requesting a quote. */
+    private flashUnder7TriggerCount = 0;
+    private flashUnder7LastObservedEpoch = -Infinity;
+    private flashUnder7LastTriggerEpoch: number | null = null;
 
     constructor(
         strategyId: NewStrategyId,
@@ -238,6 +242,9 @@ export class StrategyBotSession {
         this.selectedMarket = symbol;
         this.flashPythonLastObservedCount = 0;
         this.flashPythonLastObservedAt = 0;
+        this.flashUnder7TriggerCount = 0;
+        this.flashUnder7LastObservedEpoch = -Infinity;
+        this.flashUnder7LastTriggerEpoch = null;
         this.publish();
     }
 
@@ -311,6 +318,9 @@ export class StrategyBotSession {
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
         this.selectedMarket = this.preferredMarket;
+        this.flashUnder7TriggerCount = 0;
+        this.flashUnder7LastObservedEpoch = -Infinity;
+        this.flashUnder7LastTriggerEpoch = null;
         this.diamondScanElapsedMs = 0;
         this.active = true;
         this.phase = 'SCANNING';
@@ -402,6 +412,9 @@ export class StrategyBotSession {
         const scan = this.scanner.handleMessage(data, this.send);
         if (data.msg_type === 'tick' && scan !== null) {
             this.lastLiveTickAt = Date.now();
+            if (this.active && this.strategyId === 'over2' && this.config?.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 7) {
+                this.trackFlashUnder7Confirmation(String(data.tick?.symbol ?? ''));
+            }
             // Flash Python receives bounded shadow telemetry asynchronously. It cannot
             // gate, delay, authorize, or submit a Deriv proposal or purchase.
             const tickSymbol = String(data.tick?.symbol ?? '');
@@ -572,6 +585,25 @@ export class StrategyBotSession {
         };
     }
 
+    private trackFlashUnder7Confirmation(symbol: string): void {
+        if (!symbol || symbol !== this.selectedMarket) return;
+        const samples = this.scanner.getSamples(symbol);
+        const latest = samples[samples.length - 1];
+        if (!latest || !Number.isInteger(latest.digit) || latest.epoch <= this.flashUnder7LastObservedEpoch) return;
+        this.flashUnder7LastObservedEpoch = latest.epoch;
+        if (latest.digit === 9) {
+            this.flashUnder7TriggerCount = this.flashUnder7LastTriggerEpoch === null ? 1 : Math.min(2, this.flashUnder7TriggerCount + 1);
+            this.flashUnder7LastTriggerEpoch = latest.epoch;
+            this.lastReason = this.flashUnder7TriggerCount >= 2
+                ? 'Two distinct consecutive live 9 ticks confirmed. Checking a fresh Under 7 quote.'
+                : 'First live 9 confirmed (1/2). Waiting for a second distinct live 9 tick; no purchase yet.';
+        } else {
+            this.flashUnder7TriggerCount = 0;
+            this.flashUnder7LastTriggerEpoch = null;
+            this.lastReason = 'Under 7 confirmation reset by a non-9 live tick. Waiting for two consecutive live 9 ticks.';
+        }
+    }
+
     private tryRequestProposal(): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract || this.pairedContracts.size) return;
         if (this.sniperParity && Date.now() < this.nextEntryAllowedAt) {
@@ -619,7 +651,7 @@ export class StrategyBotSession {
                     return;
                 }
             }
-            else if (this.config.flashMode === 'MANUAL') { flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! }; const under7Digit9Only = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 7; const confirmed = under7Digit9Only ? latest.digit === 9 : flashPrediction.direction === 'UNDER' ? latest.digit > flashPrediction.barrier! : latest.digit === 0; if (!confirmed) { this.phase = 'SCANNING'; this.lastReason = under7Digit9Only ? 'Flash AI Under 7 is waiting for the exact live entry digit 9.' : flashPrediction.direction === 'UNDER' ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.' : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.'; return; } }
+            else if (this.config.flashMode === 'MANUAL') { flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! }; const under7Digit9Only = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 7; const confirmed = under7Digit9Only ? latest.digit === 9 && this.flashUnder7TriggerCount >= 2 : flashPrediction.direction === 'UNDER' ? latest.digit > flashPrediction.barrier! : latest.digit === 0; if (!confirmed) { this.phase = 'SCANNING'; this.lastReason = under7Digit9Only ? 'Flash AI Under 7 requires two distinct consecutive live 9 ticks. ' + this.flashUnder7TriggerCount + '/2 confirmed.' : flashPrediction.direction === 'UNDER' ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.' : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.'; return; } }
             else if (latest.digit !== 0 && latest.digit !== 8 && latest.digit !== 9) { this.phase = 'SCANNING'; this.lastReason = 'Automatic Flash is waiting for digit 0 (Over 2) or digit 8/9 (Under 8) as entry confirmation.'; return; }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + (flashPrediction?.direction || this.config.flashMode || 'AUTO');
             if (signalKey === this.lastSniperSignalKey) return;
@@ -657,7 +689,15 @@ export class StrategyBotSession {
         const martingaleStep = this.config.martingale
             ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1))
             : 0;
-        const totalTradeStake = this.config.stake * Math.pow(1.5, martingaleStep);
+        const progressedStake = this.config.stake * Math.pow(1.5, martingaleStep);
+        // For Flash Under 7, cap recovery progression to the remaining configured
+        // daily-loss budget instead of stopping early when a full 1.5x step is too large.
+        // If even the capped amount is below the minimum stake, the normal risk gate stops safely.
+        const remainingFlashLossBudget = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' &&
+            this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 7 && this.config.maxDailyLoss !== undefined
+            ? Math.floor((this.config.maxDailyLoss + this.dailyNet + 1e-9) * 100) / 100
+            : Infinity;
+        const totalTradeStake = Math.min(progressedStake, remainingFlashLossBudget);
         const tradeConfig = { ...this.config, stake: this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? totalTradeStake / 2 : totalTradeStake };
         const pairLegStakes = new Map<StrategyContractType, number>(); if (this.strategyId === 'over2' && this.config.flashMode === 'PAIRED') { const minor = Math.round(totalTradeStake * 100); pairLegStakes.set('DIGITOVER', Math.ceil(minor / 2) / 100); pairLegStakes.set('DIGITUNDER', Math.floor(minor / 2) / 100); }
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
@@ -857,7 +897,9 @@ export class StrategyBotSession {
             const quoteSpotTime = Number(flashQuote?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
-            const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined && latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2);
+            const isTwoNineFlash = pending.config.flashMode === 'MANUAL' && pending.flashDirection === 'UNDER' && pending.flashBarrier === 7;
+            const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined &&
+                (isTwoNineFlash ? latestSample.epoch === pending.signalEpoch && latestSample.digit === 9 : latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2));
             const predictionStillMatches = pending.config.flashMode === 'AUTO'
                 ? (candidate.contractType === 'DIGITOVER' ? candidate.digitBarrier === 2 && pending.signalDigit === 0 : candidate.contractType === 'DIGITUNDER' ? candidate.digitBarrier === 8 && (pending.signalDigit === 8 || pending.signalDigit === 9) : candidate.contractType === 'DIGITEVEN' || candidate.contractType === 'DIGITODD')
                 : candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier;
