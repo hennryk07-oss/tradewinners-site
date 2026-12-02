@@ -24,3 +24,8 @@
 .seven-spin__error-toast{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);max-width:90%;padding:10px 14px;border:1px solid #b83e4c;border-radius:8px;background:#421d25;color:#fff;font-size:12px}
 @media(max-width:480px){.seven-spin__stage{width:min(88vw,320px)}.seven-spin__digit{left:calc(50% - 17px);top:calc(50% - 17px);width:34px;height:34px}.seven-spin__center{width:104px;height:104px}.seven-spin__fields{grid-template-columns:1fr}.seven-spin__settings{width:100%}}
 @media(prefers-reduced-motion:reduce){.seven-spin__wheel{transition-duration:1ms}}
+
+.seven-spin__wheel.is-spinning{animation:seven-spin-fast .42s linear infinite;transition:none}
+@keyframes seven-spin-fast{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.seven-spin__center.is-win{border-color:#2bd18d;color:#56f0ad;box-shadow:0 0 0 4px #141b24,0 0 28px #16bd7b66}
+.seven-spin__center.is-loss{border-color:#e45b67;color:#ff7b85;box-shadow:0 0 0 4px #141b24,0 0 24px #e53e4b55}
