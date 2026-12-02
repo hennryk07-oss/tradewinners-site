@@ -226,14 +226,19 @@ function App() {
                     throw new Error('Deriv did not return any active trading accounts for this application.');
                 }
             } catch (error) {
-                if (sessionStorage.getItem('seven7_strategy_return_to') === '/bots/sniper-direct' || sessionStorage.getItem('seven7_strategy_return_to') === '/speed-bot' || sessionStorage.getItem('seven7_strategy_return_to') === '/spin-bot') {
+                const failedStrategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
+                if (failedStrategyReturnTo === '/bots/sniper-direct' || failedStrategyReturnTo === '/speed-bot' || failedStrategyReturnTo === '/spin-bot') {
                     sessionStorage.removeItem('seven7_strategy_return_to');
-                    window.history.replaceState({}, '', sessionStorage.getItem('seven7_strategy_return_to') === '/speed-bot' ? '/speed-bot' : sessionStorage.getItem('seven7_strategy_return_to') === '/spin-bot' ? '/spin-bot' : '/bots/sniper-direct');
+                    window.history.replaceState({}, '', failedStrategyReturnTo);
                     window.dispatchEvent(new PopStateEvent('popstate'));
                 }
                 if (sessionStorage.getItem('seven7_strategy_return_to') === '/even-odd') {
                     localStorage.removeItem('seven7_even_odd_trade_authorized');
                     window.dispatchEvent(new Event('seven7-even-odd-auth-failed'));
+                }
+                if (failedStrategyReturnTo === '/spin-bot') {
+                    localStorage.removeItem('seven7_spin_bot_trade_authorized');
+                    window.dispatchEvent(new Event('seven7-spin-bot-auth-failed'));
                 }
                 if (sessionStorage.getItem('seven7_strategy_return_to') === '/diamond-even') {
                     localStorage.removeItem('seven7_diamond_even_trade_authorized');
