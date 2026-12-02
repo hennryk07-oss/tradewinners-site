@@ -326,6 +326,46 @@ async function flashPythonShadowApi(request: Request, env: Env, url: URL): Promi
  } catch { return json({ error: 'Flash AI Python background engine is temporarily unavailable.' }, 503); }
 }
 
+async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const match = url.pathname.match(/^\/api\/speed-bot\/burst\/(demo|real)$/);
+ if (!match) return null;
+ if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
+ if (!env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'The private execution engine is not configured.' }, 503);
+ const authorization = request.headers.get('Authorization');
+ if (!authorization?.startsWith('Bearer ') || authorization.length > 8192) return json({ error: 'Deriv trade authorization is required.' }, 401);
+ const token = authorization.slice(7).trim();
+ if (!token || /\s/.test(token)) return json({ error: 'Invalid Deriv authorization.' }, 401);
+ const body = await readJson(request, 8000);
+ if (!body || !validAccountId(body.account_id) || typeof body.symbol !== 'string' ||
+     !/^(R_(10|25|50|75|100)|1HZ(10|15|25|30|50|75|90|100)V)$/.test(body.symbol) ||
+     !Number.isFinite(Number(body.stake)) || Number(body.stake) <= 0 || Number(body.stake) > 1000 ||
+     !Number.isInteger(body.quantity) || Number(body.quantity) < 1 || Number(body.quantity) > 20 ||
+     typeof body.idempotency_prefix !== 'string' || !/^[A-Za-z0-9_-]{12,100}$/.test(body.idempotency_prefix) ||
+     typeof body.signal_prefix !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(body.signal_prefix)) {
+  return json({ error: 'Invalid SPEED BOT burst request.' }, 400);
+ }
+ const verified = await verifyDerivAccount(request, body.account_id);
+ if (!verified || verified.account_type !== match[1]) return json({ error: 'Selected Deriv account could not be verified for this account mode.' }, 401);
+ try {
+  const upstream = await env.PYTHON_ENGINE.fetch(new Request('https://python-engine/v1/deriv/' + match[1] + '/speed-burst', {
+   method: 'POST',
+   headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
+   body: JSON.stringify({
+    access_token: token, account_id: verified.account_id, symbol: body.symbol,
+    contract_type: 'DIGITUNDER', stake: Number(body.stake), duration: 1,
+    duration_unit: 't', barrier: 8, quantity: body.quantity,
+    idempotency_prefix: body.idempotency_prefix, signal_prefix: body.signal_prefix,
+   }),
+  }));
+  const responseBody = await upstream.text();
+  if (responseBody.length > 30000) return json({ error: 'Execution engine response was too large.' }, 502);
+  return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'The private execution engine is temporarily unavailable.' }, 503); }
+}
+
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-shadow') return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
@@ -472,6 +512,8 @@ export default {
    if (customerAccessResponse) return customerAccessResponse;
    const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
   if (ownerAccessResponse) return ownerAccessResponse;
+  const speedBotResponse = await speedBotExecutionApi(request, env, url);
+  if (speedBotResponse) return speedBotResponse;
   const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
   if (pythonConnectionHealthResponse) return pythonConnectionHealthResponse;
   const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
