@@ -49,10 +49,12 @@ export const metricsEngine = (ticks: SpeedBotEngineTick[]) => {
     };
 };
 
-export const runSpeedBotBackgroundEngines = (tick: SpeedBotEngineTick, history: SpeedBotEngineTick[]) => {
-    const processed = digitProcessorEngine(tick);
+export const runSpeedBotBackgroundEngines = (tick: SpeedBotEngineTick, history: SpeedBotEngineTick[], pipSize: number) => {
+    const recognizedDigit = digitRecognitionEngine(tick.quote, pipSize) ?? tick.digit;
+    const processed = digitProcessorEngine({ ...tick, digit: recognizedDigit });
     if (!processed) return null;
-    const bounded = [...history.slice(-(WINDOW - 1)), processed];
+    const alreadyLatest = history[history.length - 1]?.epoch === processed.epoch;
+    const bounded = alreadyLatest ? history.slice(-WINDOW) : [...history.slice(-(WINDOW - 1)), processed];
     return {
         recognizedDigit: processed.digit,
         selectedObservedDigit: digitPickerAlgorithmsEngine(bounded),
