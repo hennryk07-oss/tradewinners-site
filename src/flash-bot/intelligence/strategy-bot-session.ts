@@ -1140,7 +1140,8 @@ export class StrategyBotSession {
     }
 
     private observeFlashPythonInBackground(symbol: string): void {
-        if (this.flashPythonObservationInFlight || this.strategyId !== 'over2') return;
+        // A manual stop disables both execution and new shadow-observer submissions.
+        if (!this.active || this.flashPythonObservationInFlight || this.strategyId !== 'over2') return;
         const ticks = this.scanner.getSamples(symbol)
             .filter(sample => Number.isFinite(sample.quote) && Number.isFinite(sample.epoch) &&
                 Number.isInteger(sample.digit) && sample.digit >= 0 && sample.digit <= 9)
