@@ -31,7 +31,7 @@ export default function SpeedBotDashboard() {
 
   const connect = useCallback(async () => {
     let auth = getAuthInfo();
-    if (!auth?.access_token) { setStatus('Authorize Deriv trade access.'); await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'}); return; }
+    if (!auth?.access_token) { setStatus('Authorize Deriv trade access.'); sessionStorage.setItem('seven7_strategy_return_to','/speed-bot'); await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'}); return; }
     if (auth.expires_at && Date.now() >= auth.expires_at*1000-30000) {
       if (!auth.refresh_token) throw new Error('Deriv session expired. Reauthorize.');
       auth = await refreshAccessToken(auth.refresh_token,APP_ID);
