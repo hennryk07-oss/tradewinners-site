@@ -120,13 +120,16 @@ export function parseCallbackParams(url: string): CallbackParams {
 export function validateCallback(params: CallbackParams, redirectUri: string): string {
   // Check for error response
   if (params.error) {
+    clearCSRFToken();
+    clearCodeVerifier();
     cleanupUrl(redirectUri);
     throw new OAuthError(`OAuth error: ${params.error} - ${params.error_description || ''}`);
   }
 
   // State must be present
   if (!params.state) {
-    clearAllAuthData();
+    clearCSRFToken();
+    clearCodeVerifier();
     cleanupUrl(redirectUri);
     throw new OAuthError('Missing state parameter — possible CSRF attack');
   }
@@ -134,7 +137,8 @@ export function validateCallback(params: CallbackParams, redirectUri: string): s
   // Validate CSRF token matches
   const storedToken = getCSRFToken();
   if (!storedToken || storedToken !== params.state) {
-    clearAllAuthData();
+    clearCSRFToken();
+    clearCodeVerifier();
     cleanupUrl(redirectUri);
     throw new OAuthError('CSRF token mismatch — possible CSRF attack');
   }
