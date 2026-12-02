@@ -49,6 +49,7 @@ export default function EvenOddDashboard() {
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
   const [runStats, setRunStats] = useState<FlashRunStats>(emptyFlashRunStats);
   const runStatsRef = useRef<FlashRunStats>(emptyFlashRunStats());
+  const startingRunRef = useRef(false);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
   const [selectedMarket, setSelectedMarket] = useState('1HZ10V');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -97,6 +98,7 @@ export default function EvenOddDashboard() {
 
   const publishFlashSnapshot = useCallback((next: StrategyBotSnapshot) => {
     setSnapshot(next);
+    if (startingRunRef.current) return;
     const latest = next.history[0];
     if (!latest || latest.contractId === runStatsRef.current.lastContractId) return;
     const updated: FlashRunStats = {
@@ -336,7 +338,7 @@ export default function EvenOddDashboard() {
     const fresh = emptyFlashRunStats();
     runStatsRef.current = fresh;
     setRunStats(fresh);
-    lastOutcomeContractRef.current = '';
+    lastOutcomeContractRef.current = snapshot.history[0]?.contractId ?? '';
     setTradeOutcome(null);
     if (outcomeTimerRef.current !== null) { window.clearTimeout(outcomeTimerRef.current); outcomeTimerRef.current = null; }
   };
@@ -374,8 +376,10 @@ export default function EvenOddDashboard() {
     )) return;
     setError('');
     setStopRequested(false);
+    startingRunRef.current = true;
     const result = sessionRef.current.start(accountMode, config);
     if (result.started) resetFlashRunStats();
+    startingRunRef.current = false;
     setStatus(result.started ? 'BOT RUNNING · ' + accountMode.toUpperCase() : 'START BLOCKED');
     if (!result.started) setError(result.reason);
   };
