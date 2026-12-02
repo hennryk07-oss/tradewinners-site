@@ -196,7 +196,7 @@ export default function SpinBot() {
           if (!contract || !contract.is_sold) return;
           const pnl = Number(contract.profit || 0);
           const won = contract.status === 'won' || pnl > 0;
-          const digit = lastDigit(contract.exit_tick_display_value ?? contract.exit_tick);
+          const digit = lastDigit(contract.exit_spot);
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
           tradeTimeoutRef.current = null;
           const nextNet = sessionNetRef.current + pnl;
