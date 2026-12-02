@@ -226,7 +226,7 @@ function App() {
             } catch (error) {
                 if (sessionStorage.getItem('seven7_strategy_return_to') === '/bots/sniper-direct' || sessionStorage.getItem('seven7_strategy_return_to') === '/speed-bot') {
                     sessionStorage.removeItem('seven7_strategy_return_to');
-                    window.history.replaceState({}, '', '/bots/sniper-direct');
+                    window.history.replaceState({}, '', sessionStorage.getItem('seven7_strategy_return_to') === '/speed-bot' ? '/speed-bot' : '/bots/sniper-direct');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                 }
                 if (sessionStorage.getItem('seven7_strategy_return_to') === '/even-odd') {
