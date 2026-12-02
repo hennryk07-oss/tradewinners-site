@@ -915,6 +915,7 @@ const SmartTrader = () => {
         sniperReady.current = false;
         hybridAIAnalysis.current = null;
         previousLiveDigit.current = null;
+        speedTriggerEpoch.current = null;
         running.current = true;
         setIsRunning(true);
         setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Live digit trigger armed · requesting a quote on the next valid cursor tick' : 'Requesting a live Deriv quote now');
