@@ -38,8 +38,10 @@ const MARKETS = [
     { value: '1HZ30V', label: 'Volatility 30 (1s)' },
     { value: '1HZ50V', label: 'Volatility 50 (1s)' },
     { value: '1HZ75V', label: 'Volatility 75 (1s)' },
+    { value: '1HZ90V', label: 'Volatility 90 (1s)' },
     { value: '1HZ100V', label: 'Volatility 100 (1s)' },
 ];
+const SPEED_BOT_MARKETS = MARKETS.filter(item => item.value !== '1HZ90V');
 const CONTRACTS = ([
     ['HIGHER','Higher'],['LOWER','Lower'],['CALL','Rise'],['PUT','Fall'],
     ['DIGITOVER','Digit Over'],['DIGITUNDER','Digit Under'],['DIGITMATCH','Matches'],['DIGITDIFF','Differs'],['DIGITEVEN','Even'],['DIGITODD','Odd'],
@@ -353,7 +355,7 @@ const SmartTrader = () => {
                 ws.send(JSON.stringify({ portfolio: 1, req_id: portfolioReqId }));
             }, 90000);
             ws.send(JSON.stringify({ contracts_for: marketRef.current, req_id: ++reqId.current }));
-            if (speedBotMode) MARKETS.filter(item => item.value !== marketRef.current).forEach(item => {
+            if (speedBotMode) SPEED_BOT_MARKETS.filter(item => item.value !== marketRef.current).forEach(item => {
                 const marketReqId = ++reqId.current;
                 marketPriceRequestIds.current.add(marketReqId);
                 ws.send(JSON.stringify({ ticks: item.value, subscribe: 1, req_id: marketReqId }));
@@ -454,7 +456,7 @@ const SmartTrader = () => {
             }
             if (data.msg_type === 'tick' && data.tick) {
                 const tickSymbol = String(data.tick.symbol || '');
-                if (speedBotMode && MARKETS.some(item => item.value === tickSymbol)) {
+                if (speedBotMode && SPEED_BOT_MARKETS.some(item => item.value === tickSymbol)) {
                     const marketQuote = Number(data.tick.quote), marketPip = Number(data.tick.pip_size);
                     if (Number.isFinite(marketQuote) && Number.isInteger(marketPip) && marketPip >= 0 && marketPip <= 10) setMarketPrices(current => ({ ...current, [tickSymbol]: marketQuote.toFixed(marketPip) }));
                     if (tickSymbol !== marketRef.current) return;
@@ -1069,7 +1071,7 @@ const SmartTrader = () => {
                 <strong className={profit >= 0 ? 'positive' : 'negative'}>{profit >= 0 ? '+' : '-'}{Math.abs(profit).toFixed(2)} {currency}</strong>
                 <p>Updated from settled Deriv contracts in this session.</p>
             </section>}
-            {speedBotMode && <section className='speed-bot-market-prices' style={{ margin: '24px auto', maxWidth: 760, padding: 16, borderRadius: 14, background: '#fff', color: '#17233a', border: '1px solid #e2e8f0', opacity: marketPickerOpen ? 1 : .94, transition: 'opacity .35s ease' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}><div><small style={{ fontWeight: 900, letterSpacing: 1 }}>VOLATILITY INDEX</small><h2 style={{ margin: '5px 0', fontSize: 18 }}>{MARKETS.find(item => item.value === market)?.label || market}</h2><small>{market} · LIVE PRICE: {marketPrices[market] || latestQuote}</small></div><button type='button' onClick={() => setMarketPickerOpen(value => !value)} style={{ border: 0, borderRadius: 9, padding: '10px 14px', background: '#edf3ff', color: '#214b8d', fontWeight: 900 }}>{marketPickerOpen ? 'HIDE INDICES' : 'CHANGE MARKET'}</button></div>{marketPickerOpen && <div style={{ marginTop: 14, animation: 'speedBotPickerFade .35s ease' }}><label style={{ display: 'grid', gap: 7, fontSize: 12, fontWeight: 900 }}>CHOOSE A VOLATILITY INDEX<select value={market} disabled={isRunning} onChange={e => { setMarket(e.target.value); setMarketPickerOpen(false); }} style={{ width: '100%', minHeight: 44, border: '1px solid #d8e0ec', borderRadius: 9, padding: '9px 12px', background: '#fff', color: '#17233a' }}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label} · {item.value}</option>)}</select></label><p style={{ margin: '8px 0 0', color: '#64748b', fontSize: 11 }}>Select a market before starting. The picker fades away after selection; use CHANGE MARKET to reopen it.</p></div>}</section>}
+            {speedBotMode && <section className='speed-bot-market-prices' style={{ margin: '24px auto', maxWidth: 760, padding: 16, borderRadius: 14, background: '#fff', color: '#17233a', border: '1px solid #e2e8f0', opacity: marketPickerOpen ? 1 : .94, transition: 'opacity .35s ease' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}><div><small style={{ fontWeight: 900, letterSpacing: 1 }}>VOLATILITY INDEX</small><h2 style={{ margin: '5px 0', fontSize: 18 }}>{MARKETS.find(item => item.value === market)?.label || market}</h2><small>{market} · LIVE PRICE: {marketPrices[market] || latestQuote}</small></div><button type='button' onClick={() => setMarketPickerOpen(value => !value)} style={{ border: 0, borderRadius: 9, padding: '10px 14px', background: '#edf3ff', color: '#214b8d', fontWeight: 900 }}>{marketPickerOpen ? 'HIDE INDICES' : 'CHANGE MARKET'}</button></div>{marketPickerOpen && <div style={{ marginTop: 14, animation: 'speedBotPickerFade .35s ease' }}><label style={{ display: 'grid', gap: 7, fontSize: 12, fontWeight: 900 }}>CHOOSE A VOLATILITY INDEX<select value={market} disabled={isRunning} onChange={e => { setMarket(e.target.value); setMarketPickerOpen(false); }} style={{ width: '100%', minHeight: 44, border: '1px solid #d8e0ec', borderRadius: 9, padding: '9px 12px', background: '#fff', color: '#17233a' }}>{SPEED_BOT_MARKETS.map(item => <option key={item.value} value={item.value}>{item.label} · {item.value}</option>)}</select></label><p style={{ margin: '8px 0 0', color: '#64748b', fontSize: 11 }}>Select a market before starting. The picker fades away after selection; use CHANGE MARKET to reopen it.</p></div>}</section>}
             <Link className='diamond-dashboard__back' to='/'>← Back to SEVEN 7 homepage</Link>
             {contractConfirmation && !speedBotMode && <div className={'diamond-bot__confirm-backdrop' + (contractConfirmation.outcome ? ' has-settled ' + contractConfirmation.outcome : '')} role='dialog' aria-modal='true' aria-label='Contract confirmation'>
                 <section className={'diamond-bot__confirm' + (contractConfirmation.outcome ? ' is-' + contractConfirmation.outcome : '')}>
