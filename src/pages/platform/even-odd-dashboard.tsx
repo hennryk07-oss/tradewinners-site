@@ -425,7 +425,7 @@ export default function EvenOddDashboard() {
           <div className="seven-even-odd__signal-readout">
             <small>{snapshot.phase === 'BUYING' ? 'EXECUTING UNDER 7 ENTRY' : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? 'UNDER 7 CONTRACT OPEN' : snapshot.active ? 'LIVE DIGIT MONITOR' : 'FLASH AI SIGNAL'}</small>
             <strong className="seven-even-odd__signal-digit">{snapshot.latestDigit ?? '—'}</strong>
-            <span>{snapshot.phase === 'BUYING' ? 'Submitting Under 7 only' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Digit ' + (snapshot.latestDigit ?? '—') + ' · validating same-tick quotes' : snapshot.phase === 'OPEN_CONTRACT' ? 'Under 7 · awaiting settlement' : snapshot.active ? (snapshot.latestDigit === 9 ? 'Digit 9 observed · requires two distinct live 9 ticks' : 'Waiting for two consecutive live 9 ticks') : 'Entry digit: 9 · Under 7 only'}</span>
+            <span>{snapshot.phase === 'BUYING' ? 'Submitting Under 7 only' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Digit ' + (snapshot.latestDigit ?? '—') + ' · validating same-tick quotes' : snapshot.phase === 'OPEN_CONTRACT' ? 'Under 7 · awaiting settlement' : snapshot.active ? (snapshot.latestDigit === 9 ? 'Digit 9 confirmed · requesting Under 7 quote' : 'Waiting for the next live digit 9') : 'Entry digit: 9 · Under 7 only'}</span>
           </div>
         </section>
         <section className="seven-even-odd__white-panel">
