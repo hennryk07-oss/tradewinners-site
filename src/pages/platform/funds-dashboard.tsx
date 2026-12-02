@@ -46,6 +46,9 @@ const FundsDashboard = () => {
     const [codeSent, setCodeSent] = useState(false);
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState('');
+    const [withdrawalRequestId, setWithdrawalRequestId] = useState('');
+    const [withdrawalStatus, setWithdrawalStatus] = useState('');
+    const [checkingWithdrawal, setCheckingWithdrawal] = useState(false);
 
     const connect = useCallback(async () => {
         const clientId = process.env.NEXT_PUBLIC_DERIV_APP_ID || '';
@@ -132,11 +135,29 @@ const FundsDashboard = () => {
             });
             const payload = await response.json();
             if (!response.ok || payload?.errors?.length) throw new Error(errorMessage(payload));
-            setNotice(`Deriv accepted your withdrawal request. Status: ${payload?.data?.status || 'submitted'}. Transaction ID: ${payload?.data?.transaction_id ?? 'pending'}.`);
+            setWithdrawalRequestId(requestId);
+            setWithdrawalStatus(String(payload?.data?.status || 'submitted'));
+            setNotice(`Deriv accepted your withdrawal request. Status: ${payload?.data?.status || 'submitted'}. Request ID: ${requestId}. Use the status check below to refresh the authoritative Deriv result.`);
             setCodeSent(false); setVerificationCode(''); setAmount('');
             void loadData();
         } catch (cause) { setError(cause instanceof Error ? cause.message : 'Withdrawal could not be submitted.'); }
         finally { setBusy(false); }
+    };
+
+    const refreshWithdrawalStatus = async () => {
+        if (!withdrawalRequestId) return;
+        const token = getPaymentToken();
+        if (!token) { setError('Reconnect Deriv payment access to check this withdrawal.'); return; }
+        setCheckingWithdrawal(true);
+        try {
+            const response = await fetch(`/api/payment-agent-withdrawals/${encodeURIComponent(withdrawalRequestId)}`, { headers: { Authorization: `Bearer ${token}` } });
+            const payload = await response.json();
+            if (!response.ok || payload?.errors?.length) throw new Error(errorMessage(payload));
+            const status = String(payload?.data?.status || payload?.status || 'pending');
+            setWithdrawalStatus(status);
+            setNotice(`Deriv withdrawal ${withdrawalRequestId}: ${status}. This is the Deriv transaction status; M-Pesa settlement is handled separately by the selected agent.`);
+        } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not retrieve withdrawal status from Deriv.'); }
+        finally { setCheckingWithdrawal(false); }
     };
 
     const getBalance = (wallet: Wallet) => wallet.balance ?? wallet.amount ?? '—';
@@ -178,6 +199,7 @@ const FundsDashboard = () => {
                         <p className='seven-funds__fineprint'>Check the agent's published withdrawal limits and fees before requesting a code. Deriv emails the verification code directly to you. Enter it only in this SEVEN 7 cashier form to submit your request to Deriv; never send it to the agent or SEVEN 7 support. SEVEN 7 does not hold funds.</p>
                     </article>
                 </section>
+                {withdrawalRequestId && <section className='seven-funds__transactions' aria-live='polite'><div className='seven-funds__section-title'><div><span>WITHDRAWAL TRACKING</span><h2>Deriv request status</h2></div><small>{withdrawalStatus || 'Submitted'}</small></div><p>Request ID: {withdrawalRequestId}</p><button type='button' disabled={checkingWithdrawal} onClick={() => void refreshWithdrawalStatus()}>{checkingWithdrawal ? 'Checking Deriv…' : 'Refresh withdrawal status'}</button><p className='seven-funds__fineprint'>SEVEN 7 displays the status returned by Deriv. Any M-Pesa payout from the agent is a separate off-platform settlement.</p></section>}
                 <section className='seven-funds__transactions'>
                     <div className='seven-funds__section-title'><div><span>ACCOUNT ACTIVITY</span><h2>Recent wallet transactions</h2></div><small>Latest Deriv records</small></div>
                     {transactions.length ? <div className='seven-funds__table-wrap'><table><thead><tr><th>Type</th><th>Amount</th><th>Currency</th><th>Channel</th><th>Status</th></tr></thead><tbody>{transactions.slice(0, 20).map((tx, index) => <tr key={tx.transaction_id || tx.id || index}><td>{tx.category || tx.type || 'Transaction'}</td><td>{tx.amount ?? tx.transaction_amount ?? '—'}</td><td>{tx.currency || tx.transaction_currency || '—'}</td><td>{tx.channel || '—'}</td><td>{tx.status || 'Recorded by Deriv'}</td></tr>)}</tbody></table></div> : <p className='seven-funds__empty'>{loading ? 'Loading transaction history…' : 'No recent wallet transactions were returned.'}</p>}
