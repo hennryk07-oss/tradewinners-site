@@ -42,7 +42,7 @@ export default function SpinBot() {
   const [error, setError] = useState('');
   const [isSpinning, setIsSpinning] = useState(false);
   const [wheelRotation, setWheelRotation] = useState(0);
-  const [result, setResult] = useState<{ digit: number; won: boolean; pnl: number } | null>(null);
+  const [result, setResult] = useState<{ digit: number | null; won: boolean; pnl: number } | null>(null);
   const [sessionNet, setSessionNet] = useState(() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + settings.accountMode)) || 0; } catch { return 0; } });
   const sessionNetRef = useRef(sessionNet);
   const restoringRef = useRef(false);
@@ -196,17 +196,23 @@ export default function SpinBot() {
           if (!contract || !contract.is_sold) return;
           const pnl = Number(contract.profit || 0);
           const won = contract.status === 'won' || pnl > 0;
-          const digit = lastDigit(contract.exit_tick_display_value ?? contract.exit_tick ?? contract.entry_tick_display_value) ?? 0;
+          const digit = lastDigit(contract.exit_tick_display_value ?? contract.exit_tick);
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
           tradeTimeoutRef.current = null;
           const nextNet = sessionNetRef.current + pnl;
           sessionNetRef.current = nextNet;
           setSessionNet(nextNet);
-          const delta = directionRef.current > 0
-            ? (360 * 7 + ((360 - digit * 36) % 360))
-            : -(360 * 7 + digit * 36);
-          rotationRef.current += delta;
-          setWheelRotation(rotationRef.current);
+          if (digit !== null) {
+            const delta = directionRef.current > 0
+              ? (360 * 7 + ((360 - digit * 36) % 360))
+              : -(360 * 7 + digit * 36);
+            rotationRef.current += delta;
+            setWheelRotation(rotationRef.current);
+          } else {
+            setSessionStopped(true); setManualReviewRequired(true);
+            setError('Deriv settled the contract but did not return its final tick digit. Check the contract details before another spin.');
+            setSettingsOpen(true);
+          }
           setWheelFast(false);
           stopSpinSound();
           busyRef.current = false;
