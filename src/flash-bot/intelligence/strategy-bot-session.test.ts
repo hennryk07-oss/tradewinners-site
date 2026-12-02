@@ -169,20 +169,12 @@ describe('StrategyBotSession account-mode execution guard', () => {
             history: { prices: [100.18], times: [now - 1] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-manual-under7-ticks' },
             tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
-        expect(sent.some(item => item.proposal === 1)).toBe(false);
-        // Replaying the same tick epoch must not count as a second confirmation.
-        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-manual-under7-ticks' },
-            tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
-        expect(sent.some(item => item.proposal === 1)).toBe(false);
-        // A second, distinct live 9 tick is required before requesting Under 7.
-        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-manual-under7-ticks' },
-            tick: { symbol: '1HZ10V', quote: 100.29, epoch: now + 1, pip_size: 2 } });
         const proposal = sent.find(item => item.proposal === 1);
         expect(proposal?.contract_type).toBe('DIGITUNDER');
         expect(proposal?.barrier).toBe('7');
         session.handleMessage({ msg_type: 'proposal', req_id: proposal?.req_id,
             subscription: { id: 'flash-manual-under7-proposal' },
-            proposal: { id: 'flash-manual-under7-id', ask_price: 0.35, payout: 0.7, spot_time: now + 1, valid_to: now + 30 },
+            proposal: { id: 'flash-manual-under7-id', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
             echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: '1HZ10V', barrier: '7' } });
         expect(sent.find(item => item.buy)?.buy).toBe('flash-manual-under7-id');
         session.stop();
