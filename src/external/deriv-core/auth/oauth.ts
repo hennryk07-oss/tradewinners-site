@@ -154,7 +154,7 @@ export function validateCallback(params: CallbackParams, redirectUri: string): s
  */
 export async function exchangeCodeForTokens(
   params: TokenExchangeParams,
-  options: { tokenExchangeUrl?: string; storageKey?: 'default' | 'smart-trader' } = {}
+  options: { tokenExchangeUrl?: string; storageKey?: 'default' | 'smart-trader' | 'payment' } = {}
 ): Promise<AuthInfo> {
   let response: Response;
   if (options.tokenExchangeUrl) {
@@ -201,7 +201,7 @@ export async function exchangeCodeForTokens(
   };
 
   if (options.storageKey === 'smart-trader') storeSmartTraderAuthInfo(authInfo);
-  else storeAuthInfo(authInfo);
+  else if (options.storageKey !== 'payment') storeAuthInfo(authInfo);
   clearCodeVerifier();
 
   return authInfo;
