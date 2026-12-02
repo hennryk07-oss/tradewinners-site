@@ -202,7 +202,6 @@ export default function SpinBot() {
           const nextNet = sessionNetRef.current + pnl;
           sessionNetRef.current = nextNet;
           setSessionNet(nextNet);
-          setResult({ digit, won, pnl });
           const delta = directionRef.current > 0
             ? (360 * 7 + ((360 - digit * 36) % 360))
             : -(360 * 7 + digit * 36);
@@ -353,8 +352,8 @@ export default function SpinBot() {
             <span key={digit} className={`seven-spin__digit ${settings.prediction ? (targetDigits.has(digit) ? 'is-target' : 'is-other') : ''}`} style={{ transform: `rotate(${digit * 36}deg) translateY(-132px) rotate(-${digit * 36}deg)` }}>{digit}</span>
           ))}
         </div>
-        <button className="seven-spin__center" type="button" onClick={spin} disabled={isSpinning || connecting} aria-label="Spin and place trade">
-          <span>{isSpinning ? 'SPINNING' : 'SPIN'}</span>
+        <button className={`seven-spin__center ${result ? (result.won ? 'is-win' : 'is-loss') : ''}`} type="button" onClick={spin} disabled={isSpinning || connecting} aria-label="Spin and place trade">
+          <span>{isSpinning ? 'SPINNING' : result ? (result.won ? 'WIN 🏆' : 'LOSS') : 'SPIN'}</span>
         </button>
       </div>
       {settingsOpen && (
