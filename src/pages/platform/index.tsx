@@ -80,7 +80,7 @@ const Platform = () => {
   </div>
   <div className="s7-lightning-rain" aria-hidden="true"><span className="s7-lightning-bolt s7-lightning-bolt--one"/><span className="s7-lightning-bolt s7-lightning-bolt--two"/><span className="s7-lightning-bolt s7-lightning-bolt--three"/></div>
   <div className="s7-market-ticker" aria-label="SEVEN 7 trading workspaces">
-   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>DIAMOND <b>◆ PARITY</b></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>FIVE DEDICATED BOTS <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>DIAMOND <b>◆ PARITY</b></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>FIVE DEDICATED BOTS <b>✦</b></span></div>
+   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>DIAMOND <b>◆ PARITY</b></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>SPEED BOT <b>⚡ DIGIT 9 · UNDER 8</b></span><span>FIVE DEDICATED BOTS <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>DIAMOND <b>◆ PARITY</b></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>SPEED BOT <b>⚡ DIGIT 9 · UNDER 8</b></span><span>FIVE DEDICATED BOTS <b>✦</b></span></div>
   </div>
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
@@ -96,7 +96,7 @@ const Platform = () => {
    <div className="s7-hero-footer"><span>SEVEN 7 · TRADEWINNERS</span><span>MADE FOR CLARITY. BUILT FOR CONTROL.</span></div>
   </section>
 
-  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Four dedicated bots</b><small>Each with its own workspace</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
+  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Five dedicated bots</b><small>Each with its own workspace</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
 
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
