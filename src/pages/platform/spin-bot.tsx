@@ -130,7 +130,9 @@ export default function SpinBot() {
         try { message = JSON.parse(String(event.data)); } catch { return; }
         if (message.error) {
           const messageText = message.error.message || 'Deriv rejected the request.';
-          if (stageRef.current === 'proposal') {
+          if (stageRef.current === 'idle') {
+            setError(messageText); setSettingsOpen(true);
+          } else if (stageRef.current === 'proposal') {
             busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false);
             setError(messageText); setStatus('Trade was not opened'); setSettingsOpen(true);
           } else {
@@ -158,7 +160,8 @@ export default function SpinBot() {
         if (message.msg_type === 'proposal' && stageRef.current === 'proposal') {
           const proposal = message.proposal;
           if (!proposal?.id) {
-            busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setIsSpinning(false);
+            busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true);
+            if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
             setError('Deriv did not return a valid trade proposal.'); return;
           }
           stageRef.current = 'buy';
