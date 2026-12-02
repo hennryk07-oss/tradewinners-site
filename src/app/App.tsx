@@ -39,6 +39,7 @@ const Layout = lazyWithChunkRecovery(() => import('../components/layout'));
 const AppRoot = lazyWithChunkRecovery(() => import('./app-root'));
 const Platform = lazyWithChunkRecovery(() => import('../pages/platform'));
 const FundsDashboard = lazyWithChunkRecovery(() => import('../pages/platform/funds-dashboard'));
+const AgentPortal = lazyWithChunkRecovery(() => import('../pages/platform/payment-agent-portal'));
 const BotHub = lazyWithChunkRecovery(() => import('../pages/platform/bot-hub'));
 const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader'));
 const SmartTraderAdmin = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader-admin'));
@@ -79,6 +80,7 @@ const router = createBrowserRouter(
             <Route path='member' element={<Navigate to='/smart-trader' replace />} />
             <Route path='admin' element={<Navigate to='/smart-trader' replace />} />
             <Route path='funds' element={<FundsDashboard />} />
+            <Route path='agent-portal' element={<AgentPortal />} />
             <Route path='tools' element={<Navigate to='/bots' replace />} />
             <Route path='tools/*' element={<Navigate to='/bots' replace />} />
             <Route path='bots' element={<BotHub />} />
@@ -107,10 +109,16 @@ function App() {
         if (!urlParams.has('code') && !urlParams.has('error')) return;
 
         const handleCallback = async () => {
+            const agentPaymentAuthorizationPending = sessionStorage.getItem('seven7_agent_payment_auth_pending') === '1';
             const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1';
             const smartTraderAuthorizationPending = sessionStorage.getItem('tw_smarttrader_oauth_pending') === '1';
             try {
-                const authInfo = await handleOAuthCallback(window.location.href, paymentAuthorizationPending ? {
+                const authInfo = await handleOAuthCallback(window.location.href, agentPaymentAuthorizationPending ? {
+                    clientId: DERIV_APP_ID,
+                    redirectUri: window.location.origin,
+                    scopes: 'payment',
+                    storageKey: 'payment',
+                } : paymentAuthorizationPending ? {
                     clientId: DERIV_APP_ID,
                     redirectUri: window.location.origin,
                     scopes: 'payment',
@@ -126,6 +134,26 @@ function App() {
                     redirectUri: window.location.origin,
                     scopes: 'trade',
                 });
+
+                if (agentPaymentAuthorizationPending) {
+                    sessionStorage.removeItem('seven7_agent_payment_auth_pending');
+                    if (!authInfo.scope?.split(/[ ,]+/).includes('payment')) {
+                        sessionStorage.removeItem('seven7_agent_payment_access_token');
+                        sessionStorage.removeItem('seven7_agent_payment_access_token_expires_at');
+                        sessionStorage.setItem('seven7_agent_payment_auth_error', 'Deriv did not grant payment permission to this agent account.');
+                        window.dispatchEvent(new Event('seven7-agent-payment-auth-failed'));
+                    } else {
+                        sessionStorage.setItem('seven7_agent_payment_access_token', authInfo.access_token);
+                        sessionStorage.setItem('seven7_agent_payment_access_token_expires_at', String(authInfo.expires_at));
+                        sessionStorage.removeItem('seven7_agent_payment_auth_error');
+                        window.dispatchEvent(new Event('seven7-agent-payment-authorized'));
+                    }
+                    const returnTo = sessionStorage.getItem('seven7_agent_payment_return_to') || '/agent-portal';
+                    sessionStorage.removeItem('seven7_agent_payment_return_to');
+                    window.history.replaceState({}, '', returnTo);
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                    return;
+                }
 
                 if (paymentAuthorizationPending) {
                     sessionStorage.removeItem('seven7_payment_auth_pending');
@@ -208,6 +236,13 @@ function App() {
                     window.history.replaceState({}, '', '/');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('tw-smarttrader-auth-failed'));
+                }
+                if (sessionStorage.getItem('seven7_agent_payment_auth_pending') === '1') {
+                    sessionStorage.removeItem('seven7_agent_payment_auth_pending');
+                    sessionStorage.removeItem('seven7_agent_payment_access_token');
+                    sessionStorage.removeItem('seven7_agent_payment_access_token_expires_at');
+                    sessionStorage.setItem('seven7_agent_payment_auth_error', error instanceof Error ? error.message : 'Agent payment authorization failed.');
+                    window.dispatchEvent(new Event('seven7-agent-payment-auth-failed'));
                 }
                 if (sessionStorage.getItem('seven7_payment_auth_pending') === '1') {
                     sessionStorage.removeItem('seven7_payment_auth_pending');
