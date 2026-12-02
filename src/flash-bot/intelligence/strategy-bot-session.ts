@@ -587,7 +587,8 @@ export class StrategyBotSession {
 
     private trackFlashUnder7Confirmation(symbol: string): void {
         if (!symbol || symbol !== this.selectedMarket) return;
-        const latest = this.scanner.getSamples(symbol).at(-1);
+        const samples = this.scanner.getSamples(symbol);
+        const latest = samples[samples.length - 1];
         if (!latest || !Number.isInteger(latest.digit) || latest.epoch <= this.flashUnder7LastObservedEpoch) return;
         this.flashUnder7LastObservedEpoch = latest.epoch;
         if (latest.digit === 9) {
