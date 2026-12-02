@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { initiateLogin } from '@/external/deriv-core';
+import './funds-dashboard.scss';
 
 type AgentProfile = {
     id?: number | string;
