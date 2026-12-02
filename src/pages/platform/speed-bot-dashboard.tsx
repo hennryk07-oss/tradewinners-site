@@ -27,7 +27,7 @@ export default function SpeedBotDashboard() {
   const accountRef = useRef<DerivAccount|null>(null);
   const runningRef = useRef(false);
   const lastTriggerEpochRef = useRef<number|null>(null);
-  const dispatchBurstRef = useRef<(epoch:number)=>void>(()=>{});\n  const symbolRef = useRef(symbol);\n  const runsRef = useRef(runs);\n  const stakeRef = useRef(stake);\n  symbolRef.current = symbol; runsRef.current = runs; stakeRef.current = stake;
+  const dispatchBurstRef = useRef<(epoch:number)=>void>(()=>{});\n  const burstInFlightRef = useRef(false);\n  const symbolRef = useRef(symbol);\n  const runsRef = useRef(runs);\n  const stakeRef = useRef(stake);\n  symbolRef.current = symbol; runsRef.current = runs; stakeRef.current = stake;
 
   const connect = useCallback(async () => {
     let auth = getAuthInfo();
@@ -54,7 +54,7 @@ export default function SpeedBotDashboard() {
         if(!Number.isFinite(quote)||!Number.isInteger(pip))return;
         const finalDigit=Number(quote.toFixed(pip).replace('.','').slice(-1));
         setDigit(finalDigit); setHistory(old=>[finalDigit,...old].slice(0,24));
-        if(runningRef.current && finalDigit===9 && msg.tick.epoch!==lastTriggerEpochRef.current){
+        if(runningRef.current && !burstInFlightRef.current && finalDigit===9 && msg.tick.epoch!==lastTriggerEpochRef.current){
           lastTriggerEpochRef.current=msg.tick.epoch;
           dispatchBurstRef.current(msg.tick.epoch);
         }
@@ -80,7 +80,7 @@ export default function SpeedBotDashboard() {
       const body=await response.json();
       const elapsed=Math.round(performance.now()-started);
       const outcomes=Array.isArray(body?.results)?body.results:[];
-      setResults(old=>old.map((item,index)=>{
+      setResults(old=>old.map(item=>{
         if(!item.id.startsWith(prefix+'_'))return item;
         const runIndex=Number(item.id.slice(prefix.length+1))-1;
         const outcome=outcomes[runIndex];
@@ -88,10 +88,10 @@ export default function SpeedBotDashboard() {
         const resultStatus:RunResult['status']=outcome.order_submitted===true?'confirmed':outcome.order?.status==='UNKNOWN'?'unknown':'failed';
         return {...item,status:resultStatus,detail:outcome.message||outcome.order?.status||body?.stopped_reason||'No broker confirmation.',latency:elapsed};
       }));
-      setStatus((body?.confirmed||0)+' of '+count+' broker-confirmed purchases · '+(body?.stopped_reason||'batch complete'));
+      setStatus((body?.confirmed||0)+' of '+count+' broker-confirmed purchases · '+(body?.stopped_reason||'batch complete'));\n      burstInFlightRef.current=false;
     } catch {
       setResults(old=>old.map(item=>item.id.startsWith(prefix+'_')?{...item,status:'unknown',detail:'Batch response lost. Do not retry until Deriv reconciliation confirms the outcome.'}:item));
-      setStatus('Batch outcome unknown · reconcile with Deriv before restarting.');
+      setStatus('Batch outcome unknown · reconcile with Deriv before restarting.');\n      burstInFlightRef.current=false;
     }
   };
 
