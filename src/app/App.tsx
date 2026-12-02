@@ -45,7 +45,6 @@ const SmartTrader = lazyWithChunkRecovery(() => import('../pages/platform/smart-
 const SmartTraderAdmin = lazyWithChunkRecovery(() => import('../pages/platform/smart-trader-admin'));
 const EvenOddDashboard = lazyWithChunkRecovery(() => import('../pages/platform/even-odd-dashboard'));
 const DiamondEvenDashboard = lazyWithChunkRecovery(() => import('../pages/platform/diamond-even-dashboard'));
-const SpeedBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-dashboard'));
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
@@ -93,7 +92,7 @@ const router = createBrowserRouter(
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
             <Route path='even-odd' element={<EvenOddDashboard />} />
             <Route path='diamond-even' element={<DiamondEvenDashboard />} />
-            <Route path='speed-bot' element={<SpeedBotDashboard />} />
+            <Route path='speed-bot' element={<SmartTrader />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
             <Route path='bot' element={<AppRoot />} />
