@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import './speed-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -18,6 +19,7 @@ export default function SpeedBot() {
     const activeRef = useRef(false);
     const stoppedRef = useRef(false);
     const firedTicks = useRef(new Set<string>());
+    const dispatchBurstRef = useRef<(tickKey: string) => Promise<void>>(async () => undefined);
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [mode, setMode] = useState<'demo'|'real'>('demo');
     const [market, setMarket] = useState('R_100');
@@ -80,7 +82,7 @@ export default function SpeedBot() {
                     if (activeRef.current && nextDigit === 9 && !firedTicks.current.has(tickKey)) {
                         firedTicks.current.add(tickKey);
                         setTriggerCount(n => n + 1);
-                        void dispatchBurst(tickKey);
+                        void dispatchBurstRef.current(tickKey);
                     }
                 } catch { /* Ignore malformed streaming frames. */ }
             };
@@ -131,6 +133,8 @@ export default function SpeedBot() {
         }
         if (!stoppedRef.current) setMessage('Burst dispatch completed. Waiting for the next digit 9 tick.');
     }, [burst, market, stake, stop]);
+
+    dispatchBurstRef.current = dispatchBurst;
 
     const start = () => {
         if (!connected || !account) { setMessage('Connect a Deriv account before starting.'); return; }
