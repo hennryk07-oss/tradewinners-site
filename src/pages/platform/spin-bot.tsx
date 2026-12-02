@@ -290,7 +290,7 @@ export default function SpinBot() {
     }
   };
 
-  const updateSetting = <K extends keyof SpinSettings>(key: K, value: SpinSettings[K]) => setSettings(current => ({ ...current, [key]: value }));
+  const updateSetting = <K extends keyof SpinSettings,>(key: K, value: SpinSettings[K]) => setSettings(current => ({ ...current, [key]: value }));
 
   const targetDigits = (() => {
     if (!settings.prediction) return new Set<number>();
