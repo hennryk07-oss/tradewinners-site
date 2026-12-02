@@ -1090,23 +1090,32 @@ export class StrategyBotSession {
     private restoreDailyResults(): void {
         this.riskDayKey = this.dayKey();
         try {
-            if (typeof sessionStorage === 'undefined') return;
-            const raw = sessionStorage.getItem(this.storageKey());
+            if (typeof window === 'undefined') return;
+            const key = this.storageKey();
+            // localStorage survives tab closure, browser swipes and dashboard remounts.
+            // Migrate the earlier tab-scoped session record when it is the only copy.
+            const raw = window.localStorage.getItem(key) || window.sessionStorage.getItem(key);
             if (!raw) return;
             const parsed = JSON.parse(raw);
             if (parsed?.day === this.riskDayKey && Array.isArray(parsed.results)) {
                 this.dailyResults = parsed.results.map(Number).filter(Number.isFinite);
                 this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
+                this.completedTrades = this.dailyResults.length;
                 this.persistedLossStreak = Number.isInteger(parsed.consecutiveLosses) && parsed.consecutiveLosses >= 0 && parsed.consecutiveLosses <= 1000 ? parsed.consecutiveLosses : null;
                 this.consecutiveLosses = this.persistedLossStreak ?? this.trailingLosses();
+                window.localStorage.setItem(key, JSON.stringify({ day: this.riskDayKey, results: this.dailyResults, consecutiveLosses: this.consecutiveLosses }));
             }
-        } catch { this.dailyResults = []; }
+        } catch { /* Keep in-memory counters safe if browser storage is unavailable. */ }
     }
 
     private persistDailyResults(): void {
+        const serialized = JSON.stringify({ day: this.riskDayKey, results: this.dailyResults, consecutiveLosses: this.consecutiveLosses });
         try {
-            if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(this.storageKey(), JSON.stringify({ day: this.riskDayKey, results: this.dailyResults, consecutiveLosses: this.consecutiveLosses }));
-        } catch { this.lastReason = 'Session storage unavailable; risk counters remain active until this tab closes.'; }
+            if (typeof window !== 'undefined') window.localStorage.setItem(this.storageKey(), serialized);
+        } catch { /* Local persistence may be blocked; live risk checks remain active. */ }
+        try {
+            if (typeof window !== 'undefined') window.sessionStorage.setItem(this.storageKey(), serialized);
+        } catch { /* Session storage is a compatibility fallback only. */ }
     }
 
     private rollRiskDay(): void {
