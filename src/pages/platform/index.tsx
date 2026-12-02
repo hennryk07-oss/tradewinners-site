@@ -1,327 +1,107 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import './platform.scss';
 import './platform-install.scss';
+import './platform-redesign.scss';
 
-type BotCard = {
-  title: string;
-  eyebrow: string;
-  description: string;
-  href: string;
-  accent: 'mint' | 'violet' | 'blue' | 'orange';
-  symbol: string;
-  tier: 'VIP' | 'FREE';
-  botKey?: 'smart-trader' | 'hybrid-ai' | 'flash-ai';
-  tag: string;
-  action: string;
-};
-
-const bots: BotCard[] = [
-  {
-    title: 'Smart Trader',
-    eyebrow: 'INTELLIGENT TRADING WORKSPACE',
-    description: 'Live Deriv market monitoring, contract selection and controlled strategy execution in your dedicated Smart Trader workspace.',
-    href: '/smart-trader',
-    accent: 'mint',
-    symbol: 'S',
-    tier: 'VIP', botKey: 'smart-trader',
-    tag: 'VIP ACCESS',
-    action: 'Open Smart Trader',
-  },
-  {
-    title: 'Diamond Bot',
-    eyebrow: 'ADAPTIVE EVEN / ODD WORKSPACE',
-    description: 'An independent parity workspace that selects Even or Odd from current Deriv tick conditions, with its own account connection and session risk controls.',
-    href: '/diamond-even',
-    accent: 'violet',
-    symbol: 'D',
-    tier: 'FREE',
-    tag: 'FREE ACCESS',
-    action: 'Open Diamond Bot',
-  },
-  {
-    title: 'Flash AI',
-    eyebrow: 'LIVE OVER / UNDER · ONE-TICK ENTRY',
-    description: 'Flash AI compares fresh Over 2, Under 8, Even and Odd quotes in automatic mode, or follows your manual digit barrier with an entry-confirmation rule.',
-    href: '/even-odd',
-    accent: 'blue',
-    symbol: 'ϟ',
-    tier: 'VIP', botKey: 'flash-ai',
-    tag: 'VIP ACCESS',
-    action: 'Open Flash AI',
-  },
-  {
-    title: 'Hybrid AI',
-    eyebrow: 'UNDER 7 · ADAPTIVE INTELLIGENCE',
-    description: 'Hybrid AI uses a last digit of 9 as entry confirmation before Under 7 execution. Its integrated controls are available inside Smart Trader.',
-    href: '/smart-trader?bot=hybrid',
-    accent: 'orange',
-    symbol: 'H',
-    tier: 'VIP', botKey: 'hybrid-ai',
-    tag: 'VIP ACCESS',
-    action: 'Open Hybrid AI',
-  },
+type Bot = { title: string; eyebrow: string; description: string; href: string; accent: string; symbol: string; tier: 'VIP' | 'FREE'; botKey?: string; features: string[] };
+const bots: Bot[] = [
+ { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'A dedicated workspace for Smart Trader tools, live market data and controlled execution.', href:'/smart-trader', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', features:['Dedicated trading dashboard','Live Deriv connection','Session controls'] },
+ { title:'Diamond Bot', eyebrow:'ADAPTIVE EVEN / ODD', description:'An independent parity workspace that selects Even or Odd from current Deriv tick conditions.', href:'/diamond-even', accent:'violet', symbol:'D', tier:'FREE', features:['Dynamic Even / Odd selection','Independent account connection','Session risk controls'] },
+ { title:'Hybrid AI', eyebrow:'UNDER 7 · ENTRY CONFIRMATION', description:'Hybrid AI uses a last digit of 9 as entry confirmation before Under 7 execution.', href:'/smart-trader?bot=hybrid', accent:'orange', symbol:'H', tier:'VIP', botKey:'hybrid-ai', features:['Under 7 strategy','Last digit 9 confirmation','Integrated Smart Trader controls'] },
+ { title:'Flash AI', eyebrow:'OVER 2 · FAST ENTRY', description:'Flash AI follows its existing Over 2 strategy and entry-confirmation rules in its dedicated workspace.', href:'/even-odd', accent:'blue', symbol:'ϟ', tier:'VIP', botKey:'flash-ai', features:['Over 2 strategy','Existing entry confirmation','Dedicated Flash workspace'] },
 ];
 
+const BotArtwork = ({bot}:{bot:Bot}) => <div className={'s7-art s7-art--'+bot.accent} aria-hidden="true"><div className="s7-art-orbit s7-art-orbit--one"/><div className="s7-art-orbit s7-art-orbit--two"/><div className="s7-art-spark s7-art-spark--one">✦</div><div className="s7-art-spark s7-art-spark--two">✧</div><div className="s7-art-core"><span>{bot.symbol}</span><small>SEVEN 7</small></div><div className="s7-art-chip">{bot.title.toUpperCase()}</div></div>;
+
 const Platform = () => {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const offerDeadline = new Date('2026-12-23T23:59:59+03:00').getTime();
-  const [offerTimeLeft, setOfferTimeLeft] = useState(() => Math.max(0, offerDeadline - Date.now()));
-  useEffect(() => {
-    const updateCountdown = () => setOfferTimeLeft(Math.max(0, offerDeadline - Date.now()));
-    updateCountdown();
-    const timer = window.setInterval(updateCountdown, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [installedBots, setInstalledBots] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('seven7_installed_bots') || '[]').filter((name: string) => name === 'Diamond Bot'); } catch { return []; } });
-  const [installProgress, setInstallProgress] = useState<Record<string, number>>({});
-  const [pendingBot, setPendingBot] = useState<BotCard | null>(null);
-  const [accessCode, setAccessCode] = useState('');
-  const [accessError, setAccessError] = useState('');
-  const [accessBusy, setAccessBusy] = useState(false);
-  const [failedAttempts, setFailedAttempts] = useState(0);
-  const [accessLocked, setAccessLocked] = useState(false);
-  const installTimers = useRef<Record<string, number>>({});
+ const [menuOpen,setMenuOpen] = useState(false);
+ const [isAdmin,setIsAdmin] = useState(false);
+ const [authorizedBots,setAuthorizedBots] = useState<string[]>([]);
+ const [pendingBot,setPendingBot] = useState<Bot|null>(null);
+ const [accessCode,setAccessCode] = useState('');
+ const [accessError,setAccessError] = useState('');
+ const [accessBusy,setAccessBusy] = useState(false);
+ const [failedAttempts,setFailedAttempts] = useState(0);
+ const [accessLocked,setAccessLocked] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/smart-trader/access', { credentials: 'same-origin', cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null)
-      .then(data => { if (active) setIsAdmin(data?.authorized === true); })
-      .catch(() => { if (active) setIsAdmin(false); });
-    void Promise.all(bots.filter(bot => bot.tier === 'VIP' && bot.botKey).map(async bot => {
-      try {
-        const response = await fetch('/api/vip-bots/access?bot=' + encodeURIComponent(bot.botKey || ''), { credentials: 'same-origin', cache: 'no-store' });
-        const data = response.ok ? await response.json() : null;
-        if (active && data?.authorized) setInstalledBots(current => current.includes(bot.title) ? current : [...current, bot.title]);
-      } catch { /* Server verification remains authoritative when the user opens the bot. */ }
-    }));
-    return () => { active = false; };
-  }, []);
+ useEffect(() => {
+  let active = true;
+  fetch('/api/smart-trader/access',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(active)setIsAdmin(data?.authorized===true)}).catch(()=>{if(active)setIsAdmin(false)});
+  void Promise.all(bots.filter(bot=>bot.tier==='VIP'&&bot.botKey).map(async bot=>{
+   try { const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey||''),{credentials:'same-origin',cache:'no-store'}); const data=r.ok?await r.json():null; if(active&&data?.authorized)setAuthorizedBots(current=>current.includes(bot.title)?current:[...current,bot.title]); } catch { /* Server verification remains authoritative. */ }
+  }));
+  return ()=>{active=false};
+ },[]);
 
-  useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get('vip');
-    const requestedBot = bots.find(bot => bot.botKey === requested);
-    if (requestedBot) { setPendingBot(requestedBot); setAccessCode(''); fetch('/api/vip-bots/access?bot=' + encodeURIComponent(requestedBot.botKey || ''), { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(data => { setFailedAttempts(data.attemptsUsed || 0); setAccessLocked(data.locked === true); }).catch(() => {}); }
-  }, []);
+ useEffect(()=>{
+  const requested=new URLSearchParams(window.location.search).get('vip');
+  const selected=bots.find(bot=>bot.botKey===requested);
+  if(!selected)return;
+  setPendingBot(selected);
+  fetch('/api/vip-bots/access?bot='+encodeURIComponent(selected.botKey||''),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(data=>{setFailedAttempts(data.attemptsUsed||0);setAccessLocked(data.locked===true)}).catch(()=>{});
+ },[]);
 
-  const closeMenu = () => setMenuOpen(false);
-  const redeemBotCode = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!pendingBot?.botKey) return;
-    if (accessLocked) return;
-    setAccessBusy(true); setAccessError('');
-    try {
-      const response = await fetch('/api/vip-bots/access', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'redeem', bot: pendingBot.botKey, code: accessCode.trim() }) });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) { setFailedAttempts(data.attemptsUsed || failedAttempts); setAccessLocked(data.locked === true); throw new Error(data.error || 'This code could not unlock the selected bot.'); }
-      setFailedAttempts(0); setAccessLocked(false);
-      setInstalledBots(current => { const next = current.includes(pendingBot.title) ? current : [...current, pendingBot.title]; try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch {} return next; });
-      setPendingBot(null); setAccessCode(''); setFailedAttempts(0); setAccessLocked(false);
-    } catch (error) { setAccessError(error instanceof Error ? error.message : 'Code verification failed.'); }
-    finally { setAccessBusy(false); }
-  };
+ const openBot=async(bot:Bot)=>{
+  if(bot.tier==='FREE'||!bot.botKey){window.location.assign(bot.href);return;}
+  try {
+   const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey),{credentials:'same-origin',cache:'no-store'});
+   const data=r.ok?await r.json():null;
+   if(data?.authorized){setAuthorizedBots(current=>current.includes(bot.title)?current:[...current,bot.title]);window.location.assign(bot.href);return;}
+   setPendingBot(bot);setAccessCode('');setAccessError('');setFailedAttempts(data?.attemptsUsed||0);setAccessLocked(data?.locked===true);
+  } catch {setPendingBot(bot);setAccessError('Could not verify VIP access. Please try again.');}
+ };
 
-  const installBot = (title: string) => {
-    if (installedBots.includes(title) || installTimers.current[title]) return;
-    let progress = 0;
-    setInstallProgress(current => ({ ...current, [title]: 0 }));
-    installTimers.current[title] = window.setInterval(() => {
-      progress = Math.min(100, progress + 1);
-      setInstallProgress(current => ({ ...current, [title]: progress }));
-      if (progress >= 100) {
-        window.clearInterval(installTimers.current[title]);
-        delete installTimers.current[title];
-        const selected = bots.find(item => item.title === title);
-        if (!selected || selected.tier === 'FREE') {
-          setInstalledBots(current => { const next = current.includes(title) ? current : [...current, title]; try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch {} return next; });
-        } else {
-          fetch('/api/vip-bots/access?bot=' + encodeURIComponent(selected.botKey || ''), { credentials: 'same-origin', cache: 'no-store' })
-            .then(response => response.ok ? response.json() : null)
-            .then(data => {
-              if (data?.authorized) setInstalledBots(current => { const next = current.includes(title) ? current : [...current, title]; try { localStorage.setItem('seven7_installed_bots', JSON.stringify(next)); } catch {} return next; });
-              else { setPendingBot(selected); setAccessCode(''); setAccessError(''); setFailedAttempts(data?.attemptsUsed || 0); setAccessLocked(data?.locked === true); }
-            }).catch(() => { setPendingBot(selected); setAccessError('Could not verify access. Please try again.'); });
-        }
-      }
-    }, 24);
-  };
+ const redeemBotCode=async(event:React.FormEvent)=>{
+  event.preventDefault();if(!pendingBot?.botKey||accessLocked)return;
+  setAccessBusy(true);setAccessError('');
+  try {
+   const r=await fetch('/api/vip-bots/access',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'redeem',bot:pendingBot.botKey,code:accessCode.trim()})});
+   const data=await r.json().catch(()=>({}));
+   if(!r.ok){setFailedAttempts(data.attemptsUsed||failedAttempts);setAccessLocked(data.locked===true);throw new Error(data.error||'This code could not unlock the selected bot.');}
+   const selected=pendingBot;setAuthorizedBots(current=>current.includes(selected.title)?current:[...current,selected.title]);setPendingBot(null);setAccessCode('');window.location.assign(selected.href);
+  } catch(error){setAccessError(error instanceof Error?error.message:'Code verification failed.');}
+  finally{setAccessBusy(false);}
+ };
 
-  useEffect(() => () => {
-    Object.values(installTimers.current).forEach(timer => window.clearInterval(timer));
-    installTimers.current = {};
-  }, []);
+ return <main className="s7-home" id="home">
+  <header className="s7-header">
+   <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
+   <button className="s7-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span/><span/><span/></button>
+   <nav className={'s7-nav '+(menuOpen?'is-open':'')} aria-label="Main navigation"><a href="#home" onClick={()=>setMenuOpen(false)}>Home</a><a href="#bots" onClick={()=>setMenuOpen(false)}>Trading bots</a><a href="#benefits" onClick={()=>setMenuOpen(false)}>Why SEVEN 7</a><a href="#christmas" onClick={()=>setMenuOpen(false)}>Christmas offers</a><a href="#support" onClick={()=>setMenuOpen(false)}>Support</a><Link to="/funds" onClick={()=>setMenuOpen(false)}>Funds history</Link>{isAdmin&&<Link to="/smart-trader-admin" onClick={()=>setMenuOpen(false)}>Admin centre</Link>}</nav>
+   <a className="s7-header-cta" href="#bots">Explore bots <span>↗</span></a>
+  </header>
 
-  return (
-    <main className="tw-home" id="home">
-      <header className="tw-header">
-        <Link to="/" className="tw-brand" aria-label="SEVEN 7 home" onClick={closeMenu}>
-          <span className="tw-brand-mark">7</span>
-          <span className="tw-brand-copy"><strong>SEVEN 7</strong><small>TRADEWINNERS AI</small></span>
-        </Link>
+  <section className="s7-hero">
+   <div className="s7-hero-decoration s7-hero-decoration--a">✦</div><div className="s7-hero-decoration s7-hero-decoration--b">✧</div><div className="s7-hero-decoration s7-hero-decoration--c">✦</div>
+   <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Meet your next<br/><em>trading advantage.</em></h1><p className="s7-hero-description">Four dedicated trading workspaces. One beautifully organised platform. Choose the tools you want, then manage your strategy inside its original SEVEN 7 dashboard.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a><a href="#benefits" className="s7-button s7-button--ghost">Discover SEVEN 7</a></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
+   <div className="s7-hero-visual" aria-hidden="true"><div className="s7-hero-halo"/><div className="s7-hero-ring s7-hero-ring--one"/><div className="s7-hero-ring s7-hero-ring--two"/><div className="s7-hero-logo"><b>7</b><span>SEVEN 7</span></div><div className="s7-float-card s7-float-card--top"><span>✦</span> SMART TOOLS</div><div className="s7-float-card s7-float-card--bottom">FOUR BOT WORKSPACES <b>↗</b></div><span className="s7-hero-gift">🎁</span></div>
+   <div className="s7-hero-footer"><span>SEVEN 7 · TRADEWINNERS</span><span>MADE FOR CLARITY. BUILT FOR CONTROL.</span></div>
+  </section>
 
-        <button className="tw-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)}>
-          <span/><span/><span/>
-        </button>
+  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Four dedicated bots</b><small>Each with its own workspace</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
 
-        <nav className={`tw-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
-          <a className="is-active" href="#home" onClick={closeMenu}>Home</a>
-          <a href="#bots" onClick={closeMenu}>Trading bots</a>
-          <a href="#christmas" onClick={closeMenu}>Christmas offers</a>
-          <a href="#about" onClick={closeMenu}>About</a>
-          <a href="#support" onClick={closeMenu}>Support</a>
-          <Link to="/funds" onClick={closeMenu}>Funds History</Link>
-          {isAdmin && <Link to="/smart-trader-admin" onClick={closeMenu}>Admin Centre</Link>}
-        </nav>
+  <section className="s7-bots" id="bots">
+   <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
+   <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
+    <div className="s7-bot-card-top"><span className={'s7-access-tag '+(bot.tier==='FREE'?'is-free':'is-vip')}>{bot.tier==='FREE'?'FREE ACCESS':'VIP WORKSPACE'}</span><span className="s7-card-number">0{index+1}</span></div>
+    <BotArtwork bot={bot}/>
+    <div className="s7-bot-copy"><p>{bot.eyebrow}</p><h3>{bot.title}</h3><span>{bot.description}</span></div>
+    <ul className="s7-feature-list">{bot.features.map(feature=><li key={feature}><i>✓</i>{feature}</li>)}</ul>
+    <button type="button" className="s7-start-button" onClick={()=>void openBot(bot)}><span>Start Bot</span><b>↗</b></button>
+   </article>)}</div>
+  </section>
 
-        <div className="tw-header-actions">
-          <span className="tw-deriv-note"><i/> Connect Deriv inside your workspace</span>
-          <a href="/smart-trader" className="tw-login-link">Open platform <b>↗</b></a>
-        </div>
-      </header>
+  {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>setPendingBot(null)} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">PRIVATE VIP ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>Enter the unique access code issued for this bot. Codes for other bots will not work here.</p><form onSubmit={redeemBotCode}><label htmlFor="s7-vip-code">Bot access code</label><input id="s7-vip-code" type="password" autoComplete="off" value={accessCode} onChange={event=>setAccessCode(event.target.value)} placeholder="Enter your private code" required minLength={20} disabled={accessLocked}/><small className="s7-attempts">🔒 {Math.max(0,3-failedAttempts)} of 3 attempts remaining</small>{accessError&&<small role="alert" className="s7-access-error">{accessError}</small>}{accessLocked&&<p className="s7-access-error" role="alert">You have exceeded 3 attempts. Please contact Customer Care to restore access.</p>}<button type="submit" disabled={accessBusy||accessLocked}>{accessBusy?'VERIFYING CODE…':accessLocked?'ACCESS LOCKED':'UNLOCK AND START BOT'}</button></form><small className="s7-modal-note">Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
 
-      <section className="tw-hero" aria-labelledby="tw-hero-title">
-        <div className="tw-hero-stars" aria-hidden="true">
-          <i className="star star-a">✦</i><i className="star star-b">✧</i><i className="star star-c">✦</i>
-          <i className="star star-d">✧</i><i className="star star-e">✦</i><i className="star star-f">✧</i>
-          <i className="star star-g">✦</i><i className="star star-h">✧</i>
-        </div>
-        <div className="tw-hero-content">
-          <div className="tw-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE SEASON <span>🎄</span></div>
-          <p className="tw-eyebrow">WELCOME TO THE SEVEN 7 EXPERIENCE</p>
-          <h1 id="tw-hero-title">Your trading tools.<br/><em>One bright destination.</em></h1>
-          <p className="tw-hero-description">Explore colourful, purpose-built trading workspaces. Choose a bot, connect your Deriv account securely and manage each strategy in its own dedicated space.</p>
-          <div className="tw-hero-actions">
-            <a className="tw-primary-button" href="#bots">Explore trading bots <span>↗</span></a>
-            <a className="tw-secondary-button" href="#about">Discover SEVEN 7</a>
-          </div>
-          <div className="tw-hero-footnote"><span className="tw-live-dot"/> YOUR WORKSPACES. ONE DESTINATION.</div>
-        </div>
-        <div className="tw-hero-art" aria-hidden="true">
-          <div className="tw-art-glow"/>
-          <div className="tw-art-ring ring-one"/><div className="tw-art-ring ring-two"/>
-          <div className="tw-art-core"><span>7</span><small>SEVEN</small></div>
-          <div className="tw-art-chip chip-top">AI <b>✦</b></div>
-          <div className="tw-art-chip chip-bottom">TRADE SMARTER <b>↗</b></div>
-          <div className="tw-gift gift-one">🎁</div><div className="tw-gift gift-two">✨</div>
-        </div>
-        <div className="tw-hero-bottomline"><span>SEVEN 7 · TRADEWINNERS AI</span><span>BUILT FOR CLARITY. DESIGNED FOR DISCOVERY.</span></div>
-      </section>
+  <section className="s7-benefits" id="benefits"><div className="s7-benefits-heading"><p className="s7-eyebrow">THE SEVEN 7 DIFFERENCE</p><h2>A clearer way to<br/><em>choose your tools.</em></h2><p>Everything is organised around the workspace you choose, without replacing the dashboards and controls you already use.</p></div><div className="s7-benefit-list"><article><span>01</span><div><b>Purpose-built workspaces</b><p>Open the bot you want and work inside its own existing dashboard.</p></div></article><article><span>02</span><div><b>Familiar bot functionality</b><p>Your strategies, settings and execution controls stay where they belong.</p></div></article><article><span>03</span><div><b>Simple platform navigation</b><p>Find your trading tools, support and account resources from one homepage.</p></div></article></div></section>
 
-      <section className="tw-trust-strip" aria-label="Platform highlights">
-        <div><span className="tw-strip-icon">✦</span><p><strong>Purpose-built workspaces</strong><small>Dedicated tools for each strategy</small></p></div>
-        <div><span className="tw-strip-icon">◈</span><p><strong>Your account, your control</strong><small>Connect securely inside each bot</small></p></div>
-        <div><span className="tw-strip-icon">⌁</span><p><strong>One organised platform</strong><small>Find your tools in one place</small></p></div>
-      </section>
+  <section className="s7-christmas" id="christmas"><div className="s7-christmas-stars" aria-hidden="true">✦　✧　🎄　✦　✧</div><div><span className="s7-christmas-label">🎁 SEVEN 7 CHRISTMAS SPECIAL</span><h2>A brighter season.<br/><em>A special VIP offer.</em></h2><p>Celebrate the festive season with special pricing on eligible SEVEN 7 VIP bot subscriptions. Contact our team for details.</p><a href="https://wa.me/254756135373?text=Hello%20SEVEN%207%2C%20please%20share%20the%20Christmas%20VIP%20bot%20offer." target="_blank" rel="noopener noreferrer" className="s7-button s7-button--gold">Explore Christmas offer <b>↗</b></a></div><div className="s7-christmas-art" aria-hidden="true"><span>🎁</span><b>SEASON<br/>OF SPARKLE</b><i>✦</i></div></section>
 
-      <section className="tw-bots-section" id="bots">
-        <div className="tw-section-top">
-          <div><p className="tw-eyebrow">FIND YOUR WORKSPACE</p><h2>Meet the <em>trading bots.</em></h2></div>
-          <p className="tw-section-description">Choose a workspace to view its tools and controls. Each bot keeps its own trading session and settings.</p>
-        </div>
-        <div className="tw-bot-grid">
-          {[bots[0], bots[3], bots[2], bots[1]].map((bot, index) => {
-            const installed = installedBots.includes(bot.title);
-            const progress = installProgress[bot.title];
-            return (
-              <article key={bot.title} className={`tw-bot-card tw-${bot.accent}`}>
-                <div className="tw-bot-card-top">
-                  <span className={'tw-bot-tag tw-tier-' + bot.tier.toLowerCase()}>{bot.tier}</span>
-                  <span className="tw-bot-index">0{index + 1}</span>
-                </div>
-                <div className={'tw-bot-emblem tw-emblem-' + bot.accent} aria-label={bot.title + ' logo'}>
-                  <span>{bot.symbol}</span><i aria-hidden="true"/><small>{bot.title.toUpperCase()}</small>
-                </div>
-                <div className="tw-bot-card-copy">
-                  <p>{bot.eyebrow}</p>
-                  <h3>{bot.title}</h3>
-                  <span className="tw-bot-description">{bot.description}</span><small className="tw-bot-access-note">{bot.tier === "FREE" ? "Free access · No code required" : "VIP access · Individual bot code required"}</small>
-                </div>
-                {installed ? (
-                  <a href={bot.href} className="tw-bot-install-action is-installed"><strong>Explore Bot</strong><span>↗</span></a>
-                ) : (
-                  <button type="button" className="tw-bot-install-action" onClick={() => installBot(bot.title)} disabled={progress !== undefined}>
-                    <strong>{progress !== undefined ? `Preparing · ${progress}%` : `Download ${bot.title}`}</strong><span>{progress !== undefined ? `${progress}%` : '↓'}</span>
-                    {progress !== undefined && <i className="tw-bot-install-progress"><b style={{ width: `${progress}%` }}/></i>}
-                  </button>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      </section>
+  <section className="s7-support" id="support"><div><p className="s7-eyebrow">PERSONAL SUPPORT</p><h2>We're here when<br/><em>you need us.</em></h2><p>Questions about platform access or getting started? Our Customer Care team is ready to help.</p></div><a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer" className="s7-button s7-button--primary">Contact Customer Care <b>↗</b></a></section>
 
-      {pendingBot && <div className="tw-vip-modal-backdrop" role="presentation">
-        <section className="tw-vip-modal" role="dialog" aria-modal="true" aria-labelledby="tw-vip-title">
-          <button type="button" className="tw-vip-close" onClick={() => setPendingBot(null)} aria-label="Close">×</button>
-          <span className="tw-vip-modal-mark" aria-hidden="true">{accessLocked || failedAttempts > 0 ? '🔓' : '🔒'}</span><p className="tw-vip-modal-kicker">PRIVATE VIP ACCESS · {pendingBot.title.toUpperCase()}</p>
-          <h2 id="tw-vip-title">Unlock {pendingBot.title}</h2>
-          <p>Enter the unique access code issued for this bot. Codes for other bots will not work here.</p>
-          <form onSubmit={redeemBotCode}><label htmlFor="tw-vip-code">Bot access code</label>
-            <input id="tw-vip-code" type="password" autoComplete="off" value={accessCode} onChange={event => setAccessCode(event.target.value)} placeholder="Enter your private code" required minLength={20} disabled={accessLocked}/>
-            <small className="tw-vip-attempt-count">🔒 {Math.max(0, 3 - failedAttempts)} of 3 attempts remaining</small>
-            {accessError && <small role="alert">{accessError}</small>}
-            {failedAttempts > 0 && !accessLocked && <p className="tw-vip-broken-lock" role="status">🔓 Padlock broken · Incorrect code. Try again carefully.</p>}
-            {accessLocked && <p className="tw-vip-locked-message" role="alert">🔒 You have exceeded 3 attempts. Please contact Customer Care to restore access.</p>}
-            <button type="submit" disabled={accessBusy || accessLocked}>{accessBusy ? 'VERIFYING CODE…' : accessLocked ? 'ACCESS LOCKED' : 'UNLOCK BOT'}</button>
-          </form><small className="tw-vip-modal-note">Need a code or help unlocking? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small>
-        </section></div>}
-      <section className="tw-christmas tw-christmas-campaign" id="christmas">
-        <div className="tw-campaign-topline"><span>🎄 SEVEN 7 FESTIVE SEASON</span><span>LIMITED-TIME VIP OFFER</span></div>
-        <div className="tw-campaign-layout">
-          <div className="tw-campaign-copy">
-            <span className="tw-christmas-label">🎁 THE SEVEN 7 CHRISTMAS SPECIAL</span>
-            <h2>Give yourself<br/>a brighter <em>trading season.</em></h2>
-            <p>Celebrate the season with special pricing on eligible SEVEN 7 VIP bot subscriptions. Choose your workspace and contact our team to claim the offer.</p>
-            <div className="tw-campaign-price-row">
-              <div className="tw-price-ticket"><small>REGULAR PRICE</small><s>KSh 4,000</s></div>
-              <div className="tw-price-now"><small>FESTIVE OFFER</small><strong>KSh 1,500</strong></div>
-              <span className="tw-discount-sticker">63%<small>OFF</small></span>
-            </div>
-            <a className="tw-christmas-button" href="https://wa.me/254756135373?text=Hello%20SEVEN%207%2C%20I%20would%20like%20to%20claim%20the%20Christmas%20VIP%20bot%20offer." target="_blank" rel="noopener noreferrer">Claim your Christmas offer <b>↗</b></a>
-            <small className="tw-campaign-footnote">Offer applies to eligible VIP bot subscriptions. Diamond Bot remains free. Trading involves risk; no profit is guaranteed.</small>
-          </div>
-          <div className="tw-campaign-photo-wrap">
-            <img src="https://images.pexels.com/photos/5727896/pexels-photo-5727896.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="A family enjoying Christmas preparations together at home" loading="lazy"/>
-            <span className="tw-photo-sticker">MERRY<br/>CHRISTMAS <b>✦</b></span>
-            <div className="tw-photo-caption"><strong>Make room for what matters.</strong><span>Celebrate, connect and share the season.</span></div>
-          </div>
-        </div>
-        <div className="tw-countdown-panel">
-          <div><small>OFFER ENDS</small><strong>23 DECEMBER 2026</strong></div>
-          {offerTimeLeft > 0 ? <div className="tw-countdown-digits" aria-live="off">
-            <span><b>{Math.floor(offerTimeLeft / 86400000)}</b><small>DAYS</small></span>
-            <i>:</i><span><b>{String(Math.floor((offerTimeLeft % 86400000) / 3600000)).padStart(2,'0')}</b><small>HRS</small></span>
-            <i>:</i><span><b>{String(Math.floor((offerTimeLeft % 3600000) / 60000)).padStart(2,'0')}</b><small>MINS</small></span>
-            <i>:</i><span><b>{String(Math.floor((offerTimeLeft % 60000) / 1000)).padStart(2,'0')}</b><small>SECS</small></span>
-          </div> : <strong className="tw-offer-ended">THIS OFFER HAS ENDED</strong>}
-        </div>
-        <div className="tw-offer-ribbon">✦ SPECIAL FESTIVE PRICING ✦ WHILE THE OFFER LASTS ✦</div>
-      </section>
-
-      <section className="tw-about" id="about">
-        <div className="tw-about-mark">7</div>
-        <div className="tw-about-copy"><p className="tw-eyebrow">THE SEVEN 7 PLATFORM</p><h2>Everything starts<br/>with the <em>right workspace.</em></h2><p>SEVEN 7 brings its available trading workspaces together in one clear destination. Account authorization, balances, strategy controls and trade history remain inside their respective bot workspaces.</p></div>
-        <a href="/smart-trader" className="tw-about-link">Enter platform <b>↗</b></a>
-      </section>
-
-      <section className="tw-support" id="support">
-        <div><p className="tw-eyebrow">WE'RE HERE TO HELP</p><h2>Need a hand?</h2><p>For platform assistance, contact the support team directly on WhatsApp.</p></div>
-        <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact Customer Care <b>↗</b></a>
-      </section>
-
-      <footer className="tw-footer">
-        <Link to="/" className="tw-footer-brand"><b>7</b><span>SEVEN 7<small>TRADEWINNERS AI</small></span></Link>
-        <span className="tw-footer-risk">Trading involves risk. No profit is guaranteed.</span>
-        <a href="#home">Back to top ↑</a>
-      </footer>
-
-      <a className="tw-customer-care" href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer" aria-label="Contact SEVEN 7 Customer Care on WhatsApp">
-        <span>SUPPORT</span><span>CUSTOMER</span><span>CARE</span><b>↗</b>
-      </a>
-    </main>
-  );
+  <footer className="s7-footer"><Link to="/" className="s7-brand"><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link><span>Trading involves risk. No profit is guaranteed.</span><a href="#home">Back to top ↑</a></footer>
+  <a className="s7-customer-care" href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer" aria-label="Contact SEVEN 7 Customer Care on WhatsApp"><span>SUPPORT</span><span>CUSTOMER</span><span>CARE</span><b>↗</b></a>
+ </main>;
 };
-
 export default Platform;
