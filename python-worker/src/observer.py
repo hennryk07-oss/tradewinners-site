@@ -61,6 +61,7 @@ def analyze_observation(payload: dict[str, Any]) -> dict[str, Any]:
         "mean_absolute_return": mean_absolute_return,
         "last_digit_counts": digits,
         "market_analysis": analysis,
+        "flash_ai_under7": analysis.pop("flash_ai_under7", None),
         "execution_authority": "none",
         "trade_decision": "not_authorized",
         "message": "Python market analysis completed. No trade was approved or purchased.",
