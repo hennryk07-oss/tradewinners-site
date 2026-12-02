@@ -163,7 +163,7 @@ const Platform = () => {
           <a href="#christmas" onClick={closeMenu}>Christmas offers</a>
           <a href="#about" onClick={closeMenu}>About</a>
           <a href="#support" onClick={closeMenu}>Support</a>
-          <Link to="/funds" onClick={closeMenu}>Commission Centre</Link>
+          <Link to="/funds" onClick={closeMenu}>Funds History</Link>
           {isAdmin && <Link to="/smart-trader-admin" onClick={closeMenu}>Admin Centre</Link>}
         </nav>
 
