@@ -102,13 +102,13 @@ const AppHeader = observer(() => {
             }
         }, 5000);
 
-        if (activeLoginid || !isAuthorizing) {
+        if (activeLoginid || persistedLoginid || !isAuthorizing) {
             if (authTimeout) setAuthTimeout(false);
             clearTimeout(timer);
         }
 
         return () => clearTimeout(timer);
-    }, [isAuthorizing, activeLoginid, setIsAuthorizing, authTimeout, isOAuthPending]);
+    }, [isAuthorizing, activeLoginid, persistedLoginid, setIsAuthorizing, authTimeout, isOAuthPending]);
 
     const handleSignup = useCallback(async () => {
         try {
