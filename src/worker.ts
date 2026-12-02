@@ -472,7 +472,7 @@ export default {
   if (request.method === 'GET') {
    if (url.pathname === '/api/payment-agent-statistics') endpoint = '/payment-agents/v1/agent-statistics';
    else if (url.pathname === '/api/payment-agent-me') endpoint = '/payment-agents/v1/agents/me';
-   else if (url.pathname === '/api/payment-agent-transfers/' + (url.pathname.match(/^\\/api\\/payment-agent-transfers\\/([\\w-]{1,128})$/)?.[1] || '__invalid__')) { const transfer=url.pathname.match(/^\\/api\\/payment-agent-transfers\\/([\\w-]{1,128})$/); if(!transfer)return json({error:'Unknown payment transfer.'},404); endpoint=`/payment-agents/v1/transfer/${transfer[1]}`; }
+   else if (url.pathname.startsWith('/api/payment-agent-transfers/')) { const transferId=url.pathname.slice('/api/payment-agent-transfers/'.length); if(!/^[\w-]{1,128}$/.test(transferId))return json({error:'Unknown payment transfer.'},404); endpoint=\`/payment-agents/v1/transfer/\${transferId}\`; }
    else if (url.pathname === '/api/payment-agents') {
     const currency = (url.searchParams.get('currency') || 'USD').toUpperCase(), country = (url.searchParams.get('country') || 'ke').toLowerCase();
     const page = Math.max(1,Math.min(100,Number(url.searchParams.get('page')||1))), perPage = Math.max(1,Math.min(50,Number(url.searchParams.get('per_page')||50)));
