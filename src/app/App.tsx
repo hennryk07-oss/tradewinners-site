@@ -205,7 +205,7 @@ function App() {
 
                     const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
                     const primeReturnTo = sessionStorage.getItem('seven7_prime_return_to');
-                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even' || strategyReturnTo === '/bots/sniper-direct') {
+                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even' || strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot') {
                         const grantedScopes = String(authInfo.scope || '').split(/[ ,]+/).filter(Boolean);
                         if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting the selected bot.');
                         if (strategyReturnTo === '/diamond-even') localStorage.setItem('seven7_diamond_even_trade_authorized', '1');
@@ -217,14 +217,14 @@ function App() {
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
                     }
-                    window.history.replaceState({}, '', strategyReturnTo === '/bots/sniper-direct' ? strategyReturnTo : '/');
+                    window.history.replaceState({}, '', (strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot') ? strategyReturnTo : '/');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
                     throw new Error('Deriv did not return any active trading accounts for this application.');
                 }
             } catch (error) {
-                if (sessionStorage.getItem('seven7_strategy_return_to') === '/bots/sniper-direct') {
+                if (sessionStorage.getItem('seven7_strategy_return_to') === '/bots/sniper-direct' || sessionStorage.getItem('seven7_strategy_return_to') === '/speed-bot') {
                     sessionStorage.removeItem('seven7_strategy_return_to');
                     window.history.replaceState({}, '', '/bots/sniper-direct');
                     window.dispatchEvent(new PopStateEvent('popstate'));
