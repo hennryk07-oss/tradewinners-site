@@ -108,7 +108,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
             history: { prices: [100.10], times: [now - 1] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-partial-ticks' },
-            tick: { symbol: '1HZ10V', quote: 100.10, epoch: now, pip_size: 2 } });
+            tick: { symbol: '1HZ10V', quote: 100.18, epoch: now, pip_size: 2 } });
 
         const proposals = sent.filter(item => item.proposal === 1);
         expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITEVEN']);
