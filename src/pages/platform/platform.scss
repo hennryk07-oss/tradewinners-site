@@ -224,3 +224,62 @@
   .tw-footer { padding-bottom: 75px; }
 }
 @media(prefers-reduced-motion:reduce) { .tw-customer-care { transition: none; } }
+
+
+/* SEVEN 7 Christmas 2026 campaign — homepage only */
+.tw-christmas-campaign {
+  display:block; min-height:0; margin:0 clamp(14px,5vw,75px) 66px;
+  padding:28px clamp(20px,4vw,58px) 0; border-radius:22px;
+  background:radial-gradient(ellipse at 8% 8%,#e12e48 0%,#a91d3c 28%,#123c4b 75%,#0c3041 100%);
+  box-shadow:0 22px 55px #16394a22;
+}
+.tw-campaign-topline { display:flex; justify-content:space-between; gap:12px; color:#ffe2a8; font-size:9px; font-weight:900; letter-spacing:.16em; }
+.tw-campaign-layout { display:grid; grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); align-items:center; gap:30px; padding:27px 0 25px; }
+.tw-campaign-copy { position:relative; z-index:2; }
+.tw-campaign-copy h2 { margin:17px 0 12px; color:#fff; font:900 clamp(34px,4vw,53px)/1.04 Manrope,sans-serif; letter-spacing:-.06em; }
+.tw-campaign-copy h2 em { color:#ffe0a0; font-style:normal; }
+.tw-campaign-copy>p { max-width:470px; color:#f2dce0; font-size:12px; line-height:1.8; }
+.tw-campaign-price-row { display:flex; align-items:center; gap:12px; margin:23px 0 17px; }
+.tw-price-ticket,.tw-price-now { min-width:115px; display:flex; flex-direction:column; gap:5px; padding:10px 13px; border-radius:10px; background:#ffffff13; border:1px solid #ffffff42; }
+.tw-price-ticket small,.tw-price-now small { color:#f5c9c9; font-size:7px; font-weight:900; letter-spacing:.12em; }
+.tw-price-ticket s { color:#fff; font:800 18px Manrope; text-decoration-thickness:2px; text-decoration-color:#ff9c9c; }
+.tw-price-now { background:#fff4d7; border:2px solid #ffdb8a; box-shadow:0 7px 20px #0002; transform:rotate(-2deg); }
+.tw-price-now small { color:#8b4b2b; }
+.tw-price-now strong { color:#c02c42; font:900 24px Manrope; letter-spacing:-.05em; white-space:nowrap; }
+.tw-discount-sticker { width:68px; height:68px; flex:0 0 68px; display:flex; flex-direction:column; align-items:center; justify-content:center; border:2px dashed #fff; border-radius:50%; outline:3px solid #f5bd43; background:#e92e4d; color:#fff; font:900 20px Manrope; line-height:1; transform:rotate(11deg); box-shadow:0 6px 18px #0003; }
+.tw-discount-sticker small { margin-top:3px; font-size:10px; letter-spacing:.12em; }
+.tw-campaign-copy .tw-christmas-button { margin-top:2px; background:#ffdc91; color:#273849!important; }
+.tw-campaign-footnote { display:block; max-width:430px; margin-top:13px; color:#e8cbd0; font-size:8px; line-height:1.6; }
+.tw-campaign-photo-wrap { min-height:350px; position:relative; overflow:visible; border:6px solid #fff; border-radius:23px; background:#e6ddd1; box-shadow:0 23px 45px #071d2b77; transform:rotate(1deg); }
+.tw-campaign-photo-wrap>img { width:100%; height:350px; display:block; object-fit:cover; object-position:center 42%; border-radius:16px; }
+.tw-photo-sticker { position:absolute; top:-20px; right:-17px; width:92px; height:92px; display:flex; flex-direction:column; align-items:center; justify-content:center; border:3px dashed #fff; border-radius:50%; outline:4px solid #e8bd4f; background:#e52c49; color:#fff; text-align:center; font:900 13px/1.05 Manrope; transform:rotate(10deg); box-shadow:0 8px 20px #071d2b55; }
+.tw-photo-sticker b { margin-top:4px; color:#ffe7a6; font-size:18px; }
+.tw-photo-caption { position:absolute; left:13px; right:13px; bottom:13px; display:flex; flex-direction:column; gap:4px; padding:13px 15px; border:1px solid #ffffff65; border-radius:11px; color:#fff; background:#102d3dcc; backdrop-filter:blur(10px); }
+.tw-photo-caption strong { font:800 17px Manrope; }.tw-photo-caption span { color:#e8eff2; font-size:9px; }
+.tw-countdown-panel { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:16px 0 17px; border-top:1px solid #ffffff3b; }
+.tw-countdown-panel>div:first-child { display:flex; flex-direction:column; gap:5px; }.tw-countdown-panel>div:first-child small { color:#ffdb91; font-size:7px; font-weight:900; letter-spacing:.17em; }.tw-countdown-panel>div:first-child strong { color:#fff; font:900 14px Manrope; letter-spacing:.06em; }
+.tw-countdown-digits { display:flex; align-items:center; gap:10px; color:#ffdf9c; }
+.tw-countdown-digits span { min-width:42px; display:flex; flex-direction:column; align-items:center; gap:2px; padding:7px 8px; border:1px solid #ffffff40; border-radius:8px; background:#ffffff12; }
+.tw-countdown-digits b { color:#fff; font:900 22px Manrope; font-variant-numeric:tabular-nums; }.tw-countdown-digits small { color:#f3cdd2; font-size:6px; font-weight:900; letter-spacing:.12em; }.tw-countdown-digits i { font-style:normal; font-weight:900; }
+.tw-offer-ended { color:#ffe1a0; font:900 15px Manrope; }
+.tw-offer-ribbon { margin:0 -1px; padding:12px 8px; border-top:1px solid #ffffff30; color:#ffe2a8; text-align:center; font-size:8px; font-weight:900; letter-spacing:.2em; }
+.tw-bot-card .tw-bot-tag.tw-tier-vip { background:#fff0d5; color:#a35b17; border:1px solid #f5d29b; }
+@media(max-width:900px) {
+ .tw-campaign-layout { grid-template-columns:1fr; gap:25px; }
+ .tw-campaign-copy { max-width:650px; }.tw-campaign-photo-wrap { min-height:310px; }
+ .tw-campaign-photo-wrap>img { height:310px; }
+}
+@media(max-width:600px) {
+ .tw-christmas-campaign { margin:0 12px 46px; padding:20px 17px 0; border-radius:17px; }
+ .tw-campaign-topline { font-size:7px; letter-spacing:.1em; }
+ .tw-campaign-layout { padding:23px 0 18px; gap:23px; }
+ .tw-campaign-copy h2 { font-size:36px; }.tw-campaign-copy>p { font-size:10px; }
+ .tw-campaign-price-row { gap:8px; flex-wrap:wrap; }.tw-price-ticket,.tw-price-now { min-width:102px; padding:9px 10px; }.tw-price-ticket s { font-size:16px; }.tw-price-now strong { font-size:21px; }
+ .tw-discount-sticker { width:59px; height:59px; flex-basis:59px; font-size:17px; }.tw-discount-sticker small { font-size:9px; }
+ .tw-campaign-photo-wrap { min-height:255px; border-width:4px; border-radius:17px; }.tw-campaign-photo-wrap>img { height:255px; border-radius:12px; }
+ .tw-photo-sticker { width:76px; height:76px; right:-10px; top:-14px; font-size:11px; }.tw-photo-caption { left:8px; right:8px; bottom:8px; padding:10px; }.tw-photo-caption strong { font-size:14px; }
+ .tw-countdown-panel { align-items:flex-start; flex-direction:column; gap:12px; }
+ .tw-countdown-digits { width:100%; justify-content:space-between; gap:5px; }.tw-countdown-digits span { min-width:0; flex:1; padding:7px 4px; }.tw-countdown-digits b { font-size:19px; }
+ .tw-offer-ribbon { font-size:6px; letter-spacing:.12em; }
+}
+@media(prefers-reduced-motion:reduce) { .tw-campaign-photo-wrap,.tw-price-now,.tw-discount-sticker,.tw-photo-sticker { transform:none; } }
