@@ -467,7 +467,7 @@ export default {
   const authorization = request.headers.get('Authorization');
   if (!authorization?.startsWith('Bearer ') || authorization.length > 8192) return json({ error: 'Connect your Deriv account with payment permission to continue.' }, 401);
   const paymentToken = authorization.slice(7).trim();
-  if (!paymentToken || /\\s/.test(paymentToken)) return json({ error: 'Invalid Deriv payment authorization. Reconnect your account.' }, 401);
+  if (!paymentToken || /\s/.test(paymentToken)) return json({ error: 'Invalid Deriv payment authorization. Reconnect your account.' }, 401);
   let endpoint: string, method: 'GET'|'POST' = 'GET', body: unknown;
   if (request.method === 'GET') {
    if (url.pathname === '/api/payment-agent-statistics') endpoint = '/payment-agents/v1/agent-statistics';
