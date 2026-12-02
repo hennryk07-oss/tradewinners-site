@@ -195,6 +195,10 @@ export class StrategyBotSession {
     /** Persisted independently so an acknowledged streak reset never erases daily PnL. */
     private persistedLossStreak: number | null = null;
     private lastExecutionLatencyMs: number | null = null;
+    /** Flash Python observer is shadow-only and must never delay proposal or buy handling. */
+    private flashPythonLastObservedCount = 0;
+    private flashPythonLastObservedAt = 0;
+    private flashPythonObservationInFlight = false;
 
     constructor(
         strategyId: NewStrategyId,
@@ -232,6 +236,8 @@ export class StrategyBotSession {
         if (!/^[A-Z0-9_]+$/.test(symbol) || !DEFAULT_MARKET_REGISTRY.some(item => item.symbol === symbol)) return;
         this.preferredMarket = symbol;
         this.selectedMarket = symbol;
+        this.flashPythonLastObservedCount = 0;
+        this.flashPythonLastObservedAt = 0;
         this.publish();
     }
 
@@ -396,9 +402,14 @@ export class StrategyBotSession {
         const scan = this.scanner.handleMessage(data, this.send);
         if (data.msg_type === 'tick' && scan !== null) {
             this.lastLiveTickAt = Date.now();
+            // Flash Python receives bounded shadow telemetry asynchronously. It cannot
+            // gate, delay, authorize, or submit a Deriv proposal or purchase.
+            const tickSymbol = String(data.tick?.symbol ?? '');
+            if (this.strategyId === 'over2' && tickSymbol && tickSymbol === this.selectedMarket) {
+                this.observeFlashPythonInBackground(tickSymbol);
+            }
             // A changed live tick never predicts parity. The final pre-buy gate checks that
             // the paired quote timestamp still matches the latest accepted tick.
-
         }
         // Historical, discovery and contract-availability responses never authorize an entry.
         if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal();
@@ -1125,6 +1136,41 @@ export class StrategyBotSession {
             portfolioReady: this.portfolioReady,
             liveTick: this.active && Date.now() - this.lastLiveTickAt <= 3000,
             selectedDigit: isFlashComboTrigger ? latest!.digit : null,
+        });
+    }
+
+    private observeFlashPythonInBackground(symbol: string): void {
+        if (this.flashPythonObservationInFlight || this.strategyId !== 'over2') return;
+        const ticks = this.scanner.getSamples(symbol)
+            .filter(sample => Number.isFinite(sample.quote) && Number.isFinite(sample.epoch) &&
+                Number.isInteger(sample.digit) && sample.digit >= 0 && sample.digit <= 9)
+            .slice(-120);
+        if (ticks.length < 30) return;
+        const now = Date.now();
+        const newSamples = ticks.length - this.flashPythonLastObservedCount;
+        if (this.flashPythonLastObservedCount > 0 && newSamples < 10 && now - this.flashPythonLastObservedAt < 5000) return;
+
+        this.flashPythonLastObservedCount = ticks.length;
+        this.flashPythonLastObservedAt = now;
+        this.flashPythonObservationInFlight = true;
+        const payload = {
+            strategy_id: 'flash-ai-under7',
+            account_type: this.accountType,
+            symbol,
+            contract_type: 'DIGITUNDER',
+            currency: this.currency,
+            stake: this.config?.stake ?? 0.35,
+            ticks,
+        };
+        // Intentionally do not await: Python availability/latency must never affect live execution.
+        void fetch('/api/flash-ai/python-shadow', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(2500),
+        }).catch(() => undefined).finally(() => {
+            this.flashPythonObservationInFlight = false;
         });
     }
 

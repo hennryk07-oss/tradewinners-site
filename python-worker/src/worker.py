@@ -23,7 +23,7 @@ class Tick(BaseModel):
 
 class SmartTraderObservation(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    strategy_id: Literal["smart-trader-diamond"]
+    strategy_id: Literal["smart-trader-diamond", "flash-ai-under7"]
     account_type: Literal["demo", "real"]
     symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
     contract_type: str = Field(min_length=2, max_length=40, pattern=r"^[A-Z_]+$")
@@ -44,6 +44,16 @@ def health():
 
 @app.post("/v1/smart-trader/observe")
 def observe(request: SmartTraderObservation):
+    try:
+        return analyze_observation(request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/v1/flash-ai/observe")
+def observe_flash_ai(request: SmartTraderObservation):
+    if request.strategy_id != "flash-ai-under7" or request.contract_type != "DIGITUNDER":
+        raise HTTPException(status_code=422, detail="Flash AI observer accepts only the Under 7 shadow strategy")
     try:
         return analyze_observation(request.model_dump())
     except ValueError as exc:

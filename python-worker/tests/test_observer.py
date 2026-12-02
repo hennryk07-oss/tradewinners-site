@@ -57,3 +57,24 @@ def test_observer_rejects_invalid_tick_values():
             "account_type": "real", "symbol": "R_100", "contract_type": "CALL",
             "ticks": [{"quote": float("nan"), "digit": 1, "epoch": 1}],
         })
+
+
+
+def test_flash_ai_observer_reports_under7_telemetry_without_execution_authority():
+    result = analyze_observation({
+        "strategy_id": "flash-ai-under7",
+        "account_type": "demo",
+        "symbol": "1HZ10V",
+        "contract_type": "DIGITUNDER",
+        "currency": "USD",
+        "stake": 0.35,
+        "ticks": [
+            {"quote": 100.1 + index * 0.001, "digit": index % 10, "epoch": index}
+            for index in range(60)
+        ],
+    })
+    assert result["strategy_id"] == "flash-ai-under7"
+    assert result["flash_ai_under7"]["recent_digit_count"] == 40
+    assert result["flash_ai_under7"]["latest_digit"] == 9
+    assert result["execution_authority"] == "none"
+    assert result["trade_decision"] == "not_authorized"

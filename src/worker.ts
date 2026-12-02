@@ -297,6 +297,35 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
  } catch { return json({ error: 'Cloudflare Python parity analysis is temporarily unavailable.' }, 503); }
 }
 
+
+async function flashPythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (url.pathname !== '/api/flash-ai/python-shadow') return null;
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!(await hasVipBotAccess(request, env, 'flash-ai')) && !(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Flash AI VIP access required.' }, 401);
+ const body = await readJson(request, 80000);
+ if (!body || body.strategy_id !== 'flash-ai-under7' ||
+     !['demo', 'real'].includes(String(body.account_type)) ||
+     typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
+     body.contract_type !== 'DIGITUNDER' ||
+     typeof body.currency !== 'string' || !/^[A-Z_]{2,12}$/.test(body.currency) ||
+     !Number.isFinite(Number(body.stake)) || Number(body.stake) <= 0 || Number(body.stake) > 1000 ||
+     !Array.isArray(body.ticks) || body.ticks.length < 30 || body.ticks.length > 120 ||
+     body.ticks.some((tick: any) => !tick || !Number.isFinite(Number(tick.quote)) || Number(tick.quote) <= 0 ||
+       !Number.isInteger(tick.digit) || tick.digit < 0 || tick.digit > 9 ||
+       !Number.isInteger(tick.epoch) || tick.epoch < 0)) {
+  return json({ error: 'Invalid Flash AI Python observation.' }, 400);
+ }
+ try {
+  const upstream = await env.PYTHON_ENGINE.fetch(new Request('https://python-engine/v1/flash-ai/observe', {
+   method: 'POST', headers: { 'content-type': 'application/json', 'accept': 'application/json' }, body: JSON.stringify(body),
+  }));
+  const responseBody = await upstream.text();
+  if (responseBody.length > 30000) return json({ error: 'Python Flash AI observation response was too large.' }, 502);
+  return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'Flash AI Python background engine is temporarily unavailable.' }, 503); }
+}
+
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-shadow') return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
@@ -451,6 +480,8 @@ export default {
   if (pythonReconciliationResponse) return pythonReconciliationResponse;
   const evenOddPythonAnalysisResponse = await evenOddPythonAnalysisApi(request, env, url);
   if (evenOddPythonAnalysisResponse) return evenOddPythonAnalysisResponse;
+  const flashPythonResponse = await flashPythonShadowApi(request, env, url);
+  if (flashPythonResponse) return flashPythonResponse;
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
   if (url.pathname.startsWith('/api/seven7/')) return json({ error: 'SEVEN 7 account login and email services have been retired.' }, 410);
