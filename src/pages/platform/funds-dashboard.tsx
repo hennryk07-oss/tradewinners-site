@@ -6,6 +6,18 @@ import './funds-dashboard.scss';
 type Wallet = { id?: string; wallet_id?: string; type?: string; wallet_type?: string; currency?: string; balance?: string | number; amount?: string | number };
 type Agent = { id: number | string; name?: string; nickname?: string; information?: string; phone_numbers?: string[]; payment_methods?: unknown[]; supported_payment_methods?: unknown[]; withdrawal_minimum?: string | null; withdrawal_maximum?: string | null; withdrawal_commission?: number | null };
 const TOKEN_KEY = 'seven7_payment_access_token';
+const TOKEN_EXPIRES_KEY = 'seven7_payment_access_token_expires_at';
+const getPaymentToken = () => {
+    const token = getPaymentToken();
+    if (!token) return null;
+    const expiresAt = Number(sessionStorage.getItem(TOKEN_EXPIRES_KEY));
+    if (Number.isFinite(expiresAt) && expiresAt > 0 && Date.now() >= expiresAt * 1000) {
+        sessionStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(TOKEN_EXPIRES_KEY);
+        return null;
+    }
+    return token;
+};
 
 const unwrapArray = (payload: any, keys: string[]) => {
     const data = payload?.data ?? payload;
@@ -21,7 +33,7 @@ const explicitMpesa = (agent: Agent) => {
 const errorMessage = (payload: any) => payload?.error || payload?.errors?.[0]?.detail?.message || payload?.errors?.[0]?.message || payload?.errors?.[0]?.code || 'Deriv request failed. Please try again.';
 
 const FundsDashboard = () => {
-    const [connected, setConnected] = useState(Boolean(sessionStorage.getItem(TOKEN_KEY)));
+    const [connected, setConnected] = useState(Boolean(getPaymentToken()));
     const [wallets, setWallets] = useState<Wallet[]>([]);
     const [transactions, setTransactions] = useState<any[]>([]);
     const [agents, setAgents] = useState<Agent[]>([]);
@@ -50,7 +62,7 @@ const FundsDashboard = () => {
     }, []);
 
     const loadData = useCallback(async () => {
-        const token = sessionStorage.getItem(TOKEN_KEY);
+        const token = getPaymentToken();
         if (!token) { setConnected(false); return; }
         setLoading(true);
         setError('');
@@ -88,7 +100,7 @@ const FundsDashboard = () => {
 
     const requestCode = async () => {
         if (!agentId || !amount || Number(amount) <= 0) { setError('Choose an M-Pesa-listed agent and enter a valid amount.'); return; }
-        const token = sessionStorage.getItem(TOKEN_KEY);
+        const token = getPaymentToken();
         if (!token) { setError('Connect Deriv payment access first.'); return; }
         setBusy(true); setError(''); setNotice('');
         try {
@@ -108,7 +120,7 @@ const FundsDashboard = () => {
     const submitWithdrawal = async () => {
         if (!/^\d{6}$/.test(verificationCode)) { setError('Enter the 6-digit verification code from Deriv.'); return; }
         if (!window.confirm(`Withdraw ${amount} ${currency} from your Deriv wallet through the selected payment agent? The agent settles the equivalent value to you outside Deriv.`)) return;
-        const token = sessionStorage.getItem(TOKEN_KEY);
+        const token = getPaymentToken();
         if (!token) { setError('Connect Deriv payment access first.'); return; }
         setBusy(true); setError(''); setNotice('');
         try {
