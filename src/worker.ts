@@ -471,6 +471,8 @@ export default {
   let endpoint: string, method: 'GET'|'POST' = 'GET', body: unknown;
   if (request.method === 'GET') {
    if (url.pathname === '/api/payment-agent-statistics') endpoint = '/payment-agents/v1/agent-statistics';
+   else if (url.pathname === '/api/payment-agent-me') endpoint = '/payment-agents/v1/agents/me';
+   else if (url.pathname.startsWith('/api/payment-agent-transfers/')) { const transferId=url.pathname.slice('/api/payment-agent-transfers/'.length); if(!/^[\w-]{1,128}$/.test(transferId))return json({error:'Unknown payment transfer.'},404); endpoint='/payment-agents/v1/transfer/' + transferId; }
    else if (url.pathname === '/api/payment-agents') {
     const currency = (url.searchParams.get('currency') || 'USD').toUpperCase(), country = (url.searchParams.get('country') || 'ke').toLowerCase();
     const page = Math.max(1,Math.min(100,Number(url.searchParams.get('page')||1))), perPage = Math.max(1,Math.min(50,Number(url.searchParams.get('per_page')||50)));
@@ -486,12 +488,18 @@ export default {
     else { const agent=url.pathname.match(/^\/api\/payment-agents\/([0-9]+)$/); if(!agent)return json({error:'Unknown payment endpoint.'},404); endpoint=`/payment-agents/v1/agents/${agent[1]}`; }
    }
   } else if(request.method==='POST') {
-   method='POST'; if(url.pathname!=='/api/payment-agent-withdrawal-code'&&url.pathname!=='/api/payment-agent-withdraw')return json({error:'Method not allowed for this payment endpoint.'},405);
+   method='POST'; if(url.pathname!=='/api/payment-agent-withdrawal-code'&&url.pathname!=='/api/payment-agent-withdraw'&&url.pathname!=='/api/payment-agent-transfer')return json({error:'Method not allowed for this payment endpoint.'},405);
    try{body=await request.json();}catch{return json({error:'Invalid JSON request body.'},400);}
    const data=(body as {data?:Record<string,unknown>})?.data;
-   if(!data||typeof data!=='object'||!Number.isInteger(Number(data.agent_id))||Number(data.agent_id)<1||typeof data.amount!=='string'||!/^(?:0|[1-9]\d{0,13})(?:\.\d{1,18})?$/.test(data.amount)||typeof data.currency!=='string'||!/^[A-Z_]{1,18}$/.test(data.currency))return json({error:'Invalid agent, amount or currency.'},400);
-   if(url.pathname==='/api/payment-agent-withdrawal-code')endpoint='/payment-agents/v1/withdraw/verification_code';
-   else {if(typeof data.verification_code!=='string'||!/^[0-9]{6}$/.test(data.verification_code))return json({error:'Enter the 6-digit Deriv verification code.'},400);if(typeof data.request_id!=='string'||!/^[\w-]{1,128}$/.test(data.request_id))return json({error:'A valid unique request ID is required.'},400);endpoint='/payment-agents/v1/withdraw';}
+   if(!data||typeof data!=='object'||typeof data.amount!=='string'||!/^(?:0|[1-9]\d{0,13})(?:\.\d{1,18})?$/.test(data.amount)||typeof data.currency!=='string'||!/^[A-Z_]{1,18}$/.test(data.currency))return json({error:'Invalid amount or currency.'},400);
+   if(url.pathname==='/api/payment-agent-transfer') {
+    if(typeof data.to_nickname!=='string'||!/^[A-Za-z0-9_-]{2,50}$/.test(data.to_nickname)||typeof data.dry_run!=='boolean'||(!data.dry_run&&(typeof data.request_id!=='string'||!/^[\w-]{1,128}$/.test(data.request_id))))return json({error:'A valid customer Deriv nickname, explicit dry-run setting and unique live-transfer request ID are required.'},400);
+    endpoint='/payment-agents/v1/transfer';
+   } else {
+    if(!Number.isInteger(Number(data.agent_id))||Number(data.agent_id)<1)return json({error:'A valid payment-agent ID is required.'},400);
+    if(url.pathname==='/api/payment-agent-withdrawal-code')endpoint='/payment-agents/v1/withdraw/verification_code';
+    else {if(typeof data.verification_code!=='string'||!/^[0-9]{6}$/.test(data.verification_code))return json({error:'Enter the 6-digit Deriv verification code.'},400);if(typeof data.request_id!=='string'||!/^[\w-]{1,128}$/.test(data.request_id))return json({error:'A valid unique request ID is required.'},400);endpoint='/payment-agents/v1/withdraw';}
+   }
   } else return json({error:'Method not allowed.'},405);
   try {
    const upstream=await fetch(`${DERIV_API}${endpoint}`,{method,headers:{Authorization:authorization,Accept:'application/json',...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:JSON.stringify(body)}:{})});

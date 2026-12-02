@@ -168,7 +168,7 @@ const FundsDashboard = () => {
         <main className='seven-funds'>
             <header className='seven-funds__nav'>
                 <Link to='/' className='seven-funds__brand'><img src='/seven7-logo.svg' alt='SEVEN 7' /></Link>
-                <nav><Link to='/'>Home</Link><Link to='/bot'>Trading bot</Link><a href='#withdraw'>Withdraw</a></nav>
+                <nav><Link to='/'>Home</Link><Link to='/bot'>Trading bot</Link><Link to='/agent-portal'>Agent portal</Link><a href='#withdraw'>Withdraw</a></nav>
                 <span className='seven-funds__secure'>DERIV PAYMENT ACCESS</span>
             </header>
             <section className='seven-funds__intro'>
@@ -188,7 +188,7 @@ const FundsDashboard = () => {
                         <span className='seven-funds__card-label'>DEPOSIT · M-PESA</span><h2>Fund your Deriv wallet</h2><p>Choose an approved agent whose Deriv profile explicitly lists M-Pesa. Share your Deriv account nickname with the agent and confirm their rate, fees and settlement instructions before paying.</p>
                         <div className='seven-funds__agent-list'>{agents.length ? agents.slice(0, 5).map(agent => <div key={agent.id}><b>{agent.name || agent.nickname || `Agent #${agent.id}`}</b><small>{agent.nickname ? `Deriv nickname: ${agent.nickname}` : 'Contact agent for details'}{agent.phone_numbers?.length ? ` · ${agent.phone_numbers.join(', ')}` : ''}</small></div>) : <p>No Kenya agents explicitly listing M-Pesa were returned for {currency}. Try refreshing or check the directory.</p>}</div>
                         <p className='seven-funds__fineprint'>Deposits are initiated by the approved payment agent into your Deriv wallet; SEVEN 7 does not collect or hold your money.</p>
-                        <Link to='/#payment-agents'>Open full agent directory ↗</Link>
+                        <Link to='/#payment-agents'>Open full agent directory ↗</Link><p><Link to='/agent-portal'>Are you a Deriv-listed payment agent? Open the agent portal ↗</Link></p>
                     </article>
                     <article className='seven-funds__action-card seven-funds__action-card--withdraw' id='withdraw'>
                         <span className='seven-funds__card-label'>WITHDRAW · M-PESA</span><h2>Withdraw through an agent</h2><p>Deriv sends a one-time verification code directly to the email address registered on your Deriv account. Enter that code here only after checking the selected agent and amount. Your Deriv wallet is debited when the withdrawal is accepted; the agent then pays you outside Deriv.</p>
