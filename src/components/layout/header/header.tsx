@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
 import { generateOAuthURL } from '@/components/shared';
+import { getAuthInfo, getDefaultAuthInfo } from '@/external/deriv-core';
 import Button from '@/components/shared_ui/button';
 import useActiveAccount from '@/hooks/api/account/useActiveAccount';
 import { useApiBase } from '@/hooks/useApiBase';
@@ -10,6 +11,7 @@ import { useStore } from '@/hooks/useStore';
 import { navigateToTransfer } from '@/utils/transfer-utils';
 import { Localize } from '@deriv-com/translations';
 import { Header, useDevice, Wrapper } from '@deriv-com/ui';
+import { useLocation } from 'react-router';
 import { AppLogo } from '../app-logo';
 import AccountSwitcher from './account-switcher';
 import MenuItems from './menu-items';
@@ -18,7 +20,9 @@ import './header.scss';
 
 const AppHeader = observer(() => {
     const { isDesktop } = useDevice();
+    const location = useLocation();
     const { isAuthorizing, activeLoginid, setIsAuthorizing, authData } = useApiBase();
+    const [persistedLoginid, setPersistedLoginid] = useState('');
     const { client } = useStore() ?? {};
     const [authTimeout, setAuthTimeout] = useState(false);
     const is_account_regenerating = client?.is_account_regenerating || false;
@@ -38,6 +42,31 @@ const AppHeader = observer(() => {
     });
 
     const handleLogout = useLogout();
+
+    // The header's WebSocket observable can be temporarily empty while a bot route
+    // initializes its own connection. Treat a still-valid route-specific OAuth
+    // token plus the persisted active login ID as a linked account, without
+    // changing the token used by any bot or initiating another OAuth flow.
+    const syncPersistedSession = useCallback(() => {
+        // Smart Trader keeps its own token for its bot socket. The header may
+        // still use the primary platform token to recognize the signed-in user.
+        const auth = getAuthInfo() ?? getDefaultAuthInfo();
+        const loginid = localStorage.getItem('active_loginid') || '';
+        const isTokenValid = Boolean(auth?.access_token && (!auth.expires_at || Date.now() < auth.expires_at * 1000));
+        setPersistedLoginid(isTokenValid ? loginid : '');
+    }, []);
+
+    useEffect(() => {
+        syncPersistedSession();
+        window.addEventListener('storage', syncPersistedSession);
+        window.addEventListener('seven7-deriv-authorized', syncPersistedSession);
+        window.addEventListener('tw-smarttrader-authorized', syncPersistedSession);
+        return () => {
+            window.removeEventListener('storage', syncPersistedSession);
+            window.removeEventListener('seven7-deriv-authorized', syncPersistedSession);
+            window.removeEventListener('tw-smarttrader-authorized', syncPersistedSession);
+        };
+    }, [location.pathname, activeLoginid, syncPersistedSession]);
 
     // Clear OAuth-pending flag once the account is set (auth succeeded)
     // or after a generous timeout in case something goes wrong.
@@ -69,19 +98,19 @@ const AppHeader = observer(() => {
         if (isOAuthPending) return;
 
         const timer = setTimeout(() => {
-            if (isAuthorizing && !activeLoginid) {
+            if (isAuthorizing && !activeLoginid && !persistedLoginid) {
                 setAuthTimeout(true);
                 setIsAuthorizing(false);
             }
         }, 5000);
 
-        if (activeLoginid || !isAuthorizing) {
+        if (activeLoginid || persistedLoginid || !isAuthorizing) {
             if (authTimeout) setAuthTimeout(false);
             clearTimeout(timer);
         }
 
         return () => clearTimeout(timer);
-    }, [isAuthorizing, activeLoginid, setIsAuthorizing, authTimeout, isOAuthPending]);
+    }, [isAuthorizing, activeLoginid, persistedLoginid, setIsAuthorizing, authTimeout, isOAuthPending]);
 
     const handleSignup = useCallback(async () => {
         try {
@@ -163,11 +192,22 @@ const AppHeader = observer(() => {
                     );
                 }
             }
+            // A valid persisted session may outlive this route's transient WebSocket state.
+            // Keep the account linked instead of presenting a second login prompt.
+            else if (persistedLoginid && !is_account_regenerating) {
+                if (position === 'right' || (position === 'left' && !isDesktop)) {
+                    return (
+                        <div className='auth-actions'>
+                            <span className='account-info'>Deriv account linked · {persistedLoginid}</span>
+                        </div>
+                    );
+                }
+            }
             // Show login button only when fully settled (not during OAuth flow)
             else if (
                 position === 'right' &&
                 !isOAuthPending &&
-                ((!is_account_regenerating && !isAuthorizing && !activeLoginid) || authTimeout)
+                ((!is_account_regenerating && !isAuthorizing && !activeLoginid && !persistedLoginid) || (authTimeout && !persistedLoginid))
             ) {
                 // Disable auth buttons until the OAuth app id is configured, so the
                 // click handlers (which would otherwise log "Failed to generate OAuth
@@ -215,6 +255,7 @@ const AppHeader = observer(() => {
             isAuthorizing,
             isDesktop,
             activeLoginid,
+            persistedLoginid,
             client,
             activeAccount,
             authTimeout,

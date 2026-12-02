@@ -81,11 +81,7 @@ export function clearSmartTraderAuthInfo(): void {
   sessionStorage.removeItem(SMART_TRADER_AUTH_INFO_KEY);
 }
 
-export function getAuthInfo(): AuthInfo | null {
-  const isSmartTrader = typeof window !== 'undefined' &&
-    (window.location.pathname === '/smart-trader' || window.location.pathname === '/en/logged_inws.html');
-  if (isSmartTrader) return getSmartTraderAuthInfo();
-
+export function getDefaultAuthInfo(): AuthInfo | null {
   const raw = localStorage.getItem(AUTH_INFO_KEY);
   if (!raw) return null;
 
@@ -94,6 +90,14 @@ export function getAuthInfo(): AuthInfo | null {
     return null; // Expired access token without a refresh credential
   }
   return authInfo;
+}
+
+export function getAuthInfo(): AuthInfo | null {
+  const isSmartTrader = typeof window !== 'undefined' &&
+    (window.location.pathname === '/smart-trader' || window.location.pathname === '/en/logged_inws.html');
+  if (isSmartTrader) return getSmartTraderAuthInfo();
+
+  return getDefaultAuthInfo();
 }
 
 export function clearAuthInfo(): void {
