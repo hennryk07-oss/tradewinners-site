@@ -219,12 +219,12 @@ export default function SpinBot() {
           stageRef.current = 'idle';
           setReady(true);
           setStatus(won ? 'WIN · contract settled' : 'LOSS · contract settled');
+          // Render the confirmed Deriv settlement immediately; wheel landing is visual only.
           if (resultTimeoutRef.current !== null) window.clearTimeout(resultTimeoutRef.current);
-          resultTimeoutRef.current = window.setTimeout(() => {
-            setResult({ digit, won, pnl });
-            setIsSpinning(false);
-            playResultSound(won);
-          }, 5500);
+          resultTimeoutRef.current = null;
+          setResult({ digit, won, pnl });
+          setIsSpinning(false);
+          playResultSound(won);
           if (message.subscription?.id) ws.send(JSON.stringify({ forget: message.subscription.id }));
           const sl = Number(settingsRef.current.stopLoss);
           const tp = Number(settingsRef.current.takeProfit);
@@ -367,6 +367,24 @@ export default function SpinBot() {
           <span>{isSpinning ? 'SPINNING' : result ? (result.won ? 'WIN 🏆' : 'LOSS') : 'SPIN'}</span>
         </button>
       </div>
+      {result && (
+        <section className={`seven-spin__result-dashboard ${result.won ? 'is-win' : 'is-loss'}`} aria-live="polite" aria-atomic="true">
+          <div className="seven-spin__result-heading">
+            <strong>{result.won ? 'WIN 🏆' : 'LOSS'}</strong>
+            <span>{result.digit === null ? 'Contract settled' : `Settled digit · ${result.digit}`}</span>
+          </div>
+          <div className="seven-spin__profit-roll">
+            <span className="seven-spin__profit-label">{result.won ? 'PROFIT MADE' : 'AMOUNT LOST'}</span>
+            <strong key={`${result.pnl}-${result.digit}`}>
+              {result.pnl > 0 ? '+' : ''}{result.pnl.toFixed(2)} {account?.currency || 'USD'}
+            </strong>
+          </div>
+          <div className="seven-spin__session-total">
+            <span>SESSION PROFIT / LOSS</span>
+            <strong>{sessionNet > 0 ? '+' : ''}{sessionNet.toFixed(2)} {account?.currency || 'USD'}</strong>
+          </div>
+        </section>
+      )}
       {settingsOpen && (
         <div className="seven-spin__scrim" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSettingsOpen(false); }}>
           <section className="seven-spin__settings" role="dialog" aria-modal="true" aria-labelledby="seven-spin-settings-title">
