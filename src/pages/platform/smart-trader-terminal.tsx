@@ -376,7 +376,7 @@ const SmartTrader = () => {
             if (data.msg_type === 'contracts_for' && data.contracts_for) {
                 const types = (data.contracts_for.available || []).map((item: any) => item.contract_type).filter((value: unknown): value is string => typeof value === 'string');
                 setAvailableContractTypes(types);
-                if (types.length) setContractType(current => types.includes(current) ? current : types[0]);
+                if (types.length && !speedBotMode) setContractType(current => types.includes(current) ? current : types[0]);
             }
             if (data.msg_type === 'balance' && data.balance) {
                 const amount = Number(data.balance.balance);
@@ -412,7 +412,7 @@ const SmartTrader = () => {
                     epoch: Number(times[index] || 0),
                 })).filter(item => Number.isFinite(item.quote)).slice(-600);
                 setTickCount(samples.current.length);
-                hybridAIAnalysis.current = runBackgroundIntelligence(samples.current, {
+                hybridAIAnalysis.current = speedBotMode ? null : runBackgroundIntelligence(samples.current, {
                     strategyId: 'smart-trader',
                     connected: true,
                     portfolioReady: portfolioClearRef.current,
@@ -441,7 +441,7 @@ const SmartTrader = () => {
                 const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
                 samples.current = [...samples.current, sample].slice(-600);
                 const activeOptions = latestOptions.current;
-                hybridAIAnalysis.current = runBackgroundIntelligence(samples.current, {
+                hybridAIAnalysis.current = speedBotMode ? null : runBackgroundIntelligence(samples.current, {
                     strategyId: 'smart-trader',
                     connected: true,
                     portfolioReady: portfolioClearRef.current,
@@ -505,13 +505,15 @@ const SmartTrader = () => {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
                         : isWinningDigitForContract(current.contractType, latestLiveSample.digit, current.barrier)));
-                    const finalSniperCheck = evaluateHybridAIBackground(samples.current, {
-                        connected: true,
-                        portfolioReady: portfolioClearRef.current,
-                        liveTick: true,
-                        selectedDigit: cursorStillGreen && latestLiveSample ? latestLiveSample.digit : null,
-                    });
-                    hybridAIAnalysis.current = finalSniperCheck;
+                    if (!speedBotMode) {
+                        const finalSniperCheck = evaluateHybridAIBackground(samples.current, {
+                            connected: true,
+                            portfolioReady: portfolioClearRef.current,
+                            liveTick: true,
+                            selectedDigit: cursorStillGreen && latestLiveSample ? latestLiveSample.digit : null,
+                        });
+                        hybridAIAnalysis.current = finalSniperCheck;
+                    }
                     const finalTickAge = latestLiveSample ? Date.now() / 1000 - latestLiveSample.epoch : Infinity;
                     const finalGreenStillFresh = Boolean(latestLiveSample && finalTickAge >= -2 && finalTickAge <= 2);
                     if (!cursorStillGreen || !finalGreenStillFresh) {
@@ -907,7 +909,7 @@ const SmartTrader = () => {
         running.current = true;
         setIsRunning(true);
         setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Live digit trigger armed · requesting a quote on the next valid cursor tick' : 'Requesting a live Deriv quote now');
-        setSniperStatus(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine active · scanning live 0–9 sequence' : 'Timing monitor active');
+        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : ['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine active · scanning live 0–9 sequence' : 'Timing monitor active');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
         // Digit Over/Under waits for a live setup digit plus a confirming tick; it never buys immediately on Start.
         if (!['DIGITOVER', 'DIGITUNDER'].includes(contractType)) requestProposalRef.current();
@@ -937,7 +939,7 @@ const SmartTrader = () => {
             </section>
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
-                    <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>SmartTrader Diamond ticket</h2></div></div>
+                    <div className='smart-trader__ticket-head'><span>ST</span><div><small>TRADE SETTINGS</small><h2>{speedBotMode ? 'SPEED BOT ticket' : 'SmartTrader Diamond ticket'}</h2></div></div>
                     <div className='diamond-dashboard__market-pickers'>
                         <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
                         {!speedBotMode && <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{(availableContractTypes.length ? availableContractTypes : CONTRACTS.map(item => item.value)).map(value => { const item = CONTRACTS.find(option => option.value === value); return <option key={value} value={value}>{item?.label || value.replace(/([A-Z])/g, ' $1').trim()}</option>; })}</select></label>}
