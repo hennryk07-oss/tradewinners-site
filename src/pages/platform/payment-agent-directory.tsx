@@ -10,8 +10,6 @@ type Agent = {
     phone_numbers?: string[];
     supported_payment_methods?: unknown[];
     payment_methods?: unknown[];
-    deposit_commission?: number | null;
-    withdrawal_commission?: number | null;
     withdrawal_minimum?: string | null;
     withdrawal_maximum?: string | null;
 };
@@ -177,8 +175,7 @@ const PaymentAgentDirectory = () => {
                         {agent.nickname && <p className='seven-pa__nickname'>Deriv nickname: <b>{agent.nickname}</b></p>}
                         <p>{agent.information || 'Deriv-listed payment agent.'}</p>
                         {agent.phone_numbers?.length ? <p className='seven-pa__phone'>Contact: {agent.phone_numbers.join(' · ')}</p> : null}
-                        <p className='seven-pa__terms'>Deposit fee: {agent.deposit_commission == null ? 'Ask agent' : `${agent.deposit_commission}%`} · Withdrawal fee: {agent.withdrawal_commission == null ? 'Ask agent' : `${agent.withdrawal_commission}%`}</p>
-                        <p className='seven-pa__terms'>Withdrawal limits: {agent.withdrawal_minimum || 'Not listed'} – {agent.withdrawal_maximum || 'Not listed'} {currency}</p>
+                                                <p className='seven-pa__terms'>Withdrawal limits: {agent.withdrawal_minimum || 'Not listed'} – {agent.withdrawal_maximum || 'Not listed'} {currency}</p>
                         <div className='seven-pa__agent-foot'>Confirm the exchange rate, fees, limits and settlement time with the agent before proceeding.</div>
                     </article>
                 ))}
