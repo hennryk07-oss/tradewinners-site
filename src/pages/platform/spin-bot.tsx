@@ -343,7 +343,7 @@ export default function SpinBot() {
 
   const resetSession = () => { if (busyRef.current || isSpinning || manualReviewRequired) return; sessionNetRef.current = 0; setSessionNet(0); setSessionStopped(false); setResult(null); setError(''); setStatus('Session risk limits reset'); };
   const changeAccountMode = (mode: 'demo' | 'real') => {
-    if (busyRef.current) return;
+    if (busyRef.current || manualReviewRequired) return;
     const restoredNet = (() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + mode)) || 0; } catch { return 0; } })();
     const restoredStop = (() => { try { return localStorage.getItem('seven7_spin_bot_stopped_' + mode) === '1'; } catch { return false; } })();
     sessionNetRef.current = restoredNet; setSessionNet(restoredNet); setSessionStopped(restoredStop);
@@ -387,7 +387,7 @@ export default function SpinBot() {
                 <span>{connected && ready ? 'Connected · one trade per spin · 1 tick' : 'Deriv connection required · 1 tick per spin'}</span>
                 <button type="button" onClick={authorize} disabled={connecting}>{connecting ? 'CONNECTING…' : connected ? 'REAUTHORIZE DERIV' : 'CONNECT DERIV'}</button>
               </div>
-              <div className="seven-spin__risk"><span>Session P/L: {sessionNet.toFixed(2)} {account?.currency || 'USD'}</span><span>{sessionStopped ? 'Risk limit reached' : 'Stop loss and take profit pause new spins'}</span><button type="button" onClick={resetSession} disabled={busyRef.current}>Reset session limits</button></div>
+              <div className="seven-spin__risk"><span>Session P/L: {sessionNet.toFixed(2)} {account?.currency || 'USD'}</span><span>{sessionStopped ? 'Risk limit reached' : 'Stop loss and take profit pause new spins'}</span><button type="button" onClick={resetSession} disabled={manualReviewRequired || isSpinning}>Reset session limits</button>{manualReviewRequired && <strong>Manual contract review required before resetting.</strong>}</div>
               {error && <p className="seven-spin__error">{error}</p>}
             </div>
           </section>
