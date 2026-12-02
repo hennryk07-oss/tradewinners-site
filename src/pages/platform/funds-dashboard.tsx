@@ -112,7 +112,7 @@ const FundsDashboard = () => {
             const payload = await response.json();
             if (!response.ok || payload?.errors?.length) throw new Error(errorMessage(payload));
             setCodeSent(true);
-            setNotice('Deriv sent a one-time verification code to your registered contact. Enter it below to continue.');
+            setNotice('Deriv has emailed a one-time verification code to the email address registered on your Deriv account. Check your inbox (and spam folder), then enter the code here. SEVEN 7 does not receive or store that email.');
         } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not request a verification code.'); }
         finally { setBusy(false); }
     };
@@ -170,12 +170,12 @@ const FundsDashboard = () => {
                         <Link to='/#payment-agents'>Open full agent directory ↗</Link>
                     </article>
                     <article className='seven-funds__action-card seven-funds__action-card--withdraw' id='withdraw'>
-                        <span className='seven-funds__card-label'>WITHDRAW · M-PESA</span><h2>Withdraw through an agent</h2><p>Deriv first sends a one-time code to your registered contact. Your Deriv wallet is debited when the withdrawal is accepted; the agent then pays you outside Deriv.</p>
+                        <span className='seven-funds__card-label'>WITHDRAW · M-PESA</span><h2>Withdraw through an agent</h2><p>Deriv sends a one-time verification code directly to the email address registered on your Deriv account. Enter that code here only after checking the selected agent and amount. Your Deriv wallet is debited when the withdrawal is accepted; the agent then pays you outside Deriv.</p>
                         <label>Wallet currency<select value={currency} onChange={event => { setCurrency(event.target.value); setCodeSent(false); }}><option value='USD'>USD</option><option value='KES'>KES</option><option value='EUR'>EUR</option><option value='GBP'>GBP</option></select></label>
                         <label>Payment agent<select value={agentId} onChange={event => { setAgentId(event.target.value); setCodeSent(false); }}><option value=''>Choose an M-Pesa-listed agent</option>{agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name || agent.nickname || `Agent #${agent.id}`}</option>)}</select></label>
                         <label>Amount<input inputMode='decimal' value={amount} onChange={event => setAmount(event.target.value)} placeholder='Enter amount' /></label>
                         {!codeSent ? <button disabled={busy || !agentId || !amount} onClick={() => void requestCode()}>{busy ? 'Requesting code…' : 'Send Deriv verification code'}</button> : <><label>6-digit verification code<input inputMode='numeric' maxLength={6} value={verificationCode} onChange={event => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder='000000' /></label><button disabled={busy || verificationCode.length !== 6} onClick={() => void submitWithdrawal()}>{busy ? 'Submitting…' : 'Confirm withdrawal'}</button></>}
-                        <p className='seven-funds__fineprint'>Check the agent's published withdrawal limits and fees before requesting a code. Never share your Deriv password or verification code with an agent.</p>
+                        <p className='seven-funds__fineprint'>Check the agent's published withdrawal limits and fees before requesting a code. Deriv emails the verification code directly to you. Enter it only in this SEVEN 7 cashier form to submit your request to Deriv; never send it to the agent or SEVEN 7 support. SEVEN 7 does not hold funds.</p>
                     </article>
                 </section>
                 <section className='seven-funds__transactions'>
