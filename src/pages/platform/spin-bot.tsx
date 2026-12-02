@@ -43,11 +43,12 @@ export default function SpinBot() {
   const [isSpinning, setIsSpinning] = useState(false);
   const [wheelRotation, setWheelRotation] = useState(0);
   const [result, setResult] = useState<{ digit: number; won: boolean; pnl: number } | null>(null);
-  const [sessionNet, setSessionNet] = useState(0);
-  const sessionNetRef = useRef(0);
+  const [sessionNet, setSessionNet] = useState(() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + settings.accountMode)) || 0; } catch { return 0; } });
+  const sessionNetRef = useRef(sessionNet);
   const restoringRef = useRef(false);
   const [wheelFast, setWheelFast] = useState(false);
-  const [sessionStopped, setSessionStopped] = useState(false);
+  const [sessionStopped, setSessionStopped] = useState(() => { try { return localStorage.getItem('seven7_spin_bot_stopped_' + settings.accountMode) === '1'; } catch { return false; } });
+  const [manualReviewRequired, setManualReviewRequired] = useState(false);
   const [status, setStatus] = useState('Connect a Deriv account in Settings');
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
@@ -64,6 +65,7 @@ export default function SpinBot() {
 
   useEffect(() => { settingsRef.current = settings; try { localStorage.setItem('seven7_spin_bot_settings', JSON.stringify(settings)); } catch { /* Settings remain available in this page. */ } }, [settings]);
   useEffect(() => { accountRef.current = account; }, [account]);
+  useEffect(() => { try { localStorage.setItem('seven7_spin_bot_net_' + settings.accountMode, String(sessionNet)); localStorage.setItem('seven7_spin_bot_stopped_' + settings.accountMode, sessionStopped ? '1' : '0'); } catch { /* Risk state remains active in memory for this page. */ } }, [sessionNet, sessionStopped, settings.accountMode]);
 
   const stopSpinSound = useCallback(() => {
     if (soundTimerRef.current !== null) window.clearInterval(soundTimerRef.current);
