@@ -50,7 +50,6 @@ export default function EvenOddDashboard() {
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const winAudioRef = useRef<HTMLAudioElement | null>(null);
   const lossAudioRef = useRef<HTMLAudioElement | null>(null);
-  const lastSoundOutcomeRef = useRef('');
 
   const playFlashOutcomeSound = (outcome: 'win' | 'loss') => {
     const audio = outcome === 'win' ? winAudioRef.current : lossAudioRef.current;
