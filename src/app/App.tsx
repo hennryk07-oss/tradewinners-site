@@ -109,9 +109,6 @@ function App() {
         const handleCallback = async () => {
             const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1';
             const smartTraderAuthorizationPending = sessionStorage.getItem('tw_smarttrader_oauth_pending') === '1';
-            const preservedBotAuth = paymentAuthorizationPending
-                ? ['auth_info', 'deriv_accounts', 'active_loginid', 'account_type'].map(key => [key, localStorage.getItem(key)] as const)
-                : null;
             try {
                 const authInfo = await handleOAuthCallback(window.location.href, paymentAuthorizationPending ? {
                     clientId: DERIV_APP_ID,
@@ -221,11 +218,6 @@ function App() {
                 }
                 console.error('OAuth callback error:', error);
             } finally {
-                // Payment-only OAuth must never replace or clear the bot's existing trade session.
-                preservedBotAuth?.forEach(([key, value]) => {
-                    if (value === null) localStorage.removeItem(key);
-                    else localStorage.setItem(key, value);
-                });
                 cleanupUrl(smartTraderAuthorizationPending ? getSmartTraderRedirectUri() : window.location.origin);
             }
         };
