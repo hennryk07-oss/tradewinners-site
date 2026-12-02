@@ -113,7 +113,12 @@ function App() {
                 ? ['auth_info', 'deriv_accounts', 'active_loginid', 'account_type'].map(key => [key, localStorage.getItem(key)] as const)
                 : null;
             try {
-                const authInfo = await handleOAuthCallback(window.location.href, smartTraderAuthorizationPending ? {
+                const authInfo = await handleOAuthCallback(window.location.href, paymentAuthorizationPending ? {
+                    clientId: DERIV_APP_ID,
+                    redirectUri: window.location.origin,
+                    scopes: 'payment',
+                    storageKey: 'payment',
+                } : smartTraderAuthorizationPending ? {
                     clientId: SMART_TRADER_APP_ID,
                     redirectUri: getSmartTraderRedirectUri(),
                     scopes: 'trade',
@@ -132,6 +137,7 @@ function App() {
                         window.dispatchEvent(new Event('seven7-payment-auth-failed'));
                     } else {
                         sessionStorage.setItem('seven7_payment_access_token', authInfo.access_token);
+                        sessionStorage.setItem('seven7_payment_access_token_expires_at', String(authInfo.expires_at));
                         sessionStorage.removeItem('seven7_payment_auth_error');
                         window.dispatchEvent(new Event('seven7-payment-authorized'));
                     }
