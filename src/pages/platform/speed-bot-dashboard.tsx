@@ -27,7 +27,7 @@ export default function SpeedBotDashboard() {
   const accountRef = useRef<DerivAccount|null>(null);
   const runningRef = useRef(false);
   const lastTriggerEpochRef = useRef<number|null>(null);
-  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const dispatchBurstRef = useRef<(epoch:number)=>void>(()=>{});\n  const symbolRef = useRef(symbol);\n  const runsRef = useRef(runs);\n  const stakeRef = useRef(stake);\n  symbolRef.current = symbol; runsRef.current = runs; stakeRef.current = stake;
 
   const connect = useCallback(async () => {
     let auth = getAuthInfo();
@@ -49,14 +49,14 @@ export default function SpeedBotDashboard() {
       if(socketRef.current!==ws)return;
       try {
         const msg=JSON.parse(String(event.data));
-        if(msg.msg_type!=='tick'||msg.tick?.symbol!==symbol)return;
+        if(msg.msg_type!=='tick'||msg.tick?.symbol!==symbolRef.current)return;
         const quote=Number(msg.tick.quote), pip=Number(msg.tick.pip_size);
         if(!Number.isFinite(quote)||!Number.isInteger(pip))return;
         const finalDigit=Number(quote.toFixed(pip).replace('.','').slice(-1));
         setDigit(finalDigit); setHistory(old=>[finalDigit,...old].slice(0,24));
         if(runningRef.current && finalDigit===9 && msg.tick.epoch!==lastTriggerEpochRef.current){
           lastTriggerEpochRef.current=msg.tick.epoch;
-          void dispatchBurst(msg.tick.epoch);
+          dispatchBurstRef.current(msg.tick.epoch);
         }
       }catch{/* Ignore malformed frames. */}
     };
@@ -69,7 +69,7 @@ export default function SpeedBotDashboard() {
     const id='speed9_'+selected.account_id+'_'+epoch+'_'+index;
     setResults(old=>old.map(x=>x.id===id?{...x,status:'buying',detail:'Sending BUY request…'}:x));
     try {
-      const response=await fetch('/api/speed-bot/execute/'+selected.account_type,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account_id:selected.account_id,symbol,stake:unitStake,idempotency_key:id,signal_id:'speed9_'+epoch+'_'+index})});
+      const response=await fetch('/api/speed-bot/execute/'+selected.account_type,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account_id:selected.account_id,symbol:symbolRef.current,stake:unitStake,idempotency_key:id,signal_id:'speed9_'+epoch+'_'+index})});
       const body=await response.json();
       const latency=Math.round(performance.now()-started);
       const status:RunResult['status']=body?.order_submitted===true?'confirmed':body?.order?.status==='UNKNOWN'?'unknown':'failed';
@@ -95,7 +95,7 @@ export default function SpeedBotDashboard() {
     setStatus('Burst requests completed · review each broker result below.');
   };
 
-  const start=()=>{if(!connected||!account){setError('Connect an account first.');return;}if(!Number.isFinite(Number(stake))||Number(stake)<=0){setError('Enter a valid stake.');return;}lastTriggerEpochRef.current=null;runningRef.current=true;setRunning(true);setError('');setStatus('ARMED · same-tick trigger is digit 9.');};
+  dispatchBurstRef.current = (epoch:number) => { void dispatchBurst(epoch); };\n\n  const start=()=>{if(!connected||!account){setError('Connect an account first.');return;}if(!Number.isFinite(Number(stake))||Number(stake)<=0){setError('Enter a valid stake.');return;}lastTriggerEpochRef.current=null;runningRef.current=true;setRunning(true);setError('');setStatus('ARMED · same-tick trigger is digit 9.');};
   const stop=()=>{runningRef.current=false;setRunning(false);setStatus('Emergency STOP · no new bursts will be triggered. In-flight broker requests may still complete.');};
   useEffect(()=>{void connect().catch(e=>setError(e instanceof Error?e.message:'Could not connect Deriv account.'));return()=>{runningRef.current=false;socketRef.current?.close();socketRef.current=null;};},[]);
   useEffect(()=>{const ws=socketRef.current;if(ws?.readyState===WebSocket.OPEN){ws.send(JSON.stringify({forget_all:'ticks'}));ws.send(JSON.stringify({ticks:symbol,subscribe:1}));}},[symbol]);
