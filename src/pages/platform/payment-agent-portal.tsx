@@ -43,8 +43,8 @@ const PaymentAgentPortal = () => {
     const [amount, setAmount] = useState('');
     const [currency, setCurrency] = useState('USD');
     const [dryRunPassed, setDryRunPassed] = useState(false);
-    const [requestId, setRequestId] = useState('');
-    const [transferStatus, setTransferStatus] = useState('');
+    const [requestId, setRequestId] = useState(() => sessionStorage.getItem('seven7_agent_last_transfer_request_id') || '');
+    const [transferStatus, setTransferStatus] = useState(() => sessionStorage.getItem('seven7_agent_last_transfer_status') || '');
     const [checking, setChecking] = useState(false);
 
     const connect = useCallback(async () => {
@@ -101,12 +101,19 @@ const PaymentAgentPortal = () => {
         if (!token) { setError('Connect the agent’s own Deriv payment account first.'); return; }
         if (!validTransfer) { setError('Enter the customer’s Deriv nickname and a valid transfer amount.'); return; }
         if (!dryRun && !window.confirm(`Send ${amount} ${currency} from your Deriv payment-agent wallet to ${nickname.trim()}? Deriv will process the transfer. Confirm the customer and amount carefully.`)) return;
+        const liveRequestId = dryRun ? undefined : `seven7-agent-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        if (liveRequestId) {
+            setRequestId(liveRequestId);
+            sessionStorage.setItem('seven7_agent_last_transfer_request_id', liveRequestId);
+            setTransferStatus('submitting');
+            sessionStorage.setItem('seven7_agent_last_transfer_status', 'submitting');
+        }
         setBusy(true); setError(''); setNotice('');
         try {
             const response = await fetch('/api/payment-agent-transfer', {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ data: { to_nickname: nickname.trim(), amount, currency, dry_run: dryRun } }),
+                body: JSON.stringify({ data: { to_nickname: nickname.trim(), amount, currency, dry_run: dryRun, ...(liveRequestId ? { request_id: liveRequestId } : {}) } }),
             });
             const payload = await response.json();
             if (!response.ok || payload?.errors?.length) throw new Error(messageOf(payload));
@@ -118,11 +125,17 @@ const PaymentAgentPortal = () => {
                 setNotice('Deriv validated this transfer in dry-run mode. No money has moved. Review the recipient and amount, then choose Send real transfer when ready.');
             } else {
                 setDryRunPassed(false);
+                const confirmedRequestId = String(data?.request_id || data?.id || liveRequestId || '');
                 setTransferStatus(status);
-                setRequestId(String(data?.request_id || data?.id || ''));
+                setRequestId(confirmedRequestId);
+                if (confirmedRequestId) sessionStorage.setItem('seven7_agent_last_transfer_request_id', confirmedRequestId);
+                sessionStorage.setItem('seven7_agent_last_transfer_status', status);
                 setNotice(`Deriv returned transfer status: ${status}.${data?.request_id ? ` Request ID: ${data.request_id}.` : ''} Any M-Pesa settlement remains a separate arrangement between agent and customer.`);
             }
-        } catch (cause) { setError(cause instanceof Error ? cause.message : 'Deriv transfer could not be processed.'); }
+        } catch (cause) {
+            if (!dryRun && liveRequestId) setError(`The transfer request may have reached Deriv, but the response was not confirmed. Do not submit it again yet. Check request ID ${liveRequestId} using Refresh transfer status.`);
+            else setError(cause instanceof Error ? cause.message : 'Deriv transfer could not be processed.');
+        }
         finally { setBusy(false); }
     };
 
@@ -138,6 +151,7 @@ const PaymentAgentPortal = () => {
             const data = payload?.data ?? payload;
             const status = String(data?.status || 'pending');
             setTransferStatus(status);
+            sessionStorage.setItem('seven7_agent_last_transfer_status', status);
             setNotice(`Deriv transfer ${requestId}: ${status}. This is the status reported by Deriv.`);
         } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not refresh transfer status.'); }
         finally { setChecking(false); }
