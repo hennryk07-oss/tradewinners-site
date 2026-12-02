@@ -14,6 +14,15 @@ const initialSnapshot: StrategyBotSnapshot = {
   completedTrades: 0, consecutiveLosses: 0, dailyNet: 0, lastReason: 'Connect a Deriv account to begin.', history: [],
 };
 
+type FlashRunStats = {
+  completedTrades: number;
+  net: number;
+  history: StrategyBotSnapshot['history'];
+  lastContractId: string;
+};
+
+const emptyFlashRunStats = (): FlashRunStats => ({ completedTrades: 0, net: 0, history: [], lastContractId: '' });
+
 type BotSettings = {
   stake: string;
   stopLoss: string;
@@ -38,6 +47,9 @@ export default function EvenOddDashboard() {
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [accounts, setAccounts] = useState<DerivAccount[]>([]);
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
+  const [runStats, setRunStats] = useState<FlashRunStats>(emptyFlashRunStats);
+  const runStatsRef = useRef<FlashRunStats>(emptyFlashRunStats());
+  const startingRunRef = useRef(false);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
   const [selectedMarket, setSelectedMarket] = useState('1HZ10V');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -83,6 +95,21 @@ export default function EvenOddDashboard() {
   const lastOutcomeContractRef = useRef('');
   const targetSessionWasActive = useRef(false);
   const targetCelebrationShown = useRef(false);
+
+  const publishFlashSnapshot = useCallback((next: StrategyBotSnapshot) => {
+    setSnapshot(next);
+    if (startingRunRef.current) return;
+    const latest = next.history[0];
+    if (!latest || latest.contractId === runStatsRef.current.lastContractId) return;
+    const updated: FlashRunStats = {
+      completedTrades: runStatsRef.current.completedTrades + 1,
+      net: runStatsRef.current.net + latest.pnl,
+      history: [latest, ...runStatsRef.current.history].slice(0, 50),
+      lastContractId: latest.contractId,
+    };
+    runStatsRef.current = updated;
+    setRunStats(updated);
+  }, []);
 
   const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
     if (connectionTimeoutRef.current !== null) { window.clearTimeout(connectionTimeoutRef.current); connectionTimeoutRef.current = null; }
@@ -145,7 +172,7 @@ export default function EvenOddDashboard() {
         reconnectAttemptsRef.current = 0;
         if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
         setError('');
-        const session = new StrategyBotSession('over2', ws, setSnapshot, selected.account_id, selected.account_type);
+        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type);
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
@@ -183,7 +210,7 @@ export default function EvenOddDashboard() {
         }, delay);
       }
     }
-  }, [selectedMarket]);
+  }, [selectedMarket, publishFlashSnapshot]);
 
   const restoreSession = useCallback(async () => {
     if (restoringRef.current) return;
@@ -307,6 +334,16 @@ export default function EvenOddDashboard() {
     setSettings(previous => ({ ...previous, [key]: value }));
   };
 
+  const resetFlashRunStats = () => {
+    const lastSettledContractId = snapshot.history[0]?.contractId ?? '';
+    const fresh = { ...emptyFlashRunStats(), lastContractId: lastSettledContractId };
+    runStatsRef.current = fresh;
+    setRunStats(fresh);
+    lastOutcomeContractRef.current = lastSettledContractId;
+    setTradeOutcome(null);
+    if (outcomeTimerRef.current !== null) { window.clearTimeout(outcomeTimerRef.current); outcomeTimerRef.current = null; }
+  };
+
   const startBot = () => {
     primeFlashAudio();
     if (!tradeAuthorized) {
@@ -340,7 +377,10 @@ export default function EvenOddDashboard() {
     )) return;
     setError('');
     setStopRequested(false);
+    startingRunRef.current = true;
     const result = sessionRef.current.start(accountMode, config);
+    if (result.started) resetFlashRunStats();
+    startingRunRef.current = false;
     setStatus(result.started ? 'BOT RUNNING · ' + accountMode.toUpperCase() : 'START BLOCKED');
     if (!result.started) setError(result.reason);
   };
@@ -431,11 +471,11 @@ export default function EvenOddDashboard() {
         <section className="seven-even-odd__white-panel">
           <div className="seven-even-odd__tabs" role="tablist" aria-label="Flash AI views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
-            <div className="seven-even-odd__primary-stat"><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></div>
+            <div className="seven-even-odd__primary-stat"><small>COMPLETED TRADES</small><strong>{runStats.completedTrades}</strong></div>
             <div className="seven-even-odd__primary-stat"><small>CURRENT STAKE</small><strong>{'$' + Number(settings.stake || 0).toFixed(2)}</strong></div>
-            <div className="seven-even-odd__primary-stat"><small>TOTAL PROFIT</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{(snapshot.dailyNet >= 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div>
+            <div className="seven-even-odd__primary-stat"><small>TOTAL PROFIT</small><strong className={runStats.net >= 0 ? 'positive' : 'negative'}>{(runStats.net >= 0 ? '+' : '-') + '$' + Math.abs(runStats.net).toFixed(2)}</strong></div>
             <div className="seven-even-odd__detail-grid">
-              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a fresh live quote'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet === 0 ? '—' : (snapshot.dailyNet > 0 ? '+' : '-') + '$' + Math.abs(snapshot.dailyNet).toFixed(2)}</strong></article>
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a fresh live quote'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={runStats.net >= 0 ? 'positive' : 'negative'}>{runStats.net === 0 ? '—' : (runStats.net > 0 ? '+' : '-') + '$' + Math.abs(runStats.net).toFixed(2)}</strong></article>
             </div>
             <section className="seven-even-odd__market-prices">
               <div className="seven-even-odd__market-prices-head"><div><small>LIVE VOLATILITY INDEX PRICES</small><span>SELECT A MARKET TO TRADE</span></div><b>{snapshot.marketPrices?.filter(item => item.latestQuote !== null).length || 0} / 13 LIVE</b></div>
@@ -449,7 +489,7 @@ export default function EvenOddDashboard() {
                 })}
               </div>
             </section>
-          </> : <div className="seven-even-odd__history-view"><div className="seven-even-odd__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{snapshot.history.length} records</strong></div>{snapshot.history.length ? snapshot.history.map(item => <div className="seven-even-odd__history-row" key={item.contractId}><span><b>{item.contractType}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + '$' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-even-odd__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
+          </> : <div className="seven-even-odd__history-view"><div className="seven-even-odd__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{runStats.history.length} records</strong></div>{runStats.history.length ? runStats.history.map(item => <div className="seven-even-odd__history-row" key={item.contractId}><span><b>{item.contractType}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + '$' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-even-odd__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>
         <Link className="seven-even-odd__back" to="/">← Back to SEVEN 7 homepage</Link>
       </div>
