@@ -16,6 +16,7 @@ import {
 } from '@/flash-bot/intelligence/smart-trader-engine';
 import { type HybridAIAnalysisSnapshot } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligence/speed-bot-execution-engine';
+import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
@@ -37,7 +38,6 @@ const MARKETS = [
     { value: '1HZ30V', label: 'Volatility 30 (1s)' },
     { value: '1HZ50V', label: 'Volatility 50 (1s)' },
     { value: '1HZ75V', label: 'Volatility 75 (1s)' },
-    { value: '1HZ90V', label: 'Volatility 90 (1s)' },
     { value: '1HZ100V', label: 'Volatility 100 (1s)' },
 ];
 const CONTRACTS = ([
@@ -147,6 +147,7 @@ const SmartTrader = () => {
     const [error, setError] = useState('');
     const [contractConfirmation, setContractConfirmation] = useState<ContractConfirmation | null>(null);
     const [speedExecutionStatus, setSpeedExecutionStatus] = useState('Waiting for a fresh digit 9 trigger…');
+    const [speedAiVisible, setSpeedAiVisible] = useState(false);
     const [targetCompleteOpen, setTargetCompleteOpen] = useState(false);
     const marketRef = useRef(market);
     const currencyRef = useRef(currency);
@@ -244,6 +245,7 @@ const SmartTrader = () => {
         // A purchase already accepted by Deriv cannot be cancelled here; it is still reconciled
         // and settled, but no subsequent proposal will be submitted.
         running.current = false;
+        if (speedBotMode) setSpeedAiVisible(false);
         pendingProposal.current = false;
         pendingProposalId.current = 0;
         const activeProposalSubscription = proposalSubscriptionId.current;
@@ -466,6 +468,7 @@ const SmartTrader = () => {
                 previousLiveDigit.current = digit;
                 const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
                 samples.current = [...samples.current, sample].slice(-600);
+                if (speedBotMode) runSpeedBotBackgroundEngines(sample, samples.current);
                 const activeOptions = latestOptions.current;
                 hybridAIAnalysis.current = speedBotMode ? null : runBackgroundIntelligence(samples.current, {
                     strategyId: 'smart-trader',
@@ -498,7 +501,7 @@ const SmartTrader = () => {
                             // Trigger on the exact live tick that touches the user's selected digit.
                             // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
-                            if (speedBotMode) speedTriggerEpoch.current = sample.epoch;
+                            if (speedBotMode) { speedTriggerEpoch.current = sample.epoch; setSpeedAiVisible(false); }
                             const message = speedBotMode ? 'SPEED BOT digit 9 trigger · requesting UNDER 8 one-tick proposal' : `Winning digit ${digit} touched by live cursor · requesting immediate Deriv proposal`;
                             setSniperStatus(message);
                             setSignal(message);
@@ -685,6 +688,7 @@ const SmartTrader = () => {
                     time: new Date().toLocaleTimeString(),
                 }, ...rows].slice(0, 50));
                 openTrade.current = null;
+                if (speedBotMode && running.current) setSpeedAiVisible(true);
                 portfolioClearRef.current = false;
                 send({ portfolio: 1, req_id: ++reqId.current });
                 send({ balance: 1, subscribe: 1, req_id: ++reqId.current });
@@ -963,6 +967,7 @@ const SmartTrader = () => {
         speedTriggerEpoch.current = null;
         running.current = true;
         setIsRunning(true);
+        if (speedBotMode) { setSpeedAiVisible(true); setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…'); }
         setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Live digit trigger armed · requesting a quote on the next valid cursor tick' : 'Requesting a live Deriv quote now');
         setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : ['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine active · scanning live 0–9 sequence' : 'Timing monitor active');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
@@ -1016,8 +1021,7 @@ const SmartTrader = () => {
                     <label>{speedBotMode ? 'TARGET PROFIT:' : 'FIXED SESSION PROFIT TARGET'} ({currency}) · {speedBotMode ? 'STOP BOT WHEN REACHED' : 'OPTIONAL'}<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' disabled={speedBotMode && isRunning} placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
                     <label>{speedBotMode ? 'MAXIMUM SEQUENTIAL STRIKES' : 'MAXIMUM TRADES PER SESSION'}<input type='number' min='1' max='100' step='1' disabled={speedBotMode && isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
-                    {speedBotMode && <p className='smart-trader__quote-status'>MULTI-STRIKE MODE · one order per fresh digit-9 tick · next strike waits for settlement · maximum {maxTrades || '0'} completed trades · no parallel buys</p>}
-                    <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Fixed stake · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>
+                    {!speedBotMode && <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Fixed stake · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>}
                 </div>
             </div>
             <div className='diamond-dashboard__run-controls'>
@@ -1026,6 +1030,7 @@ const SmartTrader = () => {
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
             </div>
+            {speedBotMode && speedAiVisible && isRunning && <section className='speed-bot__ai-stage' role='status' aria-live='polite'><div className='speed-bot__ai-orbit speed-bot__ai-orbit--cw'><i /></div><div className='speed-bot__ai-orbit speed-bot__ai-orbit--ccw'><i /></div><div className='speed-bot__ai-core'>AI</div><div className='speed-bot__ai-copy'><strong>AI LIVE DIGIT ANALYSIS</strong><span>Recognizing incoming ticks · entry trigger: 9</span><small>Background engines active · execution remains event-driven</small></div></section>}
             {error && <p className='diamond-dashboard__error' role='alert'>{error}</p>}
             </section>
             <section className='diamond-dashboard__white-panel'>
@@ -1059,11 +1064,11 @@ const SmartTrader = () => {
                     </div>) : <p className='diamond-dashboard__empty'>No settled trades yet. Completed contracts will appear here.</p>}
                 </div>}
             </section>
-            <section className='diamond-dashboard__profit-box' aria-live='polite'>
+            {!speedBotMode && <section className='diamond-dashboard__profit-box' aria-live='polite'>
                 <div><small>SESSION PROFIT</small><h2>YOUR PROFIT</h2></div>
                 <strong className={profit >= 0 ? 'positive' : 'negative'}>{profit >= 0 ? '+' : '-'}{Math.abs(profit).toFixed(2)} {currency}</strong>
                 <p>Updated from settled Deriv contracts in this session.</p>
-            </section>
+            </section>}
             {speedBotMode && <section className='speed-bot-market-prices' style={{ margin: '24px auto', maxWidth: 760, padding: 16, borderRadius: 14, background: '#fff', color: '#17233a', border: '1px solid #e2e8f0', opacity: marketPickerOpen ? 1 : .94, transition: 'opacity .35s ease' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}><div><small style={{ fontWeight: 900, letterSpacing: 1 }}>VOLATILITY INDEX</small><h2 style={{ margin: '5px 0', fontSize: 18 }}>{MARKETS.find(item => item.value === market)?.label || market}</h2><small>{market} · LIVE PRICE: {marketPrices[market] || latestQuote}</small></div><button type='button' onClick={() => setMarketPickerOpen(value => !value)} style={{ border: 0, borderRadius: 9, padding: '10px 14px', background: '#edf3ff', color: '#214b8d', fontWeight: 900 }}>{marketPickerOpen ? 'HIDE INDICES' : 'CHANGE MARKET'}</button></div>{marketPickerOpen && <div style={{ marginTop: 14, animation: 'speedBotPickerFade .35s ease' }}><label style={{ display: 'grid', gap: 7, fontSize: 12, fontWeight: 900 }}>CHOOSE A VOLATILITY INDEX<select value={market} disabled={isRunning} onChange={e => { setMarket(e.target.value); setMarketPickerOpen(false); }} style={{ width: '100%', minHeight: 44, border: '1px solid #d8e0ec', borderRadius: 9, padding: '9px 12px', background: '#fff', color: '#17233a' }}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label} · {item.value}</option>)}</select></label><p style={{ margin: '8px 0 0', color: '#64748b', fontSize: 11 }}>Select a market before starting. The picker fades away after selection; use CHANGE MARKET to reopen it.</p></div>}</section>}
             <Link className='diamond-dashboard__back' to='/'>← Back to SEVEN 7 homepage</Link>
             {contractConfirmation && !speedBotMode && <div className={'diamond-bot__confirm-backdrop' + (contractConfirmation.outcome ? ' has-settled ' + contractConfirmation.outcome : '')} role='dialog' aria-modal='true' aria-label='Contract confirmation'>
