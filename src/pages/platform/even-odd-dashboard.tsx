@@ -335,10 +335,11 @@ export default function EvenOddDashboard() {
   };
 
   const resetFlashRunStats = () => {
-    const fresh = emptyFlashRunStats();
+    const lastSettledContractId = snapshot.history[0]?.contractId ?? '';
+    const fresh = { ...emptyFlashRunStats(), lastContractId: lastSettledContractId };
     runStatsRef.current = fresh;
     setRunStats(fresh);
-    lastOutcomeContractRef.current = snapshot.history[0]?.contractId ?? '';
+    lastOutcomeContractRef.current = lastSettledContractId;
     setTradeOutcome(null);
     if (outcomeTimerRef.current !== null) { window.clearTimeout(outcomeTimerRef.current); outcomeTimerRef.current = null; }
   };
