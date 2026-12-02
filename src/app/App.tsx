@@ -170,10 +170,12 @@ function App() {
                         sessionStorage.removeItem('seven7_payment_auth_error');
                         window.dispatchEvent(new Event('seven7-payment-authorized'));
                     }
-                    const returnTo = sessionStorage.getItem('seven7_payment_return_to') || '/#payment-agents';
+                    const returnTo = sessionStorage.getItem('seven7_payment_return_to') || '/funds';
                     sessionStorage.removeItem('seven7_payment_return_to');
-                    window.history.replaceState({}, '', returnTo);
-                    window.dispatchEvent(new PopStateEvent('popstate'));
+                    // Use a full document navigation just like the agent-payment
+                    // callback. A synthetic popstate after replaceState can leave
+                    // React Router on the homepage and the Cashier token UI stale.
+                    window.location.replace(returnTo);
                     return;
                 }
 
@@ -255,7 +257,11 @@ function App() {
                     sessionStorage.removeItem('seven7_payment_access_token');
                     sessionStorage.removeItem('seven7_payment_access_token_expires_at');
                     sessionStorage.setItem('seven7_payment_auth_error', error instanceof Error ? error.message : 'Deriv payment authorization failed.');
-                    window.dispatchEvent(new Event('seven7-payment-auth-failed'));
+                    const returnTo = sessionStorage.getItem('seven7_payment_return_to') || '/funds';
+                    sessionStorage.removeItem('seven7_payment_return_to');
+                    // Return to the Cashier even when Deriv denies or token
+                    // exchange fails, so the customer can see the error there.
+                    window.location.replace(returnTo);
                 }
                 console.error('OAuth callback error:', error);
             } finally {
