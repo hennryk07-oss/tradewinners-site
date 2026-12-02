@@ -54,12 +54,16 @@ const FundsDashboard = () => {
         const clientId = process.env.NEXT_PUBLIC_DERIV_APP_ID || '';
         if (!clientId) { setError('Deriv application ID is not configured.'); return; }
         sessionStorage.setItem('seven7_payment_auth_pending', '1');
+        localStorage.setItem('seven7_payment_auth_pending', '1');
         sessionStorage.setItem('seven7_payment_return_to', '/funds');
+        localStorage.setItem('seven7_payment_return_to', '/funds');
         try {
             await initiateLogin({ clientId, redirectUri: window.location.origin, scopes: 'payment' });
         } catch {
             sessionStorage.removeItem('seven7_payment_auth_pending');
+            localStorage.removeItem('seven7_payment_auth_pending');
             sessionStorage.removeItem('seven7_payment_return_to');
+            localStorage.removeItem('seven7_payment_return_to');
             setError('Could not start Deriv payment authorization. Please try again.');
         }
     }, []);
