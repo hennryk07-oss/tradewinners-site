@@ -136,7 +136,7 @@ export default function SpinBot() {
           } else {
             // Once BUY has been sent, an error may leave its acknowledgement ambiguous.
             // Pause the session rather than risk sending a duplicate purchase.
-            setSessionStopped(true); busyRef.current = false; stageRef.current = 'idle';
+            setSessionStopped(true); setManualReviewRequired(true); busyRef.current = false; stageRef.current = 'idle';
             stopSpinSound(); setWheelFast(false); setIsSpinning(false);
             setError(messageText + ' Check Deriv contract history before resetting.'); setSettingsOpen(true);
           }
@@ -165,7 +165,7 @@ export default function SpinBot() {
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
           tradeTimeoutRef.current = window.setTimeout(() => {
             if (stageRef.current !== 'buy') return;
-            setSessionStopped(true); busyRef.current = false; stageRef.current = 'idle';
+            setSessionStopped(true); setManualReviewRequired(true); busyRef.current = false; stageRef.current = 'idle';
             stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true);
             setError('BUY acknowledgement timed out. Check Deriv contract history before attempting another spin.');
           }, 12000);
@@ -174,14 +174,14 @@ export default function SpinBot() {
         if (message.msg_type === 'buy' && stageRef.current === 'buy') {
           const contractId = message.buy?.contract_id;
           if (!contractId) {
-            setSessionStopped(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true);
+            setSessionStopped(true); setManualReviewRequired(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true);
             setError('Deriv did not confirm the purchased contract. Check contract history before another spin.'); return;
           }
           stageRef.current = 'contract';
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
           tradeTimeoutRef.current = window.setTimeout(() => {
             if (stageRef.current !== 'contract') return;
-            setSessionStopped(true); busyRef.current = false; stageRef.current = 'idle';
+            setSessionStopped(true); setManualReviewRequired(true); busyRef.current = false; stageRef.current = 'idle';
             stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true);
             setError('Contract settlement is taking longer than expected. Check Deriv contract status before another spin.');
           }, 30000);
@@ -229,13 +229,13 @@ export default function SpinBot() {
         if (socketRef.current !== ws) return;
         setConnected(false); setReady(false); setConnecting(false); setError('Deriv connection error. Reconnect from Settings.'); setSettingsOpen(true);
         if (busyRef.current && stageRef.current === 'proposal') { busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); }
-        else if (busyRef.current) { setSessionStopped(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true); setError('Connection failed during a trade. Check Deriv contract history before another spin; automatic retry is disabled.'); }
+        else if (busyRef.current) { setSessionStopped(true); setManualReviewRequired(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true); setError('Connection failed during a trade. Check Deriv contract history before another spin; automatic retry is disabled.'); }
         if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
       };
       ws.onclose = () => {
         if (socketRef.current !== ws) return;
         setConnected(false); setReady(false); setConnecting(false); setStatus('Deriv connection closed');
-        if (busyRef.current) { setError('Connection closed during a trade. Check Deriv account contract history before trying again; no automatic retry was sent.'); setSessionStopped(true); setSettingsOpen(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); }
+        if (busyRef.current) { setError('Connection closed during a trade. Check Deriv account contract history before trying again; no automatic retry was sent.'); setSessionStopped(true); setManualReviewRequired(true); setSettingsOpen(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); }
         if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
       };
     } catch (cause) {
@@ -371,7 +371,7 @@ export default function SpinBot() {
                 <label>Stop loss<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} /></label>
                 <label>Take profit<input type="number" min="0.01" step="0.01" value={settings.takeProfit} onChange={event => updateSetting('takeProfit', event.target.value)} /></label>
               </div>
-              <label>Account<select value={settings.accountMode} onChange={event => changeAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
+              <label>Account<select value={settings.accountMode} disabled={manualReviewRequired} onChange={event => changeAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
               <label className="seven-spin__check"><input type="checkbox" checked={settings.muted} onChange={event => updateSetting('muted', event.target.checked)} /> Mute spin and result sounds</label>
               <div className="seven-spin__account">
                 <strong>{account ? (account.account_id + ' · ' + (balance === null ? 'Balance syncing' : balance.toFixed(2) + ' ' + account.currency)) : status}</strong>
