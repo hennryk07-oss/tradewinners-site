@@ -198,7 +198,7 @@ const AppHeader = observer(() => {
                 if (position === 'right' || (position === 'left' && !isDesktop)) {
                     return (
                         <div className='auth-actions'>
-                            <span className='account-info'>Deriv account linked · {persistedLoginid}</span>
+                            <span className='account-info'>Deriv account linked</span>
                         </div>
                     );
                 }
