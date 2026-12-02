@@ -493,7 +493,7 @@ export default {
    const data=(body as {data?:Record<string,unknown>})?.data;
    if(!data||typeof data!=='object'||typeof data.amount!=='string'||!/^(?:0|[1-9]\d{0,13})(?:\.\d{1,18})?$/.test(data.amount)||typeof data.currency!=='string'||!/^[A-Z_]{1,18}$/.test(data.currency))return json({error:'Invalid amount or currency.'},400);
    if(url.pathname==='/api/payment-agent-transfer') {
-    if(typeof data.to_nickname!=='string'||!/^[A-Za-z0-9_-]{2,50}$/.test(data.to_nickname)||typeof data.dry_run!=='boolean')return json({error:'A valid customer Deriv nickname and explicit dry-run setting are required.'},400);
+    if(typeof data.to_nickname!=='string'||!/^[A-Za-z0-9_-]{2,50}$/.test(data.to_nickname)||typeof data.dry_run!=='boolean'||(!data.dry_run&&(typeof data.request_id!=='string'||!/^[\w-]{1,128}$/.test(data.request_id))))return json({error:'A valid customer Deriv nickname, explicit dry-run setting and unique live-transfer request ID are required.'},400);
     endpoint='/payment-agents/v1/transfer';
    } else {
     if(!Number.isInteger(Number(data.agent_id))||Number(data.agent_id)<1)return json({error:'A valid payment-agent ID is required.'},400);
