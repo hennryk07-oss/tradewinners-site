@@ -1,4 +1,4 @@
-import secrets
+import asyncio\nimport secrets
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     deriv_app_id: str = "351cxvdGd2hNjSeFppaO4"
     database_path: str = "./data/tradewinners.sqlite3"
 
+
+
+class DerivSpeedBurstRequest(DerivDemoRequest):
+    quantity: int = Field(ge=1, le=20)
+    idempotency_prefix: str = Field(min_length=12, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
+    signal_prefix: str = Field(min_length=8, max_length=100, pattern=r"^[A-Za-z0-9_-]+$")
 
 
 class DerivReconciliationRequest(BaseModel):
@@ -351,6 +357,93 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except DerivConnectionError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+SPEED_BURST_LOCKS: dict[str, asyncio.Lock] = {}
+
+@app.post("/v1/deriv/{account_type}/speed-burst", dependencies=[Depends(require_api_key)])
+async def execute_deriv_speed_burst(account_type: str, request: DerivSpeedBurstRequest):
+    """Execute a bounded, event-triggered UNDER 8 burst without prediction or retry loops."""
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    if request.contract_type != "DIGITUNDER" or request.barrier != 8 or request.duration != 1 or request.duration_unit != "t":
+        raise HTTPException(status_code=422, detail="SPEED BOT is restricted to one-tick DIGITUNDER barrier 8.")
+    lock_key = account_type + ":" + request.account_id
+    lock = SPEED_BURST_LOCKS.setdefault(lock_key, asyncio.Lock())
+    results: list[dict] = []
+    stop_reason = None
+    async with lock:
+        for index in range(1, request.quantity + 1):
+            idempotency_key = request.idempotency_prefix + "_" + str(index)
+            signal_id = request.signal_prefix + "_" + str(index)
+
+            def before_buy(snapshot: dict):
+                context = order_ledger.risk_context(request.account_id, account_type=account_type)
+                broker_context = order_ledger.broker_risk_context(request.account_id, account_type=account_type)
+                if broker_context.get("eligible"):
+                    context = broker_context
+                context["trades_today"] = max(context["trades_today"], request.d1_trades_today)
+                context["open_trades"] = max(context["open_trades"], request.d1_open_trades)
+                context["realized_daily_pnl"] = min(context["realized_daily_pnl"], request.d1_realized_daily_loss)
+                decision = evaluate_stake(StakeRequest(
+                    account=AccountSnapshot(account_id=request.account_id, account_type=account_type,
+                                            currency=snapshot["currency"], balance=snapshot["balance"],
+                                            available_balance=snapshot["balance"]),
+                    profile=RiskProfile(max_open_trades=20, max_trades_per_day=100),
+                    context=RiskContext(realized_daily_pnl=context["realized_daily_pnl"],
+                                        trades_today=context["trades_today"],
+                                        open_trades=context["open_trades"]),
+                    requested_stake=request.stake,
+                ))
+                if not decision.can_trade:
+                    raise HTTPException(status_code=409, detail=decision.reason or "SPEED BOT risk limits blocked this run.")
+                intent = OrderIntent(
+                    account_id=request.account_id, account_type=account_type,
+                    idempotency_key=idempotency_key, signal_id=signal_id,
+                    symbol=request.symbol, contract_type="DIGITUNDER",
+                    stake=request.stake, proposal_id=snapshot["proposal"]["id"],
+                )
+                order, created = order_ledger.prepare(intent)
+                if not created:
+                    return {"submit": False, "order": order}
+                if not order_ledger.claim_submission(order["order_id"]):
+                    return {"submit": False, "order": order_ledger.get(order["order_id"])}
+                return {"submit": True, "order_id": order["order_id"], "order": order}
+
+            def on_open(order_id: str, contract_id: str):
+                return order_ledger.record_open(order_id, contract_id)
+
+            def on_failure(order_id: str, state: str, reason: str):
+                if state == "REJECTED":
+                    return order_ledger.record_rejected(order_id, reason)
+                return order_ledger.record_unknown(order_id, reason)
+
+            try:
+                outcome = await execute_deriv_order(
+                    access_token=request.access_token.get_secret_value(),
+                    account_id=request.account_id, app_id=settings.deriv_app_id,
+                    account_type=account_type, symbol=request.symbol,
+                    contract_type="DIGITUNDER", stake=request.stake,
+                    duration=1, duration_unit="t", barrier=8,
+                    before_buy=before_buy, on_open=on_open, on_failure=on_failure,
+                )
+            except HTTPException as exc:
+                stop_reason = str(exc.detail)
+                break
+            except (ValueError, IdempotencyConflict, DerivConnectionError) as exc:
+                stop_reason = str(exc)
+                break
+            results.append(outcome)
+            if outcome.get("order_submitted") is not True:
+                stop_reason = outcome.get("message", "A run was not confirmed; remaining runs were stopped safely.")
+                break
+    return {
+        "account_id": request.account_id, "account_type": account_type,
+        "quantity_requested": request.quantity, "runs_processed": len(results),
+        "confirmed": sum(1 for item in results if item.get("order_submitted") is True),
+        "results": results, "stopped_reason": stop_reason,
+        "execution_mode": "event_triggered_bounded_burst",
+    }
 
 
 @app.post("/v1/deriv/{account_type}/reconciliation/preview", dependencies=[Depends(require_api_key)])
