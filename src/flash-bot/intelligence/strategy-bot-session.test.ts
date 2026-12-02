@@ -370,7 +370,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(proposals.map(item => item.contract_type)).toEqual(['DIGITEVEN', 'DIGITODD']);
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'diamond-proposal-' + index },
-            proposal: { id: 'diamond-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now - 4, valid_to: now + 30 },
+            proposal: { id: 'diamond-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
             echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10' },
         }));
         const buy = sent.find(item => item.buy);
