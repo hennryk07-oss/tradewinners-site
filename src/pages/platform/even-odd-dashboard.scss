@@ -70,3 +70,39 @@
 .seven-even-odd__switch input:checked+span{background:#0dbb83}
 .seven-even-odd__switch input:checked+span:before{transform:translateX(21px)}
 .seven-even-odd__switch input:disabled+span{opacity:.5;cursor:not-allowed}
+
+
+/* Flash AI professional workspace refresh: clearer connection state, compact KPIs and market selection. */
+.seven-even-odd__content{max-width:1080px}
+.seven-even-odd__purple{background:radial-gradient(circle at 88% 4%,#5b2ab0 0,transparent 42%),linear-gradient(145deg,#111b3b 0%,#211747 56%,#2a1557 100%);border-color:#8c8cff38}
+.seven-even-odd__bot-status{min-width:150px;padding:12px 15px;border:1px solid #ffffff25;border-radius:16px;background:#070d24a8;text-align:right}
+.seven-even-odd__bot-status strong{font-size:22px;letter-spacing:.08em}
+.seven-even-odd__bot-status strong.is-active{color:#4de2ad}
+.seven-even-odd__bot-status strong.is-offline{color:#a9b0c7}
+.seven-even-odd__bot-status span{max-width:210px;color:#d3d7eb;font-size:9px;font-weight:800;line-height:1.4;letter-spacing:.06em}
+.seven-even-odd__configuration{background:#0d1530b8;border-color:#ffffff25}
+.seven-even-odd__config-grid input:not([type=checkbox]){background:#0b1229}
+.seven-even-odd__white-panel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+.seven-even-odd__tabs,.seven-even-odd__detail-grid,.seven-even-odd__history-view,.seven-even-odd__market-prices{grid-column:1/-1}
+.seven-even-odd__primary-stat{min-width:0;padding:25px 12px;border-right:1px solid #edf0f4}
+.seven-even-odd__primary-stat:last-of-type{border-right:0}
+.seven-even-odd__primary-stat strong{font-size:clamp(25px,4vw,36px)}
+.seven-even-odd__market-prices{margin:0 22px 22px;padding:20px;border-radius:20px;background:linear-gradient(180deg,#fbfcff,#f3f6fb)}
+.seven-even-odd__market-prices-head{align-items:flex-start}
+.seven-even-odd__market-prices-head>div{display:grid;gap:5px}
+.seven-even-odd__market-prices-head>div span{font-size:9px;font-weight:800;letter-spacing:.08em;color:#98a1b3}
+.seven-even-odd__market-prices-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.seven-even-odd__market-prices-grid button{min-height:78px;padding:13px;border-radius:14px;background:#fff;box-shadow:0 3px 12px #18213c0a;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.seven-even-odd__market-prices-grid button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 18px #18213c12}
+.seven-even-odd__market-prices-grid button.selected{border-color:#0eaa77;background:linear-gradient(145deg,#eafff6,#f4fffb);box-shadow:0 0 0 2px #0eaa7722}
+.seven-even-odd__market-prices-grid button span{font-weight:800;color:#6d778b}
+.seven-even-odd__market-prices-grid button b{font-size:15px}
+.seven-even-odd__market-prices-grid button small{font-size:8px}
+.seven-even-odd__trade-outcome{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:16px;margin:14px 0;padding:16px 20px;border:1px solid;border-radius:17px;font-weight:950;letter-spacing:.08em;animation:seven-flash-outcome-rise 3.2s ease forwards}
+.seven-even-odd__trade-outcome strong{font-size:22px}
+.seven-even-odd__trade-outcome span{font-size:18px}
+.seven-even-odd__trade-outcome.win{border-color:#0cb98166;background:linear-gradient(100deg,#063c31,#0c7d5c);color:#c8ffeb;box-shadow:0 12px 28px #0ba8792b}
+.seven-even-odd__trade-outcome.loss{border-color:#ef444466;background:linear-gradient(100deg,#481522,#9e2439);color:#ffe1e5;box-shadow:0 12px 28px #e3344b22}
+@keyframes seven-flash-outcome-rise{0%{opacity:0;transform:translateY(22px) scale(.96)}12%{opacity:1;transform:translateY(0) scale(1)}72%{opacity:1;transform:translateY(-8px) scale(1)}100%{opacity:0;transform:translateY(-28px) scale(.98)}}
+@media(max-width:760px){.seven-even-odd__content{max-width:100%}.seven-even-odd__market-prices-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.seven-even-odd__white-panel{grid-template-columns:1fr}.seven-even-odd__primary-stat{border-right:0;border-bottom:1px solid #edf0f4}.seven-even-odd__bot-status{min-width:120px;padding:10px}.seven-even-odd__bot-status strong{font-size:17px}.seven-even-odd__market-prices{margin:0 12px 14px;padding:14px}}
+@media(prefers-reduced-motion:reduce){.seven-even-odd__trade-outcome{animation:none}}
