@@ -153,6 +153,7 @@ const SmartTrader = () => {
     const requestProposalRef = useRef<() => void>(() => {});
     const portfolioClearRef = useRef(false);
     const portfolioRequestIds = useRef<Set<number>>(new Set());
+    const marketPriceRequestIds = useRef<Set<number>>(new Set());
     marketRef.current = market;
     currencyRef.current = currency;
     balanceRef.current = balance;
@@ -333,7 +334,11 @@ const SmartTrader = () => {
                 ws.send(JSON.stringify({ portfolio: 1, req_id: portfolioReqId }));
             }, 90000);
             ws.send(JSON.stringify({ contracts_for: marketRef.current, req_id: ++reqId.current }));
-            if (speedBotMode) MARKETS.filter(item => item.value !== marketRef.current).forEach(item => ws.send(JSON.stringify({ ticks: item.value, subscribe: 1, req_id: ++reqId.current })));
+            if (speedBotMode) MARKETS.filter(item => item.value !== marketRef.current).forEach(item => {
+                const marketReqId = ++reqId.current;
+                marketPriceRequestIds.current.add(marketReqId);
+                ws.send(JSON.stringify({ ticks: item.value, subscribe: 1, req_id: marketReqId }));
+            });
             log('Deriv session connected. Checking account and open positions.');
         };
         ws.onmessage = event => {
@@ -342,6 +347,10 @@ const SmartTrader = () => {
             try { data = JSON.parse(event.data); } catch { return; }
             if (data.error) {
                 const message = data.error.message || 'Deriv returned an API error.';
+                if (marketPriceRequestIds.current.delete(Number(data.req_id))) {
+                    log('Live price subscription unavailable for one volatility market: ' + message);
+                    return;
+                }
                 if (portfolioRequestIds.current.delete(Number(data.req_id))) {
                     portfolioClearRef.current = false;
                     const detail = data.error.code ? `${data.error.code}: ${message}` : message;
