@@ -512,7 +512,9 @@ export default {
    if (customerAccessResponse) return customerAccessResponse;
    const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
   if (ownerAccessResponse) return ownerAccessResponse;
-  const speedBotResponse = await speedBotExecutionApi(request, env, url);\n  if (speedBotResponse) return speedBotResponse;\n  const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
+  const speedBotResponse = await speedBotExecutionApi(request, env, url);
+  if (speedBotResponse) return speedBotResponse;
+  const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
   if (pythonConnectionHealthResponse) return pythonConnectionHealthResponse;
   const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
   if (pythonPreflightResponse) return pythonPreflightResponse;
