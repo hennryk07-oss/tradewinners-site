@@ -8,7 +8,7 @@ type Agent = { id: number | string; name?: string; nickname?: string; informatio
 const TOKEN_KEY = 'seven7_payment_access_token';
 const TOKEN_EXPIRES_KEY = 'seven7_payment_access_token_expires_at';
 const getPaymentToken = () => {
-    const token = getPaymentToken();
+    const token = sessionStorage.getItem(TOKEN_KEY);
     if (!token) return null;
     const expiresAt = Number(sessionStorage.getItem(TOKEN_EXPIRES_KEY));
     if (Number.isFinite(expiresAt) && expiresAt > 0 && Date.now() >= expiresAt * 1000) {
