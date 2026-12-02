@@ -176,8 +176,8 @@ export default function SpinBot() {
         if (message.msg_type === 'buy' && stageRef.current === 'buy') {
           const contractId = message.buy?.contract_id;
           if (!contractId) {
-            busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setIsSpinning(false);
-            setError('Deriv did not confirm the purchased contract.'); return;
+            setSessionStopped(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true);
+            setError('Deriv did not confirm the purchased contract. Check contract history before another spin.'); return;
           }
           contractIdRef.current = String(contractId);
           stageRef.current = 'contract';
@@ -231,7 +231,9 @@ export default function SpinBot() {
       ws.onerror = () => {
         if (socketRef.current !== ws) return;
         setConnected(false); setReady(false); setConnecting(false); setError('Deriv connection error. Reconnect from Settings.');
-        if (busyRef.current && stageRef.current !== 'contract') { busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setIsSpinning(false); }
+        if (busyRef.current && stageRef.current === 'proposal') { busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); }
+        else if (busyRef.current) { setSessionStopped(true); busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true); setError('Connection failed during a trade. Check Deriv contract history before another spin; automatic retry is disabled.'); }
+        if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
       };
       ws.onclose = () => {
         if (socketRef.current !== ws) return;
@@ -365,7 +367,7 @@ export default function SpinBot() {
               <label>Prediction / Contract type<select value={settings.prediction} onChange={event => updateSetting('prediction', event.target.value as Prediction)}><option value="">Choose prediction</option><option value="EVEN">Even</option><option value="ODD">Odd</option><option value="OVER">Over</option><option value="UNDER">Under</option><option value="RISE">Rise</option><option value="FALL">Fall</option></select></label>
               <label>{settings.prediction === 'RISE' || settings.prediction === 'FALL' ? 'Wheel highlight digit' : 'Prediction digit / barrier'}<select value={settings.digit} onChange={event => updateSetting('digit', event.target.value)}>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select></label>
               <div className="seven-spin__fields">
-                <label>Stake amount<input type="number" min="0.35" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} /></label>
+                <label>Stake amount<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} /></label>
                 <label>Stop loss<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} /></label>
                 <label>Take profit<input type="number" min="0.01" step="0.01" value={settings.takeProfit} onChange={event => updateSetting('takeProfit', event.target.value)} /></label>
               </div>
