@@ -152,6 +152,7 @@ export default function SpinBot() {
           const contracts = message.portfolio?.contracts || [];
           const openContracts = contracts.filter((item: any) => item.is_expired === 0 || item.is_sold === 0);
           setReady(openContracts.length === 0);
+          setManualReviewRequired(openContracts.length > 0);
           setStatus(openContracts.length ? 'An existing open contract must settle before spinning' : 'Ready to spin');
         }
         if (message.msg_type === 'proposal' && stageRef.current === 'proposal') {
@@ -168,7 +169,7 @@ export default function SpinBot() {
             stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true);
             setError('BUY acknowledgement timed out. Check Deriv contract history before attempting another spin.');
           }, 12000);
-          ws.send(JSON.stringify({ buy: proposal.id, price: Number(settingsRef.current.stake), req_id: ++requestIdRef.current }));
+          ws.send(JSON.stringify({ buy: proposal.id, price: Number(proposal.ask_price || settingsRef.current.stake), req_id: ++requestIdRef.current }));
         }
         if (message.msg_type === 'buy' && stageRef.current === 'buy') {
           const contractId = message.buy?.contract_id;
@@ -215,7 +216,7 @@ export default function SpinBot() {
             setIsSpinning(false);
             playResultSound(won);
           }, 5500);
-          if (contract.subscription?.id) ws.send(JSON.stringify({ forget: contract.subscription.id }));
+          if (message.subscription?.id) ws.send(JSON.stringify({ forget: message.subscription.id }));
           const sl = Number(settingsRef.current.stopLoss);
           const tp = Number(settingsRef.current.takeProfit);
           if ((Number.isFinite(sl) && sl > 0 && nextNet <= -sl) || (Number.isFinite(tp) && tp > 0 && nextNet >= tp)) {
@@ -331,9 +332,12 @@ export default function SpinBot() {
     socketRef.current!.send(JSON.stringify(request));
   };
 
-  const resetSession = () => { if (busyRef.current || isSpinning) return; sessionNetRef.current = 0; setSessionNet(0); setSessionStopped(false); setResult(null); setError(''); setStatus('Session risk limits reset'); };
+  const resetSession = () => { if (busyRef.current || isSpinning || manualReviewRequired) return; sessionNetRef.current = 0; setSessionNet(0); setSessionStopped(false); setResult(null); setError(''); setStatus('Session risk limits reset'); };
   const changeAccountMode = (mode: 'demo' | 'real') => {
     if (busyRef.current) return;
+    const restoredNet = (() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + mode)) || 0; } catch { return 0; } })();
+    const restoredStop = (() => { try { return localStorage.getItem('seven7_spin_bot_stopped_' + mode) === '1'; } catch { return false; } })();
+    sessionNetRef.current = restoredNet; setSessionNet(restoredNet); setSessionStopped(restoredStop);
     setSettings(current => ({ ...current, accountMode: mode }));
     setReady(false); setAccount(null); setBalance(null);
     socketRef.current?.close(); socketRef.current = null; setConnected(false);
