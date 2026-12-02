@@ -10,7 +10,7 @@ type RunResult = { id: string; status: 'queued'|'buying'|'confirmed'|'failed'|'u
 export default function SpeedBotDashboard() {
   const [mode,setMode] = useState<'demo'|'real'>('demo');
   const [account,setAccount] = useState<DerivAccount|null>(null);
-  const [accounts,setAccounts] = useState<DerivAccount[]>([]);
+  const [,setAccounts] = useState<DerivAccount[]>([]);
   const [symbol,setSymbol] = useState('R_100');
   const [stake,setStake] = useState('1');
   const [runs,setRuns] = useState('7');
@@ -74,6 +74,8 @@ export default function SpeedBotDashboard() {
     const count=Math.max(1,Math.min(20,Math.floor(Number(runsRef.current)||1)));
     const unitStake=Number(stakeRef.current);
     if(!selected||!token||!Number.isFinite(unitStake)||unitStake<=0){setError('Select an authorized account and valid stake.');return;}
+    if(burstInFlightRef.current)return;
+    burstInFlightRef.current=true;
     setTriggerCount(x=>x+1);
     const prefix='speed9_'+selected.account_id+'_'+epoch+'_'+crypto.randomUUID().replace(/-/g,'');
     const ids=Array.from({length:count},(_,i)=>({id:prefix+'_'+(i+1),status:'queued' as const,detail:'Queued in the broker execution batch.'}));
