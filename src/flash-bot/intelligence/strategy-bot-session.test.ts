@@ -1,4 +1,5 @@
 import { StrategyBotSession } from './strategy-bot-session';
+import { isFlashOver2TriggerDigit } from '../engine';
 
 function createSocket() {
     const sent: Record<string, unknown>[] = [];
@@ -29,6 +30,13 @@ const makeStableRiseFallPrices = (): number[] => {
 };
 
 describe('StrategyBotSession account-mode execution guard', () => {
+    it.each([8, 9])('accepts Flash AI entry confirmation digit %i', digit => {
+        expect(isFlashOver2TriggerDigit(digit)).toBe(true);
+    });
+
+    it.each([0, 1, 2, 7])('rejects Flash AI entry confirmation digit %i', digit => {
+        expect(isFlashOver2TriggerDigit(digit)).toBe(false);
+    });
     it('scans only Volatility 10 (1s) and requests the four fixed Flash AI contracts', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('flash-combo', socket, () => undefined, 'CR-DEMO-FLASH');
