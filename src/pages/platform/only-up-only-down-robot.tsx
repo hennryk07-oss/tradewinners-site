@@ -50,8 +50,8 @@ export default function OnlyUpOnlyDownRobot() {
   const clearTimer = () => { if (timerRef.current !== null) window.clearTimeout(timerRef.current); timerRef.current = null; };
   const stopSafely = useCallback((message: string, review = false) => {
     activeRef.current = false; clearTimer(); stageRef.current = 'idle'; pairRef.current = null;
-    setRunning(false); setReady(!review && connected); setManualReview(review); setStatus(message);
-  }, [connected]);
+    setRunning(false); setReady(!review && wsRef.current?.readyState === WebSocket.OPEN); setManualReview(review); setStatus(message);
+  }, []);
 
   const requestPair = useCallback(() => {
     const ws = wsRef.current, s = settingsRef.current;
