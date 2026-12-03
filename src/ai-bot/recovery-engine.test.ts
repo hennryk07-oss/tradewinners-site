@@ -8,10 +8,25 @@ import {
 const samples=(digits:number[])=>digits.map((digit,index)=>({digit,epoch:1800000000+index}));
 
 describe('AI BOT adaptive bounded recovery services',()=>{
-  it('selects a side only at the 7-of-10 threshold',()=>{
-    expect(selectAiBotRecoverySide(samples([0,2,4,6,8,1,3,5,7,9])).side).toBeNull();
-    expect(selectAiBotRecoverySide(samples([0,2,4,6,8,0,2,1,3,5])).side).toBe('EVEN');
-    expect(selectAiBotRecoverySide(samples([1,3,5,7,9,1,3,0,2,4])).side).toBe('ODD');
+  it('requires at least 8 of 10 matching parities before recovery',()=>{
+    expect(selectAiBotRecoverySide(samples([0,2,4,6,8,0,2,1,3,5])).side).toBeNull();
+    expect(selectAiBotRecoverySide(samples([0,2,4,6,8,0,2,4,1,3])).side).toBe('EVEN');
+    expect(selectAiBotRecoverySide(samples([1,3,5,7,9,1,3,5,0,2])).side).toBe('ODD');
+  });
+  it('rejects choppy alternating parity even when one side barely reaches the count threshold',()=>{
+    const noisy=selectAiBotRecoverySide(samples([0,1,2,3,4,5,6,8,7,9]));
+    expect(noisy.evenCount).toBe(5);
+    expect(noisy.side).toBeNull();
+    const alternating=selectAiBotRecoverySide(samples([0,1,2,3,4,6,8,5,7,9]));
+    expect(alternating.side).toBeNull();
+    expect(alternating.reason).toBe('no-clear-majority');
+  });
+  it('rejects a 7-to-3 majority when the ten-tick parity sequence flips too often',()=>{
+    const noisy=selectAiBotRecoverySide(samples([0,1,2,3,5,4,6,8,2,4]));
+    expect(noisy.evenCount).toBe(7);
+    expect(noisy.oddCount).toBe(3);
+    expect(noisy.side).toBeNull();
+    expect(noisy.reason).toBe('unstable-parity-sequence');
   });
   it('uses a fixed ten-tick probability window and rejects stale epochs',()=>{
     expect(AI_BOT_RECOVERY_WINDOW).toBe(10);

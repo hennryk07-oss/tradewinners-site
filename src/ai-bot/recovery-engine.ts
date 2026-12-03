@@ -1,14 +1,15 @@
 import type { DigitSample } from './green-digit-engine';
 
 export const AI_BOT_RECOVERY_WINDOW = 10;
-export const AI_BOT_RECOVERY_MIN_SIDE_COUNT = 7;
+export const AI_BOT_RECOVERY_MIN_SIDE_COUNT = 8;
+export const AI_BOT_RECOVERY_MAX_PARITY_SWITCHES = 3;
 export const AI_BOT_RECOVERY_MAX_ATTEMPTS_PER_STREAK = 1;
 export type AiBotRecoverySide = 'EVEN' | 'ODD';
 
 export type AiBotRecoveryDecision = {
   side: AiBotRecoverySide | null; sampleCount: number; evenCount: number; oddCount: number;
   observedShare: number; distribution: number[];
-  reason: 'clear-even-majority' | 'clear-odd-majority' | 'insufficient-sample' | 'no-clear-majority' | 'invalid-or-stale-samples';
+  reason: 'clear-even-majority' | 'clear-odd-majority' | 'insufficient-sample' | 'no-clear-majority' | 'unstable-parity-sequence' | 'invalid-or-stale-samples';
 };
 
 export function analyzeAiBotLiveDigitProbability(samples: readonly DigitSample[]) {
@@ -28,9 +29,17 @@ export function selectAiBotRecoverySide(samples: readonly DigitSample[]): AiBotR
     !Number.isFinite(sample.epoch)||sample.epoch<=0||(index>0&&sample.epoch<=window[index-1].epoch)))
     return {...empty,reason:'invalid-or-stale-samples'};
   const {evenCount,oddCount}=distribution;
+  const parity=(digit:number)=>digit%2;
+  const paritySwitches=window.slice(1).reduce((switches,sample,index)=>
+    switches+(parity(sample.digit)!==parity(window[index].digit)?1:0),0);
+  const majorityCount=Math.max(evenCount,oddCount);
+  if(majorityCount<AI_BOT_RECOVERY_MIN_SIDE_COUNT)
+    return {side:null,sampleCount:window.length,evenCount,oddCount,observedShare:majorityCount/window.length,distribution:distribution.percentages,reason:'no-clear-majority'};
+  if(paritySwitches>AI_BOT_RECOVERY_MAX_PARITY_SWITCHES)
+    return {side:null,sampleCount:window.length,evenCount,oddCount,observedShare:majorityCount/window.length,distribution:distribution.percentages,reason:'unstable-parity-sequence'};
   if(evenCount>=AI_BOT_RECOVERY_MIN_SIDE_COUNT)return {side:'EVEN',sampleCount:window.length,evenCount,oddCount,observedShare:evenCount/window.length,distribution:distribution.percentages,reason:'clear-even-majority'};
   if(oddCount>=AI_BOT_RECOVERY_MIN_SIDE_COUNT)return {side:'ODD',sampleCount:window.length,evenCount,oddCount,observedShare:oddCount/window.length,distribution:distribution.percentages,reason:'clear-odd-majority'};
-  return {side:null,sampleCount:window.length,evenCount,oddCount,observedShare:Math.max(evenCount,oddCount)/window.length,distribution:distribution.percentages,reason:'no-clear-majority'};
+  return {side:null,sampleCount:window.length,evenCount,oddCount,observedShare:majorityCount/window.length,distribution:distribution.percentages,reason:'no-clear-majority'};
 }
 
 export function coordinateAiBotLossRecovery(input:{confirmedLoss:boolean;alreadyAttempted:boolean;baseStake:number;lossAmount:number}) {
