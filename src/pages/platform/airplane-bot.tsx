@@ -84,12 +84,14 @@ export default function AirplaneBot() {
 
  useEffect(()=>{rowsRef.current=rows;localStorage.setItem('seven7_airplane_rows',JSON.stringify(rows));},[rows]);
  useEffect(()=>{mutedRef.current=muted;},[muted]);
- useEffect(()=>{netRef.current=sessionNet;},[sessionNet]);
- useEffect(()=>{lossRef.current=lossStreak;},[lossStreak]);
- useEffect(()=>{martingaleRef.current=martingaleLosses;localStorage.setItem('seven7_airplane_martingale',JSON.stringify(martingaleLosses));},[martingaleLosses]);
- useEffect(()=>{riskRef.current=riskStopped;},[riskStopped]);
+ useEffect(()=>{netRef.current=sessionNet;localStorage.setItem('seven7_airplane_net_'+accountMode,JSON.stringify(sessionNet));},[sessionNet,accountMode]);
+ useEffect(()=>{lossRef.current=lossStreak;localStorage.setItem('seven7_airplane_losses_'+accountMode,JSON.stringify(lossStreak));},[lossStreak,accountMode]);
+ useEffect(()=>{martingaleRef.current=martingaleLosses;localStorage.setItem('seven7_airplane_martingale_'+accountMode,JSON.stringify(martingaleLosses));},[martingaleLosses,accountMode]);
+ useEffect(()=>{riskRef.current=riskStopped;localStorage.setItem('seven7_airplane_risk_stopped_'+accountMode,JSON.stringify(riskStopped));},[riskStopped,accountMode]);
  useEffect(()=>{manualRef.current=manualReview;},[manualReview]);
  useEffect(()=>{accountRef.current=account;},[account]);
+ useEffect(()=>{localStorage.setItem('seven7_airplane_flights_'+accountMode,JSON.stringify(flightCount));},[flightCount,accountMode]);
+ useEffect(()=>{localStorage.setItem('seven7_airplane_crashed_'+accountMode,JSON.stringify(stage==='crashed'));},[stage,accountMode]);
  useEffect(()=>{balanceRef.current=balance;},[balance]);
  useEffect(()=>{riskSettingsRef.current={stopLoss,takeProfit,crashAfter};},[stopLoss,takeProfit,crashAfter]);
  const clearTimeoutRef=()=>{if(timeoutRef.current!==null)window.clearTimeout(timeoutRef.current);timeoutRef.current=null;};
