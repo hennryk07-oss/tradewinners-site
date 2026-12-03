@@ -38,9 +38,9 @@ const money=(n:number,currency:string)=>((n>0?'+':'')+n.toFixed(2)+' '+currency)
 export default function AirplaneBot() {
  const [rows,setRows]=useState<Row[]>(()=>readJson('seven7_airplane_rows',initialRows()));
  const [settingsOpen,setSettingsOpen]=useState(false);
+ const [accountMode,setAccountMode]=useState<'demo'|'real'>(()=>readJson('seven7_airplane_mode','demo'));
  const [stage,setStage]=useState<FlightStage>(()=>readJson('seven7_airplane_crashed_'+accountMode,false)?'crashed':'parked');
  const [status,setStatus]=useState('Connect Deriv, configure contracts, then start a flight manually.');
- const [accountMode,setAccountMode]=useState<'demo'|'real'>(()=>readJson('seven7_airplane_mode','demo'));
  const [stopLoss,setStopLoss]=useState('20');
  const [takeProfit,setTakeProfit]=useState('20');
  const [crashAfter,setCrashAfter]=useState('4');
