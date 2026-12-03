@@ -29,6 +29,10 @@ export const AI_BOT_BACKGROUND_ENGINES = [
   'Patterns Engine',
   'Python Execution Engine',
   'Python Analysis Engine',
+  'Market Detection Engine',
+  'Metrics Engine',
+  'Intelligent Recovery Engine',
+  'Even/Odd Recovery Picker Engine',
 ] as const;
 
 export function runAiBotBackgroundEngines(input: {
