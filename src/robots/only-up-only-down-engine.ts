@@ -1,12 +1,12 @@
 export type Over3Contract = { contract_type: 'DIGITOVER'; barrier: 3; market: string; stake: number; duration: number; duration_unit: 't' };
-export type DigitTick = { symbol: string; quote: number; epoch: number };
+export type DigitTick = { symbol: string; quote: number; epoch: number; pipSize: number };
 export type DigitObservation = { tick: DigitTick; digit: number; repetitionCount: number; parityFlips: number; targetMatched: boolean };
-const MAX_TICKS = 120;
+const MAX_TICKS = 120;\nexport const OVER3_OBSERVERS = ['Digit-Picker Algorithms Engine','Repetition Patterns Engine','Digit Processor Engine','Data Analysis Engine','Live Feed Engine','Digit Recognition Engine','Sniper Target Engine'] as const;
 /** Event-driven observers. No timers, polling, prediction, or execution vetoes. */
 export class Over3DigitEngines {
   private ticks: DigitObservation[] = [];
   private lastEpoch = new Map<string, number>();
-  process(raw: { symbol?: unknown; quote?: unknown; epoch?: unknown }): DigitObservation | null {
+  process(raw: { symbol?: unknown; quote?: unknown; epoch?: unknown; pip_size?: unknown }): DigitObservation | null {
     const symbol=String(raw.symbol||'').trim(), quote=Number(raw.quote), epoch=Number(raw.epoch);
     if(!symbol || !Number.isFinite(quote) || !Number.isFinite(epoch) || epoch<=0) return null;
     if(epoch <= (this.lastEpoch.get(symbol) || 0)) return null;
@@ -17,7 +17,7 @@ export class Over3DigitEngines {
     const prior=this.ticks.filter(x=>x.tick.symbol===symbol).slice(-MAX_TICKS);
     const repetitionCount=prior.length && prior[prior.length-1].digit===digit ? prior[prior.length-1].repetitionCount+1 : 1;
     const parityFlips=prior.reduce((n,x,i)=>i>0 && (x.digit%2)!==(prior[i-1].digit%2)?n+1:n,0);
-    const observation={tick:{symbol,quote,epoch},digit,repetitionCount,parityFlips,targetMatched:digit===0||digit===2};
+    const observation={tick:{symbol,quote,epoch,pipSize},digit,repetitionCount,parityFlips,targetMatched:digit===0||digit===2};
     this.ticks.push(observation); if(this.ticks.length>MAX_TICKS*20)this.ticks=this.ticks.slice(-MAX_TICKS*10);
     return observation;
   }
