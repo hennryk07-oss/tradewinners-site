@@ -9,7 +9,7 @@ import { AI_BOT_TRIGGER_DIGITS, analyzeAiBotPatterns } from './execution-engines
 /**
  * Background-only, event-driven services. They run once for each fresh Deriv
  * tick; none of these services polls, loops, predicts a future digit, or delays
- * the fixed 3–6 live-tick entry trigger.
+ * the fixed 0–1 live-tick entry trigger.
  */
 export const AI_BOT_BACKGROUND_ENGINES = [
   'Timing Engine',
@@ -27,6 +27,8 @@ export const AI_BOT_BACKGROUND_ENGINES = [
   'Sniper Execution Engine',
   'Bulk Execution Engine',
   'Patterns Engine',
+  'Python Execution Engine',
+  'Python Analysis Engine',
 ] as const;
 
 export function runAiBotBackgroundEngines(input: {
@@ -62,6 +64,6 @@ export function runAiBotBackgroundEngines(input: {
     summary,
     repeatedTail,
     patterns: analyzeAiBotPatterns(samples),
-    greenEntry: AI_BOT_TRIGGER_DIGITS.includes(digit as 3|4|5|6),
+    greenEntry: AI_BOT_TRIGGER_DIGITS.includes(digit as 0|1),
   };
 }
