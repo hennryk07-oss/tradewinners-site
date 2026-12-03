@@ -8,7 +8,7 @@ export function lockAiBotSniperSignal(signalId:string,locks:Set<string>) {
  if(!signalId||locks.has(signalId))return false;locks.add(signalId);if(locks.size>512)locks.delete(locks.values().next().value as string);return true;
 }
 export function createAiBotOver2ExecutionPlan<T extends {market:string;stake:string;stopLoss:string;targetProfit:string;martingale:boolean;enabled:boolean;excludedDigits:number[];ticks:number;_rowIndex?:number}>(row:T) {
- return [{...row,strategy:'OVER' as const,barrier:'2' as const,ticks:1}];
+ return [{...row,strategy:'OVER' as const,barrier:'2' as const,ticks:Math.max(1,Math.min(10,Math.floor(Number(row.ticks)||1)))}];
 }
 export function analyzeAiBotPatterns(samples:readonly DigitSample[]) {
  const window=samples.slice(-10);let repeatedTail=0;
