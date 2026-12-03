@@ -22,6 +22,10 @@ export const AI_BOT_BACKGROUND_ENGINES = [
   'Digit Picker Engine',
   'Repetition Detection Engine',
   'AI Prediction Engine',
+  'Sniper Target Analysis Engine',
+  'Sniper Execution Engine',
+  'Bulk Execution Engine',
+  'Patterns Engine',
 ] as const;
 
 export function runAiBotBackgroundEngines(input: {
