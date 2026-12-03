@@ -18,7 +18,7 @@ const formatMoney = (n: number, currency: string) => (n > 0 ? '+' : '') + n.toFi
 const MARTINGALE_MULTIPLIER = 1.5;
 const MAX_MARTINGALE_STEPS = 4;
 
-export default function Over1Under8Robot() {
+export default function Over5Under5Robot() {
   const [settings, setSettings] = useState<Settings>(() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem('seven7_over5_under5_settings') || '{}') }; } catch { return defaults; } });
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
@@ -241,7 +241,7 @@ export default function Over1Under8Robot() {
   const currency = account?.currency || 'USD';
   return <main className="ouod">
     <header className="ouod__header"><a href="/" className="ouod__brand"><span className="ouod__brand-mark">7</span><span><strong>SEVEN 7</strong><small>ROBOT WORKSPACE</small></span></a><span className="ouod__live-pill"><i />{running ? 'ROBOT ACTIVE' : connected ? 'ACCOUNT CONNECTED' : 'NOT CONNECTED'}</span></header>
-    <section className="ouod__hero"><div className="ouod__orb ouod__orb--one" /><div className="ouod__orb ouod__orb--two" /><small>PAIRED DIGIT CONTRACT ROBOT</small><h1>OVER<span>1</span> / UNDER<span className="down">8</span></h1><p>Digit Over 5 + Digit Under 5 · both contracts purchased together</p></section>
+    <section className="ouod__hero"><div className="ouod__orb ouod__orb--one" /><div className="ouod__orb ouod__orb--two" /><small>PAIRED DIGIT CONTRACT ROBOT</small><h1>OVER<span>5</span> / UNDER<span className="down">5</span></h1><p>Digit Over 5 + Digit Under 5 · both contracts purchased together</p></section>
     <section className="ouod__panel">
       <div className="ouod__panel-heading"><div><small>ROBOT CONTROLS</small><h2>Execution dashboard</h2></div><b>{running ? 'RUNNING' : 'READY'}</b></div>
       <div className="ouod__grid">
@@ -253,14 +253,14 @@ export default function Over1Under8Robot() {
         <label className="ouod__field">Stop-loss ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} disabled={running || stageRef.current !== 'idle'} onChange={e => setSettings(s => ({ ...s, stopLoss: e.target.value }))} /></label>
         <label className="ouod__field">Account<select value={settings.accountMode} disabled={running || stageRef.current !== 'idle' || manualReview} onChange={e => changeMode(e.target.value as Mode)}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
       </div>
-      <div className="ouod__directions"><div className="ouod__direction ouod__direction--up"><span>↑</span><div><strong>DIGIT OVER 1</strong><small>DIGITOVER · BARRIER 1</small></div><b>{last ? formatMoney(last.over, currency) : '—'}</b></div><div className="ouod__direction ouod__direction--down"><span>↓</span><div><strong>DIGIT UNDER 8</strong><small>DIGITUNDER · BARRIER 8</small></div><b>{last ? formatMoney(last.under, currency) : '—'}</b></div></div>
+      <div className="ouod__directions"><div className="ouod__direction ouod__direction--up"><span>↑</span><div><strong>DIGIT OVER 5</strong><small>DIGITOVER · BARRIER 5</small></div><b>{last ? formatMoney(last.over, currency) : '—'}</b></div><div className="ouod__direction ouod__direction--down"><span>↓</span><div><strong>DIGIT UNDER 5</strong><small>DIGITUNDER · BARRIER 5</small></div><b>{last ? formatMoney(last.under, currency) : '—'}</b></div></div>
       <div className="ouod__actions"><button className="ouod__start" onClick={start} disabled={running || connecting || !connected || !ready || manualReview}>START ROBOT</button><button className="ouod__stop" onClick={stop} disabled={!running && stageRef.current === 'idle'}>STOP</button></div>
       <div className="ouod__status" role="status"><i className={running ? 'is-active' : ''} />{status}</div>
       {error && <p className="ouod__error" role="alert">{error}</p>}{manualReview && <p className="ouod__review">Manual review required. Check Deriv contract history and open positions before restarting.</p>}
       <div className="ouod__account"><span>{account ? account.account_id + ' · ' + (balance === null ? 'Balance syncing…' : balance.toFixed(2) + ' ' + currency) : 'Deriv account not connected'}</span><button onClick={authorize} disabled={connecting}>{connecting ? 'CONNECTING…' : connected ? 'REAUTHORIZE' : 'CONNECT DERIV'}</button></div>
     </section>
     <section className="ouod__profit"><div><small>SESSION PROFIT / LOSS</small><strong className={net > 0 ? 'positive' : net < 0 ? 'negative' : ''}>{formatMoney(net, currency)}</strong></div><div><small>PAIRED ENTRIES SETTLED</small><strong>{pairs}</strong></div><button onClick={reset} disabled={running || stageRef.current !== 'idle' || manualReview}>RESET P/L</button></section>
-    {history.length > 0 && <section className="ouod__history"><h3>Recent paired results</h3>{history.map(row => <div key={row.id}><span>OVER 1 {formatMoney(row.over, currency)}</span><span>UNDER 8 {formatMoney(row.under, currency)}</span><strong className={row.net >= 0 ? 'positive' : 'negative'}>{formatMoney(row.net, currency)}</strong></div>)}</section>}
+    {history.length > 0 && <section className="ouod__history"><h3>Recent paired results</h3>{history.map(row => <div key={row.id}><span>OVER 5 {formatMoney(row.over, currency)}</span><span>UNDER 5 {formatMoney(row.under, currency)}</span><strong className={row.net >= 0 ? 'positive' : 'negative'}>{formatMoney(row.net, currency)}</strong></div>)}</section>}
     <p className="ouod__footnote">Each entry buys Digit Over 5 and Digit Under 5 together. Martingale is manual and OFF by default; when enabled, each side independently increases by 1.5× after its own loss and resets after a win. Progression is capped at four increases; balance, stop-loss and take-profit protections remain active. Trading involves risk; no profit is guaranteed.</p>
   </main>;
 }
