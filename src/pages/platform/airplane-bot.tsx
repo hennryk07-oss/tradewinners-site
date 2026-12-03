@@ -78,6 +78,7 @@ export default function AirplaneBot() {
  const sniperLocksRef=useRef<Set<string>>(new Set());
  const recoveryRef=useRef<{market:string;samples:DigitSample[];lossContractId:string;baseStake:number;priorLoss:number;attempt:number}|null>(null);
  const recoveryPerformanceRef=useRef(createAiBotRecoveryPerformance());
+ const activeRecoveryPriorLossRef=useRef(0);
  const lastTickEpochRef=useRef<Map<string,number>>(new Map());
  const tickSubscriptionsRef=useRef<Map<string,string>>(new Map());
  const tickRequestMarketsRef=useRef<Map<number,string>>(new Map());
@@ -146,7 +147,7 @@ export default function AirplaneBot() {
   const nextNet=netRef.current+batchPnl;netRef.current=nextNet;setSessionNet(nextNet);
   const nextLoss=batchPnl<0?lossRef.current+1:batchPnl>0?0:lossRef.current;lossRef.current=nextLoss;setLossStreak(nextLoss);
   if(batchPnl>0)recoveryUsedInStreakRef.current=false;
-  if(wasRecovery){const recoveryOutcome=recordAiBotRecoveryPerformance(recoveryPerformanceRef.current,{priorLoss:recoveryRef.current?.priorLoss??0,recoveryPnl:batchPnl});recoveryPerformanceRef.current=recoveryOutcome.performance;try{localStorage.setItem('seven7_ai_bot_recovery_performance_'+accountMode,JSON.stringify(recoveryOutcome.performance));}catch{/* performance tracking is best-effort */}}
+  if(wasRecovery){const recoveryOutcome=recordAiBotRecoveryPerformance(recoveryPerformanceRef.current,{priorLoss:activeRecoveryPriorLossRef.current,recoveryPnl:batchPnl});recoveryPerformanceRef.current=recoveryOutcome.performance;activeRecoveryPriorLossRef.current=0;try{localStorage.setItem('seven7_ai_bot_recovery_performance_'+accountMode,JSON.stringify(recoveryOutcome.performance));}catch{/* performance tracking is best-effort */}}
   setResults(old=>[...batch.results,...old].slice(0,100));session.completedRuns+=1;setRunCount(session.completedRuns);const runLimitHit=session.completedRuns>=session.runLimit;if(runLimitHit)session.stopRequested=true;
   if(batch.signalId){setLiveDigits(old=>old.map(item=>item.id===batch.signalId?{...item,status:batchPnl>0?'won':batchPnl<0?'lost':'settled',pnl:batchPnl}:item));activeSignalRef.current=null;}
   // Keep legacy persisted counters at zero; Martingale is not used by AI BOT.
@@ -205,11 +206,11 @@ export default function AirplaneBot() {
     if(pendingRecovery&&pendingRecovery.market===market&&phaseRef.current==='waiting-tick'){
      pendingRecovery.samples=[...pendingRecovery.samples,{digit,epoch}].slice(-AI_BOT_RECOVERY_WINDOW);
      if(pendingRecovery.samples.length<AI_BOT_RECOVERY_WINDOW){setStatus('Recovery analysis · '+pendingRecovery.samples.length+'/'+AI_BOT_RECOVERY_WINDOW+' fresh ticks received.');return;}
-     const decision=selectAiBotRecoverySide(pendingRecovery.samples);const stopDecision=evaluateAiBotRecoveryStop({attemptsUsed:pendingRecovery.attempt-1,lossAmount:pendingRecovery.priorLoss,baseStake:pendingRecovery.baseStake});
+     const decision=selectAiBotRecoverySide(pendingRecovery.samples);const stopDecision=evaluateAiBotRecoveryStop({attemptsUsed:pendingRecovery.attempt-1,lossAmount:0,baseStake:pendingRecovery.baseStake});
      if(decision.side&&stopDecision.allowed){
       const cappedStake=calculateAiBotRecoveryStake({baseStake:pendingRecovery.baseStake,availableBalance:balanceRef.current??0});
       if(!cappedStake.allowed||!cappedStake.amount){recoveryRef.current=null;setStatus('Recovery skipped · '+(cappedStake.reason||'stake cap reached')+'. Waiting for the next normal Over 2 entry.');return;}
-      recoveryUsedInStreakRef.current=true;
+      recoveryUsedInStreakRef.current=true;activeRecoveryPriorLossRef.current=pendingRecovery.priorLoss;
       const recoveryId='recovery:'+market+':'+epoch;activeSignalRef.current={id:recoveryId,digit,epoch};
       const recoveryRecord: LiveDigitRecord = {id:recoveryId,market,digit,epoch,signal:digit<=2?'red':'green',status:'auto-purchasing'};
        setLiveDigits(old=>[recoveryRecord,...old].slice(0,30));
@@ -289,7 +290,7 @@ export default function AirplaneBot() {
   if(!chosen.length){setError('Select at least one contract in Run Settings.');setSettingsOpen(true);return;}
   if(chosen.some(row=>!Number.isFinite(Number(row.stake))||Number(row.stake)<=0||!(Number(row.stopLoss)>0)||!(Number(row.targetProfit)>0))){setError('Every selected market batch needs a positive stake, stop-loss and target profit.');setSettingsOpen(true);return;}
   if(!(Number(stopLoss)>0)||!(Number(takeProfit)>0)){setError('Set positive overall session stop-loss and take-profit amounts.');setSettingsOpen(true);return;}
-  setTargetProfitReached(false);setTargetProfitDialogOpen(false);setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;recoveryRef.current=null;recoveryUsedInStreakRef.current=false;setError('');
+  setTargetProfitReached(false);setTargetProfitDialogOpen(false);setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;recoveryRef.current=null;recoveryUsedInStreakRef.current=false;activeRecoveryPriorLossRef.current=0;setError('');
   primeWinAudio();sessionRef.current={rows:chosen,cursor:0,rowNet:new Map(),stopped:new Set(),stopRequested:false,startedAt:Date.now(),completedRuns:0,runLimit:Math.max(1,Math.min(1000,Math.floor(Number(runLimit)||10)))};
   clearTickSubscriptions();digitSamplesRef.current.clear();lastTickEpochRef.current.clear();setDigitStats({});setChartTicks([]);batchRef.current=null;busyRef.current=true;phaseRef.current='waiting-tick';setError('');setResults([]);pythonTickSamplesRef.current.clear();setStatus('Over 2 session started · waiting for the next fresh live digit 0 or 1.');setRunStage('airborne');beep(430,.14);
   try{for(const market of [...new Set(chosen.map(row=>row.market))]){const req=++reqIdRef.current;tickRequestMarketsRef.current.set(req,market);send({ticks:market,subscribe:1,req_id:req});}}
