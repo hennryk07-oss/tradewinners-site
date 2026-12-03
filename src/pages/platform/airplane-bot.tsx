@@ -144,7 +144,7 @@ export default function AirplaneBot() {
   if(session.stopRequested){setRunCount(n=>n+1);clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage(crash?'crashed':'parked');setStatus('Session stopped safely · no further contracts will be opened.');return;}
   let next=-1;for(let step=1;step<=session.rows.length;step++){const candidate=(session.cursor+step)%session.rows.length;if(!session.stopped.has(session.rows[candidate]._rowIndex)){next=candidate;break;}}
   if(next<0){setRunCount(n=>n+1);clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('All selected contract types reached their individual limits · session complete.');return;}
-  session.cursor=next;phaseRef.current='waiting-tick';setRunStage('airborne');setStatus('Contract settled · waiting for the next fresh green digit on '+session.rows[next].market+'.');
+  session.cursor=next;phaseRef.current='waiting-tick';setRunStage('airborne');setStatus((rowRisk.stopped?'Contract '+(originalRow+1)+' reached its '+rowRisk.reason+' limit · ':'Contract settled · ')+'waiting for the next fresh green digit on '+session.rows[next].market+'.');
  },[clearTickSubscriptions,failSafe,stopSound]);
 
  const connectAccount=useCallback(async(selected:DerivAccount,token:string)=>{
