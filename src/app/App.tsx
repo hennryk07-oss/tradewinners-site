@@ -47,7 +47,7 @@ const EvenOddDashboard = lazyWithChunkRecovery(() => import('../pages/platform/e
 const DiamondEvenDashboard = lazyWithChunkRecovery(() => import('../pages/platform/diamond-even-dashboard'));
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 const SpinBot = lazyWithChunkRecovery(() => import('../pages/platform/spin-bot'));
-const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
+const Over1Under8Robot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const AirplaneBot = lazyWithChunkRecovery(() => import('../pages/platform/airplane-bot'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
@@ -97,7 +97,8 @@ const router = createBrowserRouter(
             <Route path='diamond-even' element={<DiamondEvenDashboard />} />
             <Route path='speed-bot' element={<SmartTrader />} />
             <Route path='spin-bot' element={<SpinBot />} />
-            <Route path='only-up-only-down-robot' element={<OnlyUpOnlyDownRobot />} />
+            <Route path='over1-under8-robot' element={<Over1Under8Robot />} />
+            <Route path='only-up-only-down-robot' element={<Navigate to='/over1-under8-robot' replace />} />
             <Route path='airplane-bot' element={<AirplaneBot />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
@@ -210,7 +211,7 @@ function App() {
 
                     const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
                     const primeReturnTo = sessionStorage.getItem('seven7_prime_return_to');
-                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even' || strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot' || strategyReturnTo === '/spin-bot' || strategyReturnTo === '/airplane-bot' || strategyReturnTo === '/only-up-only-down-robot') {
+                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even' || strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot' || strategyReturnTo === '/spin-bot' || strategyReturnTo === '/airplane-bot' || strategyReturnTo === '/over1-under8-robot') {
                         const grantedScopes = String(authInfo.scope || '').split(/[ ,]+/).filter(Boolean);
                         if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting the selected bot.');
                         if (strategyReturnTo === '/diamond-even') localStorage.setItem('seven7_diamond_even_trade_authorized', '1');
@@ -224,7 +225,7 @@ function App() {
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
                     }
-                    window.history.replaceState({}, '', (strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot' || strategyReturnTo === '/spin-bot' || strategyReturnTo === '/airplane-bot' || strategyReturnTo === '/only-up-only-down-robot') ? strategyReturnTo : '/');
+                    window.history.replaceState({}, '', (strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot' || strategyReturnTo === '/spin-bot' || strategyReturnTo === '/airplane-bot' || strategyReturnTo === '/over1-under8-robot') ? strategyReturnTo : '/');
                     window.dispatchEvent(new PopStateEvent('popstate'));
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
@@ -232,7 +233,7 @@ function App() {
                 }
             } catch (error) {
                 const failedStrategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
-                if (failedStrategyReturnTo === '/bots/sniper-direct' || failedStrategyReturnTo === '/speed-bot' || failedStrategyReturnTo === '/spin-bot' || failedStrategyReturnTo === '/airplane-bot' || failedStrategyReturnTo === '/only-up-only-down-robot') {
+                if (failedStrategyReturnTo === '/bots/sniper-direct' || failedStrategyReturnTo === '/speed-bot' || failedStrategyReturnTo === '/spin-bot' || failedStrategyReturnTo === '/airplane-bot' || failedStrategyReturnTo === '/over1-under8-robot') {
                     sessionStorage.removeItem('seven7_strategy_return_to');
                     window.history.replaceState({}, '', failedStrategyReturnTo);
                     window.dispatchEvent(new PopStateEvent('popstate'));
