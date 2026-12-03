@@ -146,7 +146,7 @@ export default function AirplaneBot() {
   const updated=[...martingaleRef.current];if(sourceRow.martingale){if(batchPnl>0||wasRecovery&&batchPnl<0)updated[originalRow]=0;else if(batchPnl<0)updated[originalRow]+=1;}martingaleRef.current=updated;setMartingaleLosses(updated);
   if(batch.results.some(result=>result.pnl>0)&&!mutedRef.current){try{const audio=winAudioRef.current||new Audio('/sounds/win.mp3');winAudioRef.current=audio;audio.currentTime=0;audio.muted=false;void audio.play().catch(()=>{});}catch{/* optional sound */}}
   const sl=Number(riskSettingsRef.current.stopLoss),tp=Number(riskSettingsRef.current.takeProfit),crash=nextLoss>=Number(riskSettingsRef.current.crashAfter);
-  const targetProfitHit=Number.isFinite(tp)&&tp>0&&nextNet>=tp;
+  const targetProfitHit=(Number.isFinite(tp)&&tp>0&&nextNet>=tp)||rowRisk.reason==='target-profit';
   const stopLossHit=Number.isFinite(sl)&&sl>0&&nextNet<=-sl;
   if(stopLossHit||targetProfitHit){riskRef.current=true;setRiskStopped(true);session.stopRequested=true;}
   if(targetProfitHit){setTargetProfitReached(true);setTargetProfitDialogOpen(true);}
