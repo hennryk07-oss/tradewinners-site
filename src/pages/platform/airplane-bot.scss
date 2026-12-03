@@ -16,3 +16,10 @@
 .s7-airplane--turbo-3.s7-airplane--airborne .s7-airplane__plane{animation-duration:3.5s}
 .s7-airplane--turbo-4.s7-airplane--airborne .s7-airplane__plane{animation-duration:3.1s}
 .s7-airplane--turbo-5.s7-airplane--airborne .s7-airplane__plane{animation-duration:2.7s}
+
+/* Recognisable passenger-jet silhouette: long fuselage, swept wings, twin turbofan nacelles, cockpit and tail. */
+.s7-airplane__plane{width:min(66vw,640px);max-height:290px;overflow:visible;transform-origin:50% 55%;filter:drop-shadow(0 18px 13px #16445d45)}
+.s7-airplane--taxi .s7-airplane__plane{width:min(70vw,680px)}
+.s7-airplane--airborne .s7-airplane__plane{width:min(62vw,610px)}
+.s7-airplane--crashed .s7-airplane__plane{width:min(58vw,570px)}
+@media(max-width:650px){.s7-airplane__plane{width:96vw;max-height:230px}.s7-airplane--taxi .s7-airplane__plane{width:100vw}.s7-airplane--airborne .s7-airplane__plane{width:88vw}.s7-airplane--crashed .s7-airplane__plane{width:82vw}}
