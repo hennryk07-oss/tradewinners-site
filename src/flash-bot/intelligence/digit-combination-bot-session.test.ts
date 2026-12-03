@@ -132,7 +132,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
     ] as Array<[DigitComboStrategyId, number]>)(
         '%s completes proposal, demo purchase and settlement with its own contract legs',
         (strategyId, digit) => {
-            const { session, sent, updates } = setup(true, strategyId);
+            const { session, sent, updates } = setup(true, strategyId, 'VRTC-TEST-' + strategyId + '-' + digit);
             const { now, proposals } = prepareProposalRequests(session, sent, digit, strategyId);
             sendWinningProposals(session, now, proposals, strategyId);
             const buy = sent.find(item => item.buy);
