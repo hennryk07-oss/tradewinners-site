@@ -32,7 +32,7 @@ describe('shared SEVEN 7 trade integrity guard', () => {
     expect(guard.validateProposal(proposal, expected, now).valid).toBe(true);
     expect(guard.validateProposal({ ...proposal, ask_price: 0 }, expected, now).valid).toBe(false);
     expect(guard.validateProposal({ ...proposal, valid_to: 1_799_999_999 }, expected, now).reason).toMatch(/expired/);
-    expect(guard.validateProposal({ ...proposal, spot_time: 1_800_000_005 }, expected, now).reason).toMatch(/triggering live tick/);
+    expect(guard.validateProposal({ ...proposal, spot_time: 1_800_000_005 }, expected, now + 5000).reason).toMatch(/triggering live tick/);
     expect(guard.validateProposal({ ...proposal, contract_type: 'DIGITOVER' }, expected, now).valid).toBe(false);
   });
 
