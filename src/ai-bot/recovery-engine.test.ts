@@ -21,10 +21,10 @@ describe('AI BOT adaptive bounded recovery services',()=>{
     expect(alternating.side).toBeNull();
     expect(alternating.reason).toBe('no-clear-majority');
   });
-  it('rejects a 7-to-3 majority when the ten-tick parity sequence flips too often',()=>{
-    const noisy=selectAiBotRecoverySide(samples([0,1,2,3,5,4,6,8,2,4]));
-    expect(noisy.evenCount).toBe(7);
-    expect(noisy.oddCount).toBe(3);
+  it('rejects an 8-to-2 majority when the ten-tick parity sequence flips too often',()=>{
+    const noisy=selectAiBotRecoverySide(samples([0,1,2,4,6,8,0,2,3,4]));
+    expect(noisy.evenCount).toBe(8);
+    expect(noisy.oddCount).toBe(2);
     expect(noisy.side).toBeNull();
     expect(noisy.reason).toBe('unstable-parity-sequence');
   });
