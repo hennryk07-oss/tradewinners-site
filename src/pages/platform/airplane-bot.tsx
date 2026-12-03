@@ -38,7 +38,7 @@ const money=(n:number,currency:string)=>((n>0?'+':'')+n.toFixed(2)+' '+currency)
 export default function AirplaneBot() {
  const [rows,setRows]=useState<Row[]>(()=>readJson('seven7_airplane_rows',initialRows()));
  const [settingsOpen,setSettingsOpen]=useState(false);
- const [stage,setStage]=useState<FlightStage>('parked');
+ const [stage,setStage]=useState<FlightStage>(()=>readJson('seven7_airplane_crashed_'+accountMode,false)?'crashed':'parked');
  const [status,setStatus]=useState('Connect Deriv, configure contracts, then start a flight manually.');
  const [accountMode,setAccountMode]=useState<'demo'|'real'>(()=>readJson('seven7_airplane_mode','demo'));
  const [stopLoss,setStopLoss]=useState('20');
@@ -51,14 +51,14 @@ export default function AirplaneBot() {
  const [connecting,setConnecting]=useState(false);
  const [error,setError]=useState('');
  const [muted,setMuted]=useState(false);
- const [sessionNet,setSessionNet]=useState(0);
- const [lossStreak,setLossStreak]=useState(0);
- const [flightCount,setFlightCount]=useState(0);
+ const [sessionNet,setSessionNet]=useState(()=>readJson('seven7_airplane_net_'+accountMode,0));
+ const [lossStreak,setLossStreak]=useState(()=>readJson('seven7_airplane_losses_'+accountMode,0));
+ const [flightCount,setFlightCount]=useState(()=>readJson('seven7_airplane_flights_'+accountMode,0));
  const [results,setResults]=useState<ContractResult[]>([]);
- const [martingaleLosses,setMartingaleLosses]=useState<number[]>(()=>readJson('seven7_airplane_martingale',Array(8).fill(0)));
+ const [martingaleLosses,setMartingaleLosses]=useState<number[]>(()=>readJson('seven7_airplane_martingale_'+accountMode,Array(8).fill(0)));
  const [turbo,setTurbo]=useState(0);
  const [manualReview,setManualReview]=useState(false);
- const [riskStopped,setRiskStopped]=useState(false);
+ const [riskStopped,setRiskStopped]=useState(()=>readJson('seven7_airplane_risk_stopped_'+accountMode,false));
  const socketRef=useRef<WebSocket|null>(null);
  const balanceRef=useRef<number|null>(balance);
  const riskSettingsRef=useRef({stopLoss,takeProfit,crashAfter});
