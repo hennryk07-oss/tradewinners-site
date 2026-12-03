@@ -141,7 +141,7 @@ export default function AirplaneBot() {
      if(batch.proposalErrors.length||batch.rows.some((_,i)=>!batch.proposals.get(i)?.id)){failSafe(batch.proposalErrors.join(' · ')||'At least one quote was invalid. No purchases were sent.',false);return;}
      const total=batch.rows.reduce((sum,row,i)=>sum+Number(batch.proposals.get(i).ask_price||0),0);
      if(balanceRef.current===null||total>balanceRef.current){failSafe('The combined batch stake exceeds the available balance. No purchases were sent.',false);return;}
-     phaseRef.current='buys';setStatus('Quotes approved · submitting the selected batch…');setFlightStage('airborne');radio('takeoff');
+     phaseRef.current='buys';setStatus('Quotes approved · submitting the selected batch…');setFlightStage('airborne');
      batch.rows.forEach((row,index)=>{const proposal=batch.proposals.get(index);const reqId=++reqIdRef.current;batch.buyReqs.set(reqId,index);try{send({buy:proposal.id,price:Number(proposal.ask_price),req_id:reqId});}catch(error){batch.hadAmbiguousBuy=true;batch.buyReplies.add(index);setManualReview(true);setRiskStopped(true);setError(error instanceof Error?error.message:'Connection failed during batch purchase.');}});
      timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='buys'){failSafe('One or more BUY acknowledgements timed out. Check Deriv contract history before another flight.',true);}},18000);
     }
@@ -171,7 +171,7 @@ export default function AirplaneBot() {
   };
   ws.onerror=()=>{if(socketRef.current!==ws)return;setConnected(false);setReady(false);setConnecting(false);if(busyRef.current)failSafe('Connection interrupted during flight. Review Deriv open contracts and history; automatic retries are disabled.',true);else setError('Deriv connection error. Reconnect from Flight Settings.');};
   ws.onclose=()=>{if(socketRef.current!==ws)return;setConnected(false);setReady(false);setConnecting(false);if(busyRef.current)failSafe('Deriv connection closed during flight. Review open contracts and history before restarting.',true);else setStatus('Deriv connection closed');};
- },[balance,finishBatch,radio,send]);
+ },[finishBatch,radio,send]);
  const restoreConnection=useCallback(async()=>{
   if(restoringRef.current||accountRef.current)return;restoringRef.current=true;setConnecting(true);
   try{let auth=getAuthInfo();if(!auth?.access_token){setConnecting(false);setStatus('Authorize Deriv in Flight Settings to connect');return;}if(auth.expires_at&&Date.now()>=auth.expires_at*1000-30000){if(!auth.refresh_token)throw new Error('Deriv authorization expired. Reconnect.');auth=await refreshAccessToken(auth.refresh_token,APP_ID);}const accounts=await DerivWSAccountsService.fetchAccountsList(auth.access_token);const selected=accounts.find(item=>item.account_type===accountMode);if(!selected)throw new Error('No '+accountMode+' Deriv account is available.');await connectAccount(selected,auth.access_token);}catch(cause){setConnecting(false);setError(cause instanceof Error?cause.message:'Could not restore Deriv connection.');}finally{restoringRef.current=false;}
