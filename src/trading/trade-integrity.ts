@@ -69,7 +69,9 @@ const median = (values: number[]): number => {
 
 export class TradeIntegrityGuard {
   private readonly ticks = new Map<string, TickState>();
-  private readonly purchaseClaims = new Set<string>();
+  // Shared by every bot guard in this browser runtime; expiry bounds memory use.
+  private static readonly purchaseClaims = new Map<string, number>();
+  private static readonly purchaseClaimTtlMs = 120_000;
 
   observeTick(tick: IntegrityTick, nowMs = Date.now()): TickIntegrityResult {
     const symbol = typeof tick.symbol === 'string' ? tick.symbol : '';
@@ -156,8 +158,12 @@ export class TradeIntegrityGuard {
       claim.barrier === undefined ? '' : String(claim.barrier), String(claim.duration),
       claim.signalEpoch === undefined ? (claim.proposalId || '') : String(claim.signalEpoch),
     ].join('|'));
-    if (keys.some(key => this.purchaseClaims.has(key)) || new Set(keys).size !== keys.length) return false;
-    keys.forEach(key => this.purchaseClaims.add(key));
+    const now = Date.now();
+    for (const [key, claimedAt] of TradeIntegrityGuard.purchaseClaims) {
+      if (now - claimedAt > TradeIntegrityGuard.purchaseClaimTtlMs) TradeIntegrityGuard.purchaseClaims.delete(key);
+    }
+    if (keys.some(key => TradeIntegrityGuard.purchaseClaims.has(key)) || new Set(keys).size !== keys.length) return false;
+    keys.forEach(key => TradeIntegrityGuard.purchaseClaims.set(key, now));
     return true;
   }
 
@@ -173,6 +179,6 @@ export class TradeIntegrityGuard {
 
   reset(): void {
     this.ticks.clear();
-    this.purchaseClaims.clear();
+
   }
 }
