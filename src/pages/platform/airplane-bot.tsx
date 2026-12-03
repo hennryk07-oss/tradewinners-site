@@ -37,9 +37,10 @@ const contractFor=(row:Row)=> {
 };
 const readJson=(key:string,fallback:any)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback;}catch{return fallback;}};
 const money=(n:number,currency:string)=>((n>0?'+':'')+n.toFixed(2)+' '+currency);
+const loadRows=():Row[]=>{const saved=readJson('seven7_airplane_rows',initialRows()) as Partial<Row>[];return initialRows().map((row,index)=>{const old=saved[index]||{};return {...row,...old,stopLoss:String(old.stopLoss??'5'),targetProfit:String(old.targetProfit??'5'),excludedDigits:Array.isArray(old.excludedDigits)?old.excludedDigits.filter((digit):digit is number=>Number.isInteger(digit)&&digit>=0&&digit<=9):[]};});};
 
 export default function AirplaneBot() {
- const [rows,setRows]=useState<Row[]>(()=>readJson('seven7_airplane_rows',initialRows()));
+ const [rows,setRows]=useState<Row[]>(loadRows);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [accountMode,setAccountMode]=useState<'demo'|'real'>(()=>readJson('seven7_airplane_mode','demo'));
  const [stage,setStage]=useState<RunStage>(()=>readJson('seven7_airplane_crashed_'+accountMode,false)?'crashed':'parked');
