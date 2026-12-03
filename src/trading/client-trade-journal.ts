@@ -1,6 +1,6 @@
 export type SettledDerivTradeInput = {
   accessToken: string; accountId: string; accountType: 'demo' | 'real';
-  strategyId: 'smart-trader-diamond' | 'speed-bot' | 'spin-bot' | 'ai-bot' | 'flash-ai' | 'hybrid-ai' | 'only-up-only-down-robot';
+  strategyId: 'smart-trader-diamond' | 'speed-bot' | 'spin-bot' | 'ai-bot' | 'flash-ai' | 'hybrid-ai' | 'over1-under8-robot';
   contractId: string; contractType: string; symbol: string; stake: number; payout: number;
   profit: number; status: 'won' | 'lost' | 'sold'; openedAt: string; settledAt: string;
 };
