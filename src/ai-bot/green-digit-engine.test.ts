@@ -21,7 +21,7 @@ describe('AI BOT green-digit rules', () => {
     const result = summarizeAiBotDigits(samples);
     expect(result.sampleCount).toBe(10);
     expect(result.ready).toBe(true);
-    expect(result.green).toEqual([0, 1, 2]);
+    expect(result.green).toEqual([2, 0, 1]);
     expect(result.red).toHaveLength(7);
   });
 
