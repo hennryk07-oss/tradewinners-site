@@ -78,3 +78,39 @@ def test_flash_ai_observer_reports_under7_telemetry_without_execution_authority(
     assert result["flash_ai_under7"]["latest_digit"] == 9
     assert result["execution_authority"] == "none"
     assert result["trade_decision"] == "not_authorized"
+
+
+from ai_bot_engines import analyze_ai_bot_tick, build_ai_bot_execution_plan
+
+
+def test_ai_bot_python_engine_builds_over2_only_for_zero_and_one():
+    for digit in (0, 1):
+        plan = build_ai_bot_execution_plan(digit)
+        assert plan["eligible"] is True
+        assert plan["contract_type"] == "DIGITOVER"
+        assert plan["barrier"] == "2"
+        assert plan["duration"] == 1
+        assert plan["execution_authority"] == "none"
+
+
+def test_ai_bot_python_engine_never_triggers_for_other_digits():
+    for digit in (2, 3, 4, 5, 6, 7, 8, 9):
+        assert build_ai_bot_execution_plan(digit)["eligible"] is False
+
+
+def test_ai_bot_python_analysis_is_bounded_and_observational():
+    result = analyze_ai_bot_tick({
+        "symbol": "R_50",
+        "ticks": [{"quote": 100.0 + i * 0.01, "digit": i % 10, "epoch": 1800000000 + i} for i in range(30)],
+    })
+    assert result["sample_count"] == 30
+    assert result["execution_plan"]["eligible"] is False
+    assert result["analysis_only"] is True
+    assert result["execution_authority"] == "none"
+
+
+def test_ai_bot_python_engine_rejects_unbounded_or_invalid_ticks():
+    with pytest.raises(ValueError, match="30"):
+        analyze_ai_bot_tick({"ticks": [{"quote": 100.0, "digit": 0, "epoch": 1}] * 31})
+    with pytest.raises(ValueError, match="quote"):
+        analyze_ai_bot_tick({"ticks": [{"quote": float("nan"), "digit": 0, "epoch": 1}]})

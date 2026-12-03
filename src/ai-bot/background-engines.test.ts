@@ -12,6 +12,8 @@ describe('AI BOT background tick engines', () => {
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Sniper Execution Engine');
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Bulk Execution Engine');
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Patterns Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Python Execution Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Python Analysis Engine');
   });
 
   it('processes one live event with a bounded sample and no prediction gate', () => {
@@ -28,9 +30,21 @@ describe('AI BOT background tick engines', () => {
     expect(result).not.toBeNull();
     expect(result?.samples).toHaveLength(AI_BOT_TICK_WINDOW);
     expect(result?.summary.ready).toBe(true);
-    expect(result?.greenEntry).toBe(true);
+    expect(result?.greenEntry).toBe(false);
     expect(result?.repeatedTail).toBe(1);
     expect(result?.patterns.sampleCount).toBe(AI_BOT_TICK_WINDOW);
+  });
+
+
+  it.each([0, 1])('marks live entry digit %s green', (digit) => {
+    const result = runAiBotBackgroundEngines({
+      quote: 100 + digit / 10,
+      pipSize: 1,
+      epoch: 1800000000 + digit,
+      previousSamples: [],
+    });
+    expect(result?.digit).toBe(digit);
+    expect(result?.greenEntry).toBe(true);
   });
 
   it('does not create an unbounded history or accept an invalid quote', () => {

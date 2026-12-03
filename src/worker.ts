@@ -44,6 +44,34 @@ async function smartTraderOwnerAccessApi(request: Request, env: Env, url: URL): 
  if (typeof body?.code !== 'string' || !constantTimeEqual(body.code, env.SMART_TRADER_OWNER_ACCESS_CODE)) return json({ error: 'Incorrect owner access code.' }, 401);
  return json({ ok: true, authorized: true }, 200, { 'set-cookie': `${OWNER_COOKIE}=${env.SMART_TRADER_OWNER_ACCESS_CODE}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=28800` });
 }
+async function aiBotPythonBackgroundApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (url.pathname !== '/api/ai-bot/python-observe') return null;
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
+ const body = await readJson(request, 12000);
+ if (!body || typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) || !Array.isArray(body.ticks) || body.ticks.length < 1 || body.ticks.length > 30) {
+  return json({ error: 'A market and 1–30 bounded live ticks are required.' }, 400);
+ }
+ for (const tick of body.ticks) {
+  if (!tick || typeof tick !== 'object' || typeof tick.quote !== 'number' || !Number.isFinite(tick.quote) || tick.quote <= 0 ||
+      !Number.isInteger(tick.digit) || tick.digit < 0 || tick.digit > 9 ||
+      !Number.isSafeInteger(tick.epoch) || tick.epoch <= 0) {
+   return json({ error: 'Invalid live tick observation.' }, 400);
+  }
+ }
+ try {
+  const upstream = await env.PYTHON_ENGINE.fetch(new Request('https://python-engine.internal/v1/ai-bot/observe', {
+   method: 'POST',
+   headers: { 'content-type': 'application/json', accept: 'application/json' },
+   body: JSON.stringify({ symbol: body.symbol, ticks: body.ticks }),
+  }));
+  const raw = await upstream.text();
+  if (raw.length > 16000) return json({ error: 'Python AI BOT response exceeded the allowed size.' }, 502);
+  return new Response(raw, { status: upstream.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'Python AI BOT background engine is unavailable.' }, 503); }
+}
+
 async function pythonConnectionHealthApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-connection') return null;
  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
@@ -543,6 +571,8 @@ export default {
   if (ownerAccessResponse) return ownerAccessResponse;
   const speedBotResponse = await speedBotExecutionApi(request, env, url);
   if (speedBotResponse) return speedBotResponse;
+  const aiBotPythonResponse = await aiBotPythonBackgroundApi(request, env, url);
+  if (aiBotPythonResponse) return aiBotPythonResponse;
   const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
   if (pythonConnectionHealthResponse) return pythonConnectionHealthResponse;
   const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
