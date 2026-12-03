@@ -97,7 +97,7 @@ export default function OnlyUpOnlyDownRobot() {
       }
       if (m.msg_type === 'balance') { const amount = Number(m.balance?.balance); if (Number.isFinite(amount)) setBalance(amount); }
       if (m.msg_type === 'portfolio') {
-        const open = (m.portfolio?.contracts || []).filter((c: any) => c.is_expired === 0 || c.is_sold === 0);
+        const open = (m.portfolio?.contracts || []).filter((c: any) => Number(c.is_expired) === 0 && Number(c.is_sold) === 0);
         setReady(open.length === 0 && !manualReview);
         if (open.length) setStatus('An existing open contract must settle before starting.');
         else if (!activeRef.current) setStatus('Connected · ready for paired execution.');
@@ -140,7 +140,7 @@ export default function OnlyUpOnlyDownRobot() {
         if (!side || !contract?.is_sold || pair.settled.has(side)) return;
         const pnl = Number(contract.profit || 0);
         if (!Number.isFinite(pnl)) { stopSafely('Invalid settlement result. Check Deriv contract history.', true); return; }
-        pair.pnl.set(side, pnl); pair.settled.add(side);
+        pair.pnl.set(side, pnl); pair.settled.add(side); if (m.subscription?.id) ws.send(JSON.stringify({ forget: m.subscription.id }));
         const auth = getAuthInfo(), linked = accountRef.current;
         if (auth?.access_token && linked) {
           const now = new Date().toISOString(), boughtAt = Number(contract.purchase_time);
