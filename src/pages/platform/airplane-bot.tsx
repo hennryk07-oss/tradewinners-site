@@ -76,6 +76,7 @@ export default function AirplaneBot() {
  const digitSamplesRef=useRef<Map<string,DigitSample[]>>(new Map());
  const lastTickEpochRef=useRef<Map<string,number>>(new Map());
  const tickSubscriptionsRef=useRef<Map<string,string>>(new Map());
+ const tickRequestMarketsRef=useRef<Map<number,string>>(new Map());
  const reqIdRef=useRef(74000);
  const timeoutRef=useRef<number|null>(null);
  const restoringRef=useRef(false);
@@ -102,7 +103,7 @@ export default function AirplaneBot() {
  useEffect(()=>{balanceRef.current=balance;},[balance]);
  useEffect(()=>{riskSettingsRef.current={stopLoss,takeProfit,crashAfter};},[stopLoss,takeProfit,crashAfter]);
  const clearTimeoutRef=()=>{if(timeoutRef.current!==null)window.clearTimeout(timeoutRef.current);timeoutRef.current=null;};
- const clearTickSubscriptions=useCallback(()=>{const ws=socketRef.current;if(ws?.readyState===WebSocket.OPEN){for(const id of tickSubscriptionsRef.current.values()){try{ws.send(JSON.stringify({forget:id,req_id:++reqIdRef.current}));}catch{/* connection is closing */}}}tickSubscriptionsRef.current.clear();},[]);
+ const clearTickSubscriptions=useCallback(()=>{const ws=socketRef.current;if(ws?.readyState===WebSocket.OPEN){for(const id of tickSubscriptionsRef.current.values()){try{ws.send(JSON.stringify({forget:id,req_id:++reqIdRef.current}));}catch{/* connection is closing */}}}tickSubscriptionsRef.current.clear();tickRequestMarketsRef.current.clear();},[]);
  const stopSound=useCallback(()=>{if(soundTimerRef.current!==null)window.clearInterval(soundTimerRef.current);soundTimerRef.current=null;},[]);
  const beep=useCallback((frequency:number,duration:number)=>{if(mutedRef.current)return;try{const Ctx=window.AudioContext||(window as any).webkitAudioContext;if(!Ctx)return;const ctx=soundRef.current||new Ctx();soundRef.current=ctx;if(ctx.state==='suspended')void ctx.resume();const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(frequency,ctx.currentTime);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.035,ctx.currentTime+.04);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+duration+.01);}catch{/* audio is decorative */}},[]);
  const setRunStage=(next:RunStage)=>{setStage(next);};
@@ -154,7 +155,8 @@ export default function AirplaneBot() {
   ws.onmessage=event=>{
    if(socketRef.current!==ws)return;let msg:any;try{msg=JSON.parse(String(event.data));}catch{return;}
    if(msg.error){
-    const req=Number(msg.req_id);const batch=batchRef.current;
+    const req=Number(msg.req_id);const tickMarket=tickRequestMarketsRef.current.get(req);if(tickMarket){tickRequestMarketsRef.current.delete(req);failSafe('Deriv rejected the live tick subscription for '+tickMarket+'. Session stopped without retry.',false);return;}
+    const batch=batchRef.current;
     if(phaseRef.current==='proposals'&&batch&&batch.proposalReqs.has(req)){batch.proposalErrors.push(msg.error.message||'A selected contract proposal was rejected.');batch.proposals.set(batch.proposalReqs.get(req)!,null);if(batch.proposals.size===batch.rows.length)failSafe(batch.proposalErrors.join(' · '),false);return;}
     if(phaseRef.current==='buys'&&batch&&batch.buyReqs.has(req)){batch.hadAmbiguousBuy=true;batch.buyReplies.add(batch.buyReqs.get(req)!);setManualReview(true);setRiskStopped(true);setError((msg.error.message||'Deriv returned an uncertain BUY response.')+' Check Deriv contract history. No retry will be sent.');if(batch.buyReplies.size===batch.rows.length&&batch.contractRows.size===0)failSafe('A BUY response was uncertain. Review Deriv contract history before another run.',true);return;}
     if(phaseRef.current==='settling'){failSafe((msg.error.message||'Contract update failed.')+' Check open contracts and contract history before restarting.',true);return;}
@@ -163,6 +165,7 @@ export default function AirplaneBot() {
    if(msg.msg_type==='tick'){
     const tick=msg.tick;if(!tick)return;const market=String(tick.symbol||'');const epoch=Number(tick.epoch);if(!market||!Number.isFinite(epoch)||lastTickEpochRef.current.get(market)===epoch)return;lastTickEpochRef.current.set(market,epoch);
     if(msg.subscription?.id)tickSubscriptionsRef.current.set(market,String(msg.subscription.id));
+    for(const [requestId,requestedMarket] of tickRequestMarketsRef.current){if(requestedMarket===market)tickRequestMarketsRef.current.delete(requestId);}
     const pip=Number(tick.pip_size??msg.pip_size??2);const digit=extractAiBotDigit(Number(tick.quote),Number.isInteger(pip)?pip:2);if(digit===null)return;
     const samples=digitSamplesRef.current.get(market)||[];samples.push({digit,epoch});if(samples.length>120)samples.splice(0,samples.length-120);digitSamplesRef.current.set(market,samples);const summary=summarizeAiBotDigits(samples);setDigitStats(old=>({...old,[market]:summary}));if(summary.ready&&phaseRef.current==='waiting-tick')clearTimeoutRef();
     const session=sessionRef.current;if(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested){const row=session.rows[session.cursor];if(row?.market===market&&summary.ready&&isAiBotGreenEntry(digit,summary.green,row.excludedDigits||[]))launchNextTrade(session.cursor);}
@@ -229,9 +232,9 @@ export default function AirplaneBot() {
   if(!(Number(stopLoss)>0)||!(Number(takeProfit)>0)){setError('Set positive overall session stop-loss and take-profit amounts.');setSettingsOpen(true);return;}
   primeWinAudio();sessionRef.current={rows:chosen,cursor:0,rowNet:new Map(),stopped:new Set(),stopRequested:false,startedAt:Date.now()};
   clearTickSubscriptions();digitSamplesRef.current.clear();lastTickEpochRef.current.clear();setDigitStats({});batchRef.current=null;busyRef.current=true;phaseRef.current='waiting-tick';setError('');setResults([]);setStatus('Continuous session started · building a bounded 120-tick window. Top three observed digits are green; others are red.');setRunStage('airborne');beep(430,.14);
-  try{for(const market of [...new Set(chosen.map(row=>row.market))])send({ticks:market,subscribe:1,req_id:++reqIdRef.current});}
+  try{for(const market of [...new Set(chosen.map(row=>row.market))]){const req=++reqIdRef.current;tickRequestMarketsRef.current.set(req,market);send({ticks:market,subscribe:1,req_id:req});}}
   catch(cause){failSafe(cause instanceof Error?cause.message:'Could not subscribe to live ticks.',false);return;}
-  timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='waiting-tick'&&!summarizeAiBotDigits(digitSamplesRef.current.get(chosen[0].market)||[]).ready)failSafe('Live tick warm-up did not complete within 150 seconds. Session stopped; no trade was placed.',false);},150000);
+  timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='waiting-tick'&&[...new Set(chosen.map(row=>row.market))].some(market=>!summarizeAiBotDigits(digitSamplesRef.current.get(market)||[]).ready))failSafe('Live tick warm-up did not complete for every selected market within 150 seconds. Session stopped; no trade was placed.',false);},150000);
  };
  const resetAfterCrash=()=>{if(busyRef.current||manualReview)return;setLossStreak(0);lossRef.current=0;localStorage.setItem('seven7_airplane_crashed_'+accountMode,'false');setStage('parked');setError('');setStatus('AI dashboard restarted manually · press Start AI Run when ready.');};
  const resetRisk=()=>{if(busyRef.current||manualReview)return;setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRiskStopped(false);riskRef.current=false;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setStage('parked');setError('');setStatus('Session risk limits reset manually.');};
