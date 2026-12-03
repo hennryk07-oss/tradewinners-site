@@ -234,7 +234,7 @@ export default function AirplaneBot() {
     const batch=batchRef.current;if(!batch)return;const req=Number(msg.req_id),rowIndex=batch.proposalReqs.get(req);if(rowIndex===undefined)return;
     const row=batch.rows[rowIndex];const expectedContract=contractFor(row);const echo=msg.echo_req||{};
     const receivedProposal={...msg.proposal,contract_type:echo.contract_type||expectedContract.contract_type,underlying_symbol:echo.underlying_symbol||row.market,barrier:echo.barrier??expectedContract.barrier,duration:echo.duration??expectedContract.duration,duration_unit:echo.duration_unit||'t'};
-    const integrityCheck=msg.proposal?.id?integrityRef.current.validateProposal(receivedProposal,{symbol:row.market,contractType:expectedContract.contract_type,...(expectedContract.barrier!==undefined?{barrier:expectedContract.barrier}:{}),duration:expectedContract.duration,durationUnit:'t'}):{valid:false,reason:'Deriv returned no proposal ID.'};
+    const integrityCheck=msg.proposal?.id&&msg.proposal?.spot_time!==undefined?integrityRef.current.validateProposal(receivedProposal,{symbol:row.market,contractType:expectedContract.contract_type,...(expectedContract.barrier!==undefined?{barrier:expectedContract.barrier}:{}),duration:expectedContract.duration,durationUnit:'t'}):{valid:false,reason:msg.proposal?.id?'Deriv proposal is missing its market timestamp.':'Deriv returned no proposal ID.'};
     if(!integrityCheck.valid){batch.proposalErrors.push('Trade Integrity rejected contract '+(rowIndex+1)+': '+integrityCheck.reason);batch.proposals.set(rowIndex,null);}else batch.proposals.set(rowIndex,receivedProposal);
     if(batch.proposals.size===batch.rows.length){
      clearTimeoutRef();
