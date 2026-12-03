@@ -94,7 +94,7 @@ export default function AirplaneBot() {
  const clearTimeoutRef=()=>{if(timeoutRef.current!==null)window.clearTimeout(timeoutRef.current);timeoutRef.current=null;};
  const stopSound=useCallback(()=>{if(soundTimerRef.current!==null)window.clearInterval(soundTimerRef.current);soundTimerRef.current=null;},[]);
  const beep=useCallback((frequency:number,duration:number)=>{if(mutedRef.current)return;try{const Ctx=window.AudioContext||(window as any).webkitAudioContext;if(!Ctx)return;const ctx=soundRef.current||new Ctx();soundRef.current=ctx;if(ctx.state==='suspended')void ctx.resume();const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(frequency,ctx.currentTime);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.035,ctx.currentTime+.04);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+duration+.01);}catch{/* audio is decorative */}},[]);
- const radio=useCallback((kind:'taxi'|'takeoff'|'land'|'crash')=>{if(mutedRef.current)return;const phrase={taxi:'SEVEN 7 tower, airplane bot taxiing for departure.',takeoff:'SEVEN 7 tower, flight is airborne. Contracts are in progress.',land:'SEVEN 7 tower, flight batch settled. Returning to the gate.',crash:'SEVEN 7 tower, flight terminated. Manual restart required.'}[kind];if('speechSynthesis'in window){try{window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(phrase);utterance.rate=kind==='taxi'?.92:1;utterance.pitch=1.02;window.speechSynthesis.speak(utterance);}catch{/* speech optional */}}},[]);
+ const radio=useCallback((kind:'taxi'|'takeoff'|'land'|'crash')=>{if(mutedRef.current)return;const phrase={taxi:'SEVEN 7 Flight, Tower. Taxi to holding point Runway Two Seven via Taxiway Alpha. Hold short of Runway Two Seven.',takeoff:'SEVEN 7 Flight, Tower. Runway Two Seven, cleared for takeoff. Maintain runway heading.',land:'SEVEN 7 Flight, Tower. Flight complete. Vacate Runway Two Seven via Taxiway Alpha and taxi to stand.',crash:'SEVEN 7 Flight, Tower. Flight terminated. Stop operations and return to stand.'}[kind];if('speechSynthesis'in window){try{window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(phrase);utterance.rate=kind==='taxi'?.92:kind==='takeoff'?.98:1;utterance.pitch=1.02;window.speechSynthesis.speak(utterance);}catch{/* speech optional */}}},[]);
  const setFlightStage=(next:FlightStage)=>{setStage(next);};
  const failSafe=(message:string,uncertain:boolean)=>{clearTimeoutRef();stopSound();busyRef.current=false;phaseRef.current='idle';setError(message);setStatus(uncertain?'Trade status needs manual review':'Flight stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setFlightStage('parked');};
  const send=useCallback((payload:Record<string,unknown>)=>{const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Deriv connection is not open. Reconnect before starting a flight.');ws.send(JSON.stringify(payload));},[]);
@@ -141,21 +141,22 @@ export default function AirplaneBot() {
      if(batch.proposalErrors.length||batch.rows.some((_,i)=>!batch.proposals.get(i)?.id)){failSafe(batch.proposalErrors.join(' · ')||'At least one quote was invalid. No purchases were sent.',false);return;}
      const total=batch.rows.reduce((sum,row,i)=>sum+Number(batch.proposals.get(i).ask_price||0),0);
      if(balanceRef.current===null||total>balanceRef.current){failSafe('The combined batch stake exceeds the available balance. No purchases were sent.',false);return;}
-     phaseRef.current='buys';setStatus('Quotes approved · submitting the selected batch…');setFlightStage('airborne');
+     phaseRef.current='buys';setStatus('Tower clearance received · takeoff · submitting the selected batch…');radio('takeoff');setFlightStage('airborne');
      batch.rows.forEach((_,index)=>{const proposal=batch.proposals.get(index);const reqId=++reqIdRef.current;batch.buyReqs.set(reqId,index);try{send({buy:proposal.id,price:Number(proposal.ask_price),req_id:reqId});}catch(error){batch.hadAmbiguousBuy=true;batch.buyReplies.add(index);setManualReview(true);setRiskStopped(true);setError(error instanceof Error?error.message:'Connection failed during batch purchase.');}});
      timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='buys'){failSafe('One or more BUY acknowledgements timed out. Check Deriv contract history before another flight.',true);}},18000);
     }
    }
    if(msg.msg_type==='buy'&&phaseRef.current==='buys'){
     const batch=batchRef.current;if(!batch)return;const index=batch.buyReqs.get(Number(msg.req_id));if(index===undefined)return;batch.buyReplies.add(index);
-    const id=String(msg.buy?.contract_id||'');
-    if(!id){batch.hadAmbiguousBuy=true;setManualReview(true);setRiskStopped(true);setError('Deriv did not confirm a contract ID. Review contract history; no retry will be sent.');}
-    else{batch.contractRows.set(id,index);}
+    const rawId=msg.buy?.contract_id;
+    const numericId=Number(rawId);
+    if(rawId===undefined||rawId===null||!Number.isSafeInteger(numericId)||numericId<=0){batch.hadAmbiguousBuy=true;setManualReview(true);setRiskStopped(true);setError('Deriv did not return a valid numeric contract ID. Review contract history; no retry will be sent.');}
+    else{batch.contractRows.set(String(numericId),index);}
     if(batch.buyReplies.size===batch.rows.length){
      clearTimeoutRef();
      if(batch.contractRows.size===0){failSafe('No confirmed contract IDs were returned. Review Deriv history before restarting.',true);return;}
      phaseRef.current='settling';setStatus('Airborne · waiting for every confirmed contract to settle…');
-     batch.contractRows.forEach((index,id)=>{try{send({proposal_open_contract:1,contract_id:id,subscribe:1,req_id:++reqIdRef.current});}catch(error){batch.hadAmbiguousBuy=true;failSafe('Could not subscribe to an open contract. Check Deriv contract status before restarting.',true);}});
+     batch.contractRows.forEach((index,id)=>{try{send({proposal_open_contract:1,contract_id:Number(id),subscribe:1,req_id:++reqIdRef.current});}catch(error){batch.hadAmbiguousBuy=true;failSafe('Could not subscribe to an open contract. Check Deriv contract status before restarting.',true);}});
      timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='settling')failSafe('Contract settlement timed out. Check open contracts and history before another flight.',true);},90000);
     }
    }
@@ -209,9 +210,44 @@ export default function AirplaneBot() {
  return <main className={'s7-airplane s7-airplane--'+stage+' s7-airplane--turbo-'+turbo}>
   <header className="s7-airplane__header"><a href="/" className="s7-airplane__brand"><b>7</b><span>SEVEN 7<small>AIRPLANE BOT</small></span></a><div className="s7-airplane__header-actions"><span className={connected&&ready?'connected':''}>{connected?(ready?'DERIV CONNECTED':'SYNCING'):'NOT CONNECTED'}</span><button onClick={()=>setSettingsOpen(true)}>⚙ FLIGHT SETTINGS</button></div></header>
   <section className="s7-airplane__scene">
-   <div className="s7-airplane__sun"/><div className="s7-airplane__cloud cloud-a"/><div className="s7-airplane__cloud cloud-b"/><div className="s7-airplane__mountain mountain-a"/><div className="s7-airplane__mountain mountain-b"/>
-   <div className="s7-airplane__terminal">SEVEN 7 INTERNATIONAL <i/><i/><i/></div><div className="s7-airplane__tower"><b>7</b></div><div className="s7-airplane__runway"><span/></div>
-   <svg className="s7-airplane__plane" viewBox="0 0 440 150" role="img" aria-label="Original SEVEN 7 passenger airplane"><path d="M18 70 Q65 52 160 58 L396 65 Q430 68 432 76 Q421 84 394 86 L160 95 Q64 101 18 82 Q5 77 18 70Z" fill="#f7fcff" stroke="#477895" strokeWidth="2"/><path d="M175 68 L250 8 Q266 2 280 10 L250 72 L290 88 L280 98 L250 105 L175 84Z" fill="#9ec9e3" stroke="#477895" strokeWidth="2"/><path d="M65 67 L25 34 L12 39 L35 77 L13 113 L26 119 L67 87Z" fill="#d9efff" stroke="#477895" strokeWidth="2"/><path d="M110 94 Q220 109 370 84" fill="none" stroke="#24a9c6" strokeWidth="5"/><text x="274" y="83" fontSize="15" fontWeight="900" fill="#17628d">SEVEN 7</text></svg>
+       <div className="s7-airplane__sun"/>
+    <div className="s7-airplane__cloud cloud-a"/><div className="s7-airplane__cloud cloud-b"/><div className="s7-airplane__cloud cloud-c"/>
+    <div className="s7-airplane__garden-hills"/>
+    <div className="s7-airplane__tree tree-a"><i/><b/><em/></div><div className="s7-airplane__tree tree-b"><i/><b/><em/></div><div className="s7-airplane__tree tree-c"><i/><b/><em/></div>
+    <div className="s7-airplane__flowerbed flowerbed-a"/><div className="s7-airplane__flowerbed flowerbed-b"/>
+    <div className="s7-airplane__terminal">SEVEN 7 INTERNATIONAL <i/><i/><i/><small>DEPARTURES · FLIGHT DECK</small></div>
+    <div className="s7-airplane__tower"><b>7</b><i/></div>
+    <div className="s7-airplane__taxiway"><span/><i/><i/><i/><i/></div>
+    <div className="s7-airplane__radio-label">SIMULATED AIRPORT TOWER RADIO</div>
+    <svg className="s7-airplane__plane" viewBox="0 0 920 330" role="img" aria-label="SEVEN 7 blue and white twin-engine passenger jet with cockpit, passenger windows, swept wings, tail fin, engines and landing gear">
+      <defs>
+        <linearGradient id="s7-fuselage" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ffffff"/><stop offset=".58" stopColor="#f4fbff"/><stop offset="1" stopColor="#b8d9e9"/></linearGradient>
+        <linearGradient id="s7-wing" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#eaf6ff"/><stop offset="1" stopColor="#78a9c7"/></linearGradient>
+        <linearGradient id="s7-engine" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#eaf7ff"/><stop offset="1" stopColor="#477f9e"/></linearGradient>
+      </defs>
+      <path d="M128 171 L40 72 Q31 59 46 54 L67 58 L202 157 L270 146 L720 147 Q826 150 875 178 Q829 206 720 208 L270 210 L202 197 L67 286 L45 291 Q29 284 40 267 L128 181Z" fill="url(#s7-wing)" stroke="#477b99" strokeWidth="4"/>
+      <path d="M130 169 L82 55 Q76 36 93 33 L117 42 L232 153 L280 145 L278 212 L232 205 L117 286 Q99 297 84 287 L130 181Z" fill="#d7ebf7" stroke="#477b99" strokeWidth="4"/>
+      <path d="M105 166 L70 76 L95 81 L171 155 L220 155 L220 202 L171 202 L95 255 L70 260 L105 185Z" fill="#167eaf" stroke="#0e5f8c" strokeWidth="3"/>
+      <path d="M145 168 L113 44 Q110 26 130 25 L154 34 L249 151 L294 145 L294 214 L249 207 L154 296 Q135 307 118 294 L145 184Z" fill="#e8f6ff" stroke="#477b99" strokeWidth="3"/>
+      <path d="M90 176 Q142 131 276 129 L748 132 Q837 137 882 177 Q836 216 748 220 L276 223 Q142 219 90 183Z" fill="url(#s7-fuselage)" stroke="#426f8a" strokeWidth="4"/>
+      <path d="M103 183 Q250 211 430 204 L754 202 Q832 198 878 178 Q836 218 748 220 L276 223 Q142 219 103 183Z" fill="#147cab"/>
+      <path d="M170 151 Q202 134 260 132 L748 135 Q829 139 869 174 L260 174 L170 168Z" fill="#ffffff" opacity=".8"/>
+      <path d="M745 140 Q810 140 852 169 L806 171 L744 168Z" fill="#b7d9e9"/>
+      <g fill="#164968" stroke="#9ed7ec" strokeWidth="2"><path d="M735 147 L755 148 L765 164 L738 164Z"/><path d="M769 149 L788 151 L801 166 L774 165Z"/></g>
+      <g fill="#1d6389" stroke="#dff5ff" strokeWidth="2">
+        <rect x="300" y="150" width="18" height="9" rx="3"/><rect x="333" y="150" width="18" height="9" rx="3"/><rect x="366" y="150" width="18" height="9" rx="3"/><rect x="399" y="150" width="18" height="9" rx="3"/><rect x="432" y="150" width="18" height="9" rx="3"/><rect x="465" y="150" width="18" height="9" rx="3"/><rect x="498" y="150" width="18" height="9" rx="3"/><rect x="531" y="150" width="18" height="9" rx="3"/><rect x="564" y="150" width="18" height="9" rx="3"/><rect x="597" y="150" width="18" height="9" rx="3"/><rect x="630" y="150" width="18" height="9" rx="3"/><rect x="663" y="150" width="18" height="9" rx="3"/><rect x="696" y="150" width="18" height="9" rx="3"/>
+      </g>
+      <path d="M186 151 L150 47 Q146 28 165 30 L188 40 L277 149Z" fill="#167eaf" stroke="#0e5f8c" strokeWidth="3"/>
+      <path d="M182 205 L149 292 Q143 311 163 307 L187 297 L279 207Z" fill="#167eaf" stroke="#0e5f8c" strokeWidth="3"/>
+      <path d="M400 205 L505 278 Q522 289 539 280 L554 270 L480 194Z" fill="url(#s7-wing)" stroke="#477b99" strokeWidth="3"/>
+      <path d="M421 154 L533 76 Q548 68 566 76 L588 89 L507 171Z" fill="url(#s7-wing)" stroke="#477b99" strokeWidth="3"/>
+      <g><path d="M410 201 Q421 180 453 182 L503 185 Q526 190 529 210 L516 234 L425 232Z" fill="url(#s7-engine)" stroke="#386d89" strokeWidth="4"/><ellipse cx="423" cy="207" rx="16" ry="25" fill="#153d55"/><ellipse cx="423" cy="207" rx="8" ry="17" fill="#79b4d0"/><path d="M584 198 Q595 179 626 181 L675 184 Q698 189 700 209 L687 233 L599 231Z" fill="url(#s7-engine)" stroke="#386d89" strokeWidth="4"/><ellipse cx="597" cy="206" rx="16" ry="25" fill="#153d55"/><ellipse cx="597" cy="206" rx="8" ry="17" fill="#79b4d0"/></g>
+      <path d="M718 176 Q774 174 814 177" fill="none" stroke="#0b5e8d" strokeWidth="5"/>
+      <text x="535" y="194" fontSize="23" fontWeight="900" letterSpacing="3" fill="#155d83">SEVEN 7</text><text x="539" y="211" fontSize="8" fontWeight="800" letterSpacing="2" fill="#3b87aa">AIRWAYS</text>
+      <g fill="#24465a" stroke="#d9f0fb" strokeWidth="3"><path d="M267 211 L267 254 L281 254 L286 211Z"/><path d="M302 212 L302 258 L316 258 L322 212Z"/><path d="M727 208 L727 248 L741 248 L746 208Z"/><circle cx="274" cy="263" r="15"/><circle cx="310" cy="266" r="15"/><circle cx="735" cy="256" r="13"/></g>
+      <path d="M249 241 L325 241" stroke="#557d92" strokeWidth="6" strokeLinecap="round"/><path d="M709 232 L759 232" stroke="#557d92" strokeWidth="6" strokeLinecap="round"/>
+      <path d="M872 178 L895 177" stroke="#fff" strokeWidth="5" strokeLinecap="round"/><circle cx="873" cy="179" r="5" fill="#f15b55"/><circle cx="151" cy="178" r="5" fill="#f4d45d"/>
+    </svg>
    {stage==='crashed'&&<div className="s7-airplane__crash">🔥 <b>FLIGHT CRASHED</b><small>Consecutive losing batch limit reached · restart manually</small><button onClick={resetAfterCrash}>RESTART FLIGHT DECK</button></div>}
    <div className="s7-airplane__caption"><b>{stage==='taxi'?'RUNWAY PREPARATION':stage==='airborne'?'IN FLIGHT':stage==='crashed'?'FLIGHT TERMINATED':'READY FOR DEPARTURE'}</b><span>{status}</span></div>
   </section>
