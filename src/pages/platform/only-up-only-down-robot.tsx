@@ -104,7 +104,7 @@ export default function OnlyUpOnlyDownRobot() {
       }
       if (m.msg_type === 'proposal' && pair && stageRef.current === 'proposals' && pair.proposalReqs.has(id)) {
         const side = pair.proposalReqs.get(id)!;
-        const type = side === 'up' ? 'CALL' : 'PUT';
+        const type = side === 'up' ? 'RUNHIGH' : 'RUNLOW';
         const quote = m.proposal, echo = m.echo_req || {};
         if (!quote?.id) { stopSafely('Deriv did not return a valid ' + side.toUpperCase() + ' quote.'); return; }
         const check = guardRef.current.validateProposal({ ...quote, contract_type: echo.contract_type || type, underlying_symbol: echo.underlying_symbol || settingsRef.current.market, duration: echo.duration ?? settingsRef.current.duration, duration_unit: echo.duration_unit || 't' }, { symbol: settingsRef.current.market, contractType: type, duration: settingsRef.current.duration, durationUnit: 't' });
@@ -113,7 +113,7 @@ export default function OnlyUpOnlyDownRobot() {
         if (pair.proposals.size === 2) {
           if (!activeRef.current) { stopSafely('Stopped before purchase. No contracts were opened.'); return; }
           const linked = accountRef.current;
-          const claims = (['up', 'down'] as Side[]).map(direction => ({ accountId: linked?.account_id || '', accountType: settingsRef.current.accountMode, botId: 'only-up-only-down-robot', symbol: settingsRef.current.market, contractType: direction === 'up' ? 'CALL' : 'PUT', duration: settingsRef.current.duration, proposalId: String(pair.proposals.get(direction)!.id) }));
+          const claims = (['up', 'down'] as Side[]).map(direction => ({ accountId: linked?.account_id || '', accountType: settingsRef.current.accountMode, botId: 'only-up-only-down-robot', symbol: settingsRef.current.market, contractType: direction === 'up' ? 'RUNHIGH' : 'RUNLOW', duration: settingsRef.current.duration, proposalId: String(pair.proposals.get(direction)!.id) }));
           if (!linked || !guardRef.current.claimPurchases(claims)) { stopSafely('Trade Integrity blocked the paired purchase. No BUY was sent.'); return; }
           stageRef.current = 'buys'; setStatus('Quotes verified · sending both BUY requests together…');
           (['up', 'down'] as Side[]).forEach(direction => {
@@ -144,7 +144,7 @@ export default function OnlyUpOnlyDownRobot() {
         const auth = getAuthInfo(), linked = accountRef.current;
         if (auth?.access_token && linked) {
           const now = new Date().toISOString(), boughtAt = Number(contract.purchase_time);
-          void recordSettledDerivTrade({ accessToken: auth.access_token, accountId: linked.account_id, accountType: linked.account_type, strategyId: 'only-up-only-down-robot', contractId: String(contract.contract_id), contractType: String(contract.contract_type || (side === 'up' ? 'CALL' : 'PUT')), symbol: String(contract.underlying || settingsRef.current.market), stake: Number(contract.buy_price || settingsRef.current.stake), payout: Number(contract.payout || 0), profit: pnl, status: contract.status === 'won' ? 'won' : contract.status === 'lost' ? 'lost' : 'sold', openedAt: Number.isFinite(boughtAt) && boughtAt > 0 ? new Date(boughtAt * 1000).toISOString() : now, settledAt: now });
+          void recordSettledDerivTrade({ accessToken: auth.access_token, accountId: linked.account_id, accountType: linked.account_type, strategyId: 'only-up-only-down-robot', contractId: String(contract.contract_id), contractType: String(contract.contract_type || (side === 'up' ? 'RUNHIGH' : 'RUNLOW')), symbol: String(contract.underlying || settingsRef.current.market), stake: Number(contract.buy_price || settingsRef.current.stake), payout: Number(contract.payout || 0), profit: pnl, status: contract.status === 'won' ? 'won' : contract.status === 'lost' ? 'lost' : 'sold', openedAt: Number.isFinite(boughtAt) && boughtAt > 0 ? new Date(boughtAt * 1000).toISOString() : now, settledAt: now });
         }
         if (pair.settled.size === 2) {
           clearTimer();
@@ -229,7 +229,7 @@ export default function OnlyUpOnlyDownRobot() {
         <label className="ouod__field">Stop-loss ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} disabled={running || stageRef.current !== 'idle'} onChange={e => setSettings(s => ({ ...s, stopLoss: e.target.value }))} /></label>
         <label className="ouod__field">Account<select value={settings.accountMode} disabled={running || stageRef.current !== 'idle' || manualReview} onChange={e => changeMode(e.target.value as Mode)}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
       </div>
-      <div className="ouod__directions"><div className="ouod__direction ouod__direction--up"><span>↗</span><div><strong>ONLY UP</strong><small>CALL · RISE</small></div><b>{last ? formatMoney(last.up, currency) : '—'}</b></div><div className="ouod__direction ouod__direction--down"><span>↘</span><div><strong>ONLY DOWN</strong><small>PUT · FALL</small></div><b>{last ? formatMoney(last.down, currency) : '—'}</b></div></div>
+      <div className="ouod__directions"><div className="ouod__direction ouod__direction--up"><span>↗</span><div><strong>ONLY UP</strong><small>RUNHIGH · ONLY UPS</small></div><b>{last ? formatMoney(last.up, currency) : '—'}</b></div><div className="ouod__direction ouod__direction--down"><span>↘</span><div><strong>ONLY DOWN</strong><small>RUNLOW · ONLY DOWNS</small></div><b>{last ? formatMoney(last.down, currency) : '—'}</b></div></div>
       <div className="ouod__actions"><button className="ouod__start" onClick={start} disabled={running || connecting || !connected || !ready || manualReview}>START ROBOT</button><button className="ouod__stop" onClick={stop} disabled={!running && stageRef.current === 'idle'}>STOP</button></div>
       <div className="ouod__status" role="status"><i className={running ? 'is-active' : ''} />{status}</div>
       {error && <p className="ouod__error" role="alert">{error}</p>}{manualReview && <p className="ouod__review">Manual review required. Check Deriv contract history and open positions before restarting.</p>}
