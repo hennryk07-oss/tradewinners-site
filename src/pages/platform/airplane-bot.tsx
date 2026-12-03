@@ -262,17 +262,6 @@ export default function AirplaneBot() {
  const currency=account?.currency||'USD';
  return <main className={'s7-airplane s7-airplane--'+stage+' s7-airplane--turbo-'+turbo}>
   <header className="s7-airplane__header"><a href="/" className="s7-airplane__brand"><b>7</b><span>SEVEN 7<small>AI BOT</small></span></a><div className="s7-airplane__header-actions"><span className={connected&&ready?'connected':''}>{connected?(ready?'DERIV CONNECTED':'SYNCING'):'NOT CONNECTED'}</span><button onClick={()=>setSettingsOpen(true)}>⚙ AI SETTINGS</button></div></header>
-  <section className="s7-airplane__scene s7-ai-dashboard" aria-label="SEVEN 7 AI execution dashboard">
-   <div className="s7-ai-dashboard__glow"/>
-   <div className="s7-ai-dashboard__orbit s7-ai-dashboard__orbit--one"/>
-   <div className="s7-ai-dashboard__orbit s7-ai-dashboard__orbit--two"/>
-   <div className="s7-ai-dashboard__core"><span>7</span><small>AI</small></div>
-   <div className="s7-ai-dashboard__signal s7-ai-dashboard__signal--one">LIVE DATA</div>
-   <div className="s7-ai-dashboard__signal s7-ai-dashboard__signal--two">{enabledCount} MARKET{enabledCount===1?'':'S'} SELECTED · OVER 2 ONLY</div>
-   <div className="s7-ai-dashboard__signal s7-ai-dashboard__signal--three">{stage==='taxi'?'PREPARING':stage==='airborne'?'EXECUTING':stage==='crashed'?'PAUSED':'READY'}</div>
-   {stage==='crashed'&&<div className="s7-airplane__crash"><b>AI RISK LIMIT REACHED</b><small>Consecutive losing batch limit reached · manual restart required</small><button onClick={resetAfterCrash}>RESTART AI BOT</button></div>}
-
-  </section>
   <section className="s7-ai-market-card" aria-label="Selected market batch"><header><b>MARKET BATCH 1</b><span>{rows[0]?.enabled?'SELECTED':'OFF'}</span></header><div><article><small>MARKET</small><strong>{DEFAULT_MARKET_REGISTRY.find(m=>m.symbol===rows[0]?.market)?.label||rows[0]?.market} ({rows[0]?.market})</strong></article><article><small>STAKE AMOUNT</small><strong>{rows[0]?.stake}</strong></article><article><small>BATCH STOP LOSS</small><strong>{rows[0]?.stopLoss}</strong></article><article><small>BATCH TARGET PROFIT</small><strong>{rows[0]?.targetProfit}</strong></article><article><small>MARTINGALE · 1.5×</small><strong>{rows[0]?.martingale?'ON':'OFF'} · losses {martingaleLosses[0]||0}</strong></article></div></section>
   {targetProfitReached&&<section className="s7-ai-target-success" role="status" aria-live="polite"><b>🎉 CONGRATULATIONS! TARGET PROFIT REACHED!</b><span>Session take-profit target achieved. Final confirmed session P/L: {money(sessionNet,currency)}.</span><small>AI BOT stopped opening new trades. All contracts in the completed batch were settled and confirmed.</small></section>}
   <section className="s7-airplane__stats"><div><small>SESSION P/L</small><b className={sessionNet>0?'positive':sessionNet<0?'negative':''}>{money(sessionNet,currency)}</b></div><div><small>LOSING BATCHES</small><b>{lossStreak} / {crashAfter}</b></div><div><small>COMPLETED BATCHES</small><b>{runCount}</b></div><div><small>SELECTED MARKETS</small><b>{enabledCount}</b></div></section>
