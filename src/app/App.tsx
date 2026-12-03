@@ -47,6 +47,7 @@ const EvenOddDashboard = lazyWithChunkRecovery(() => import('../pages/platform/e
 const DiamondEvenDashboard = lazyWithChunkRecovery(() => import('../pages/platform/diamond-even-dashboard'));
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 const SpinBot = lazyWithChunkRecovery(() => import('../pages/platform/spin-bot'));
+const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const AirplaneBot = lazyWithChunkRecovery(() => import('../pages/platform/airplane-bot'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
@@ -96,6 +97,7 @@ const router = createBrowserRouter(
             <Route path='diamond-even' element={<DiamondEvenDashboard />} />
             <Route path='speed-bot' element={<SmartTrader />} />
             <Route path='spin-bot' element={<SpinBot />} />
+            <Route path='only-up-only-down-robot' element={<OnlyUpOnlyDownRobot />} />
             <Route path='airplane-bot' element={<AirplaneBot />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
