@@ -18,16 +18,10 @@ export function summarizePlatformHealth(services: Record<string, EngineHealthSta
 
 /** Check one internal service with a strict response-size and time bound. */
 export async function checkInternalEngine(
-  fetcher: (request: Request) => Promise<Response>,
-  internalUrl: string,
-  timeoutMs = 2500,
+  fetcher: () => Promise<Pick<Response, 'ok' | 'text'>>,
 ): Promise<EngineHealthState> {
   try {
-    const response = await fetcher(new Request(internalUrl, {
-      method: 'GET',
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
-    }));
+    const response = await fetcher();
     if (!response.ok) return 'offline';
     const raw = await response.text();
     if (raw.length > 8000) return 'degraded';
