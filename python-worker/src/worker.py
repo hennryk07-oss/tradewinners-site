@@ -4,6 +4,7 @@ from typing import Literal
 from workers import asgi
 
 from observer import analyze_observation
+from ai_bot_engines import analyze_ai_bot_tick
 
 app = FastAPI(
     title="TradeWinners Python Background Engine",
@@ -19,6 +20,19 @@ class Tick(BaseModel):
     quote: float = Field(gt=0, allow_inf_nan=False)
     digit: int = Field(ge=0, le=9)
     epoch: int
+
+
+class AiBotTick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quote: float = Field(gt=0, allow_inf_nan=False)
+    digit: int = Field(ge=0, le=9)
+    epoch: int = Field(gt=0)
+
+
+class AiBotObservation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
+    ticks: list[AiBotTick] = Field(min_length=1, max_length=30)
 
 
 class SmartTraderObservation(BaseModel):
@@ -40,6 +54,15 @@ def health():
         "role": "shadow_observer",
         "execution_authority": "none",
     }
+
+
+@app.post("/v1/ai-bot/observe")
+def observe_ai_bot(request: AiBotObservation):
+    try:
+        payload = {"symbol": request.symbol, "ticks": [tick.model_dump() for tick in request.ticks]}
+        return analyze_ai_bot_tick(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/v1/smart-trader/observe")
