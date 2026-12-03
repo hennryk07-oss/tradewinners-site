@@ -4,7 +4,7 @@
  * The rolling window is descriptive only: the three most frequent digits are
  * marked green; the other seven are red. It is not a prediction or a guarantee.
  */
-export const AI_BOT_TICK_WINDOW = 120;
+export const AI_BOT_TICK_WINDOW = 10;
 export const AI_BOT_GREEN_DIGIT_COUNT = 3;
 
 export type DigitSample = { digit: number; epoch: number };

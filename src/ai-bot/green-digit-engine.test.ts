@@ -13,20 +13,20 @@ describe('AI BOT green-digit rules', () => {
     expect(extractAiBotDigit(Number.NaN, 2)).toBeNull();
   });
 
-  it('uses exactly the latest 120 samples and selects the three most frequent digits', () => {
+  it('uses exactly the latest ten samples and selects the three most frequent digits', () => {
     const samples = Array.from({ length: AI_BOT_TICK_WINDOW + 5 }, (_, index) => ({
       digit: index < 5 ? 9 : index % 3,
       epoch: index + 1,
     }));
     const result = summarizeAiBotDigits(samples);
-    expect(result.sampleCount).toBe(120);
+    expect(result.sampleCount).toBe(10);
     expect(result.ready).toBe(true);
     expect(result.green).toEqual([0, 1, 2]);
     expect(result.red).toHaveLength(7);
   });
 
   it('breaks frequency ties by digit ascending and rejects excluded entries', () => {
-    const result = summarizeAiBotDigits(Array.from({ length: 120 }, (_, index) => ({
+    const result = summarizeAiBotDigits(Array.from({ length: AI_BOT_TICK_WINDOW }, (_, index) => ({
       digit: index % 10,
       epoch: index + 1,
     })));
