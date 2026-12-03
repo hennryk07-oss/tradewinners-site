@@ -6,6 +6,7 @@ import { summarizeAiBotDigits, isAiBotGreenEntry, type DigitSample } from '@/ai-
 import { runAiBotBackgroundEngines } from '@/ai-bot/background-engines';
 import { evaluateAiBotContractRisk } from '@/ai-bot/contract-risk';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
+import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import './airplane-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -225,7 +226,10 @@ export default function AirplaneBot() {
     const batch=batchRef.current,contract=msg.proposal_open_contract;if(!batch||!contract||!contract.is_sold)return;
     const id=String(contract.contract_id||'');if(!id||batch.settled.has(id))return;
     const index=batch.contractRows.get(id);if(index===undefined)return;
-    const pnl=Number(contract.profit||0);batch.settled.add(id);batch.results.push({row:Number((batch.rows[index] as any)._rowIndex??index),strategy:batch.rows[index].strategy,market:batch.rows[index].market,pnl,status:String(contract.status|| (pnl>0?'won':pnl<0?'lost':'settled')),contractId:id,digit:batch.signalDigit??undefined});
+    const pnl=Number(contract.profit||0);
+    const auth=getAuthInfo();const linked=accountRef.current;const purchaseTime=Number(contract.purchase_time);const settledAt=new Date().toISOString();
+    if(auth?.access_token&&linked){void recordSettledDerivTrade({accessToken:auth.access_token,accountId:linked.account_id,accountType:linked.account_type,strategyId:'ai-bot',contractId:id,contractType:String(contract.contract_type||batch.rows[index].strategy),symbol:String(contract.underlying||batch.rows[index].market),stake:Number(contract.buy_price||batch.rows[index].stake),payout:Number(contract.payout||0),profit:pnl,status:contract.status==='won'?'won':contract.status==='lost'?'lost':'sold',openedAt:Number.isFinite(purchaseTime)&&purchaseTime>0?new Date(purchaseTime*1000).toISOString():settledAt,settledAt});}
+    batch.settled.add(id);batch.results.push({row:Number((batch.rows[index] as any)._rowIndex??index),strategy:batch.rows[index].strategy,market:batch.rows[index].market,pnl,status:String(contract.status|| (pnl>0?'won':pnl<0?'lost':'settled')),contractId:id,digit:batch.signalDigit??undefined});
     if(msg.subscription?.id)try{send({forget:msg.subscription.id});}catch{/* socket may be closing */}
     setStatus('Settled '+batch.settled.size+' of '+batch.contractRows.size+' contracts in this execution batch…');
     if(batch.settled.size===batch.contractRows.size){if(batch.hadAmbiguousBuy){setManualReview(true);setRiskStopped(true);setError('A batch purchase acknowledgement was uncertain. Confirm all contracts in Deriv history before another run.');}finishBatch();}

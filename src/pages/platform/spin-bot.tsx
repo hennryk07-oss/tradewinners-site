@@ -3,6 +3,7 @@ import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
+import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import './spin-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -230,6 +231,23 @@ export default function SpinBot() {
           const contract = message.proposal_open_contract;
           if (!contract || !contract.is_sold) return;
           const pnl = Number(contract.profit || 0);
+          const auth = getAuthInfo();
+          const linked = accountRef.current;
+          if (auth?.access_token && linked) {
+            const now = new Date().toISOString();
+            const purchaseTime = Number(contract.purchase_time);
+            void recordSettledDerivTrade({
+              accessToken: auth.access_token, accountId: linked.account_id, accountType: linked.account_type,
+              strategyId: 'spin-bot', contractId: String(contract.contract_id),
+              contractType: String(contract.contract_type || 'UNKNOWN'),
+              symbol: String(contract.underlying || settingsRef.current.market),
+              stake: Number(contract.buy_price || settingsRef.current.stake),
+              payout: Number(contract.payout || 0), profit: pnl,
+              status: contract.status === 'won' ? 'won' : contract.status === 'lost' ? 'lost' : 'sold',
+              openedAt: Number.isFinite(purchaseTime) && purchaseTime > 0 ? new Date(purchaseTime * 1000).toISOString() : now,
+              settledAt: now,
+            });
+          }
           const won = contract.status === 'won' || pnl > 0;
           const digit = lastDigit(contract.exit_spot);
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
