@@ -30,6 +30,7 @@ export const OVER3_OBSERVERS = [
   'Digit Processor Engine',
   'Data Analysis Engine',
   'Live Feed Engine',
+  'Background Fetching Engine',
   'Digit Recognition Engine',
   'Sniper Target Engine',
 ] as const;
@@ -132,4 +133,40 @@ export function createOver3Contract(input: {
     duration,
     duration_unit: 't',
   };
+}
+
+
+/**
+ * Entry pacing gate driven only by incoming live ticks.
+ * After settlement, require a neutral digit (not 0 or 2) before re-arming.
+ * After a loss, suppress the losing trigger digit until the opposite trigger appears.
+ */
+export class Over3EntryGate {
+  private needsNeutralTick = false;
+  private blockedLossDigit: number | null = null;
+
+  afterSettlement(triggerDigit: number, profit: number): void {
+    this.needsNeutralTick = true;
+    this.blockedLossDigit = profit < 0 && (triggerDigit === 0 || triggerDigit === 2)
+      ? triggerDigit
+      : null;
+  }
+
+  shouldEnter(digit: number): boolean {
+    if (!Number.isInteger(digit) || digit < 0 || digit > 9) return false;
+
+    if (this.needsNeutralTick) {
+      if (digit !== 0 && digit !== 2) this.needsNeutralTick = false;
+      return false;
+    }
+
+    if (digit !== 0 && digit !== 2) return false;
+
+    if (this.blockedLossDigit !== null) {
+      if (digit === this.blockedLossDigit) return false;
+      this.blockedLossDigit = null;
+    }
+
+    return true;
+  }
 }
