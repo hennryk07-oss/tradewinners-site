@@ -94,7 +94,6 @@ export default function AirplaneBot() {
  const clearTimeoutRef=()=>{if(timeoutRef.current!==null)window.clearTimeout(timeoutRef.current);timeoutRef.current=null;};
  const stopSound=useCallback(()=>{if(soundTimerRef.current!==null)window.clearInterval(soundTimerRef.current);soundTimerRef.current=null;},[]);
  const beep=useCallback((frequency:number,duration:number)=>{if(mutedRef.current)return;try{const Ctx=window.AudioContext||(window as any).webkitAudioContext;if(!Ctx)return;const ctx=soundRef.current||new Ctx();soundRef.current=ctx;if(ctx.state==='suspended')void ctx.resume();const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(frequency,ctx.currentTime);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.035,ctx.currentTime+.04);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+duration+.01);}catch{/* audio is decorative */}},[]);
- const radio=useCallback((kind:'taxi'|'takeoff'|'land'|'crash')=>{if(mutedRef.current)return;const phrase={taxi:'SEVEN 7 Flight, Tower. Taxi to holding point Runway Two Seven via Taxiway Alpha. Hold short of Runway Two Seven.',takeoff:'SEVEN 7 Flight, Tower. Runway Two Seven, cleared for takeoff. Maintain runway heading.',land:'SEVEN 7 Flight, Tower. Flight complete. Vacate Runway Two Seven via Taxiway Alpha and taxi to stand.',crash:'SEVEN 7 Flight, Tower. Flight terminated. Stop operations and return to stand.'}[kind];if('speechSynthesis'in window){try{window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(phrase);utterance.rate=kind==='taxi'?.92:kind==='takeoff'?.98:1;utterance.pitch=1.02;window.speechSynthesis.speak(utterance);}catch{/* speech optional */}}},[]);
  const setFlightStage=(next:FlightStage)=>{setStage(next);};
  const failSafe=(message:string,uncertain:boolean)=>{clearTimeoutRef();stopSound();busyRef.current=false;phaseRef.current='idle';setError(message);setStatus(uncertain?'Trade status needs manual review':'Flight stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setFlightStage('parked');};
  const send=useCallback((payload:Record<string,unknown>)=>{const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Deriv connection is not open. Reconnect before starting a flight.');ws.send(JSON.stringify(payload));},[]);
@@ -110,12 +109,12 @@ export default function AirplaneBot() {
   batch.results.forEach(result=>{const row=rowsRef.current[result.row];if(!row?.martingale)return;updated[result.row]=result.pnl<0?updated[result.row]+1:result.pnl>0?0:updated[result.row];});
   martingaleRef.current=updated;setMartingaleLosses(updated);
   setStatus('Batch settled · press Start Flight when you are ready for another flight.');
-  setFlightStage('parked');radio('land');beep(total>0?920:total<0?220:520,.28);
+  setFlightStage('parked');beep(total>0?920:total<0?220:520,.28);
   const sl=Number(riskSettingsRef.current.stopLoss),tp=Number(riskSettingsRef.current.takeProfit),crash=nextLoss>=Number(riskSettingsRef.current.crashAfter);
   if((Number.isFinite(sl)&&sl>0&&nextNet<=-sl)||(Number.isFinite(tp)&&tp>0&&nextNet>=tp)){riskRef.current=true;setRiskStopped(true);setStatus(nextNet<=-sl?'Session stop-loss reached · new flights locked':'Session take-profit reached · new flights locked');}
-  if(crash){setFlightStage('crashed');setStatus('FLIGHT CRASHED · consecutive loss limit reached · manual restart required');radio('crash');}
+  if(crash){setFlightStage('crashed');setStatus('FLIGHT CRASHED · consecutive loss limit reached · manual restart required');}
   batchRef.current=null;
- },[beep,stopSound,radio]);
+ },[beep,stopSound]);
 
  const connectAccount=useCallback(async(selected:DerivAccount,token:string)=>{
   socketRef.current?.close();setAccount(null);setReady(false);setConnecting(true);setError('');setStatus('Connecting securely to Deriv…');
@@ -141,7 +140,7 @@ export default function AirplaneBot() {
      if(batch.proposalErrors.length||batch.rows.some((_,i)=>!batch.proposals.get(i)?.id)){failSafe(batch.proposalErrors.join(' · ')||'At least one quote was invalid. No purchases were sent.',false);return;}
      const total=batch.rows.reduce((sum,row,i)=>sum+Number(batch.proposals.get(i).ask_price||0),0);
      if(balanceRef.current===null||total>balanceRef.current){failSafe('The combined batch stake exceeds the available balance. No purchases were sent.',false);return;}
-     phaseRef.current='buys';setStatus('Tower clearance received · takeoff · submitting the selected batch…');radio('takeoff');setFlightStage('airborne');
+     phaseRef.current='buys';setStatus('Takeoff · submitting the selected contract batch…');setFlightStage('airborne');
      batch.rows.forEach((_,index)=>{const proposal=batch.proposals.get(index);const reqId=++reqIdRef.current;batch.buyReqs.set(reqId,index);try{send({buy:proposal.id,price:Number(proposal.ask_price),req_id:reqId});}catch(error){batch.hadAmbiguousBuy=true;batch.buyReplies.add(index);setManualReview(true);setRiskStopped(true);setError(error instanceof Error?error.message:'Connection failed during batch purchase.');}});
      timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='buys'){failSafe('One or more BUY acknowledgements timed out. Check Deriv contract history before another flight.',true);}},18000);
     }
@@ -172,7 +171,7 @@ export default function AirplaneBot() {
   };
   ws.onerror=()=>{if(socketRef.current!==ws)return;setConnected(false);setReady(false);setConnecting(false);if(busyRef.current)failSafe('Connection interrupted during flight. Review Deriv open contracts and history; automatic retries are disabled.',true);else setError('Deriv connection error. Reconnect from Flight Settings.');};
   ws.onclose=()=>{if(socketRef.current!==ws)return;setConnected(false);setReady(false);setConnecting(false);if(busyRef.current)failSafe('Deriv connection closed during flight. Review open contracts and history before restarting.',true);else setStatus('Deriv connection closed');};
- },[finishBatch,radio,send]);
+ },[finishBatch,send]);
  const restoreConnection=useCallback(async()=>{
   if(restoringRef.current||accountRef.current)return;restoringRef.current=true;setConnecting(true);
   try{let auth=getAuthInfo();if(!auth?.access_token){setConnecting(false);setStatus('Authorize Deriv in Flight Settings to connect');return;}if(auth.expires_at&&Date.now()>=auth.expires_at*1000-30000){if(!auth.refresh_token)throw new Error('Deriv authorization expired. Reconnect.');auth=await refreshAccessToken(auth.refresh_token,APP_ID);}const accounts=await DerivWSAccountsService.fetchAccountsList(auth.access_token);const selected=accounts.find(item=>item.account_type===accountMode);if(!selected)throw new Error('No '+accountMode+' Deriv account is available.');await connectAccount(selected,auth.access_token);}catch(cause){setConnecting(false);setError(cause instanceof Error?cause.message:'Could not restore Deriv connection.');}finally{restoringRef.current=false;}
@@ -197,7 +196,7 @@ export default function AirplaneBot() {
   if(balance===null||total>balance){setError('Combined batch stake ('+total.toFixed(2)+' '+(account.currency||'USD')+') exceeds available balance. Reduce stakes or disable Martingale.');setSettingsOpen(true);return;}
   if(!(Number(stopLoss)>0)||!(Number(takeProfit)>0)){setError('Set positive session stop-loss and take-profit amounts.');setSettingsOpen(true);return;}
   const batch:Batch={rows:chosen.map((row,i)=>({...row,stake:String(stakes[i]),_rowIndex:row._rowIndex} as any)),proposals:new Map(),proposalErrors:[],proposalReqs:new Map(),buyReqs:new Map(),buyReplies:new Set(),contractRows:new Map(),settled:new Set(),results:[],hadAmbiguousBuy:false,startedAt:Date.now()};
-  batchRef.current=batch;busyRef.current=true;phaseRef.current='proposals';setError('');setResults([]);setStatus('Engines started · taxiing to runway · requesting all contract quotes…');setFlightStage('taxi');radio('taxi');beep(430,.14);
+  batchRef.current=batch;busyRef.current=true;phaseRef.current='proposals';setError('');setResults([]);setStatus('Aircraft preparing · taxiing to runway · requesting selected contract quotes…');setFlightStage('taxi');beep(430,.14);
   let sent=0;
   try{chosen.forEach((row,i)=>{const req=++reqIdRef.current;batch.proposalReqs.set(req,i);const c=contractFor(row);const payload:Record<string,unknown>={proposal:1,amount:stakes[i],basis:'stake',contract_type:c.contract_type,currency:account.currency||'USD',duration:c.duration,duration_unit:'t',underlying_symbol:row.market,req_id:req};if('barrier'in c)payload.barrier=c.barrier;send(payload);sent++;});}
   catch(cause){if(sent===0)failSafe(cause instanceof Error?cause.message:'Could not request proposals.',false);else failSafe('Connection interrupted while requesting batch quotes. No purchases were sent.',false);return;}
@@ -218,7 +217,6 @@ export default function AirplaneBot() {
     <div className="s7-airplane__terminal">SEVEN 7 INTERNATIONAL <i/><i/><i/><small>DEPARTURES · FLIGHT DECK</small></div>
     <div className="s7-airplane__tower"><b>7</b><i/></div>
     <div className="s7-airplane__taxiway"><span/><i/><i/><i/><i/></div>
-    <div className="s7-airplane__radio-label">SIMULATED AIRPORT TOWER RADIO</div>
     <svg className="s7-airplane__plane" viewBox="0 0 920 330" role="img" aria-label="SEVEN 7 blue and white twin-engine passenger jet with cockpit, passenger windows, swept wings, tail fin, engines and landing gear">
       <defs>
         <linearGradient id="s7-fuselage" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ffffff"/><stop offset=".58" stopColor="#f4fbff"/><stop offset="1" stopColor="#b8d9e9"/></linearGradient>
@@ -266,7 +264,7 @@ export default function AirplaneBot() {
     {timed(r.strategy)&&<label>Duration ticks<select value={r.ticks} disabled={busyRef.current} onChange={e=>updateRow(i,{ticks:Number(e.target.value)})}>{[2,3,4,5].map(n=><option key={n}>{n}</option>)}</select></label>}
     <label>Stake amount<input type="number" min="0.01" step="0.01" value={r.stake} disabled={busyRef.current} onChange={e=>updateRow(i,{stake:e.target.value})}/></label>
    </div><label className="martingale"><input type="checkbox" checked={r.martingale} disabled={busyRef.current} onChange={e=>updateRow(i,{martingale:e.target.checked})}/> Martingale · 1.5× <span>{r.martingale?'ON':'OFF'} · losses {martingaleLosses[i]||0}</span></label></article>)}
-   <div className="risk"><label>Session stop loss<input type="number" min="0.01" value={stopLoss} disabled={busyRef.current} onChange={e=>setStopLoss(e.target.value)}/></label><label>Session take profit<input type="number" min="0.01" value={takeProfit} disabled={busyRef.current} onChange={e=>setTakeProfit(e.target.value)}/></label><label>Crash after<select value={crashAfter} disabled={busyRef.current} onChange={e=>setCrashAfter(e.target.value)}><option value="3">3 consecutive losing flights</option><option value="4">4 consecutive losing flights</option></select></label><label className="mute"><input type="checkbox" checked={muted} onChange={e=>setMuted(e.target.checked)}/> Mute airport communications</label></div>
+   <div className="risk"><label>Session stop loss<input type="number" min="0.01" value={stopLoss} disabled={busyRef.current} onChange={e=>setStopLoss(e.target.value)}/></label><label>Session take profit<input type="number" min="0.01" value={takeProfit} disabled={busyRef.current} onChange={e=>setTakeProfit(e.target.value)}/></label><label>Crash after<select value={crashAfter} disabled={busyRef.current} onChange={e=>setCrashAfter(e.target.value)}><option value="3">3 consecutive losing flights</option><option value="4">4 consecutive losing flights</option></select></label><label className="mute"><input type="checkbox" checked={muted} onChange={e=>setMuted(e.target.checked)}/> Mute sound effects</label></div>
    <p className="disclaimer">Rise/Fall and Only Up/Only Down use Deriv CALL/PUT contracts for the selected tick duration. Wheel/plane movement is visual only; WIN/LOSS comes only from Deriv settlement. Real trading risks loss. No exact simultaneous fills or profit is guaranteed.</p>
    {error&&<p className="s7-airplane__error">{error}</p>}
   </div><footer><button onClick={()=>setSettingsOpen(false)}>SAVE SETTINGS</button></footer></section></div>}

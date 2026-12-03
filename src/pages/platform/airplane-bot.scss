@@ -50,3 +50,45 @@
 .s7-airplane__caption{bottom:12px}
 @media(max-width:650px){.s7-airplane__scene{height:470px}.s7-airplane__terminal{left:-12px;bottom:146px;transform:scale(.7);transform-origin:left bottom}.s7-airplane__tower{left:28%;bottom:148px;transform:scale(.78);transform-origin:bottom}.s7-airplane__tree{transform:scale(.62);transform-origin:bottom}.tree-a{left:2%}.tree-b{left:43%}.tree-c{right:-2%}.s7-airplane__flowerbed{width:28%;bottom:104px}.s7-airplane__taxiway{height:130px}.s7-airplane__plane{width:105vw;bottom:80px}.s7-airplane--taxi .s7-airplane__plane{animation-duration:3.1s}.s7-airplane--airborne .s7-airplane__plane{width:95vw;bottom:55%}.s7-airplane__radio-label{right:9px;top:10px;font-size:7px;padding:7px 9px}}
 @media(prefers-reduced-motion:reduce){.s7-airplane--taxi .s7-airplane__plane,.s7-airplane--airborne .s7-airplane__plane{animation:none;transition:none}}
+
+
+/* Silent Aviator-style flight path: the plane continuously climbs across the sky.
+   This is visual-only animation; it does not trigger or repeat Deriv trades. */
+.s7-airplane--airborne .s7-airplane__plane{
+  left:-34%;
+  top:73%;
+  bottom:auto;
+  width:min(58vw,680px);
+  transform:translate(-50%,-50%) rotate(-8deg);
+  animation:airplane-aviator-flight 7s linear infinite;
+  will-change:left,top,transform;
+  filter:drop-shadow(0 16px 12px #173b4c66) drop-shadow(0 0 16px #ffffff88);
+}
+@keyframes airplane-aviator-flight{
+  0%{left:-34%;top:73%;transform:translate(-50%,-50%) rotate(-8deg)}
+  25%{left:4%;top:58%;transform:translate(-50%,-50%) rotate(-7deg)}
+  50%{left:43%;top:39%;transform:translate(-50%,-50%) rotate(-6deg)}
+  75%{left:82%;top:20%;transform:translate(-50%,-50%) rotate(-5deg)}
+  100%{left:132%;top:3%;transform:translate(-50%,-50%) rotate(-4deg)}
+}
+.s7-airplane--airborne .s7-airplane__scene:after{
+  content:"";
+  position:absolute;
+  z-index:2;
+  left:8%;
+  top:48%;
+  width:76%;
+  height:3px;
+  border-radius:50%;
+  background:linear-gradient(90deg,transparent,#ffffffb8 35%,#ffffff55 70%,transparent);
+  transform:rotate(-19deg);
+  filter:blur(1px);
+  pointer-events:none;
+}
+.s7-airplane__radio-label{display:none!important}
+@media(max-width:650px){
+  .s7-airplane--airborne .s7-airplane__plane{width:92vw}
+}
+@media(prefers-reduced-motion:reduce){
+  .s7-airplane--airborne .s7-airplane__plane{animation:none;left:50%;top:38%;width:min(88vw,680px);transform:translate(-50%,-50%) rotate(-6deg)}
+}
