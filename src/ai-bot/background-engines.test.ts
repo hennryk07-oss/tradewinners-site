@@ -35,6 +35,18 @@ describe('AI BOT background tick engines', () => {
     expect(result?.patterns.sampleCount).toBe(AI_BOT_TICK_WINDOW);
   });
 
+
+  it.each([0, 1])('marks live entry digit %s green', (digit) => {
+    const result = runAiBotBackgroundEngines({
+      quote: 100 + digit / 10,
+      pipSize: 1,
+      epoch: 1800000000 + digit,
+      previousSamples: [],
+    });
+    expect(result?.digit).toBe(digit);
+    expect(result?.greenEntry).toBe(true);
+  });
+
   it('does not create an unbounded history or accept an invalid quote', () => {
     const previousSamples = Array.from({ length: AI_BOT_TICK_WINDOW }, (_, index) => ({
       digit: index % 10,
