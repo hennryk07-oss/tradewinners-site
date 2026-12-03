@@ -1,0 +1,242 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
+import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
+import { TradeIntegrityGuard } from '@/trading/trade-integrity';
+import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
+import { createOnlyUpDownContracts } from '@/robots/only-up-only-down-engine';
+import './only-up-only-down-robot.scss';
+
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+type Mode = 'demo' | 'real';
+type Side = 'up' | 'down';
+type Stage = 'idle' | 'proposals' | 'buys' | 'settling';
+type Pair = { proposalReqs: Map<number, Side>; proposals: Map<Side, any>; buyReqs: Map<number, Side>; contractIds: Map<Side, number>; settlementReqs: Map<number, Side>; settled: Set<Side>; pnl: Map<Side, number> };
+type Settings = { market: string; duration: number; stake: string; takeProfit: string; stopLoss: string; accountMode: Mode };
+const defaults: Settings = { market: 'R_10', duration: 2, stake: '1.00', takeProfit: '20.00', stopLoss: '20.00', accountMode: 'demo' };
+const formatMoney = (n: number, currency: string) => (n > 0 ? '+' : '') + n.toFixed(2) + ' ' + currency;
+
+export default function OnlyUpOnlyDownRobot() {
+  const [settings, setSettings] = useState<Settings>(() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem('seven7_only_up_down_settings') || '{}') }; } catch { return defaults; } });
+  const [account, setAccount] = useState<DerivAccount | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [net, setNet] = useState(0);
+  const [pairs, setPairs] = useState(0);
+  const [last, setLast] = useState<{ up: number; down: number } | null>(null);
+  const [status, setStatus] = useState('Connect your Deriv account to get started.');
+  const [error, setError] = useState('');
+  const [manualReview, setManualReview] = useState(false);
+  const [history, setHistory] = useState<Array<{ id: number; up: number; down: number; net: number }>>([]);
+  const wsRef = useRef<WebSocket | null>(null);
+  const accountRef = useRef<DerivAccount | null>(null);
+  const settingsRef = useRef(settings);
+  const guardRef = useRef(new TradeIntegrityGuard());
+  const stageRef = useRef<Stage>('idle');
+  const pairRef = useRef<Pair | null>(null);
+  const activeRef = useRef(false);
+  const netRef = useRef(0);
+  const reqRef = useRef(96000);
+  const timerRef = useRef<number | null>(null);
+  const restoringRef = useRef(false);
+  const requestPairRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => { settingsRef.current = settings; try { localStorage.setItem('seven7_only_up_down_settings', JSON.stringify(settings)); } catch { /* keep in memory */ } }, [settings]);
+  useEffect(() => { accountRef.current = account; }, [account]);
+  useEffect(() => { try { localStorage.setItem('seven7_only_up_down_net_' + settings.accountMode, String(net)); } catch { /* keep in memory */ } }, [net, settings.accountMode]);
+  const clearTimer = () => { if (timerRef.current !== null) window.clearTimeout(timerRef.current); timerRef.current = null; };
+  const stopSafely = useCallback((message: string, review = false) => {
+    activeRef.current = false; clearTimer(); stageRef.current = 'idle'; pairRef.current = null;
+    setRunning(false); setReady(!review && wsRef.current?.readyState === WebSocket.OPEN); setManualReview(review); setStatus(message);
+  }, []);
+
+  const requestPair = useCallback(() => {
+    const ws = wsRef.current, s = settingsRef.current;
+    if (!activeRef.current || stageRef.current !== 'idle' || !ws || ws.readyState !== WebSocket.OPEN) return;
+    const stake = Number(s.stake);
+    if (!Number.isFinite(stake) || stake <= 0 || s.duration < 2 || s.duration > 7) { stopSafely('Choose a valid stake and a duration from 2–7 ticks.'); return; }
+    const legs = createOnlyUpDownContracts({ market: s.market, stake, duration: s.duration });
+    const pair: Pair = { proposalReqs: new Map(), proposals: new Map(), buyReqs: new Map(), contractIds: new Map(), settlementReqs: new Map(), settled: new Set(), pnl: new Map() };
+    pairRef.current = pair; stageRef.current = 'proposals';
+    setStatus('Requesting fresh UP and DOWN quotes together…');
+    legs.forEach(leg => {
+      const id = ++reqRef.current; pair.proposalReqs.set(id, leg.side);
+      ws.send(JSON.stringify({ proposal: 1, amount: stake, basis: 'stake', contract_type: leg.contract_type, currency: accountRef.current?.currency || 'USD', duration: s.duration, duration_unit: 't', underlying_symbol: s.market, req_id: id }));
+    });
+    clearTimer();
+    timerRef.current = window.setTimeout(() => {
+      if (stageRef.current === 'proposals') stopSafely('Quote request timed out. No BUY was sent.');
+      else if (stageRef.current !== 'idle') stopSafely('Trade confirmation timed out. Check Deriv history before restarting.', true);
+    }, 20000);
+  }, [stopSafely]);
+  requestPairRef.current = requestPair;
+
+  const connectAccount = useCallback(async (selected: DerivAccount, token: string) => {
+    wsRef.current?.close(); setAccount(null); setReady(false); setConnecting(true); setError('');
+    setStatus('Connecting securely to Deriv…');
+    const ws = new WebSocket(await DerivWSAccountsService.fetchOTPWebSocketURL(token, selected.account_id));
+    wsRef.current = ws;
+    ws.onopen = () => {
+      if (wsRef.current !== ws) return;
+      setConnected(true); setAccount(selected); setConnecting(false); setStatus('Checking balance and open contracts…');
+      ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: ++reqRef.current }));
+      ws.send(JSON.stringify({ portfolio: 1, req_id: ++reqRef.current }));
+    };
+    ws.onmessage = event => {
+      if (wsRef.current !== ws) return;
+      let m: any; try { m = JSON.parse(String(event.data)); } catch { return; }
+      const id = Number(m.req_id), pair = pairRef.current;
+      if (m.error) {
+        if (pair?.proposalReqs.has(id)) stopSafely('Deriv rejected a quote: ' + (m.error.message || 'proposal error') + '. No BUY was sent.');
+        else if (stageRef.current !== 'idle') stopSafely('Deriv returned an uncertain execution response. Check contract history before restarting.', true);
+        else setError(m.error.message || 'Deriv request failed.');
+        return;
+      }
+      if (m.msg_type === 'balance') { const amount = Number(m.balance?.balance); if (Number.isFinite(amount)) setBalance(amount); }
+      if (m.msg_type === 'portfolio') {
+        const open = (m.portfolio?.contracts || []).filter((c: any) => Number(c.is_expired) === 0 && Number(c.is_sold) === 0);
+        setReady(open.length === 0 && !manualReview);
+        if (open.length) setStatus('An existing open contract must settle before starting.');
+        else if (!activeRef.current) setStatus('Connected · ready for paired execution.');
+      }
+      if (m.msg_type === 'proposal' && pair && stageRef.current === 'proposals' && pair.proposalReqs.has(id)) {
+        const side = pair.proposalReqs.get(id)!;
+        const type = side === 'up' ? 'CALL' : 'PUT';
+        const quote = m.proposal, echo = m.echo_req || {};
+        if (!quote?.id) { stopSafely('Deriv did not return a valid ' + side.toUpperCase() + ' quote.'); return; }
+        const check = guardRef.current.validateProposal({ ...quote, contract_type: echo.contract_type || type, underlying_symbol: echo.underlying_symbol || settingsRef.current.market, duration: echo.duration ?? settingsRef.current.duration, duration_unit: echo.duration_unit || 't' }, { symbol: settingsRef.current.market, contractType: type, duration: settingsRef.current.duration, durationUnit: 't' });
+        if (!check.valid) { stopSafely('Trade Integrity blocked the ' + side.toUpperCase() + ' quote: ' + check.reason); return; }
+        pair.proposals.set(side, quote);
+        if (pair.proposals.size === 2) {
+          if (!activeRef.current) { stopSafely('Stopped before purchase. No contracts were opened.'); return; }
+          const linked = accountRef.current;
+          const claims = (['up', 'down'] as Side[]).map(direction => ({ accountId: linked?.account_id || '', accountType: settingsRef.current.accountMode, botId: 'only-up-only-down-robot', symbol: settingsRef.current.market, contractType: direction === 'up' ? 'CALL' : 'PUT', duration: settingsRef.current.duration, proposalId: String(pair.proposals.get(direction)!.id) }));
+          if (!linked || !guardRef.current.claimPurchases(claims)) { stopSafely('Trade Integrity blocked the paired purchase. No BUY was sent.'); return; }
+          stageRef.current = 'buys'; setStatus('Quotes verified · sending both BUY requests together…');
+          (['up', 'down'] as Side[]).forEach(direction => {
+            const buyId = ++reqRef.current; pair.buyReqs.set(buyId, direction);
+            ws.send(JSON.stringify({ buy: pair.proposals.get(direction)!.id, price: Number(pair.proposals.get(direction)!.ask_price), req_id: buyId }));
+          });
+          clearTimer(); timerRef.current = window.setTimeout(() => { if (stageRef.current !== 'idle') stopSafely('Both purchases did not confirm in time. Check Deriv contract history.', true); }, 30000);
+        }
+      }
+      if (m.msg_type === 'buy' && pair && stageRef.current === 'buys' && pair.buyReqs.has(id)) {
+        const side = pair.buyReqs.get(id)!, contractId = Number(m.buy?.contract_id);
+        if (!Number.isFinite(contractId) || contractId <= 0) { stopSafely('Deriv did not confirm the ' + side.toUpperCase() + ' contract. Review account history.', true); return; }
+        pair.contractIds.set(side, contractId);
+        if (pair.contractIds.size === 2) {
+          stageRef.current = 'settling'; setStatus('Both contracts purchased · waiting for both settlements…');
+          (['up', 'down'] as Side[]).forEach(direction => {
+            const settlementId = ++reqRef.current; pair.settlementReqs.set(settlementId, direction);
+            ws.send(JSON.stringify({ proposal_open_contract: 1, contract_id: pair.contractIds.get(direction), subscribe: 1, req_id: settlementId }));
+          });
+        }
+      }
+      if (m.msg_type === 'proposal_open_contract' && pair && stageRef.current === 'settling') {
+        const side = pair.settlementReqs.get(id), contract = m.proposal_open_contract;
+        if (!side || !contract?.is_sold || pair.settled.has(side)) return;
+        const pnl = Number(contract.profit || 0);
+        if (!Number.isFinite(pnl)) { stopSafely('Invalid settlement result. Check Deriv contract history.', true); return; }
+        pair.pnl.set(side, pnl); pair.settled.add(side); if (m.subscription?.id) ws.send(JSON.stringify({ forget: m.subscription.id }));
+        const auth = getAuthInfo(), linked = accountRef.current;
+        if (auth?.access_token && linked) {
+          const now = new Date().toISOString(), boughtAt = Number(contract.purchase_time);
+          void recordSettledDerivTrade({ accessToken: auth.access_token, accountId: linked.account_id, accountType: linked.account_type, strategyId: 'only-up-only-down-robot', contractId: String(contract.contract_id), contractType: String(contract.contract_type || (side === 'up' ? 'CALL' : 'PUT')), symbol: String(contract.underlying || settingsRef.current.market), stake: Number(contract.buy_price || settingsRef.current.stake), payout: Number(contract.payout || 0), profit: pnl, status: contract.status === 'won' ? 'won' : contract.status === 'lost' ? 'lost' : 'sold', openedAt: Number.isFinite(boughtAt) && boughtAt > 0 ? new Date(boughtAt * 1000).toISOString() : now, settledAt: now });
+        }
+        if (pair.settled.size === 2) {
+          clearTimer();
+          const up = pair.pnl.get('up') || 0, down = pair.pnl.get('down') || 0, combined = up + down;
+          const next = netRef.current + combined; netRef.current = next; setNet(next); setLast({ up, down }); setPairs(n => n + 1);
+          setHistory(old => [{ id: Date.now(), up, down, net: combined }, ...old].slice(0, 10));
+          pairRef.current = null; stageRef.current = 'idle';
+          const sl = Number(settingsRef.current.stopLoss), tp = Number(settingsRef.current.takeProfit);
+          if (next <= -sl || next >= tp) stopSafely(next >= tp ? 'Take profit reached · robot stopped.' : 'Stop-loss reached · robot stopped.');
+          else if (activeRef.current) { setStatus('Pair settled · next paired entry starting.'); requestPairRef.current(); }
+          else { setRunning(false); setReady(true); setStatus('Stopped · current pair settled safely.'); }
+        }
+      }
+    };
+    ws.onerror = () => { if (wsRef.current !== ws) return; setConnected(false); setReady(false); setConnecting(false); if (stageRef.current !== 'idle') stopSafely('Connection failed during a trade. Check Deriv history.', true); else setError('Deriv connection error. Reconnect your account.'); };
+    ws.onclose = () => { if (wsRef.current !== ws) return; setConnected(false); setReady(false); setConnecting(false); if (stageRef.current !== 'idle') stopSafely('Connection closed during execution. Check Deriv history.', true); else setStatus('Deriv connection closed.'); };
+  }, [stopSafely]);
+
+  const restoreConnection = useCallback(async () => {
+    if (restoringRef.current || accountRef.current) return;
+    restoringRef.current = true; setConnecting(true);
+    try {
+      let auth = getAuthInfo();
+      if (!auth?.access_token) { setConnecting(false); setStatus('Authorize Deriv to connect this robot.'); return; }
+      if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
+        if (!auth.refresh_token) throw new Error('Deriv authorization expired. Reconnect your account.');
+        auth = await refreshAccessToken(auth.refresh_token, APP_ID);
+      }
+      const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      const selected = accounts.find(item => item.account_type === settingsRef.current.accountMode);
+      if (!selected) throw new Error('No ' + settingsRef.current.accountMode + ' Deriv account is available.');
+      await connectAccount(selected, auth.access_token);
+    } catch (e) { setConnecting(false); setError(e instanceof Error ? e.message : 'Could not restore Deriv connection.'); }
+    finally { restoringRef.current = false; }
+  }, [connectAccount]);
+
+  useEffect(() => {
+    void restoreConnection();
+    const onAuth = () => { void restoreConnection(); };
+    window.addEventListener('seven7-deriv-authorized', onAuth);
+    return () => { window.removeEventListener('seven7-deriv-authorized', onAuth); activeRef.current = false; clearTimer(); wsRef.current?.close(); wsRef.current = null; };
+  }, [restoreConnection]);
+
+  const authorize = async () => {
+    setError(''); setConnecting(true);
+    try { sessionStorage.setItem('seven7_strategy_return_to', '/only-up-only-down-robot'); await initiateLogin({ clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' }); }
+    catch (e) { setConnecting(false); setError(e instanceof Error ? e.message : 'Could not start Deriv authorization.'); }
+  };
+  const changeMode = (mode: Mode) => {
+    if (activeRef.current || stageRef.current !== 'idle') return;
+    setSettings(s => ({ ...s, accountMode: mode }));
+    const restored = (() => { try { return Number(localStorage.getItem('seven7_only_up_down_net_' + mode)) || 0; } catch { return 0; } })();
+    netRef.current = restored; setNet(restored); setReady(false); setAccount(null); setBalance(null); wsRef.current?.close(); wsRef.current = null; setConnected(false); setStatus('Reconnect to the selected account type.');
+  };
+  const start = () => {
+    const stake = Number(settings.stake), sl = Number(settings.stopLoss), tp = Number(settings.takeProfit);
+    if (settings.duration < 2 || settings.duration > 7) { setError('Choose 2–7 ticks to execute. One tick is selectable but cannot be traded by this robot.'); return; }
+    if (!Number.isFinite(stake) || stake <= 0 || balance === null || stake * 2 > balance) { setError('Available balance must cover both contracts (2 × stake).'); return; }
+    if (!Number.isFinite(sl) || sl <= 0 || !Number.isFinite(tp) || tp <= 0) { setError('Enter positive take-profit and stop-loss values.'); return; }
+    if (!connected || !ready || !account || wsRef.current?.readyState !== WebSocket.OPEN) { setError('Connect and synchronize a Deriv account before starting.'); return; }
+    if (manualReview) { setError('Manual contract review is required before restarting.'); return; }
+    netRef.current = net; activeRef.current = true; setRunning(true); setError(''); setHistory([]); setLast(null); setPairs(0); setStatus('Robot started · paired UP and DOWN execution.'); requestPair();
+  };
+  const stop = () => {
+    activeRef.current = false; setRunning(false);
+    if (stageRef.current === 'proposals') stopSafely('Stopped before purchase · no contracts were opened.');
+    else if (stageRef.current === 'idle') setStatus('Robot stopped.');
+    else setStatus('Stop requested · current contracts will settle; no new pair will start.');
+  };
+  const reset = () => { if (activeRef.current || stageRef.current !== 'idle' || manualReview) return; netRef.current = 0; setNet(0); setHistory([]); setLast(null); setPairs(0); };
+  const currency = account?.currency || 'USD';
+  return <main className="ouod">
+    <header className="ouod__header"><a href="/" className="ouod__brand"><span className="ouod__brand-mark">7</span><span><strong>SEVEN 7</strong><small>ROBOT WORKSPACE</small></span></a><span className="ouod__live-pill"><i />{running ? 'ROBOT ACTIVE' : connected ? 'ACCOUNT CONNECTED' : 'NOT CONNECTED'}</span></header>
+    <section className="ouod__hero"><div className="ouod__orb ouod__orb--one" /><div className="ouod__orb ouod__orb--two" /><small>DUAL-DIRECTION EXECUTION ROBOT</small><h1>ONLY<span>UP</span> / ONLY<span className="down">DOWN</span></h1><p>Two directional contracts · one coordinated entry · live settlement tracking</p></section>
+    <section className="ouod__panel">
+      <div className="ouod__panel-heading"><div><small>ROBOT CONTROLS</small><h2>Execution dashboard</h2></div><b>{running ? 'RUNNING' : 'READY'}</b></div>
+      <div className="ouod__grid">
+        <label className="ouod__field ouod__field--wide">Market<select value={settings.market} disabled={running || stageRef.current !== 'idle'} onChange={e => setSettings(s => ({ ...s, market: e.target.value }))}>{DEFAULT_MARKET_REGISTRY.map(m => <option key={m.symbol} value={m.symbol}>{m.label} · {m.symbol}</option>)}</select></label>
+        <label className="ouod__field">Duration (ticks)<select value={settings.duration} disabled={running || stageRef.current !== 'idle'} onChange={e => setSettings(s => ({ ...s, duration: Number(e.target.value) }))}>{[1,2,3,4,5,6,7].map(n => <option key={n} value={n}>{n} {n === 1 ? 'tick · not executable' : 'ticks'}</option>)}</select></label>
+        <label className="ouod__field">Stake amount (per contract)<input type="number" min="0.01" step="0.01" value={settings.stake} disabled={running || stageRef.current !== 'idle'} onChange={e => setSettings(s => ({ ...s, stake: e.target.value }))} /></label>
+        <label className="ouod__field">Take profit ({currency})<input type="number" min="0.01" step="0.01" value={settings.takeProfit} disabled={running || stageRef.current !== 'idle'} onChange={e => setSettings(s => ({ ...s, takeProfit: e.target.value }))} /></label>
+        <label className="ouod__field">Stop-loss ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} disabled={running || stageRef.current !== 'idle'} onChange={e => setSettings(s => ({ ...s, stopLoss: e.target.value }))} /></label>
+        <label className="ouod__field">Account<select value={settings.accountMode} disabled={running || stageRef.current !== 'idle' || manualReview} onChange={e => changeMode(e.target.value as Mode)}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
+      </div>
+      <div className="ouod__directions"><div className="ouod__direction ouod__direction--up"><span>↗</span><div><strong>ONLY UP</strong><small>CALL · RISE</small></div><b>{last ? formatMoney(last.up, currency) : '—'}</b></div><div className="ouod__direction ouod__direction--down"><span>↘</span><div><strong>ONLY DOWN</strong><small>PUT · FALL</small></div><b>{last ? formatMoney(last.down, currency) : '—'}</b></div></div>
+      <div className="ouod__actions"><button className="ouod__start" onClick={start} disabled={running || connecting || !connected || !ready || manualReview}>START ROBOT</button><button className="ouod__stop" onClick={stop} disabled={!running && stageRef.current === 'idle'}>STOP</button></div>
+      <div className="ouod__status" role="status"><i className={running ? 'is-active' : ''} />{status}</div>
+      {error && <p className="ouod__error" role="alert">{error}</p>}{manualReview && <p className="ouod__review">Manual review required. Check Deriv contract history and open positions before restarting.</p>}
+      <div className="ouod__account"><span>{account ? account.account_id + ' · ' + (balance === null ? 'Balance syncing…' : balance.toFixed(2) + ' ' + currency) : 'Deriv account not connected'}</span><button onClick={authorize} disabled={connecting}>{connecting ? 'CONNECTING…' : connected ? 'REAUTHORIZE' : 'CONNECT DERIV'}</button></div>
+    </section>
+    <section className="ouod__profit"><div><small>SESSION PROFIT / LOSS</small><strong className={net > 0 ? 'positive' : net < 0 ? 'negative' : ''}>{formatMoney(net, currency)}</strong></div><div><small>PAIRED ENTRIES SETTLED</small><strong>{pairs}</strong></div><button onClick={reset} disabled={running || stageRef.current !== 'idle' || manualReview}>RESET P/L</button></section>
+    {history.length > 0 && <section className="ouod__history"><h3>Recent paired results</h3>{history.map(row => <div key={row.id}><span>UP {formatMoney(row.up, currency)}</span><span>DOWN {formatMoney(row.down, currency)}</span><strong className={row.net >= 0 ? 'positive' : 'negative'}>{formatMoney(row.net, currency)}</strong></div>)}</section>}
+    <p className="ouod__footnote">Each pair opens two separate contracts at the selected stake. Total initial exposure is 2 × stake. Trading involves risk; no profit is guaranteed.</p>
+  </main>;
+}
