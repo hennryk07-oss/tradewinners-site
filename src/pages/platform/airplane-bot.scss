@@ -146,3 +146,5 @@
 .s7-ai-history .s7-airplane__result-list article>strong{font-size:11px;text-align:right}
 @keyframes ai-purchasing-pulse{50%{box-shadow:0 0 0 5px #1689c022}}
 @media(max-width:650px){.s7-ai-outcomes{margin:0 12px 18px;padding:12px}.s7-ai-outcomes__grid{grid-template-columns:repeat(2,minmax(0,1fr))}.s7-ai-outcomes__grid .digit>strong{font-size:22px}.s7-ai-history{padding:14px}.s7-ai-history .s7-airplane__result-list article>strong{width:100%;text-align:left}}
+
+.s7-ai-outcomes__grid .digit.settled{background:#edf3f6;border-color:#cbd9e0;color:#526b79}
