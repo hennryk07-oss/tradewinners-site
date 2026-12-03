@@ -2,7 +2,7 @@ import type { DigitSample } from './green-digit-engine';
 
 export const AI_BOT_RECOVERY_WINDOW = 10;
 export const AI_BOT_RECOVERY_MIN_SIDE_COUNT = 8;
-export const AI_BOT_RECOVERY_MAX_PARITY_SWITCHES = 4;
+export const AI_BOT_RECOVERY_MAX_PARITY_SWITCHES = 3;
 export const AI_BOT_RECOVERY_MAX_ATTEMPTS_PER_STREAK = 1;
 export type AiBotRecoverySide = 'EVEN' | 'ODD';
 
