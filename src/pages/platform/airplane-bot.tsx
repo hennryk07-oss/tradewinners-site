@@ -6,12 +6,13 @@ import { summarizeAiBotDigits, type DigitSample } from '@/ai-bot/green-digit-eng
 import { runAiBotBackgroundEngines } from '@/ai-bot/background-engines';
 import { AI_BOT_TRIGGER_DIGITS, analyzeAiBotSniperTarget, createAiBotOver2ExecutionPlan, lockAiBotSniperSignal } from '@/ai-bot/execution-engines';
 import { evaluateAiBotContractRisk } from '@/ai-bot/contract-risk';
+import { AI_BOT_RECOVERY_WINDOW, selectAiBotRecoverySide } from '@/ai-bot/recovery-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import './airplane-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
-type Strategy = 'OVER';
+type Strategy = 'OVER'|'EVEN'|'ODD';
 type Row = { enabled:boolean; strategy:Strategy; market:string; barrier:string; ticks:number; stake:string; martingale:boolean; stopLoss:string; targetProfit:string; excludedDigits:number[] };
 type RunStage = 'parked'|'taxi'|'airborne'|'crashed';
 type ContractResult = { row:number; strategy:Strategy; market:string; pnl:number; status:string; contractId:string; digit?:number };
@@ -23,7 +24,7 @@ type Batch = {
  settled:Set<string>; results:ContractResult[]; hadAmbiguousBuy:boolean; startedAt:number; signalId:string|null; signalDigit:number|null;
 };
 const initialRows=():Row[]=>Array.from({length:8},(_,i)=>({enabled:i===0,strategy:'OVER',market:'R_100',barrier:'5',ticks:2,stake:'1.00',martingale:false,stopLoss:'5',targetProfit:'5',excludedDigits:[]}));
-const contractFor=(_row:Row)=>({contract_type:'DIGITOVER',barrier:'2',duration:1});
+const contractFor=(row:Row)=>row.strategy==='EVEN'?({contract_type:'DIGITEVEN',duration:1}):row.strategy==='ODD'?({contract_type:'DIGITODD',duration:1}):({contract_type:'DIGITOVER',barrier:'2',duration:1});
 const readJson=(key:string,fallback:any)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback;}catch{return fallback;}};
 const money=(n:number,currency:string)=>((n>0?'+':'')+n.toFixed(2)+' '+currency);
 const loadRows=():Row[]=>{const saved=readJson('seven7_airplane_rows',initialRows()) as Partial<Row>[];return initialRows().map((row,index)=>{const old=saved[index]||{};return {...row,...old,stopLoss:String(old.stopLoss??'5'),targetProfit:String(old.targetProfit??'5'),excludedDigits:Array.isArray(old.excludedDigits)?old.excludedDigits.filter((digit):digit is number=>Number.isInteger(digit)&&digit>=0&&digit<=9):[]};});};
@@ -71,6 +72,7 @@ export default function AirplaneBot() {
  const sessionRef=useRef<ContinuousSession|null>(null);
  const digitSamplesRef=useRef<Map<string,DigitSample[]>>(new Map());
  const sniperLocksRef=useRef<Set<string>>(new Set());
+ const recoveryRef=useRef<{market:string;samples:DigitSample[];lossContractId:string}|null>(null);
  const lastTickEpochRef=useRef<Map<string,number>>(new Map());
  const tickSubscriptionsRef=useRef<Map<string,string>>(new Map());
  const tickRequestMarketsRef=useRef<Map<number,string>>(new Map());
@@ -105,18 +107,18 @@ export default function AirplaneBot() {
  const beep=useCallback((frequency:number,duration:number)=>{if(mutedRef.current)return;try{const Ctx=window.AudioContext||(window as any).webkitAudioContext;if(!Ctx)return;const ctx=soundRef.current||new Ctx();soundRef.current=ctx;if(ctx.state==='suspended')void ctx.resume();const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(frequency,ctx.currentTime);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.035,ctx.currentTime+.04);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+duration+.01);}catch{/* audio is decorative */}},[]);
  const setRunStage=(next:RunStage)=>{setStage(next);};
  const primeWinAudio=()=>{try{if(!winAudioRef.current){winAudioRef.current=new Audio('/sounds/win.mp3');winAudioRef.current.preload='auto';winAudioRef.current.volume=1;}const audio=winAudioRef.current;audio.muted=true;void audio.play().then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});}catch{/* optional browser audio */}};
- const failSafe=useCallback((message:string,uncertain:boolean)=>{clearTimeoutRef();clearTickSubscriptions();stopSound();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;batchRef.current=null;setError(message);setStatus(uncertain?'Trade status needs manual review':'Run stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setRunStage('parked');},[clearTickSubscriptions,stopSound]);
+ const failSafe=useCallback((message:string,uncertain:boolean)=>{clearTimeoutRef();clearTickSubscriptions();stopSound();recoveryRef.current=null;busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;batchRef.current=null;setError(message);setStatus(uncertain?'Trade status needs manual review':'Run stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setRunStage('parked');},[clearTickSubscriptions,stopSound]);
  const send=useCallback((payload:Record<string,unknown>)=>{const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Deriv connection is not open. Reconnect before starting a run.');ws.send(JSON.stringify(payload));},[]);
- const launchNextTrade=useCallback((rowIndex:number)=>{
+ const launchNextTrade=useCallback((rowIndex:number,recovery?:{strategy:'EVEN'|'ODD';epoch:number;digit:number})=>{
   const session=sessionRef.current;if(!session||session.stopRequested||!busyRef.current||phaseRef.current!=='waiting-tick')return;
   const row=session.rows[rowIndex];if(!row||session.stopped.has(row._rowIndex))return;
   const losses=martingaleRef.current[row._rowIndex]||0;
-  const stake=Number((Number(row.stake)*(row.martingale?Math.pow(1.5,losses):1)).toFixed(2));
+  const stake=Number((Number(row.stake)*(recovery?1:(row.martingale?Math.pow(1.5,losses):1))).toFixed(2));
   if(!Number.isFinite(stake)||stake<=0||balanceRef.current===null||stake>balanceRef.current){failSafe('The Over 2 stake exceeds the available balance. No purchase was sent.',false);return;}
   const signal=activeSignalRef.current;
-  const legs=createAiBotOver2ExecutionPlan({...row,stake:String(stake)});
+  const legs=recovery?[{...row,stake:String(stake),strategy:recovery.strategy,ticks:1}]:createAiBotOver2ExecutionPlan({...row,stake:String(stake)});
   const batch:Batch={rows:legs,signalEpoch:signal?.epoch??null,proposals:new Map(),proposalErrors:[],proposalReqs:new Map(),buyReqs:new Map(),buyReplies:new Set(),contractRows:new Map(),settled:new Set(),results:[],hadAmbiguousBuy:false,startedAt:Date.now(),signalId:signal?.id||null,signalDigit:signal?.digit??null};
-  batchRef.current=batch;phaseRef.current='proposals';setStatus('Sniper locked entry digit '+signal?.digit+' · requesting one Over 2 quote…');setRunStage('taxi');
+  batchRef.current=batch;phaseRef.current='proposals';setStatus(recovery?'Recovery selected '+recovery.strategy+' · requesting one fresh 1-tick quote…':'Sniper locked entry digit '+signal?.digit+' · requesting one Over 2 quote…');setRunStage('taxi');
   try{batch.rows.forEach((leg,index)=>{const req=++reqIdRef.current;batch.proposalReqs.set(req,index);const c=contractFor(leg);const payload:Record<string,unknown>={proposal:1,amount:stake,basis:'stake',contract_type:c.contract_type,currency:accountRef.current?.currency||'USD',duration:c.duration,duration_unit:'t',underlying_symbol:leg.market,req_id:req};if('barrier'in c)payload.barrier=c.barrier;send(payload);});}
   catch(cause){failSafe(cause instanceof Error?cause.message:'Could not request the Over 2 quote.',false);return;}
   timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='proposals')failSafe('Deriv quote timed out. Session stopped; no purchase was sent.',false);},15000);
@@ -126,6 +128,7 @@ export default function AirplaneBot() {
   const batch=batchRef.current,session=sessionRef.current;if(!batch||!session||batch.settled.size!==batch.contractRows.size)return;
   clearTimeoutRef();stopSound();if(batch.results.length!==1){failSafe('The Over 2 execution did not return its confirmed settlement. Review Deriv history.',true);return;}
   const batchPnl=batch.results.reduce((sum,result)=>sum+result.pnl,0);
+  const wasRecovery=batch.rows[0]?.strategy==='EVEN'||batch.rows[0]?.strategy==='ODD';
   const originalRow=Number((batch.rows[0] as any)._rowIndex??session.rows[session.cursor]._rowIndex);
   const rowNet=(session.rowNet.get(originalRow)||0)+batchPnl;session.rowNet.set(originalRow,rowNet);
   const sourceRow=session.rows.find(r=>r._rowIndex===originalRow)!;
@@ -144,6 +147,12 @@ export default function AirplaneBot() {
   if(targetProfitHit)setTargetProfitReached(true);
   if(crash&&!targetProfitHit){setRunStage('crashed');session.stopRequested=true;}
   batchRef.current=null;
+  if(batchPnl<0&&!wasRecovery&&!session.stopRequested&&!rowRisk.stopped){
+   recoveryRef.current={market:sourceRow.market,samples:[],lossContractId:batch.results[0].contractId};
+   phaseRef.current='waiting-tick';setRunStage('airborne');
+   setStatus('Loss confirmed by Deriv · recovery engine collecting '+AI_BOT_RECOVERY_WINDOW+' fresh ticks for an Even/Odd decision. Recovery is not guaranteed.');
+   return;
+  }
   if(session.stopRequested){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage(crash&&!targetProfitHit?'crashed':'parked');setStatus(targetProfitHit?'🎉 Congratulations! Session target profit reached · final confirmed P/L: '+money(nextNet,accountRef.current?.currency||'USD')+'. No further trades will be opened.':stopLossHit?'Session stop loss reached · no further trades will be opened.':'Session stopped safely · no further contracts will be opened.');return;}
   let next=-1;for(let step=1;step<=session.rows.length;step++){const candidate=(session.cursor+step)%session.rows.length;if(!session.stopped.has(session.rows[candidate]._rowIndex)){next=candidate;break;}}
   if(next<0){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('Market Batch 1 reached its individual limit · session complete.');return;}
@@ -177,8 +186,20 @@ export default function AirplaneBot() {
     const {digit,samples,summary}=processed;digitSamplesRef.current.set(market,samples);setDigitStats(old=>({...old,[market]:summary}));
     const pythonSamples=[...(pythonTickSamplesRef.current.get(market)||[]),{quote:tickQuote,digit,epoch}].slice(-30);pythonTickSamplesRef.current.set(market,pythonSamples);
     if(!pythonObserveBusyRef.current){pythonObserveBusyRef.current=true;void fetch('/api/ai-bot/python-observe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol:market,ticks:pythonSamples})}).catch(()=>undefined).finally(()=>{pythonObserveBusyRef.current=false;});}
-    const session=sessionRef.current;const row=session?.rows[session.cursor];const target=analyzeAiBotSniperTarget({market,digit,epoch});const eligible=!!(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested&&row?.market===market&&target.eligible);
-    const signalId=market+':'+epoch;const signal:LiveDigitRecord={id:signalId,market,digit,epoch,signal:AI_BOT_TRIGGER_DIGITS.some(triggerDigit=>triggerDigit===digit)?'green':'red',status:eligible?'auto-purchasing':'watching'};
+    const pendingRecovery=recoveryRef.current;
+    if(pendingRecovery&&pendingRecovery.market===market&&phaseRef.current==='waiting-tick'){
+     pendingRecovery.samples=[...pendingRecovery.samples,{digit,epoch}].slice(-AI_BOT_RECOVERY_WINDOW);
+     if(pendingRecovery.samples.length<AI_BOT_RECOVERY_WINDOW){setStatus('Recovery analysis · '+pendingRecovery.samples.length+'/'+AI_BOT_RECOVERY_WINDOW+' fresh ticks received.');return;}
+     const decision=selectAiBotRecoverySide(pendingRecovery.samples);recoveryRef.current=null;
+     if(decision.side){
+      const recoveryId='recovery:'+market+':'+epoch;activeSignalRef.current={id:recoveryId,digit,epoch};
+      setLiveDigits(old=>[{id:recoveryId,market,digit,epoch,signal:digit<=2?'red':'green',status:'auto-purchasing'},...old].slice(0,30));
+      const activeSession=sessionRef.current;if(activeSession&&!activeSession.stopRequested){launchNextTrade(activeSession.cursor,{strategy:decision.side,epoch,digit});}
+     }else{setStatus('Recovery skipped · no clear Even/Odd majority in the last '+AI_BOT_RECOVERY_WINDOW+' fresh ticks. Waiting for the next normal Over 2 entry digit 0 or 1.');}
+     return;
+    }
+    const session=sessionRef.current;const row=session?.rows[session.cursor];const target=analyzeAiBotSniperTarget({market,digit,epoch});const eligible=!!(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested&&!pendingRecovery&&row?.market===market&&target.eligible);
+    const signalId=market+':'+epoch;const signal:LiveDigitRecord={id:signalId,market,digit,epoch,signal:digit<=2?'red':'green',status:eligible?'auto-purchasing':'watching'};
     setLiveDigits(old=>[signal,...old.filter(item=>item.id!==signalId)].slice(0,30));
     if(eligible&&session&&lockAiBotSniperSignal(signalId,sniperLocksRef.current)){activeSignalRef.current={id:signalId,digit,epoch};launchNextTrade(session.cursor);}
    }
@@ -240,7 +261,7 @@ export default function AirplaneBot() {
  useEffect(()=>{void restoreConnection();const listener=()=>{accountRef.current=null;void restoreConnection();};window.addEventListener('seven7-deriv-authorized',listener);return()=>{window.removeEventListener('seven7-deriv-authorized',listener);clearTimeoutRef();stopSound();socketRef.current?.close();socketRef.current=null;try{void soundRef.current?.close();}catch{/* ignore */}};},[restoreConnection,stopSound]);
  const authorize=async()=>{setConnecting(true);setError('');try{sessionStorage.setItem('seven7_strategy_return_to','/airplane-bot');await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(cause){setConnecting(false);setError(cause instanceof Error?cause.message:'Could not start Deriv authorization.');}};
  const updateRow=(index:number,patch:Partial<Row>)=>setRows(old=>old.map((row,i)=>i===index?{...row,...patch}:row));
- const changeMode=(mode:'demo'|'real')=>{if(busyRef.current||manualRef.current)return;const r=readJson('seven7_airplane_risk_stopped_'+mode,false),c=readJson('seven7_airplane_crashed_'+mode,false);setAccountMode(mode);localStorage.setItem('seven7_airplane_mode',JSON.stringify(mode));netRef.current=0;lossRef.current=0;martingaleRef.current=Array(8).fill(0);riskRef.current=r;setTargetProfitReached(false);setSessionNet(0);setLossStreak(0);setRunCount(0);setMartingaleLosses(Array(8).fill(0));setResults([]);setLiveDigits([]);activeSignalRef.current=null;setRiskStopped(r);setStage(c?'crashed':'parked');setReady(false);setAccount(null);setBalance(null);socketRef.current?.close();socketRef.current=null;setConnected(false);setStatus('Reconnect Deriv to the selected account type. Previous run totals cleared.');};
+ const changeMode=(mode:'demo'|'real')=>{if(busyRef.current||manualRef.current)return;const r=readJson('seven7_airplane_risk_stopped_'+mode,false),c=readJson('seven7_airplane_crashed_'+mode,false);setAccountMode(mode);localStorage.setItem('seven7_airplane_mode',JSON.stringify(mode));netRef.current=0;lossRef.current=0;martingaleRef.current=Array(8).fill(0);riskRef.current=r;setTargetProfitReached(false);setSessionNet(0);setLossStreak(0);setRunCount(0);setMartingaleLosses(Array(8).fill(0));setResults([]);setLiveDigits([]);activeSignalRef.current=null;recoveryRef.current=null;setRiskStopped(r);setStage(c?'crashed':'parked');setReady(false);setAccount(null);setBalance(null);socketRef.current?.close();socketRef.current=null;setConnected(false);setStatus('Reconnect Deriv to the selected account type. Previous run totals cleared.');};
  const startRun=()=>{
   if(busyRef.current||stage==='crashed'||riskStopped||manualReview)return;
   if(lossStreak>=Number(crashAfter)){setStage('crashed');setError('Consecutive losing contract limit reached. Restart the AI dashboard manually.');return;}
@@ -249,14 +270,14 @@ export default function AirplaneBot() {
   if(!chosen.length){setError('Select at least one contract in Run Settings.');setSettingsOpen(true);return;}
   if(chosen.some(row=>!Number.isFinite(Number(row.stake))||Number(row.stake)<=0||!(Number(row.stopLoss)>0)||!(Number(row.targetProfit)>0))){setError('Every selected market batch needs a positive stake, stop-loss and target profit.');setSettingsOpen(true);return;}
   if(!(Number(stopLoss)>0)||!(Number(takeProfit)>0)){setError('Set positive overall session stop-loss and take-profit amounts.');setSettingsOpen(true);return;}
-  setTargetProfitReached(false);setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;setError('');
+  setTargetProfitReached(false);setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;recoveryRef.current=null;setError('');
   primeWinAudio();sessionRef.current={rows:chosen,cursor:0,rowNet:new Map(),stopped:new Set(),stopRequested:false,startedAt:Date.now()};
   clearTickSubscriptions();digitSamplesRef.current.clear();lastTickEpochRef.current.clear();setDigitStats({});batchRef.current=null;busyRef.current=true;phaseRef.current='waiting-tick';setError('');setResults([]);pythonTickSamplesRef.current.clear();setStatus('Over 2 session started · waiting for the next fresh live digit 0 or 1.');setRunStage('airborne');beep(430,.14);
   try{for(const market of [...new Set(chosen.map(row=>row.market))]){const req=++reqIdRef.current;tickRequestMarketsRef.current.set(req,market);send({ticks:market,subscribe:1,req_id:req});}}
   catch(cause){failSafe(cause instanceof Error?cause.message:'Could not subscribe to live ticks.',false);return;}
   /* No digit-history warm-up: a fresh eligible 0 or 1 tick can trigger immediately. */
  };
- const resetAfterCrash=()=>{if(busyRef.current||manualReview)return;setTargetProfitReached(false);setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;setRiskStopped(false);riskRef.current=false;localStorage.setItem('seven7_airplane_crashed_'+accountMode,'false');setStage('parked');setError('');setStatus('AI dashboard restarted · previous run profit and records cleared.');};
+ const resetAfterCrash=()=>{if(busyRef.current||manualReview)return;setTargetProfitReached(false);setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;recoveryRef.current=null;setRiskStopped(false);riskRef.current=false;localStorage.setItem('seven7_airplane_crashed_'+accountMode,'false');setStage('parked');setError('');setStatus('AI dashboard restarted · previous run profit and records cleared.');};
  const resetRisk=()=>{if(busyRef.current||manualReview)return;setTargetProfitReached(false);setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRiskStopped(false);riskRef.current=false;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;setStage('parked');setError('');setStatus('Session risk limits reset manually.');};
  const enabledCount=rows[0]?.enabled?1:0;
  const currency=account?.currency||'USD';
