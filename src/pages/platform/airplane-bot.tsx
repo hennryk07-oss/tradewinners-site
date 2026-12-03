@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
-import { extractAiBotDigit, summarizeAiBotDigits, isAiBotGreenEntry, type DigitSample } from '@/ai-bot/green-digit-engine';
+import { summarizeAiBotDigits, isAiBotGreenEntry, type DigitSample } from '@/ai-bot/green-digit-engine';
+import { runAiBotBackgroundEngines } from '@/ai-bot/background-engines';
 import { evaluateAiBotContractRisk } from '@/ai-bot/contract-risk';
 import './airplane-bot.scss';
 
@@ -166,9 +167,10 @@ export default function AirplaneBot() {
     const tick=msg.tick;if(!tick)return;const market=String(tick.symbol||'');const epoch=Number(tick.epoch);if(!market||!Number.isFinite(epoch)||lastTickEpochRef.current.get(market)===epoch)return;lastTickEpochRef.current.set(market,epoch);
     if(msg.subscription?.id)tickSubscriptionsRef.current.set(market,String(msg.subscription.id));
     for(const [requestId,requestedMarket] of tickRequestMarketsRef.current){if(requestedMarket===market)tickRequestMarketsRef.current.delete(requestId);}
-    const pip=Number(tick.pip_size);if(!Number.isInteger(pip)||pip<0||pip>10)return;const digit=extractAiBotDigit(Number(tick.quote),pip);if(digit===null)return;
-    const samples=digitSamplesRef.current.get(market)||[];samples.push({digit,epoch});if(samples.length>120)samples.splice(0,samples.length-120);digitSamplesRef.current.set(market,samples);const summary=summarizeAiBotDigits(samples);setDigitStats(old=>({...old,[market]:summary}));if(summary.ready&&phaseRef.current==='waiting-tick')clearTimeoutRef();
-    const session=sessionRef.current;if(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested){const row=session.rows[session.cursor];if(row?.market===market&&summary.ready&&isAiBotGreenEntry(digit,summary.green,row.excludedDigits||[]))launchNextTrade(session.cursor);}
+    const pip=Number(tick.pip_size);if(!Number.isInteger(pip)||pip<0||pip>10)return;
+    const processed=runAiBotBackgroundEngines({quote:Number(tick.quote),pipSize:pip,epoch,previousSamples:digitSamplesRef.current.get(market)||[]});if(!processed)return;
+    const {digit,samples,summary}=processed;digitSamplesRef.current.set(market,samples);setDigitStats(old=>({...old,[market]:summary}));if(summary.ready&&phaseRef.current==='waiting-tick')clearTimeoutRef();
+    const session=sessionRef.current;if(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested){const row=session.rows[session.cursor];if(row?.market===market&&processed.greenEntry&&isAiBotGreenEntry(digit,summary.green,row.excludedDigits||[]))launchNextTrade(session.cursor);}
    }
    if(msg.msg_type==='balance'){const value=Number(msg.balance?.balance);if(Number.isFinite(value)){balanceRef.current=value;setBalance(value);}}
    if(msg.msg_type==='portfolio'){const open=(msg.portfolio?.contracts||[]).filter((c:any)=>c.is_expired===0||c.is_sold===0);setReady(open.length===0&&!busyRef.current&&!manualRef.current);if(open.length){setManualReview(true);setRiskStopped(true);setError('An existing open contract was found. Review it in Deriv before starting a run.');}}
