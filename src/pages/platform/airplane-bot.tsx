@@ -74,6 +74,7 @@ export default function AirplaneBot() {
  const sessionRef=useRef<ContinuousSession|null>(null);
  const digitSamplesRef=useRef<Map<string,DigitSample[]>>(new Map());
  const lastTickEpochRef=useRef<Map<string,number>>(new Map());
+ const tickSubscriptionsRef=useRef<Map<string,string>>(new Map());
  const reqIdRef=useRef(74000);
  const timeoutRef=useRef<number|null>(null);
  const restoringRef=useRef(false);
@@ -99,10 +100,11 @@ export default function AirplaneBot() {
  useEffect(()=>{balanceRef.current=balance;},[balance]);
  useEffect(()=>{riskSettingsRef.current={stopLoss,takeProfit,crashAfter};},[stopLoss,takeProfit,crashAfter]);
  const clearTimeoutRef=()=>{if(timeoutRef.current!==null)window.clearTimeout(timeoutRef.current);timeoutRef.current=null;};
+ const clearTickSubscriptions=()=>{const ws=socketRef.current;if(ws?.readyState===WebSocket.OPEN){for(const id of tickSubscriptionsRef.current.values()){try{ws.send(JSON.stringify({forget:id,req_id:++reqIdRef.current}));}catch{/* connection is closing */}}}tickSubscriptionsRef.current.clear();};
  const stopSound=useCallback(()=>{if(soundTimerRef.current!==null)window.clearInterval(soundTimerRef.current);soundTimerRef.current=null;},[]);
  const beep=useCallback((frequency:number,duration:number)=>{if(mutedRef.current)return;try{const Ctx=window.AudioContext||(window as any).webkitAudioContext;if(!Ctx)return;const ctx=soundRef.current||new Ctx();soundRef.current=ctx;if(ctx.state==='suspended')void ctx.resume();const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(frequency,ctx.currentTime);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.035,ctx.currentTime+.04);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+duration+.01);}catch{/* audio is decorative */}},[]);
  const setRunStage=(next:RunStage)=>{setStage(next);};
- const failSafe=(message:string,uncertain:boolean)=>{clearTimeoutRef();stopSound();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;batchRef.current=null;setError(message);setStatus(uncertain?'Trade status needs manual review':'Run stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setRunStage('parked');};
+ const failSafe=(message:string,uncertain:boolean)=>{clearTimeoutRef();clearTickSubscriptions();stopSound();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;batchRef.current=null;setError(message);setStatus(uncertain?'Trade status needs manual review':'Run stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setRunStage('parked');};
  const send=useCallback((payload:Record<string,unknown>)=>{const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Deriv connection is not open. Reconnect before starting a run.');ws.send(JSON.stringify(payload));},[]);
  const launchNextTrade=useCallback((rowIndex:number)=>{
   const session=sessionRef.current;if(!session||session.stopRequested||!busyRef.current||phaseRef.current!=='waiting-tick')return;
@@ -135,9 +137,9 @@ export default function AirplaneBot() {
   if((Number.isFinite(sl)&&sl>0&&nextNet<=-sl)||(Number.isFinite(tp)&&tp>0&&nextNet>=tp)){riskRef.current=true;setRiskStopped(true);session.stopRequested=true;}
   if(crash){setRunStage('crashed');session.stopRequested=true;}
   batchRef.current=null;
-  if(session.stopRequested){busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage(crash?'crashed':'parked');setStatus('Session stopped safely · no further contracts will be opened.');return;}
+  if(session.stopRequested){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage(crash?'crashed':'parked');setStatus('Session stopped safely · no further contracts will be opened.');return;}
   let next=-1;for(let step=1;step<=session.rows.length;step++){const candidate=(session.cursor+step)%session.rows.length;if(!session.stopped.has(session.rows[candidate]._rowIndex)){next=candidate;break;}}
-  if(next<0){busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('All selected contract types reached their individual limits · session complete.');return;}
+  if(next<0){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('All selected contract types reached their individual limits · session complete.');return;}
   session.cursor=next;phaseRef.current='waiting-tick';setRunStage('airborne');setStatus('Contract settled · waiting for the next fresh green digit on '+session.rows[next].market+'.');
  },[failSafe,stopSound]);
 
@@ -157,6 +159,7 @@ export default function AirplaneBot() {
    }
    if(msg.msg_type==='tick'){
     const tick=msg.tick;if(!tick)return;const market=String(tick.symbol||'');const epoch=Number(tick.epoch);if(!market||!Number.isFinite(epoch)||lastTickEpochRef.current.get(market)===epoch)return;lastTickEpochRef.current.set(market,epoch);
+    if(msg.subscription?.id)tickSubscriptionsRef.current.set(market,String(msg.subscription.id));
     const pip=Number(tick.pip_size??msg.pip_size??2);const digit=extractAiBotDigit(Number(tick.quote),Number.isInteger(pip)?pip:2);if(digit===null)return;
     const samples=digitSamplesRef.current.get(market)||[];samples.push({digit,epoch});if(samples.length>120)samples.splice(0,samples.length-120);digitSamplesRef.current.set(market,samples);const summary=summarizeAiBotDigits(samples);setDigitStats(old=>({...old,[market]:summary}));if(summary.ready)clearTimeoutRef();
     const session=sessionRef.current;if(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested){const row=session.rows[session.cursor];if(row?.market===market&&summary.ready&&isAiBotGreenEntry(digit,summary.green,row.excludedDigits||[]))launchNextTrade(session.cursor);}
@@ -222,7 +225,7 @@ export default function AirplaneBot() {
   if(chosen.some(row=>(row.strategy==='OVER'&&(Number(row.barrier)<0||Number(row.barrier)>8))||(row.strategy==='UNDER'&&(Number(row.barrier)<1||Number(row.barrier)>9)))){setError('Over barrier must be 0–8 and Under barrier must be 1–9.');setSettingsOpen(true);return;}
   if(!(Number(stopLoss)>0)||!(Number(takeProfit)>0)){setError('Set positive overall session stop-loss and take-profit amounts.');setSettingsOpen(true);return;}
   sessionRef.current={rows:chosen,cursor:0,rowNet:new Map(),stopped:new Set(),stopRequested:false,startedAt:Date.now()};
-  digitSamplesRef.current.clear();lastTickEpochRef.current.clear();setDigitStats({});batchRef.current=null;busyRef.current=true;phaseRef.current='waiting-tick';setError('');setResults([]);setStatus('Continuous session started · building a bounded 120-tick window. Top three observed digits are green; others are red.');setRunStage('airborne');beep(430,.14);
+  clearTickSubscriptions();digitSamplesRef.current.clear();lastTickEpochRef.current.clear();setDigitStats({});batchRef.current=null;busyRef.current=true;phaseRef.current='waiting-tick';setError('');setResults([]);setStatus('Continuous session started · building a bounded 120-tick window. Top three observed digits are green; others are red.');setRunStage('airborne');beep(430,.14);
   try{for(const market of [...new Set(chosen.map(row=>row.market))])send({ticks:market,subscribe:1,req_id:++reqIdRef.current});}
   catch(cause){failSafe(cause instanceof Error?cause.message:'Could not subscribe to live ticks.',false);return;}
   timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='waiting-tick'&&!summarizeAiBotDigits(digitSamplesRef.current.get(chosen[0].market)||[]).ready)failSafe('Live tick warm-up did not complete within 150 seconds. Session stopped; no trade was placed.',false);},150000);
@@ -245,7 +248,7 @@ export default function AirplaneBot() {
    <div className="s7-airplane__caption"><b>{stage==='taxi'?'AI PREPARING EXECUTION':stage==='airborne'?'AI EXECUTING SELECTED CONTRACTS':stage==='crashed'?'AI EXECUTION PAUSED':'AI BOT READY'}</b><span>{status}</span></div>
   </section>
   <section className="s7-airplane__stats"><div><small>SESSION P/L</small><b className={sessionNet>0?'positive':sessionNet<0?'negative':''}>{money(sessionNet,currency)}</b></div><div><small>LOSING BATCHES</small><b>{lossStreak} / {crashAfter}</b></div><div><small>COMPLETED BATCHES</small><b>{runCount}</b></div><div><small>SELECTED CONTRACTS</small><b>{enabledCount}</b></div></section>
-  <section className="s7-airplane__actions"><button className="launch" onClick={startRun} disabled={busyRef.current||!connected||!ready||stage==='crashed'||riskStopped||manualReview}>▶ START AI</button><button onClick={()=>{const session=sessionRef.current;if(session){session.stopRequested=true;if(phaseRef.current==='waiting-tick'){busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;clearTimeoutRef();setReady(true);setRunStage('parked');setStatus('STOP confirmed · no further contracts will be opened.');}else setStatus('STOP requested · current proposal/purchase/contract will resolve safely, then execution will halt.');}else{setStatus('AI dashboard parked by user.');setRunStage('parked');}}}>STOP</button><button onClick={()=>setSettingsOpen(true)}>SETTINGS</button>{riskStopped&&!manualReview&&<button onClick={resetRisk}>RESET SESSION LIMITS</button>}</section>
+  <section className="s7-airplane__actions"><button className="launch" onClick={startRun} disabled={busyRef.current||!connected||!ready||stage==='crashed'||riskStopped||manualReview}>▶ START AI</button><button onClick={()=>{const session=sessionRef.current;if(session){session.stopRequested=true;if(phaseRef.current==='waiting-tick'){busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;clearTimeoutRef();clearTickSubscriptions();setReady(true);setRunStage('parked');setStatus('STOP confirmed · no further contracts will be opened.');}else setStatus('STOP requested · current proposal/purchase/contract will resolve safely, then execution will halt.');}else{setStatus('AI dashboard parked by user.');setRunStage('parked');}}}>STOP</button><button onClick={()=>setSettingsOpen(true)}>SETTINGS</button>{riskStopped&&!manualReview&&<button onClick={resetRisk}>RESET SESSION LIMITS</button>}</section>
   {error&&<p className="s7-airplane__error" role="alert">{error}</p>}
   {manualReview&&<p className="s7-airplane__warning">Manual review required. Check Deriv open contracts and contract history before any new run. Automatic retries are disabled. <button onClick={()=>{setManualReview(false);manualRef.current=false;setReady(connected);setStatus('Manual review acknowledged by user. Reset session limits if required.');}}>I CHECKED DERIV HISTORY — UNLOCK</button></p>}
   <section className="s7-airplane__telemetry"><small>AI TELEMETRY</small><h2>Confirmed contract results</h2>{results.length?<div className="s7-airplane__result-list">{results.map(item=><article className={item.pnl>0?'win':item.pnl<0?'loss':''} key={item.contractId}><span>{item.strategy.replace('_',' ')} · {item.market} · #{item.contractId.slice(-6)}</span><strong>{money(item.pnl,currency)}</strong></article>)}</div>:<p>Confirmed Deriv contract settlements will appear here after a run.</p>}<p className="section-note">Continuous mode: one contract at a time, triggered only by a fresh green digit. Session ends at a row limit, overall session limit, or STOP.</p></section>
