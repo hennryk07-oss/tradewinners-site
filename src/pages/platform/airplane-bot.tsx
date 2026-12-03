@@ -155,9 +155,12 @@ export default function AirplaneBot() {
   const updated=Array(8).fill(0);martingaleRef.current=updated;setMartingaleLosses(updated);
   if(batch.results.some(result=>result.pnl>0)&&!mutedRef.current){try{const audio=winAudioRef.current||new Audio('/sounds/win.mp3');winAudioRef.current=audio;audio.currentTime=0;audio.muted=false;void audio.play().catch(()=>{});}catch{/* optional sound */}}
   const sl=Number(riskSettingsRef.current.stopLoss),tp=Number(riskSettingsRef.current.takeProfit),crash=nextLoss>=Number(riskSettingsRef.current.crashAfter);
-  const targetProfitHit=(Number.isFinite(tp)&&tp>0&&nextNet>=tp)||rowRisk.reason==='target-profit';
+  // Only the overall session take-profit may open the "TARGET PROFIT REACHED" celebration.
+  // A per-row batch target is a separate risk boundary and must not masquerade as the session target.
+  const targetProfitHit=Number.isFinite(tp)&&tp>0&&nextNet>=tp;
+  const rowTargetProfitHit=rowRisk.reason==='target-profit';
   const stopLossHit=Number.isFinite(sl)&&sl>0&&nextNet<=-sl;
-  if(stopLossHit||targetProfitHit){riskRef.current=true;setRiskStopped(true);session.stopRequested=true;}
+  if(stopLossHit||targetProfitHit||rowTargetProfitHit){riskRef.current=true;setRiskStopped(true);session.stopRequested=true;}
   if(targetProfitHit){setWinCelebrationOpen(false);setTargetProfitReached(true);setTargetProfitDialogOpen(true);}
   else if(batchPnl>0){setWinCelebrationOpen(true);}
   if(crash&&!targetProfitHit){setRunStage('crashed');session.stopRequested=true;}
