@@ -68,9 +68,6 @@ export default function AirplaneBot() {
  const phaseRef=useRef<'idle'|'proposals'|'buys'|'settling'>('idle');
  const batchRef=useRef<Batch|null>(null);
  const reqIdRef=useRef(74000);
- const proposalReqRef=useRef<Map<number,number>>(new Map());
- const buyReqRef=useRef<Map<number,number>>(new Map());
- const contractReqRef=useRef<Map<string,number>>(new Map());
  const timeoutRef=useRef<number|null>(null);
  const restoringRef=useRef(false);
  const soundRef=useRef<AudioContext|null>(null);
@@ -134,7 +131,7 @@ export default function AirplaneBot() {
     if(phaseRef.current==='settling'){failSafe((msg.error.message||'Contract update failed.')+' Check open contracts and contract history before restarting.',true);return;}
     setError(msg.error.message||'Deriv request failed.');return;
    }
-   if(msg.msg_type==='balance'){const value=Number(msg.balance?.balance);if(Number.isFinite(value))setBalance(value);}
+   if(msg.msg_type==='balance'){const value=Number(msg.balance?.balance);if(Number.isFinite(value)){balanceRef.current=value;setBalance(value);}}
    if(msg.msg_type==='portfolio'){const open=(msg.portfolio?.contracts||[]).filter((c:any)=>c.is_expired===0||c.is_sold===0);setReady(open.length===0&&!busyRef.current&&!manualRef.current);if(open.length){setManualReview(true);setRiskStopped(true);setError('An existing open contract was found. Review it in Deriv before starting a flight.');}}
    if(msg.msg_type==='proposal'&&phaseRef.current==='proposals'){
     const batch=batchRef.current;if(!batch)return;const req=Number(msg.req_id),rowIndex=batch.proposalReqs.get(req);if(rowIndex===undefined)return;
@@ -145,7 +142,7 @@ export default function AirplaneBot() {
      const total=batch.rows.reduce((sum,row,i)=>sum+Number(batch.proposals.get(i).ask_price||0),0);
      if(balanceRef.current===null||total>balanceRef.current){failSafe('The combined batch stake exceeds the available balance. No purchases were sent.',false);return;}
      phaseRef.current='buys';setStatus('Quotes approved · submitting the selected batch…');setFlightStage('airborne');
-     batch.rows.forEach((row,index)=>{const proposal=batch.proposals.get(index);const reqId=++reqIdRef.current;batch.buyReqs.set(reqId,index);try{send({buy:proposal.id,price:Number(proposal.ask_price),req_id:reqId});}catch(error){batch.hadAmbiguousBuy=true;batch.buyReplies.add(index);setManualReview(true);setRiskStopped(true);setError(error instanceof Error?error.message:'Connection failed during batch purchase.');}});
+     batch.rows.forEach((_,index)=>{const proposal=batch.proposals.get(index);const reqId=++reqIdRef.current;batch.buyReqs.set(reqId,index);try{send({buy:proposal.id,price:Number(proposal.ask_price),req_id:reqId});}catch(error){batch.hadAmbiguousBuy=true;batch.buyReplies.add(index);setManualReview(true);setRiskStopped(true);setError(error instanceof Error?error.message:'Connection failed during batch purchase.');}});
      timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='buys'){failSafe('One or more BUY acknowledgements timed out. Check Deriv contract history before another flight.',true);}},18000);
     }
    }
@@ -153,7 +150,7 @@ export default function AirplaneBot() {
     const batch=batchRef.current;if(!batch)return;const index=batch.buyReqs.get(Number(msg.req_id));if(index===undefined)return;batch.buyReplies.add(index);
     const id=String(msg.buy?.contract_id||'');
     if(!id){batch.hadAmbiguousBuy=true;setManualReview(true);setRiskStopped(true);setError('Deriv did not confirm a contract ID. Review contract history; no retry will be sent.');}
-    else{batch.contractRows.set(id,index);contractReqRef.current.set(id,index);}
+    else{batch.contractRows.set(id,index);}
     if(batch.buyReplies.size===batch.rows.length){
      clearTimeoutRef();
      if(batch.contractRows.size===0){failSafe('No confirmed contract IDs were returned. Review Deriv history before restarting.',true);return;}
