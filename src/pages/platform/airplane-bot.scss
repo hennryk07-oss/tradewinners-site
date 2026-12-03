@@ -114,3 +114,35 @@
 
 .digit-frequency{margin:14px 0;padding:12px;border-radius:12px;background:rgba(10,30,55,.06)}.digit-frequency>b{display:block;font-size:10px;letter-spacing:.08em;margin-bottom:8px}.digit-frequency>div>small{display:block;margin-bottom:7px;color:#67879b;font-size:10px}.digit-frequency__bars{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}.digit-frequency__bars label{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border-radius:8px;font-weight:800;font-size:12px}.digit-frequency__bars label.green{background:rgba(20,170,90,.16);color:#087a43}.digit-frequency__bars label.red{background:rgba(220,55,65,.13);color:#b42332}.digit-frequency__bars label.excluded{opacity:.45;outline:2px solid currentColor}.digit-frequency__bars label small{font-size:9px}.digit-frequency__bars input{width:13px;height:13px;margin:1px 0 0}.s7-airplane__panel-body .digit-frequency{min-width:0;overflow:hidden}
 @media(max-width:520px){.digit-frequency__bars{gap:2px}.digit-frequency__bars label{padding:5px 0;font-size:11px}.digit-frequency__bars label small{font-size:8px}}
+
+
+/* AI BOT live digit tape, automatic purchase outcomes and trade history. */
+.s7-ai-outcomes{max-width:1064px;margin:0 auto 22px;padding:16px;background:#fff;border:1px solid #cfe5f1;border-radius:16px;box-shadow:0 8px 24px #315c7710}
+.s7-ai-outcomes>header{display:grid;gap:5px;margin-bottom:12px}
+.s7-ai-outcomes>header b{font-size:11px;letter-spacing:.1em;color:#175d80}
+.s7-ai-outcomes>header small,.s7-ai-outcomes>p{font-size:10px;color:#6d8798}
+.s7-ai-outcomes__grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.s7-ai-outcomes__grid .digit{min-width:0;padding:10px 6px;border-radius:11px;display:grid;justify-items:center;gap:4px;background:#f1f7fa;border:1px solid #dceaf1;text-align:center}
+.s7-ai-outcomes__grid .digit>span{font-size:8px;font-weight:800;color:#718b9b;overflow-wrap:anywhere}
+.s7-ai-outcomes__grid .digit>strong{font-size:25px;line-height:1.1}
+.s7-ai-outcomes__grid .digit>small{font-size:8px;font-weight:900;letter-spacing:.04em}
+.s7-ai-outcomes__grid .digit.green{background:#e9f9f0;border-color:#a9e5c3;color:#087a43}
+.s7-ai-outcomes__grid .digit.red{background:#fff0f0;border-color:#f0c1c1;color:#b42332}
+.s7-ai-outcomes__grid .digit.excluded{background:#f2f3f5;border-color:#d5d9de;color:#77808a}
+.s7-ai-outcomes__grid .digit.auto-purchasing{outline:2px solid #1789c0;outline-offset:1px;animation:ai-purchasing-pulse 1s ease-in-out infinite}
+.s7-ai-outcomes__grid .digit.won{background:#e5f9ee;border-color:#65c994;color:#087a43}
+.s7-ai-outcomes__grid .digit.lost{background:#fff0f0;border-color:#e99b9b;color:#b42332}
+.s7-ai-history-backdrop{position:fixed;z-index:80;inset:0;padding:16px;background:#09253acc;display:flex;align-items:center;justify-content:center}
+.s7-ai-history{width:min(720px,100%);max-height:min(82vh,760px);overflow:auto;padding:18px;background:#f7fbfe;border-radius:18px;box-shadow:0 20px 70px #08263c66}
+.s7-ai-history>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.s7-ai-history>header>div{display:grid;gap:4px}
+.s7-ai-history>header b{font-size:13px;letter-spacing:.12em;color:#185b7d}
+.s7-ai-history>header small{font-size:10px;color:#6d8798}
+.s7-ai-history>header button{width:34px;height:34px;border:0;border-radius:50%;background:#e7f2f8;color:#22536f;font-size:22px}
+.s7-ai-history>p{padding:24px;text-align:center;color:#6d8798;font-size:12px}
+.s7-ai-history .s7-airplane__result-list article{align-items:center;flex-wrap:wrap}
+.s7-ai-history .s7-airplane__result-list article>span{display:grid;gap:4px}
+.s7-ai-history .s7-airplane__result-list article>span small{font-size:9px;color:#7b92a1}
+.s7-ai-history .s7-airplane__result-list article>strong{font-size:11px;text-align:right}
+@keyframes ai-purchasing-pulse{50%{box-shadow:0 0 0 5px #1689c022}}
+@media(max-width:650px){.s7-ai-outcomes{margin:0 12px 18px;padding:12px}.s7-ai-outcomes__grid{grid-template-columns:repeat(2,minmax(0,1fr))}.s7-ai-outcomes__grid .digit>strong{font-size:22px}.s7-ai-history{padding:14px}.s7-ai-history .s7-airplane__result-list article>strong{width:100%;text-align:left}}
