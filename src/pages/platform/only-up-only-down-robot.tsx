@@ -156,7 +156,7 @@ export default function Over1Under8Robot() {
         const auth = getAuthInfo(), linked = accountRef.current;
         if (auth?.access_token && linked) {
           const now = new Date().toISOString(), boughtAt = Number(contract.purchase_time);
-          void recordSettledDerivTrade({ accessToken: auth.access_token, accountId: linked.account_id, accountType: linked.account_type, strategyId: 'only-up-only-down-robot', contractId: String(contract.contract_id), contractType: String(contract.contract_type || (side === 'over' ? 'DIGITOVER' : 'DIGITUNDER')), symbol: String(contract.underlying || settingsRef.current.market), stake: Number(contract.buy_price || settingsRef.current.stake), payout: Number(contract.payout || 0), profit: pnl, status: contract.status === 'won' ? 'won' : contract.status === 'lost' ? 'lost' : 'sold', openedAt: Number.isFinite(boughtAt) && boughtAt > 0 ? new Date(boughtAt * 1000).toISOString() : now, settledAt: now });
+          void recordSettledDerivTrade({ accessToken: auth.access_token, accountId: linked.account_id, accountType: linked.account_type, strategyId: 'over1-under8-robot', contractId: String(contract.contract_id), contractType: String(contract.contract_type || (side === 'over' ? 'DIGITOVER' : 'DIGITUNDER')), symbol: String(contract.underlying || settingsRef.current.market), stake: Number(contract.buy_price || settingsRef.current.stake), payout: Number(contract.payout || 0), profit: pnl, status: contract.status === 'won' ? 'won' : contract.status === 'lost' ? 'lost' : 'sold', openedAt: Number.isFinite(boughtAt) && boughtAt > 0 ? new Date(boughtAt * 1000).toISOString() : now, settledAt: now });
         }
         if (pair.settled.size === 2) {
           clearTimer();
