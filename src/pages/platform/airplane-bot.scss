@@ -16,3 +16,37 @@
 .s7-airplane--turbo-3.s7-airplane--airborne .s7-airplane__plane{animation-duration:3.5s}
 .s7-airplane--turbo-4.s7-airplane--airborne .s7-airplane__plane{animation-duration:3.1s}
 .s7-airplane--turbo-5.s7-airplane--airborne .s7-airplane__plane{animation-duration:2.7s}
+
+
+/* AIRPLANE BOT: landscaped airport grounds and recognisable passenger jet */
+.s7-airplane__scene{background:linear-gradient(180deg,#56b9e9 0%,#a9e4f4 43%,#d9f3df 67%,#75b96c 100%);height:clamp(430px,58vw,640px)}
+.s7-airplane__garden-hills{position:absolute;inset:auto 0 104px;height:170px;background:linear-gradient(180deg,#9cce81 0%,#5eaa63 70%,#3e8750 100%);clip-path:polygon(0 48%,9% 28%,19% 42%,29% 14%,42% 40%,54% 19%,67% 42%,79% 13%,90% 39%,100% 24%,100% 100%,0 100%);z-index:0}
+.s7-airplane__tree{position:absolute;bottom:142px;width:86px;height:130px;z-index:1}
+.s7-airplane__tree i{position:absolute;bottom:0;left:38px;width:13px;height:65px;background:linear-gradient(90deg,#80583b,#b17a4a);border-radius:5px}
+.s7-airplane__tree b,.s7-airplane__tree em{position:absolute;display:block;border-radius:50%;background:radial-gradient(circle at 35% 28%,#a8d97c,#32834d 72%);box-shadow:inset -8px -8px 0 #1e6b42}
+.s7-airplane__tree b{width:78px;height:78px;left:4px;top:4px}.s7-airplane__tree em{width:57px;height:58px;left:23px;top:34px;background:radial-gradient(circle at 35% 25%,#b9e28b,#368c4c 72%)}
+.tree-a{left:4%;transform:scale(.9)}.tree-b{left:38%;bottom:150px;transform:scale(.72)}.tree-c{right:5%;transform:scale(1.08)}
+.s7-airplane__flowerbed{position:absolute;bottom:104px;width:23%;height:36px;border-radius:50% 50% 0 0;background:radial-gradient(ellipse at 15% 55%,#f7d65c 0 4px,transparent 5px),radial-gradient(ellipse at 35% 30%,#f8f4e8 0 5px,transparent 6px),radial-gradient(ellipse at 56% 58%,#e88da8 0 5px,transparent 6px),radial-gradient(ellipse at 76% 35%,#f4d85c 0 5px,transparent 6px),linear-gradient(180deg,#75b958,#337b42);z-index:2}
+.flowerbed-a{left:0}.flowerbed-b{right:0;transform:scaleX(-1)}
+.s7-airplane__terminal{bottom:150px;left:7%;width:250px;height:94px;background:linear-gradient(#fff,#d6edf5);border:2px solid #78a9bd;border-radius:10px 10px 0 0;color:#236687;padding:13px;z-index:1}
+.s7-airplane__terminal i{width:39px;height:25px;margin:10px 5px 0 0;background:linear-gradient(135deg,#4b9ab6,#a9e3ee);border:3px solid #fff}
+.s7-airplane__terminal small{display:block;margin-top:5px;font-size:7px;letter-spacing:.12em;color:#4b7d8d}
+.s7-airplane__tower{left:29%;bottom:150px;width:48px;height:154px;clip-path:none;border:0;border-radius:18px 18px 4px 4px;background:linear-gradient(90deg,#d9edf4,#fff 45%,#b5d5e2);box-shadow:0 6px 14px #17475b33;z-index:1}
+.s7-airplane__tower:before{content:"";position:absolute;top:-12px;left:-10px;width:66px;height:22px;border-radius:9px;background:#e9faff;border:3px solid #6b9bb5}
+.s7-airplane__tower i{position:absolute;top:-6px;left:0;width:100%;height:15px;background:repeating-linear-gradient(90deg,#1a638c 0 8px,#bdeafa 8px 12px);border-radius:8px}
+.s7-airplane__tower b{position:relative;z-index:2;padding-top:24px}
+.s7-airplane__taxiway{position:absolute;z-index:2;left:0;right:0;bottom:0;height:146px;background:linear-gradient(180deg,#667d85,#344d57 75%,#293f49);clip-path:polygon(0 4%,100% 4%,100% 100%,0 100%);border-top:5px solid #d5e1dc}
+.s7-airplane__taxiway:before{content:"";position:absolute;left:0;right:0;top:13px;height:4px;background:#f5d76d;box-shadow:0 116px 0 #f5d76d}
+.s7-airplane__taxiway span{position:absolute;left:0;right:0;top:70px;height:5px;background:repeating-linear-gradient(90deg,#fff 0 46px,transparent 46px 88px);opacity:.9}
+.s7-airplane__taxiway i{position:absolute;top:25px;width:8px;height:8px;border-radius:50%;background:#ffe7a0;box-shadow:0 0 10px #ffe7a0}
+.s7-airplane__taxiway i:nth-of-type(1){left:12%}.s7-airplane__taxiway i:nth-of-type(2){left:35%}.s7-airplane__taxiway i:nth-of-type(3){right:35%}.s7-airplane__taxiway i:nth-of-type(4){right:12%}
+.s7-airplane__plane{z-index:3;width:min(78vw,850px);height:auto;left:48%;bottom:88px;transform:translateX(-50%);filter:drop-shadow(0 16px 12px #173b4c66);transition:all 2.1s cubic-bezier(.2,.7,.2,1)}
+.s7-airplane--taxi .s7-airplane__plane{animation:airplane-taxi 3.4s cubic-bezier(.2,.65,.25,1) forwards}
+@keyframes airplane-taxi{0%{left:-4%;bottom:82px;transform:translateX(0) scale(.88)}100%{left:61%;bottom:86px;transform:translateX(-50%) scale(1)}}
+.s7-airplane--airborne .s7-airplane__plane{left:59%;bottom:56%;width:min(66vw,760px);transform:translate(-50%,-50%) rotate(-5deg);animation:airplane-cruise 4.8s ease-in-out infinite alternate}
+@keyframes airplane-cruise{from{transform:translate(-50%,-48%) rotate(-4deg)}to{transform:translate(-50%,-61%) rotate(-2deg)}}
+.s7-airplane--crashed .s7-airplane__plane{left:75%;bottom:80px;transform:translateX(-50%) rotate(35deg);filter:drop-shadow(0 0 24px #ff6c27)}
+.s7-airplane__radio-label{position:absolute;z-index:4;right:18px;top:18px;padding:8px 12px;border:1px solid #ffffff99;border-radius:20px;background:#eafaffd9;color:#216d89;font-size:9px;font-weight:900;letter-spacing:.12em;box-shadow:0 5px 18px #174a6020}
+.s7-airplane__caption{bottom:12px}
+@media(max-width:650px){.s7-airplane__scene{height:470px}.s7-airplane__terminal{left:-12px;bottom:146px;transform:scale(.7);transform-origin:left bottom}.s7-airplane__tower{left:28%;bottom:148px;transform:scale(.78);transform-origin:bottom}.s7-airplane__tree{transform:scale(.62);transform-origin:bottom}.tree-a{left:2%}.tree-b{left:43%}.tree-c{right:-2%}.s7-airplane__flowerbed{width:28%;bottom:104px}.s7-airplane__taxiway{height:130px}.s7-airplane__plane{width:105vw;bottom:80px}.s7-airplane--taxi .s7-airplane__plane{animation-duration:3.1s}.s7-airplane--airborne .s7-airplane__plane{width:95vw;bottom:55%}.s7-airplane__radio-label{right:9px;top:10px;font-size:7px;padding:7px 9px}}
+@media(prefers-reduced-motion:reduce){.s7-airplane--taxi .s7-airplane__plane,.s7-airplane--airborne .s7-airplane__plane{animation:none;transition:none}}
