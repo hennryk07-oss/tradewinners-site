@@ -56,7 +56,7 @@ export function runAiBotBackgroundEngines(input: {
   }
 
   // Digit Selection / Picker / Sniper Target classify the current live digit.
-  // Frequency and pattern summaries are descriptive only; the fixed 3–6
+  // Frequency and pattern summaries are descriptive only; the fixed 0–1
   // trigger is the sole entry rule and needs no historical warm-up.
   return {
     digit,
