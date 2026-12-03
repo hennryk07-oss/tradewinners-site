@@ -14,6 +14,10 @@ describe('AI BOT background tick engines', () => {
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Patterns Engine');
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Python Execution Engine');
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Python Analysis Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Market Detection Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Metrics Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Intelligent Recovery Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Even/Odd Recovery Picker Engine');
   });
 
   it('processes one live event with a bounded sample and no prediction gate', () => {
