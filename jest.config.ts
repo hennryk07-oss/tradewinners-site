@@ -104,8 +104,7 @@ const config: Config = {
         '^@/hooks/(.*)$': '<rootDir>/src/hooks/$1',
         '^@/stores/(.*)$': '<rootDir>/src/stores/$1',
         '^@/pages/(.*)$': '<rootDir>/src/pages/$1',
-        '^@/services/(.*)
-        // `@/` is mapped one directory at a time here, with no catch-all.
+        '^@/services/(.*)        // `@/` is mapped one directory at a time here, with no catch-all.
         '^@/translations$': '<rootDir>/src/translations',
         // The footer and mobile menu escape the alias to reach brand.config.json.
         '^@/\\.\\./brand\\.config\\.json$': '<rootDir>/brand.config.json',
@@ -216,8 +215,7 @@ const config: Config = {
 
 export default config;
 : '<rootDir>/src/services/$1',
-        '^@/trading/(.*)
-        // `@/` is mapped one directory at a time here, with no catch-all.
+        '^@/trading/(.*)        // `@/` is mapped one directory at a time here, with no catch-all.
         '^@/translations$': '<rootDir>/src/translations',
         // The footer and mobile menu escape the alias to reach brand.config.json.
         '^@/\\.\\./brand\\.config\\.json$': '<rootDir>/brand.config.json',
