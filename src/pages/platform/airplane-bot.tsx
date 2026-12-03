@@ -100,11 +100,11 @@ export default function AirplaneBot() {
  useEffect(()=>{balanceRef.current=balance;},[balance]);
  useEffect(()=>{riskSettingsRef.current={stopLoss,takeProfit,crashAfter};},[stopLoss,takeProfit,crashAfter]);
  const clearTimeoutRef=()=>{if(timeoutRef.current!==null)window.clearTimeout(timeoutRef.current);timeoutRef.current=null;};
- const clearTickSubscriptions=()=>{const ws=socketRef.current;if(ws?.readyState===WebSocket.OPEN){for(const id of tickSubscriptionsRef.current.values()){try{ws.send(JSON.stringify({forget:id,req_id:++reqIdRef.current}));}catch{/* connection is closing */}}}tickSubscriptionsRef.current.clear();};
+ const clearTickSubscriptions=useCallback(()=>{const ws=socketRef.current;if(ws?.readyState===WebSocket.OPEN){for(const id of tickSubscriptionsRef.current.values()){try{ws.send(JSON.stringify({forget:id,req_id:++reqIdRef.current}));}catch{/* connection is closing */}}}tickSubscriptionsRef.current.clear();},[]);
  const stopSound=useCallback(()=>{if(soundTimerRef.current!==null)window.clearInterval(soundTimerRef.current);soundTimerRef.current=null;},[]);
  const beep=useCallback((frequency:number,duration:number)=>{if(mutedRef.current)return;try{const Ctx=window.AudioContext||(window as any).webkitAudioContext;if(!Ctx)return;const ctx=soundRef.current||new Ctx();soundRef.current=ctx;if(ctx.state==='suspended')void ctx.resume();const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(frequency,ctx.currentTime);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.035,ctx.currentTime+.04);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+duration+.01);}catch{/* audio is decorative */}},[]);
  const setRunStage=(next:RunStage)=>{setStage(next);};
- const failSafe=(message:string,uncertain:boolean)=>{clearTimeoutRef();clearTickSubscriptions();stopSound();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;batchRef.current=null;setError(message);setStatus(uncertain?'Trade status needs manual review':'Run stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setRunStage('parked');};
+ const failSafe=useCallback((message:string,uncertain:boolean)=>{clearTimeoutRef();clearTickSubscriptions();stopSound();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;batchRef.current=null;setError(message);setStatus(uncertain?'Trade status needs manual review':'Run stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setRunStage('parked');},[clearTickSubscriptions,stopSound]);
  const send=useCallback((payload:Record<string,unknown>)=>{const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Deriv connection is not open. Reconnect before starting a run.');ws.send(JSON.stringify(payload));},[]);
  const launchNextTrade=useCallback((rowIndex:number)=>{
   const session=sessionRef.current;if(!session||session.stopRequested||!busyRef.current||phaseRef.current!=='waiting-tick')return;
@@ -118,7 +118,7 @@ export default function AirplaneBot() {
   try{const payload:Record<string,unknown>={proposal:1,amount:stake,basis:'stake',contract_type:c.contract_type,currency:accountRef.current?.currency||'USD',duration:c.duration,duration_unit:'t',underlying_symbol:row.market,req_id:req};if('barrier'in c)payload.barrier=c.barrier;send(payload);}
   catch(cause){failSafe(cause instanceof Error?cause.message:'Could not request a quote.',false);return;}
   timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='proposals')failSafe('Deriv quote timed out. Session stopped; no purchase was sent.',false);},15000);
- },[send]);
+ },[send,failSafe]);
 
  const finishBatch=useCallback(()=>{
   const batch=batchRef.current,session=sessionRef.current;if(!batch||!session||batch.settled.size!==batch.contractRows.size)return;
@@ -141,7 +141,7 @@ export default function AirplaneBot() {
   let next=-1;for(let step=1;step<=session.rows.length;step++){const candidate=(session.cursor+step)%session.rows.length;if(!session.stopped.has(session.rows[candidate]._rowIndex)){next=candidate;break;}}
   if(next<0){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('All selected contract types reached their individual limits · session complete.');return;}
   session.cursor=next;phaseRef.current='waiting-tick';setRunStage('airborne');setStatus('Contract settled · waiting for the next fresh green digit on '+session.rows[next].market+'.');
- },[failSafe,stopSound]);
+ },[clearTickSubscriptions,failSafe,stopSound]);
 
  const connectAccount=useCallback(async(selected:DerivAccount,token:string)=>{
   socketRef.current?.close();setAccount(null);setReady(false);setConnecting(true);setError('');setStatus('Connecting securely to Deriv…');
