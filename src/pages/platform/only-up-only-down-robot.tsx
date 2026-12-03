@@ -213,7 +213,7 @@ export default function Over1Under8Robot() {
 
   const authorize = async () => {
     setError(''); setConnecting(true);
-    try { sessionStorage.setItem('seven7_strategy_return_to', '/only-up-only-down-robot'); await initiateLogin({ clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' }); }
+    try { sessionStorage.setItem('seven7_strategy_return_to', '/over1-under8-robot'); await initiateLogin({ clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' }); }
     catch (e) { setConnecting(false); setError(e instanceof Error ? e.message : 'Could not start Deriv authorization.'); }
   };
   const changeMode = (mode: Mode) => {
