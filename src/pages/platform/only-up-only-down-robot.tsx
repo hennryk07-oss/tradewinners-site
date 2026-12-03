@@ -18,8 +18,8 @@ const formatMoney = (n: number, currency: string) => (n > 0 ? '+' : '') + n.toFi
 const MARTINGALE_MULTIPLIER = 1.5;
 const MAX_MARTINGALE_STEPS = 4;
 
-export default function Over1Under8Robot() {
-  const [settings, setSettings] = useState<Settings>(() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem('seven7_over1_under8_settings') || '{}') }; } catch { return defaults; } });
+export default function Over5Under5Robot() {
+  const [settings, setSettings] = useState<Settings>(() => { try { return { ...defaults, ...JSON.parse(localStorage.getItem('seven7_over5_under5_settings') || '{}') }; } catch { return defaults; } });
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const balanceRef = useRef<number | null>(null);
@@ -48,9 +48,9 @@ export default function Over1Under8Robot() {
   const requestPairRef = useRef<() => void>(() => undefined);
   const martingaleStepsRef = useRef<{ over: number; under: number }>({ over: 0, under: 0 });
 
-  useEffect(() => { settingsRef.current = settings; try { localStorage.setItem('seven7_over1_under8_settings', JSON.stringify(settings)); } catch { /* keep in memory */ } }, [settings]);
+  useEffect(() => { settingsRef.current = settings; try { localStorage.setItem('seven7_over5_under5_settings', JSON.stringify(settings)); } catch { /* keep in memory */ } }, [settings]);
   useEffect(() => { accountRef.current = account; }, [account]);
-  useEffect(() => { try { localStorage.setItem('seven7_over1_under8_net_' + settings.accountMode, String(net)); } catch { /* keep in memory */ } }, [net, settings.accountMode]);
+  useEffect(() => { try { localStorage.setItem('seven7_over5_under5_net_' + settings.accountMode, String(net)); } catch { /* keep in memory */ } }, [net, settings.accountMode]);
   const clearTimer = () => { if (timerRef.current !== null) window.clearTimeout(timerRef.current); timerRef.current = null; };
   const stopSafely = useCallback((message: string, review = false) => {
     activeRef.current = false; clearTimer(); stageRef.current = 'idle'; pairRef.current = null;
@@ -72,7 +72,7 @@ export default function Over1Under8Robot() {
     const legs = createOverUnderContracts({ market: s.market, overStake, underStake, duration: s.duration });
     const pair: Pair = { proposalReqs: new Map(), proposals: new Map(), buyReqs: new Map(), contractIds: new Map(), settlementReqs: new Map(), settled: new Set(), pnl: new Map() };
     pairRef.current = pair; stageRef.current = 'proposals';
-    setStatus('Requesting fresh Over 1 and Under 8 quotes together…');
+    setStatus('Requesting fresh Over 5 and Under 5 quotes together…');
     legs.forEach(leg => {
       const id = ++reqRef.current; pair.proposalReqs.set(id, leg.side);
       ws.send(JSON.stringify({ proposal: 1, amount: leg.stake, basis: 'stake', contract_type: leg.contract_type, barrier: leg.barrier, currency: accountRef.current?.currency || 'USD', duration: s.duration, duration_unit: 't', underlying_symbol: s.market, req_id: id }));
@@ -116,7 +116,7 @@ export default function Over1Under8Robot() {
       if (m.msg_type === 'proposal' && pair && stageRef.current === 'proposals' && pair.proposalReqs.has(id)) {
         const side = pair.proposalReqs.get(id)!;
         const type = side === 'over' ? 'DIGITOVER' : 'DIGITUNDER';
-        const barrier = side === 'over' ? 1 : 8;
+        const barrier = 5;
         const quote = m.proposal, echo = m.echo_req || {};
         if (!quote?.id) { stopSafely('Deriv did not return a valid ' + side.toUpperCase() + ' quote.'); return; }
         const check = guardRef.current.validateProposal({ ...quote, contract_type: echo.contract_type || type, barrier: echo.barrier ?? quote.barrier ?? barrier, underlying_symbol: echo.underlying_symbol || settingsRef.current.market, duration: echo.duration ?? settingsRef.current.duration, duration_unit: echo.duration_unit || 't' }, { symbol: settingsRef.current.market, contractType: type, barrier, duration: settingsRef.current.duration, durationUnit: 't' });
@@ -125,9 +125,9 @@ export default function Over1Under8Robot() {
         if (pair.proposals.size === 2) {
           if (!activeRef.current) { stopSafely('Stopped before purchase. No contracts were opened.'); return; }
           const linked = accountRef.current;
-          const claims = (['over', 'under'] as Side[]).map(direction => ({ accountId: linked?.account_id || '', accountType: settingsRef.current.accountMode, botId: 'over1-under8-robot', symbol: settingsRef.current.market, contractType: direction === 'over' ? 'DIGITOVER' : 'DIGITUNDER', barrier: direction === 'over' ? 1 : 8, duration: settingsRef.current.duration, proposalId: String(pair.proposals.get(direction)!.id) }));
+          const claims = (['over', 'under'] as Side[]).map(direction => ({ accountId: linked?.account_id || '', accountType: settingsRef.current.accountMode, botId: 'over5-under5-robot', symbol: settingsRef.current.market, contractType: direction === 'over' ? 'DIGITOVER' : 'DIGITUNDER', barrier: 5, duration: settingsRef.current.duration, proposalId: String(pair.proposals.get(direction)!.id) }));
           if (!linked || !guardRef.current.claimPurchases(claims)) { stopSafely('Trade Integrity blocked the paired purchase. No BUY was sent.'); return; }
-          stageRef.current = 'buys'; setStatus('Quotes verified · buying Over 1 and Under 8 together…');
+          stageRef.current = 'buys'; setStatus('Quotes verified · buying Over 5 and Under 5 together…');
           (['over', 'under'] as Side[]).forEach(direction => {
             const buyId = ++reqRef.current; pair.buyReqs.set(buyId, direction);
             ws.send(JSON.stringify({ buy: pair.proposals.get(direction)!.id, price: Number(pair.proposals.get(direction)!.ask_price), req_id: buyId }));
@@ -156,7 +156,7 @@ export default function Over1Under8Robot() {
         const auth = getAuthInfo(), linked = accountRef.current;
         if (auth?.access_token && linked) {
           const now = new Date().toISOString(), boughtAt = Number(contract.purchase_time);
-          void recordSettledDerivTrade({ accessToken: auth.access_token, accountId: linked.account_id, accountType: linked.account_type, strategyId: 'over1-under8-robot', contractId: String(contract.contract_id), contractType: String(contract.contract_type || (side === 'over' ? 'DIGITOVER' : 'DIGITUNDER')), symbol: String(contract.underlying || settingsRef.current.market), stake: Number(contract.buy_price || settingsRef.current.stake), payout: Number(contract.payout || 0), profit: pnl, status: contract.status === 'won' ? 'won' : contract.status === 'lost' ? 'lost' : 'sold', openedAt: Number.isFinite(boughtAt) && boughtAt > 0 ? new Date(boughtAt * 1000).toISOString() : now, settledAt: now });
+          void recordSettledDerivTrade({ accessToken: auth.access_token, accountId: linked.account_id, accountType: linked.account_type, strategyId: 'over5-under5-robot', contractId: String(contract.contract_id), contractType: String(contract.contract_type || (side === 'over' ? 'DIGITOVER' : 'DIGITUNDER')), symbol: String(contract.underlying || settingsRef.current.market), stake: Number(contract.buy_price || settingsRef.current.stake), payout: Number(contract.payout || 0), profit: pnl, status: contract.status === 'won' ? 'won' : contract.status === 'lost' ? 'lost' : 'sold', openedAt: Number.isFinite(boughtAt) && boughtAt > 0 ? new Date(boughtAt * 1000).toISOString() : now, settledAt: now });
         }
         if (pair.settled.size === 2) {
           clearTimer();
@@ -177,7 +177,7 @@ export default function Over1Under8Robot() {
           } else martingaleStepsRef.current = { over: 0, under: 0 };
           if (next <= -sl || next >= tp) stopSafely(next >= tp ? 'Take profit reached · robot stopped.' : 'Stop-loss reached · robot stopped.');
           else if (martingaleLimitHit) stopSafely('Martingale safety limit reached after repeated losses. Review the session before restarting.');
-          else if (activeRef.current) { setStatus('Pair settled · next Over 1 / Under 8 entry starting.'); requestPairRef.current(); }
+          else if (activeRef.current) { setStatus('Pair settled · next Over 5 / Under 5 entry starting.'); requestPairRef.current(); }
           else { setRunning(false); setReady(true); setStatus('Stopped · current pair settled safely.'); }
         }
       }
@@ -219,7 +219,7 @@ export default function Over1Under8Robot() {
   const changeMode = (mode: Mode) => {
     if (activeRef.current || stageRef.current !== 'idle') return;
     setSettings(s => ({ ...s, accountMode: mode }));
-    const restored = (() => { try { return Number(localStorage.getItem('seven7_over1_under8_net_' + mode)) || 0; } catch { return 0; } })();
+    const restored = (() => { try { return Number(localStorage.getItem('seven7_over5_under5_net_' + mode)) || 0; } catch { return 0; } })();
     netRef.current = restored; setNet(restored); setReady(false); setAccount(null); setBalance(null); balanceRef.current = null; wsRef.current?.close(); wsRef.current = null; setConnected(false); setStatus('Reconnect to the selected account type.');
   };
   const start = () => {
@@ -229,7 +229,7 @@ export default function Over1Under8Robot() {
     if (!Number.isFinite(sl) || sl <= 0 || !Number.isFinite(tp) || tp <= 0) { setError('Enter positive take-profit and stop-loss values.'); return; }
     if (!connected || !ready || !account || wsRef.current?.readyState !== WebSocket.OPEN) { setError('Connect and synchronize a Deriv account before starting.'); return; }
     if (manualReview) { setError('Manual contract review is required before restarting.'); return; }
-    netRef.current = net; martingaleStepsRef.current = { over: 0, under: 0 }; activeRef.current = true; setRunning(true); setError(''); setHistory([]); setLast(null); setPairs(0); setStatus('Robot started · paired Over 1 and Under 8 execution.'); requestPair();
+    netRef.current = net; martingaleStepsRef.current = { over: 0, under: 0 }; activeRef.current = true; setRunning(true); setError(''); setHistory([]); setLast(null); setPairs(0); setStatus('Robot started · paired Over 5 and Under 5 execution.'); requestPair();
   };
   const stop = () => {
     activeRef.current = false; setRunning(false);
@@ -241,7 +241,7 @@ export default function Over1Under8Robot() {
   const currency = account?.currency || 'USD';
   return <main className="ouod">
     <header className="ouod__header"><a href="/" className="ouod__brand"><span className="ouod__brand-mark">7</span><span><strong>SEVEN 7</strong><small>ROBOT WORKSPACE</small></span></a><span className="ouod__live-pill"><i />{running ? 'ROBOT ACTIVE' : connected ? 'ACCOUNT CONNECTED' : 'NOT CONNECTED'}</span></header>
-    <section className="ouod__hero"><div className="ouod__orb ouod__orb--one" /><div className="ouod__orb ouod__orb--two" /><small>PAIRED DIGIT CONTRACT ROBOT</small><h1>OVER<span>1</span> / UNDER<span className="down">8</span></h1><p>Digit Over 1 + Digit Under 8 · both contracts purchased together</p></section>
+    <section className="ouod__hero"><div className="ouod__orb ouod__orb--one" /><div className="ouod__orb ouod__orb--two" /><small>PAIRED DIGIT CONTRACT ROBOT</small><h1>OVER<span>5</span> / UNDER<span className="down">5</span></h1><p>Digit Over 5 + Digit Under 5 · both contracts purchased together</p></section>
     <section className="ouod__panel">
       <div className="ouod__panel-heading"><div><small>ROBOT CONTROLS</small><h2>Execution dashboard</h2></div><b>{running ? 'RUNNING' : 'READY'}</b></div>
       <div className="ouod__grid">
@@ -253,14 +253,14 @@ export default function Over1Under8Robot() {
         <label className="ouod__field">Stop-loss ({currency})<input type="number" min="0.01" step="0.01" value={settings.stopLoss} disabled={running || stageRef.current !== 'idle'} onChange={e => setSettings(s => ({ ...s, stopLoss: e.target.value }))} /></label>
         <label className="ouod__field">Account<select value={settings.accountMode} disabled={running || stageRef.current !== 'idle' || manualReview} onChange={e => changeMode(e.target.value as Mode)}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
       </div>
-      <div className="ouod__directions"><div className="ouod__direction ouod__direction--up"><span>↑</span><div><strong>DIGIT OVER 1</strong><small>DIGITOVER · BARRIER 1</small></div><b>{last ? formatMoney(last.over, currency) : '—'}</b></div><div className="ouod__direction ouod__direction--down"><span>↓</span><div><strong>DIGIT UNDER 8</strong><small>DIGITUNDER · BARRIER 8</small></div><b>{last ? formatMoney(last.under, currency) : '—'}</b></div></div>
+      <div className="ouod__directions"><div className="ouod__direction ouod__direction--up"><span>↑</span><div><strong>DIGIT OVER 5</strong><small>DIGITOVER · BARRIER 5</small></div><b>{last ? formatMoney(last.over, currency) : '—'}</b></div><div className="ouod__direction ouod__direction--down"><span>↓</span><div><strong>DIGIT UNDER 5</strong><small>DIGITUNDER · BARRIER 5</small></div><b>{last ? formatMoney(last.under, currency) : '—'}</b></div></div>
       <div className="ouod__actions"><button className="ouod__start" onClick={start} disabled={running || connecting || !connected || !ready || manualReview}>START ROBOT</button><button className="ouod__stop" onClick={stop} disabled={!running && stageRef.current === 'idle'}>STOP</button></div>
       <div className="ouod__status" role="status"><i className={running ? 'is-active' : ''} />{status}</div>
       {error && <p className="ouod__error" role="alert">{error}</p>}{manualReview && <p className="ouod__review">Manual review required. Check Deriv contract history and open positions before restarting.</p>}
       <div className="ouod__account"><span>{account ? account.account_id + ' · ' + (balance === null ? 'Balance syncing…' : balance.toFixed(2) + ' ' + currency) : 'Deriv account not connected'}</span><button onClick={authorize} disabled={connecting}>{connecting ? 'CONNECTING…' : connected ? 'REAUTHORIZE' : 'CONNECT DERIV'}</button></div>
     </section>
     <section className="ouod__profit"><div><small>SESSION PROFIT / LOSS</small><strong className={net > 0 ? 'positive' : net < 0 ? 'negative' : ''}>{formatMoney(net, currency)}</strong></div><div><small>PAIRED ENTRIES SETTLED</small><strong>{pairs}</strong></div><button onClick={reset} disabled={running || stageRef.current !== 'idle' || manualReview}>RESET P/L</button></section>
-    {history.length > 0 && <section className="ouod__history"><h3>Recent paired results</h3>{history.map(row => <div key={row.id}><span>OVER 1 {formatMoney(row.over, currency)}</span><span>UNDER 8 {formatMoney(row.under, currency)}</span><strong className={row.net >= 0 ? 'positive' : 'negative'}>{formatMoney(row.net, currency)}</strong></div>)}</section>}
-    <p className="ouod__footnote">Each entry buys Digit Over 1 and Digit Under 8 together. Martingale is manual and OFF by default; when enabled, each side independently increases by 1.5× after its own loss and resets after a win. Progression is capped at four increases; balance, stop-loss and take-profit protections remain active. Trading involves risk; no profit is guaranteed.</p>
+    {history.length > 0 && <section className="ouod__history"><h3>Recent paired results</h3>{history.map(row => <div key={row.id}><span>OVER 5 {formatMoney(row.over, currency)}</span><span>UNDER 5 {formatMoney(row.under, currency)}</span><strong className={row.net >= 0 ? 'positive' : 'negative'}>{formatMoney(row.net, currency)}</strong></div>)}</section>}
+    <p className="ouod__footnote">Each entry buys Digit Over 5 and Digit Under 5 together. Martingale is manual and OFF by default; when enabled, each side independently increases by 1.5× after its own loss and resets after a win. Progression is capped at four increases; balance, stop-loss and take-profit protections remain active. Trading involves risk; no profit is guaranteed.</p>
   </main>;
 }
