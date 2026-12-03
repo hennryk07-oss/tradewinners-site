@@ -3,6 +3,7 @@ interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Recor
 interface D1Database { prepare(sql: string): D1Statement }
 interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 import { hasSmartTraderAccess, smartTraderCustomerAccessApi } from './smart-trader/customer-access';
+import { checkInternalEngine, summarizePlatformHealth, type EngineHealthState } from './trading/platform-health';
 import { vipBotAccessApi, guardVipWorkspace, hasVipBotAccess } from './smart-trader/vip-bot-access';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
@@ -414,10 +415,38 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
   }
  if (url.pathname === '/api/trading/health') {
   if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
-  try {
-   await env.TRADING_DB.prepare('SELECT 1 AS ok').first();
-   return json({ status: 'operational', persistence: 'connected', execution: 'not_enabled_by_health_check', timestamp: new Date().toISOString() });
-  } catch { return json({ status: 'degraded', persistence: 'unavailable' }, 503); }
+  const [databaseState, pythonState, parityState] = await Promise.all([
+   env.TRADING_DB.prepare('SELECT 1 AS ok').first().then((): EngineHealthState => 'online').catch((): EngineHealthState => 'offline'),
+   checkInternalEngine(() => env.PYTHON_ENGINE.fetch(new Request('https://python-engine/health', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(2500) }))),
+   checkInternalEngine(() => env.EVEN_ODD_PYTHON.fetch(new Request('https://even-odd-python/health', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(2500) }))),
+  ]);
+  const snapshot = summarizePlatformHealth({
+   platform_worker: 'online',
+   trading_database: databaseState,
+   python_background_engine: pythonState,
+   even_odd_engine: parityState,
+  });
+  if (databaseState === 'online') {
+   const rows = Object.entries(snapshot.services);
+   const writes = await Promise.allSettled(rows.map(([engineName, status]) =>
+    env.TRADING_DB.prepare(`INSERT INTO engine_health (engine_name,status,version,details_json,last_seen_at)
+     VALUES (?,?,'shared-health-v1',?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+     ON CONFLICT(engine_name) DO UPDATE SET status=excluded.status,version=excluded.version,
+      details_json=excluded.details_json,last_seen_at=excluded.last_seen_at`)
+     .bind(engineName, status, JSON.stringify({ check: 'bounded-health-request' })).run()
+   ));
+   if (writes.some((result) => result.status === 'rejected')) {
+    return json({ ...snapshot, status: 'degraded', health_registry: 'write_unavailable', execution: 'not_authorized_by_health_check', timestamp: new Date().toISOString() }, 503);
+   }
+  }
+  const statusCode = snapshot.status === 'operational' ? 200 : 503;
+  return json({
+   ...snapshot,
+   persistence: databaseState === 'online' ? 'connected' : 'unavailable',
+   health_registry: databaseState === 'online' ? 'updated' : 'unavailable',
+   execution: 'not_authorized_by_health_check',
+   timestamp: new Date().toISOString(),
+  }, statusCode);
  }
  if (!['GET','POST'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405);
  const accountId = request.method === 'GET' ? url.searchParams.get('account_id') : undefined;
