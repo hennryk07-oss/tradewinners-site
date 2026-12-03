@@ -36,6 +36,15 @@ describe('shared SEVEN 7 trade integrity guard', () => {
     expect(guard.validateProposal({ ...proposal, contract_type: 'DIGITOVER' }, expected, now).valid).toBe(false);
   });
 
+  it('accepts a fresh proposal quote from a subsequent tick when no exact signal-time binding is requested', () => {
+    const guard = new TradeIntegrityGuard();
+    const now = 1_800_000_005_000;
+    const proposal = { id: 'p-next-tick', ask_price: 0.35, valid_to: 1_800_000_020, spot_time: 1_800_000_004, contract_type: 'DIGITOVER', underlying_symbol: 'R_100', barrier: 2, duration: 3, duration_unit: 't' };
+    const expected = { symbol: 'R_100', contractType: 'DIGITOVER', barrier: 2, duration: 3, durationUnit: 't' };
+    expect(guard.validateProposal(proposal, expected, now).valid).toBe(true);
+    expect(guard.validateProposal({ ...proposal, spot_time: 1_799_999_999 }, expected, now).reason).toMatch(/stale/);
+  });
+
   it('claims a signal once and atomically supports paired contract legs', () => {
     const guard = new TradeIntegrityGuard();
     const base = { accountId: 'CR123', accountType: 'demo' as const, botId: 'flash', symbol: 'R_100', duration: 1, signalEpoch: 100 };
