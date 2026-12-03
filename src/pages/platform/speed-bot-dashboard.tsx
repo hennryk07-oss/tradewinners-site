@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
@@ -23,6 +24,7 @@ export default function SpeedBotDashboard() {
   const [status,setStatus] = useState('Connect a Deriv account to start.');
   const [error,setError] = useState('');
   const socketRef = useRef<WebSocket|null>(null);
+  const integrityRef = useRef(new TradeIntegrityGuard());
   const tokenRef = useRef('');
   const accountRef = useRef<DerivAccount|null>(null);
   const runningRef = useRef(false);
@@ -55,9 +57,11 @@ export default function SpeedBotDashboard() {
       try {
         const msg=JSON.parse(String(event.data));
         if(msg.msg_type!=='tick'||msg.tick?.symbol!==symbolRef.current)return;
-        const quote=Number(msg.tick.quote), pip=Number(msg.tick.pip_size);
-        if(!Number.isFinite(quote)||!Number.isInteger(pip))return;
+        const quote=Number(msg.tick.quote), pip=Number(msg.tick.pip_size), epoch=Number(msg.tick.epoch);
+        if(!Number.isFinite(quote)||!Number.isInteger(pip)||pip<0||pip>10||!Number.isInteger(epoch))return;
         const finalDigit=Number(quote.toFixed(pip).replace('.','').slice(-1));
+        const integrityTick=integrityRef.current.observeTick({symbol:String(msg.tick.symbol),quote,epoch,digit:finalDigit});
+        if(!integrityTick.accepted)return;
         setDigit(finalDigit); setHistory(old=>[finalDigit,...old].slice(0,24));
         if(runningRef.current && !burstInFlightRef.current && finalDigit===9 && msg.tick.epoch!==lastTriggerEpochRef.current){
           lastTriggerEpochRef.current=msg.tick.epoch;
@@ -75,6 +79,9 @@ export default function SpeedBotDashboard() {
     const unitStake=Number(stakeRef.current);
     if(!selected||!token||!Number.isFinite(unitStake)||unitStake<=0){setError('Select an authorized account and valid stake.');return;}
     if(burstInFlightRef.current)return;
+    if(!integrityRef.current.claimPurchases([{accountId:selected.account_id,accountType:selected.account_type,botId:'speed-bot',symbol:symbolRef.current,contractType:'DIGITUNDER',barrier:8,duration:1,signalEpoch:epoch}])) {
+      setStatus('Trade Integrity ignored a duplicate digit-9 trigger.'); return;
+    }
     burstInFlightRef.current=true;
     setTriggerCount(x=>x+1);
     const prefix='speed9_'+selected.account_id+'_'+epoch+'_'+crypto.randomUUID().replace(/-/g,'');
