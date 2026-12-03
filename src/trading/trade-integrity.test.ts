@@ -44,6 +44,14 @@ describe('shared SEVEN 7 trade integrity guard', () => {
     expect(guard.claimPurchases([{ ...base, contractType: 'DIGITUNDER', barrier: 7 }])).toBe(false);
   });
 
+  it('shares short-lived purchase claims across independent bot guards', () => {
+    const firstBot = new TradeIntegrityGuard();
+    const secondBot = new TradeIntegrityGuard();
+    const claim = { accountId: 'CR456', accountType: 'demo' as const, botId: 'diamond', symbol: 'R_100', contractType: 'DIGITEVEN', duration: 1, signalEpoch: 200 };
+    expect(firstBot.claimPurchases([claim])).toBe(true);
+    expect(secondBot.claimPurchases([claim])).toBe(false);
+  });
+
   it('bounds read-only retry delays and never retries a BUY', () => {
     expect(TradeIntegrityGuard.retryDelayMs(1)).toBe(100);
     expect(TradeIntegrityGuard.retryDelayMs(2)).toBe(200);
