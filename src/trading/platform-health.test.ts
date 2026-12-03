@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it } from '@jest/globals';
 import { checkInternalEngine, summarizePlatformHealth } from './platform-health';
 
 describe('SEVEN 7 background platform health', () => {
@@ -21,14 +21,14 @@ describe('SEVEN 7 background platform health', () => {
   });
 
   it('verifies a healthy service response', async () => {
-    const fetcher = jest.fn(async () => new Response(JSON.stringify({ status: 'healthy' }), { status: 200 }));
-    await expect(checkInternalEngine(fetcher, 'https://python-engine/health')).resolves.toBe('online');
+    const fetcher = async () => ({ ok: true, text: async () => JSON.stringify({ status: 'healthy' }) });
+    await expect(checkInternalEngine(fetcher)).resolves.toBe('online');
   });
 
   it('does not mark invalid, oversized or failing service responses healthy', async () => {
-    await expect(checkInternalEngine(async () => new Response('not-json'), 'https://python-engine/health')).resolves.toBe('offline');
-    await expect(checkInternalEngine(async () => new Response('x'.repeat(8001)), 'https://python-engine/health')).resolves.toBe('degraded');
-    await expect(checkInternalEngine(async () => new Response('unavailable', { status: 503 }), 'https://python-engine/health')).resolves.toBe('offline');
-    await expect(checkInternalEngine(async () => { throw new Error('connection failed'); }, 'https://python-engine/health')).resolves.toBe('offline');
+    await expect(checkInternalEngine(async () => ({ ok: true, text: async () => 'not-json' }))).resolves.toBe('offline');
+    await expect(checkInternalEngine(async () => ({ ok: true, text: async () => 'x'.repeat(8001) }))).resolves.toBe('degraded');
+    await expect(checkInternalEngine(async () => ({ ok: false, text: async () => 'unavailable' }))).resolves.toBe('offline');
+    await expect(checkInternalEngine(async () => { throw new Error('connection failed'); })).resolves.toBe('offline');
   });
 });
