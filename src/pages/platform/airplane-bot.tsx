@@ -53,7 +53,7 @@ export default function AirplaneBot() {
  const [muted,setMuted]=useState(false);
  const [sessionNet,setSessionNet]=useState(()=>readJson('seven7_airplane_net_'+accountMode,0));
  const [lossStreak,setLossStreak]=useState(()=>readJson('seven7_airplane_losses_'+accountMode,0));
- const [runCount,setRunCount]=useState(()=>readJson('seven7_airplane_runs_'+accountMode,0));
+ const [runCount,setRunCount]=useState(()=>readJson('seven7_airplane_flights_'+accountMode,0));
  const [results,setResults]=useState<ContractResult[]>([]);
  const [martingaleLosses,setMartingaleLosses]=useState<number[]>(()=>readJson('seven7_airplane_martingale_'+accountMode,Array(8).fill(0)));
  const [turbo,setTurbo]=useState(0);
@@ -87,7 +87,7 @@ export default function AirplaneBot() {
  useEffect(()=>{riskRef.current=riskStopped;localStorage.setItem('seven7_airplane_risk_stopped_'+accountMode,JSON.stringify(riskStopped));},[riskStopped,accountMode]);
  useEffect(()=>{manualRef.current=manualReview;},[manualReview]);
  useEffect(()=>{accountRef.current=account;},[account]);
- useEffect(()=>{localStorage.setItem('seven7_airplane_runs_'+accountMode,JSON.stringify(runCount));},[runCount,accountMode]);
+ useEffect(()=>{localStorage.setItem('seven7_airplane_flights_'+accountMode,JSON.stringify(runCount));},[runCount,accountMode]);
  useEffect(()=>{localStorage.setItem('seven7_airplane_crashed_'+accountMode,JSON.stringify(stage==='crashed'));},[stage,accountMode]);
  useEffect(()=>{balanceRef.current=balance;},[balance]);
  useEffect(()=>{riskSettingsRef.current={stopLoss,takeProfit,crashAfter};},[stopLoss,takeProfit,crashAfter]);
@@ -179,7 +179,7 @@ export default function AirplaneBot() {
  useEffect(()=>{void restoreConnection();const listener=()=>{accountRef.current=null;void restoreConnection();};window.addEventListener('seven7-deriv-authorized',listener);return()=>{window.removeEventListener('seven7-deriv-authorized',listener);clearTimeoutRef();stopSound();socketRef.current?.close();socketRef.current=null;try{void soundRef.current?.close();}catch{/* ignore */}};},[restoreConnection,stopSound]);
  const authorize=async()=>{setConnecting(true);setError('');try{sessionStorage.setItem('seven7_strategy_return_to','/airplane-bot');await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(cause){setConnecting(false);setError(cause instanceof Error?cause.message:'Could not start Deriv authorization.');}};
  const updateRow=(index:number,patch:Partial<Row>)=>setRows(old=>old.map((row,i)=>i===index?{...row,...patch}:row));
- const changeMode=(mode:'demo'|'real')=>{if(busyRef.current||manualRef.current)return;const n=readJson('seven7_airplane_net_'+mode,0),l=readJson('seven7_airplane_losses_'+mode,0),f=readJson('seven7_airplane_runs_'+mode,0),m=readJson('seven7_airplane_martingale_'+mode,Array(8).fill(0)),r=readJson('seven7_airplane_risk_stopped_'+mode,false),c=readJson('seven7_airplane_crashed_'+mode,false);setAccountMode(mode);localStorage.setItem('seven7_airplane_mode',JSON.stringify(mode));netRef.current=n;lossRef.current=l;martingaleRef.current=m;riskRef.current=r;setSessionNet(n);setLossStreak(l);setRunCount(f);setMartingaleLosses(m);setRiskStopped(r);setStage(c?'crashed':'parked');setReady(false);setAccount(null);setBalance(null);socketRef.current?.close();socketRef.current=null;setConnected(false);setStatus('Reconnect Deriv to the selected account type.');};
+ const changeMode=(mode:'demo'|'real')=>{if(busyRef.current||manualRef.current)return;const n=readJson('seven7_airplane_net_'+mode,0),l=readJson('seven7_airplane_losses_'+mode,0),f=readJson('seven7_airplane_flights_'+mode,0),m=readJson('seven7_airplane_martingale_'+mode,Array(8).fill(0)),r=readJson('seven7_airplane_risk_stopped_'+mode,false),c=readJson('seven7_airplane_crashed_'+mode,false);setAccountMode(mode);localStorage.setItem('seven7_airplane_mode',JSON.stringify(mode));netRef.current=n;lossRef.current=l;martingaleRef.current=m;riskRef.current=r;setSessionNet(n);setLossStreak(l);setRunCount(f);setMartingaleLosses(m);setRiskStopped(r);setStage(c?'crashed':'parked');setReady(false);setAccount(null);setBalance(null);socketRef.current?.close();socketRef.current=null;setConnected(false);setStatus('Reconnect Deriv to the selected account type.');};
  const startRun=()=>{
   if(busyRef.current||stage==='crashed'||riskStopped||manualReview)return;
   if(lossStreak>=Number(crashAfter)){setStage('crashed');setError('Consecutive losing run limit reached. Restart the AI dashboard manually.');return;}
@@ -219,7 +219,7 @@ export default function AirplaneBot() {
    {stage==='crashed'&&<div className="s7-airplane__crash"><b>AI RISK LIMIT REACHED</b><small>Consecutive losing batch limit reached · manual restart required</small><button onClick={resetAfterCrash}>RESTART AI BOT</button></div>}
    <div className="s7-airplane__caption"><b>{stage==='taxi'?'AI PREPARING EXECUTION':stage==='airborne'?'AI EXECUTING SELECTED CONTRACTS':stage==='crashed'?'AI EXECUTION PAUSED':'AI BOT READY'}</b><span>{status}</span></div>
   </section>
-  <section className="s7-airplane__stats"><div><small>SESSION P/L</small><b className={sessionNet>0?'positive':sessionNet<0?'negative':''}>{money(sessionNet,currency)}</b></div><div><small>LOSING FLIGHTS</small><b>{lossStreak} / {crashAfter}</b></div><div><small>COMPLETED FLIGHTS</small><b>{runCount}</b></div><div><small>SELECTED CONTRACTS</small><b>{enabledCount}</b></div></section>
+  <section className="s7-airplane__stats"><div><small>SESSION P/L</small><b className={sessionNet>0?'positive':sessionNet<0?'negative':''}>{money(sessionNet,currency)}</b></div><div><small>LOSING BATCHES</small><b>{lossStreak} / {crashAfter}</b></div><div><small>COMPLETED BATCHES</small><b>{runCount}</b></div><div><small>SELECTED CONTRACTS</small><b>{enabledCount}</b></div></section>
   <section className="s7-airplane__actions"><button className="launch" onClick={startRun} disabled={busyRef.current||!connected||!ready||stage==='crashed'||riskStopped||manualReview}>▶ START AI</button><button onClick={()=>{if(!busyRef.current){setStatus('AI dashboard parked by user.');setRunStage('parked');}}} disabled={busyRef.current}>STOP</button><button onClick={()=>setSettingsOpen(true)}>SETTINGS</button>{riskStopped&&!manualReview&&<button onClick={resetRisk}>RESET SESSION LIMITS</button>}</section>
   {error&&<p className="s7-airplane__error" role="alert">{error}</p>}
   {manualReview&&<p className="s7-airplane__warning">Manual review required. Check Deriv open contracts and contract history before any new run. Automatic retries are disabled. <button onClick={()=>{setManualReview(false);manualRef.current=false;setReady(connected);setStatus('Manual review acknowledged by user. Reset session limits if required.');}}>I CHECKED DERIV HISTORY — UNLOCK</button></p>}
