@@ -172,7 +172,10 @@ export default function AirplaneBot() {
     setError(msg.error.message||'Deriv request failed.');return;
    }
    if(msg.msg_type==='tick'){
-    const tick=msg.tick;if(!tick)return;const market=String(tick.symbol||'');const epoch=Number(tick.epoch);if(!market||!Number.isFinite(epoch)||lastTickEpochRef.current.get(market)===epoch)return;lastTickEpochRef.current.set(market,epoch);
+    const tick=msg.tick;if(!tick)return;const market=String(tick.symbol||'');const epoch=Number(tick.epoch);if(!market||!Number.isFinite(epoch))return;
+    const tickQuote=Number(tick.quote),tickPip=Number(tick.pip_size);const tickDigit=Number.isInteger(tickPip)&&tickPip>=0&&tickPip<=10&&Number.isFinite(tickQuote)?Number(tickQuote.toFixed(tickPip).replace('.','').slice(-1)):undefined;
+    const integrityTick=integrityRef.current.observeTick({symbol:market,quote:tickQuote,epoch,...(tickDigit!==undefined?{digit:tickDigit}:{})});if(!integrityTick.accepted)return;
+    if(lastTickEpochRef.current.get(market)===epoch)return;lastTickEpochRef.current.set(market,epoch);
     if(msg.subscription?.id)tickSubscriptionsRef.current.set(market,String(msg.subscription.id));
     for(const [requestId,requestedMarket] of tickRequestMarketsRef.current){if(requestedMarket===market)tickRequestMarketsRef.current.delete(requestId);}
     const pip=Number(tick.pip_size);if(!Number.isInteger(pip)||pip<0||pip>10)return;
