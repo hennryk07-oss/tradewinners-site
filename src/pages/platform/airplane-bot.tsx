@@ -198,7 +198,8 @@ export default function AirplaneBot() {
      const decision=selectAiBotRecoverySide(pendingRecovery.samples);recoveryRef.current=null;
      if(decision.side){
       const recoveryId='recovery:'+market+':'+epoch;activeSignalRef.current={id:recoveryId,digit,epoch};
-      setLiveDigits(old=>[{id:recoveryId,market,digit,epoch,signal:digit<=2?'red':'green',status:'auto-purchasing'},...old].slice(0,30));
+      const recoveryRecord: LiveDigitRecord = {id:recoveryId,market,digit,epoch,signal:digit<=2?'red':'green',status:'auto-purchasing'};
+       setLiveDigits(old=>[recoveryRecord,...old].slice(0,30));
       const activeSession=sessionRef.current;if(activeSession&&!activeSession.stopRequested){launchNextTrade(activeSession.cursor,{strategy:decision.side,epoch,digit});}
      }else{setStatus('Recovery skipped · no clear Even/Odd majority in the last '+AI_BOT_RECOVERY_WINDOW+' fresh ticks. Waiting for the next normal Over 2 entry digit 0 or 1.');}
      return;
