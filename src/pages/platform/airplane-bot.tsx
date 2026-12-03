@@ -5,6 +5,7 @@ import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registr
 import { summarizeAiBotDigits, isAiBotGreenEntry, type DigitSample } from '@/ai-bot/green-digit-engine';
 import { runAiBotBackgroundEngines } from '@/ai-bot/background-engines';
 import { evaluateAiBotContractRisk } from '@/ai-bot/contract-risk';
+import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import './airplane-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -15,7 +16,7 @@ type ContractResult = { row:number; strategy:Strategy; market:string; pnl:number
 type LiveDigitRecord = { id:string; market:string; digit:number; epoch:number; signal:'green'|'red'|'excluded'; status:'watching'|'auto-purchasing'|'won'|'lost'|'settled'; pnl?:number };
 type ContinuousSession = { rows:(Row & {_rowIndex:number})[]; cursor:number; rowNet:Map<number,number>; stopped:Set<number>; stopRequested:boolean; startedAt:number };
 type Batch = {
- rows:Row[]; proposals:Map<number,any>; proposalErrors:string[]; proposalReqs:Map<number,number>;
+ rows:Row[]; signalEpoch:number|null; proposals:Map<number,any>; proposalErrors:string[]; proposalReqs:Map<number,number>;
  buyReqs:Map<number,number>; buyReplies:Set<number>; contractRows:Map<string,number>;
  settled:Set<string>; results:ContractResult[]; hadAmbiguousBuy:boolean; startedAt:number; signalId:string|null; signalDigit:number|null;
 };
@@ -69,6 +70,7 @@ export default function AirplaneBot() {
  const [manualReview,setManualReview]=useState(false);
  const [riskStopped,setRiskStopped]=useState(()=>readJson('seven7_airplane_risk_stopped_'+accountMode,false));
  const socketRef=useRef<WebSocket|null>(null);
+ const integrityRef=useRef(new TradeIntegrityGuard());
  const balanceRef=useRef<number|null>(balance);
  const riskSettingsRef=useRef({stopLoss,takeProfit,crashAfter});
  const accountRef=useRef<DerivAccount|null>(null);
@@ -76,7 +78,7 @@ export default function AirplaneBot() {
  const busyRef=useRef(false);
  const phaseRef=useRef<'idle'|'waiting-tick'|'proposals'|'buys'|'settling'>('idle');
  const batchRef=useRef<Batch|null>(null);
- const activeSignalRef=useRef<{id:string;digit:number}|null>(null);
+ const activeSignalRef=useRef<{id:string;digit:number;epoch:number}|null>(null);
  const sessionRef=useRef<ContinuousSession|null>(null);
  const digitSamplesRef=useRef<Map<string,DigitSample[]>>(new Map());
  const lastTickEpochRef=useRef<Map<string,number>>(new Map());
@@ -122,7 +124,7 @@ export default function AirplaneBot() {
   const stake=Number((Number(row.stake)*(row.martingale?Math.pow(1.5,losses):1)).toFixed(2));
   if(!Number.isFinite(stake)||stake<=0||balanceRef.current===null||stake>balanceRef.current){failSafe('The next contract stake exceeds available balance. Continuous session safely stopped.',false);return;}
   const signal=activeSignalRef.current;
-  const batch:Batch={rows:[{...row,stake:String(stake)}],proposals:new Map(),proposalErrors:[],proposalReqs:new Map(),buyReqs:new Map(),buyReplies:new Set(),contractRows:new Map(),settled:new Set(),results:[],hadAmbiguousBuy:false,startedAt:Date.now(),signalId:signal?.id||null,signalDigit:signal?.digit??null};
+  const batch:Batch={rows:[{...row,stake:String(stake)}],signalEpoch:signal?.epoch??null,proposals:new Map(),proposalErrors:[],proposalReqs:new Map(),buyReqs:new Map(),buyReplies:new Set(),contractRows:new Map(),settled:new Set(),results:[],hadAmbiguousBuy:false,startedAt:Date.now(),signalId:signal?.id||null,signalDigit:signal?.digit??null};
   batchRef.current=batch;phaseRef.current='proposals';setStatus('Green digit confirmed · requesting one fresh Deriv quote…');setRunStage('taxi');
   const req=++reqIdRef.current;batch.proposalReqs.set(req,0);const c=contractFor(row);
   try{const payload:Record<string,unknown>={proposal:1,amount:stake,basis:'stake',contract_type:c.contract_type,currency:accountRef.current?.currency||'USD',duration:c.duration,duration_unit:'t',underlying_symbol:row.market,req_id:req};if('barrier'in c)payload.barrier=c.barrier;send(payload);}
@@ -170,7 +172,10 @@ export default function AirplaneBot() {
     setError(msg.error.message||'Deriv request failed.');return;
    }
    if(msg.msg_type==='tick'){
-    const tick=msg.tick;if(!tick)return;const market=String(tick.symbol||'');const epoch=Number(tick.epoch);if(!market||!Number.isFinite(epoch)||lastTickEpochRef.current.get(market)===epoch)return;lastTickEpochRef.current.set(market,epoch);
+    const tick=msg.tick;if(!tick)return;const market=String(tick.symbol||'');const epoch=Number(tick.epoch);if(!market||!Number.isFinite(epoch))return;
+    const tickQuote=Number(tick.quote),tickPip=Number(tick.pip_size);const tickDigit=Number.isInteger(tickPip)&&tickPip>=0&&tickPip<=10&&Number.isFinite(tickQuote)?Number(tickQuote.toFixed(tickPip).replace('.','').slice(-1)):undefined;
+    const integrityTick=integrityRef.current.observeTick({symbol:market,quote:tickQuote,epoch,...(tickDigit!==undefined?{digit:tickDigit}:{})});if(!integrityTick.accepted)return;
+    if(lastTickEpochRef.current.get(market)===epoch)return;lastTickEpochRef.current.set(market,epoch);
     if(msg.subscription?.id)tickSubscriptionsRef.current.set(market,String(msg.subscription.id));
     for(const [requestId,requestedMarket] of tickRequestMarketsRef.current){if(requestedMarket===market)tickRequestMarketsRef.current.delete(requestId);}
     const pip=Number(tick.pip_size);if(!Number.isInteger(pip)||pip<0||pip>10)return;
@@ -179,19 +184,24 @@ export default function AirplaneBot() {
     const session=sessionRef.current;const row=session?.rows[session.cursor];const eligible=!!(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested&&row?.market===market&&processed.greenEntry&&isAiBotGreenEntry(digit,summary.green,row.excludedDigits||[]));
     const signalId=market+':'+epoch;const signal:LiveDigitRecord={id:signalId,market,digit,epoch,signal:eligible?'green':(row?.market===market&&(row.excludedDigits||[]).includes(digit)?'excluded':(summary.green.includes(digit)?'green':'red')),status:eligible?'auto-purchasing':'watching'};
     setLiveDigits(old=>[signal,...old.filter(item=>item.id!==signalId)].slice(0,30));
-    if(eligible&&session){activeSignalRef.current={id:signalId,digit};launchNextTrade(session.cursor);}
+    if(eligible&&session){activeSignalRef.current={id:signalId,digit,epoch};launchNextTrade(session.cursor);}
    }
    if(msg.msg_type==='balance'){const value=Number(msg.balance?.balance);if(Number.isFinite(value)){balanceRef.current=value;setBalance(value);}}
    if(msg.msg_type==='portfolio'){const open=(msg.portfolio?.contracts||[]).filter((c:any)=>c.is_expired===0||c.is_sold===0);setReady(open.length===0&&!busyRef.current&&!manualRef.current);if(open.length){setManualReview(true);setRiskStopped(true);setError('An existing open contract was found. Review it in Deriv before starting a run.');}}
    if(msg.msg_type==='proposal'&&phaseRef.current==='proposals'){
     const batch=batchRef.current;if(!batch)return;const req=Number(msg.req_id),rowIndex=batch.proposalReqs.get(req);if(rowIndex===undefined)return;
-    if(!msg.proposal?.id){batch.proposalErrors.push('Deriv returned an invalid proposal for contract '+(rowIndex+1));batch.proposals.set(rowIndex,null);}else batch.proposals.set(rowIndex,msg.proposal);
+    const row=batch.rows[rowIndex];const expectedContract=contractFor(row);const echo=msg.echo_req||{};
+    const receivedProposal={...msg.proposal,contract_type:echo.contract_type||expectedContract.contract_type,underlying_symbol:echo.underlying_symbol||row.market,barrier:echo.barrier??expectedContract.barrier,duration:echo.duration??expectedContract.duration,duration_unit:echo.duration_unit||'t'};
+    const integrityCheck=msg.proposal?.id?integrityRef.current.validateProposal(receivedProposal,{symbol:row.market,contractType:expectedContract.contract_type,...(expectedContract.barrier!==undefined?{barrier:expectedContract.barrier}:{}),duration:expectedContract.duration,durationUnit:'t',...(batch.signalEpoch!==null?{signalEpoch:batch.signalEpoch,maxSpotDriftSeconds:2}:{})}):{valid:false,reason:'Deriv returned no proposal ID.'};
+    if(!integrityCheck.valid){batch.proposalErrors.push('Trade Integrity rejected contract '+(rowIndex+1)+': '+integrityCheck.reason);batch.proposals.set(rowIndex,null);}else batch.proposals.set(rowIndex,receivedProposal);
     if(batch.proposals.size===batch.rows.length){
      clearTimeoutRef();
      if(sessionRef.current?.stopRequested){clearTickSubscriptions();batchRef.current=null;sessionRef.current=null;busyRef.current=false;phaseRef.current='idle';setReady(true);setRunStage('parked');setStatus('STOP confirmed before purchase · no contract was bought.');return;}
      if(batch.proposalErrors.length||batch.rows.some((_,i)=>!batch.proposals.get(i)?.id)){failSafe(batch.proposalErrors.join(' · ')||'At least one quote was invalid. No purchases were sent.',false);return;}
      const total=batch.rows.reduce((sum,row,i)=>sum+Number(batch.proposals.get(i).ask_price||0),0);
      if(balanceRef.current===null||total>balanceRef.current){failSafe('The combined batch stake exceeds the available balance. No purchases were sent.',false);return;}
+     const claims=batch.rows.map((row,index)=>{const c=contractFor(row);const proposal=batch.proposals.get(index);return {accountId:accountRef.current?.account_id||'',accountType:accountMode,botId:'ai-bot',symbol:row.market,contractType:c.contract_type,...('barrier'in c?{barrier:c.barrier}:{}),duration:c.duration,signalEpoch:batch.signalEpoch??undefined,proposalId:String(proposal.id)};});
+     if(claims.some(claim=>!claim.accountId)||!integrityRef.current.claimPurchases(claims)){failSafe('Trade Integrity blocked a duplicate or invalid AI BOT purchase claim. No BUY was sent.',false);return;}
      phaseRef.current='buys';setStatus('AI executing the selected contract batch…');setRunStage('airborne');
      batch.rows.forEach((_,index)=>{const proposal=batch.proposals.get(index);const reqId=++reqIdRef.current;batch.buyReqs.set(reqId,index);try{send({buy:proposal.id,price:Number(proposal.ask_price),req_id:reqId});}catch(error){batch.hadAmbiguousBuy=true;batch.buyReplies.add(index);setManualReview(true);setRiskStopped(true);setError(error instanceof Error?error.message:'Connection failed during batch purchase.');}});
      timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='buys'){failSafe('One or more BUY acknowledgements timed out. Check Deriv contract history before another run.',true);}},18000);

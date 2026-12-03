@@ -3,6 +3,7 @@ import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
 import { buildDigitComboProposalRequests, evaluateDigitComboStrategy, DIGIT_COMBO_LEGS, type DigitComboProposal, type DigitComboStrategyId, type DigitComboContractType, type DigitComboCandidate } from './digit-combination-engine';
 import { CapitalEfficiencyGuardian } from './execution-controller';
+import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { evaluateBackgroundLayers } from './background-analysis-layers';
 import type { StrategyBotConfig, StrategyBotSnapshot } from './strategy-bot-session';
 
@@ -33,6 +34,7 @@ export class DigitComboBotSession {
     private readonly strategyId: DigitComboStrategyId;
     private readonly scanner: StrategyMarketScanner;
     private readonly send: Send;
+    private readonly integrity = new TradeIntegrityGuard();
     private readonly onUpdate: (snapshot: StrategyBotSnapshot) => void;
     private readonly accountId: string;
     private readonly allowPurchases: boolean;
@@ -154,7 +156,20 @@ export class DigitComboBotSession {
         }
         const scan = this.scanner.handleMessage(data, this.send);
         // Historical responses can warm diagnostics but must never authorize a cursor-triggered trade.
-        if (data.msg_type === 'tick' && scan && this.active) this.tryProposals(String(data.tick?.symbol ?? ''));
+        if (data.msg_type === 'tick' && scan && this.active) {
+            const tick = data.tick || {};
+            const quote = Number(tick.quote), pip = Number(tick.pip_size);
+            const digit = Number.isInteger(pip) && pip >= 0 && pip <= 10 && Number.isFinite(quote)
+                ? Number(quote.toFixed(pip).replace('.', '').slice(-1)) : undefined;
+            const integrity = this.integrity.observeTick({ symbol: String(tick.symbol || ''), quote, epoch: Number(tick.epoch), ...(digit !== undefined ? { digit } : {}) });
+            if (!integrity.accepted) {
+                this.reason = 'Trade Integrity rejected a duplicate, stale or invalid live tick: ' + integrity.reason;
+                this.publish();
+                return;
+            }
+            // Price jumps and repetition are recorded as background observations, not entry predictions.
+            this.tryProposals(String(tick.symbol ?? ''));
+        }
 
         if (data.error && this.pending) {
             const req = Number(data.req_id);
@@ -175,13 +190,20 @@ export class DigitComboBotSession {
                 if (data.subscription?.id) this.pending.subscriptions.add(String(data.subscription.id));
                 if (data.proposal?.id) {
                     const echo = data.echo_req || {};
-                    this.pending.quotes[type] = {
+                    const receivedQuote = {
                         ...data.proposal, id: String(data.proposal.id), streamed: Boolean(data.subscription?.id),
                         contract_type: String(echo.contract_type || ''), underlying_symbol: String(echo.underlying_symbol || ''),
                         spot_time: data.proposal.spot_time, valid_to: data.proposal.valid_to,
                         ...(echo.barrier !== undefined ? { barrier: echo.barrier } : {}),
                         ...(echo.duration !== undefined ? { duration: echo.duration } : {}),
+                        ...(echo.duration_unit !== undefined ? { duration_unit: echo.duration_unit } : {}),
                     };
+                    const integrityCheck = this.integrity.validateProposal(receivedQuote, {
+                        symbol: this.pending.symbol, contractType: type,
+                        ...(this.pending.signalEpoch !== undefined ? { signalEpoch: this.pending.signalEpoch, maxSpotDriftSeconds: 2 } : {}),
+                    });
+                    if (integrityCheck.valid) this.pending.quotes[type] = receivedQuote;
+                    else this.reason = 'Trade Integrity discarded the proposal: ' + integrityCheck.reason;
                 } else this.reason = 'Deriv returned no proposal ID for ' + type + '.';
                 if (this.allReceived()) this.finishEvaluation();
             }
@@ -334,6 +356,11 @@ export class DigitComboBotSession {
         if (!risk.allowed || candidate.stake > (this.balance ?? 0)) {
             this.reason = 'Capital protection blocked entry: ' + (risk.allowed ? 'insufficient account balance.' : risk.reason);
             this.forget(pending); this.pending = null; this.phase = 'SCANNING'; return;
+        }
+        const claim = { accountId: this.accountId, accountType: this.selectedAccountType, botId: this.strategyId, symbol: candidate.symbol, contractType: candidate.leg.contractType, barrier: candidate.leg.barrier, duration: pending.duration ?? 1, ...(pending.signalEpoch !== undefined ? { signalEpoch: pending.signalEpoch } : { proposalId: candidate.proposalId }) };
+        if (!this.integrity.claimPurchases([claim])) {
+            this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.reason = 'Trade Integrity blocked a duplicate purchase claim for this signal.'; this.publish(); return;
         }
         const req_id = ++this.sequence;
         pending.candidate = candidate; pending.buyRequestId = req_id; this.phase = 'BUYING';

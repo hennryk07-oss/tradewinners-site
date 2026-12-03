@@ -21,6 +21,7 @@ import { type BackgroundDigitProcessorSnapshot } from './background-digit-proces
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -152,6 +153,7 @@ export class StrategyBotSession {
     private readonly strategyId: NewStrategyId;
     private readonly scanner: StrategyMarketScanner;
     private readonly send: Send;
+    private readonly integrity = new TradeIntegrityGuard();
     private readonly onUpdate: (snapshot: StrategyBotSnapshot) => void;
     private active = false;
     private connected = false;
@@ -402,6 +404,17 @@ export class StrategyBotSession {
 
         const scan = this.scanner.handleMessage(data, this.send);
         if (data.msg_type === 'tick' && scan !== null) {
+            const tick = data.tick || {};
+            const quote = Number(tick.quote), pip = Number(tick.pip_size);
+            const digit = Number.isInteger(pip) && pip >= 0 && pip <= 10 && Number.isFinite(quote)
+                ? Number(quote.toFixed(pip).replace('.', '').slice(-1)) : undefined;
+            const integrity = this.integrity.observeTick({ symbol: String(tick.symbol || ''), quote, epoch: Number(tick.epoch), ...(digit !== undefined ? { digit } : {}) });
+            if (!integrity.accepted) {
+                this.lastReason = 'Trade Integrity rejected a duplicate, stale or invalid live tick: ' + integrity.reason;
+                this.publish();
+                return;
+            }
+            // Anomaly flags are diagnostic only. They never predict a digit or add a scan barrier.
             this.lastLiveTickAt = Date.now();
             // Flash Python receives bounded shadow telemetry asynchronously. It cannot
             // gate, delay, authorize, or submit a Deriv proposal or purchase.
@@ -451,7 +464,14 @@ export class StrategyBotSession {
                         duration: echo.duration,
                         duration_unit: echo.duration_unit,
                     };
-                    if (this.strategyId === 'over2' && (this.pending.config.flashMode === 'AUTO' || this.pending.config.flashMode === 'PAIRED') && ((contractType === 'DIGITOVER' && (Number(echo.barrier) !== 2 || echo.barrier2 !== undefined)) || (contractType === 'DIGITUNDER' && (Number(echo.barrier) !== (this.pending.config.flashMode === 'PAIRED' ? 7 : 8) || echo.barrier2 !== undefined)) || ((contractType === 'DIGITEVEN' || contractType === 'DIGITODD') && (echo.barrier !== undefined || echo.barrier2 !== undefined)))) {
+                    const integrityCheck = this.integrity.validateProposal(receivedQuote, {
+                        symbol: this.pending.symbol,
+                        contractType,
+                        ...(this.pending.signalEpoch !== undefined ? { signalEpoch: this.pending.signalEpoch, maxSpotDriftSeconds: 2 } : {}),
+                    });
+                    if (!integrityCheck.valid) {
+                        this.lastReason = 'Trade Integrity discarded the proposal: ' + integrityCheck.reason;
+                    } else if (this.strategyId === 'over2' && (this.pending.config.flashMode === 'AUTO' || this.pending.config.flashMode === 'PAIRED') && ((contractType === 'DIGITOVER' && (Number(echo.barrier) !== 2 || echo.barrier2 !== undefined)) || (contractType === 'DIGITUNDER' && (Number(echo.barrier) !== (this.pending.config.flashMode === 'PAIRED' ? 7 : 8) || echo.barrier2 !== undefined)) || ((contractType === 'DIGITEVEN' || contractType === 'DIGITODD') && (echo.barrier !== undefined || echo.barrier2 !== undefined)))) {
                         this.lastReason = 'Deriv returned an unexpected Flash contract or barrier. That quote is discarded.';
                     } else if (this.strategyId === 'over2' && this.pending.config.flashMode === 'MANUAL' && (String(echo.contract_type) !== contractType || Number(echo.barrier) !== this.pending.flashBarrier || contractType !== (this.pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER'))) {
                         this.lastReason = 'Deriv returned an Over/Under proposal with a mismatched direction or barrier. That quote is discarded.';
@@ -976,6 +996,11 @@ export class StrategyBotSession {
             this.phase = 'STOPPED';
             return;
         }
+        const claim = { accountId: this.accountId, accountType: this.accountType, botId: this.strategyId + ':' + this.riskNamespace, symbol: candidate.symbol, contractType: candidate.contractType, barrier: candidate.digitBarrier, duration: candidate.durationTicks, ...(pending.signalEpoch !== undefined ? { signalEpoch: pending.signalEpoch } : { proposalId: candidate.proposalId }) };
+        if (!this.integrity.claimPurchases([claim])) {
+            this.forgetProposalSubscriptions(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED';
+            this.lastReason = 'Trade Integrity blocked a duplicate purchase claim for this signal.'; this.publish(); return;
+        }
         const reqId = ++this.requestSequence;
         this.selectedContractType = candidate.strategyId === 'over2' ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType;
         pending.candidate = candidate;
@@ -994,6 +1019,8 @@ export class StrategyBotSession {
         if(!latest||!isSniperEntryDigit(pending.signalDigit)||latest.epoch!==pending.signalEpoch||latest.digit!==pending.signalDigit||now-pending.signalEpoch < -2||now-pending.signalEpoch>2||now-latest.epoch < -2||now-latest.epoch>2){this.discardPairedProposal('Signal changed or became stale before both contracts could be purchased. No purchase was sent.');return;}
         const types:Array<'DIGITOVER'|'DIGITUNDER'>=['DIGITOVER','DIGITUNDER'];const candidates=new Map<StrategyContractType,StrategyTradeCandidate>();for(const type of types){const quote=pending.quotes[type];const barrier=type==='DIGITOVER'?2:7;const spot=Number(quote?.spot_time);if(!quote?.id||quote.streamed!==true||quote.contract_type!==type||quote.underlying_symbol!==pending.symbol||Number(quote.barrier)!==barrier||quote.barrier2!==undefined||!Number.isFinite(spot)||spot!==pending.signalEpoch||Math.abs(now-spot)>2){this.discardPairedProposal('Both fresh quotes must match this signal, market and fixed barriers. No purchase was sent.');return;}const stake=pending.pairLegStakes?.get(type)??pending.config.stake;const ev=evaluateStrategyEngine('over2',pending.samples,{[type]:quote},{...this.toEngineConfig(pending.symbol,{...pending.config,stake}),flashMode:'PAIRED',allowedContracts:[type],diagnosticEvidenceOnly:true});if(!ev.candidate||ev.candidate.digitBarrier!==barrier||ev.candidate.durationTicks!==1){this.discardPairedProposal('A contract quote failed Deriv price, payout or one-tick validation. Neither contract was purchased.');return;}candidates.set(type,ev.candidate);}
         const expectedTotal=[...(pending.pairLegStakes?.values() ?? [])].reduce((sum,amount)=>sum+amount,0) || totalConfig.stake;const totalCost=[...candidates.values()].reduce((s,x)=>s+x.askPrice,0);if(candidates.size!==2||Math.abs(totalCost-expectedTotal)>0.000001||totalCost>(this.balance??0)){this.discardPairedProposal('Combined contract cost does not equal the single configured stake or exceeds available balance. No purchase was sent.');return;}const risk=this.risk.canOpen(expectedTotal,this.balance??0);if(!risk.allowed){this.active=false;this.scanner.stop(this.send);this.discardPairedProposal('Capital protection stopped the paired trade: '+risk.reason);return;}
+        const claims = types.map(type => { const candidate = candidates.get(type)!; return { accountId: this.accountId, accountType: this.accountType, botId: this.strategyId + ':' + this.riskNamespace, symbol: candidate.symbol, contractType: candidate.contractType, barrier: candidate.digitBarrier, duration: candidate.durationTicks, signalEpoch: pending.signalEpoch, proposalId: candidate.proposalId }; });
+        if (!this.integrity.claimPurchases(claims)) { this.discardPairedProposal('Trade Integrity blocked a duplicate paired purchase claim. No BUY was sent.'); return; }
         const ids=new Map<number,StrategyContractType>();const buys:Record<string,unknown>[]=[];for(const type of types){const req_id=++this.requestSequence;ids.set(req_id,type);buys.push(buildStrategyBuyRequest(candidates.get(type)!,req_id));}pending.buyRequestIds=ids;pending.buyResponses=new Set();pending.pairCandidates=candidates;pending.pairFailed=false;pending.candidate=candidates.get('DIGITOVER');this.lastExecutionLatencyMs=Math.max(0,Date.now()-pending.createdAt);this.phase='BUYING';this.lastReason='SIGNAL FOUND. Both quotes validated; submitting Over 2 + Under 7 concurrently. Signal-to-buy request: '+this.lastExecutionLatencyMs+' ms.';for(let i=0;i<buys.length;i++)if(!this.send(buys[i])){pending.pairFailed=true;this.active=false;for(let j=i;j<buys.length;j++)pending.buyResponses.add(Number(buys[j].req_id));this.lastReason='A paired buy request could not be sent. Any sent leg will be reconciled; no retry will be attempted.';break;}if(pending.pairFailed&&pending.buyResponses.size===pending.buyRequestIds.size)this.finishPairedBuyResponses();this.publish(); }
     private discardPairedProposal(reason:string):void{if(this.pending)this.forgetProposalSubscriptions(this.pending);this.pending=null;this.phase=this.active?'SCANNING':'STOPPED';this.lastReason=reason;this.publish();}
     private finishPairedBuyResponses():void{const pending=this.pending;if(!pending?.buyRequestIds||!pending.buyResponses||[...pending.buyRequestIds.keys()].some(id=>!pending.buyResponses!.has(id)))return;this.forgetProposalSubscriptions(pending);this.pending=null;const accepted=[...this.pairedContracts.keys()];const early=pending.earlySettlements;this.pairedRound={remaining:new Set(accepted),net:0,failed:Boolean(pending.pairFailed)||accepted.length!==2};if(accepted.length!==2){this.active=false;this.scanner.stop(this.send);this.portfolioReady=false;this.send({portfolio:1,req_id:++this.requestSequence});this.lastReason=accepted.length?'Only one leg of the paired signal was accepted. It will settle normally; new trading is locked until reconciliation.':'Neither paired purchase was confirmed. Portfolio reconciliation is required before restarting.';}else this.lastReason='Both one-tick contracts were accepted from the single combined stake. Waiting for both settlements.';this.phase=accepted.length?'OPEN_CONTRACT':'WAITING_FOR_PORTFOLIO';early?.forEach(x=>this.settlePaired(x));}

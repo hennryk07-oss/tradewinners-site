@@ -18,6 +18,7 @@ import { type HybridAIAnalysisSnapshot } from '@/flash-bot/intelligence/hybrid-a
 import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligence/speed-bot-execution-engine';
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
+import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
 import TargetProfitCelebration from './target-profit-celebration';
@@ -80,6 +81,7 @@ const SmartTrader = () => {
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
+    const integrityGuard = useRef(new TradeIntegrityGuard());
     const running = useRef(false);
     const pendingProposal = useRef(false);
     const pendingProposalId = useRef(0);
@@ -466,9 +468,13 @@ const SmartTrader = () => {
                 const pip = Number.isInteger(reportedPip) && reportedPip >= 0 && reportedPip <= 10 ? reportedPip : lastPipSize.current;
                 lastPipSize.current = pip;
                 const digit = digitFromQuote(quote, pip);
+                const tickEpoch = Number(data.tick.epoch);
+                if (!Number.isFinite(quote) || !Number.isInteger(tickEpoch) || tickEpoch <= 0) return;
+                const integrityTick = integrityGuard.current.observeTick({ symbol: tickSymbol, quote, epoch: tickEpoch, digit });
+                if (!integrityTick.accepted) return;
                 const previousDigit = previousLiveDigit.current;
                 previousLiveDigit.current = digit;
-                const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
+                const sample = { quote, digit, epoch: tickEpoch };
                 samples.current = [...samples.current, sample].slice(-600);
                 if (speedBotMode) runSpeedBotBackgroundEngines(sample, samples.current, pip);
                 const activeOptions = latestOptions.current;
@@ -528,7 +534,9 @@ const SmartTrader = () => {
                 const current = latestOptions.current;
                 if (!current || !data.proposal) return;
                 proposalSubscriptionId.current = Number(data.subscription?.id) || null;
-                const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol };
+                const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol, barrier: data.echo_req?.barrier ?? current.barrier, duration: data.echo_req?.duration ?? Number(current.duration), duration_unit: data.echo_req?.duration_unit || current.durationUnit };
+                const integrityCheck = integrityGuard.current.validateProposal(proposal, { symbol: current.symbol, contractType: current.contractType, ...(current.barrier !== undefined && current.barrier !== '' ? { barrier: current.barrier } : {}), duration: Number(current.duration), durationUnit: current.durationUnit });
+                if (!integrityCheck.valid) { if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current }); proposalSubscriptionId.current = null; setSignal('Trade Integrity discarded this proposal: ' + integrityCheck.reason); return; }
                 const validation = validateSmartTraderProposal(proposal, current);
                 const latestLiveSample = samples.current[samples.current.length - 1];
                 const isDigitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(current.contractType);
@@ -588,6 +596,9 @@ const SmartTrader = () => {
                     stop('Insufficient balance for the proposed stake. Automation stopped.');
                     return;
                 }
+                const selectedAccount = accountRef.current;
+                const claimAccepted = !!selectedAccount && integrityGuard.current.claimPurchases([{ accountId: selectedAccount.account_id, accountType: selectedAccount.account_type, botId: speedBotMode ? 'speed-bot-terminal' : 'smart-trader', symbol: current.symbol, contractType: current.contractType, ...(current.barrier !== undefined && current.barrier !== '' ? { barrier: current.barrier } : {}), duration: Number(current.duration), proposalId: String(proposal.id) }]);
+                if (!claimAccepted) { if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current }); proposalSubscriptionId.current = null; setSignal('Trade Integrity ignored a duplicate or unscoped purchase claim. No BUY was sent.'); return; }
                 const buyReqId = ++reqId.current;
                 pendingBuyId.current = buyReqId;
                 setSignal('Submitting purchase from the live Deriv quote');
