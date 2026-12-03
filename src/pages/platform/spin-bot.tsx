@@ -364,7 +364,7 @@ export default function SpinBot() {
     socketRef.current!.send(JSON.stringify(request));
   };
 
-  const resetSession = () => { if (busyRef.current || isSpinning || manualReviewRequired) return; sessionNetRef.current = 0; setSessionNet(0); setSessionStopped(false); setResult(null); setError(''); setStatus('Session risk limits reset'); };
+  const resetSession = () => { if (busyRef.current || isSpinning || manualReviewRequired) return; sessionNetRef.current = 0; setSessionNet(0); setSessionStopped(false); martingaleLossesRef.current = 0; setMartingaleLosses(0); setResult(null); setError(''); setStatus('Session risk limits reset'); };
   const changeAccountMode = (mode: 'demo' | 'real') => {
     if (busyRef.current || manualReviewRequired) return;
     const restoredNet = (() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + mode)) || 0; } catch { return 0; } })();
