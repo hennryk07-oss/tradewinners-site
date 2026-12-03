@@ -170,6 +170,35 @@ export default function SpinBot() {
             if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
             setError('Deriv did not return a valid trade proposal.'); return;
           }
+          const expectedContract = contractFor(settingsRef.current);
+          const echo = message.echo_req || {};
+          const receivedProposal = { ...proposal,
+            contract_type: echo.contract_type || expectedContract.contract_type,
+            underlying_symbol: echo.underlying_symbol || settingsRef.current.market,
+            barrier: echo.barrier ?? expectedContract.barrier,
+            duration: echo.duration ?? 1,
+            duration_unit: echo.duration_unit || 't',
+          };
+          const integrityCheck = integrityRef.current.validateProposal(receivedProposal, {
+            symbol: settingsRef.current.market,
+            contractType: expectedContract.contract_type,
+            ...(expectedContract.barrier !== undefined ? { barrier: expectedContract.barrier } : {}),
+            duration: 1,
+            durationUnit: 't',
+          });
+          const accountId = accountRef.current?.account_id || '';
+          const claimed = integrityCheck.valid && !!accountId && integrityRef.current.claimPurchases([{
+            accountId, accountType: settingsRef.current.accountMode, botId: 'spin-bot',
+            symbol: settingsRef.current.market, contractType: expectedContract.contract_type,
+            ...(expectedContract.barrier !== undefined ? { barrier: expectedContract.barrier } : {}),
+            duration: 1, proposalId: String(proposal.id),
+          }]);
+          if (!claimed) {
+            busyRef.current = false; stageRef.current = 'idle'; stopSpinSound(); setWheelFast(false); setIsSpinning(false); setSettingsOpen(true);
+            if (message.subscription?.id) ws.send(JSON.stringify({ forget: message.subscription.id }));
+            setError('Trade Integrity rejected this quote or purchase claim. No BUY was sent. ' + (integrityCheck.reason || 'Check account connection and quote freshness.'));
+            return;
+          }
           stageRef.current = 'buy';
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
           tradeTimeoutRef.current = window.setTimeout(() => {
