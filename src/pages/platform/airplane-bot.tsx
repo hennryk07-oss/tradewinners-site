@@ -180,7 +180,7 @@ export default function AirplaneBot() {
     const processed=runAiBotBackgroundEngines({quote:Number(tick.quote),pipSize:pip,epoch,previousSamples:digitSamplesRef.current.get(market)||[]});if(!processed)return;
     const {digit,samples,summary}=processed;digitSamplesRef.current.set(market,samples);setDigitStats(old=>({...old,[market]:summary}));
     const session=sessionRef.current;const row=session?.rows[session.cursor];const target=analyzeAiBotSniperTarget({market,digit,epoch});const eligible=!!(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested&&row?.market===market&&target.eligible);
-    const signalId=market+':'+epoch;const signal:LiveDigitRecord={id:signalId,market,digit,epoch,signal:AI_BOT_TRIGGER_DIGITS.includes(digit)?'green':'red',status:eligible?'auto-purchasing':'watching'};
+    const signalId=market+':'+epoch;const signal:LiveDigitRecord={id:signalId,market,digit,epoch,signal:AI_BOT_TRIGGER_DIGITS.some(triggerDigit=>triggerDigit===digit)?'green':'red',status:eligible?'auto-purchasing':'watching'};
     setLiveDigits(old=>[signal,...old.filter(item=>item.id!==signalId)].slice(0,30));
     if(eligible&&session&&lockAiBotSniperSignal(signalId,sniperLocksRef.current)){activeSignalRef.current={id:signalId,digit,epoch};launchNextTrade(session.cursor);}
    }
