@@ -4,7 +4,7 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import { summarizeAiBotDigits, type DigitSample } from '@/ai-bot/green-digit-engine';
 import { runAiBotBackgroundEngines } from '@/ai-bot/background-engines';
-import { AI_BOT_TRIGGER_DIGITS, analyzeAiBotSniperTarget, createAiBotOver2ExecutionPlan, lockAiBotSniperSignal } from '@/ai-bot/execution-engines';
+import { analyzeAiBotSniperTarget, createAiBotOver2ExecutionPlan, lockAiBotSniperSignal } from '@/ai-bot/execution-engines';
 import { evaluateAiBotContractRisk } from '@/ai-bot/contract-risk';
 import { AI_BOT_RECOVERY_WINDOW, selectAiBotRecoverySide } from '@/ai-bot/recovery-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
@@ -283,7 +283,6 @@ export default function AirplaneBot() {
  };
  const resetAfterCrash=()=>{if(busyRef.current||manualReview)return;setTargetProfitReached(false);setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;recoveryRef.current=null;setRiskStopped(false);riskRef.current=false;localStorage.setItem('seven7_airplane_crashed_'+accountMode,'false');setStage('parked');setError('');setStatus('AI dashboard restarted · previous run profit and records cleared.');};
  const resetRisk=()=>{if(busyRef.current||manualReview)return;setTargetProfitReached(false);setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRiskStopped(false);riskRef.current=false;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;setStage('parked');setError('');setStatus('Session risk limits reset manually.');};
- const enabledCount=rows[0]?.enabled?1:0;
  const currency=account?.currency||'USD';
  const runProgress=Math.min(100,Math.max(0,(runCount/Math.max(1,runLimit))*100));
  const chartQuotes=chartTicks.map(point=>point.quote);
