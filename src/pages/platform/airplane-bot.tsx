@@ -190,7 +190,10 @@ export default function AirplaneBot() {
    if(msg.msg_type==='portfolio'){const open=(msg.portfolio?.contracts||[]).filter((c:any)=>c.is_expired===0||c.is_sold===0);setReady(open.length===0&&!busyRef.current&&!manualRef.current);if(open.length){setManualReview(true);setRiskStopped(true);setError('An existing open contract was found. Review it in Deriv before starting a run.');}}
    if(msg.msg_type==='proposal'&&phaseRef.current==='proposals'){
     const batch=batchRef.current;if(!batch)return;const req=Number(msg.req_id),rowIndex=batch.proposalReqs.get(req);if(rowIndex===undefined)return;
-    if(!msg.proposal?.id){batch.proposalErrors.push('Deriv returned an invalid proposal for contract '+(rowIndex+1));batch.proposals.set(rowIndex,null);}else batch.proposals.set(rowIndex,msg.proposal);
+    const row=batch.rows[rowIndex];const expectedContract=contractFor(row);const echo=msg.echo_req||{};
+    const receivedProposal={...msg.proposal,contract_type:echo.contract_type||expectedContract.contract_type,underlying_symbol:echo.underlying_symbol||row.market,barrier:echo.barrier??expectedContract.barrier,duration:echo.duration??expectedContract.duration,duration_unit:echo.duration_unit||'t'};
+    const integrityCheck=msg.proposal?.id?integrityRef.current.validateProposal(receivedProposal,{symbol:row.market,contractType:expectedContract.contract_type,...(expectedContract.barrier!==undefined?{barrier:expectedContract.barrier}:{}),duration:expectedContract.duration,durationUnit:'t',...(batch.signalEpoch!==null?{signalEpoch:batch.signalEpoch,maxSpotDriftSeconds:2}:{})}):{valid:false,reason:'Deriv returned no proposal ID.'};
+    if(!integrityCheck.valid){batch.proposalErrors.push('Trade Integrity rejected contract '+(rowIndex+1)+': '+integrityCheck.reason);batch.proposals.set(rowIndex,null);}else batch.proposals.set(rowIndex,receivedProposal);
     if(batch.proposals.size===batch.rows.length){
      clearTimeoutRef();
      if(sessionRef.current?.stopRequested){clearTickSubscriptions();batchRef.current=null;sessionRef.current=null;busyRef.current=false;phaseRef.current='idle';setReady(true);setRunStage('parked');setStatus('STOP confirmed before purchase · no contract was bought.');return;}
