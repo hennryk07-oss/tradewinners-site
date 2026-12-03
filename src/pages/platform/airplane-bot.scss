@@ -10,3 +10,9 @@
 .s7-airplane--airborne .s7-airplane__caption{background:#f7fdffcf}
 .s7-airplane__actions .launch:disabled{opacity:.48;cursor:not-allowed}
 @media(max-width:650px){.s7-airplane__header-actions{gap:6px}.s7-airplane__header-actions>span{font-size:8px}.s7-airplane__header-actions>button{padding:10px;font-size:9px}}
+
+.s7-airplane--turbo-1.s7-airplane--airborne .s7-airplane__plane{animation-duration:4.3s}
+.s7-airplane--turbo-2.s7-airplane--airborne .s7-airplane__plane{animation-duration:3.9s}
+.s7-airplane--turbo-3.s7-airplane--airborne .s7-airplane__plane{animation-duration:3.5s}
+.s7-airplane--turbo-4.s7-airplane--airborne .s7-airplane__plane{animation-duration:3.1s}
+.s7-airplane--turbo-5.s7-airplane--airborne .s7-airplane__plane{animation-duration:2.7s}
