@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
+import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import './spin-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -53,6 +54,7 @@ export default function SpinBot() {
   const [manualReviewRequired, setManualReviewRequired] = useState(false);
   const [status, setStatus] = useState('Connect a Deriv account in Settings');
   const socketRef = useRef<WebSocket | null>(null);
+  const integrityRef = useRef(new TradeIntegrityGuard());
   const accountRef = useRef<DerivAccount | null>(null);
   const settingsRef = useRef(settings);
   const busyRef = useRef(false);
