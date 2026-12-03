@@ -147,7 +147,7 @@ export default function AirplaneBot() {
   if(targetProfitHit)setTargetProfitReached(true);
   if(crash&&!targetProfitHit){setRunStage('crashed');session.stopRequested=true;}
   batchRef.current=null;
-  if(batchPnl<0&&!wasRecovery&&!session.stopRequested&&!rowRisk.stopped){
+  if(batchPnl<0&&nextLoss===1&&!wasRecovery&&!session.stopRequested&&!rowRisk.stopped){
    recoveryRef.current={market:sourceRow.market,samples:[],lossContractId:batch.results[0].contractId};
    phaseRef.current='waiting-tick';setRunStage('airborne');
    setStatus('Loss confirmed by Deriv · recovery engine collecting '+AI_BOT_RECOVERY_WINDOW+' fresh ticks for an Even/Odd decision. Recovery is not guaranteed.');
