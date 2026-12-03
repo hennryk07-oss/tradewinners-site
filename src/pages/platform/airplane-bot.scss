@@ -150,25 +150,6 @@
 .s7-ai-outcomes__grid .digit.settled{background:#edf3f6;border-color:#cbd9e0;color:#526b79}
 
 
-/* Fixed AI BOT contract pair: display-only; execution payloads remain unchanged. */
-.s7-ai-contract-pair{width:min(1064px,calc(100% - 32px));margin:18px auto;padding:16px 18px;border:1px solid #b9deed;border-radius:16px;background:linear-gradient(135deg,#ffffff,#eefaff);box-shadow:0 8px 24px #315c7710}
-.s7-ai-contract-pair>header{display:grid;gap:4px;margin-bottom:12px}
-.s7-ai-contract-pair>header b{font-size:11px;letter-spacing:.12em;color:#175d80}
-.s7-ai-contract-pair>header small{font-size:10px;color:#6d8798}
-.s7-ai-contract-pair__legs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px}
-.s7-ai-contract-pair__legs article{min-width:0;display:grid;gap:4px;padding:13px 16px;border-radius:12px;border:1px solid}
-.s7-ai-contract-pair__legs article span{font-size:20px;font-weight:1000;letter-spacing:.06em}
-.s7-ai-contract-pair__legs article b{font-size:10px;letter-spacing:.1em}
-.s7-ai-contract-pair__legs article small{font-size:10px}
-.s7-ai-contract-pair__legs .over{background:#e9f9f0;border-color:#a9e5c3;color:#087a43}
-.s7-ai-contract-pair__legs .under{background:#edf5ff;border-color:#b8d3f5;color:#175c9a}
-.s7-ai-contract-pair__plus{font-size:22px;font-weight:900;color:#6e91a5}
-.s7-ai-contract-pair--settings{width:100%;margin:0;padding:12px}
-.s7-ai-contract-pair--settings .s7-ai-contract-pair__legs article{padding:10px 12px}
-.s7-ai-contract-pair--settings .s7-ai-contract-pair__legs article span{font-size:17px}
-@media(max-width:520px){.s7-ai-contract-pair{padding:12px}.s7-ai-contract-pair__legs{gap:6px}.s7-ai-contract-pair__legs article{padding:10px 8px}.s7-ai-contract-pair__legs article span{font-size:16px}.s7-ai-contract-pair__legs article b,.s7-ai-contract-pair__legs article small{font-size:8px}.s7-ai-contract-pair__plus{font-size:17px}}
-
-
 /* Session take-profit reached confirmation. */
 .s7-ai-target-success{width:min(1064px,calc(100% - 32px));margin:16px auto;padding:18px 20px;display:grid;gap:7px;border:1px solid #77d5a3;border-radius:16px;background:linear-gradient(120deg,#e8fff1,#f4fff8);color:#086b3c;box-shadow:0 10px 28px #087a4320;text-align:center}
 .s7-ai-target-success>b{font-size:clamp(13px,2.5vw,18px);font-weight:1000;letter-spacing:.04em}
