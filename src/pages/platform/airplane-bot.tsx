@@ -6,7 +6,7 @@ import { summarizeAiBotDigits, type DigitSample } from '@/ai-bot/green-digit-eng
 import { runAiBotBackgroundEngines } from '@/ai-bot/background-engines';
 import { analyzeAiBotSniperTarget, createAiBotOver2ExecutionPlan, lockAiBotSniperSignal } from '@/ai-bot/execution-engines';
 import { evaluateAiBotContractRisk } from '@/ai-bot/contract-risk';
-import { AI_BOT_RECOVERY_WINDOW, selectAiBotRecoverySide } from '@/ai-bot/recovery-engine';
+import { AI_BOT_RECOVERY_WINDOW, selectAiBotRecoverySide, coordinateAiBotLossRecovery, calculateAiBotRecoveryStake, evaluateAiBotRecoveryStop, recordAiBotRecoveryPerformance, createAiBotRecoveryPerformance } from '@/ai-bot/recovery-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import TargetProfitCelebration from './target-profit-celebration';
@@ -76,7 +76,8 @@ export default function AirplaneBot() {
  const sessionRef=useRef<ContinuousSession|null>(null);
  const digitSamplesRef=useRef<Map<string,DigitSample[]>>(new Map());
  const sniperLocksRef=useRef<Set<string>>(new Set());
- const recoveryRef=useRef<{market:string;samples:DigitSample[];lossContractId:string}|null>(null);
+ const recoveryRef=useRef<{market:string;samples:DigitSample[];lossContractId:string;baseStake:number;priorLoss:number;attempt:number}|null>(null);
+ const recoveryPerformanceRef=useRef(createAiBotRecoveryPerformance());
  const lastTickEpochRef=useRef<Map<string,number>>(new Map());
  const tickSubscriptionsRef=useRef<Map<string,string>>(new Map());
  const tickRequestMarketsRef=useRef<Map<number,string>>(new Map());
@@ -115,11 +116,13 @@ export default function AirplaneBot() {
  const primeWinAudio=()=>{try{if(!winAudioRef.current){winAudioRef.current=new Audio('/sounds/win.mp3');winAudioRef.current.preload='auto';winAudioRef.current.volume=1;}const audio=winAudioRef.current;audio.muted=true;void audio.play().then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});}catch{/* optional browser audio */}};
  const failSafe=useCallback((message:string,uncertain:boolean)=>{clearTimeoutRef();clearTickSubscriptions();stopSound();recoveryRef.current=null;recoveryUsedInStreakRef.current=false;busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;batchRef.current=null;setError(message);setStatus(uncertain?'Trade status needs manual review':'Run stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setRunStage('parked');},[clearTickSubscriptions,stopSound]);
  const send=useCallback((payload:Record<string,unknown>)=>{const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Deriv connection is not open. Reconnect before starting a run.');ws.send(JSON.stringify(payload));},[]);
- const launchNextTrade=useCallback((rowIndex:number,recovery?:{strategy:'EVEN'|'ODD';epoch:number;digit:number})=>{
+ const launchNextTrade=useCallback((rowIndex:number,recovery?:{strategy:'EVEN'|'ODD';epoch:number;digit:number;stake:number})=>{
   const session=sessionRef.current;if(!session||session.stopRequested||!busyRef.current||phaseRef.current!=='waiting-tick')return;
   const row=session.rows[rowIndex];if(!row||session.stopped.has(row._rowIndex))return;
   // AI BOT recovery is strategy-based, never stake-escalation based.
-  const stake=Number(Number(row.stake).toFixed(2));
+  const stakeDecision=recovery?calculateAiBotRecoveryStake({baseStake:recovery.stake,availableBalance:balanceRef.current??0}):null;
+  if(recovery&&(!stakeDecision?.allowed||!stakeDecision.amount)){failSafe('Recovery stake controller blocked the trade: '+(stakeDecision?.reason||'invalid capped stake')+'. No purchase was sent.',false);return;}
+  const stake=Number((recovery?stakeDecision!.amount:Number(row.stake)).toFixed(2));
   if(!Number.isFinite(stake)||stake<=0||balanceRef.current===null||stake>balanceRef.current){failSafe('The AI BOT stake exceeds the available balance. No purchase was sent.',false);return;}
   const signal=activeSignalRef.current;
   const legs=recovery?[{...row,stake:String(stake),strategy:recovery.strategy,ticks:1}]:createAiBotOver2ExecutionPlan({...row,stake:String(stake)});
@@ -143,6 +146,7 @@ export default function AirplaneBot() {
   const nextNet=netRef.current+batchPnl;netRef.current=nextNet;setSessionNet(nextNet);
   const nextLoss=batchPnl<0?lossRef.current+1:batchPnl>0?0:lossRef.current;lossRef.current=nextLoss;setLossStreak(nextLoss);
   if(batchPnl>0)recoveryUsedInStreakRef.current=false;
+  if(wasRecovery){const recoveryOutcome=recordAiBotRecoveryPerformance(recoveryPerformanceRef.current,{priorLoss:recoveryRef.current?.priorLoss??0,recoveryPnl:batchPnl});recoveryPerformanceRef.current=recoveryOutcome.performance;try{localStorage.setItem('seven7_ai_bot_recovery_performance_'+accountMode,JSON.stringify(recoveryOutcome.performance));}catch{/* performance tracking is best-effort */}}
   setResults(old=>[...batch.results,...old].slice(0,100));session.completedRuns+=1;setRunCount(session.completedRuns);const runLimitHit=session.completedRuns>=session.runLimit;if(runLimitHit)session.stopRequested=true;
   if(batch.signalId){setLiveDigits(old=>old.map(item=>item.id===batch.signalId?{...item,status:batchPnl>0?'won':batchPnl<0?'lost':'settled',pnl:batchPnl}:item));activeSignalRef.current=null;}
   // Keep legacy persisted counters at zero; Martingale is not used by AI BOT.
@@ -156,7 +160,9 @@ export default function AirplaneBot() {
   if(crash&&!targetProfitHit){setRunStage('crashed');session.stopRequested=true;}
   batchRef.current=null;
   if(batchPnl<0&&!wasRecovery&&!recoveryUsedInStreakRef.current&&!session.stopRequested&&!rowRisk.stopped){
-   recoveryRef.current={market:sourceRow.market,samples:[],lossContractId:batch.results[0].contractId};
+   const recoveryCoordinator=coordinateAiBotLossRecovery({confirmedLoss:true,alreadyAttempted:recoveryUsedInStreakRef.current,baseStake:Number(sourceRow.stake),lossAmount:Math.abs(batchPnl)});
+   if(!recoveryCoordinator.activate){setStatus('Recovery stop controller: '+recoveryCoordinator.reason+'. Waiting for the next normal Over 2 entry.');return;}
+   recoveryRef.current={market:sourceRow.market,samples:[],lossContractId:batch.results[0].contractId,baseStake:recoveryCoordinator.baseStake,priorLoss:Math.abs(batchPnl),attempt:recoveryCoordinator.attempt};
    phaseRef.current='waiting-tick';setRunStage('airborne');
    setStatus('Loss confirmed by Deriv · recovery engine collecting '+AI_BOT_RECOVERY_WINDOW+' fresh ticks for an Even/Odd decision. Recovery is not guaranteed.');
    return;
@@ -199,14 +205,16 @@ export default function AirplaneBot() {
     if(pendingRecovery&&pendingRecovery.market===market&&phaseRef.current==='waiting-tick'){
      pendingRecovery.samples=[...pendingRecovery.samples,{digit,epoch}].slice(-AI_BOT_RECOVERY_WINDOW);
      if(pendingRecovery.samples.length<AI_BOT_RECOVERY_WINDOW){setStatus('Recovery analysis · '+pendingRecovery.samples.length+'/'+AI_BOT_RECOVERY_WINDOW+' fresh ticks received.');return;}
-     const decision=selectAiBotRecoverySide(pendingRecovery.samples);recoveryRef.current=null;
-     if(decision.side){
+     const decision=selectAiBotRecoverySide(pendingRecovery.samples);const stopDecision=evaluateAiBotRecoveryStop({attemptsUsed:pendingRecovery.attempt-1,lossAmount:pendingRecovery.priorLoss,baseStake:pendingRecovery.baseStake});
+     if(decision.side&&stopDecision.allowed){
+      const cappedStake=calculateAiBotRecoveryStake({baseStake:pendingRecovery.baseStake,availableBalance:balanceRef.current??0});
+      if(!cappedStake.allowed||!cappedStake.amount){recoveryRef.current=null;setStatus('Recovery skipped · '+(cappedStake.reason||'stake cap reached')+'. Waiting for the next normal Over 2 entry.');return;}
       recoveryUsedInStreakRef.current=true;
       const recoveryId='recovery:'+market+':'+epoch;activeSignalRef.current={id:recoveryId,digit,epoch};
       const recoveryRecord: LiveDigitRecord = {id:recoveryId,market,digit,epoch,signal:digit<=2?'red':'green',status:'auto-purchasing'};
        setLiveDigits(old=>[recoveryRecord,...old].slice(0,30));
-      const activeSession=sessionRef.current;if(activeSession&&!activeSession.stopRequested){launchNextTrade(activeSession.cursor,{strategy:decision.side,epoch,digit});}
-     }else{setStatus('Recovery skipped · no clear Even/Odd majority in the last '+AI_BOT_RECOVERY_WINDOW+' fresh ticks. Waiting for the next normal Over 2 entry digit 0 or 1.');}
+      const activeSession=sessionRef.current;if(activeSession&&!activeSession.stopRequested){launchNextTrade(activeSession.cursor,{strategy:decision.side,epoch,digit,stake:cappedStake.amount});}
+     }else{recoveryRef.current=null;setStatus('Recovery skipped · '+(decision.side?stopDecision.reason:'no clear Even/Odd majority in the last '+AI_BOT_RECOVERY_WINDOW+' fresh ticks')+'. Waiting for the next normal Over 2 entry digit 0 or 1.');}
      return;
     }
     const session=sessionRef.current;const row=session?.rows[session.cursor];const target=analyzeAiBotSniperTarget({market,digit,epoch});const eligible=!!(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested&&!pendingRecovery&&row?.market===market&&target.eligible);
