@@ -29,6 +29,7 @@ const contractFor=(row:Row)=> {
   case 'ODD': return {contract_type:'DIGITODD',duration:1};
   case 'RISE': case 'ONLY_UP': return {contract_type:'CALL',duration:row.ticks};
   case 'FALL': case 'ONLY_DOWN': return {contract_type:'PUT',duration:row.ticks};
+  default: throw new Error('Unsupported contract type.');
  }
 };
 const readJson=(key:string,fallback:any)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback;}catch{return fallback;}};
