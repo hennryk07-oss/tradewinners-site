@@ -162,7 +162,7 @@ export default function AirplaneBot() {
     const tick=msg.tick;if(!tick)return;const market=String(tick.symbol||'');const epoch=Number(tick.epoch);if(!market||!Number.isFinite(epoch)||lastTickEpochRef.current.get(market)===epoch)return;lastTickEpochRef.current.set(market,epoch);
     if(msg.subscription?.id)tickSubscriptionsRef.current.set(market,String(msg.subscription.id));
     const pip=Number(tick.pip_size??msg.pip_size??2);const digit=extractAiBotDigit(Number(tick.quote),Number.isInteger(pip)?pip:2);if(digit===null)return;
-    const samples=digitSamplesRef.current.get(market)||[];samples.push({digit,epoch});if(samples.length>120)samples.splice(0,samples.length-120);digitSamplesRef.current.set(market,samples);const summary=summarizeAiBotDigits(samples);setDigitStats(old=>({...old,[market]:summary}));if(summary.ready)clearTimeoutRef();
+    const samples=digitSamplesRef.current.get(market)||[];samples.push({digit,epoch});if(samples.length>120)samples.splice(0,samples.length-120);digitSamplesRef.current.set(market,samples);const summary=summarizeAiBotDigits(samples);setDigitStats(old=>({...old,[market]:summary}));if(summary.ready&&phaseRef.current==='waiting-tick')clearTimeoutRef();
     const session=sessionRef.current;if(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested){const row=session.rows[session.cursor];if(row?.market===market&&summary.ready&&isAiBotGreenEntry(digit,summary.green,row.excludedDigits||[]))launchNextTrade(session.cursor);}
    }
    if(msg.msg_type==='balance'){const value=Number(msg.balance?.balance);if(Number.isFinite(value)){balanceRef.current=value;setBalance(value);}}
