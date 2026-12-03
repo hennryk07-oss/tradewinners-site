@@ -12,7 +12,7 @@ export type DigitSample = { digit: number; epoch: number };
 export function extractAiBotDigit(quote: number, pipSize: number): number | null {
   if (!Number.isFinite(quote) || !Number.isInteger(pipSize) || pipSize < 0 || pipSize > 10) return null;
   const formatted = quote.toFixed(pipSize);
-  const match = formatted.match(/(\\d)$/);
+  const match = formatted.match(/(\d)$/);
   return match ? Number(match[1]) : null;
 }
 
