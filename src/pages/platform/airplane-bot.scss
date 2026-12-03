@@ -92,3 +92,22 @@
 @media(prefers-reduced-motion:reduce){
   .s7-airplane--airborne .s7-airplane__plane{animation:none;left:50%;top:38%;width:min(88vw,680px);transform:translate(-50%,-50%) rotate(-6deg)}
 }
+
+/* AI BOT dashboard replaces the former aircraft and airport scene. */
+.s7-ai-dashboard{height:clamp(390px,48vw,540px)!important;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 48%,#e8fbff 0%,#c7effb 34%,#83cde9 72%,#4c9fc8 100%)!important}
+.s7-ai-dashboard:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffffff22 1px,transparent 1px),linear-gradient(90deg,#ffffff22 1px,transparent 1px);background-size:42px 42px;mask-image:radial-gradient(ellipse at center,#000 0%,transparent 78%)}
+.s7-ai-dashboard__glow{position:absolute;width:min(48vw,370px);aspect-ratio:1;border-radius:50%;background:#38bdf855;filter:blur(48px);animation:ai-glow-pulse 3.4s ease-in-out infinite}
+.s7-ai-dashboard__orbit{position:absolute;width:min(52vw,390px);aspect-ratio:1;border:2px solid #ffffffb8;border-radius:50%;box-shadow:0 0 30px #ffffff88,inset 0 0 28px #38a9d533}
+.s7-ai-dashboard__orbit:after{content:"";position:absolute;left:50%;top:-7px;width:13px;height:13px;border-radius:50%;background:#fff;box-shadow:0 0 18px #0284c7}
+.s7-ai-dashboard__orbit--one{animation:ai-orbit-spin 12s linear infinite}
+.s7-ai-dashboard__orbit--two{width:min(42vw,310px);border-style:dashed;border-color:#1687b9aa;animation:ai-orbit-spin 18s linear infinite reverse}
+.s7-ai-dashboard__core{position:relative;z-index:2;width:116px;height:116px;border-radius:32px;display:grid;place-content:center;text-align:center;background:linear-gradient(145deg,#ffffff,#b9edff);border:2px solid #fff;box-shadow:0 18px 50px #176d9844,0 0 0 10px #ffffff44;color:#0876a7;animation:ai-core-float 3s ease-in-out infinite}
+.s7-ai-dashboard__core span{font:900 54px/1 'Orbitron',sans-serif}.s7-ai-dashboard__core small{font:900 10px 'DM Sans',sans-serif;letter-spacing:.35em}
+.s7-ai-dashboard__signal{position:absolute;z-index:3;padding:9px 13px;border:1px solid #ffffffc9;border-radius:30px;background:#f7fdffe8;color:#176587;font-size:9px;font-weight:900;letter-spacing:.13em;box-shadow:0 8px 24px #145a7920;backdrop-filter:blur(8px)}
+.s7-ai-dashboard__signal--one{top:18%;left:12%}.s7-ai-dashboard__signal--two{top:24%;right:9%}.s7-ai-dashboard__signal--three{bottom:22%;left:50%;transform:translateX(-50%)}
+.s7-ai-dashboard .s7-airplane__caption{bottom:14px}
+.s7-ai-dashboard .s7-airplane__crash{z-index:5;top:14%}
+.s7-ai-dashboard .s7-airplane__plane,.s7-ai-dashboard .s7-airplane__terminal,.s7-ai-dashboard .s7-airplane__tower,.s7-ai-dashboard .s7-airplane__taxiway,.s7-ai-dashboard .s7-airplane__tree,.s7-ai-dashboard .s7-airplane__flowerbed,.s7-ai-dashboard .s7-airplane__garden-hills,.s7-ai-dashboard .s7-airplane__sun,.s7-ai-dashboard .s7-airplane__cloud{display:none!important}
+@keyframes ai-orbit-spin{to{transform:rotate(360deg)}}@keyframes ai-core-float{50%{transform:translateY(-8px);box-shadow:0 25px 60px #176d9855,0 0 0 14px #ffffff35}}@keyframes ai-glow-pulse{50%{opacity:.55;transform:scale(1.12)}}
+@media(max-width:650px){.s7-ai-dashboard{height:430px!important}.s7-ai-dashboard__orbit{width:76vw}.s7-ai-dashboard__orbit--two{width:62vw}.s7-ai-dashboard__core{width:94px;height:94px;border-radius:26px}.s7-ai-dashboard__core span{font-size:44px}.s7-ai-dashboard__signal{font-size:7px;padding:8px 10px}.s7-ai-dashboard__signal--one{left:5%;top:15%}.s7-ai-dashboard__signal--two{right:4%;top:21%}}
+@media(prefers-reduced-motion:reduce){.s7-ai-dashboard__orbit,.s7-ai-dashboard__core,.s7-ai-dashboard__glow{animation:none!important}}
