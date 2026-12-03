@@ -4,11 +4,12 @@ import {
   summarizeAiBotDigits,
   type DigitSample,
 } from './green-digit-engine';
+import { AI_BOT_TRIGGER_DIGITS, analyzeAiBotPatterns } from './execution-engines';
 
 /**
  * Background-only, event-driven services. They run once for each fresh Deriv
- * tick; none of these services polls, loops, predicts a future digit, or gates
- * execution beyond the bounded green-digit rule.
+ * tick; none of these services polls, loops, predicts a future digit, or delays
+ * the fixed 3–6 live-tick entry trigger.
  */
 export const AI_BOT_BACKGROUND_ENGINES = [
   'Timing Engine',
@@ -22,6 +23,10 @@ export const AI_BOT_BACKGROUND_ENGINES = [
   'Digit Picker Engine',
   'Repetition Detection Engine',
   'AI Prediction Engine',
+  'Sniper Target Analysis Engine',
+  'Sniper Execution Engine',
+  'Bulk Execution Engine',
+  'Patterns Engine',
 ] as const;
 
 export function runAiBotBackgroundEngines(input: {
@@ -48,14 +53,15 @@ export function runAiBotBackgroundEngines(input: {
     repeatedTail += 1;
   }
 
-  // Digit Selection / Picker / Algorithms select the top observed digits.
-  // AI Prediction remains descriptive only: no future-digit prediction,
-  // confidence threshold, or extra scan is used as an execution barrier.
+  // Digit Selection / Picker / Sniper Target classify the current live digit.
+  // Frequency and pattern summaries are descriptive only; the fixed 3–6
+  // trigger is the sole entry rule and needs no historical warm-up.
   return {
     digit,
     samples,
     summary,
     repeatedTail,
-    greenEntry: summary.ready && summary.green.includes(digit),
+    patterns: analyzeAiBotPatterns(samples),
+    greenEntry: AI_BOT_TRIGGER_DIGITS.includes(digit as 3|4|5|6),
   };
 }

@@ -8,6 +8,10 @@ describe('AI BOT background tick engines', () => {
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Sniper Analysis Engine');
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Fetching Digit Engine');
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('AI Prediction Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Sniper Target Analysis Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Sniper Execution Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Bulk Execution Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Patterns Engine');
   });
 
   it('processes one live event with a bounded sample and no prediction gate', () => {
@@ -26,6 +30,7 @@ describe('AI BOT background tick engines', () => {
     expect(result?.summary.ready).toBe(true);
     expect(result?.greenEntry).toBe(true);
     expect(result?.repeatedTail).toBe(1);
+    expect(result?.patterns.sampleCount).toBe(AI_BOT_TICK_WINDOW);
   });
 
   it('does not create an unbounded history or accept an invalid quote', () => {
