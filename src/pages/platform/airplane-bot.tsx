@@ -11,12 +11,13 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 type Strategy = 'OVER'|'UNDER'|'RISE'|'FALL'|'ONLY_UP'|'ONLY_DOWN'|'EVEN'|'ODD';
 type Row = { enabled:boolean; strategy:Strategy; market:string; barrier:string; ticks:number; stake:string; martingale:boolean; stopLoss:string; targetProfit:string; excludedDigits:number[] };
 type RunStage = 'parked'|'taxi'|'airborne'|'crashed';
-type ContractResult = { row:number; strategy:Strategy; market:string; pnl:number; status:string; contractId:string };
+type ContractResult = { row:number; strategy:Strategy; market:string; pnl:number; status:string; contractId:string; digit?:number };
+type LiveDigitRecord = { id:string; market:string; digit:number; epoch:number; signal:'green'|'red'|'excluded'; status:'watching'|'auto-purchasing'|'won'|'lost'; pnl?:number };
 type ContinuousSession = { rows:(Row & {_rowIndex:number})[]; cursor:number; rowNet:Map<number,number>; stopped:Set<number>; stopRequested:boolean; startedAt:number };
 type Batch = {
  rows:Row[]; proposals:Map<number,any>; proposalErrors:string[]; proposalReqs:Map<number,number>;
  buyReqs:Map<number,number>; buyReplies:Set<number>; contractRows:Map<string,number>;
- settled:Set<string>; results:ContractResult[]; hadAmbiguousBuy:boolean; startedAt:number;
+ settled:Set<string>; results:ContractResult[]; hadAmbiguousBuy:boolean; startedAt:number; signalId:string|null; signalDigit:number|null;
 };
 const choices: {value:Strategy;label:string}[]=[
  {value:'OVER',label:'Over'},{value:'UNDER',label:'Under'},{value:'RISE',label:'Rise'},
@@ -56,12 +57,14 @@ export default function AirplaneBot() {
  const [connecting,setConnecting]=useState(false);
  const [error,setError]=useState('');
  const [muted,setMuted]=useState(false);
- const [sessionNet,setSessionNet]=useState(()=>readJson('seven7_airplane_net_'+accountMode,0));
- const [lossStreak,setLossStreak]=useState(()=>readJson('seven7_airplane_losses_'+accountMode,0));
- const [runCount,setRunCount]=useState(()=>readJson('seven7_airplane_flights_'+accountMode,0));
+ const [sessionNet,setSessionNet]=useState(0);
+ const [lossStreak,setLossStreak]=useState(0);
+ const [runCount,setRunCount]=useState(0);
  const [results,setResults]=useState<ContractResult[]>([]);
+ const [historyOpen,setHistoryOpen]=useState(false);
+ const [liveDigits,setLiveDigits]=useState<LiveDigitRecord[]>([]);
  const [digitStats,setDigitStats]=useState<Record<string,ReturnType<typeof summarizeAiBotDigits>>>({});
- const [martingaleLosses,setMartingaleLosses]=useState<number[]>(()=>readJson('seven7_airplane_martingale_'+accountMode,Array(8).fill(0)));
+ const [martingaleLosses,setMartingaleLosses]=useState<number[]>(Array(8).fill(0));
  const [turbo,setTurbo]=useState(0);
  const [manualReview,setManualReview]=useState(false);
  const [riskStopped,setRiskStopped]=useState(()=>readJson('seven7_airplane_risk_stopped_'+accountMode,false));
@@ -73,6 +76,7 @@ export default function AirplaneBot() {
  const busyRef=useRef(false);
  const phaseRef=useRef<'idle'|'waiting-tick'|'proposals'|'buys'|'settling'>('idle');
  const batchRef=useRef<Batch|null>(null);
+ const activeSignalRef=useRef<{id:string;digit:number}|null>(null);
  const sessionRef=useRef<ContinuousSession|null>(null);
  const digitSamplesRef=useRef<Map<string,DigitSample[]>>(new Map());
  const lastTickEpochRef=useRef<Map<string,number>>(new Map());
@@ -117,7 +121,8 @@ export default function AirplaneBot() {
   const losses=martingaleRef.current[row._rowIndex]||0;
   const stake=Number((Number(row.stake)*(row.martingale?Math.pow(1.5,losses):1)).toFixed(2));
   if(!Number.isFinite(stake)||stake<=0||balanceRef.current===null||stake>balanceRef.current){failSafe('The next contract stake exceeds available balance. Continuous session safely stopped.',false);return;}
-  const batch:Batch={rows:[{...row,stake:String(stake)}],proposals:new Map(),proposalErrors:[],proposalReqs:new Map(),buyReqs:new Map(),buyReplies:new Set(),contractRows:new Map(),settled:new Set(),results:[],hadAmbiguousBuy:false,startedAt:Date.now()};
+  const signal=activeSignalRef.current;
+  const batch:Batch={rows:[{...row,stake:String(stake)}],proposals:new Map(),proposalErrors:[],proposalReqs:new Map(),buyReqs:new Map(),buyReplies:new Set(),contractRows:new Map(),settled:new Set(),results:[],hadAmbiguousBuy:false,startedAt:Date.now(),signalId:signal?.id||null,signalDigit:signal?.digit??null};
   batchRef.current=batch;phaseRef.current='proposals';setStatus('Green digit confirmed · requesting one fresh Deriv quote…');setRunStage('taxi');
   const req=++reqIdRef.current;batch.proposalReqs.set(req,0);const c=contractFor(row);
   try{const payload:Record<string,unknown>={proposal:1,amount:stake,basis:'stake',contract_type:c.contract_type,currency:accountRef.current?.currency||'USD',duration:c.duration,duration_unit:'t',underlying_symbol:row.market,req_id:req};if('barrier'in c)payload.barrier=c.barrier;send(payload);}
@@ -135,7 +140,8 @@ export default function AirplaneBot() {
   if(rowRisk.stopped)session.stopped.add(originalRow);
   const nextNet=netRef.current+result.pnl;netRef.current=nextNet;setSessionNet(nextNet);
   const nextLoss=result.pnl<0?lossRef.current+1:result.pnl>0?0:lossRef.current;lossRef.current=nextLoss;setLossStreak(nextLoss);
-  setResults(old=>[result,...old].slice(0,40));setRunCount(n=>n+1);
+  setResults(old=>[result,...old].slice(0,100));setRunCount(n=>n+1);
+  if(batch.signalId){setLiveDigits(old=>old.map(item=>item.id===batch.signalId?{...item,status:result.pnl>0?'won':'lost',pnl:result.pnl}:item));activeSignalRef.current=null;}
   const updated=[...martingaleRef.current];if(sourceRow.martingale)updated[originalRow]=result.pnl<0?updated[originalRow]+1:result.pnl>0?0:updated[originalRow];martingaleRef.current=updated;setMartingaleLosses(updated);
   if(result.pnl>0&&!mutedRef.current){try{const audio=winAudioRef.current||new Audio('/sounds/win.mp3');winAudioRef.current=audio;audio.currentTime=0;audio.muted=false;void audio.play().catch(()=>{});}catch{/* optional sound */}}
   const sl=Number(riskSettingsRef.current.stopLoss),tp=Number(riskSettingsRef.current.takeProfit),crash=nextLoss>=Number(riskSettingsRef.current.crashAfter);
@@ -170,7 +176,10 @@ export default function AirplaneBot() {
     const pip=Number(tick.pip_size);if(!Number.isInteger(pip)||pip<0||pip>10)return;
     const processed=runAiBotBackgroundEngines({quote:Number(tick.quote),pipSize:pip,epoch,previousSamples:digitSamplesRef.current.get(market)||[]});if(!processed)return;
     const {digit,samples,summary}=processed;digitSamplesRef.current.set(market,samples);setDigitStats(old=>({...old,[market]:summary}));if(summary.ready&&phaseRef.current==='waiting-tick')clearTimeoutRef();
-    const session=sessionRef.current;if(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested){const row=session.rows[session.cursor];if(row?.market===market&&processed.greenEntry&&isAiBotGreenEntry(digit,summary.green,row.excludedDigits||[]))launchNextTrade(session.cursor);}
+    const session=sessionRef.current;const row=session?.rows[session.cursor];const eligible=!!(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested&&row?.market===market&&processed.greenEntry&&isAiBotGreenEntry(digit,summary.green,row.excludedDigits||[]));
+    const signalId=market+':'+epoch;const signal:LiveDigitRecord={id:signalId,market,digit,epoch,signal:eligible?'green':(summary.green.includes(digit)?'green':(row?.market===market&&(row.excludedDigits||[]).includes(digit)?'excluded':'red')),status:eligible?'auto-purchasing':'watching'};
+    setLiveDigits(old=>[signal,...old.filter(item=>item.id!==signalId)].slice(0,30));
+    if(eligible&&session){activeSignalRef.current={id:signalId,digit};launchNextTrade(session.cursor);}
    }
    if(msg.msg_type==='balance'){const value=Number(msg.balance?.balance);if(Number.isFinite(value)){balanceRef.current=value;setBalance(value);}}
    if(msg.msg_type==='portfolio'){const open=(msg.portfolio?.contracts||[]).filter((c:any)=>c.is_expired===0||c.is_sold===0);setReady(open.length===0&&!busyRef.current&&!manualRef.current);if(open.length){setManualReview(true);setRiskStopped(true);setError('An existing open contract was found. Review it in Deriv before starting a run.');}}
@@ -206,7 +215,7 @@ export default function AirplaneBot() {
     const batch=batchRef.current,contract=msg.proposal_open_contract;if(!batch||!contract||!contract.is_sold)return;
     const id=String(contract.contract_id||'');if(!id||batch.settled.has(id))return;
     const index=batch.contractRows.get(id);if(index===undefined)return;
-    const pnl=Number(contract.profit||0);batch.settled.add(id);batch.results.push({row:Number((batch.rows[index] as any)._rowIndex??index),strategy:batch.rows[index].strategy,market:batch.rows[index].market,pnl,status:String(contract.status|| (pnl>0?'won':pnl<0?'lost':'settled')),contractId:id});
+    const pnl=Number(contract.profit||0);batch.settled.add(id);batch.results.push({row:Number((batch.rows[index] as any)._rowIndex??index),strategy:batch.rows[index].strategy,market:batch.rows[index].market,pnl,status:String(contract.status|| (pnl>0?'won':pnl<0?'lost':'settled')),contractId:id,digit:batch.signalDigit??undefined});
     if(msg.subscription?.id)try{send({forget:msg.subscription.id});}catch{/* socket may be closing */}
     setStatus('Settled '+batch.settled.size+' of '+batch.contractRows.size+' contracts in this execution batch…');
     if(batch.settled.size===batch.contractRows.size){if(batch.hadAmbiguousBuy){setManualReview(true);setRiskStopped(true);setError('A batch purchase acknowledgement was uncertain. Confirm all contracts in Deriv history before another run.');}finishBatch();}
@@ -223,7 +232,7 @@ export default function AirplaneBot() {
  const authorize=async()=>{setConnecting(true);setError('');try{sessionStorage.setItem('seven7_strategy_return_to','/airplane-bot');await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(cause){setConnecting(false);setError(cause instanceof Error?cause.message:'Could not start Deriv authorization.');}};
  const updateRow=(index:number,patch:Partial<Row>)=>setRows(old=>old.map((row,i)=>i===index?{...row,...patch}:row));
  const toggleExcludedDigit=(market:string,digit:number,ignored:boolean)=>{const current=rowsRef.current.find(row=>row.enabled&&row.market===market)?.excludedDigits||[];const excluded=ignored?[...new Set([...current,digit])]:current.filter(item=>item!==digit);const nextRows=rowsRef.current.map(row=>row.enabled&&row.market===market?{...row,excludedDigits:excluded}:row);rowsRef.current=nextRows;setRows(nextRows);const session=sessionRef.current;if(session)session.rows=session.rows.map(row=>row.market===market?{...row,excludedDigits:excluded}:row);};
- const changeMode=(mode:'demo'|'real')=>{if(busyRef.current||manualRef.current)return;const r=readJson('seven7_airplane_risk_stopped_'+mode,false),c=readJson('seven7_airplane_crashed_'+mode,false);setAccountMode(mode);localStorage.setItem('seven7_airplane_mode',JSON.stringify(mode));netRef.current=0;lossRef.current=0;martingaleRef.current=Array(8).fill(0);riskRef.current=r;setSessionNet(0);setLossStreak(0);setRunCount(0);setMartingaleLosses(Array(8).fill(0));setResults([]);setRiskStopped(r);setStage(c?'crashed':'parked');setReady(false);setAccount(null);setBalance(null);socketRef.current?.close();socketRef.current=null;setConnected(false);setStatus('Reconnect Deriv to the selected account type. Previous run totals cleared.');};
+ const changeMode=(mode:'demo'|'real')=>{if(busyRef.current||manualRef.current)return;const r=readJson('seven7_airplane_risk_stopped_'+mode,false),c=readJson('seven7_airplane_crashed_'+mode,false);setAccountMode(mode);localStorage.setItem('seven7_airplane_mode',JSON.stringify(mode));netRef.current=0;lossRef.current=0;martingaleRef.current=Array(8).fill(0);riskRef.current=r;setSessionNet(0);setLossStreak(0);setRunCount(0);setMartingaleLosses(Array(8).fill(0));setResults([]);setLiveDigits([]);activeSignalRef.current=null;setRiskStopped(r);setStage(c?'crashed':'parked');setReady(false);setAccount(null);setBalance(null);socketRef.current?.close();socketRef.current=null;setConnected(false);setStatus('Reconnect Deriv to the selected account type. Previous run totals cleared.');};
  const startRun=()=>{
   if(busyRef.current||stage==='crashed'||riskStopped||manualReview)return;
   if(lossStreak>=Number(crashAfter)){setStage('crashed');setError('Consecutive losing contract limit reached. Restart the AI dashboard manually.');return;}
@@ -233,15 +242,15 @@ export default function AirplaneBot() {
   if(chosen.some(row=>!Number.isFinite(Number(row.stake))||Number(row.stake)<=0||!(Number(row.stopLoss)>0)||!(Number(row.targetProfit)>0))){setError('Every selected contract needs a positive stake, individual stop-loss and target profit.');setSettingsOpen(true);return;}
   if(chosen.some(row=>(row.strategy==='OVER'&&(Number(row.barrier)<0||Number(row.barrier)>8))||(row.strategy==='UNDER'&&(Number(row.barrier)<1||Number(row.barrier)>9)))){setError('Over barrier must be 0–8 and Under barrier must be 1–9.');setSettingsOpen(true);return;}
   if(!(Number(stopLoss)>0)||!(Number(takeProfit)>0)){setError('Set positive overall session stop-loss and take-profit amounts.');setSettingsOpen(true);return;}
-  setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setError('');
+  setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;setError('');
   primeWinAudio();sessionRef.current={rows:chosen,cursor:0,rowNet:new Map(),stopped:new Set(),stopRequested:false,startedAt:Date.now()};
   clearTickSubscriptions();digitSamplesRef.current.clear();lastTickEpochRef.current.clear();setDigitStats({});batchRef.current=null;busyRef.current=true;phaseRef.current='waiting-tick';setError('');setResults([]);setStatus('Continuous session started · waiting for a fresh eligible live digit.');setRunStage('airborne');beep(430,.14);
   try{for(const market of [...new Set(chosen.map(row=>row.market))]){const req=++reqIdRef.current;tickRequestMarketsRef.current.set(req,market);send({ticks:market,subscribe:1,req_id:req});}}
   catch(cause){failSafe(cause instanceof Error?cause.message:'Could not subscribe to live ticks.',false);return;}
   timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='waiting-tick'&&[...new Set(chosen.map(row=>row.market))].some(market=>!summarizeAiBotDigits(digitSamplesRef.current.get(market)||[]).ready))failSafe('No complete live digit sample arrived within 20 seconds. Session stopped safely without a purchase.',false);},20000);
  };
- const resetAfterCrash=()=>{if(busyRef.current||manualReview)return;setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setRiskStopped(false);riskRef.current=false;localStorage.setItem('seven7_airplane_crashed_'+accountMode,'false');setStage('parked');setError('');setStatus('AI dashboard restarted · previous run profit and records cleared.');};
- const resetRisk=()=>{if(busyRef.current||manualReview)return;setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRiskStopped(false);riskRef.current=false;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setStage('parked');setError('');setStatus('Session risk limits reset manually.');};
+ const resetAfterCrash=()=>{if(busyRef.current||manualReview)return;setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;setRiskStopped(false);riskRef.current=false;localStorage.setItem('seven7_airplane_crashed_'+accountMode,'false');setStage('parked');setError('');setStatus('AI dashboard restarted · previous run profit and records cleared.');};
+ const resetRisk=()=>{if(busyRef.current||manualReview)return;setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRiskStopped(false);riskRef.current=false;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;setStage('parked');setError('');setStatus('Session risk limits reset manually.');};
  const enabledCount=rows.filter(r=>r.enabled).length;
  const currency=account?.currency||'USD';
  return <main className={'s7-airplane s7-airplane--'+stage+' s7-airplane--turbo-'+turbo}>
@@ -258,7 +267,9 @@ export default function AirplaneBot() {
 
   </section>
   <section className="s7-airplane__stats"><div><small>SESSION P/L</small><b className={sessionNet>0?'positive':sessionNet<0?'negative':''}>{money(sessionNet,currency)}</b></div><div><small>LOSING BATCHES</small><b>{lossStreak} / {crashAfter}</b></div><div><small>COMPLETED BATCHES</small><b>{runCount}</b></div><div><small>SELECTED CONTRACTS</small><b>{enabledCount}</b></div></section>
-  <section className="s7-airplane__actions"><button className="launch" onClick={startRun} disabled={busyRef.current||!connected||!ready||stage==='crashed'||riskStopped||manualReview}>▶ START AI</button><button onClick={()=>{const session=sessionRef.current;if(session){session.stopRequested=true;if(phaseRef.current==='waiting-tick'){busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;clearTimeoutRef();clearTickSubscriptions();setReady(true);setRunStage('parked');setStatus('STOP confirmed · no further contracts will be opened.');}else setStatus('STOP requested · current proposal/purchase/contract will resolve safely, then execution will halt.');}else{setStatus('AI dashboard parked by user.');setRunStage('parked');}}}>STOP</button><button onClick={()=>setSettingsOpen(true)}>SETTINGS</button>{riskStopped&&!manualReview&&<button onClick={resetRisk}>RESET SESSION LIMITS</button>}</section>
+  <section className="s7-airplane__actions"><button className="launch" onClick={startRun} disabled={busyRef.current||!connected||!ready||stage==='crashed'||riskStopped||manualReview}>▶ START AI</button><button onClick={()=>{const session=sessionRef.current;if(session){session.stopRequested=true;if(phaseRef.current==='waiting-tick'){busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;clearTimeoutRef();clearTickSubscriptions();setReady(true);setRunStage('parked');setStatus('STOP confirmed · no further contracts will be opened.');}else setStatus('STOP requested · current proposal/purchase/contract will resolve safely, then execution will halt.');}else{setStatus('AI dashboard parked by user.');setRunStage('parked');}}}>STOP</button><button onClick={()=>setHistoryOpen(true)}>TRADE HISTORY ({results.length})</button><button onClick={()=>setSettingsOpen(true)}>SETTINGS</button>{riskStopped&&!manualReview&&<button onClick={resetRisk}>RESET SESSION LIMITS</button>}</section>
+  <section className="s7-ai-outcomes"><header><b>LIVE DIGITS & TRADE OUTCOMES</b><small>Green = eligible frequency signal · final WIN/LOSS appears only after Deriv settlement.</small></header><div className="s7-ai-outcomes__grid">{liveDigits.slice(0,10).map(item=><article key={item.id} className={'digit '+item.signal+' '+item.status}><span>{item.market}</span><strong>{item.digit}</strong><small>{item.status==='auto-purchasing'?'AUTO PURCHASING…':item.status==='won'?'WIN 🏆':item.status==='lost'?'LOSS':item.signal==='green'?'GREEN SIGNAL':item.signal==='excluded'?'EXCLUDED':'RED SIGNAL'}</small>{item.pnl!==undefined&&<b className={item.pnl>=0?'positive':'negative'}>{money(item.pnl,currency)}</b>}</article>)}</div>{liveDigits.length===0&&<p>Live digits will appear here when the AI BOT receives fresh market ticks.</p>}</section>
+  {historyOpen&&<div className="s7-ai-history-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setHistoryOpen(false);}}><section className="s7-ai-history" role="dialog" aria-modal="true" aria-label="Trade history"><header><div><b>TRADE HISTORY</b><small>{results.length} confirmed settlements in this session</small></div><button onClick={()=>setHistoryOpen(false)}>×</button></header>{results.length===0?<p>No completed trades in this session yet.</p>:<div className="s7-airplane__result-list">{results.map((item,index)=><article key={item.contractId||index} className={item.pnl>0?'win':'loss'}><span><b>{item.market}</b> · {item.strategy} · {item.digit===undefined?'Digit —':'Digit '+item.digit}<small>Contract #{item.contractId}</small></span><strong>{item.pnl>0?'WIN 🏆':item.pnl<0?'LOSS':'BREAK-EVEN'} · {money(item.pnl,currency)}</strong></article>)}</div>}</section></div>}
   {error&&<p className="s7-airplane__error" role="alert">{error}</p>}
   {manualReview&&<p className="s7-airplane__warning">Manual review required. Check Deriv open contracts and contract history before any new run. Automatic retries are disabled. <button onClick={()=>{setManualReview(false);manualRef.current=false;setReady(connected);setStatus('Manual review acknowledged by user. Reset session limits if required.');}}>I CHECKED DERIV HISTORY — UNLOCK</button></p>}
   {settingsOpen&&<div className="s7-airplane__overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}><section className="s7-airplane__panel" role="dialog" aria-modal="true"><header><div><small>SEVEN 7 FLIGHT DECK</small><h2>AI settings</h2></div><button onClick={()=>setSettingsOpen(false)}>×</button></header><div className="s7-airplane__panel-body">
