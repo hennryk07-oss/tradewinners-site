@@ -22,13 +22,7 @@ type Batch = {
  buyReqs:Map<number,number>; buyReplies:Set<number>; contractRows:Map<string,number>;
  settled:Set<string>; results:ContractResult[]; hadAmbiguousBuy:boolean; startedAt:number; signalId:string|null; signalDigit:number|null;
 };
-const choices: {value:Strategy;label:string}[]=[
- {value:'OVER',label:'Over'},{value:'UNDER',label:'Under'},{value:'RISE',label:'Rise'},
- {value:'FALL',label:'Fall'},{value:'ONLY_UP',label:'Only Up'},{value:'ONLY_DOWN',label:'Only Down'},
- {value:'EVEN',label:'Even'},{value:'ODD',label:'Odd'}
-];
 const initialRows=():Row[]=>Array.from({length:8},(_,i)=>({enabled:i===0,strategy:'OVER',market:'R_100',barrier:'5',ticks:2,stake:'1.00',martingale:false,stopLoss:'5',targetProfit:'5',excludedDigits:[]}));
-const timed=(s:Strategy)=>['RISE','FALL','ONLY_UP','ONLY_DOWN'].includes(s);
 const contractFor=(row:Row)=> {
  switch(row.strategy) {
   case 'OVER': return {contract_type:'DIGITOVER',barrier:row.barrier,duration:1};
@@ -157,7 +151,7 @@ export default function AirplaneBot() {
   if(session.stopRequested){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage(crash?'crashed':'parked');setStatus('Session stopped safely · no further contracts will be opened.');return;}
   let next=-1;for(let step=1;step<=session.rows.length;step++){const candidate=(session.cursor+step)%session.rows.length;if(!session.stopped.has(session.rows[candidate]._rowIndex)){next=candidate;break;}}
   if(next<0){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('All selected contract types reached their individual limits · session complete.');return;}
-  session.cursor=next;phaseRef.current='waiting-tick';setRunStage('airborne');setStatus((rowRisk.stopped?'Contract '+(originalRow+1)+' reached its '+rowRisk.reason+' limit · ':'Contract settled · ')+'waiting for the next fresh green digit on '+session.rows[next].market+'.');
+  session.cursor=next;phaseRef.current='waiting-tick';setRunStage('airborne');setStatus((rowRisk.stopped?'Market batch '+(originalRow+1)+' reached its '+rowRisk.reason+' limit · ':'Dual batch settled · ')+'waiting for the next fresh 3, 4, 5 or 6 digit on '+session.rows[next].market+'.');
  },[clearTickSubscriptions,failSafe,stopSound]);
 
  const connectAccount=useCallback(async(selected:DerivAccount,token:string)=>{
@@ -184,7 +178,7 @@ export default function AirplaneBot() {
     for(const [requestId,requestedMarket] of tickRequestMarketsRef.current){if(requestedMarket===market)tickRequestMarketsRef.current.delete(requestId);}
     const pip=Number(tick.pip_size);if(!Number.isInteger(pip)||pip<0||pip>10)return;
     const processed=runAiBotBackgroundEngines({quote:Number(tick.quote),pipSize:pip,epoch,previousSamples:digitSamplesRef.current.get(market)||[]});if(!processed)return;
-    const {digit,samples,summary}=processed;digitSamplesRef.current.set(market,samples);setDigitStats(old=>({...old,[market]:summary}));if(summary.ready&&phaseRef.current==='waiting-tick')clearTimeoutRef();
+    const {digit,samples,summary}=processed;digitSamplesRef.current.set(market,samples);setDigitStats(old=>({...old,[market]:summary}));
     const session=sessionRef.current;const row=session?.rows[session.cursor];const target=analyzeAiBotSniperTarget({market,digit,epoch});const eligible=!!(session&&phaseRef.current==='waiting-tick'&&!session.stopRequested&&row?.market===market&&target.eligible);
     const signalId=market+':'+epoch;const signal:LiveDigitRecord={id:signalId,market,digit,epoch,signal:AI_BOT_TRIGGER_DIGITS.includes(digit)?'green':'red',status:eligible?'auto-purchasing':'watching'};
     setLiveDigits(old=>[signal,...old.filter(item=>item.id!==signalId)].slice(0,30));
@@ -248,7 +242,6 @@ export default function AirplaneBot() {
  useEffect(()=>{void restoreConnection();const listener=()=>{accountRef.current=null;void restoreConnection();};window.addEventListener('seven7-deriv-authorized',listener);return()=>{window.removeEventListener('seven7-deriv-authorized',listener);clearTimeoutRef();stopSound();socketRef.current?.close();socketRef.current=null;try{void soundRef.current?.close();}catch{/* ignore */}};},[restoreConnection,stopSound]);
  const authorize=async()=>{setConnecting(true);setError('');try{sessionStorage.setItem('seven7_strategy_return_to','/airplane-bot');await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});}catch(cause){setConnecting(false);setError(cause instanceof Error?cause.message:'Could not start Deriv authorization.');}};
  const updateRow=(index:number,patch:Partial<Row>)=>setRows(old=>old.map((row,i)=>i===index?{...row,...patch}:row));
- const toggleExcludedDigit=(market:string,digit:number,ignored:boolean)=>{const current=rowsRef.current.find(row=>row.enabled&&row.market===market)?.excludedDigits||[];const excluded=ignored?[...new Set([...current,digit])]:current.filter(item=>item!==digit);const nextRows=rowsRef.current.map(row=>row.enabled&&row.market===market?{...row,excludedDigits:excluded}:row);rowsRef.current=nextRows;setRows(nextRows);const session=sessionRef.current;if(session)session.rows=session.rows.map(row=>row.market===market?{...row,excludedDigits:excluded}:row);};
  const changeMode=(mode:'demo'|'real')=>{if(busyRef.current||manualRef.current)return;const r=readJson('seven7_airplane_risk_stopped_'+mode,false),c=readJson('seven7_airplane_crashed_'+mode,false);setAccountMode(mode);localStorage.setItem('seven7_airplane_mode',JSON.stringify(mode));netRef.current=0;lossRef.current=0;martingaleRef.current=Array(8).fill(0);riskRef.current=r;setSessionNet(0);setLossStreak(0);setRunCount(0);setMartingaleLosses(Array(8).fill(0));setResults([]);setLiveDigits([]);activeSignalRef.current=null;setRiskStopped(r);setStage(c?'crashed':'parked');setReady(false);setAccount(null);setBalance(null);socketRef.current?.close();socketRef.current=null;setConnected(false);setStatus('Reconnect Deriv to the selected account type. Previous run totals cleared.');};
  const startRun=()=>{
   if(busyRef.current||stage==='crashed'||riskStopped||manualReview)return;
@@ -264,7 +257,7 @@ export default function AirplaneBot() {
   clearTickSubscriptions();digitSamplesRef.current.clear();lastTickEpochRef.current.clear();setDigitStats({});batchRef.current=null;busyRef.current=true;phaseRef.current='waiting-tick';setError('');setResults([]);setStatus('Continuous session started · waiting for a fresh eligible live digit.');setRunStage('airborne');beep(430,.14);
   try{for(const market of [...new Set(chosen.map(row=>row.market))]){const req=++reqIdRef.current;tickRequestMarketsRef.current.set(req,market);send({ticks:market,subscribe:1,req_id:req});}}
   catch(cause){failSafe(cause instanceof Error?cause.message:'Could not subscribe to live ticks.',false);return;}
-  timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='waiting-tick'&&[...new Set(chosen.map(row=>row.market))].some(market=>!summarizeAiBotDigits(digitSamplesRef.current.get(market)||[]).ready))failSafe('No complete live digit sample arrived within 20 seconds. Session stopped safely without a purchase.',false);},20000);
+  /* No digit-history warm-up: a fresh eligible 3–6 tick can trigger immediately. */
  };
  const resetAfterCrash=()=>{if(busyRef.current||manualReview)return;setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;setRiskStopped(false);riskRef.current=false;localStorage.setItem('seven7_airplane_crashed_'+accountMode,'false');setStage('parked');setError('');setStatus('AI dashboard restarted · previous run profit and records cleared.');};
  const resetRisk=()=>{if(busyRef.current||manualReview)return;setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRiskStopped(false);riskRef.current=false;setRunCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setLiveDigits([]);activeSignalRef.current=null;setStage('parked');setError('');setStatus('Session risk limits reset manually.');};
