@@ -41,6 +41,6 @@ describe('AI BOT adaptive bounded recovery services',()=>{
     expect(recovered.netAfterRecovery).toBe(0.5);
     const failed=recordAiBotRecoveryPerformance(recovered.performance,{priorLoss:1,recoveryPnl:0.2});
     expect(failed.performance.failedAttempts).toBe(1);
-    expect(failed.performance.netRecoveryResult).toBe(-0.3);
+    expect(failed.performance.netRecoveryResult).toBeCloseTo(-0.3,10);
   });
 });
