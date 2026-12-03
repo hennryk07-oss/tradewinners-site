@@ -177,7 +177,7 @@ export default function AirplaneBot() {
     if(!msg.proposal?.id){batch.proposalErrors.push('Deriv returned an invalid proposal for contract '+(rowIndex+1));batch.proposals.set(rowIndex,null);}else batch.proposals.set(rowIndex,msg.proposal);
     if(batch.proposals.size===batch.rows.length){
      clearTimeoutRef();
-     if(sessionRef.current?.stopRequested){clearTickSubscriptions();batchRef.current=null;sessionRef.current=null;busyRef.current=false;phaseRef.current='idle';setReady(true);setRunStage('parked');setStatus('STOP confirmed before purchase · no contract was bought.');return;}
+     if(sessionRef.current?.stopRequested){if(sessionRef.current.completedTrades>0)setRunCount(n=>n+1);clearTickSubscriptions();batchRef.current=null;sessionRef.current=null;busyRef.current=false;phaseRef.current='idle';setReady(true);setRunStage('parked');setStatus('STOP confirmed before purchase · no contract was bought.');return;}
      if(batch.proposalErrors.length||batch.rows.some((_,i)=>!batch.proposals.get(i)?.id)){failSafe(batch.proposalErrors.join(' · ')||'At least one quote was invalid. No purchases were sent.',false);return;}
      const total=batch.rows.reduce((sum,row,i)=>sum+Number(batch.proposals.get(i).ask_price||0),0);
      if(balanceRef.current===null||total>balanceRef.current){failSafe('The combined batch stake exceeds the available balance. No purchases were sent.',false);return;}
