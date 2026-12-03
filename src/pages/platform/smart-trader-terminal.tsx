@@ -468,9 +468,13 @@ const SmartTrader = () => {
                 const pip = Number.isInteger(reportedPip) && reportedPip >= 0 && reportedPip <= 10 ? reportedPip : lastPipSize.current;
                 lastPipSize.current = pip;
                 const digit = digitFromQuote(quote, pip);
+                const tickEpoch = Number(data.tick.epoch);
+                if (!Number.isFinite(quote) || !Number.isInteger(tickEpoch) || tickEpoch <= 0) return;
+                const integrityTick = integrityGuard.current.observeTick({ symbol: tickSymbol, quote, epoch: tickEpoch, digit });
+                if (!integrityTick.accepted) return;
                 const previousDigit = previousLiveDigit.current;
                 previousLiveDigit.current = digit;
-                const sample = { quote, digit, epoch: Number(data.tick.epoch || 0) };
+                const sample = { quote, digit, epoch: tickEpoch };
                 samples.current = [...samples.current, sample].slice(-600);
                 if (speedBotMode) runSpeedBotBackgroundEngines(sample, samples.current, pip);
                 const activeOptions = latestOptions.current;
