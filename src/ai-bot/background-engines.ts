@@ -4,6 +4,7 @@ import {
   summarizeAiBotDigits,
   type DigitSample,
 } from './green-digit-engine';
+import { analyzeAiBotPatterns } from './execution-engines';
 
 /**
  * Background-only, event-driven services. They run once for each fresh Deriv
@@ -60,6 +61,7 @@ export function runAiBotBackgroundEngines(input: {
     samples,
     summary,
     repeatedTail,
+    patterns: analyzeAiBotPatterns(samples),
     greenEntry: summary.ready && summary.green.includes(digit),
   };
 }
