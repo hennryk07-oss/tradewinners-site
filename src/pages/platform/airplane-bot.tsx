@@ -117,19 +117,19 @@ export default function AirplaneBot() {
   const row=session.rows[rowIndex];if(!row||session.stopped.has(row._rowIndex))return;
   const losses=martingaleRef.current[row._rowIndex]||0;
   const stake=Number((Number(row.stake)*(recovery?1:(row.martingale?Math.pow(1.5,losses):1))).toFixed(2));
-  if(!Number.isFinite(stake)||stake<=0||balanceRef.current===null||stake>balanceRef.current){failSafe('The Over 2 stake exceeds the available balance. No purchase was sent.',false);return;}
+  if(!Number.isFinite(stake)||stake<=0||balanceRef.current===null||stake>balanceRef.current){failSafe('The AI BOT stake exceeds the available balance. No purchase was sent.',false);return;}
   const signal=activeSignalRef.current;
   const legs=recovery?[{...row,stake:String(stake),strategy:recovery.strategy,ticks:1}]:createAiBotOver2ExecutionPlan({...row,stake:String(stake)});
   const batch:Batch={rows:legs,signalEpoch:signal?.epoch??null,proposals:new Map(),proposalErrors:[],proposalReqs:new Map(),buyReqs:new Map(),buyReplies:new Set(),contractRows:new Map(),settled:new Set(),results:[],hadAmbiguousBuy:false,startedAt:Date.now(),signalId:signal?.id||null,signalDigit:signal?.digit??null};
   batchRef.current=batch;phaseRef.current='proposals';setStatus(recovery?'Recovery selected '+recovery.strategy+' · requesting one fresh 1-tick quote…':'Sniper locked entry digit '+signal?.digit+' · requesting one Over 2 quote…');setRunStage('taxi');
   try{batch.rows.forEach((leg,index)=>{const req=++reqIdRef.current;batch.proposalReqs.set(req,index);const c=contractFor(leg);const payload:Record<string,unknown>={proposal:1,amount:stake,basis:'stake',contract_type:c.contract_type,currency:accountRef.current?.currency||'USD',duration:c.duration,duration_unit:'t',underlying_symbol:leg.market,req_id:req};if('barrier'in c)payload.barrier=c.barrier;send(payload);});}
-  catch(cause){failSafe(cause instanceof Error?cause.message:'Could not request the Over 2 quote.',false);return;}
+  catch(cause){failSafe(cause instanceof Error?cause.message:'Could not request the AI BOT contract quote.',false);return;}
   timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='proposals')failSafe('Deriv quote timed out. Session stopped; no purchase was sent.',false);},15000);
  },[send,failSafe]);
 
  const finishBatch=useCallback(()=>{
   const batch=batchRef.current,session=sessionRef.current;if(!batch||!session||batch.settled.size!==batch.contractRows.size)return;
-  clearTimeoutRef();stopSound();if(batch.results.length!==1){failSafe('The Over 2 execution did not return its confirmed settlement. Review Deriv history.',true);return;}
+  clearTimeoutRef();stopSound();if(batch.results.length!==1){failSafe('The AI BOT execution did not return its confirmed settlement. Review Deriv history.',true);return;}
   const batchPnl=batch.results.reduce((sum,result)=>sum+result.pnl,0);
   const wasRecovery=batch.rows[0]?.strategy==='EVEN'||batch.rows[0]?.strategy==='ODD';
   const originalRow=Number((batch.rows[0] as any)._rowIndex??session.rows[session.cursor]._rowIndex);
@@ -316,7 +316,7 @@ export default function AirplaneBot() {
    </div><label className="martingale"><input type="checkbox" checked={r.martingale} disabled={busyRef.current} onChange={e=>updateRow(i,{martingale:e.target.checked})}/> Martingale · 1.5× <span>{r.martingale?'ON':'OFF'} · losses {martingaleLosses[i]||0}</span></label></article>)}
    <section className="digit-frequency"><b>LIVE DIGIT RECOGNITION · 0–2 RED / 3–9 GREEN</b><small>Only fresh digit 0 or 1 triggers the primary Over 2 contract. After a confirmed loss, the recovery picker reviews exactly 10 new ticks and considers one Even or Odd contract only when at least 7 of 10 observations share that parity. Recovery uses the base stake, never a loss-chasing multiplier.</small>{[...new Set(rows.filter(r=>r.enabled).map(r=>r.market))].map(market=>{const summary=digitStats[market];return <div key={market}><small>{market} · {summary?.sampleCount||0}/10 ticks</small><div className="digit-frequency__bars">{Array.from({length:10},(_,digit)=><label key={digit} className={digit<=2?'red':'green'}><span>{digit}</span><small>{summary?.counts.find(x=>x.digit===digit)?.count||0}</small></label>)}</div></div>;})}</section>
    <div className="risk"><label>Number of runs<input type="number" min="1" max="1000" value={runLimit} disabled={busyRef.current} onChange={e=>setRunLimit(Math.max(1,Math.min(1000,Math.floor(Number(e.target.value)||1))))}/></label><label>Session stop loss<input type="number" min="0.01" value={stopLoss} disabled={busyRef.current} onChange={e=>setStopLoss(e.target.value)}/></label><label>Session take profit<input type="number" min="0.01" value={takeProfit} disabled={busyRef.current} onChange={e=>setTakeProfit(e.target.value)}/></label><label>Crash after<select value={crashAfter} disabled={busyRef.current} onChange={e=>setCrashAfter(e.target.value)}><option value="3">3 consecutive losing runs</option><option value="4">4 consecutive losing runs</option></select></label><label className="mute"><input type="checkbox" checked={muted} onChange={e=>setMuted(e.target.checked)}/> Mute sound effects</label></div>
-   <p className="disclaimer">Each eligible live tick requests one fresh Deriv DIGITOVER proposal with barrier 2 and 1-tick duration. The proposal and purchase are validated through the existing trade-integrity and risk checks. Python background analysis is observational only and never blocks the live entry. Execution depends on Deriv availability, account balance and network latency; fills and profit are not guaranteed.</p>
+   <p className="disclaimer">A fresh digit 0 or 1 requests one DIGITOVER proposal (barrier 2, 1 tick). After the first confirmed loss in a losing streak, one recovery evaluation may select DIGITEVEN or DIGITODD (1 tick) from 10 subsequent fresh ticks when at least 7 show the same parity. Recovery uses the base stake and will not repeat after a recovery loss. Every proposal and purchase is validated through the existing trade-integrity and risk checks. Recent digit frequencies are descriptive, not predictive; execution and profit are not guaranteed.</p>
    {error&&<p className="s7-airplane__error">{error}</p>}
   </div><footer><button onClick={()=>setSettingsOpen(false)}>SAVE SETTINGS</button></footer></section></div>}
  </main>;
