@@ -1,3 +1,4 @@
+import { describe, expect, it } from '@jest/globals';
 import { analyzeAiBotPatterns, analyzeAiBotSniperTarget, createAiBotDualExecutionPlan, lockAiBotSniperSignal } from './execution-engines';
 describe('AI BOT dual execution and sniper engines',()=>{
  const row={market:'R_100',stake:'1.00',stopLoss:'5',targetProfit:'5',martingale:false,enabled:true,excludedDigits:[],ticks:1};
