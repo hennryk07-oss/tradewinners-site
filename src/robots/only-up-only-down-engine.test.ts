@@ -1,10 +1,10 @@
 import { createOnlyUpDownContracts } from './only-up-only-down-engine';
 
 describe('OnlyUp / OnlyDown execution engine', () => {
-  it('creates matching CALL and PUT legs for one paired entry', () => {
+  it('creates RUNHIGH and RUNLOW contracts for one paired entry', () => {
     expect(createOnlyUpDownContracts({ market: 'R_100', stake: 2, duration: 5 })).toEqual([
-      { side: 'up', contract_type: 'CALL', market: 'R_100', stake: 2, duration: 5, duration_unit: 't' },
-      { side: 'down', contract_type: 'PUT', market: 'R_100', stake: 2, duration: 5, duration_unit: 't' },
+      { side: 'up', contract_type: 'RUNHIGH', market: 'R_100', stake: 2, duration: 5, duration_unit: 't' },
+      { side: 'down', contract_type: 'RUNLOW', market: 'R_100', stake: 2, duration: 5, duration_unit: 't' },
     ]);
   });
   it('rejects one tick and durations above seven ticks', () => {
