@@ -18,6 +18,7 @@ import { type HybridAIAnalysisSnapshot } from '@/flash-bot/intelligence/hybrid-a
 import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligence/speed-bot-execution-engine';
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
+import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
 import TargetProfitCelebration from './target-profit-celebration';
@@ -80,6 +81,7 @@ const SmartTrader = () => {
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
+    const integrityGuard = useRef(new TradeIntegrityGuard());
     const running = useRef(false);
     const pendingProposal = useRef(false);
     const pendingProposalId = useRef(0);
