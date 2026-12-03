@@ -11,7 +11,7 @@ type Strategy = 'OVER'|'UNDER'|'RISE'|'FALL'|'ONLY_UP'|'ONLY_DOWN'|'EVEN'|'ODD';
 type Row = { enabled:boolean; strategy:Strategy; market:string; barrier:string; ticks:number; stake:string; martingale:boolean; stopLoss:string; targetProfit:string; excludedDigits:number[] };
 type RunStage = 'parked'|'taxi'|'airborne'|'crashed';
 type ContractResult = { row:number; strategy:Strategy; market:string; pnl:number; status:string; contractId:string };
-type ContinuousSession = { rows:(Row & {_rowIndex:number})[]; cursor:number; rowNet:Map<number,number>; stopped:Set<number>; stopRequested:boolean; completedTrades:number; startedAt:number };
+type ContinuousSession = { rows:(Row & {_rowIndex:number})[]; cursor:number; rowNet:Map<number,number>; stopped:Set<number>; stopRequested:boolean; startedAt:number };
 type Batch = {
  rows:Row[]; proposals:Map<number,any>; proposalErrors:string[]; proposalReqs:Map<number,number>;
  buyReqs:Map<number,number>; buyReplies:Set<number>; contractRows:Map<string,number>;
@@ -128,22 +128,22 @@ export default function AirplaneBot() {
   const batch=batchRef.current,session=sessionRef.current;if(!batch||!session||batch.settled.size!==batch.contractRows.size)return;
   clearTimeoutRef();stopSound();const result=batch.results[0];if(!result){failSafe('A contract settled without a usable result. Review Deriv history.',true);return;}
   const originalRow=Number((batch.rows[0] as any)._rowIndex??session.rows[session.cursor]._rowIndex);
-  session.completedTrades+=1;const rowNet=(session.rowNet.get(originalRow)||0)+result.pnl;session.rowNet.set(originalRow,rowNet);
+  const rowNet=(session.rowNet.get(originalRow)||0)+result.pnl;session.rowNet.set(originalRow,rowNet);
   const sourceRow=session.rows.find(r=>r._rowIndex===originalRow)!;
   const rowRisk=evaluateAiBotContractRisk({net:rowNet,stopLoss:Number(sourceRow.stopLoss),targetProfit:Number(sourceRow.targetProfit),stopped:session.stopped.has(originalRow)});
   if(rowRisk.stopped)session.stopped.add(originalRow);
   const nextNet=netRef.current+result.pnl;netRef.current=nextNet;setSessionNet(nextNet);
   const nextLoss=result.pnl<0?lossRef.current+1:result.pnl>0?0:lossRef.current;lossRef.current=nextLoss;setLossStreak(nextLoss);
-  setResults(old=>[result,...old].slice(0,40));
+  setResults(old=>[result,...old].slice(0,40));setRunCount(n=>n+1);
   const updated=[...martingaleRef.current];if(sourceRow.martingale)updated[originalRow]=result.pnl<0?updated[originalRow]+1:result.pnl>0?0:updated[originalRow];martingaleRef.current=updated;setMartingaleLosses(updated);
   if(result.pnl>0&&!mutedRef.current){try{const audio=winAudioRef.current||new Audio('/sounds/win.mp3');winAudioRef.current=audio;audio.currentTime=0;audio.muted=false;void audio.play().catch(()=>{});}catch{/* optional sound */}}
   const sl=Number(riskSettingsRef.current.stopLoss),tp=Number(riskSettingsRef.current.takeProfit),crash=nextLoss>=Number(riskSettingsRef.current.crashAfter);
   if((Number.isFinite(sl)&&sl>0&&nextNet<=-sl)||(Number.isFinite(tp)&&tp>0&&nextNet>=tp)){riskRef.current=true;setRiskStopped(true);session.stopRequested=true;}
   if(crash){setRunStage('crashed');session.stopRequested=true;}
   batchRef.current=null;
-  if(session.stopRequested){setRunCount(n=>n+1);clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage(crash?'crashed':'parked');setStatus('Session stopped safely · no further contracts will be opened.');return;}
+  if(session.stopRequested){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage(crash?'crashed':'parked');setStatus('Session stopped safely · no further contracts will be opened.');return;}
   let next=-1;for(let step=1;step<=session.rows.length;step++){const candidate=(session.cursor+step)%session.rows.length;if(!session.stopped.has(session.rows[candidate]._rowIndex)){next=candidate;break;}}
-  if(next<0){setRunCount(n=>n+1);clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('All selected contract types reached their individual limits · session complete.');return;}
+  if(next<0){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('All selected contract types reached their individual limits · session complete.');return;}
   session.cursor=next;phaseRef.current='waiting-tick';setRunStage('airborne');setStatus((rowRisk.stopped?'Contract '+(originalRow+1)+' reached its '+rowRisk.reason+' limit · ':'Contract settled · ')+'waiting for the next fresh green digit on '+session.rows[next].market+'.');
  },[clearTickSubscriptions,failSafe,stopSound]);
 
@@ -177,7 +177,7 @@ export default function AirplaneBot() {
     if(!msg.proposal?.id){batch.proposalErrors.push('Deriv returned an invalid proposal for contract '+(rowIndex+1));batch.proposals.set(rowIndex,null);}else batch.proposals.set(rowIndex,msg.proposal);
     if(batch.proposals.size===batch.rows.length){
      clearTimeoutRef();
-     if(sessionRef.current?.stopRequested){if(sessionRef.current.completedTrades>0)setRunCount(n=>n+1);clearTickSubscriptions();batchRef.current=null;sessionRef.current=null;busyRef.current=false;phaseRef.current='idle';setReady(true);setRunStage('parked');setStatus('STOP confirmed before purchase · no contract was bought.');return;}
+     if(sessionRef.current?.stopRequested){clearTickSubscriptions();batchRef.current=null;sessionRef.current=null;busyRef.current=false;phaseRef.current='idle';setReady(true);setRunStage('parked');setStatus('STOP confirmed before purchase · no contract was bought.');return;}
      if(batch.proposalErrors.length||batch.rows.some((_,i)=>!batch.proposals.get(i)?.id)){failSafe(batch.proposalErrors.join(' · ')||'At least one quote was invalid. No purchases were sent.',false);return;}
      const total=batch.rows.reduce((sum,row,i)=>sum+Number(batch.proposals.get(i).ask_price||0),0);
      if(balanceRef.current===null||total>balanceRef.current){failSafe('The combined batch stake exceeds the available balance. No purchases were sent.',false);return;}
@@ -230,7 +230,7 @@ export default function AirplaneBot() {
   if(chosen.some(row=>!Number.isFinite(Number(row.stake))||Number(row.stake)<=0||!(Number(row.stopLoss)>0)||!(Number(row.targetProfit)>0))){setError('Every selected contract needs a positive stake, individual stop-loss and target profit.');setSettingsOpen(true);return;}
   if(chosen.some(row=>(row.strategy==='OVER'&&(Number(row.barrier)<0||Number(row.barrier)>8))||(row.strategy==='UNDER'&&(Number(row.barrier)<1||Number(row.barrier)>9)))){setError('Over barrier must be 0–8 and Under barrier must be 1–9.');setSettingsOpen(true);return;}
   if(!(Number(stopLoss)>0)||!(Number(takeProfit)>0)){setError('Set positive overall session stop-loss and take-profit amounts.');setSettingsOpen(true);return;}
-  primeWinAudio();sessionRef.current={rows:chosen,cursor:0,rowNet:new Map(),stopped:new Set(),stopRequested:false,completedTrades:0,startedAt:Date.now()};
+  primeWinAudio();sessionRef.current={rows:chosen,cursor:0,rowNet:new Map(),stopped:new Set(),stopRequested:false,startedAt:Date.now()};
   clearTickSubscriptions();digitSamplesRef.current.clear();lastTickEpochRef.current.clear();setDigitStats({});batchRef.current=null;busyRef.current=true;phaseRef.current='waiting-tick';setError('');setResults([]);setStatus('Continuous session started · building a bounded 120-tick window. Top three observed digits are green; others are red.');setRunStage('airborne');beep(430,.14);
   try{for(const market of [...new Set(chosen.map(row=>row.market))]){const req=++reqIdRef.current;tickRequestMarketsRef.current.set(req,market);send({ticks:market,subscribe:1,req_id:req});}}
   catch(cause){failSafe(cause instanceof Error?cause.message:'Could not subscribe to live ticks.',false);return;}
@@ -254,7 +254,7 @@ export default function AirplaneBot() {
    <div className="s7-airplane__caption"><b>{stage==='taxi'?'AI PREPARING EXECUTION':stage==='airborne'?'AI EXECUTING SELECTED CONTRACTS':stage==='crashed'?'AI EXECUTION PAUSED':'AI BOT READY'}</b><span>{status}</span></div>
   </section>
   <section className="s7-airplane__stats"><div><small>SESSION P/L</small><b className={sessionNet>0?'positive':sessionNet<0?'negative':''}>{money(sessionNet,currency)}</b></div><div><small>LOSING BATCHES</small><b>{lossStreak} / {crashAfter}</b></div><div><small>COMPLETED BATCHES</small><b>{runCount}</b></div><div><small>SELECTED CONTRACTS</small><b>{enabledCount}</b></div></section>
-  <section className="s7-airplane__actions"><button className="launch" onClick={startRun} disabled={busyRef.current||!connected||!ready||stage==='crashed'||riskStopped||manualReview}>▶ START AI</button><button onClick={()=>{const session=sessionRef.current;if(session){session.stopRequested=true;if(phaseRef.current==='waiting-tick'){busyRef.current=false;phaseRef.current='idle';if(session.completedTrades>0)setRunCount(n=>n+1);sessionRef.current=null;clearTimeoutRef();clearTickSubscriptions();setReady(true);setRunStage('parked');setStatus('STOP confirmed · no further contracts will be opened.');}else setStatus('STOP requested · current proposal/purchase/contract will resolve safely, then execution will halt.');}else{setStatus('AI dashboard parked by user.');setRunStage('parked');}}}>STOP</button><button onClick={()=>setSettingsOpen(true)}>SETTINGS</button>{riskStopped&&!manualReview&&<button onClick={resetRisk}>RESET SESSION LIMITS</button>}</section>
+  <section className="s7-airplane__actions"><button className="launch" onClick={startRun} disabled={busyRef.current||!connected||!ready||stage==='crashed'||riskStopped||manualReview}>▶ START AI</button><button onClick={()=>{const session=sessionRef.current;if(session){session.stopRequested=true;if(phaseRef.current==='waiting-tick'){busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;clearTimeoutRef();clearTickSubscriptions();setReady(true);setRunStage('parked');setStatus('STOP confirmed · no further contracts will be opened.');}else setStatus('STOP requested · current proposal/purchase/contract will resolve safely, then execution will halt.');}else{setStatus('AI dashboard parked by user.');setRunStage('parked');}}}>STOP</button><button onClick={()=>setSettingsOpen(true)}>SETTINGS</button>{riskStopped&&!manualReview&&<button onClick={resetRisk}>RESET SESSION LIMITS</button>}</section>
   {error&&<p className="s7-airplane__error" role="alert">{error}</p>}
   {manualReview&&<p className="s7-airplane__warning">Manual review required. Check Deriv open contracts and contract history before any new run. Automatic retries are disabled. <button onClick={()=>{setManualReview(false);manualRef.current=false;setReady(connected);setStatus('Manual review acknowledged by user. Reset session limits if required.');}}>I CHECKED DERIV HISTORY — UNLOCK</button></p>}
   <section className="s7-airplane__telemetry"><small>AI TELEMETRY</small><h2>Confirmed contract results</h2>{results.length?<div className="s7-airplane__result-list">{results.map(item=><article className={item.pnl>0?'win':item.pnl<0?'loss':''} key={item.contractId}><span>{item.strategy.replace('_',' ')} · {item.market} · #{item.contractId.slice(-6)}</span><strong>{money(item.pnl,currency)}</strong></article>)}</div>:<p>Confirmed Deriv contract settlements will appear here after a run.</p>}<p className="section-note">Continuous mode: one contract at a time, triggered only by a fresh green digit. Session ends at a row limit, overall session limit, or STOP.</p></section>
