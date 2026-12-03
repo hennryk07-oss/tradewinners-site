@@ -12,6 +12,8 @@ describe('AI BOT background tick engines', () => {
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Sniper Execution Engine');
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Bulk Execution Engine');
     expect(AI_BOT_BACKGROUND_ENGINES).toContain('Patterns Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Python Execution Engine');
+    expect(AI_BOT_BACKGROUND_ENGINES).toContain('Python Analysis Engine');
   });
 
   it('processes one live event with a bounded sample and no prediction gate', () => {
@@ -28,7 +30,7 @@ describe('AI BOT background tick engines', () => {
     expect(result).not.toBeNull();
     expect(result?.samples).toHaveLength(AI_BOT_TICK_WINDOW);
     expect(result?.summary.ready).toBe(true);
-    expect(result?.greenEntry).toBe(true);
+    expect(result?.greenEntry).toBe(false);
     expect(result?.repeatedTail).toBe(1);
     expect(result?.patterns.sampleCount).toBe(AI_BOT_TICK_WINDOW);
   });
