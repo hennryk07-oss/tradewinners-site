@@ -149,7 +149,7 @@ export default function AirplaneBot() {
   const nextLoss=batchPnl<0?lossRef.current+1:batchPnl>0?0:lossRef.current;lossRef.current=nextLoss;setLossStreak(nextLoss);
   if(batchPnl>0)recoveryUsedInStreakRef.current=false;
   if(wasRecovery){const recoveryStop=evaluateAiBotRecoveryStop({attemptsUsed:1,lossAmount:Math.max(0,-batchPnl),baseStake:Number(batch.rows[0].stake)});if(!recoveryStop.allowed)recoveryUsedInStreakRef.current=true;const recoveryOutcome=recordAiBotRecoveryPerformance(recoveryPerformanceRef.current,{priorLoss:activeRecoveryPriorLossRef.current,recoveryPnl:batchPnl});recoveryPerformanceRef.current=recoveryOutcome.performance;activeRecoveryPriorLossRef.current=0;try{localStorage.setItem('seven7_ai_bot_recovery_performance_'+accountMode,JSON.stringify(recoveryOutcome.performance));}catch{/* performance tracking is best-effort */}}
-  setResults(old=>[...batch.results,...old].slice(0,100));session.completedRuns+=1;setRunCount(session.completedRuns);const runLimitHit=session.completedRuns>=session.runLimit;
+  setResults(old=>[...batch.results,...old].slice(0,100));if(!wasRecovery){session.completedRuns+=1;setRunCount(session.completedRuns);}const runLimitHit=session.completedRuns>=session.runLimit;
   if(batch.signalId){setLiveDigits(old=>old.map(item=>item.id===batch.signalId?{...item,status:batchPnl>0?'won':batchPnl<0?'lost':'settled',pnl:batchPnl}:item));activeSignalRef.current=null;}
   // Keep legacy persisted counters at zero; Martingale is not used by AI BOT.
   const updated=Array(8).fill(0);martingaleRef.current=updated;setMartingaleLosses(updated);
