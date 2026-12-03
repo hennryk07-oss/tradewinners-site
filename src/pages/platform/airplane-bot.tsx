@@ -11,7 +11,7 @@ type FlightStage = 'parked'|'taxi'|'airborne'|'crashed';
 type ContractResult = { row:number; strategy:Strategy; market:string; pnl:number; status:string; contractId:string };
 type Batch = {
  rows:Row[]; proposals:Map<number,any>; proposalErrors:string[]; proposalReqs:Map<number,number>;
- buyReqs:Map<number,number>; buyReplies:Set<number>; contractRows:Map<string,number>;
+ buyReqs:Map<number,number>; buyReplies:Set<number>; contractRows:Map<string,number>; contractReqs:Map<number,string>;
  settled:Set<string>; results:ContractResult[]; hadAmbiguousBuy:boolean; startedAt:number;
 };
 const choices: {value:Strategy;label:string}[]=[
@@ -128,7 +128,7 @@ export default function AirplaneBot() {
     const req=Number(msg.req_id);const batch=batchRef.current;
     if(phaseRef.current==='proposals'&&batch&&batch.proposalReqs.has(req)){batch.proposalErrors.push(msg.error.message||'A selected contract proposal was rejected.');batch.proposals.set(batch.proposalReqs.get(req)!,null);if(batch.proposals.size===batch.rows.length)failSafe(batch.proposalErrors.join(' · '),false);return;}
     if(phaseRef.current==='buys'&&batch&&batch.buyReqs.has(req)){batch.hadAmbiguousBuy=true;batch.buyReplies.add(batch.buyReqs.get(req)!);setManualReview(true);setRiskStopped(true);setError((msg.error.message||'Deriv returned an uncertain BUY response.')+' Check Deriv contract history. No retry will be sent.');if(batch.buyReplies.size===batch.rows.length&&batch.contractRows.size===0)failSafe('A BUY response was uncertain. Review Deriv contract history before another flight.',true);return;}
-    if(phaseRef.current==='settling'){failSafe((msg.error.message||'Contract update failed.')+' Check open contracts and contract history before restarting.',true);return;}
+    if(phaseRef.current==='settling'&&batch&&batch.contractReqs.has(req)){const contractId=batch.contractReqs.get(req);failSafe((msg.error.message||'Deriv rejected the open-contract status request.')+' Contract ID '+contractId+' could not be verified. Check Deriv open contracts and contract history before restarting; no purchase will be retried.',true);return;}
     setError(msg.error.message||'Deriv request failed.');return;
    }
    if(msg.msg_type==='balance'){const value=Number(msg.balance?.balance);if(Number.isFinite(value)){balanceRef.current=value;setBalance(value);}}
@@ -148,14 +148,16 @@ export default function AirplaneBot() {
    }
    if(msg.msg_type==='buy'&&phaseRef.current==='buys'){
     const batch=batchRef.current;if(!batch)return;const index=batch.buyReqs.get(Number(msg.req_id));if(index===undefined)return;batch.buyReplies.add(index);
-    const id=String(msg.buy?.contract_id||'');
-    if(!id){batch.hadAmbiguousBuy=true;setManualReview(true);setRiskStopped(true);setError('Deriv did not confirm a contract ID. Review contract history; no retry will be sent.');}
+    const rawContractId=msg.buy?.contract_id;
+    const numericContractId=typeof rawContractId==='number'?rawContractId:Number(rawContractId);
+    const id=Number.isSafeInteger(numericContractId)&&numericContractId>0?String(numericContractId):'';
+    if(!id){batch.hadAmbiguousBuy=true;setManualReview(true);setRiskStopped(true);setError('Deriv did not return a valid positive integer contract ID. Review contract history; no retry will be sent.');}
     else{batch.contractRows.set(id,index);}
     if(batch.buyReplies.size===batch.rows.length){
      clearTimeoutRef();
      if(batch.contractRows.size===0){failSafe('No confirmed contract IDs were returned. Review Deriv history before restarting.',true);return;}
      phaseRef.current='settling';setStatus('Airborne · waiting for every confirmed contract to settle…');
-     batch.contractRows.forEach((index,id)=>{try{send({proposal_open_contract:1,contract_id:id,subscribe:1,req_id:++reqIdRef.current});}catch(error){batch.hadAmbiguousBuy=true;failSafe('Could not subscribe to an open contract. Check Deriv contract status before restarting.',true);}});
+     batch.contractRows.forEach((index,id)=>{const contractId=Number(id);if(!Number.isSafeInteger(contractId)||contractId<=0){batch.hadAmbiguousBuy=true;failSafe('A confirmed Deriv contract ID was not a valid integer. Check contract history before restarting.',true);return;}const reqId=++reqIdRef.current;batch.contractReqs.set(reqId,id);try{send({proposal_open_contract:1,contract_id:contractId,subscribe:1,req_id:reqId});}catch(error){batch.hadAmbiguousBuy=true;failSafe('Could not subscribe to contract '+id+'. Check Deriv contract status before restarting.',true);}});
      timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='settling')failSafe('Contract settlement timed out. Check open contracts and history before another flight.',true);},90000);
     }
    }
@@ -195,7 +197,7 @@ export default function AirplaneBot() {
   const total=stakes.reduce((a,b)=>a+b,0);
   if(balance===null||total>balance){setError('Combined batch stake ('+total.toFixed(2)+' '+(account.currency||'USD')+') exceeds available balance. Reduce stakes or disable Martingale.');setSettingsOpen(true);return;}
   if(!(Number(stopLoss)>0)||!(Number(takeProfit)>0)){setError('Set positive session stop-loss and take-profit amounts.');setSettingsOpen(true);return;}
-  const batch:Batch={rows:chosen.map((row,i)=>({...row,stake:String(stakes[i]),_rowIndex:row._rowIndex} as any)),proposals:new Map(),proposalErrors:[],proposalReqs:new Map(),buyReqs:new Map(),buyReplies:new Set(),contractRows:new Map(),settled:new Set(),results:[],hadAmbiguousBuy:false,startedAt:Date.now()};
+  const batch:Batch={rows:chosen.map((row,i)=>({...row,stake:String(stakes[i]),_rowIndex:row._rowIndex} as any)),proposals:new Map(),proposalErrors:[],proposalReqs:new Map(),buyReqs:new Map(),buyReplies:new Set(),contractRows:new Map(),contractReqs:new Map(),settled:new Set(),results:[],hadAmbiguousBuy:false,startedAt:Date.now()};
   batchRef.current=batch;busyRef.current=true;phaseRef.current='proposals';setError('');setResults([]);setStatus('Engines started · taxiing to runway · requesting all contract quotes…');setFlightStage('taxi');radio('taxi');beep(430,.14);
   let sent=0;
   try{chosen.forEach((row,i)=>{const req=++reqIdRef.current;batch.proposalReqs.set(req,i);const c=contractFor(row);const payload:Record<string,unknown>={proposal:1,amount:stakes[i],basis:'stake',contract_type:c.contract_type,currency:account.currency||'USD',duration:c.duration,duration_unit:'t',underlying_symbol:row.market,req_id:req};if('barrier'in c)payload.barrier=c.barrier;send(payload);sent++;});}
@@ -211,7 +213,39 @@ export default function AirplaneBot() {
   <section className="s7-airplane__scene">
    <div className="s7-airplane__sun"/><div className="s7-airplane__cloud cloud-a"/><div className="s7-airplane__cloud cloud-b"/><div className="s7-airplane__mountain mountain-a"/><div className="s7-airplane__mountain mountain-b"/>
    <div className="s7-airplane__terminal">SEVEN 7 INTERNATIONAL <i/><i/><i/></div><div className="s7-airplane__tower"><b>7</b></div><div className="s7-airplane__runway"><span/></div>
-   <svg className="s7-airplane__plane" viewBox="0 0 440 150" role="img" aria-label="Original SEVEN 7 passenger airplane"><path d="M18 70 Q65 52 160 58 L396 65 Q430 68 432 76 Q421 84 394 86 L160 95 Q64 101 18 82 Q5 77 18 70Z" fill="#f7fcff" stroke="#477895" strokeWidth="2"/><path d="M175 68 L250 8 Q266 2 280 10 L250 72 L290 88 L280 98 L250 105 L175 84Z" fill="#9ec9e3" stroke="#477895" strokeWidth="2"/><path d="M65 67 L25 34 L12 39 L35 77 L13 113 L26 119 L67 87Z" fill="#d9efff" stroke="#477895" strokeWidth="2"/><path d="M110 94 Q220 109 370 84" fill="none" stroke="#24a9c6" strokeWidth="5"/><text x="274" y="83" fontSize="15" fontWeight="900" fill="#17628d">SEVEN 7</text></svg>
+   <svg className="s7-airplane__plane" viewBox="0 0 600 250" role="img" aria-label="Realistic SEVEN 7 twin-engine passenger jet with swept wings and tail">
+    <defs>
+     <linearGradient id="s7-jet-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffffff"/><stop offset=".55" stopColor="#e9f4fb"/><stop offset="1" stopColor="#a9c6d8"/></linearGradient>
+     <linearGradient id="s7-jet-wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#d9edf8"/><stop offset="1" stopColor="#719bb4"/></linearGradient>
+     <linearGradient id="s7-jet-engine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f8fcff"/><stop offset="1" stopColor="#6c91a8"/></linearGradient>
+    </defs>
+    <g stroke="#527b94" strokeWidth="2.2" strokeLinejoin="round">
+     <path d="M130 119 L252 18 Q269 7 292 16 L371 108 L492 137 L488 153 L355 144 L274 220 Q259 231 242 220 L193 148 L85 145 L77 132Z" fill="url(#s7-jet-wing)"/>
+     <path d="M107 120 L35 71 Q25 64 18 72 L61 139 L20 183 Q29 192 43 185 L128 148Z" fill="#c9e2f1"/>
+     <path d="M106 126 L47 31 Q42 22 34 29 L62 125Z" fill="#eaf5fb"/>
+     <path d="M345 128 Q360 104 383 108 Q410 112 419 143 L412 174 Q402 190 379 181 L346 157Z" fill="url(#s7-jet-engine)"/>
+     <ellipse cx="386" cy="145" rx="23" ry="31" fill="#274a60"/>
+     <ellipse cx="386" cy="145" rx="15" ry="23" fill="#9bb7c8"/>
+     <ellipse cx="386" cy="145" rx="7" ry="15" fill="#345a70"/>
+     <path d="M215 135 Q231 115 254 118 Q281 121 290 149 L283 181 Q271 198 246 188 L216 164Z" fill="url(#s7-jet-engine)"/>
+     <ellipse cx="254" cy="153" rx="22" ry="30" fill="#274a60"/>
+     <ellipse cx="254" cy="153" rx="14" ry="22" fill="#9bb7c8"/>
+     <ellipse cx="254" cy="153" rx="6" ry="14" fill="#345a70"/>
+     <path d="M45 124 Q90 95 180 100 L532 122 Q569 125 580 137 Q570 151 535 155 L181 172 Q88 177 43 151 Q30 140 45 124Z" fill="url(#s7-jet-body)"/>
+     <path d="M43 126 Q27 139 43 151 Q54 158 72 160 L85 116Z" fill="#d8eaf4"/>
+     <path d="M46 136 Q55 129 65 130 L74 142 Q62 149 49 146Z" fill="#294e65" stroke="none"/>
+     <path d="M105 111 L121 62 Q127 45 143 43 L173 47 L152 115Z" fill="#1684b8"/>
+     <path d="M105 111 L121 62 Q127 45 143 43 L173 47 L152 115Z" fill="#d5eaf5" opacity=".45"/>
+     <path d="M70 159 L67 187 L82 187 L103 162 M510 154 L515 178 L530 178 L543 153" fill="none" strokeWidth="4"/>
+     <path d="M470 156 L475 184 M493 155 L497 181" fill="none" strokeWidth="3"/>
+    </g>
+    <g fill="#174c6c">
+     {Array.from({length:12},(_,i)=><circle key={i} cx={175+i*26} cy="128" r="3.2"/>)}
+    </g>
+    <path d="M78 153 Q240 178 526 150" fill="none" stroke="#20a9ca" strokeWidth="7"/>
+    <path d="M83 158 Q246 183 520 155" fill="none" stroke="#ffffff" strokeWidth="2" opacity=".9"/>
+    <text x="400" y="139" fontSize="17" fontWeight="900" letterSpacing="2" fill="#17628d">SEVEN 7</text>
+   </svg>
    {stage==='crashed'&&<div className="s7-airplane__crash">🔥 <b>FLIGHT CRASHED</b><small>Consecutive losing batch limit reached · restart manually</small><button onClick={resetAfterCrash}>RESTART FLIGHT DECK</button></div>}
    <div className="s7-airplane__caption"><b>{stage==='taxi'?'RUNWAY PREPARATION':stage==='airborne'?'IN FLIGHT':stage==='crashed'?'FLIGHT TERMINATED':'READY FOR DEPARTURE'}</b><span>{status}</span></div>
   </section>
