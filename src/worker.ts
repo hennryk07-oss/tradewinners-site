@@ -417,8 +417,8 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
   if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
   const [databaseState, pythonState, parityState] = await Promise.all([
    env.TRADING_DB.prepare('SELECT 1 AS ok').first().then((): EngineHealthState => 'online').catch((): EngineHealthState => 'offline'),
-   checkInternalEngine((healthRequest) => env.PYTHON_ENGINE.fetch(healthRequest), 'https://python-engine/health'),
-   checkInternalEngine((healthRequest) => env.EVEN_ODD_PYTHON.fetch(healthRequest), 'https://even-odd-python/health'),
+   checkInternalEngine(() => env.PYTHON_ENGINE.fetch(new Request('https://python-engine/health', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(2500) }))),
+   checkInternalEngine(() => env.EVEN_ODD_PYTHON.fetch(new Request('https://even-odd-python/health', { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(2500) }))),
   ]);
   const snapshot = summarizePlatformHealth({
    platform_worker: 'online',
