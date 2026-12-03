@@ -146,7 +146,7 @@ export default function AirplaneBot() {
   batchRef.current=null;
   if(session.stopRequested){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage(crash&&!targetProfitHit?'crashed':'parked');setStatus(targetProfitHit?'🎉 Congratulations! Session target profit reached · final confirmed P/L: '+money(nextNet,accountRef.current?.currency||'USD')+'. No further trades will be opened.':stopLossHit?'Session stop loss reached · no further trades will be opened.':'Session stopped safely · no further contracts will be opened.');return;}
   let next=-1;for(let step=1;step<=session.rows.length;step++){const candidate=(session.cursor+step)%session.rows.length;if(!session.stopped.has(session.rows[candidate]._rowIndex)){next=candidate;break;}}
-  if(next<0){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('All selected contract types reached their individual limits · session complete.');return;}
+  if(next<0){clearTickSubscriptions();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;setReady(true);setRunStage('parked');setStatus('Market Batch 1 reached its individual limit · session complete.');return;}
   session.cursor=next;phaseRef.current='waiting-tick';setRunStage('airborne');setStatus((rowRisk.stopped?'Market batch '+(originalRow+1)+' reached its '+rowRisk.reason+' limit · ':'Over 2 settled · ')+'waiting for the next fresh 0 or 1 entry digit on '+session.rows[next].market+'.');
  },[clearTickSubscriptions,failSafe,stopSound]);
 
