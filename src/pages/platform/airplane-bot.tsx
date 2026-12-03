@@ -141,7 +141,7 @@ export default function AirplaneBot() {
   const nextLoss=batchPnl<0?lossRef.current+1:batchPnl>0?0:lossRef.current;lossRef.current=nextLoss;setLossStreak(nextLoss);
   setResults(old=>[...batch.results,...old].slice(0,100));session.completedRuns+=1;setRunCount(session.completedRuns);const runLimitHit=session.completedRuns>=session.runLimit;if(runLimitHit)session.stopRequested=true;
   if(batch.signalId){setLiveDigits(old=>old.map(item=>item.id===batch.signalId?{...item,status:batchPnl>0?'won':batchPnl<0?'lost':'settled',pnl:batchPnl}:item));activeSignalRef.current=null;}
-  const updated=[...martingaleRef.current];if(sourceRow.martingale){if(batchPnl>0)updated[originalRow]=0;else if(batchPnl<0&&!wasRecovery)updated[originalRow]+=1;}martingaleRef.current=updated;setMartingaleLosses(updated);
+  const updated=[...martingaleRef.current];if(sourceRow.martingale){if(batchPnl>0||wasRecovery&&batchPnl<0)updated[originalRow]=0;else if(batchPnl<0)updated[originalRow]+=1;}martingaleRef.current=updated;setMartingaleLosses(updated);
   if(batch.results.some(result=>result.pnl>0)&&!mutedRef.current){try{const audio=winAudioRef.current||new Audio('/sounds/win.mp3');winAudioRef.current=audio;audio.currentTime=0;audio.muted=false;void audio.play().catch(()=>{});}catch{/* optional sound */}}
   const sl=Number(riskSettingsRef.current.stopLoss),tp=Number(riskSettingsRef.current.takeProfit),crash=nextLoss>=Number(riskSettingsRef.current.crashAfter);
   const targetProfitHit=Number.isFinite(tp)&&tp>0&&nextNet>=tp;
