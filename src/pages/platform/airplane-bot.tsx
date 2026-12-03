@@ -80,6 +80,7 @@ export default function AirplaneBot() {
  const timeoutRef=useRef<number|null>(null);
  const restoringRef=useRef(false);
  const soundRef=useRef<AudioContext|null>(null);
+ const winAudioRef=useRef<HTMLAudioElement|null>(null);
  const soundTimerRef=useRef<number|null>(null);
  const mutedRef=useRef(muted);
  const netRef=useRef(sessionNet);
@@ -105,6 +106,7 @@ export default function AirplaneBot() {
  const stopSound=useCallback(()=>{if(soundTimerRef.current!==null)window.clearInterval(soundTimerRef.current);soundTimerRef.current=null;},[]);
  const beep=useCallback((frequency:number,duration:number)=>{if(mutedRef.current)return;try{const Ctx=window.AudioContext||(window as any).webkitAudioContext;if(!Ctx)return;const ctx=soundRef.current||new Ctx();soundRef.current=ctx;if(ctx.state==='suspended')void ctx.resume();const osc=ctx.createOscillator();const gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(frequency,ctx.currentTime);gain.gain.setValueAtTime(.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(.035,ctx.currentTime+.04);gain.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+duration+.01);}catch{/* audio is decorative */}},[]);
  const setRunStage=(next:RunStage)=>{setStage(next);};
+ const primeWinAudio=()=>{try{if(!winAudioRef.current){winAudioRef.current=new Audio('/sounds/win.mp3');winAudioRef.current.preload='auto';winAudioRef.current.volume=1;}const audio=winAudioRef.current;audio.muted=true;void audio.play().then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});}catch{/* optional browser audio */}};
  const failSafe=useCallback((message:string,uncertain:boolean)=>{clearTimeoutRef();clearTickSubscriptions();stopSound();busyRef.current=false;phaseRef.current='idle';sessionRef.current=null;batchRef.current=null;setError(message);setStatus(uncertain?'Trade status needs manual review':'Run stopped before any purchase was confirmed');if(uncertain){setManualReview(true);setRiskStopped(true);setReady(false);}setRunStage('parked');},[clearTickSubscriptions,stopSound]);
  const send=useCallback((payload:Record<string,unknown>)=>{const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Deriv connection is not open. Reconnect before starting a run.');ws.send(JSON.stringify(payload));},[]);
  const launchNextTrade=useCallback((rowIndex:number)=>{
@@ -133,7 +135,7 @@ export default function AirplaneBot() {
   const nextLoss=result.pnl<0?lossRef.current+1:result.pnl>0?0:lossRef.current;lossRef.current=nextLoss;setLossStreak(nextLoss);
   setResults(old=>[result,...old].slice(0,40));
   const updated=[...martingaleRef.current];if(sourceRow.martingale)updated[originalRow]=result.pnl<0?updated[originalRow]+1:result.pnl>0?0:updated[originalRow];martingaleRef.current=updated;setMartingaleLosses(updated);
-  if(result.pnl>0&&!mutedRef.current){try{new Audio('/sounds/win.mp3').play().catch(()=>{});}catch{/* optional sound */}}
+  if(result.pnl>0&&!mutedRef.current){try{const audio=winAudioRef.current||new Audio('/sounds/win.mp3');winAudioRef.current=audio;audio.currentTime=0;audio.muted=false;void audio.play().catch(()=>{});}catch{/* optional sound */}}
   const sl=Number(riskSettingsRef.current.stopLoss),tp=Number(riskSettingsRef.current.takeProfit),crash=nextLoss>=Number(riskSettingsRef.current.crashAfter);
   if((Number.isFinite(sl)&&sl>0&&nextNet<=-sl)||(Number.isFinite(tp)&&tp>0&&nextNet>=tp)){riskRef.current=true;setRiskStopped(true);session.stopRequested=true;}
   if(crash){setRunStage('crashed');session.stopRequested=true;}
@@ -225,7 +227,7 @@ export default function AirplaneBot() {
   if(chosen.some(row=>!Number.isFinite(Number(row.stake))||Number(row.stake)<=0||!(Number(row.stopLoss)>0)||!(Number(row.targetProfit)>0))){setError('Every selected contract needs a positive stake, individual stop-loss and target profit.');setSettingsOpen(true);return;}
   if(chosen.some(row=>(row.strategy==='OVER'&&(Number(row.barrier)<0||Number(row.barrier)>8))||(row.strategy==='UNDER'&&(Number(row.barrier)<1||Number(row.barrier)>9)))){setError('Over barrier must be 0–8 and Under barrier must be 1–9.');setSettingsOpen(true);return;}
   if(!(Number(stopLoss)>0)||!(Number(takeProfit)>0)){setError('Set positive overall session stop-loss and take-profit amounts.');setSettingsOpen(true);return;}
-  sessionRef.current={rows:chosen,cursor:0,rowNet:new Map(),stopped:new Set(),stopRequested:false,startedAt:Date.now()};
+  primeWinAudio();sessionRef.current={rows:chosen,cursor:0,rowNet:new Map(),stopped:new Set(),stopRequested:false,startedAt:Date.now()};
   clearTickSubscriptions();digitSamplesRef.current.clear();lastTickEpochRef.current.clear();setDigitStats({});batchRef.current=null;busyRef.current=true;phaseRef.current='waiting-tick';setError('');setResults([]);setStatus('Continuous session started · building a bounded 120-tick window. Top three observed digits are green; others are red.');setRunStage('airborne');beep(430,.14);
   try{for(const market of [...new Set(chosen.map(row=>row.market))])send({ticks:market,subscribe:1,req_id:++reqIdRef.current});}
   catch(cause){failSafe(cause instanceof Error?cause.message:'Could not subscribe to live ticks.',false);return;}
