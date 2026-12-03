@@ -6,9 +6,9 @@ import './spin-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 type Prediction = '' | 'EVEN' | 'ODD' | 'OVER' | 'UNDER' | 'RISE' | 'FALL';
-type SpinSettings = { market: string; prediction: Prediction; digit: string; stake: string; stopLoss: string; takeProfit: string; accountMode: 'demo' | 'real'; muted: boolean };
+type SpinSettings = { market: string; prediction: Prediction; digit: string; stake: string; stopLoss: string; takeProfit: string; accountMode: 'demo' | 'real'; muted: boolean; martingale: boolean };
 type Stage = 'idle' | 'proposal' | 'buy' | 'contract';
-const defaults: SpinSettings = { market: 'R_10', prediction: '', digit: '5', stake: '1.00', stopLoss: '20.00', takeProfit: '20.00', accountMode: 'demo', muted: false };
+const defaults: SpinSettings = { market: 'R_10', prediction: '', digit: '5', stake: '1.00', stopLoss: '20.00', takeProfit: '20.00', accountMode: 'demo', muted: false, martingale: false };
 
 function readSettings(): SpinSettings {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem('seven7_spin_bot_settings') || '{}') }; }
@@ -45,6 +45,8 @@ export default function SpinBot() {
   const [result, setResult] = useState<{ digit: number | null; won: boolean; pnl: number } | null>(null);
   const [sessionNet, setSessionNet] = useState(() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + settings.accountMode)) || 0; } catch { return 0; } });
   const sessionNetRef = useRef(sessionNet);
+  const [martingaleLosses, setMartingaleLosses] = useState(() => { try { return Math.max(0, Number(localStorage.getItem('seven7_spin_bot_martingale_losses_' + settings.accountMode)) || 0); } catch { return 0; } });
+  const martingaleLossesRef = useRef(martingaleLosses);
   const restoringRef = useRef(false);
   const [wheelFast, setWheelFast] = useState(false);
   const [sessionStopped, setSessionStopped] = useState(() => { try { return localStorage.getItem('seven7_spin_bot_stopped_' + settings.accountMode) === '1'; } catch { return false; } });
@@ -65,7 +67,7 @@ export default function SpinBot() {
 
   useEffect(() => { settingsRef.current = settings; try { localStorage.setItem('seven7_spin_bot_settings', JSON.stringify(settings)); } catch { /* Settings remain available in this page. */ } }, [settings]);
   useEffect(() => { accountRef.current = account; }, [account]);
-  useEffect(() => { try { localStorage.setItem('seven7_spin_bot_net_' + settings.accountMode, String(sessionNet)); localStorage.setItem('seven7_spin_bot_stopped_' + settings.accountMode, sessionStopped ? '1' : '0'); } catch { /* Risk state remains active in memory for this page. */ } }, [sessionNet, sessionStopped, settings.accountMode]);
+  useEffect(() => { try { localStorage.setItem('seven7_spin_bot_net_' + settings.accountMode, String(sessionNet)); localStorage.setItem('seven7_spin_bot_stopped_' + settings.accountMode, sessionStopped ? '1' : '0'); localStorage.setItem('seven7_spin_bot_martingale_losses_' + settings.accountMode, String(martingaleLosses)); } catch { /* Risk state remains active in memory for this page. */ } }, [sessionNet, sessionStopped, martingaleLosses, settings.accountMode]);
 
   const stopSpinSound = useCallback(() => {
     if (soundTimerRef.current !== null) window.clearInterval(soundTimerRef.current);
@@ -82,10 +84,12 @@ export default function SpinBot() {
       if (ctx.state === 'suspended') void ctx.resume();
       const oscillator = ctx.createOscillator();
       const gain = ctx.createGain();
-      oscillator.type = 'triangle';
-      oscillator.frequency.setValueAtTime(frequency, ctx.currentTime);
+      // A short sine-wave pitch glide creates a soft whistle/chirp instead of the old click tone.
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(Math.max(180, frequency * 0.72), ctx.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(220, frequency * 1.28), ctx.currentTime + duration * 0.82);
       gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.075, ctx.currentTime + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.055, ctx.currentTime + Math.min(0.025, duration * 0.22));
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
       oscillator.connect(gain); gain.connect(ctx.destination);
       oscillator.start(); oscillator.stop(ctx.currentTime + duration + 0.01);
@@ -201,6 +205,12 @@ export default function SpinBot() {
           tradeTimeoutRef.current = null;
           const nextNet = sessionNetRef.current + pnl;
           sessionNetRef.current = nextNet;
+          if (pnl > 0) {
+            martingaleLossesRef.current = 0;
+            setMartingaleLosses(0);
+          } else if (pnl < 0 && settingsRef.current.martingale) {
+            setMartingaleLosses(previous => { const next = previous + 1; martingaleLossesRef.current = next; return next; });
+          }
           setSessionNet(nextNet);
           if (digit !== null) {
             const delta = directionRef.current > 0
@@ -296,7 +306,13 @@ export default function SpinBot() {
     }
   };
 
-  const updateSetting = <K extends keyof SpinSettings,>(key: K, value: SpinSettings[K]) => setSettings(current => ({ ...current, [key]: value }));
+  const updateSetting = <K extends keyof SpinSettings,>(key: K, value: SpinSettings[K]) => {
+    setSettings(current => ({ ...current, [key]: value }));
+    if (key === 'stake' || (key === 'martingale' && value === false)) {
+      martingaleLossesRef.current = 0;
+      setMartingaleLosses(0);
+    }
+  };
 
   const targetDigits = (() => {
     if (!settings.prediction) return new Set<number>();
@@ -315,8 +331,15 @@ export default function SpinBot() {
       setError('Connect and synchronize a Deriv account in Settings before spinning.'); setSettingsOpen(true); return;
     }
     if (sessionStopped) { setError('Your stop-loss or take-profit limit has been reached. Reset the session in Settings before continuing.'); setSettingsOpen(true); return; }
-    const stake = Number(settings.stake), sl = Number(settings.stopLoss), tp = Number(settings.takeProfit);
-    if (!Number.isFinite(stake) || stake <= 0 || balance === null || stake > balance) { setError('Enter a valid stake within your available account balance in Settings.'); setSettingsOpen(true); return; }
+    const baseStake = Number(settings.stake);
+    const stake = settings.martingale ? Number((baseStake * Math.pow(1.5, martingaleLossesRef.current)).toFixed(2)) : baseStake;
+    const sl = Number(settings.stopLoss), tp = Number(settings.takeProfit);
+    if (!Number.isFinite(baseStake) || baseStake <= 0 || !Number.isFinite(stake) || stake <= 0 || balance === null || stake > balance) {
+      setError(settings.martingale && stake > (balance ?? 0)
+        ? `Next Martingale stake (${stake.toFixed(2)} ${account?.currency || 'USD'}) exceeds available balance. Reduce the base stake or turn Martingale off.`
+        : 'Enter a valid stake within your available account balance in Settings.');
+      setSettingsOpen(true); return;
+    }
     if (!Number.isFinite(sl) || sl <= 0 || !Number.isFinite(tp) || tp <= 0) { setError('Set positive stop-loss and take-profit amounts in Settings.'); setSettingsOpen(true); return; }
     if ((settings.prediction === 'OVER' && Number(settings.digit) > 8) || (settings.prediction === 'UNDER' && Number(settings.digit) < 1)) {
       setError('Over requires a barrier from 0–8; Under requires a barrier from 1–9.'); setSettingsOpen(true); return;
@@ -346,7 +369,9 @@ export default function SpinBot() {
     if (busyRef.current || manualReviewRequired) return;
     const restoredNet = (() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + mode)) || 0; } catch { return 0; } })();
     const restoredStop = (() => { try { return localStorage.getItem('seven7_spin_bot_stopped_' + mode) === '1'; } catch { return false; } })();
+    const restoredMartingaleLosses = (() => { try { return Math.max(0, Number(localStorage.getItem('seven7_spin_bot_martingale_losses_' + mode)) || 0); } catch { return 0; } })();
     sessionNetRef.current = restoredNet; setSessionNet(restoredNet); setSessionStopped(restoredStop);
+    martingaleLossesRef.current = restoredMartingaleLosses; setMartingaleLosses(restoredMartingaleLosses);
     setSettings(current => ({ ...current, accountMode: mode }));
     setReady(false); setAccount(null); setBalance(null);
     socketRef.current?.close(); socketRef.current = null; setConnected(false);
@@ -397,6 +422,11 @@ export default function SpinBot() {
                 <label>Stake amount<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} /></label>
                 <label>Stop loss<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} /></label>
                 <label>Take profit<input type="number" min="0.01" step="0.01" value={settings.takeProfit} onChange={event => updateSetting('takeProfit', event.target.value)} /></label>
+              </div>
+              <div className="seven-spin__martingale">
+                <label className="seven-spin__check"><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} /> Martingale · 1.5×</label>
+                <span>{settings.martingale ? `ON · next stake ${Number((Number(settings.stake) * Math.pow(1.5, martingaleLosses)).toFixed(2)) || 0} ${account?.currency || 'USD'} after ${martingaleLosses} consecutive loss${martingaleLosses === 1 ? '' : 'es'}` : 'OFF · every spin uses the base stake'}</span>
+                <small>When enabled, the next stake increases by 1.5× after a loss and resets to the base stake after a win. Turn it on or off manually.</small>
               </div>
               <label>Account<select value={settings.accountMode} disabled={manualReviewRequired} onChange={event => changeAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
               <label className="seven-spin__check"><input type="checkbox" checked={settings.muted} onChange={event => updateSetting('muted', event.target.checked)} /> Mute spin and result sounds</label>
