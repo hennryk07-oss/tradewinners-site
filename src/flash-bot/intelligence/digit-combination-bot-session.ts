@@ -357,7 +357,7 @@ export class DigitComboBotSession {
             this.reason = 'Capital protection blocked entry: ' + (risk.allowed ? 'insufficient account balance.' : risk.reason);
             this.forget(pending); this.pending = null; this.phase = 'SCANNING'; return;
         }
-        const claim = { accountId: this.accountId, accountType: this.selectedAccountType, botId: this.strategyId, symbol: candidate.symbol, contractType: candidate.leg.contractType, barrier: candidate.leg.barrier, duration: candidate.durationTicks, ...(pending.signalEpoch !== undefined ? { signalEpoch: pending.signalEpoch } : { proposalId: candidate.proposalId }) };
+        const claim = { accountId: this.accountId, accountType: this.selectedAccountType, botId: this.strategyId, symbol: candidate.symbol, contractType: candidate.leg.contractType, barrier: candidate.leg.barrier, duration: pending.duration ?? 1, ...(pending.signalEpoch !== undefined ? { signalEpoch: pending.signalEpoch } : { proposalId: candidate.proposalId }) };
         if (!this.integrity.claimPurchases([claim])) {
             this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED';
             this.reason = 'Trade Integrity blocked a duplicate purchase claim for this signal.'; this.publish(); return;
