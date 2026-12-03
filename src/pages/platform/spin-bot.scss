@@ -44,3 +44,28 @@
 @keyframes seven-spin-result-enter{from{opacity:0;transform:translateY(-24px)}to{opacity:1;transform:translateY(0)}}
 @keyframes seven-spin-profit-roll{from{opacity:0;transform:translateY(-110%)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.seven-spin__result-dashboard,.seven-spin__profit-roll strong{animation:none}}
+
+
+/* SPIN BOT refresh: polished sky-blue and white wheel + settlement dashboard. */
+.seven-spin{background:radial-gradient(ellipse at 50% 18%,#ffffff 0%,#e9f8ff 42%,#d8f1ff 100%);color:#12324a}
+.seven-spin__settings-trigger{border:1px solid #7dd3fc;background:linear-gradient(145deg,#ffffff,#dff5ff);color:#0877aa;box-shadow:0 5px 18px #38bdf833}
+.seven-spin__stage{filter:drop-shadow(0 18px 28px #38bdf833)}
+.seven-spin__wheel{border:9px solid #ffffff;background:conic-gradient(from -18deg,#e8f8ff 0deg 36deg,#ffffff 36deg 72deg,#dff4ff 72deg 108deg,#ffffff 108deg 144deg,#e8f8ff 144deg 180deg,#ffffff 180deg 216deg,#dff4ff 216deg 252deg,#ffffff 252deg 288deg,#e8f8ff 288deg 324deg,#ffffff 324deg 360deg);box-shadow:0 0 0 3px #7dd3fc,0 0 0 9px #ffffff,0 18px 42px #0284c733,inset 0 0 0 2px #bae6fd}
+.seven-spin__wheel:before{inset:10px;border:2px solid #7dd3fc88;box-shadow:inset 0 0 0 7px #ffffffaa}
+.seven-spin__digit{border:2px solid #ffffff;background:linear-gradient(145deg,#ffffff,#d9f3ff);color:#075985;font-size:18px;box-shadow:0 4px 12px #0284c733}
+.seven-spin__digit.is-target{background:linear-gradient(145deg,#d1fae5,#10b981);border-color:#ffffff;color:#064e3b;box-shadow:0 0 0 2px #34d399,0 0 16px #10b98166}
+.seven-spin__digit.is-other{background:linear-gradient(145deg,#ffe4e6,#fb7185);border-color:#ffffff;color:#881337;box-shadow:0 0 0 2px #fda4af,0 0 14px #fb718555}
+.seven-spin__pointer{border-top-color:#0284c7;filter:drop-shadow(0 3px 4px #0369a155)}
+.seven-spin__center{border:7px solid #ffffff;background:linear-gradient(145deg,#38bdf8,#0284c7);color:#ffffff;box-shadow:0 0 0 4px #bae6fd,0 10px 25px #0284c766,inset 0 2px 4px #ffffff66}
+.seven-spin__center.is-win{border-color:#ffffff;color:#ffffff;background:linear-gradient(145deg,#34d399,#059669);box-shadow:0 0 0 4px #a7f3d0,0 0 28px #10b98166}
+.seven-spin__center.is-loss{border-color:#ffffff;color:#ffffff;background:linear-gradient(145deg,#fb7185,#e11d48);box-shadow:0 0 0 4px #fecdd3,0 0 24px #e11d4866}
+.seven-spin__result-dashboard{border:1px solid #7dd3fc;background:linear-gradient(145deg,#e0f5ff 0%,#ffffff 58%,#d9f2ff 100%);color:#12324a;box-shadow:0 14px 36px #0284c722,inset 0 1px 0 #ffffff}
+.seven-spin__result-heading span,.seven-spin__profit-label,.seven-spin__session-total span{color:#47718b}
+.seven-spin__result-dashboard.is-win .seven-spin__result-heading strong,.seven-spin__result-dashboard.is-win .seven-spin__profit-roll strong,.seven-spin__result-dashboard.is-win .seven-spin__session-total strong{color:#059669}
+.seven-spin__result-dashboard.is-loss .seven-spin__result-heading strong,.seven-spin__result-dashboard.is-loss .seven-spin__profit-roll strong,.seven-spin__result-dashboard.is-loss .seven-spin__session-total strong{color:#e11d48}
+.seven-spin__profit-roll{border-color:#bae6fd}
+.seven-spin__martingale{display:grid;gap:6px;padding:12px;border:1px solid #bae6fd;border-radius:9px;background:#effaff}
+.seven-spin__martingale .seven-spin__check{color:#075985}
+.seven-spin__martingale span{font-size:12px;font-weight:800;color:#0369a1}
+.seven-spin__martingale small{font-size:11px;line-height:1.45;color:#52758b}
+@media(prefers-reduced-motion:reduce){.seven-spin__wheel.is-spinning{animation:none}}
