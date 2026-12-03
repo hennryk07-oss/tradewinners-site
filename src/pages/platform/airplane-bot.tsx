@@ -185,6 +185,7 @@ export default function AirplaneBot() {
  const changeMode=(mode:'demo'|'real')=>{if(busyRef.current||manualRef.current)return;const n=readJson('seven7_airplane_net_'+mode,0),l=readJson('seven7_airplane_losses_'+mode,0),f=readJson('seven7_airplane_flights_'+mode,0),m=readJson('seven7_airplane_martingale_'+mode,Array(8).fill(0)),r=readJson('seven7_airplane_risk_stopped_'+mode,false),c=readJson('seven7_airplane_crashed_'+mode,false);setAccountMode(mode);localStorage.setItem('seven7_airplane_mode',JSON.stringify(mode));netRef.current=n;lossRef.current=l;martingaleRef.current=m;riskRef.current=r;setSessionNet(n);setLossStreak(l);setFlightCount(f);setMartingaleLosses(m);setRiskStopped(r);setStage(c?'crashed':'parked');setReady(false);setAccount(null);setBalance(null);socketRef.current?.close();socketRef.current=null;setConnected(false);setStatus('Reconnect Deriv to the selected account type.');};
  const startFlight=()=>{
   if(busyRef.current||stage==='crashed'||riskStopped||manualReview)return;
+  if(lossStreak>=Number(crashAfter)){setStage('crashed');setError('Consecutive losing flight limit reached. Restart the flight deck manually.');return;}
   if(!connected||!ready||!account||!socketRef.current||socketRef.current.readyState!==WebSocket.OPEN){setError('Connect and synchronize Deriv before starting a flight.');setSettingsOpen(true);return;}
   const selected=rowsRef.current.filter(row=>row.enabled);
   if(!selected.length){setError('Select at least one contract in Flight Settings.');setSettingsOpen(true);return;}
@@ -204,7 +205,7 @@ export default function AirplaneBot() {
   catch(cause){if(sent===0)failSafe(cause instanceof Error?cause.message:'Could not request proposals.',false);else failSafe('Connection interrupted while requesting batch quotes. No purchases were sent.',false);return;}
   timeoutRef.current=window.setTimeout(()=>{if(phaseRef.current==='proposals')failSafe('Not all contract quotes arrived in time. No purchases were sent.',false);},15000);
  };
- const resetAfterCrash=()=>{if(busyRef.current||manualReview)return;setLossStreak(0);lossRef.current=0;setRiskStopped(false);riskRef.current=false;setStage('parked');setError('');setStatus('Flight deck reset by user · press Start Flight when ready.');};
+ const resetAfterCrash=()=>{if(busyRef.current||manualReview)return;setLossStreak(0);lossRef.current=0;localStorage.setItem('seven7_airplane_crashed_'+accountMode,'false');setStage('parked');setError('');setStatus('Flight deck restarted manually · press Start Flight when ready.');};
  const resetRisk=()=>{if(busyRef.current||manualReview)return;setSessionNet(0);netRef.current=0;setLossStreak(0);lossRef.current=0;setRiskStopped(false);riskRef.current=false;setFlightCount(0);setMartingaleLosses(Array(8).fill(0));martingaleRef.current=Array(8).fill(0);setResults([]);setStage('parked');setError('');setStatus('Session risk limits reset manually.');};
  const enabledCount=rows.filter(r=>r.enabled).length;
  const currency=account?.currency||'USD';
