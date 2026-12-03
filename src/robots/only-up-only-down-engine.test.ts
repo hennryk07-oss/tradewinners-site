@@ -1,19 +1,6 @@
-import { createOverUnderContracts } from './only-up-only-down-engine';
-
-describe('Over 1 / Under 8 paired execution engine', () => {
-  it('creates Digit Over 1 and Digit Under 8 contracts together', () => {
-    expect(createOverUnderContracts({ market: 'R_100', overStake: 2, underStake: 3, duration: 5 })).toEqual([
-      { side: 'over', contract_type: 'DIGITOVER', barrier: 1, market: 'R_100', stake: 2, duration: 5, duration_unit: 't' },
-      { side: 'under', contract_type: 'DIGITUNDER', barrier: 8, market: 'R_100', stake: 3, duration: 5, duration_unit: 't' },
-    ]);
-  });
-  it('allows one through seven ticks', () => {
-    expect(createOverUnderContracts({ market: 'R_10', overStake: 1, underStake: 1, duration: 1 })).toHaveLength(2);
-    expect(() => createOverUnderContracts({ market: 'R_10', overStake: 1, underStake: 1, duration: 8 })).toThrow('Only 1–7 tick');
-  });
-  it('rejects invalid market and either invalid stake', () => {
-    expect(() => createOverUnderContracts({ market: '', overStake: 1, underStake: 1, duration: 2 })).toThrow();
-    expect(() => createOverUnderContracts({ market: 'R_10', overStake: 0, underStake: 1, duration: 2 })).toThrow();
-    expect(() => createOverUnderContracts({ market: 'R_10', overStake: 1, underStake: -1, duration: 2 })).toThrow();
-  });
+import { createOver3Contract, Over3DigitEngines } from './only-up-only-down-engine';
+describe('Over 3 trigger robot',()=>{
+ it('builds one Digit Over 3 contract',()=>expect(createOver3Contract({market:'R_100',stake:2,duration:1})).toEqual({contract_type:'DIGITOVER',barrier:3,market:'R_100',stake:2,duration:1,duration_unit:'t'}));
+ it('rejects invalid input',()=>{expect(()=>createOver3Contract({market:'',stake:2,duration:1})).toThrow();expect(()=>createOver3Contract({market:'R_10',stake:0,duration:1})).toThrow();expect(()=>createOver3Contract({market:'R_10',stake:1,duration:8})).toThrow();});
+ it('recognizes only fresh 0 and 2 ticks as triggers and rejects duplicate epochs',()=>{const e=new Over3DigitEngines();expect(e.process({symbol:'R_10',quote:123.40,epoch:1})?.targetMatched).toBe(true);expect(e.process({symbol:'R_10',quote:123.42,epoch:2})?.targetMatched).toBe(true);expect(e.process({symbol:'R_10',quote:123.41,epoch:3})?.targetMatched).toBe(false);expect(e.process({symbol:'R_10',quote:123.42,epoch:3})).toBeNull();});
 });
