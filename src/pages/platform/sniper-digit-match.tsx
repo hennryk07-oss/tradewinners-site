@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
-import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS } from '@/sniper-digit-match/engine';
-import type { DigitProposal, SniperAnalysis, SniperDigit, SniperTick, TargetMode } from '@/sniper-digit-match/engine';
+import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker } from '@/sniper-digit-match/engine';
+import type { DigitProposal, SniperAnalysis, SniperDigit, SniperTick, TargetMode, LiveForwardDigitStats } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
 
 const APP_ID=process.env.NEXT_PUBLIC_DERIV_APP_ID||'34ZkCrLF2vSsE35nuxJoy';
@@ -34,6 +34,7 @@ export default function SniperDigitMatchDashboard(){
  const [balance,setBalance]=useState<number|null>(null);
  const [currency,setCurrency]=useState('USD');
  const [analysis,setAnalysis]=useState<SniperAnalysis>(emptyAnalysis);
+ const [forwardStats,setForwardStats]=useState<LiveForwardDigitStats[]>(()=>new LiveForwardTestTracker().snapshot());
  const [trades,setTrades]=useState<OpenTrade[]>([]);
  const [history,setHistory]=useState<SettledTrade[]>([]);
  const [net,setNet]=useState(0);
@@ -47,6 +48,8 @@ export default function SniperDigitMatchDashboard(){
  const reqIdRef=useRef(0);
  const reqTypeRef=useRef(new Map<number,{type:string;digit?:SniperDigit}>());
  const ticksRef=useRef<SniperTick[]>([]);
+ const tickSequenceRef=useRef(0);
+ const forwardTrackerRef=useRef(new LiveForwardTestTracker());
  const runningRef=useRef(false);
  const settingsRef=useRef({symbol,stake,takeProfit,stopLoss,targetMode,maxConcurrent,observationWindow,maxTradesPerSession,autoTargetSelection,autoExecution});
  const contractsRef=useRef(new Map<string,OpenTrade>());
@@ -95,7 +98,7 @@ export default function SniperDigitMatchDashboard(){
   if(subscriptionRef.current)send({forget:subscriptionRef.current});
   send({forget_all:'ticks'});
   subscriptionRef.current='';activeMarketRef.current=market;
-  ticksRef.current=[];setTickDigits([]);setLatestQuote('');setAnalysis(emptyAnalysis());setContractAvailable(false);contractAvailableRef.current=false;
+  ticksRef.current=[];tickSequenceRef.current=0;forwardTrackerRef.current.reset();setForwardStats(forwardTrackerRef.current.snapshot());setTickDigits([]);setLatestQuote('');setAnalysis(emptyAnalysis());setContractAvailable(false);contractAvailableRef.current=false;
   send({ticks_history:market,count:Number(settingsRef.current.observationWindow),end:'latest',style:'ticks'},{type:'history',market});
   send({ticks:market,subscribe:1});
   send({contracts_for:market},{type:'contracts',market});
@@ -163,6 +166,7 @@ export default function SniperDigitMatchDashboard(){
      if(!Number.isFinite(quote)||!Number.isFinite(epoch)||!Number.isInteger(precision)||precision<0||precision>10)return;
      let digit:SniperDigit;try{digit=recognizeLastDigit(quote,precision);}catch{return;}
      const sample:SniperTick={quote,epoch,digit};
+     tickSequenceRef.current++;setForwardStats(forwardTrackerRef.current.observe(digit,tickSequenceRef.current));
      const last=ticksRef.current[ticksRef.current.length-1];
      if(last&&last.epoch===epoch&&last.quote===quote)return;
      ticksRef.current=normalizeSniperTicks([...ticksRef.current,sample],1200);
@@ -195,7 +199,8 @@ export default function SniperDigitMatchDashboard(){
       setAnalysis(displayResult);
       if(!settingsRef.current.autoTargetSelection){setStatus('Automatic target selection is OFF · rankings remain visible and no target will be purchased.');return;}
       if(!runningRef.current||!settingsRef.current.autoExecution){setStatus(result.selectedTargets.length?'Targets qualified · automatic execution is OFF.':'No target passed forward-test and payout checks. Standing aside.');return;}
-      if(result.selectedTargets.length===0){setStatus('No digit cleared the independent forward-test and live payout checks. Standing aside.');return;}
+      if(result.selectedTargets.length===0){setStatus('No digit cleared the independent historical holdout and live payout checks. Standing aside.');return;}
+      if(settingsRef.current.autoTargetSelection)forwardTrackerRef.current.schedule(result.selectedTargets.map(t=>t.digit),tickSequenceRef.current);
       logEvent('signal_generated',{market:settingsRef.current.symbol,targets:result.selectedTargets.map(t=>t.digit),sample_count:result.sampleCount});
       const open=contractsRef.current.size+pendingBuysRef.current.size;
       const limit=Math.max(1,Math.min(5,Number(settingsRef.current.maxConcurrent)||1));
@@ -297,8 +302,8 @@ export default function SniperDigitMatchDashboard(){
    <div className="s7-sniper__digits">{Array.from({length:10},(_,d)=>{const row=ranked.find(r=>r.digit===d);const selected=analysis.selectedTargets.some(t=>t.digit===d);return <div key={d} className={'s7-sniper__digit '+(selected?'is-selected':'')}><b>{d}</b><small>{row?(row.historicalFrequency*100).toFixed(1)+'%':'—'}</small></div>;})}</div>
    <div className="s7-sniper__target"><small>SELECTED TARGETS</small><strong>{analysis.selectedTargets.length?analysis.selectedTargets.map(t=>t.digit).join(' · '):'—'}</strong><span>{analysis.selectedTargets.length?'Passed forward-test + live payout checks':'No qualified target yet · no purchase'}</span></div>
    <div className="s7-sniper__recent"><small>RECENT LAST DIGITS</small><div>{tickDigits.slice(-20).map((d,i)=><span key={i}>{d}</span>)}</div></div>
-   <div className="s7-sniper__table-wrap"><table className="s7-sniper__table"><thead><tr><th>Rank</th><th>Digit</th><th>Historical frequency</th><th>Forward-tested rate</th><th>Holdout lower bound</th><th>Selection status</th></tr></thead><tbody>{ranked.map((r,i)=><tr key={r.digit}><td>{i+1}</td><td><b>{r.digit}</b></td><td>{(r.historicalFrequency*100).toFixed(2)}%</td><td>{(r.holdoutRate*100).toFixed(2)}% ({r.holdoutWins}/{r.holdoutObservations})</td><td>{(r.wilsonLowerBound*100).toFixed(2)}%</td><td>{analysis.selectedTargets.some(t=>t.digit===r.digit)?'SELECTED':r.reason}</td></tr>)}</tbody></table></div>
-   <p className="s7-sniper__footnote">Historical frequency, forward-tested hit rate and confidence bounds are separate measurements. A past frequency is not a promise that a digit will repeat.</p>
+   <div className="s7-sniper__table-wrap"><table className="s7-sniper__table"><thead><tr><th>Rank</th><th>Digit</th><th>Historical frequency</th><th>Historical holdout rate</th><th>Live forward test</th><th>Holdout lower bound</th><th>Selection status</th></tr></thead><tbody>{ranked.map((r,i)=><tr key={r.digit}><td>{i+1}</td><td><b>{r.digit}</b></td><td>{(r.historicalFrequency*100).toFixed(2)}%</td><td>{(r.holdoutRate*100).toFixed(2)}% ({r.holdoutWins}/{r.holdoutObservations})</td><td>{forwardStats.find(s=>s.digit===r.digit)?.rate===null||!forwardStats.find(s=>s.digit===r.digit)?.observations?'Awaiting live outcomes':(Number(forwardStats.find(s=>s.digit===r.digit)?.rate)*100).toFixed(2)+'% ('+forwardStats.find(s=>s.digit===r.digit)?.wins+'/'+forwardStats.find(s=>s.digit===r.digit)?.observations+')'}</td><td>{(r.wilsonLowerBound*100).toFixed(2)}%</td><td>{analysis.selectedTargets.some(t=>t.digit===r.digit)?'SELECTED':r.reason}</td></tr>)}</tbody></table></div>
+   <p className="s7-sniper__footnote">Historical frequency, historical holdout performance and actual live next-tick forward-test results are separate measurements. A past frequency is not a promise that a digit will repeat.</p>
   </section>
   <section className="s7-sniper__grid"><div className="s7-sniper__panel"><h2>ACTIVE DIGIT MATCH CONTRACTS</h2>{trades.length?trades.map(t=><p key={t.contractId}>Contract #{t.contractId} · target {t.digit} · stake {t.stake.toFixed(2)}</p>):<p>No open contracts.</p>}</div><div className="s7-sniper__panel"><h2>SETTLED RESULTS</h2><div className="s7-sniper__stats"><span>Wins <b className="is-profit">{wins}</b></span><span>Losses <b className="is-loss">{losses}</b></span><span>Actual profit <b className="is-profit">{history.filter(t=>t.profit>0).reduce((s,t)=>s+t.profit,0).toFixed(2)}</b></span><span>Actual loss <b className="is-loss">{Math.abs(history.filter(t=>t.profit<0).reduce((s,t)=>s+t.profit,0)).toFixed(2)}</b></span></div>{history.slice(0,10).map(t=><p key={t.contractId}>#{t.contractId} · digit {t.digit} · {t.status} · <b className={t.profit>=0?'is-profit':'is-loss'}>{t.profit.toFixed(2)} {currency}</b></p>)}</div></section>
  </main>;
