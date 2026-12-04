@@ -63,7 +63,7 @@ function wilsonLowerBound(wins:number, observations:number):number {
 /** Ranks all ten digits from training data; the chronological holdout is never used to tune the ranking. */
 export function analyzeSniperTargets(input:{
   ticks:SniperTick[]; proposals?:Partial<Record<SniperDigit,DigitProposal>>;
-  mode?:TargetMode; minimumSamples?:number; maximumTargets?:number;
+  mode?:TargetMode; minimumSamples?:number; maximumTargets?:number; symbol?:string; stake?:number; nowEpoch?:number;
 }):SniperAnalysis {
   const ticks=normalizeSniperTicks(input.ticks);
   const mode=input.mode||'single';
@@ -79,9 +79,11 @@ export function analyzeSniperTargets(input:{
     for(let i=0;i+1<holdout.length;i++)if(holdout[i+1].digit===digit)holdoutWins++;
     const proposal=input.proposals?.[digit];
     const cost=Number(proposal?.ask_price), payout=Number(proposal?.payout);
+    const now=input.nowEpoch??Math.floor(Date.now()/1000);
     const proposalValid=Boolean(proposal?.id && proposal.contract_type==='DIGITMATCH' &&
-      Number(proposal.barrier)===digit && Number.isFinite(cost) && cost>0 &&
-      Number.isFinite(payout) && payout>cost && Number(proposal.valid_to)>Math.floor(Date.now()/1000));
+      (!input.symbol || proposal.underlying_symbol===input.symbol) && Number(proposal.barrier)===digit &&
+      Number.isFinite(cost) && cost>0 && (input.stake===undefined || Math.abs(cost-input.stake)<=0.000001) &&
+      Number.isFinite(payout) && payout>cost && Number(proposal.valid_to)>now);
     const breakEvenProbability=proposalValid?cost/payout:null;
     const trainingRate=trainingObservations?(trainingWins+1)/(trainingObservations+10):0;
     const holdoutRate=holdoutObservations?holdoutWins/holdoutObservations:0;
