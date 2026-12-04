@@ -235,7 +235,13 @@ describe('StrategyBotSession account-mode execution guard', () => {
 
     it('keeps Flash AI session target enforcement but suppresses the obsolete warning text', () => {
         const { socket } = createSocket();
-        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-TARGET-MESSAGE');
+        const accountId = 'CR-DEMO-FLASH-TARGET-MESSAGE';
+        const now = new Date();
+        const day = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem('seven7-strategy-risk:' + accountId + ':over2', JSON.stringify({ day, results: [1], consecutiveLosses: 0 }));
+        }
+        const session = new StrategyBotSession('over2', socket, () => undefined, accountId);
         session.setConnected(true);
         session.requestAccountSync();
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
