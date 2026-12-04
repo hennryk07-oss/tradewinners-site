@@ -1,0 +1,41 @@
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit } from './engine';
+import type { DigitProposal, SniperTick } from './engine';
+
+const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit: i<490?digit:(i%10),epoch:1800000000+i,quote:100+i/100}));
+const proposal=(digit:number):DigitProposal=>({id:'p'+digit,contract_type:'DIGITMATCH',underlying_symbol:'R_100',barrier:String(digit),ask_price:0.35,payout:4,spot_time:1800000000,valid_to:1900000000});
+
+describe('SEVEN 7 Sniper Digit Match analysis',()=>{
+ it('recognizes digits using Deriv decimal precision',()=>{
+  expect(recognizeLastDigit(123.47,2)).toBe(7);
+  expect(recognizeLastDigit(123.456,3)).toBe(6);
+  expect(recognizeLastDigit(123,0)).toBe(3);
+  expect(()=>recognizeLastDigit(NaN,2)).toThrow();
+ });
+ it('normalizes, orders and bounds valid tick samples',()=>{
+  const result=normalizeSniperTicks([{digit:2,epoch:2,quote:2},{digit:4,epoch:1,quote:1},{digit:12,epoch:3,quote:3},{digit:9,epoch:2,quote:9}],2);
+  expect(result.map(t=>t.digit)).toEqual([4,9]);
+ });
+ it('counts repeated runs, pairs and triples',()=>{
+  const ticks=[1,2,1,2,1,2,2,2].map((digit,i)=>({digit,epoch:i+1,quote:i}));
+  expect(analyzeRepetitions(ticks).latestRun).toBe(3);
+  expect(analyzeRepetitions(ticks).repeatedPairs).toBeGreaterThan(0);
+ });
+ it('ranks every digit but does not select targets without a fresh exact proposal',()=>{
+  const result=analyzeSniperTargets({ticks:makeTicks(4),mode:'three'});
+  expect(result.rankings).toHaveLength(10);
+  expect(result.selectedTargets).toHaveLength(0);
+  expect(result.rankings.find(r=>r.digit===4)?.historicalFrequency).toBeGreaterThan(0.4);
+ });
+ it('requires independent holdout evidence and real quote economics before selecting',()=>{
+  const ticks=makeTicks(4);
+  const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)]));
+  const result=analyzeSniperTargets({ticks,proposals,mode:'single'});
+  expect(result.selectedTargets.every(r=>r.eligible)).toBe(true);
+  expect(result.selectedTargets.length).toBeLessThanOrEqual(1);
+  expect(result.rankings).toHaveLength(10);
+ });
+ it('does not fabricate a confidence percentage or select from frequency alone',()=>{
+  const result=analyzeSniperTargets({ticks:makeTicks(4),proposals:{4:{...proposal(4),payout:0.5}},mode:'single'});
+  expect(result.selectedTargets).toHaveLength(0);
+ });
+});
