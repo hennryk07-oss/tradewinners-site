@@ -72,6 +72,103 @@ async function aiBotPythonBackgroundApi(request: Request, env: Env, url: URL): P
  } catch { return json({ error: 'Python AI BOT background engine is unavailable.' }, 503); }
 }
 
+async function sniperUnifiedPythonApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const analysis = url.pathname === '/api/sniper-digit-match/python-analyze';
+ const execute = url.pathname.match(/^\/api\/sniper-digit-match\/python-execute\/(demo|real)$/);
+ const refresh = url.pathname.match(/^\/api\/sniper-digit-match\/python-refresh\/(demo|real)\/([0-9a-f-]{36})$/i);
+ if (!analysis && !execute && !refresh) return null;
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'The unified Python risk and execution service is not configured. No browser-side purchase fallback is permitted.' }, 503);
+ const authorization = request.headers.get('Authorization') || '';
+ const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account.' }, 401);
+ const body = await readJson(request, analysis ? 180000 : 12000);
+ if (!body || !validAccountId(body.account_id)) return json({ error: 'A valid selected Deriv account is required.' }, 400);
+ const accountType = analysis ? String(body.account_type) : String(execute?.[1] || refresh?.[1]);
+ if (accountType !== 'demo' && accountType !== 'real') return json({ error: 'Select Demo or Real explicitly.' }, 400);
+ const verified = await verifyDerivAccount(request, body.account_id);
+ if (!verified || verified.account_type !== accountType) return json({ error: 'The selected Deriv account does not match the requested account mode.' }, 401);
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python engine URL must use HTTPS.' }, 503);
+  upstreamUrl.search = ''; upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python engine URL is invalid.' }, 503); }
+ const headers = { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` };
+ try {
+  let payload: Record<string, unknown>;
+  if (analysis) {
+   if (typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
+       !Array.isArray(body.ticks) || body.ticks.length < 500 || body.ticks.length > 1200) return json({ error: 'Python analysis requires 500–1200 bounded market ticks.' }, 400);
+   for (const tick of body.ticks) {
+    if (!tick || typeof tick !== 'object' || typeof tick.quote !== 'number' || !Number.isFinite(tick.quote) || tick.quote <= 0 ||
+        !Number.isInteger(tick.digit) || tick.digit < 0 || tick.digit > 9 ||
+        !Number.isSafeInteger(tick.epoch) || tick.epoch <= 0) return json({ error: 'Invalid Sniper tick history.' }, 400);
+   }
+   upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/sniper-digit-match/analyze';
+   payload = { account_id: verified.account_id, account_type: verified.account_type, symbol: body.symbol, ticks: body.ticks };
+  } else if (execute) {
+   const barrier = body.barrier;
+   if (typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
+       !Number.isInteger(barrier) || Number(barrier) < 0 || Number(barrier) > 9 ||
+       typeof body.stake !== 'number' || !Number.isFinite(body.stake) || body.stake <= 0 || body.stake > 1000 ||
+       typeof body.idempotency_key !== 'string' || !/^[A-Za-z0-9_-]{12,128}$/.test(body.idempotency_key) ||
+       typeof body.signal_id !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(body.signal_id) ||
+       !Number.isInteger(body.max_concurrent) || Number(body.max_concurrent) < 1 || Number(body.max_concurrent) > 5 ||
+       !Number.isInteger(body.max_trades_per_session) || Number(body.max_trades_per_session) < 1 || Number(body.max_trades_per_session) > 20) {
+    return json({ error: 'Invalid Sniper Digit Match execution request.' }, 400);
+   }
+   let d1Risk: { trades_today: number; open_trades: number; realized_daily_loss: number; open_exposure: number };
+   const now = new Date();
+   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+   const dayEnd = new Date(Date.parse(dayStart) + 86400000).toISOString();
+   try {
+    const journal = await env.TRADING_DB.prepare(
+     `SELECT
+       COALESCE(SUM(CASE WHEN t.opened_at >= ? AND t.opened_at < ? THEN 1 ELSE 0 END), 0) AS trades_today,
+       COALESCE(SUM(CASE WHEN t.status IN ('open','unknown') THEN 1 ELSE 0 END), 0) AS open_trades,
+       COALESCE(SUM(CASE WHEN t.status IN ('open','unknown') THEN t.stake ELSE 0 END), 0) AS open_exposure,
+       COALESCE(SUM(CASE WHEN t.settled_at >= ? AND t.settled_at < ? AND t.status IN ('won','lost','sold') AND t.profit < 0 THEN t.profit ELSE 0 END), 0) AS realized_daily_loss
+      FROM trade_executions t
+      INNER JOIN trading_accounts a ON a.account_id=t.account_id
+      WHERE t.account_id=? AND a.account_type=?`
+    ).bind(dayStart,dayEnd,dayStart,dayEnd,body.account_id,accountType)
+      .first<{trades_today:number;open_trades:number;open_exposure:number;realized_daily_loss:number}>();
+    d1Risk = {
+     trades_today: Math.max(0,Math.min(100000,Number(journal?.trades_today)||0)),
+     open_trades: Math.max(0,Math.min(100000,Number(journal?.open_trades)||0)),
+     open_exposure: Math.max(0,Number(journal?.open_exposure)||0),
+     realized_daily_loss: Math.min(0,Number(journal?.realized_daily_loss)||0),
+    };
+   } catch { return json({ error: 'The selected account risk journal could not be checked. No purchase was sent.' }, 503); }
+   upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/sniper-digit-match/execute/' + accountType;
+   payload = {
+    account_id: verified.account_id, symbol: body.symbol, contract_type: 'DIGITMATCH',
+    stake: body.stake, duration: 1, duration_unit: 't', barrier,
+    idempotency_key: body.idempotency_key, signal_id: body.signal_id,
+    max_concurrent: body.max_concurrent, max_trades_per_session: body.max_trades_per_session,
+    d1_trades_today: d1Risk.trades_today, d1_open_trades: d1Risk.open_trades,
+    d1_open_exposure: d1Risk.open_exposure, d1_realized_daily_loss: d1Risk.realized_daily_loss,
+    access_token: accessToken,
+   };
+  } else {
+   if (!validAccountId(body.account_id)) return json({ error: 'Invalid account.' }, 400);
+   upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + `/v1/deriv/${accountType}/contracts/${refresh![2]}/refresh`;
+   payload = { access_token: accessToken };
+  }
+  const upstream = await fetch(upstreamUrl.toString(), {
+   method: 'POST', headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(execute ? 30000 : 20000),
+  });
+  const raw = await upstream.text();
+  if (raw.length > (analysis ? 120000 : 24000)) return json({ error: 'Python engine response exceeded its allowed size.' }, 502);
+  return new Response(raw, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch {
+  return json({ error: execute ? 'Python execution response was interrupted. Reconcile Deriv history before any retry; no fallback purchase will be attempted.' : 'The unified Python engine is unavailable.' }, 503);
+ }
+}
+
+
 async function sniperDigitMatchPythonObserverApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/sniper-digit-match/python-observe') return null;
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -607,6 +704,8 @@ export default {
   if (speedBotResponse) return speedBotResponse;
   const aiBotPythonResponse = await aiBotPythonBackgroundApi(request, env, url);
   if (aiBotPythonResponse) return aiBotPythonResponse;
+  const sniperUnifiedPythonResponse = await sniperUnifiedPythonApi(request, env, url);
+  if (sniperUnifiedPythonResponse) return sniperUnifiedPythonResponse;
   const sniperPythonObserverResponse = await sniperDigitMatchPythonObserverApi(request, env, url);
   if (sniperPythonObserverResponse) return sniperPythonObserverResponse;
   const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
