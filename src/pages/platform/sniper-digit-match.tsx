@@ -51,6 +51,7 @@ export default function SniperDigitMatchDashboard(){
  const ticksRef=useRef<SniperTick[]>([]);
  const tickSequenceRef=useRef(0);
  const forwardTrackerRef=useRef(new LiveForwardTestTracker());
+ const lastPythonObservationEpochRef=useRef(0);
  const scanBudgetRef=useRef(new SniperScanBudget(3));
  const lossGuardRef=useRef(new SniperLossGuard(1));
  const runningRef=useRef(false);
@@ -205,6 +206,23 @@ export default function SniperDigitMatchDashboard(){
      if(runningRef.current&&contractAvailableRef.current&&ticksRef.current.length>=500&&
        ticksRef.current.length>=500&&epoch-lastAnalysisEpochRef.current>=30&&!cycleRef.current){
       lastAnalysisEpochRef.current=epoch;
+      if(epoch-lastPythonObservationEpochRef.current>=30){
+       lastPythonObservationEpochRef.current=epoch;
+       const selected=accountRef.current,token=tokenRef.current;
+       if(selected&&token){
+        const observation={account_id:selected.account_id,account_type:selected.account_type,symbol:cfg.symbol,
+         ticks:ticksRef.current.slice(-30).map(t=>({quote:t.quote,digit:t.digit,epoch:t.epoch}))};
+        void fetch('/api/sniper-digit-match/python-observe',{method:'POST',
+         headers:{'content-type':'application/json',authorization:'Bearer '+token},
+         body:JSON.stringify(observation)})
+         .then(async response=>{if(!response.ok){logEvent('engine_status',{engine:'sniper-python-observer',status:'degraded',http_status:response.status});return;}
+          const report=await response.json() as {execution_authority?:string;strategy_id?:string;sample_count?:number};
+          if(report.execution_authority!=='none'||report.strategy_id!=='sniper-digit-match'||report.sample_count!==observation.ticks.length)
+           logEvent('engine_status',{engine:'sniper-python-observer',status:'invalid_observer_response'});
+          else logEvent('engine_status',{engine:'sniper-python-observer',status:'online',sample_count:report.sample_count});
+         }).catch(()=>logEvent('engine_status',{engine:'sniper-python-observer',status:'unavailable'}));
+       }
+      }
       const ranked=analyzeSniperTargets({ticks:ticksRef.current,mode:cfg.targetMode,minimumSamples:500,maximumSamples:Number(cfg.observationWindow)});
       const digits=ranked.rankings.map(r=>r.digit);
       if(digits.length){const cycle:ProposalCycle={digits,pending:new Set(),proposals:{},epoch};cycleRef.current=cycle;
