@@ -162,3 +162,9 @@ export function supportsOneTickDigitMatch(contracts:unknown):boolean{
  const maximum=parse(match.max_contract_duration)??(typeof match.max_contract_duration==='string'&&/^\d+\s*[mhd]$/i.test(match.max_contract_duration.trim())?Number.POSITIVE_INFINITY:null);
  return minimum!==null&&maximum!==null&&minimum<=1&&maximum>=1;
 }
+
+export function buildDigitMatchBuyRequest(proposalId:string,askPrice:number):Record<string,unknown>{
+ if(typeof proposalId!=='string'||proposalId.length<1||proposalId.length>128)throw new Error('A valid Deriv proposal ID is required.');
+ if(!Number.isFinite(askPrice)||askPrice<=0)throw new Error('A valid quoted purchase price is required.');
+ return {buy:proposalId,price:askPrice};
+}

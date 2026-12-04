@@ -1,4 +1,4 @@
-import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch } from './engine';
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, buildDigitMatchBuyRequest } from './engine';
 import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit:digit as SniperDigit,epoch:1800000000+i,quote:100+i/100}));
@@ -26,6 +26,11 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   expect(requests.map(r=>r.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
   expect(requests.map(r=>r.barrier)).toEqual(['0','1','2','3','4','5','6','7','8','9']);
   expect(requests.every(r=>r.duration===1&&r.duration_unit==='t'&&!('subscribe' in r))).toBe(true);
+ });
+ it('buys only the exact validated proposal at its quoted ask price',()=>{
+  expect(buildDigitMatchBuyRequest('proposal-123',0.35)).toEqual({buy:'proposal-123',price:0.35});
+  expect(()=>buildDigitMatchBuyRequest('',0.35)).toThrow();
+  expect(()=>buildDigitMatchBuyRequest('proposal-123',0)).toThrow();
  });
  it('recognizes digits using Deriv decimal precision',()=>{
   expect(recognizeLastDigit(123.47,2)).toBe(7);
@@ -62,7 +67,7 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
  });
  it('supports independent multi-target selection without duplicate digits',()=>{
   const ticks=Array.from({length:700},(_,i)=>({digit:(i%2?1:4) as 1|4,epoch:1800000000+i,quote:100+i/100}));
-  const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)]));
+  const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)] as const)) as Partial<Record<SniperDigit,DigitProposal>>;
   const result=analyzeSniperTargets({ticks,proposals,mode:'two',symbol:'R_100',stake:0.35,nowEpoch:1800000700});
   expect(result.selectedTargets).toHaveLength(2);
   expect(new Set(result.selectedTargets.map(r=>r.digit)).size).toBe(2);
