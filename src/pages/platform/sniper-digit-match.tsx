@@ -80,7 +80,7 @@ export default function SniperDigitMatchDashboard(){
   subscriptionRef.current='';
   ticksRef.current=[];setTickDigits([]);setLatestQuote('');setAnalysis(emptyAnalysis());setContractAvailable(false);contractAvailableRef.current=false;
   send({ticks_history:market,count:700,end:'latest',style:'ticks'},{type:'history'});
-  send({ticks:market,subscribe:1},{type:'ticks'});
+  send({ticks:market,subscribe:1});
   send({contracts_for:market},{type:'contracts'});
   setStatus('Loading a bounded 700-tick history and checking DIGITMATCH availability…');
  };
@@ -114,7 +114,7 @@ export default function SniperDigitMatchDashboard(){
     const req=Number(message.req_id),meta=reqTypeRef.current.get(req);
     if(message.msg_type==='authorize'){
      reqTypeRef.current.delete(req);
-     send({balance:1,subscribe:1},{type:'balance'});
+     send({balance:1,subscribe:1});
      requestMarket(settingsRef.current.symbol);
      setConnected(true);setStatus('Deriv connected · loading market evidence.');
     }
@@ -212,7 +212,7 @@ export default function SniperDigitMatchDashboard(){
      if(!pending||!Number.isFinite(id)||id<=0){stop('Purchase confirmation was ambiguous. Check Deriv contract history before restarting.');return;}
      const row:OpenTrade={contractId:String(id),digit:pending.digit,stake:Number(message.buy.buy_price||pending.proposal.ask_price),payout:Number(message.buy.payout||pending.proposal.payout),openedAt:Number(message.buy.purchase_time)||Math.floor(Date.now()/1000)};
      contractsRef.current.set(row.contractId,row);setTrades([...contractsRef.current.values()]);
-     send({proposal_open_contract:1,contract_id:id,subscribe:1},{type:'open-contract'});
+     send({proposal_open_contract:1,contract_id:id,subscribe:1});
      setStatus('Confirmed real Deriv DIGITMATCH contract for digit '+row.digit+' · awaiting settlement.');
     }
     if(message.msg_type==='proposal_open_contract'&&message.proposal_open_contract){
