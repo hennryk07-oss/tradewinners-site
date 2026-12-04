@@ -309,7 +309,12 @@ export class StrategyBotSession {
         this.consecutiveLosses = this.persistedLossStreak ?? this.trailingLosses();
         this.risk.restoreConsecutiveLosses(this.consecutiveLosses);
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
-        if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) return this.reject('Previously recorded session profit has already reached the target; trading remains stopped.');
+        if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) {
+            // Keep the configured session target as a hard trading stop. Flash AI's
+            // dashboard no longer displays the obsolete persisted-profit warning.
+            if (this.strategyId === 'over2' && this.riskNamespace !== 'sniper-direct') return this.reject('');
+            return this.reject('Previously recorded session profit has already reached the target; trading remains stopped.');
+        }
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
