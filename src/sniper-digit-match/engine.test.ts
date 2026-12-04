@@ -1,7 +1,7 @@
 import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest } from './engine';
 import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
-const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit,epoch:1800000000+i,quote:100+i/100}));
+const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit:digit as SniperDigit,epoch:1800000000+i,quote:100+i/100}));
 const proposal=(digit:number):DigitProposal=>({id:'p'+digit,contract_type:'DIGITMATCH',underlying_symbol:'R_100',barrier:String(digit),ask_price:0.35,payout:4,spot_time:1800000700,valid_to:1900000000});
 
 describe('SEVEN 7 Sniper Digit Match analysis',()=>{
