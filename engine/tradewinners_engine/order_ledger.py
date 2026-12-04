@@ -561,7 +561,7 @@ class OrderLedger:
                 }
 
             broker_rows = conn.execute(
-                """SELECT contract_id,state,purchase_time,sell_time,profit
+                """SELECT contract_id,state,purchase_time,sell_time,profit,buy_price
                    FROM broker_contracts
                    WHERE account_type=? AND account_id=? AND last_seen_snapshot_id=?""",
                 (account_type, account_id, latest["snapshot_id"]),
@@ -599,6 +599,11 @@ class OrderLedger:
             and (not row["contract_id"] or row["contract_id"] not in broker_ids)
         }
         open_ids = broker_open | local_open
+        broker_open_exposure = sum(
+            float(row["buy_price"] or 0) for row in broker_rows
+            if row["state"] == "open" and isinstance(row["buy_price"], (int, float))
+            and math.isfinite(float(row["buy_price"]))
+        )
 
         realized = 0.0
         for row in broker_rows:
@@ -623,6 +628,7 @@ class OrderLedger:
             "realized_daily_pnl": realized,
             "trades_today": len(broker_trades | local_trades),
             "open_trades": len(open_ids),
+            "open_exposure": round(broker_open_exposure, 8),
             "as_of": moment_iso,
             "timezone": "UTC",
             "snapshot_age_seconds": age,
