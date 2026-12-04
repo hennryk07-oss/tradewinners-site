@@ -22,6 +22,21 @@ class Tick(BaseModel):
     epoch: int
 
 
+class SniperDigitMatchTick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quote: float = Field(gt=0, allow_inf_nan=False)
+    digit: int = Field(ge=0, le=9)
+    epoch: int = Field(gt=0)
+
+
+class SniperDigitMatchObservation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
+    account_type: Literal["demo", "real"]
+    symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
+    ticks: list[SniperDigitMatchTick] = Field(min_length=1, max_length=30)
+
+
 class AiBotTick(BaseModel):
     model_config = ConfigDict(extra="forbid")
     quote: float = Field(gt=0, allow_inf_nan=False)
@@ -54,6 +69,15 @@ def health():
         "role": "shadow_observer",
         "execution_authority": "none",
     }
+
+
+@app.post("/v1/sniper-digit-match/observe")
+def observe_sniper_digit_match(request: SniperDigitMatchObservation):
+    from sniper_digit_match import analyze_sniper_observation
+    try:
+        return analyze_sniper_observation(request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/v1/ai-bot/observe")

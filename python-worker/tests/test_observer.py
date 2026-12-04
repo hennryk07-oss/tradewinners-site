@@ -114,3 +114,44 @@ def test_ai_bot_python_engine_rejects_unbounded_or_invalid_ticks():
         analyze_ai_bot_tick({"ticks": [{"quote": 100.0, "digit": 0, "epoch": 1}] * 31})
     with pytest.raises(ValueError, match="quote"):
         analyze_ai_bot_tick({"ticks": [{"quote": float("nan"), "digit": 0, "epoch": 1}]})
+
+
+
+def test_sniper_python_observer_reports_bounded_digit_telemetry_only():
+    from sniper_digit_match import analyze_sniper_observation
+
+    result = analyze_sniper_observation({
+        "account_id": "CR12345",
+        "account_type": "demo",
+        "symbol": "1HZ10V",
+        "ticks": [
+            {"quote": 100.0 + index * 0.01, "digit": digit, "epoch": 1800000000 + index}
+            for index, digit in enumerate([1, 1, 2, 3, 3, 3, 9, 0, 1, 2, 2, 2])
+        ],
+    })
+    assert result["strategy_id"] == "sniper-digit-match"
+    assert result["sample_count"] == 12
+    assert result["latest_digit"] == 2
+    assert result["latest_run_length"] == 3
+    assert result["longest_run_length"] == 3
+    assert len(result["digit_frequencies"]) == 10
+    assert result["execution_authority"] == "none"
+    assert result["trade_decision"] == "not_authorized"
+
+
+def test_sniper_python_observer_rejects_more_than_30_ticks():
+    from sniper_digit_match import analyze_sniper_observation
+    import pytest
+
+    with pytest.raises(ValueError, match="30"):
+        analyze_sniper_observation({"ticks": [
+            {"quote": 100.0, "digit": 1, "epoch": index + 1} for index in range(31)
+        ]})
+
+
+def test_sniper_python_observer_rejects_invalid_digits():
+    from sniper_digit_match import analyze_sniper_observation
+    import pytest
+
+    with pytest.raises(ValueError, match="digit"):
+        analyze_sniper_observation({"ticks": [{"quote": 100.0, "digit": 10, "epoch": 1}]})
