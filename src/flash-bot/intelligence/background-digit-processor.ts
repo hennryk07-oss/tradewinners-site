@@ -136,7 +136,6 @@ export function runBackgroundDigitProcessor(
     const samples = normalizeSamples(rawSamples, config.maxSamples);
     const window = samples.slice(-config.windowSize);
     const metrics = analyzeDigitMetrics(samples);
-    const recent = window.slice(-config.recentWindowSize);
     const ranking = rankDigits(window, config.recentWindowSize);
     const forward = evaluateWalkForward(window, config.windowSize, config.recentWindowSize, config.targetCount);
     const evidenceMaturity = Math.min(1, window.length / Math.max(1, config.windowSize));
