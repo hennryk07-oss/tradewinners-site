@@ -40,6 +40,7 @@ export default function SniperDigitMatchDashboard(){
  const [net,setNet]=useState(0);
  const [status,setStatus]=useState('Connect a Deriv account to begin.');
  const [error,setError]=useState('');
+ const [executionUncertain,setExecutionUncertain]=useState(false);
  const [tickDigits,setTickDigits]=useState<number[]>([]);
  const [latestQuote,setLatestQuote]=useState('');
  const socketRef=useRef<WebSocket|null>(null);
@@ -54,6 +55,7 @@ export default function SniperDigitMatchDashboard(){
  const settingsRef=useRef({symbol,stake,takeProfit,stopLoss,targetMode,maxConcurrent,observationWindow,maxTradesPerSession,autoTargetSelection,autoExecution});
  const contractsRef=useRef(new Map<string,OpenTrade>());
  const pendingBuysRef=useRef(new Map<number,{digit:SniperDigit;proposal:DigitProposal;epoch:number}>());
+ const executionUncertainRef=useRef(false);
  const cycleRef=useRef<ProposalCycle|null>(null);
  const proposalTimerRef=useRef<number|null>(null);
  const buyTimerRef=useRef<number|null>(null);
@@ -92,6 +94,12 @@ export default function SniperDigitMatchDashboard(){
   for(const id of [...reqTypeRef.current.keys()]){const type=reqTypeRef.current.get(id)?.type;if(type==='proposal')reqTypeRef.current.delete(id);}
  };
 
+ const markExecutionUncertain=(reason:string)=>{
+  executionUncertainRef.current=true;setExecutionUncertain(true);
+  const id=accountRef.current?.account_id;if(id){try{localStorage.setItem('seven7-sniper-uncertain:'+id,'1');}catch{/* Keep the in-memory lock if storage is unavailable. */}}
+  setError(reason);stop(reason);
+ };
+
  const requestMarket=(market:string)=>{
   const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)return;
   if(runningRef.current)stop('Market changed · session paused. Verify the new market before pressing Start again.');
@@ -124,6 +132,7 @@ export default function SniperDigitMatchDashboard(){
    const selected=accounts.find(a=>a.account_type===accountMode);
    if(!selected)throw new Error('No authorized '+accountMode.toUpperCase()+' account was found.');
    const previousAccount=accountRef.current;
+   const unresolved=localStorage.getItem('seven7-sniper-uncertain:'+selected.account_id)==='1';executionUncertainRef.current=unresolved;setExecutionUncertain(unresolved);
    if(previousAccount&&previousAccount.account_id!==selected.account_id&&(contractsRef.current.size>0||pendingBuysRef.current.size>0))throw new Error('Settle or reconcile open contracts before switching Deriv accounts.');
    if(previousAccount&&previousAccount.account_id!==selected.account_id){contractsRef.current.clear();pendingBuysRef.current.clear();setTrades([]);setHistory([]);netRef.current=0;setNet(0);tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();forwardTrackerRef.current.reset();setForwardStats(forwardTrackerRef.current.snapshot());}
    accountRef.current=selected;setAccount(selected);currencyRef.current=selected.currency||'USD';setCurrency(currencyRef.current);
@@ -243,7 +252,7 @@ export default function SniperDigitMatchDashboard(){
         setStatus('Quote integrity check rejected target '+target.digit+'. No purchase sent.');continue;
        }
        const buyReq=send({buy:proposal.id,price:Number(proposal.ask_price)},{type:'buy',digit:target.digit});
-       if(buyReq!==null){submittedCount++;pendingBuysRef.current.set(buyReq,{digit:target.digit,proposal,epoch:nowEpoch});lastPurchaseEpochRef.current.set(target.digit,nowEpoch);logEvent('buy_submitted',{digit:target.digit,market:settingsRef.current.symbol,stake:unitStake,proposal_id:proposal.id});if(buyTimerRef.current===null)buyTimerRef.current=window.setTimeout(()=>{if(pendingBuysRef.current.size>0){logEvent('buy_failed',{reason:'confirmation_timeout'});stop('Buy confirmation timed out · purchase outcome unknown. Check Deriv history before restarting.');}buyTimerRef.current=null;},15000);}
+       if(buyReq!==null){submittedCount++;pendingBuysRef.current.set(buyReq,{digit:target.digit,proposal,epoch:nowEpoch});lastPurchaseEpochRef.current.set(target.digit,nowEpoch);logEvent('buy_submitted',{digit:target.digit,market:settingsRef.current.symbol,stake:unitStake,proposal_id:proposal.id});if(buyTimerRef.current===null)buyTimerRef.current=window.setTimeout(()=>{if(pendingBuysRef.current.size>0){logEvent('buy_failed',{reason:'confirmation_timeout'});markExecutionUncertain('Buy confirmation timed out · purchase outcome unknown. Check Deriv history and acknowledge reconciliation before restarting.');}buyTimerRef.current=null;},15000);}
       }
       setStatus(submittedCount?'Submitted '+submittedCount+' qualified Digit Match purchase request(s) · awaiting Deriv confirmations.':'No qualified target remained within risk, cooldown and connection checks.');
      }
@@ -252,7 +261,7 @@ export default function SniperDigitMatchDashboard(){
      reqTypeRef.current.delete(req);
      const pending=pendingBuysRef.current.get(req);pendingBuysRef.current.delete(req);if(pendingBuysRef.current.size===0&&buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}
      const id=Number(message.buy?.contract_id);
-     if(!pending||!Number.isFinite(id)||id<=0){stop('Purchase confirmation was ambiguous. Check Deriv contract history before restarting.');return;}
+     if(!pending||!Number.isFinite(id)||id<=0){markExecutionUncertain('Purchase confirmation was ambiguous. Check Deriv contract history and acknowledge reconciliation before restarting.');return;}
      const row:OpenTrade={contractId:String(id),digit:pending.digit,stake:Number(message.buy.buy_price||pending.proposal.ask_price),payout:Number(message.buy.payout||pending.proposal.payout),openedAt:Number(message.buy.purchase_time)||Math.floor(Date.now()/1000)};
      contractsRef.current.set(row.contractId,row);tradesPlacedRef.current++;setTrades([...contractsRef.current.values()]);logEvent('buy_confirmed',{contract_id:row.contractId,digit:row.digit,stake:row.stake,payout:row.payout});persistTrade({contractId:row.contractId,stake:row.stake,payout:row.payout,profit:null,status:'open',openedAt:row.openedAt});
      send({proposal_open_contract:1,contract_id:id,subscribe:1});
@@ -272,8 +281,8 @@ export default function SniperDigitMatchDashboard(){
      else setStatus('Contract settled · actual P/L '+profit.toFixed(2)+' '+currencyRef.current+'.');
     }
    };
-   ws.onerror=()=>{setConnected(false);stop('Deriv WebSocket error · new purchases disabled.');setError('Connection error. Reconnect before trading again.');};
-   ws.onclose=()=>{if(socketRef.current!==ws)return;setConnected(false);logEvent('connection_lost',{market:settingsRef.current.symbol});stop('Connection closed · new purchases disabled. Reconnect before trading again.');};
+   ws.onerror=()=>{setConnected(false);if(pendingBuysRef.current.size>0)markExecutionUncertain('Connection failed while a purchase was unconfirmed. Check Deriv history before restarting.');else stop('Deriv WebSocket error · new purchases disabled.');setError('Connection error. Reconnect before trading again.');};
+   ws.onclose=()=>{if(socketRef.current!==ws)return;setConnected(false);logEvent('connection_lost',{market:settingsRef.current.symbol});if(pendingBuysRef.current.size>0)markExecutionUncertain('Connection closed with an unconfirmed purchase. Check Deriv history before restarting.');else stop('Connection closed · new purchases disabled. Reconnect before restarting.');};
   }catch(e){setConnected(false);setError(e instanceof Error?e.message:'Could not connect Deriv account.');}
  },[accountMode,currency,send]);
 
@@ -281,6 +290,7 @@ export default function SniperDigitMatchDashboard(){
  useEffect(()=>{if(connected&&activeMarketRef.current!==symbol)requestMarket(symbol);},[symbol,connected]);
  const start=()=>{
   if(!connected||!account){setError('Connect an authorized Deriv account first.');return;}
+  if(executionUncertainRef.current){setError('Execution is locked until you verify Deriv contract history and acknowledge reconciliation.');return;}
   if(pendingBuysRef.current.size>0){setError('An earlier purchase is unconfirmed. Reconcile Deriv contract history before restarting.');return;}
   if(contractsRef.current.size>0){setError('Wait for every open contract to settle before starting a new session.');return;}
   if(accountMode==='real'){setError('Real-account trading is locked until the isolated Demo integration tests pass. Select Demo for now.');return;}
@@ -312,7 +322,7 @@ export default function SniperDigitMatchDashboard(){
    <label className="s7-sniper__toggle"><input type="checkbox" checked={autoTargetSelection} onChange={e=>{setAutoTargetSelection(e.target.checked);if(!e.target.checked)setAnalysis(old=>({...old,selectedTargets:[]}));}}/> Automatic target selection</label>
    <label className="s7-sniper__toggle"><input type="checkbox" checked={autoExecution} onChange={e=>setAutoExecution(e.target.checked)}/> Automatic execution</label>
   </section>
-  <div className="s7-sniper__actions"><button style={button} disabled={!connected||running} onClick={start}>START SNIPER</button><button style={{...button,background:'#a52b3d'}} onClick={stopButton}>STOP</button><button style={{...button,background:'#33445c'}} onClick={()=>void connect()}>RECONNECT</button><span>{status}</span></div>
+  <div className="s7-sniper__actions"><button style={button} disabled={!connected||running} onClick={start}>START SNIPER</button><button style={{...button,background:'#a52b3d'}} onClick={stopButton}>STOP</button><button style={{...button,background:'#33445c'}} onClick={()=>void connect()}>RECONNECT</button>{executionUncertain&&<button style={{...button,background:'#8a5a22'}} onClick={()=>{if(window.confirm('Only continue if you have checked Deriv contract history for this account and resolved every uncertain purchase. Have you reconciled it?')){const id=accountRef.current?.account_id;if(id)try{localStorage.removeItem('seven7-sniper-uncertain:'+id);}catch{/* In-memory acknowledgement still applies. */}executionUncertainRef.current=false;setExecutionUncertain(false);setError('');setStatus('Reconciliation acknowledged · reconnect and verify the account before starting.');}}}>I VERIFIED DERIV HISTORY</button>}<span>{status}</span></div>
   {error&&<p className="s7-sniper__error" role="alert">{error}</p>}
   {accountMode==='real'&&<p className="s7-sniper__notice">Real-account execution is locked. Demo verification must pass before live trading is enabled.</p>}
   <section className="s7-sniper__metrics">
