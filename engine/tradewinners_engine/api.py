@@ -352,6 +352,9 @@ def update_sniper_session(account_type: str, action: str, request: SniperSession
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
     try:
         stored = order_ledger.get_sniper_session_state(request.account_id, account_type=account_type)
+        if action == "status":
+            return {"account_id": request.account_id, "account_type": account_type,
+                    "state": stored["state"], "last_stop_reason": stored["last_stop_reason"]}
         if action == "start":
             if stored["state"] == SessionState.EMERGENCY_STOPPED.value:
                 raise ValueError("Emergency stop is latched; an explicit reset is required.")
