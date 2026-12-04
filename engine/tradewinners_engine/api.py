@@ -11,7 +11,7 @@ from .risk import evaluate_stake
 from .deriv import DerivDemoRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, execute_deriv_order, DerivConnectionError
 from .sniper_analysis import analyze_sniper_ticks
 from .orchestrator import TradingOrchestrator
-from .models import SessionState
+from .models import SessionState, StrategySignal
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -381,6 +381,14 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
             session = sniper_orchestrator._session(request.account_id, account_type)
             if session.state != SessionState.RUNNING:
                 raise HTTPException(status_code=409, detail="Sniper session is not running or has been emergency-stopped. No purchase was sent.")
+            signal = StrategySignal(
+                signal_id=request.signal_id, strategy_id="sniper-digit-match",
+                symbol=request.symbol, contract_type="DIGITMATCH",
+                requested_stake=request.stake,
+                rationale=f"Qualified Sniper Digit Match target {request.barrier}",
+            )
+            if not sniper_orchestrator.accept_signal(request.account_id, signal, account_type):
+                raise HTTPException(status_code=409, detail="Duplicate or inactive Sniper signal rejected.")
             context = order_ledger.risk_context(request.account_id, account_type=account_type)
             broker_context = order_ledger.broker_risk_context(request.account_id, account_type=account_type)
             if broker_context.get("eligible"):
