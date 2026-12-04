@@ -95,6 +95,10 @@ export default function SniperDigitMatchDashboard(){
 
  const requestMarket=(market:string)=>{
   const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)return;
+  if(runningRef.current)stop('Market changed · session paused. Verify the new market before pressing Start again.');
+  cycleRef.current=null;if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}
+  for(const [id,meta] of reqTypeRef.current)if(meta.type==='proposal')reqTypeRef.current.delete(id);
+  lastAnalysisEpochRef.current=0;lastPurchaseEpochRef.current.clear();
   if(subscriptionRef.current)send({forget:subscriptionRef.current});
   send({forget_all:'ticks'});
   subscriptionRef.current='';activeMarketRef.current=market;
