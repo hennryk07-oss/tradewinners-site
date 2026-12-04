@@ -2,12 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
-import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit } from '@/sniper-digit-match/engine';
+import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS } from '@/sniper-digit-match/engine';
 import type { DigitProposal, SniperAnalysis, SniperDigit, SniperTick, TargetMode } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
 
 const APP_ID=process.env.NEXT_PUBLIC_DERIV_APP_ID||'34ZkCrLF2vSsE35nuxJoy';
-const MARKETS=['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type OpenTrade={contractId:string;digit:number;stake:number;payout:number;openedAt:number};
 type SettledTrade={contractId:string;digit:number;stake:number;payout:number;profit:number;status:string;settledAt:number};
 type ProposalCycle={digits:SniperDigit[];pending:Set<number>;proposals:Partial<Record<SniperDigit,DigitProposal>>;epoch:number};
@@ -171,11 +170,10 @@ export default function SniperDigitMatchDashboard(){
      if(subscriptionRef.current===''&&message.subscription?.id)subscriptionRef.current=String(message.subscription.id);
      const cfg=settingsRef.current;
      if(runningRef.current&&contractAvailableRef.current&&ticksRef.current.length>=500&&
-       ticksRef.current.length>=500&&epoch-lastAnalysisEpochRef.current>=20&&!cycleRef.current){
+       ticksRef.current.length>=500&&epoch-lastAnalysisEpochRef.current>=30&&!cycleRef.current){
       lastAnalysisEpochRef.current=epoch;
       const ranked=analyzeSniperTargets({ticks:ticksRef.current,mode:cfg.targetMode,minimumSamples:500,maximumSamples:Number(cfg.observationWindow)});
-      const count=cfg.targetMode==='single'?1:cfg.targetMode==='two'?2:3;
-      const digits=ranked.rankings.slice(0,count).map(r=>r.digit);
+      const digits=ranked.rankings.map(r=>r.digit);
       if(digits.length){const cycle:ProposalCycle={digits,pending:new Set(),proposals:{},epoch};cycleRef.current=cycle;
        if(proposalTimerRef.current!==null)window.clearTimeout(proposalTimerRef.current);
        proposalTimerRef.current=window.setTimeout(()=>{const pending=cycleRef.current;if(!pending)return;pending.pending.forEach(id=>reqTypeRef.current.delete(id));cycleRef.current=null;proposalTimerRef.current=null;setStatus('Proposal validation timed out · no purchase was sent.');},8000);
@@ -278,7 +276,7 @@ export default function SniperDigitMatchDashboard(){
   <header className="s7-sniper__header"><div><Link to="/" className="s7-sniper__back">← SEVEN 7 PLATFORM</Link><div className="s7-sniper__eyebrow">INDEPENDENT INTELLIGENCE BOT</div><h1>🎯 SEVEN 7 SNIPER DIGIT MATCH</h1><p>Live digit recognition · forward-tested targets · genuine Deriv DIGITMATCH contracts</p></div><span className={'s7-sniper__connection '+(connected?'is-live':'')}>{connected?'DERIV CONNECTED':'DISCONNECTED'}</span></header>
   <section className="s7-sniper__settings">
    <label>Account<select style={field} value={accountMode} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account (locked)</option></select></label>
-   <label>Market<select style={field} value={symbol} onChange={e=>setSymbol(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
+   <label>Market<select style={field} value={symbol} onChange={e=>setSymbol(e.target.value)}>{SNIPER_MARKETS.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
    <label>Stake amount<input style={field} type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
    <label>Take profit<input style={field} type="number" min="0.01" step="0.01" value={takeProfit} onChange={e=>setTakeProfit(e.target.value)}/></label>
    <label>Stop loss<input style={field} type="number" min="0.01" step="0.01" value={stopLoss} onChange={e=>setStopLoss(e.target.value)}/></label>
