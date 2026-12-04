@@ -346,6 +346,13 @@ class SniperSessionRequest(BaseModel):
     account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
 
 
+@app.post("/v1/sniper-digit-match/orders/{account_type}", dependencies=[Depends(require_api_key)])
+def list_sniper_unresolved_orders(account_type: str, request: SniperSessionRequest):
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    return {"orders": order_ledger.list_unresolved_orders(request.account_id, account_type=account_type)}
+
+
 @app.post("/v1/sniper-digit-match/session/{account_type}/{action}", dependencies=[Depends(require_api_key)])
 def update_sniper_session(account_type: str, action: str, request: SniperSessionRequest):
     if account_type not in {"demo", "real"}:
