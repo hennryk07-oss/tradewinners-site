@@ -135,3 +135,12 @@ export class LiveForwardTestTracker{
  }
  reset():void{this.pending=[];this.totals=Array.from({length:10},()=>({wins:0,observations:0}));}
 }
+
+export function buildDigitMatchProposalRequest(input:{symbol:string;stake:number;currency:string;digit:SniperDigit}):Record<string,unknown>{
+ if(!/^[A-Z0-9_]{2,30}$/.test(input.symbol))throw new Error('A valid Deriv market symbol is required.');
+ if(!Number.isFinite(input.stake)||input.stake<=0||input.stake>1000)throw new Error('A valid fixed stake is required.');
+ if(!/^[A-Z]{3}$/.test(input.currency))throw new Error('A valid account currency is required.');
+ if(!Number.isInteger(input.digit)||input.digit<0||input.digit>9)throw new Error('A Digit Match target must be between 0 and 9.');
+ return {proposal:1,amount:input.stake,basis:'stake',contract_type:'DIGITMATCH',currency:input.currency,
+  duration:1,duration_unit:'t',underlying_symbol:input.symbol,barrier:String(input.digit),subscribe:0};
+}
