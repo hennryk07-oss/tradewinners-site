@@ -13,7 +13,7 @@ import time
 @dataclass
 class _ForwardState:
     last_epoch: int = 0
-    pending: list[tuple[int, int]] = field(default_factory=list)
+    pending: list[tuple[int, tuple[int, ...]]] = field(default_factory=list)
     samples: Counter[int] = field(default_factory=Counter)
     hits: Counter[int] = field(default_factory=Counter)
 
@@ -55,16 +55,17 @@ def _forward_update(key: tuple[str, str, str], ticks: list[dict[str, Any]], cand
                 if tick["epoch"] <= state.last_epoch:
                     continue
                 if state.pending:
-                    selected_epoch, target = state.pending.pop(0)
+                    selected_epoch, targets = state.pending.pop(0)
                     if tick["epoch"] > selected_epoch:
-                        state.samples[target] += 1
-                        state.hits[target] += int(tick["digit"] == target)
+                        for target in targets:
+                            state.samples[target] += 1
+                            state.hits[target] += int(tick["digit"] == target)
                 state.last_epoch = tick["epoch"]
         if state.last_epoch < ticks[-1]["epoch"]:
             state.last_epoch = ticks[-1]["epoch"]
         for digit in candidates[:3]:
             if len(state.pending) < 500:
-                state.pending.append((state.last_epoch, digit))
+                state.pending.append((state.last_epoch, tuple(candidates[:3])))
         return {
             digit: {
                 "sample_count": state.samples[digit],
