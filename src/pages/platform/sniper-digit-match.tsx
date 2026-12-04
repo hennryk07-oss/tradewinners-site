@@ -152,6 +152,11 @@ export default function SniperDigitMatchDashboard(){
    if(previousAccount&&previousAccount.account_id!==selected.account_id&&(contractsRef.current.size>0||pendingBuysRef.current.size>0))throw new Error('Settle or reconcile open contracts before switching Deriv accounts.');
    if(previousAccount&&previousAccount.account_id!==selected.account_id){contractsRef.current.clear();pendingBuysRef.current.clear();setTrades([]);setHistory([]);netRef.current=0;setNet(0);tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();forwardTrackerRef.current.reset();setForwardStats(forwardTrackerRef.current.snapshot());}
    accountRef.current=selected;setAccount(selected);currencyRef.current=selected.currency||'USD';setCurrency(currencyRef.current);
+   void fetch('/api/sniper-digit-match/python-session/'+selected.account_type+'/status',{method:'POST',
+    headers:{'content-type':'application/json',authorization:'Bearer '+auth.access_token},
+    body:JSON.stringify({account_id:selected.account_id})})
+    .then(async response=>{if(!response.ok)throw new Error('Python session status unavailable');const state=await response.json() as {state?:string};setEmergencyStopped(state.state==='emergency_stopped');})
+    .catch(()=>logEvent('engine_status',{engine:'python-session-coordinator',status:'status_unavailable'}));
    const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,selected.account_id);
    socketRef.current?.close();
    const ws=new WebSocket(url);socketRef.current=ws;
