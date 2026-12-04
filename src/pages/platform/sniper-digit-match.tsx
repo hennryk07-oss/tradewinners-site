@@ -107,6 +107,7 @@ export default function SniperDigitMatchDashboard(){
 
  const connect=useCallback(async()=>{
   try{
+   if(runningRef.current)stop('Reconnecting · automatic purchases paused until you press Start again.');
    setConnected(false);setContractAvailable(false);contractAvailableRef.current=false;availableBalanceRef.current=null;setBalance(null);
    setError('');setStatus('Preparing secure Deriv connection…');
    let auth=getAuthInfo();
