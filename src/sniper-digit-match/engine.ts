@@ -42,7 +42,7 @@ export function normalizeSniperTicks(ticks: Array<{digit:number;epoch:number;quo
   return [...unique.values()].sort((a,b)=>a.epoch-b.epoch).slice(-maximum);
 }
 
-export function analyzeRepetitions(ticks: SniperTick[]) {
+export function analyzeRepetitions(ticks: Array<{digit:number;epoch:number;quote:number}>) {
   const digits = ticks.map(t=>t.digit);
   let latestRun = 0, longestRun = 0, run = 0, previous = -1;
   for (const digit of digits) { run = digit === previous ? run + 1 : 1; longestRun = Math.max(longestRun, run); previous = digit; }
