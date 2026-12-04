@@ -176,6 +176,25 @@ class OrderLedger:
                         "CREATE INDEX idx_orders_account_type_status "
                         "ON orders(account_type, account_id, status)"
                     )
+                    # Rebuild the idempotency digest using the current canonical payload,
+                    # including the migrated Demo account scope.
+                    for legacy_row in conn.execute("SELECT * FROM orders").fetchall():
+                        legacy_intent = OrderIntent(
+                            account_id=legacy_row["account_id"],
+                            account_type=legacy_row["account_type"],
+                            idempotency_key=legacy_row["idempotency_key"],
+                            signal_id=legacy_row["signal_id"],
+                            symbol=legacy_row["symbol"],
+                            contract_type=legacy_row["contract_type"],
+                            stake=legacy_row["stake"],
+                            proposal_id=legacy_row["proposal_id"],
+                        )
+                        canonical = self._request_data(legacy_intent)
+                        digest = hashlib.sha256(
+                            json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()
+                        ).hexdigest()
+                        conn.execute("UPDATE orders SET request_hash=? WHERE order_id=?",
+                                     (digest, legacy_row["order_id"]))
                     conn.commit()
                 except Exception:
                     conn.rollback()
