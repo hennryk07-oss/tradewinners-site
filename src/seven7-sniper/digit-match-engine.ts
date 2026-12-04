@@ -63,6 +63,6 @@ export function buildSniperDigitMatchProposal(symbol:string,stake:number,currenc
 }
 export function validateSniperProposal(proposal:any,expected:{symbol:string;stake:number;currency:string;digit:SniperDigit;nowEpoch:number}):boolean {
   if(!proposal?.id||proposal.contract_type!=='DIGITMATCH'||proposal.underlying_symbol!==expected.symbol||Number(proposal.barrier)!==expected.digit)return false;
-  const cost=Number(proposal.ask_price),payout=Number(proposal.payout),spot=Number(proposal.spot_time),validTo=Number(proposal.valid_to);
-  return Number.isFinite(cost)&&Math.abs(cost-expected.stake)<1e-6&&Number.isFinite(payout)&&payout>cost&&Number.isFinite(spot)&&spot<=expected.nowEpoch+2&&expected.nowEpoch-spot<=5&&Number.isFinite(validTo)&&validTo>expected.nowEpoch;
+  const cost=Number(proposal.ask_price),payout=Number(proposal.payout),spot=Number(proposal.spot_time),expiry=Number(proposal.date_expiry ?? proposal.valid_to);
+  return Number.isFinite(cost)&&Math.abs(cost-expected.stake)<1e-6&&Number.isFinite(payout)&&payout>cost&&Number.isFinite(spot)&&spot<=expected.nowEpoch+2&&expected.nowEpoch-spot<=5&&Number.isFinite(expiry)&&expiry>expected.nowEpoch;
 }
