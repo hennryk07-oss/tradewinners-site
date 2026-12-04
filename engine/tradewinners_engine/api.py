@@ -353,7 +353,8 @@ def update_sniper_session(account_type: str, action: str, request: SniperSession
         if action == "start":
             session = sniper_orchestrator.start(request.account_id, account_type)
         elif action == "stop":
-            session = sniper_orchestrator.stop(request.account_id, "user_stop", account_type)
+            current = sniper_orchestrator._session(request.account_id, account_type)
+            session = current if current.state == SessionState.EMERGENCY_STOPPED else sniper_orchestrator.stop(request.account_id, "user_stop", account_type)
         elif action == "emergency-stop":
             session = sniper_orchestrator.emergency_stop(request.account_id, "user_emergency_stop", account_type)
         elif action == "reset":
