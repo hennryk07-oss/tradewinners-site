@@ -33,6 +33,7 @@ export default function SniperDigitMatchDashboard(){
  const [contractAvailable,setContractAvailable]=useState(false);
  const [running,setRunning]=useState(false);
  const [emergencyStopped,setEmergencyStopped]=useState(false);
+ const [pythonLedgerReady,setPythonLedgerReady]=useState(false);
  const [balance,setBalance]=useState<number|null>(null);
  const [currency,setCurrency]=useState('USD');
  const [analysis,setAnalysis]=useState<SniperAnalysis>(emptyAnalysis);
@@ -152,11 +153,46 @@ export default function SniperDigitMatchDashboard(){
    if(previousAccount&&previousAccount.account_id!==selected.account_id&&(contractsRef.current.size>0||pendingBuysRef.current.size>0))throw new Error('Settle or reconcile open contracts before switching Deriv accounts.');
    if(previousAccount&&previousAccount.account_id!==selected.account_id){contractsRef.current.clear();pendingBuysRef.current.clear();setTrades([]);setHistory([]);netRef.current=0;setNet(0);tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();forwardTrackerRef.current.reset();setForwardStats(forwardTrackerRef.current.snapshot());}
    accountRef.current=selected;setAccount(selected);currencyRef.current=selected.currency||'USD';setCurrency(currencyRef.current);
-   void fetch('/api/sniper-digit-match/python-session/'+selected.account_type+'/status',{method:'POST',
-    headers:{'content-type':'application/json',authorization:'Bearer '+auth.access_token},
-    body:JSON.stringify({account_id:selected.account_id})})
-    .then(async response=>{if(!response.ok)throw new Error('Python session status unavailable');const state=await response.json() as {state?:string};setEmergencyStopped(state.state==='emergency_stopped');})
-    .catch(()=>logEvent('engine_status',{engine:'python-session-coordinator',status:'status_unavailable'}));
+   setPythonLedgerReady(false);
+   try{
+    const sessionResponse=await fetch('/api/sniper-digit-match/python-session/'+selected.account_type+'/status',{method:'POST',
+     headers:{'content-type':'application/json',authorization:'Bearer '+auth.access_token},
+     body:JSON.stringify({account_id:selected.account_id})});
+    if(!sessionResponse.ok)throw new Error('Python session status unavailable');
+    const sessionState=await sessionResponse.json() as {state?:string};
+    setEmergencyStopped(sessionState.state==='emergency_stopped');
+    const ordersResponse=await fetch('/api/sniper-digit-match/python-orders/'+selected.account_type,{method:'POST',
+     headers:{'content-type':'application/json',authorization:'Bearer '+auth.access_token},
+     body:JSON.stringify({account_id:selected.account_id})});
+    if(!ordersResponse.ok)throw new Error('Python unresolved-order ledger unavailable');
+    const orderData=await ordersResponse.json() as {orders?:Array<{order_id:string;account_id:string;status:string;contract_id?:string|null;signal_id:string;stake:number;created_at:string}>};
+    if(!Array.isArray(orderData.orders))throw new Error('Python order ledger returned an invalid response');
+    let uncertainOrder=false;
+    for(const order of orderData.orders){
+     if(order.status==='OPEN'&&order.contract_id){
+      const match=order.signal_id.match(/^sniper_signal_([0-9])_/);
+      const opened=Date.parse(order.created_at);
+      const restored:OpenTrade={contractId:String(order.contract_id),orderId:order.order_id,digit:match?Number(match[1]):-1,
+       stake:Number(order.stake),payout:0,openedAt:Number.isFinite(opened)?Math.floor(opened/1000):Math.floor(Date.now()/1000)};
+      contractsRef.current.set(restored.contractId,restored);
+     }else if(order.status==='UNKNOWN'||order.status==='SUBMITTING'){
+      uncertainOrder=true;
+     }
+    }
+    setTrades([...contractsRef.current.values()]);
+    setPythonLedgerReady(true);
+    if(uncertainOrder){
+     markExecutionUncertain('Python ledger contains an unresolved BUY outcome. Reconcile Deriv history before restarting.');
+     void fetch('/api/sniper-digit-match/python-session/'+selected.account_type+'/stop',{method:'POST',
+      headers:{'content-type':'application/json',authorization:'Bearer '+auth.access_token},
+      body:JSON.stringify({account_id:selected.account_id})}).catch(()=>{});
+    }
+   }catch(error){
+    setPythonLedgerReady(false);
+    setError(error instanceof Error?error.message:'Python order ledger unavailable.');
+    setStatus('Python order ledger unavailable · market display only; all trading remains blocked.');
+    logEvent('engine_status',{engine:'python-order-ledger',status:'unavailable'});
+   }
    const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,selected.account_id);
    socketRef.current?.close();
    const ws=new WebSocket(url);socketRef.current=ws;
@@ -346,7 +382,7 @@ export default function SniperDigitMatchDashboard(){
          const response=await fetch('/api/sniper-digit-match/python-execute/'+selected.account_type,{method:'POST',
           headers:{'content-type':'application/json',authorization:'Bearer '+token},
           body:JSON.stringify({account_id:selected.account_id,symbol:settingsRef.current.symbol,stake:unitStake,
-           barrier:target.digit,idempotency_key:'sniper_'+crypto.randomUUID(),signal_id:'sniper_signal_'+crypto.randomUUID(),
+           barrier:target.digit,idempotency_key:'sniper_'+crypto.randomUUID(),signal_id:'sniper_signal_'+target.digit+'_'+crypto.randomUUID(),
            max_concurrent:Math.max(1,Math.min(5,Number(settingsRef.current.maxConcurrent)||1)),
            max_trades_per_session:sessionLimit})});
          const outcome=await response.json() as {order_submitted?:boolean;contract_id?:string|number;order?:{order_id?:string;status?:string};buy_price?:number;payout?:number;proposal?:{ask_price?:number};message?:string};
@@ -483,7 +519,7 @@ export default function SniperDigitMatchDashboard(){
    {!autoTargetSelection&&<div className="s7-sniper__manual-targets"><strong>Manual target digits</strong><div>{([0,1,2,3,4,5,6,7,8,9] as SniperDigit[]).map(digit=><label key={digit}><input type="checkbox" checked={manualTargets.includes(digit)} onChange={()=>setManualTargets(current=>current.includes(digit)?current.filter(value=>value!==digit):[...current,digit])}/>{digit}</label>)}</div></div>}
    <label className="s7-sniper__toggle"><input type="checkbox" checked={autoExecution} onChange={e=>setAutoExecution(e.target.checked)}/> Automatic execution</label>
   </section>
-  <div className="s7-sniper__actions"><button style={button} disabled={!connected||running||emergencyStopped} onClick={()=>void start()}>START SNIPER</button><button style={{...button,background:'#a52b3d'}} onClick={stopButton}>STOP</button><button style={{...button,background:'#7f1529'}} onClick={emergencyStopButton}>EMERGENCY STOP</button>{emergencyStopped&&<button style={{...button,background:'#8a5a22'}} onClick={()=>void resetEmergencyStop()}>RESET EMERGENCY STOP</button>}<button style={{...button,background:'#33445c'}} onClick={()=>void connect()}>RECONNECT</button>{executionUncertain&&<button style={{...button,background:'#8a5a22'}} onClick={()=>{if(window.confirm('Only continue if you have checked Deriv contract history for this account and resolved every uncertain purchase. Have you reconciled it?')){const id=accountRef.current?.account_id;if(id)try{localStorage.removeItem('seven7-sniper-uncertain:'+id);}catch{/* In-memory acknowledgement still applies. */}executionUncertainRef.current=false;setExecutionUncertain(false);pendingBuysRef.current.clear();if(buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}for(const [requestId,meta] of reqTypeRef.current)if(meta.type==='buy')reqTypeRef.current.delete(requestId);setError('');setStatus('Reconciliation acknowledged · reconnect and verify the account before starting.');}}}>I VERIFIED DERIV HISTORY</button>}<span>{status}</span></div>
+  <div className="s7-sniper__actions"><button style={button} disabled={!connected||running||emergencyStopped||!pythonLedgerReady} onClick={()=>void start()}>START SNIPER</button><button style={{...button,background:'#a52b3d'}} onClick={stopButton}>STOP</button><button style={{...button,background:'#7f1529'}} onClick={emergencyStopButton}>EMERGENCY STOP</button>{emergencyStopped&&<button style={{...button,background:'#8a5a22'}} onClick={()=>void resetEmergencyStop()}>RESET EMERGENCY STOP</button>}<button style={{...button,background:'#33445c'}} onClick={()=>void connect()}>RECONNECT</button>{executionUncertain&&<button style={{...button,background:'#8a5a22'}} onClick={()=>{if(window.confirm('Only continue if you have checked Deriv contract history for this account and resolved every uncertain purchase. Have you reconciled it?')){const id=accountRef.current?.account_id;if(id)try{localStorage.removeItem('seven7-sniper-uncertain:'+id);}catch{/* In-memory acknowledgement still applies. */}executionUncertainRef.current=false;setExecutionUncertain(false);pendingBuysRef.current.clear();if(buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}for(const [requestId,meta] of reqTypeRef.current)if(meta.type==='buy')reqTypeRef.current.delete(requestId);setError('');setStatus('Reconciliation acknowledged · reconnect and verify the account before starting.');}}}>I VERIFIED DERIV HISTORY</button>}<span>{status}</span></div>
   {error&&<p className="s7-sniper__error" role="alert">{error}</p>}
   {accountMode==='real'&&<p className="s7-sniper__notice">Real-account execution is locked. Demo verification must pass before live trading is enabled.</p>}
   <section className="s7-sniper__metrics">
