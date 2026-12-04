@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
-import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch } from '@/sniper-digit-match/engine';
+import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget } from '@/sniper-digit-match/engine';
 import type { DigitProposal, SniperAnalysis, SniperDigit, SniperTick, TargetMode, LiveForwardDigitStats } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
 
@@ -51,6 +51,7 @@ export default function SniperDigitMatchDashboard(){
  const ticksRef=useRef<SniperTick[]>([]);
  const tickSequenceRef=useRef(0);
  const forwardTrackerRef=useRef(new LiveForwardTestTracker());
+ const scanBudgetRef=useRef(new SniperScanBudget(3));
  const runningRef=useRef(false);
  const settingsRef=useRef({symbol,stake,takeProfit,stopLoss,targetMode,maxConcurrent,observationWindow,maxTradesPerSession,autoTargetSelection,autoExecution});
  const contractsRef=useRef(new Map<string,OpenTrade>());
@@ -105,7 +106,7 @@ export default function SniperDigitMatchDashboard(){
   if(runningRef.current)stop('Market changed · session paused. Verify the new market before pressing Start again.');
   cycleRef.current=null;if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}
   for(const [id,meta] of reqTypeRef.current)if(meta.type==='proposal')reqTypeRef.current.delete(id);
-  lastAnalysisEpochRef.current=0;lastPurchaseEpochRef.current.clear();
+  lastAnalysisEpochRef.current=0;lastPurchaseEpochRef.current.clear();scanBudgetRef.current.reset();
   if(subscriptionRef.current)send({forget:subscriptionRef.current});
   send({forget_all:'ticks'});
   subscriptionRef.current='';activeMarketRef.current=market;
@@ -207,9 +208,9 @@ export default function SniperDigitMatchDashboard(){
       const digits=ranked.rankings.map(r=>r.digit);
       if(digits.length){const cycle:ProposalCycle={digits,pending:new Set(),proposals:{},epoch};cycleRef.current=cycle;
        if(proposalTimerRef.current!==null)window.clearTimeout(proposalTimerRef.current);
-       proposalTimerRef.current=window.setTimeout(()=>{const pending=cycleRef.current;if(!pending)return;pending.pending.forEach(id=>reqTypeRef.current.delete(id));cycleRef.current=null;proposalTimerRef.current=null;setStatus('Proposal validation timed out · no purchase was sent.');},8000);
+       proposalTimerRef.current=window.setTimeout(()=>{const pending=cycleRef.current;if(!pending)return;pending.pending.forEach(id=>reqTypeRef.current.delete(id));cycleRef.current=null;proposalTimerRef.current=null;const exhausted=scanBudgetRef.current.recordNoSignal();logEvent('analysis_cycle_unqualified',{reason:'proposal_timeout',consecutive:scanBudgetRef.current.consecutiveNoSignalCycles});if(exhausted)stop('Three bounded target checks expired without a valid quote · session stopped. No purchase was sent.');else setStatus('Proposal validation timed out · no purchase was sent. One more bounded target check will be attempted.');},8000);
        for(const target of digits){logEvent('proposal_requested',{digit:target,market:cfg.symbol,stake:Number(cfg.stake),duration:1,duration_unit:'t'});const id=send(buildDigitMatchProposalRequest({symbol:cfg.symbol,stake:Number(cfg.stake),currency:currencyRef.current,digit:target}),{type:'proposal',digit:target});if(id!==null)cycle.pending.add(id);}
-       if(!cycle.pending.size){cycleRef.current=null;if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}}else setStatus('Sniper analysis complete · validating fresh Digit Match quotes for targets '+digits.join(', ')+'.');
+       if(!cycle.pending.size){cycleRef.current=null;if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}const exhausted=scanBudgetRef.current.recordNoSignal();if(exhausted)stop('Three bounded target checks could not obtain valid quotes · session stopped. No purchase was sent.');else setStatus('No valid proposal request was accepted · bounded retry remains.');}else setStatus('Sniper analysis complete · validating fresh Digit Match quotes for targets '+digits.join(', ')+'.');
       }
      }
     }
@@ -225,7 +226,8 @@ export default function SniperDigitMatchDashboard(){
       const displayResult=settingsRef.current.autoTargetSelection?result:{...result,selectedTargets:[]};
       setAnalysis(displayResult);
       if(!settingsRef.current.autoTargetSelection){setStatus('Automatic target selection is OFF · rankings remain visible and no target will be purchased.');return;}
-      if(result.selectedTargets.length===0){setStatus('No digit cleared the independent historical holdout and live payout checks. Standing aside.');return;}
+      if(result.selectedTargets.length===0){const exhausted=scanBudgetRef.current.recordNoSignal();logEvent('analysis_cycle_unqualified',{reason:'no_target_cleared_evidence',consecutive:scanBudgetRef.current.consecutiveNoSignalCycles});if(exhausted)stop('Three bounded target checks found no digit with sufficient forward-tested edge · session stopped. No blind trade was placed.');else setStatus('No digit cleared the independent holdout and live payout checks · '+(3-scanBudgetRef.current.consecutiveNoSignalCycles)+' bounded checks remain.');return;}
+      scanBudgetRef.current.recordSignal();
       if(settingsRef.current.autoTargetSelection)forwardTrackerRef.current.schedule(result.selectedTargets.map(t=>t.digit),tickSequenceRef.current);
       logEvent('signal_generated',{market:settingsRef.current.symbol,targets:result.selectedTargets.map(t=>t.digit),sample_count:result.sampleCount});
       if(!runningRef.current||!settingsRef.current.autoExecution){setStatus('Targets qualified · automatic execution is OFF. Live forward-test tracking continues.');return;}
@@ -298,7 +300,7 @@ export default function SniperDigitMatchDashboard(){
   if(!Number.isFinite(Number(stake))||Number(stake)<=0||Number(stake)>1000){setError('Enter a valid stake between 0 and 1,000.');return;}
   if(!Number.isFinite(Number(stopLoss))||Number(stopLoss)<=0||!Number.isFinite(Number(takeProfit))||Number(takeProfit)<=0){setError('Set positive take-profit and stop-loss limits.');return;}
   if(balance===null||Number(stake)>balance){setError('Stake exceeds the verified account balance.');return;}
-  ticksRef.current=normalizeSniperTicks(ticksRef.current,1200);lastAnalysisEpochRef.current=0;tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();netRef.current=0;setNet(0);setHistory([]);setError('');
+  ticksRef.current=normalizeSniperTicks(ticksRef.current,1200);lastAnalysisEpochRef.current=0;scanBudgetRef.current.reset();tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();netRef.current=0;setNet(0);setHistory([]);setError('');
   runningRef.current=true;setRunning(true);logEvent('session_started',{market:symbol,stake:Number(stake),target_mode:targetMode,observation_window:Number(observationWindow),account_type:accountMode});
   setStatus(ticksRef.current.length>=500?'SNIPER ARMED · evaluating bounded forward-tested evidence; no blind purchase.':'SNIPER ARMED · collecting the bounded 500-tick evidence window.');
  };
