@@ -690,6 +690,19 @@ class OrderLedger:
             ).fetchone()
         return dict(row)
 
+    def list_unresolved_orders(self, account_id: str, *, account_type: str) -> list[dict[str, Any]]:
+        if account_type not in {"demo", "real"}:
+            raise ValueError("account_type must be demo or real.")
+        with self._connection() as conn:
+            rows = conn.execute(
+                """SELECT * FROM orders
+                   WHERE account_type=? AND account_id=?
+                   AND status IN ('SUBMITTING','OPEN','UNKNOWN')
+                   ORDER BY created_at ASC""",
+                (account_type, account_id),
+            ).fetchall()
+        return [self._row(row) for row in rows]
+
     def get_sniper_session_state(self, account_id: str, *, account_type: str) -> dict[str, Any]:
         if account_type not in {"demo", "real"}:
             raise ValueError("account_type must be demo or real.")
