@@ -175,7 +175,8 @@ def test_existing_legacy_database_migrates_orders_to_demo(tmp_path):
     assert created is True
     assert real["account_type"] == "real"
     repeated_demo, demo_created = ledger.prepare(intent(
-        idempotency_key="legacy-key-0001", account_type="demo"
+        idempotency_key="legacy-key-0001", account_type="demo",
+        signal_id="signal-legacy", proposal_id="proposal-legacy"
     ))
     assert demo_created is False
     assert repeated_demo["order_id"] == legacy["order_id"]
