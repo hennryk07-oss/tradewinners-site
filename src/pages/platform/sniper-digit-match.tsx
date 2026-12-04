@@ -96,7 +96,7 @@ export default function SniperDigitMatchDashboard(){
   const wasRunning=runningRef.current;
   if(wasRunning)logEvent('session_stopped',{reason,session_net:netRef.current});
   const selected=accountRef.current,token=tokenRef.current;
-  if(wasRunning&&selected&&token){
+  if((wasRunning||sessionAction==='emergency-stop')&&selected&&token){
    void fetch('/api/sniper-digit-match/python-session/'+selected.account_type+'/'+sessionAction,{method:'POST',
     headers:{'content-type':'application/json',authorization:'Bearer '+token},
     body:JSON.stringify({account_id:selected.account_id})})
