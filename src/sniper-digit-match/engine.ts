@@ -142,5 +142,5 @@ export function buildDigitMatchProposalRequest(input:{symbol:string;stake:number
  if(!/^[A-Z]{3}$/.test(input.currency))throw new Error('A valid account currency is required.');
  if(!Number.isInteger(input.digit)||input.digit<0||input.digit>9)throw new Error('A Digit Match target must be between 0 and 9.');
  return {proposal:1,amount:input.stake,basis:'stake',contract_type:'DIGITMATCH',currency:input.currency,
-  duration:1,duration_unit:'t',underlying_symbol:input.symbol,barrier:String(input.digit),subscribe:0};
+  duration:1,duration_unit:'t',underlying_symbol:input.symbol,barrier:String(input.digit)};
 }
