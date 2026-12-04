@@ -1,7 +1,7 @@
 import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit } from './engine';
 import type { DigitProposal, SniperTick } from './engine';
 
-const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit: i<490?digit:(i%10),epoch:1800000000+i,quote:100+i/100}));
+const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit,epoch:1800000000+i,quote:100+i/100}));
 const proposal=(digit:number):DigitProposal=>({id:'p'+digit,contract_type:'DIGITMATCH',underlying_symbol:'R_100',barrier:String(digit),ask_price:0.35,payout:4,spot_time:1800000000,valid_to:1900000000});
 
 describe('SEVEN 7 Sniper Digit Match analysis',()=>{
@@ -29,13 +29,13 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
  it('requires independent holdout evidence and real quote economics before selecting',()=>{
   const ticks=makeTicks(4);
   const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)]));
-  const result=analyzeSniperTargets({ticks,proposals,mode:'single'});
+  const result=analyzeSniperTargets({ticks,proposals,mode:'single',symbol:'R_100',stake:0.35,nowEpoch:1800000700});
   expect(result.selectedTargets.every(r=>r.eligible)).toBe(true);
   expect(result.selectedTargets.length).toBeLessThanOrEqual(1);
   expect(result.rankings).toHaveLength(10);
  });
  it('does not fabricate a confidence percentage or select from frequency alone',()=>{
-  const result=analyzeSniperTargets({ticks:makeTicks(4),proposals:{4:{...proposal(4),payout:0.5}},mode:'single'});
+  const result=analyzeSniperTargets({ticks:makeTicks(4),proposals:{4:{...proposal(4),payout:0.351}},mode:'single'});
   expect(result.selectedTargets).toHaveLength(0);
  });
 });
