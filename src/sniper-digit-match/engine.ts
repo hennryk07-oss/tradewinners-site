@@ -159,6 +159,6 @@ export function supportsOneTickDigitMatch(contracts:unknown):boolean{
   const ticks=Number(found[1]);return Number.isSafeInteger(ticks)&&ticks>=1?ticks:null;
  };
  const minimum=parse(match.min_contract_duration);
- const maximum=parse(match.max_contract_duration)??(typeof match.max_contract_duration==='string'&&/^\\d+\\s*[mhd]$/i.test(match.max_contract_duration.trim())?Number.POSITIVE_INFINITY:null);
+ const maximum=parse(match.max_contract_duration)??(typeof match.max_contract_duration==='string'&&/^\d+\s*[mhd]$/i.test(match.max_contract_duration.trim())?Number.POSITIVE_INFINITY:null);
  return minimum!==null&&maximum!==null&&minimum<=1&&maximum>=1;
 }
