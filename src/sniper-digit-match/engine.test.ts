@@ -18,7 +18,7 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   expect(requests).toHaveLength(10);
   expect(requests.map(r=>r.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
   expect(requests.map(r=>r.barrier)).toEqual(['0','1','2','3','4','5','6','7','8','9']);
-  expect(requests.every(r=>r.duration===1&&r.duration_unit==='t'&&r.subscribe===0)).toBe(true);
+  expect(requests.every(r=>r.duration===1&&r.duration_unit==='t'&&!('subscribe' in r))).toBe(true);
  });
  it('recognizes digits using Deriv decimal precision',()=>{
   expect(recognizeLastDigit(123.47,2)).toBe(7);
