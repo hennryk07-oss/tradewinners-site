@@ -62,7 +62,7 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
  });
  it('supports independent multi-target selection without duplicate digits',()=>{
   const ticks=Array.from({length:700},(_,i)=>({digit:(i%2?1:4) as 1|4,epoch:1800000000+i,quote:100+i/100}));
-  const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)]));
+  const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)] as const)) as Partial<Record<SniperDigit,DigitProposal>>;
   const result=analyzeSniperTargets({ticks,proposals,mode:'two',symbol:'R_100',stake:0.35,nowEpoch:1800000700});
   expect(result.selectedTargets).toHaveLength(2);
   expect(new Set(result.selectedTargets.map(r=>r.digit)).size).toBe(2);
