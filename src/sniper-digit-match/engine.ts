@@ -146,3 +146,18 @@ export function buildDigitMatchProposalRequest(input:{symbol:string;stake:number
  return {proposal:1,amount:input.stake,basis:'stake',contract_type:'DIGITMATCH',currency:input.currency,
   duration:1,duration_unit:'t',underlying_symbol:input.symbol,barrier:String(input.digit)};
 }
+
+/** Fail closed unless Deriv explicitly lists DIGITMATCH and a one-tick duration. */
+export function supportsOneTickDigitMatch(contracts:unknown):boolean{
+ if(!Array.isArray(contracts))return false;
+ const match=contracts.find(item=>!!item&&typeof item==='object'&&(item as Record<string,unknown>).contract_type==='DIGITMATCH') as Record<string,unknown>|undefined;
+ if(!match)return false;
+ const parse=(value:unknown):number|null=>{
+  if(typeof value!=='string')return null;
+  const found=value.trim().match(/^(\d+)\s*t$/i);
+  if(!found)return null;
+  const ticks=Number(found[1]);return Number.isSafeInteger(ticks)&&ticks>=1?ticks:null;
+ };
+ const minimum=parse(match.min_contract_duration),maximum=parse(match.max_contract_duration);
+ return minimum!==null&&maximum!==null&&minimum<=1&&maximum>=1;
+}
