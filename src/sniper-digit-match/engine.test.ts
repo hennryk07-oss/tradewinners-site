@@ -1,4 +1,4 @@
-import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch } from './engine';
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget } from './engine';
 import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit:digit as SniperDigit,epoch:1800000000+i,quote:100+i/100}));
@@ -6,6 +6,17 @@ const proposal=(digit:number):DigitProposal=>({id:'p'+digit,contract_type:'DIGIT
 
 describe('SEVEN 7 Sniper Digit Match analysis',()=>{
  it('exposes all thirteen supported volatility indices',()=>{expect(SNIPER_MARKETS).toHaveLength(13);expect(SNIPER_MARKETS).toContain('1HZ90V');});
+ it('stops after a bounded number of unqualified analysis cycles and resets on a signal',()=>{
+  const budget=new SniperScanBudget(3);
+  expect(budget.recordNoSignal()).toBe(false);
+  expect(budget.recordNoSignal()).toBe(false);
+  expect(budget.recordNoSignal()).toBe(true);
+  budget.recordSignal();
+  expect(budget.consecutiveNoSignalCycles).toBe(0);
+  expect(budget.recordNoSignal()).toBe(false);
+  budget.reset();
+  expect(budget.consecutiveNoSignalCycles).toBe(0);
+ });
  it('records actual live next-tick outcomes for selected targets',()=>{
   const tracker=new LiveForwardTestTracker();tracker.schedule([4,1],10);
   expect(tracker.observe(4,10).find(x=>x.digit===4)?.observations).toBe(0);
