@@ -181,3 +181,20 @@ export function buildDigitMatchBuyRequest(proposalId:string,askPrice:number):Rec
  if(!Number.isFinite(askPrice)||askPrice<=0)throw new Error('A valid quoted purchase price is required.');
  return {buy:proposalId,price:askPrice};
 }
+
+
+/** Stops new entries after the configured consecutive losing-settlement limit. */
+export class SniperLossGuard {
+ private consecutiveLosses=0;
+ constructor(private readonly maximumConsecutiveLosses=1){
+  if(!Number.isInteger(maximumConsecutiveLosses)||maximumConsecutiveLosses<1)throw new Error('A positive consecutive-loss limit is required.');
+ }
+ recordSettlement(profit:number):boolean{
+  if(!Number.isFinite(profit))throw new Error('A finite settled profit is required.');
+  if(profit<0)this.consecutiveLosses++;
+  else if(profit>0)this.consecutiveLosses=0;
+  return this.consecutiveLosses>=this.maximumConsecutiveLosses;
+ }
+ reset():void{this.consecutiveLosses=0;}
+ get lossStreak():number{return this.consecutiveLosses;}
+}
