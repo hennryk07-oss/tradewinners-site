@@ -33,6 +33,7 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   expect(result.rankings).toHaveLength(10);
   expect(result.selectedTargets).toHaveLength(0);
   expect(result.rankings.find(r=>r.digit===4)?.historicalFrequency).toBeGreaterThan(0.4);
+  expect(result.rankings.find(r=>r.digit===4)?.recentFrequency).toBe(1);
  });
  it('requires independent holdout evidence and real quote economics before selecting',()=>{
   const ticks=makeTicks(4);
