@@ -7,7 +7,7 @@ export type DigitProposal = {
   ask_price: number | string; payout: number | string; spot_time: number | string; valid_to: number | string;
 };
 export type DigitRank = {
-  digit: SniperDigit; count: number; historicalFrequency: number; trainingWins: number;
+  digit: SniperDigit; count: number; historicalFrequency: number; recentFrequency: number; trainingWins: number;
   trainingObservations: number; trainingRate: number; holdoutWins: number;
   holdoutObservations: number; holdoutRate: number; wilsonLowerBound: number;
   breakEvenProbability: number | null; conservativeExpectedNet: number | null;
@@ -70,7 +70,9 @@ export function analyzeSniperTargets(input:{
   const mode=input.mode||'single';
   const minimum=input.minimumSamples??500;
   const counts=Array(10).fill(0) as number[];
-  ticks.forEach(t=>counts[t.digit]++);
+  const recentTicks=ticks.slice(-Math.min(100,ticks.length));
+  const recentCounts=Array(10).fill(0) as number[];
+  ticks.forEach(t=>counts[t.digit]++);recentTicks.forEach(t=>recentCounts[t.digit]++);
   const split=Math.floor(ticks.length*0.7);
   const training=ticks.slice(0,split), holdout=ticks.slice(split);
   const trainingObservations=Math.max(0,training.length-1), holdoutObservations=Math.max(0,holdout.length-1);
@@ -99,6 +101,7 @@ export function analyzeSniperTargets(input:{
     if(enough && proposalValid && !eligible)reason='Forward-tested evidence did not clear this contract’s break-even threshold.';
     if(eligible)reason='Passed the independent holdout and live proposal payout checks.';
     return {digit,count:counts[digit],historicalFrequency:ticks.length?counts[digit]/ticks.length:0,
+      recentFrequency:recentTicks.length?recentCounts[digit]/recentTicks.length:0,
       trainingWins,trainingObservations,trainingRate,holdoutWins,holdoutObservations,holdoutRate,
       wilsonLowerBound:lower,breakEvenProbability,conservativeExpectedNet:expected,eligible,reason};
   });
