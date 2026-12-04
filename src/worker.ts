@@ -76,7 +76,7 @@ async function sniperUnifiedPythonApi(request: Request, env: Env, url: URL): Pro
  const analysis = url.pathname === '/api/sniper-digit-match/python-analyze';
  const execute = url.pathname.match(/^\/api\/sniper-digit-match\/python-execute\/(demo|real)$/);
  const refresh = url.pathname.match(/^\/api\/sniper-digit-match\/python-refresh\/(demo|real)\/([0-9a-f-]{36})$/i);
- const session = url.pathname.match(/^\/api\/sniper-digit-match\/python-session\/(demo|real)\/(start|stop|emergency-stop|reset)$/);
+ const session = url.pathname.match(/^\/api\/sniper-digit-match\/python-session\/(demo|real)\/(start|stop|emergency-stop|reset|status)$/);
  if (!analysis && !execute && !refresh && !session) return null;
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
