@@ -136,3 +136,146 @@
 .s7-ai-card-core small{font:900 8px 'Manrope',sans-serif;letter-spacing:.3em}
 @keyframes s7-ai-card-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.s7-ai-card-orbit{animation:none!important}}
+
+
+/* SEVEN 7 colourful professional workspace refresh — presentation only.
+   Homepage structure, navigation, bot destinations, access checks and offers remain unchanged. */
+.s7-home{
+ --navy:#17264a;--muted:#68799a;--green:#16b99b;
+ background:linear-gradient(180deg,#f6f8ff 0%,#f1f5ff 48%,#f8f9ff 100%);
+ color:#17264a;
+}
+.s7-header{
+ background:linear-gradient(105deg,#ffffff 0%,#f2f6ff 58%,#effbfa 100%);
+ border-bottom:1px solid #dfe7f5;
+ box-shadow:0 8px 28px #253c6a0b;
+}
+.s7-brand-mark{background:linear-gradient(145deg,#27d6b1 0%,#398be9 58%,#765be8 100%);box-shadow:0 9px 24px #398be944}
+.s7-nav a{color:#5d6c8c}
+.s7-nav a:hover{color:#6d59d9}
+.s7-header-cta{background:linear-gradient(110deg,#253c75,#5147a8 62%,#167f91);box-shadow:0 9px 22px #354b9830}
+.s7-hero{
+ min-height:590px;
+ background:
+  radial-gradient(ellipse at 82% 25%,#8e7df65c 0%,transparent 29%),
+  radial-gradient(ellipse at 66% 88%,#18c8b34a 0%,transparent 32%),
+  radial-gradient(ellipse at 9% 8%,#398be955 0%,transparent 35%),
+  linear-gradient(118deg,#172e62 0%,#263d80 42%,#304a9a 67%,#116f82 100%);
+}
+.s7-hero:before{opacity:.26;background-size:34px 34px;mask-image:linear-gradient(90deg,#000 0%,#000 54%,transparent 100%)}
+.s7-hero:after{content:'';position:absolute;z-index:-1;width:560px;height:560px;right:5%;top:-25%;border-radius:50%;background:radial-gradient(circle,#f2c5ff25,transparent 68%)}
+.s7-season-pill{border-color:#c8d6ff77;background:linear-gradient(100deg,#ffffff1c,#8be7df18);box-shadow:inset 0 1px #ffffff20}
+.s7-hero .s7-eyebrow{color:#a9f3e5}
+.s7-hero h1 em{color:#8ff0d7;text-shadow:0 5px 28px #4ce2ca38}
+.s7-hero-subheading{color:#d6dfff}
+.s7-hero-description{color:#d8e5ff}
+.s7-button--primary{background:linear-gradient(110deg,#8bf1d4,#63d7ed 58%,#b8a5ff);color:#10254b!important;box-shadow:0 12px 28px #58e3d044}
+.s7-button--ghost{background:#ffffff12;border-color:#d9e5ff80}
+.s7-hero-stats>div{background:#ffffff12;border:1px solid #ffffff30;box-shadow:inset 0 1px #ffffff16;backdrop-filter:blur(10px)}
+.s7-hero-stats b{color:#fff}
+.s7-hero-stats span{color:#c7d8ff}
+.s7-hero-note{color:#c4d6f6}
+.s7-hero-note i{background:#6df0c9;box-shadow:0 0 0 5px #6df0c922,0 0 18px #6df0c988}
+.s7-hero-logo{background:radial-gradient(circle at 35% 25%,#4d9eae,#273a79 67%,#172b59);border-color:#d6fff1a8;box-shadow:0 0 95px #80e9ef45,inset 0 0 45px #fff3}
+.s7-hero-logo b{color:#f2fff9;text-shadow:0 0 35px #7cf5d3a6}
+.s7-hero-ring--one{border-color:#a6fff1a1}
+.s7-hero-ring--two{border-color:#e5c4ff8c}
+.s7-float-card{background:linear-gradient(120deg,#172b5bed,#344c8bed);border-color:#c9e4ff6b;box-shadow:0 14px 35px #06163866}
+.s7-hero-footer{border-color:#ffffff2e;color:#c1d2ef}
+.s7-highlights{
+ background:linear-gradient(100deg,#fff 0%,#f2f6ff 48%,#f0fbfa 100%);
+ border-bottom-color:#e0e8f6;
+}
+.s7-highlights>div{padding:13px 12px;border:1px solid #e3eafa;border-radius:15px;background:#ffffffb8;box-shadow:0 8px 22px #263e7009}
+.s7-highlights>div:nth-child(1)>span{background:linear-gradient(145deg,#d8fff1,#bcefe5);color:#07866e}
+.s7-highlights>div:nth-child(2)>span{background:linear-gradient(145deg,#e7e3ff,#d4d0ff);color:#6955c9}
+.s7-highlights>div:nth-child(3)>span{background:linear-gradient(145deg,#dceeff,#c5e5ff);color:#2676c2}
+.s7-bots{background:linear-gradient(180deg,#f2f5ff 0%,#f8faff 56%,#f1f7ff 100%)}
+.s7-section-heading h2 em{color:#695bd8}
+.s7-section-heading .s7-eyebrow{color:#168f9c}
+.s7-bot-card{
+ border-color:#dce5f5;
+ background:linear-gradient(155deg,#fff 0%,#fbfcff 62%,#f4f7ff 100%);
+ box-shadow:0 13px 32px #203c7510;
+}
+.s7-bot-card:before{height:6px}
+.s7-bot-card--mint{--accent:#0aa98e}
+.s7-bot-card--violet{--accent:#8064e9}
+.s7-bot-card--orange{--accent:#e58a35}
+.s7-bot-card--blue{--accent:#278de0}
+.s7-bot-card:hover{box-shadow:0 22px 48px color-mix(in srgb,var(--accent),transparent 82%)}
+.s7-art{
+ border-color:color-mix(in srgb,var(--accent),white 60%);
+ background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--accent),white 74%),#fff 73%);
+ box-shadow:inset 0 1px #fff,0 8px 20px color-mix(in srgb,var(--accent),transparent 92%);
+}
+.s7-art-core{box-shadow:0 12px 28px color-mix(in srgb,var(--accent),transparent 52%),inset 0 1px #ffffff55}
+.s7-art-chip{background:#ffffffed}
+.s7-bot-copy>p{color:var(--accent)}
+.s7-bot-copy h3{color:#1b2c50}
+.s7-bot-copy>span{color:#687995}
+.s7-feature-list li{color:#526481}
+.s7-feature-list i{background:color-mix(in srgb,var(--accent),white 84%);color:var(--accent)}
+.s7-start-button{background:linear-gradient(105deg,color-mix(in srgb,var(--accent),white 7%),color-mix(in srgb,var(--accent),#4d66d8 28%));box-shadow:0 8px 20px color-mix(in srgb,var(--accent),transparent 79%)}
+.s7-start-button:hover{filter:saturate(1.13) brightness(1.04);box-shadow:0 12px 25px color-mix(in srgb,var(--accent),transparent 70%)}
+.s7-christmas-campaign{
+ border-color:#f2d7d0;
+ background:
+  radial-gradient(ellipse at 90% 10%,#ffb6a82c,transparent 36%),
+  linear-gradient(125deg,#6e183d 0%,#9c254b 42%,#6c2b82 100%);
+ box-shadow:0 25px 60px #81274b2a;
+}
+.s7-campaign-topline{color:#ffe5c2}
+.s7-campaign-photo-wrap{box-shadow:0 23px 45px #35102788}
+.s7-support{
+ background:
+  radial-gradient(ellipse at 88% 10%,#9b8aff2c,transparent 35%),
+  linear-gradient(110deg,#e8f3ff 0%,#f2edff 50%,#e5fbf5 100%);
+ border-top:1px solid #e0e8f5;
+}
+.s7-support h2 em{color:#6c5bd8}
+.s7-support>div>p:last-child{color:#667895}
+.s7-footer{background:#17264a;color:#c5d2ed;border-top:1px solid #ffffff18}
+.s7-footer .s7-brand strong{color:#fff}
+.s7-footer .s7-brand small{color:#aab8d6}
+.s7-footer .s7-brand-mark{background:linear-gradient(145deg,#27d6b1,#398be9 58%,#765be8)}
+.s7-customer-care{
+ background:linear-gradient(155deg,#f8c96f 0%,#ee8e62 48%,#df5c83 100%);
+ color:#3a2343;
+ border:2px solid #fff;
+ box-shadow:0 12px 28px #803e6650;
+}
+.s7-customer-care b{color:#fff}
+.s7-lightning-rain{opacity:.12}
+.s7-lightning-rain:before{opacity:0}
+.s7-lightning-bolt{opacity:0;filter:drop-shadow(0 0 7px #b9dfff)}
+@media(max-width:900px){
+ .s7-hero{min-height:640px}
+ .s7-hero-visual{opacity:.62;right:-48px}
+ .s7-highlights{gap:10px;padding-left:18px;padding-right:18px}
+}
+@media(max-width:760px){
+ .s7-header{background:#fff}
+ .s7-nav.is-open{background:linear-gradient(155deg,#fff,#f0f4ff);border:1px solid #dce5f5;box-shadow:0 16px 32px #20365b20}
+ .s7-hero{min-height:690px;padding-top:52px;padding-bottom:85px}
+ .s7-hero-visual{right:-125px;top:63%;opacity:.32;transform:translateY(-50%) scale(.82)}
+ .s7-hero-copy{max-width:100%}
+ .s7-hero-stats{gap:7px}
+ .s7-hero-stats>div{padding:9px 8px}
+ .s7-highlights{grid-template-columns:1fr;padding:15px 16px}
+ .s7-highlights>div{justify-content:flex-start}
+ .s7-bot-grid{gap:13px}
+ .s7-bot-card{box-shadow:0 9px 22px #203c7510}
+}
+@media(max-width:480px){
+ .s7-hero{min-height:680px;padding-left:19px;padding-right:19px}
+ .s7-hero h1{font-size:clamp(42px,12vw,58px)}
+ .s7-hero-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .s7-hero-stats b{font-size:19px}
+ .s7-hero-stats span{font-size:6px;letter-spacing:.07em}
+ .s7-customer-care{box-shadow:0 8px 22px #803e6650}
+}
+@media(prefers-reduced-motion:reduce){
+ .s7-lightning-rain,.s7-lightning-rain:before,.s7-lightning-bolt{animation:none!important;display:none!important}
+ .s7-bot-card,.s7-start-button,.s7-button{transition:none!important}
+}
