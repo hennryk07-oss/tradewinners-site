@@ -30,7 +30,7 @@ export function recognizeLastDigit(quote: number, decimalPlaces: number): Sniper
   return digit as SniperDigit;
 }
 
-export function normalizeSniperTicks(ticks: SniperTick[], maximum = 1200): SniperTick[] {
+export function normalizeSniperTicks(ticks: Array<{digit:number;epoch:number;quote:number}>, maximum = 1200): SniperTick[] {
   if (!Number.isInteger(maximum) || maximum < 1) throw new Error('A positive rolling window is required.');
   const unique = new Map<string, SniperTick>();
   for (const tick of ticks) {
