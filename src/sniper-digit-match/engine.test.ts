@@ -34,6 +34,13 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   expect(result.selectedTargets.length).toBeLessThanOrEqual(1);
   expect(result.rankings).toHaveLength(10);
  });
+ it('supports independent multi-target selection without duplicate digits',()=>{
+  const ticks=Array.from({length:700},(_,i)=>({digit:(i%2?1:4) as 1|4,epoch:1800000000+i,quote:100+i/100}));
+  const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)]));
+  const result=analyzeSniperTargets({ticks,proposals,mode:'two',symbol:'R_100',stake:0.35,nowEpoch:1800000700});
+  expect(result.selectedTargets).toHaveLength(2);
+  expect(new Set(result.selectedTargets.map(r=>r.digit)).size).toBe(2);
+ });
  it('does not fabricate a confidence percentage or select from frequency alone',()=>{
   const result=analyzeSniperTargets({ticks:makeTicks(4),proposals:{4:{...proposal(4),payout:0.351}},mode:'single'});
   expect(result.selectedTargets).toHaveLength(0);
