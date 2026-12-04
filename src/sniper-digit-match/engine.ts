@@ -83,7 +83,8 @@ export function analyzeSniperTargets(input:{
     const proposalValid=Boolean(proposal?.id && proposal.contract_type==='DIGITMATCH' &&
       (!input.symbol || proposal.underlying_symbol===input.symbol) && Number(proposal.barrier)===digit &&
       Number.isFinite(cost) && cost>0 && (input.stake===undefined || Math.abs(cost-input.stake)<=0.000001) &&
-      Number.isFinite(payout) && payout>cost && Number(proposal.valid_to)>now);
+      Number.isFinite(payout) && payout>cost && Number.isFinite(Number(proposal.spot_time)) &&
+      Number(proposal.spot_time)<=now+2 && now-Number(proposal.spot_time)<=5 && Number(proposal.valid_to)>now);
     const breakEvenProbability=proposalValid?cost/payout:null;
     const trainingRate=trainingObservations?(trainingWins+1)/(trainingObservations+10):0;
     const holdoutRate=holdoutObservations?holdoutWins/holdoutObservations:0;
