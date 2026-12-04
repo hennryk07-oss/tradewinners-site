@@ -76,7 +76,8 @@ async function sniperUnifiedPythonApi(request: Request, env: Env, url: URL): Pro
  const analysis = url.pathname === '/api/sniper-digit-match/python-analyze';
  const execute = url.pathname.match(/^\/api\/sniper-digit-match\/python-execute\/(demo|real)$/);
  const refresh = url.pathname.match(/^\/api\/sniper-digit-match\/python-refresh\/(demo|real)\/([0-9a-f-]{36})$/i);
- if (!analysis && !execute && !refresh) return null;
+ const session = url.pathname.match(/^\/api\/sniper-digit-match\/python-session\/(demo|real)\/(start|stop|emergency-stop|reset)$/);
+ if (!analysis && !execute && !refresh && !session) return null;
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'The unified Python risk and execution service is not configured. No browser-side purchase fallback is permitted.' }, 503);
@@ -85,7 +86,7 @@ async function sniperUnifiedPythonApi(request: Request, env: Env, url: URL): Pro
  if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account.' }, 401);
  const body = await readJson(request, analysis ? 180000 : 12000);
  if (!body || !validAccountId(body.account_id)) return json({ error: 'A valid selected Deriv account is required.' }, 400);
- const accountType = analysis ? String(body.account_type) : String(execute?.[1] || refresh?.[1]);
+ const accountType = analysis ? String(body.account_type) : String(execute?.[1] || refresh?.[1] || session?.[1]);
  if (accountType !== 'demo' && accountType !== 'real') return json({ error: 'Select Demo or Real explicitly.' }, 400);
  const verified = await verifyDerivAccount(request, body.account_id);
  if (!verified || verified.account_type !== accountType) return json({ error: 'The selected Deriv account does not match the requested account mode.' }, 401);
@@ -152,6 +153,9 @@ async function sniperUnifiedPythonApi(request: Request, env: Env, url: URL): Pro
     d1_open_exposure: d1Risk.open_exposure, d1_realized_daily_loss: d1Risk.realized_daily_loss,
     access_token: accessToken,
    };
+  } else if (session) {
+   upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + `/v1/sniper-digit-match/session/${accountType}/${session[2]}`;
+   payload = { account_id: verified.account_id };
   } else {
    if (!validAccountId(body.account_id)) return json({ error: 'Invalid account.' }, 400);
    upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + `/v1/deriv/${accountType}/contracts/${refresh![2]}/refresh`;
