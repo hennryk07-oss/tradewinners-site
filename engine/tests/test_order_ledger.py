@@ -438,3 +438,16 @@ def test_sniper_emergency_stop_state_persists_and_isolated_by_account_mode(tmp_p
         last_stop_reason="emergency_stop_reset",
     )
     assert reset["state"] == "stopped"
+
+
+def test_unresolved_order_listing_excludes_settled_and_keeps_unknown(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    opened, _ = ledger.prepare(intent(idempotency_key="sniper-open-list-001"))
+    ledger.claim_submission(opened["order_id"])
+    ledger.record_open(opened["order_id"], "contract-sniper-open")
+    unknown, _ = ledger.prepare(intent(idempotency_key="sniper-unknown-list-001"))
+    ledger.claim_submission(unknown["order_id"])
+    ledger.record_unknown(unknown["order_id"], "ambiguous broker response")
+    rows = ledger.list_unresolved_orders("VRTC123456", account_type="demo")
+    assert {row["order_id"] for row in rows} == {opened["order_id"], unknown["order_id"]}
+    assert all("idempotency_key" not in row and "request_hash" not in row for row in rows)
