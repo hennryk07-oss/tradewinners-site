@@ -11,7 +11,7 @@ type OpenTrade={contractId:string;digit:number;stake:number;payout:number;opened
 type SettledTrade={contractId:string;digit:number;stake:number;payout:number;profit:number;status:string;settledAt:number};
 type ProposalCycle={digits:SniperDigit[];pending:Set<number>;proposals:Partial<Record<SniperDigit,DigitProposal>>;epoch:number};
 
-const emptyAnalysis=():SniperAnalysis=>({sampleCount:0,latestDigit:null,latestDigits:[],rankings:[],selectedTargets:[],mode:'single',repetitions:{latestRun:0,longestRun:0,repeatedPairs:0,repeatedTriples:0}});
+const emptyAnalysis=():SniperAnalysis=>({sampleCount:0,latestDigit:null,latestDigits:[],rankings:[],selectedTargets:[],mode:'single',repetitions:{latestRun:0,longestRun:0,repeatedPairs:0,repeatedTriples:0,topPairs:[],topTriples:[]}});
 const field:React.CSSProperties={width:'100%',padding:'11px 12px',marginTop:6,borderRadius:10,border:'1px solid #ffffff30',background:'#101c2e',color:'#f7fbff',fontSize:14};
 const button:React.CSSProperties={padding:'12px 20px',border:0,borderRadius:10,fontWeight:800,cursor:'pointer',color:'#fff',background:'#147d5b'};
 
