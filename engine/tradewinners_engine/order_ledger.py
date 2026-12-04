@@ -240,6 +240,14 @@ class OrderLedger:
                 );
                 CREATE INDEX IF NOT EXISTS idx_broker_contracts_account_state
                     ON broker_contracts(account_type,account_id,state);
+                CREATE TABLE IF NOT EXISTS sniper_sessions (
+                    account_type TEXT NOT NULL CHECK(account_type IN ('demo','real')),
+                    account_id TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK(state IN ('stopped','running','emergency_stopped')),
+                    last_stop_reason TEXT,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(account_type,account_id)
+                );
             """)
             broker_columns = {row["name"] for row in conn.execute("PRAGMA table_info(broker_contracts)").fetchall()}
             if "last_seen_snapshot_id" not in broker_columns:
@@ -658,6 +666,41 @@ class OrderLedger:
             "snapshot_id": latest["snapshot_id"],
             "broker_contracts_in_snapshot": len(broker_rows),
             "risk_context_source": "fresh_complete_deriv_snapshot_plus_unmatched_python_ledger",
+        }
+
+    def set_sniper_session_state(
+        self, account_id: str, *, account_type: str, state: str,
+        last_stop_reason: str | None = None,
+    ) -> dict[str, Any]:
+        if account_type not in {"demo", "real"}:
+            raise ValueError("account_type must be demo or real.")
+        if not account_id or len(account_id) > 32 or state not in {"stopped", "running", "emergency_stopped"}:
+            raise ValueError("Invalid Sniper session identity or state.")
+        with self._connection() as conn:
+            conn.execute(
+                """INSERT INTO sniper_sessions(account_type,account_id,state,last_stop_reason,updated_at)
+                   VALUES(?,?,?,?,?)
+                   ON CONFLICT(account_type,account_id) DO UPDATE SET
+                   state=excluded.state,last_stop_reason=excluded.last_stop_reason,updated_at=excluded.updated_at""",
+                (account_type, account_id, state, last_stop_reason, _now()),
+            )
+            row = conn.execute(
+                "SELECT account_type,account_id,state,last_stop_reason,updated_at FROM sniper_sessions WHERE account_type=? AND account_id=?",
+                (account_type, account_id),
+            ).fetchone()
+        return dict(row)
+
+    def get_sniper_session_state(self, account_id: str, *, account_type: str) -> dict[str, Any]:
+        if account_type not in {"demo", "real"}:
+            raise ValueError("account_type must be demo or real.")
+        with self._connection() as conn:
+            row = conn.execute(
+                "SELECT account_type,account_id,state,last_stop_reason,updated_at FROM sniper_sessions WHERE account_type=? AND account_id=?",
+                (account_type, account_id),
+            ).fetchone()
+        return dict(row) if row else {
+            "account_type": account_type, "account_id": account_id,
+            "state": "stopped", "last_stop_reason": None, "updated_at": None,
         }
 
     def broker_reconciliation_summary(self, account_id: str, *, account_type: str) -> dict[str, Any]:
