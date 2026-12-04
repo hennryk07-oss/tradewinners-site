@@ -38,9 +38,7 @@ export function analyzeSniperDigits(input:{samples:SniperTick[];window?:number;m
   const window=Math.max(20,Math.min(2000,Math.floor(input.window||500)));
   const samples=normalizeSniperTicks(input.samples,2000);
   const recent=samples.slice(-window);
-  const split=Math.floor(samples.length*.8);
-  const training=samples.slice(0,split);
-  const holdout=samples.slice(split);
+  const holdout=samples.slice(Math.floor(samples.length*.8));  const holdout=samples.slice(split);
   const holdoutObservations=Math.max(0,holdout.length-1);
   const breakEven=Number.isFinite(input.breakEvenProbability)?Math.max(0,Math.min(1,input.breakEvenProbability!)):null;
   const ranks= DIGITS.map(digit=>{
