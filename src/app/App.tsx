@@ -49,6 +49,7 @@ const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/s
 const SpinBot = lazyWithChunkRecovery(() => import('../pages/platform/spin-bot'));
 const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const AirplaneBot = lazyWithChunkRecovery(() => import('../pages/platform/airplane-bot'));
+const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/sniper-digit-match'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -99,6 +100,7 @@ const router = createBrowserRouter(
             <Route path='spin-bot' element={<SpinBot />} />
             <Route path='only-up-only-down-robot' element={<OnlyUpOnlyDownRobot />} />
             <Route path='airplane-bot' element={<AirplaneBot />} />
+            <Route path='sniper-digit-match' element={<SniperDigitMatch />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
             <Route path='bot' element={<AppRoot />} />
