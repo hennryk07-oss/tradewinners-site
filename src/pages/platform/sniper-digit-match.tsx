@@ -23,6 +23,7 @@ export default function SniperDigitMatchDashboard(){
  const [takeProfit,setTakeProfit]=useState('5');
  const [stopLoss,setStopLoss]=useState('5');
  const [targetMode,setTargetMode]=useState<TargetMode>('two');
+ const [manualTargets,setManualTargets]=useState<SniperDigit[]>([]);
  const [maxConcurrent,setMaxConcurrent]=useState('1');
  const [observationWindow,setObservationWindow]=useState('700');
  const [maxTradesPerSession,setMaxTradesPerSession]=useState('20');
@@ -53,12 +54,12 @@ export default function SniperDigitMatchDashboard(){
  const tickSequenceRef=useRef(0);
  const forwardTrackerRef=useRef(new LiveForwardTestTracker());
  const lastPythonObservationEpochRef=useRef(0);
- const pythonAnalysisRef=useRef<{ranked_candidates:number[];selection_epoch:number;sample_count:number;data_fresh:boolean}|null>(null);
- const pythonAnalysisPromiseRef=useRef<Promise<{ranked_candidates:number[];selection_epoch:number;sample_count:number;data_fresh:boolean}>|null>(null);
+ const pythonAnalysisRef=useRef<{ranked_candidates:number[];digit_statistics:Array<{digit:number;ranking_score:number}>;selection_epoch:number;sample_count:number;data_fresh:boolean}|null>(null);
+ const pythonAnalysisPromiseRef=useRef<Promise<{ranked_candidates:number[];digit_statistics:Array<{digit:number;ranking_score:number}>;selection_epoch:number;sample_count:number;data_fresh:boolean}>|null>(null);
  const scanBudgetRef=useRef(new SniperScanBudget(3));
  const lossGuardRef=useRef(new SniperLossGuard(1));
  const runningRef=useRef(false);
- const settingsRef=useRef({symbol,stake,takeProfit,stopLoss,targetMode,maxConcurrent,observationWindow,maxTradesPerSession,autoTargetSelection,autoExecution});
+ const settingsRef=useRef({symbol,stake,takeProfit,stopLoss,targetMode,manualTargets,maxConcurrent,observationWindow,maxTradesPerSession,autoTargetSelection,autoExecution});
  const contractsRef=useRef(new Map<string,OpenTrade>());
  const pendingBuysRef=useRef(new Map<number,{digit:SniperDigit;proposal:DigitProposal;epoch:number}>());
  const executionUncertainRef=useRef(false);
@@ -74,7 +75,7 @@ export default function SniperDigitMatchDashboard(){
  const contractAvailableRef=useRef(false);
  const currencyRef=useRef('USD');
  const netRef=useRef(0);
- settingsRef.current={symbol,stake,takeProfit,stopLoss,targetMode,maxConcurrent,observationWindow,maxTradesPerSession,autoTargetSelection,autoExecution};
+ settingsRef.current={symbol,stake,takeProfit,stopLoss,targetMode,manualTargets,maxConcurrent,observationWindow,maxTradesPerSession,autoTargetSelection,autoExecution};
 
  const logEvent=(eventType:string,details:Record<string,unknown>={})=>{
   const selected=accountRef.current,token=tokenRef.current;if(!selected||!token)return;
@@ -228,11 +229,11 @@ export default function SniperDigitMatchDashboard(){
          headers:{'content-type':'application/json',authorization:'Bearer '+token},
          body:JSON.stringify(observation)})
          .then(async response=>{if(!response.ok)throw new Error('Python analysis unavailable ('+response.status+').');
-          const report=await response.json() as {ranked_candidates?:number[];selection_epoch?:number;sample_count?:number;data_fresh?:boolean;execution_authority?:string;strategy_id?:string};
-          if(report.execution_authority!=='none'||report.strategy_id!=='sniper-digit-match'||!Array.isArray(report.ranked_candidates)||
+          const report=await response.json() as {ranked_candidates?:number[];digit_statistics?:Array<{digit:number;ranking_score:number}>;selection_epoch?:number;sample_count?:number;data_fresh?:boolean;execution_authority?:string;strategy_id?:string};
+          if(report.execution_authority!=='none'||report.strategy_id!=='sniper-digit-match'||!Array.isArray(report.ranked_candidates)||!Array.isArray(report.digit_statistics)||report.digit_statistics.length!==10||
              report.sample_count!==observation.ticks.length||report.selection_epoch!==epoch)
            throw new Error('Python analysis response did not match the current Sniper tick window.');
-          const normalized={ranked_candidates:report.ranked_candidates,selection_epoch:Number(report.selection_epoch),
+          const normalized={ranked_candidates:report.ranked_candidates,digit_statistics:report.digit_statistics,selection_epoch:Number(report.selection_epoch),
            sample_count:Number(report.sample_count),data_fresh:report.data_fresh===true};
           pythonAnalysisRef.current=normalized;
           logEvent('engine_status',{engine:'unified-python-analysis',status:'online',sample_count:normalized.sample_count});
@@ -259,18 +260,25 @@ export default function SniperDigitMatchDashboard(){
      if(cycle.pending.size===0){
       cycleRef.current=null;if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}
       const result=analyzeSniperTargets({ticks:ticksRef.current,proposals:cycle.proposals,mode:settingsRef.current.targetMode,minimumSamples:500,maximumSamples:Number(settingsRef.current.observationWindow),symbol:settingsRef.current.symbol,stake:Number(settingsRef.current.stake)});
-      const displayResult=settingsRef.current.autoTargetSelection?result:{...result,selectedTargets:[]};
-      setAnalysis(displayResult);
-      if(!settingsRef.current.autoTargetSelection){setStatus('Automatic target selection is OFF · rankings remain visible and no target will be purchased.');return;}
-      if(result.selectedTargets.length===0){const exhausted=scanBudgetRef.current.recordNoSignal();logEvent('analysis_cycle_unqualified',{reason:'no_target_cleared_evidence',consecutive:scanBudgetRef.current.consecutiveNoSignalCycles});if(exhausted)stop('Three bounded target checks found no digit with sufficient forward-tested edge · session stopped. No blind trade was placed.');else setStatus('No digit cleared the independent holdout and live payout checks · '+(3-scanBudgetRef.current.consecutiveNoSignalCycles)+' bounded checks remain.');return;}
+      const candidateTargets=settingsRef.current.autoTargetSelection
+       ?result.selectedTargets
+       :result.rankings.filter(item=>settingsRef.current.manualTargets.includes(item.digit)&&item.eligible);
+      setAnalysis({...result,selectedTargets:candidateTargets});
+      if(!candidateTargets.length){
+       const reason=settingsRef.current.autoTargetSelection?'no_target_cleared_evidence':'no_manual_target_cleared_evidence';
+       const exhausted=scanBudgetRef.current.recordNoSignal();logEvent('analysis_cycle_unqualified',{reason,consecutive:scanBudgetRef.current.consecutiveNoSignalCycles});
+       if(exhausted)stop('Three bounded target checks found no eligible digit · session stopped. No blind trade was placed.');
+       else setStatus(settingsRef.current.autoTargetSelection?'No digit cleared the independent holdout and live payout checks · bounded check remains.':'No manually selected digit cleared the forward-test and live payout checks · no purchase sent.');
+       return;
+      }
       scanBudgetRef.current.recordSignal();
-      if(settingsRef.current.autoTargetSelection)forwardTrackerRef.current.schedule(result.selectedTargets.map(t=>t.digit),tickSequenceRef.current);
-      logEvent('signal_generated',{market:settingsRef.current.symbol,targets:result.selectedTargets.map(t=>t.digit),sample_count:result.sampleCount});
+      forwardTrackerRef.current.schedule(candidateTargets.map(t=>t.digit),tickSequenceRef.current);
+      logEvent('signal_generated',{market:settingsRef.current.symbol,targets:candidateTargets.map(t=>t.digit),sample_count:result.sampleCount,selection_mode:settingsRef.current.autoTargetSelection?'automatic':'manual'});
       if(!runningRef.current||!settingsRef.current.autoExecution){setStatus('Targets qualified · automatic execution is OFF. Live forward-test tracking continues.');return;}
       const open=contractsRef.current.size+pendingBuysRef.current.size;
       const limit=Math.max(1,Math.min(5,Number(settingsRef.current.maxConcurrent)||1));
       const remainingTrades=Math.max(0,Number(settingsRef.current.maxTradesPerSession)-tradesPlacedRef.current-pendingBuysRef.current.size);
-      const selectedTargets=result.selectedTargets.slice(0,Math.max(0,Math.min(limit-open,remainingTrades)));
+      const selectedTargets=candidateTargets.slice(0,Math.max(0,Math.min(limit-open,remainingTrades)));
       const unitStake=Number(settingsRef.current.stake);
       const totalExposure=(open+selectedTargets.length)*unitStake;
       if(!Number.isFinite(unitStake)||unitStake<=0||availableBalanceRef.current===null||totalExposure>availableBalanceRef.current){
@@ -294,7 +302,8 @@ export default function SniperDigitMatchDashboard(){
         return;
        }
        const pythonTop=new Set(pythonReport.ranked_candidates.slice(0,3));
-       const pythonQualified=selectedTargets.filter(target=>pythonTop.has(target.digit));
+       const pythonObserved=new Set(pythonReport.digit_statistics.map(item=>item.digit));
+       const pythonQualified=selectedTargets.filter(target=>settingsRef.current.autoTargetSelection?pythonTop.has(target.digit):pythonObserved.has(target.digit));
        if(!pythonQualified.length){
         const exhausted=scanBudgetRef.current.recordNoSignal();
         logEvent('analysis_cycle_unqualified',{reason:'python_target_cross_check_failed'});
@@ -465,7 +474,8 @@ export default function SniperDigitMatchDashboard(){
    <label>Maximum concurrent contracts<select style={field} value={maxConcurrent} onChange={e=>setMaxConcurrent(e.target.value)}>{['1','2','3','4','5'].map(v=><option key={v}>{v}</option>)}</select></label>
    <label>Observation window<select style={field} value={observationWindow} onChange={e=>setObservationWindow(e.target.value)}>{['500','700','1000'].map(v=><option key={v} value={v}>{v} ticks</option>)}</select></label>
    <label>Maximum trades per session<select style={field} value={maxTradesPerSession} onChange={e=>setMaxTradesPerSession(e.target.value)}>{['5','10','20','50'].map(v=><option key={v}>{v}</option>)}</select></label>
-   <label className="s7-sniper__toggle"><input type="checkbox" checked={autoTargetSelection} onChange={e=>{setAutoTargetSelection(e.target.checked);if(!e.target.checked)setAnalysis(old=>({...old,selectedTargets:[]}));}}/> Automatic target selection</label>
+   <label className="s7-sniper__toggle"><input type="checkbox" checked={autoTargetSelection} onChange={e=>{setAutoTargetSelection(e.target.checked);setAnalysis(old=>({...old,selectedTargets:[]}));}}/> Automatic target selection</label>
+   {!autoTargetSelection&&<div className="s7-sniper__manual-targets"><strong>Manual target digits</strong><div>{([0,1,2,3,4,5,6,7,8,9] as SniperDigit[]).map(digit=><label key={digit}><input type="checkbox" checked={manualTargets.includes(digit)} onChange={()=>setManualTargets(current=>current.includes(digit)?current.filter(value=>value!==digit):[...current,digit])}/>{digit}</label>)}</div></div>}
    <label className="s7-sniper__toggle"><input type="checkbox" checked={autoExecution} onChange={e=>setAutoExecution(e.target.checked)}/> Automatic execution</label>
   </section>
   <div className="s7-sniper__actions"><button style={button} disabled={!connected||running||emergencyStopped} onClick={()=>void start()}>START SNIPER</button><button style={{...button,background:'#a52b3d'}} onClick={stopButton}>STOP</button><button style={{...button,background:'#7f1529'}} onClick={emergencyStopButton}>EMERGENCY STOP</button>{emergencyStopped&&<button style={{...button,background:'#8a5a22'}} onClick={()=>void resetEmergencyStop()}>RESET EMERGENCY STOP</button>}<button style={{...button,background:'#33445c'}} onClick={()=>void connect()}>RECONNECT</button>{executionUncertain&&<button style={{...button,background:'#8a5a22'}} onClick={()=>{if(window.confirm('Only continue if you have checked Deriv contract history for this account and resolved every uncertain purchase. Have you reconciled it?')){const id=accountRef.current?.account_id;if(id)try{localStorage.removeItem('seven7-sniper-uncertain:'+id);}catch{/* In-memory acknowledgement still applies. */}executionUncertainRef.current=false;setExecutionUncertain(false);pendingBuysRef.current.clear();if(buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}for(const [requestId,meta] of reqTypeRef.current)if(meta.type==='buy')reqTypeRef.current.delete(requestId);setError('');setStatus('Reconciliation acknowledged · reconnect and verify the account before starting.');}}}>I VERIFIED DERIV HISTORY</button>}<span>{status}</span></div>
