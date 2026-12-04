@@ -34,6 +34,8 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   const ticks=[1,2,1,2,1,2,2,2].map((digit,i)=>({digit,epoch:i+1,quote:i}));
   expect(analyzeRepetitions(ticks).latestRun).toBe(3);
   expect(analyzeRepetitions(ticks).repeatedPairs).toBeGreaterThan(0);
+  expect(analyzeRepetitions(ticks).topPairs.length).toBeGreaterThan(0);
+  expect(analyzeRepetitions(ticks).topTriples.length).toBeGreaterThan(0);
  });
  it('ranks every digit but does not select targets without a fresh exact proposal',()=>{
   const result=analyzeSniperTargets({ticks:makeTicks(4),mode:'three'});
