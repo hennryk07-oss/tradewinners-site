@@ -523,4 +523,4 @@ export default function SniperDigitMatchDashboard(){
   <p style={{fontSize:12,opacity:.65,marginTop:18}}>STOP blocks new orders. Emergency STOP latches the coordinator. If a purchase outcome is uncertain, trading remains locked until Deriv history is reconciled.</p>
  </main>;
 }
-}
+
