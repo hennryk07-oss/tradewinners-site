@@ -36,7 +36,7 @@ export function normalizeSniperTicks(ticks: Array<{digit:number;epoch:number;quo
   for (const tick of ticks) {
     if (Number.isInteger(tick.digit) && tick.digit >= 0 && tick.digit <= 9 &&
       Number.isFinite(tick.epoch) && tick.epoch > 0 && Number.isFinite(tick.quote)) {
-      unique.set(String(tick.epoch) + ':' + String(tick.quote), { ...tick });
+      unique.set(String(tick.epoch) + ':' + String(tick.quote), { ...tick, digit: tick.digit as SniperDigit });
     }
   }
   return [...unique.values()].sort((a,b)=>a.epoch-b.epoch).slice(-maximum);
