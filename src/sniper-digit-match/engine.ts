@@ -162,3 +162,39 @@ export function supportsOneTickDigitMatch(contracts:unknown):boolean{
  const maximum=parse(match.max_contract_duration)??(typeof match.max_contract_duration==='string'&&/^\d+\s*[mhd]$/i.test(match.max_contract_duration.trim())?Number.POSITIVE_INFINITY:null);
  return minimum!==null&&maximum!==null&&minimum<=1&&maximum>=1;
 }
+
+
+/** Bounds consecutive analysis cycles that produce no qualified target. */
+export class SniperScanBudget {
+ private misses=0;
+ constructor(private readonly maximumUnqualifiedCycles=3){
+  if(!Number.isInteger(maximumUnqualifiedCycles)||maximumUnqualifiedCycles<1)throw new Error('A positive analysis-cycle limit is required.');
+ }
+ recordNoSignal():boolean{this.misses++;return this.misses>=this.maximumUnqualifiedCycles;}
+ recordSignal():void{this.misses=0;}
+ reset():void{this.misses=0;}
+ get consecutiveNoSignalCycles():number{return this.misses;}
+}
+
+export function buildDigitMatchBuyRequest(proposalId:string,askPrice:number):Record<string,unknown>{
+ if(typeof proposalId!=='string'||proposalId.length<1||proposalId.length>128)throw new Error('A valid Deriv proposal ID is required.');
+ if(!Number.isFinite(askPrice)||askPrice<=0)throw new Error('A valid quoted purchase price is required.');
+ return {buy:proposalId,price:askPrice};
+}
+
+
+/** Stops new entries after the configured consecutive losing-settlement limit. */
+export class SniperLossGuard {
+ private consecutiveLosses=0;
+ constructor(private readonly maximumConsecutiveLosses=1){
+  if(!Number.isInteger(maximumConsecutiveLosses)||maximumConsecutiveLosses<1)throw new Error('A positive consecutive-loss limit is required.');
+ }
+ recordSettlement(profit:number):boolean{
+  if(!Number.isFinite(profit))throw new Error('A finite settled profit is required.');
+  if(profit<0)this.consecutiveLosses++;
+  else if(profit>0)this.consecutiveLosses=0;
+  return this.consecutiveLosses>=this.maximumConsecutiveLosses;
+ }
+ reset():void{this.consecutiveLosses=0;}
+ get lossStreak():number{return this.consecutiveLosses;}
+}

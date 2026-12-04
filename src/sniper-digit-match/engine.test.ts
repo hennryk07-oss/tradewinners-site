@@ -1,4 +1,4 @@
-import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch } from './engine';
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, SniperLossGuard, buildDigitMatchBuyRequest } from './engine';
 import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit:digit as SniperDigit,epoch:1800000000+i,quote:100+i/100}));
@@ -6,6 +6,26 @@ const proposal=(digit:number):DigitProposal=>({id:'p'+digit,contract_type:'DIGIT
 
 describe('SEVEN 7 Sniper Digit Match analysis',()=>{
  it('exposes all thirteen supported volatility indices',()=>{expect(SNIPER_MARKETS).toHaveLength(13);expect(SNIPER_MARKETS).toContain('1HZ90V');});
+ it('stops after a bounded number of unqualified analysis cycles and resets on a signal',()=>{
+  const budget=new SniperScanBudget(3);
+  expect(budget.recordNoSignal()).toBe(false);
+  expect(budget.recordNoSignal()).toBe(false);
+  expect(budget.recordNoSignal()).toBe(true);
+  budget.recordSignal();
+  expect(budget.consecutiveNoSignalCycles).toBe(0);
+  expect(budget.recordNoSignal()).toBe(false);
+  budget.reset();
+  expect(budget.consecutiveNoSignalCycles).toBe(0);
+ });
+ it('pauses the session on the first losing settlement and resets on a new session',()=>{
+  const guard=new SniperLossGuard(1);
+  expect(guard.recordSettlement(0.5)).toBe(false);
+  expect(guard.recordSettlement(-0.35)).toBe(true);
+  expect(guard.lossStreak).toBe(1);
+  guard.reset();
+  expect(guard.lossStreak).toBe(0);
+  expect(guard.recordSettlement(0.2)).toBe(false);
+ });
  it('records actual live next-tick outcomes for selected targets',()=>{
   const tracker=new LiveForwardTestTracker();tracker.schedule([4,1],10);
   expect(tracker.observe(4,10).find(x=>x.digit===4)?.observations).toBe(0);
@@ -26,6 +46,11 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   expect(requests.map(r=>r.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
   expect(requests.map(r=>r.barrier)).toEqual(['0','1','2','3','4','5','6','7','8','9']);
   expect(requests.every(r=>r.duration===1&&r.duration_unit==='t'&&!('subscribe' in r))).toBe(true);
+ });
+ it('buys only the exact validated proposal at its quoted ask price',()=>{
+  expect(buildDigitMatchBuyRequest('proposal-123',0.35)).toEqual({buy:'proposal-123',price:0.35});
+  expect(()=>buildDigitMatchBuyRequest('',0.35)).toThrow();
+  expect(()=>buildDigitMatchBuyRequest('proposal-123',0)).toThrow();
  });
  it('recognizes digits using Deriv decimal precision',()=>{
   expect(recognizeLastDigit(123.47,2)).toBe(7);
