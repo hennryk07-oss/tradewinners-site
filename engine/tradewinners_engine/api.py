@@ -1,12 +1,14 @@
 import asyncio\nimport secrets
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
 from .integrations import framework_statuses
 from .models import AccountSnapshot, RiskContext, RiskProfile, StakeDecision, StakeRequest
 from .risk import evaluate_stake
 from .deriv import DerivDemoRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, execute_deriv_order, DerivConnectionError
+from .sniper_analysis import analyze_sniper_ticks
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -287,6 +289,125 @@ async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
 
 
 
+
+
+
+
+class SniperAnalysisTick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quote: float = Field(gt=0, allow_inf_nan=False)
+    digit: int = Field(ge=0, le=9)
+    epoch: int = Field(gt=0, le=4102444800)
+
+
+class SniperAnalysisRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
+    account_type: Literal["demo", "real"]
+    symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
+    ticks: list[SniperAnalysisTick] = Field(min_length=500, max_length=1200)
+
+
+class SniperExecutionRequest(DerivDemoRequest):
+    contract_type: Literal["DIGITMATCH"] = "DIGITMATCH"
+    duration: Literal[1] = 1
+    duration_unit: Literal["t"] = "t"
+    barrier: int = Field(ge=0, le=9)
+    idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    max_concurrent: int = Field(default=1, ge=1, le=5)
+    max_trades_per_session: int = Field(default=20, ge=1, le=20)
+
+
+@app.post("/v1/sniper-digit-match/analyze", dependencies=[Depends(require_api_key)])
+def analyze_sniper_digit_match(request: SniperAnalysisRequest):
+    """Bounded digit statistics and out-of-sample forward tracking; never authorizes trades."""
+    try:
+        return analyze_sniper_ticks({
+            "account_id": request.account_id,
+            "account_type": request.account_type,
+            "symbol": request.symbol,
+            "ticks": [tick.model_dump() for tick in request.ticks],
+        })
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+SNIPER_EXECUTION_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+@app.post("/v1/sniper-digit-match/execute/{account_type}", dependencies=[Depends(require_api_key)])
+async def execute_sniper_digit_match(account_type: str, request: SniperExecutionRequest):
+    """Execute one fresh one-tick DIGITMATCH through the shared risk gate and durable order ledger."""
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    lock_key = account_type + ":" + request.account_id
+    lock = SNIPER_EXECUTION_LOCKS.setdefault(lock_key, asyncio.Lock())
+    async with lock:
+        def before_buy(snapshot: dict):
+            context = order_ledger.risk_context(request.account_id, account_type=account_type)
+            broker_context = order_ledger.broker_risk_context(request.account_id, account_type=account_type)
+            if broker_context.get("eligible"):
+                context["open_trades"] = max(context["open_trades"], broker_context["open_trades"])
+                context["trades_today"] = max(context["trades_today"], broker_context["trades_today"])
+                context["realized_daily_pnl"] = min(context["realized_daily_pnl"], broker_context["realized_daily_pnl"])
+            context["trades_today"] = max(context["trades_today"], request.d1_trades_today)
+            context["open_trades"] = max(context["open_trades"], request.d1_open_trades)
+            context["realized_daily_pnl"] = min(context["realized_daily_pnl"], request.d1_realized_daily_loss)
+            context["open_exposure"] = max(float(context.get("open_exposure", 0)), request.d1_open_exposure)
+            profile = RiskProfile(max_open_trades=request.max_concurrent,
+                                  max_trades_per_day=request.max_trades_per_session)
+            decision = evaluate_stake(StakeRequest(
+                account=AccountSnapshot(account_id=request.account_id, account_type=account_type,
+                                        currency=snapshot["currency"], balance=snapshot["balance"],
+                                        available_balance=snapshot["balance"]),
+                profile=profile,
+                context=RiskContext(realized_daily_pnl=context["realized_daily_pnl"],
+                                    trades_today=context["trades_today"],
+                                    open_trades=context["open_trades"]),
+                requested_stake=request.stake,
+            ))
+            if not decision.can_trade:
+                raise HTTPException(status_code=409, detail=decision.reason or "Sniper risk limits blocked this entry.")
+            exposure_limit = snapshot["balance"] * profile.risk_per_trade * request.max_concurrent
+            if context["open_exposure"] + request.stake > exposure_limit + 1e-9:
+                raise HTTPException(status_code=409, detail="Combined Sniper open exposure exceeds its account-level risk budget.")
+            intent = OrderIntent(
+                account_id=request.account_id, account_type=account_type,
+                idempotency_key=request.idempotency_key, signal_id=request.signal_id,
+                symbol=request.symbol, contract_type="DIGITMATCH",
+                stake=request.stake, proposal_id=snapshot["proposal"]["id"],
+            )
+            order, created = order_ledger.prepare(intent)
+            if not created:
+                if order["status"] == "PREPARED" and order_ledger.claim_submission(order["order_id"]):
+                    return {"submit": True, "order_id": order["order_id"], "order": order}
+                return {"submit": False, "order": order}
+            if not order_ledger.claim_submission(order["order_id"]):
+                return {"submit": False, "order": order_ledger.get(order["order_id"])}
+            return {"submit": True, "order_id": order["order_id"], "order": order}
+
+        def on_open(order_id: str, contract_id: str):
+            return order_ledger.record_open(order_id, contract_id)
+
+        def on_failure(order_id: str, state: str, reason: str):
+            if state == "REJECTED":
+                return order_ledger.record_rejected(order_id, reason)
+            return order_ledger.record_unknown(order_id, reason)
+
+        try:
+            return await execute_deriv_order(
+                access_token=request.access_token.get_secret_value(),
+                account_id=request.account_id, app_id=settings.deriv_app_id,
+                account_type=account_type, symbol=request.symbol,
+                contract_type="DIGITMATCH", stake=request.stake,
+                duration=1, duration_unit="t", barrier=request.barrier,
+                before_buy=before_buy, on_open=on_open, on_failure=on_failure,
+            )
+        except (ValueError, IdempotencyConflict) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except DerivConnectionError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 class DerivExecutionRequest(DerivDemoRequest):
