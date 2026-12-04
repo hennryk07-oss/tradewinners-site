@@ -63,9 +63,9 @@ function wilsonLowerBound(wins:number, observations:number):number {
 /** Ranks all ten digits from training data; the chronological holdout is never used to tune the ranking. */
 export function analyzeSniperTargets(input:{
   ticks:SniperTick[]; proposals?:Partial<Record<SniperDigit,DigitProposal>>;
-  mode?:TargetMode; minimumSamples?:number; maximumTargets?:number; symbol?:string; stake?:number; nowEpoch?:number;
+  mode?:TargetMode; minimumSamples?:number; maximumSamples?:number; maximumTargets?:number; symbol?:string; stake?:number; nowEpoch?:number;
 }):SniperAnalysis {
-  const ticks=normalizeSniperTicks(input.ticks);
+  const ticks=normalizeSniperTicks(input.ticks,input.maximumSamples??700);
   const mode=input.mode||'single';
   const minimum=input.minimumSamples??500;
   const counts=Array(10).fill(0) as number[];
