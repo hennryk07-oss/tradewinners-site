@@ -254,6 +254,7 @@ export default function SniperDigitMatchDashboard(){
       }
       const ranked=analyzeSniperTargets({ticks:ticksRef.current,mode:cfg.targetMode,minimumSamples:500,maximumSamples:Number(cfg.observationWindow)});
       const digits=ranked.rankings.map(r=>r.digit);
+      if(!digits.length){setProposalEngineStatus('BLOCKED');const exhausted=recordUnqualifiedCycle('no_ranked_digits');if(exhausted)stop('Three bounded checks returned no ranked digits · session stopped. No purchase was sent.');else setStatus('No ranked digits in this evidence window · bounded check '+scanBudgetRef.current.consecutiveNoSignalCycles+'/3.');}
       if(digits.length){const cycle:ProposalCycle={digits,pending:new Set(),proposals:{},epoch};cycleRef.current=cycle;setProposalEngineStatus('CHECKING');
        if(proposalTimerRef.current!==null)window.clearTimeout(proposalTimerRef.current);
        proposalTimerRef.current=window.setTimeout(()=>{const pending=cycleRef.current;if(!pending)return;pending.pending.forEach(id=>reqTypeRef.current.delete(id));cycleRef.current=null;proposalTimerRef.current=null;setProposalEngineStatus('BLOCKED');const exhausted=recordUnqualifiedCycle('proposal_timeout');if(exhausted)stop('Three bounded target checks expired without a valid quote · session stopped. No purchase was sent.');else setStatus('Proposal validation timed out · bounded check '+scanBudgetRef.current.consecutiveNoSignalCycles+'/3.');},8000);
@@ -295,7 +296,7 @@ export default function SniperDigitMatchDashboard(){
       const unitStake=Number(settingsRef.current.stake);
       const totalExposure=(open+selectedTargets.length)*unitStake;
       if(!Number.isFinite(unitStake)||unitStake<=0||availableBalanceRef.current===null||totalExposure>availableBalanceRef.current){
-       logEvent('risk_limit_reached',{reason:'balance_or_exposure',requested_exposure:totalExposure,balance:availableBalanceRef.current});setStatus('Risk gate blocked purchases: invalid stake, unavailable balance or exposure exceeds account balance.');return;
+       logEvent('risk_limit_reached',{reason:'balance_or_exposure',requested_exposure:totalExposure,balance:availableBalanceRef.current});stop('Risk gate blocked purchases: invalid stake, unavailable balance or exposure exceeds account balance. Session stopped; no purchase was sent.');return;
       }
       void (async()=>{
        let pythonReport:{ranked_candidates:number[];digit_statistics:Array<{digit:number;ranking_score:number}>;selection_epoch:number;sample_count:number;data_fresh:boolean}|null=null;
@@ -397,7 +398,7 @@ export default function SniperDigitMatchDashboard(){
         }
        }
        if(submittedCount&&runningRef.current)setStatus('Python execution confirmed '+submittedCount+' independent Digit Match contract(s).');
-       else if(runningRef.current)setStatus('No target remained eligible after Python risk and quote checks.');
+       else if(runningRef.current)stop('No target passed the final risk and quote checks · session stopped. No purchase was sent.');
       })();
      }
     }
@@ -439,6 +440,7 @@ export default function SniperDigitMatchDashboard(){
   if(contractsRef.current.size>0){setError('Wait for every open contract to settle before starting a new session.');return;}
   if(accountMode==='real'){setError('Real-account trading is locked until the isolated Demo integration tests pass. Select Demo for now.');return;}
   if(!contractAvailableRef.current){setError('Deriv has not confirmed DIGITMATCH availability for this market.');return;}
+  if(ticksRef.current.length<500){setError('Waiting for at least 500 verified market ticks. Current evidence: '+ticksRef.current.length+'/500. The bot will not start an endless analysis session.');setStatus('Market history is incomplete · wait for 500 verified ticks, then press START BOT.');return;}
   if(!Number.isFinite(Number(stake))||Number(stake)<=0||Number(stake)>1000){setError('Enter a valid stake between 0 and 1,000.');return;}
   if(!Number.isFinite(Number(stopLoss))||Number(stopLoss)<=0||!Number.isFinite(Number(takeProfit))||Number(takeProfit)<=0){setError('Set positive take-profit and stop-loss limits.');return;}
   if(balance===null||Number(stake)>balance){setError('Stake exceeds the verified account balance.');return;}
@@ -475,27 +477,50 @@ export default function SniperDigitMatchDashboard(){
  const wins=history.filter(t=>t.profit>0).length,losses=history.filter(t=>t.profit<0).length;
 
  return <main style={{maxWidth:1100,margin:'0 auto',padding:'28px 18px 48px',color:'var(--text-general,#f5f7fa)'}}>
-  <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}><div><Link to="/">← SEVEN 7</Link><h1 style={{margin:'12px 0 4px'}}>🎯 SNIPER DIGIT MATCH</h1><p style={{margin:0,opacity:.75}}>Live Deriv DIGITMATCH · bounded target analysis · broker-confirmed execution</p></div><b style={{padding:9,borderRadius:20,background:connected?'#123d2a':'#49351a'}}>{connected?'DERIV ACCOUNT LINKED':'DISCONNECTED'}</b></header>
-  <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(165px,1fr))',gap:12,marginTop:22}}>
+  <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+   <div><Link to="/" style={{color:'inherit'}}>← SEVEN 7</Link><h1 style={{margin:'12px 0 4px'}}>🎯 SNIPER DIGIT MATCH</h1><p style={{margin:0,opacity:.75}}>Speed Bot workspace · broker-validated Digit Match execution</p></div>
+   <span style={{padding:'8px 12px',borderRadius:20,background:connected?'#123d2a':'#49351a'}}>{connected?'DERIV CONNECTED':'DISCONNECTED'}</span>
+  </header>
+  <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginTop:22}}>
    <label>Account mode<select value={accountMode} disabled={running||trades.length>0||pendingBuysRef.current.size>0} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')} style={field}><option value="demo">Demo</option><option value="real">Real (locked)</option></select></label>
-   <label>Market<select value={symbol} onChange={e=>setSymbol(e.target.value)} style={field}>{SNIPER_MARKETS.map(m=><option key={m}>{m}</option>)}</select></label>
-   <label>Stake<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)} style={field}/></label>
-   <label>Take profit<input type="number" value={takeProfit} onChange={e=>setTakeProfit(e.target.value)} style={field}/></label>
-   <label>Stop loss<input type="number" value={stopLoss} onChange={e=>setStopLoss(e.target.value)} style={field}/></label>
-   <label>Target selection<select value={targetMode} onChange={e=>setTargetMode(e.target.value as TargetMode)} style={field}><option value="single">Best single</option><option value="two">Best two</option><option value="three">Best three</option><option value="adaptive">Adaptive</option></select></label>
-   <label>Max concurrent<select value={maxConcurrent} onChange={e=>setMaxConcurrent(e.target.value)} style={field}>{['1','2','3','4','5'].map(v=><option key={v}>{v}</option>)}</select></label>
-   <label>Observation window<select value={observationWindow} onChange={e=>setObservationWindow(e.target.value)} style={field}>{['500','700','1000'].map(v=><option key={v}>{v} ticks</option>)}</select></label>
-   <label>Max trades/session<select value={maxTradesPerSession} onChange={e=>setMaxTradesPerSession(e.target.value)} style={field}>{['5','10','20','50'].map(v=><option key={v}>{v}</option>)}</select></label>
+   <label>Market<select value={symbol} disabled={running} onChange={e=>setSymbol(e.target.value)} style={field}>{SNIPER_MARKETS.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
+   <label>Stake per contract<input type="number" min="0.35" step="0.01" value={stake} disabled={running} onChange={e=>setStake(e.target.value)} style={field}/></label>
+   <label>Take profit<input type="number" min="0.01" value={takeProfit} disabled={running} onChange={e=>setTakeProfit(e.target.value)} style={field}/></label>
+   <label>Stop loss<input type="number" min="0.01" value={stopLoss} disabled={running} onChange={e=>setStopLoss(e.target.value)} style={field}/></label>
+   <label>Target selection<select value={targetMode} disabled={running} onChange={e=>setTargetMode(e.target.value as TargetMode)} style={field}><option value="single">Best single</option><option value="two">Best two</option><option value="three">Best three</option><option value="adaptive">Adaptive</option></select></label>
+   <label>Max concurrent<select value={maxConcurrent} disabled={running} onChange={e=>setMaxConcurrent(e.target.value)} style={field}>{['1','2','3','4','5'].map(v=><option key={v}>{v}</option>)}</select></label>
+   <label>Evidence window<select value={observationWindow} disabled={running} onChange={e=>setObservationWindow(e.target.value)} style={field}>{['500','700','1000'].map(v=><option key={v}>{v} ticks</option>)}</select></label>
+   <label>Max trades/session<select value={maxTradesPerSession} disabled={running} onChange={e=>setMaxTradesPerSession(e.target.value)} style={field}>{['5','10','20','50'].map(v=><option key={v}>{v}</option>)}</select></label>
   </section>
-  <div style={{display:'flex',gap:18,flexWrap:'wrap',margin:'14px 0',fontSize:13}}><label><input type="checkbox" checked={autoTargetSelection} onChange={e=>{setAutoTargetSelection(e.target.checked);setAnalysis(old=>({...old,selectedTargets:[]}));}}/> Automatic target selection</label><label><input type="checkbox" checked={autoExecution} onChange={e=>setAutoExecution(e.target.checked)}/> Automatic execution</label>{!autoTargetSelection&&<span>Manual digits: {([0,1,2,3,4,5,6,7,8,9] as SniperDigit[]).map(d=><label key={d} style={{marginRight:8}}><input type="checkbox" checked={manualTargets.includes(d)} onChange={()=>setManualTargets(old=>old.includes(d)?old.filter(x=>x!==d):[...old,d])}/>{d}</label>)}</span>}</div>
-  <p style={{fontSize:13,opacity:.8}}>Account: {account?.account_id||'Not connected'} · {status}</p>
-  <div style={{display:'flex',gap:10,flexWrap:'wrap',margin:'16px 0'}}><button style={button} disabled={!connected||running||emergencyStopped} onClick={()=>void start()}>START BOT</button><button style={{...button,background:'#a32132'}} onClick={stopButton}>STOP</button><button style={{...button,background:'#7f1529'}} onClick={emergencyStopButton}>EMERGENCY STOP</button>{emergencyStopped&&<button style={{...button,background:'#8a5a22'}} onClick={()=>void resetEmergencyStop()}>RESET EMERGENCY STOP</button>}<button style={{...button,background:'#34445b'}} onClick={()=>void connect()}>RECONNECT</button></div>
-  {error&&<p role="alert" style={{padding:12,background:'#51242b',borderRadius:10}}>{error}</p>}{accountMode==='real'&&<p style={{padding:12,background:'#46391e',borderRadius:10}}>Real-account execution is locked until isolated Demo integration tests pass.</p>}
-  <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:10,margin:'20px 0'}}>{[['ACCOUNT',account?.account_id||'—'],['BALANCE',balance===null?'—':balance.toFixed(2)+' '+currency],['LIVE DIGIT',analysis.latestDigit??tickDigits[tickDigits.length-1]??'—'],['ACTUAL NET P/L',net.toFixed(2)+' '+currency],['OPEN CONTRACTS',trades.length],['DIGITMATCH',contractAvailable?'AVAILABLE':'VERIFYING']].map(([k,v])=><div key={String(k)} style={{padding:14,border:'1px solid #ffffff22',borderRadius:12,background:'#123454',minWidth:0}}><small>{k}</small><div style={{fontSize:20,fontWeight:700,marginTop:6,overflowWrap:'anywhere',color:k==='ACTUAL NET P/L'?(net>=0?'#64e3a8':'#ff7d87'):undefined}}>{v}</div></div>)}</section>
-  <section aria-live="polite" style={{padding:18,border:'1px solid #38bdf866',borderRadius:14,background:'linear-gradient(145deg,#123e66,#123454)',marginTop:18}}><div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}><div><small>LIVE ANALYSIS · ONLY VISIBLE ENGINE</small><h2 style={{margin:'5px 0'}}>SNIPER TARGET ANALYSIS ENGINE</h2></div><b>{analysis.sampleCount} / 500+ ticks</b></div>
-   <div style={{display:'grid',gridTemplateColumns:'repeat(10,minmax(0,1fr))',gap:6,margin:'16px 0'}}>{Array.from({length:10},(_,d)=>{const r=ranked.find(x=>x.digit===d),selected=analysis.selectedTargets.some(x=>x.digit===d);return <div key={d} style={{padding:8,textAlign:'center',border:'1px solid '+(selected?'#38bdf8':'#ffffff22'),borderRadius:9,background:selected?'#16466a':'#173e60'}}><b style={{display:'block',fontSize:18}}>{d}</b><small>{r?(r.historicalFrequency*100).toFixed(1)+'%':'—'}</small></div>;})}</div>
-   <div style={{padding:14,borderRadius:10,background:'#0d2944'}}><small>QUALIFIED TARGETS</small><div style={{fontSize:26,fontWeight:800,color:'#bae6fd'}}>{analysis.selectedTargets.length?analysis.selectedTargets.map(x=>x.digit).join(' · '):'—'}</div><span style={{fontSize:12}}>{analysis.selectedTargets.length?'Fresh evidence and quote checks passed':'No qualified target · no purchase sent'}</span></div><p style={{fontSize:12,opacity:.7}}>Historical frequency is descriptive, not a prediction. Orders require fresh evidence, Deriv quote validation and risk checks.</p></section>
-  <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:12,marginTop:16}}><div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#123454'}}><h2 style={{fontSize:16}}>BROKER-CONFIRMED CONTRACTS · {trades.length} OPEN</h2>{trades.length?trades.map(t=><p key={t.contractId}>#{t.contractId} · digit {t.digit} · stake {t.stake.toFixed(2)} · payout {t.payout.toFixed(2)}</p>):<p style={{fontSize:12,opacity:.7}}>No active contracts. Confirmed purchases remain visible until settlement.</p>}</div><div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#123454'}}><h2 style={{fontSize:16}}>SETTLED RESULTS</h2><p>Wins <b style={{color:'#64e3a8'}}>{wins}</b> · Losses <b style={{color:'#ff7d87'}}>{losses}</b></p>{history.slice(0,5).map(t=><p key={t.contractId}>#{t.contractId} · {t.status} · <b style={{color:t.profit>=0?'#64e3a8':'#ff7d87'}}>{t.profit.toFixed(2)} {currency}</b></p>)}</div></section>
-  <p style={{fontSize:12,opacity:.65,marginTop:18}}>Emergency STOP blocks new orders; an in-flight broker request may still complete. Uncertain purchases remain locked until Deriv history is reconciled.</p>
+  <div style={{display:'flex',gap:18,flexWrap:'wrap',margin:'14px 0',fontSize:13}}>
+   <label><input type="checkbox" checked={autoTargetSelection} disabled={running} onChange={e=>{setAutoTargetSelection(e.target.checked);setAnalysis(old=>({...old,selectedTargets:[]}));}}/> Automatic target selection</label>
+   <label><input type="checkbox" checked={autoExecution} disabled={running} onChange={e=>setAutoExecution(e.target.checked)}/> Automatic execution</label>
+   {!autoTargetSelection&&<span>Manual digits: {([0,1,2,3,4,5,6,7,8,9] as SniperDigit[]).map(d=><label key={d} style={{marginRight:8}}><input type="checkbox" checked={manualTargets.includes(d)} disabled={running} onChange={()=>setManualTargets(old=>old.includes(d)?old.filter(x=>x!==d):[...old,d])}/>{d}</label>)}</span>}
+  </div>
+  <p style={{opacity:.8,fontSize:13}}>Account: {account?.account_id||'Not connected'} · {status}</p>
+  <div style={{display:'flex',gap:10,flexWrap:'wrap',margin:'16px 0'}}>
+   <button style={button} disabled={!connected||running||emergencyStopped} onClick={()=>void start()}>START BOT</button>
+   <button style={{...button,background:'#a32132'}} onClick={stopButton}>STOP</button>
+   <button style={{...button,background:'#7f1529'}} onClick={emergencyStopButton}>EMERGENCY STOP</button>
+   {emergencyStopped&&<button style={{...button,background:'#8a5a22'}} onClick={()=>void resetEmergencyStop()}>RESET EMERGENCY STOP</button>}
+   <button style={{...button,background:'#34445b'}} onClick={()=>void connect()}>RECONNECT</button>
+  </div>
+  {error&&<p role="alert" style={{padding:12,background:'#51242b',borderRadius:10,color:'#ffd8dc'}}>{error}</p>}
+  {accountMode==='real'&&<p style={{padding:12,background:'#46391e',borderRadius:10}}>Real-account execution remains locked pending isolated Demo integration validation.</p>}
+  <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:10,margin:'20px 0'}}>
+   {[[ 'ACCOUNT',account?.account_id||'—'],['BALANCE',balance===null?'—':balance.toFixed(2)+' '+currency],['LIVE DIGIT',analysis.latestDigit??tickDigits[tickDigits.length-1]??'—'],['QUALIFIED TARGETS',analysis.selectedTargets.map(x=>x.digit).join(' · ')||'—'],['OPEN CONTRACTS',trades.length],['ACTUAL NET P/L',net.toFixed(2)+' '+currency]].map(([k,v])=><div key={String(k)} style={{padding:14,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43',minWidth:0}}><small style={{opacity:.7}}>{k}</small><div style={{fontSize:20,fontWeight:700,marginTop:6,overflowWrap:'anywhere',color:k==='ACTUAL NET P/L'?(net>=0?'#64e3a8':'#ff7d87'):undefined}}>{v}</div></div>)}
+  </section>
+  <section aria-live="polite" style={{padding:18,border:'1px solid #38bdf866',borderRadius:14,background:'linear-gradient(145deg,#123e66,#123454)',marginTop:18}}>
+   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}><div><small>LIVE ENGINE · ONLY ANALYSIS PANEL</small><h2 style={{margin:'5px 0'}}>SNIPER TARGET ANALYSIS ENGINE</h2></div><b>{analysis.sampleCount} / 500+ verified ticks</b></div>
+   <div style={{display:'grid',gridTemplateColumns:'repeat(10,minmax(0,1fr))',gap:6,margin:'16px 0'}}>{Array.from({length:10},(_,d)=>{const r=ranked.find(x=>x.digit===d),selected=analysis.selectedTargets.some(x=>x.digit===d);return <div key={d} style={{padding:'9px 2px',textAlign:'center',border:'1px solid '+(selected?'#38bdf8':'#ffffff22'),borderRadius:9,background:selected?'#16466a':'#173e60'}}><b style={{display:'block',fontSize:18}}>{d}</b><small>{r?(r.historicalFrequency*100).toFixed(1)+'%':'—'}</small></div>;})}</div>
+   <div style={{padding:14,borderRadius:10,background:'#0d2944',display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><div><small>QUALIFIED DIGIT MATCH TARGETS</small><div style={{fontSize:26,fontWeight:800,color:'#bae6fd'}}>{analysis.selectedTargets.length?analysis.selectedTargets.map(x=>x.digit).join(' · '):'—'}</div></div><div style={{textAlign:'right'}}><small>LIVE TICK FEED</small><div style={{fontWeight:700}}>{connected?'CONNECTED':'WAITING'}</div></div></div>
+   <p style={{fontSize:12,opacity:.72,marginBottom:0}}>Targets require independent evidence, fresh Deriv quotes and risk validation. No predictive signal alone can place a purchase.</p>
+  </section>
+  <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:12,marginTop:16}}>
+   <div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43'}}><h2 style={{fontSize:16,marginTop:0}}>BROKER-CONFIRMED ACTIVE DIGIT MATCH CONTRACTS · {trades.length}</h2>{trades.length?trades.map(t=><p key={t.contractId}>#{t.contractId} · digit {t.digit} · stake {t.stake.toFixed(2)} · payout {t.payout.toFixed(2)}</p>):<p style={{fontSize:12,opacity:.7}}>No active contracts. Confirmed purchases appear here until settlement.</p>}</div>
+   <div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43'}}><h2 style={{fontSize:16,marginTop:0}}>SETTLED RESULTS</h2><p>Wins <b style={{color:'#64e3a8'}}>{wins}</b> · Losses <b style={{color:'#ff7d87'}}>{losses}</b></p>{history.slice(0,6).map(t=><p key={t.contractId}>#{t.contractId} · {t.status} · <b style={{color:t.profit>=0?'#64e3a8':'#ff7d87'}}>{t.profit.toFixed(2)} {currency}</b></p>)}</div>
+  </section>
+  <p style={{fontSize:12,opacity:.65,marginTop:18}}>STOP blocks new orders. Emergency STOP latches the coordinator. If a purchase outcome is uncertain, trading remains locked until Deriv history is reconciled.</p>
  </main>;
 }
+
