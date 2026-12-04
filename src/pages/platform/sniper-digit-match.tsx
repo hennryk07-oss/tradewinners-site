@@ -55,7 +55,7 @@ export default function SniperDigitMatchDashboard(){
  const forwardTrackerRef=useRef(new LiveForwardTestTracker());
  const lastPythonObservationEpochRef=useRef(0);
  const pythonAnalysisRef=useRef<{ranked_candidates:number[];digit_statistics:Array<{digit:number;ranking_score:number}>;selection_epoch:number;sample_count:number;data_fresh:boolean}|null>(null);
- const pythonAnalysisPromiseRef=useRef<Promise<{ranked_candidates:number[];digit_statistics:Array<{digit:number;ranking_score:number}>;selection_epoch:number;sample_count:number;data_fresh:boolean}>|null>(null);
+ const pythonAnalysisPromiseRef=useRef<Promise<{ranked_candidates:number[];digit_statistics:Array<{digit:number;ranking_score:number}>;selection_epoch:number;sample_count:number;data_fresh:boolean}|null>|null>(null);
  const scanBudgetRef=useRef(new SniperScanBudget(3));
  const lossGuardRef=useRef(new SniperLossGuard(1));
  const runningRef=useRef(false);
@@ -238,7 +238,7 @@ export default function SniperDigitMatchDashboard(){
           pythonAnalysisRef.current=normalized;
           logEvent('engine_status',{engine:'unified-python-analysis',status:'online',sample_count:normalized.sample_count});
           return normalized;
-         }).catch(error=>{pythonAnalysisRef.current=null;logEvent('engine_status',{engine:'unified-python-analysis',status:'unavailable',reason:String(error).slice(0,120)});throw error;});
+         }).catch(error=>{pythonAnalysisRef.current=null;logEvent('engine_status',{engine:'unified-python-analysis',status:'unavailable',reason:String(error).slice(0,120)});return null;});
        }
       }
       const ranked=analyzeSniperTargets({ticks:ticksRef.current,mode:cfg.targetMode,minimumSamples:500,maximumSamples:Number(cfg.observationWindow)});
