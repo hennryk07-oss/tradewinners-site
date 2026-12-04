@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from math import isfinite, median
+from math import isfinite
+from statistics import median
 from typing import Any
 
 def analyze_parity_history(payload: dict[str, Any]) -> dict[str, Any]:

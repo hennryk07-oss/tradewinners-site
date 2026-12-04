@@ -175,7 +175,8 @@ def test_existing_legacy_database_migrates_orders_to_demo(tmp_path):
     assert created is True
     assert real["account_type"] == "real"
     repeated_demo, demo_created = ledger.prepare(intent(
-        idempotency_key="legacy-key-0001", account_type="demo"
+        idempotency_key="legacy-key-0001", account_type="demo",
+        signal_id="signal-legacy", proposal_id="proposal-legacy"
     ))
     assert demo_created is False
     assert repeated_demo["order_id"] == legacy["order_id"]
@@ -403,3 +404,19 @@ def test_same_idempotency_key_is_independent_between_demo_and_real(tmp_path):
     assert real_recreated is False
     assert repeated_demo["order_id"] == demo["order_id"]
     assert repeated_real["order_id"] == real["order_id"]
+
+
+def test_risk_context_counts_open_exposure_from_positions_opened_before_today(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    order, _ = ledger.prepare(intent(idempotency_key="old-open-exposure-001", stake=1.25))
+    assert ledger.claim_submission(order["order_id"])
+    ledger.record_open(order["order_id"], "contract-old-001")
+    with ledger._connection() as conn:
+        conn.execute(
+            "UPDATE orders SET created_at=? WHERE order_id=?",
+            ("2020-01-01T00:00:00+00:00", order["order_id"]),
+        )
+    context = ledger.risk_context("VRTC123456")
+    assert context["trades_today"] == 0
+    assert context["open_trades"] == 1
+    assert context["open_exposure"] == pytest.approx(1.25)

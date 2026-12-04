@@ -176,6 +176,25 @@ class OrderLedger:
                         "CREATE INDEX idx_orders_account_type_status "
                         "ON orders(account_type, account_id, status)"
                     )
+                    # Rebuild the idempotency digest using the current canonical payload,
+                    # including the migrated Demo account scope.
+                    for legacy_row in conn.execute("SELECT * FROM orders").fetchall():
+                        legacy_intent = OrderIntent(
+                            account_id=legacy_row["account_id"],
+                            account_type=legacy_row["account_type"],
+                            idempotency_key=legacy_row["idempotency_key"],
+                            signal_id=legacy_row["signal_id"],
+                            symbol=legacy_row["symbol"],
+                            contract_type=legacy_row["contract_type"],
+                            stake=legacy_row["stake"],
+                            proposal_id=legacy_row["proposal_id"],
+                        )
+                        canonical = self._request_data(legacy_intent)
+                        digest = hashlib.sha256(
+                            json.dumps(canonical, sort_keys=True, separators=(",", ":")).encode()
+                        ).hexdigest()
+                        conn.execute("UPDATE orders SET request_hash=? WHERE order_id=?",
+                                     (digest, legacy_row["order_id"]))
                     conn.commit()
                 except Exception:
                     conn.rollback()
@@ -314,10 +333,14 @@ class OrderLedger:
                    FROM orders WHERE account_type=? AND account_id=? AND created_at>=? AND created_at<=?""",
                 (account_type, account_id, day_start, moment_iso),
             ).fetchall()
+            unresolved_rows = conn.execute(
+                """SELECT stake FROM orders
+                   WHERE account_type=? AND account_id=? AND status IN ('SUBMITTING','OPEN','UNKNOWN')""",
+                (account_type, account_id),
+            ).fetchall()
             trades_today = sum(1 for row in rows if row["status"] != "PREPARED")
-            open_trades = sum(
-                1 for row in rows if row["status"] in {"SUBMITTING", "OPEN", "UNKNOWN"}
-            )
+            open_trades = len(unresolved_rows)
+            open_exposure = sum(float(row["stake"] or 0) for row in unresolved_rows)
             settled = conn.execute(
                 """SELECT result_json FROM orders
                    WHERE account_type=? AND account_id=? AND status='SETTLED' AND updated_at>=? AND updated_at<=?""",
@@ -337,6 +360,7 @@ class OrderLedger:
             "realized_daily_pnl": realized_daily_pnl,
             "trades_today": trades_today,
             "open_trades": open_trades,
+            "open_exposure": round(open_exposure, 8),
             "as_of": moment_iso,
             "timezone": "UTC",
         }
@@ -556,13 +580,13 @@ class OrderLedger:
                 }
 
             broker_rows = conn.execute(
-                """SELECT contract_id,state,purchase_time,sell_time,profit
+                """SELECT contract_id,state,purchase_time,sell_time,profit,buy_price
                    FROM broker_contracts
                    WHERE account_type=? AND account_id=? AND last_seen_snapshot_id=?""",
                 (account_type, account_id, latest["snapshot_id"]),
             ).fetchall()
             local_rows = conn.execute(
-                """SELECT order_id,contract_id,status,created_at,updated_at,result_json
+                """SELECT order_id,contract_id,status,created_at,updated_at,result_json,stake
                    FROM orders WHERE account_type=? AND account_id=?
                    AND created_at>=? AND created_at<=?""",
                 (account_type, account_id, day_start_iso, moment_iso),
@@ -587,13 +611,22 @@ class OrderLedger:
             and row["contract_id"] not in broker_ids
         }
         broker_open = {row["contract_id"] for row in broker_rows if row["state"] == "open"}
-        local_open = {
-            row["contract_id"] or f"local:{row['order_id']}"
-            for row in local_rows
+        local_open_rows = [
+            row for row in local_rows
             if row["status"] in {"SUBMITTING", "OPEN", "UNKNOWN"}
             and (not row["contract_id"] or row["contract_id"] not in broker_ids)
+        ]
+        local_open = {
+            row["contract_id"] or f"local:{row['order_id']}"
+            for row in local_open_rows
         }
         open_ids = broker_open | local_open
+        broker_open_exposure = sum(
+            float(row["buy_price"] or 0) for row in broker_rows
+            if row["state"] == "open" and isinstance(row["buy_price"], (int, float))
+            and math.isfinite(float(row["buy_price"]))
+        )
+        unmatched_local_open_exposure = sum(float(row["stake"] or 0) for row in local_open_rows)
 
         realized = 0.0
         for row in broker_rows:
@@ -618,6 +651,7 @@ class OrderLedger:
             "realized_daily_pnl": realized,
             "trades_today": len(broker_trades | local_trades),
             "open_trades": len(open_ids),
+            "open_exposure": round(broker_open_exposure + unmatched_local_open_exposure, 8),
             "as_of": moment_iso,
             "timezone": "UTC",
             "snapshot_age_seconds": age,
