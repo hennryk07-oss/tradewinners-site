@@ -107,6 +107,7 @@ export default function SniperDigitMatchDashboard(){
 
  const connect=useCallback(async()=>{
   try{
+   setConnected(false);setContractAvailable(false);contractAvailableRef.current=false;availableBalanceRef.current=null;setBalance(null);
    setError('');setStatus('Preparing secure Deriv connection…');
    let auth=getAuthInfo();
    if(!auth?.access_token){sessionStorage.setItem('seven7_strategy_return_to','/sniper-digit-match');await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});return;}
@@ -118,6 +119,9 @@ export default function SniperDigitMatchDashboard(){
    const accounts=await DerivWSAccountsService.fetchAccountsList(auth.access_token);
    const selected=accounts.find(a=>a.account_type===accountMode);
    if(!selected)throw new Error('No authorized '+accountMode.toUpperCase()+' account was found.');
+   const previousAccount=accountRef.current;
+   if(previousAccount&&previousAccount.account_id!==selected.account_id&&(contractsRef.current.size>0||pendingBuysRef.current.size>0))throw new Error('Settle or reconcile open contracts before switching Deriv accounts.');
+   if(previousAccount&&previousAccount.account_id!==selected.account_id){contractsRef.current.clear();pendingBuysRef.current.clear();setTrades([]);setHistory([]);netRef.current=0;setNet(0);tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();forwardTrackerRef.current.reset();setForwardStats(forwardTrackerRef.current.snapshot());}
    accountRef.current=selected;setAccount(selected);currencyRef.current=selected.currency||'USD';setCurrency(currencyRef.current);
    const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,selected.account_id);
    socketRef.current?.close();
@@ -272,7 +276,7 @@ export default function SniperDigitMatchDashboard(){
   runningRef.current=true;setRunning(true);logEvent('session_started',{market:symbol,stake:Number(stake),target_mode:targetMode,observation_window:Number(observationWindow),account_type:accountMode});
   setStatus(ticksRef.current.length>=500?'SNIPER ARMED · evaluating bounded forward-tested evidence; no blind purchase.':'SNIPER ARMED · collecting the bounded 500-tick evidence window.');
  };
- const stopButton=()=>stop('Stopped · no new Digit Match purchases. Open contracts continue to settle.');
+ const stopButton=()=>stop('Stopped · no new Digit Match purchases. In-flight confirmations and open contracts may still settle.');
  const ranked=analysis.rankings;
  const wins=history.filter(t=>t.profit>0).length,losses=history.filter(t=>t.profit<0).length;
  const digitFrequency=(digit:number)=>ranked.find(r=>r.digit===digit)?.historicalFrequency??0;
@@ -280,7 +284,7 @@ export default function SniperDigitMatchDashboard(){
  return <main className="s7-sniper">
   <header className="s7-sniper__header"><div><Link to="/" className="s7-sniper__back">← SEVEN 7 PLATFORM</Link><div className="s7-sniper__eyebrow">INDEPENDENT INTELLIGENCE BOT</div><h1>🎯 SEVEN 7 SNIPER DIGIT MATCH</h1><p>Live digit recognition · forward-tested targets · genuine Deriv DIGITMATCH contracts</p></div><span className={'s7-sniper__connection '+(connected?'is-live':'')}>{connected?'DERIV CONNECTED':'DISCONNECTED'}</span></header>
   <section className="s7-sniper__settings">
-   <label>Account<select style={field} value={accountMode} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account (locked)</option></select></label>
+   <label>Account<select style={field} value={accountMode} disabled={running||trades.length>0||pendingBuysRef.current.size>0} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account (locked)</option></select></label>
    <label>Market<select style={field} value={symbol} onChange={e=>setSymbol(e.target.value)}>{SNIPER_MARKETS.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
    <label>Stake amount<input style={field} type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label>
    <label>Take profit<input style={field} type="number" min="0.01" step="0.01" value={takeProfit} onChange={e=>setTakeProfit(e.target.value)}/></label>
