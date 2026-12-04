@@ -299,3 +299,11 @@
 .s7-hero-visual .s7-hero-halo{background:radial-gradient(circle,#86f2df3b 0%,#8b83ff22 44%,transparent 72%)}
 .s7-highlights>div{backdrop-filter:blur(12px)}
 @media(prefers-reduced-motion:reduce){.s7-bot-card:hover .s7-art--portrait{filter:none}}
+
+/* Real photo assets and rocket mark for the three additional bot cards. */
+.s7-art--photo-wheel{background-color:#fff!important;background-size:contain!important;background-position:center!important;background-repeat:no-repeat!important}
+.s7-art--photo-wheel:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 72%,#fff7);pointer-events:none}
+.s7-art--photo-robot{background-size:cover!important;background-position:center 30%!important;background-color:#142a48!important}
+.s7-art--rocket{background:radial-gradient(circle at 50% 42%,#d8f0ff 0%,#eaf5ff 38%,#d9eaff 100%)!important}
+.s7-art--rocket span{position:relative;z-index:2;font-size:112px;line-height:1;filter:drop-shadow(0 12px 12px #244b6b35);transform:rotate(-12deg);animation:s7-rocket-float 3s ease-in-out infinite}
+@keyframes s7-rocket-float{0%,100%{transform:translateY(3px) rotate(-12deg)}50%{transform:translateY(-7px) rotate(-8deg)}}

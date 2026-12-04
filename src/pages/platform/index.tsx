@@ -17,9 +17,10 @@ const bots: Bot[] = [
 
 const BotArtwork = ({bot}:{bot:Bot}) => {
  const positions:Record<string,string> = {'Smart Trader':'0% 0%','Diamond Bot':'100% 0%','Hybrid AI':'0% 100%','Flash AI':'100% 100%'};
- const characterArt:Record<string,string> = {'SPEED BOT':'/images/bots/speed-bot.svg','SPIN BOT':'/images/bots/spin-bot.svg','AI BOT':'/images/bots/ai-bot.svg'};
+ const photoArt:Record<string,string> = {'SPIN BOT':'https://www.spinningdesigns.com/cdn/shop/files/Retro_24_Table_Stand.png?v=1755955082&width=1445','AI BOT':'https://images.pexels.com/photos/18799044/pexels-photo-18799044/free-photo-of-portrait-of-a-humanoid-robot.jpeg?auto=compress&dpr=1&w=1260'};
  if (positions[bot.title]) return <div className={'s7-art s7-art--'+bot.accent+' s7-art--character'} style={{backgroundImage:"url('/images/bots/bot-characters.webp')",backgroundSize:'200% 200%',backgroundPosition:positions[bot.title],backgroundRepeat:'no-repeat'}} aria-hidden="true"/>;
- if (characterArt[bot.title]) return <div className={'s7-art s7-art--'+bot.accent+' s7-art--character s7-art--portrait'} style={{backgroundImage:`url('${characterArt[bot.title]}')`}} aria-hidden="true"/>;
+ if (bot.title==='SPEED BOT') return <div className={'s7-art s7-art--'+bot.accent+' s7-art--rocket'} aria-hidden="true"><span>🚀</span></div>;
+ if (photoArt[bot.title]) return <div className={'s7-art s7-art--'+bot.accent+' s7-art--character s7-art--portrait s7-art--photo-'+(bot.title==='SPIN BOT'?'wheel':'robot')} style={{backgroundImage:`url('${photoArt[bot.title]}')`}} aria-hidden="true"/>;
  return <div className={'s7-art s7-art--'+bot.accent} aria-hidden="true"><div className="s7-art-orbit s7-art-orbit--one"/><div className="s7-art-orbit s7-art-orbit--two"/><div className="s7-art-spark s7-art-spark--one">✦</div><div className="s7-art-spark s7-art-spark--two">✧</div><div className="s7-art-core"><span>{bot.symbol}</span><small>SEVEN 7</small></div><div className="s7-art-chip">{bot.title.toUpperCase()}</div></div>;
 };
 
