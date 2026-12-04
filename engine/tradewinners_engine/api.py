@@ -9,6 +9,8 @@ from .models import AccountSnapshot, RiskContext, RiskProfile, StakeDecision, St
 from .risk import evaluate_stake
 from .deriv import DerivDemoRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, execute_deriv_order, DerivConnectionError
 from .sniper_analysis import analyze_sniper_ticks
+from .orchestrator import TradingOrchestrator
+from .models import SessionState
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -333,7 +335,36 @@ def analyze_sniper_digit_match(request: SniperAnalysisRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+
 SNIPER_EXECUTION_LOCKS: dict[str, asyncio.Lock] = {}
+sniper_orchestrator = TradingOrchestrator()
+
+
+class SniperSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
+
+
+@app.post("/v1/sniper-digit-match/session/{account_type}/{action}", dependencies=[Depends(require_api_key)])
+def update_sniper_session(account_type: str, action: str, request: SniperSessionRequest):
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    try:
+        if action == "start":
+            session = sniper_orchestrator.start(request.account_id, account_type)
+        elif action == "stop":
+            session = sniper_orchestrator.stop(request.account_id, "user_stop", account_type)
+        elif action == "emergency-stop":
+            session = sniper_orchestrator.emergency_stop(request.account_id, "user_emergency_stop", account_type)
+        elif action == "reset":
+            session = sniper_orchestrator.reset_emergency_stop(request.account_id, account_type)
+        else:
+            raise HTTPException(status_code=404, detail="Unknown Sniper session action.")
+        return {"account_id": session.account_id, "account_type": session.account_type,
+                "state": session.state.value, "last_stop_reason": session.last_stop_reason}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
 
 
 @app.post("/v1/sniper-digit-match/execute/{account_type}", dependencies=[Depends(require_api_key)])
@@ -345,6 +376,9 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
     lock = SNIPER_EXECUTION_LOCKS.setdefault(lock_key, asyncio.Lock())
     async with lock:
         def before_buy(snapshot: dict):
+            session = sniper_orchestrator._session(request.account_id, account_type)
+            if session.state != SessionState.RUNNING:
+                raise HTTPException(status_code=409, detail="Sniper session is not running or has been emergency-stopped. No purchase was sent.")
             context = order_ledger.risk_context(request.account_id, account_type=account_type)
             broker_context = order_ledger.broker_risk_context(request.account_id, account_type=account_type)
             if broker_context.get("eligible"):
