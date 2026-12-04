@@ -1,10 +1,11 @@
-import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit } from './engine';
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS } from './engine';
 import type { DigitProposal, SniperTick } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit,epoch:1800000000+i,quote:100+i/100}));
 const proposal=(digit:number):DigitProposal=>({id:'p'+digit,contract_type:'DIGITMATCH',underlying_symbol:'R_100',barrier:String(digit),ask_price:0.35,payout:4,spot_time:1800000700,valid_to:1900000000});
 
 describe('SEVEN 7 Sniper Digit Match analysis',()=>{
+ it('exposes all thirteen supported volatility indices',()=>{expect(SNIPER_MARKETS).toHaveLength(13);expect(SNIPER_MARKETS).toContain('1HZ90V');});
  it('recognizes digits using Deriv decimal precision',()=>{
   expect(recognizeLastDigit(123.47,2)).toBe(7);
   expect(recognizeLastDigit(123.456,3)).toBe(6);
