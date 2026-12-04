@@ -1,4 +1,5 @@
-import asyncio\nimport secrets
+import asyncio
+import secrets
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from typing import Literal
