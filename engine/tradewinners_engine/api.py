@@ -367,9 +367,10 @@ def update_sniper_session(account_type: str, action: str, request: SniperSession
         elif action == "emergency-stop":
             session = sniper_orchestrator.emergency_stop(request.account_id, "user_emergency_stop", account_type)
         elif action == "reset":
-            session = sniper_orchestrator.reset_emergency_stop(request.account_id, account_type)
             if stored["state"] == SessionState.EMERGENCY_STOPPED.value:
                 session = sniper_orchestrator.reset_emergency_stop(request.account_id, account_type)
+            else:
+                session = sniper_orchestrator._session(request.account_id, account_type)
         else:
             raise HTTPException(status_code=404, detail="Unknown Sniper session action.")
         order_ledger.set_sniper_session_state(
