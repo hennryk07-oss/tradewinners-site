@@ -45,7 +45,7 @@ export default function SniperDigitMatchDashboard(){
  const [executionUncertain,setExecutionUncertain]=useState(false);
  const [pythonEngineStatus,setPythonEngineStatus]=useState<'WAITING'|'CHECKING'|'READY'|'BLOCKED'>('WAITING');
  const [proposalEngineStatus,setProposalEngineStatus]=useState<'WAITING'|'CHECKING'|'READY'|'BLOCKED'>('WAITING');
- const [scanAttempts,setScanAttempts]=useState(0);
+ const [,setScanAttempts]=useState(0);
  const [tickDigits,setTickDigits]=useState<number[]>([]);
  const [latestQuote,setLatestQuote]=useState('');
  const socketRef=useRef<WebSocket|null>(null);
