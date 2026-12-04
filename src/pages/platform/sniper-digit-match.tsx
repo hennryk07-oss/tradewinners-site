@@ -184,10 +184,10 @@ export default function SniperDigitMatchDashboard(){
      setAnalysis(previous=>{
       const targetLimit=settingsRef.current.targetMode==='single'?1:settingsRef.current.targetMode==='two'?2:3;
       const currentTop=new Set(liveRanking.rankings.slice(0,targetLimit).map(item=>item.digit));
-      const stillQualified=previous.selectedTargets.filter(old=>{
+      const stillQualified=settingsRef.current.autoTargetSelection?previous.selectedTargets.filter(old=>{
        const current=liveRanking.rankings.find(item=>item.digit===old.digit),threshold=old.breakEvenProbability??1;
        return currentTop.has(old.digit)&&Boolean(current&&current.trainingRate>threshold&&current.wilsonLowerBound>threshold);
-      });
+      }):[];
       return {...liveRanking,selectedTargets:stillQualified};
      });
      const cfg=settingsRef.current;
@@ -309,7 +309,7 @@ export default function SniperDigitMatchDashboard(){
    <label>Maximum concurrent contracts<select style={field} value={maxConcurrent} onChange={e=>setMaxConcurrent(e.target.value)}>{['1','2','3','4','5'].map(v=><option key={v}>{v}</option>)}</select></label>
    <label>Observation window<select style={field} value={observationWindow} onChange={e=>setObservationWindow(e.target.value)}>{['500','700','1000'].map(v=><option key={v} value={v}>{v} ticks</option>)}</select></label>
    <label>Maximum trades per session<select style={field} value={maxTradesPerSession} onChange={e=>setMaxTradesPerSession(e.target.value)}>{['5','10','20','50'].map(v=><option key={v}>{v}</option>)}</select></label>
-   <label className="s7-sniper__toggle"><input type="checkbox" checked={autoTargetSelection} onChange={e=>setAutoTargetSelection(e.target.checked)}/> Automatic target selection</label>
+   <label className="s7-sniper__toggle"><input type="checkbox" checked={autoTargetSelection} onChange={e=>{setAutoTargetSelection(e.target.checked);if(!e.target.checked)setAnalysis(old=>({...old,selectedTargets:[]}));}}/> Automatic target selection</label>
    <label className="s7-sniper__toggle"><input type="checkbox" checked={autoExecution} onChange={e=>setAutoExecution(e.target.checked)}/> Automatic execution</label>
   </section>
   <div className="s7-sniper__actions"><button style={button} disabled={!connected||running} onClick={start}>START SNIPER</button><button style={{...button,background:'#a52b3d'}} onClick={stopButton}>STOP</button><button style={{...button,background:'#33445c'}} onClick={()=>void connect()}>RECONNECT</button><span>{status}</span></div>
