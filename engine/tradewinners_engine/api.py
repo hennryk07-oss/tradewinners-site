@@ -11,7 +11,7 @@ from .risk import evaluate_stake
 from .deriv import DerivDemoRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, execute_deriv_order, DerivConnectionError
 from .sniper_analysis import analyze_sniper_ticks
 from .orchestrator import TradingOrchestrator
-from .models import SessionState
+from .models import SessionState, StrategySignal
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -351,22 +351,36 @@ def update_sniper_session(account_type: str, action: str, request: SniperSession
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
     try:
+        stored = order_ledger.get_sniper_session_state(request.account_id, account_type=account_type)
         if action == "start":
+            if stored["state"] == SessionState.EMERGENCY_STOPPED.value:
+                raise ValueError("Emergency stop is latched; an explicit reset is required.")
             session = sniper_orchestrator.start(request.account_id, account_type)
         elif action == "stop":
             current = sniper_orchestrator._session(request.account_id, account_type)
-            session = current if current.state == SessionState.EMERGENCY_STOPPED else sniper_orchestrator.stop(request.account_id, "user_stop", account_type)
+            if stored["state"] == SessionState.EMERGENCY_STOPPED.value:
+                session = sniper_orchestrator.emergency_stop(request.account_id, "user_emergency_stop", account_type)
+            elif current.state == SessionState.EMERGENCY_STOPPED:
+                session = current
+            else:
+                session = sniper_orchestrator.stop(request.account_id, "user_stop", account_type)
         elif action == "emergency-stop":
             session = sniper_orchestrator.emergency_stop(request.account_id, "user_emergency_stop", account_type)
         elif action == "reset":
-            session = sniper_orchestrator.reset_emergency_stop(request.account_id, account_type)
+            if stored["state"] == SessionState.EMERGENCY_STOPPED.value:
+                session = sniper_orchestrator.reset_emergency_stop(request.account_id, account_type)
+            else:
+                session = sniper_orchestrator._session(request.account_id, account_type)
         else:
             raise HTTPException(status_code=404, detail="Unknown Sniper session action.")
+        order_ledger.set_sniper_session_state(
+            request.account_id, account_type=account_type,
+            state=session.state.value, last_stop_reason=session.last_stop_reason,
+        )
         return {"account_id": session.account_id, "account_type": session.account_type,
                 "state": session.state.value, "last_stop_reason": session.last_stop_reason}
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-
 
 
 @app.post("/v1/sniper-digit-match/execute/{account_type}", dependencies=[Depends(require_api_key)])
@@ -379,8 +393,17 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
     async with lock:
         def before_buy(snapshot: dict):
             session = sniper_orchestrator._session(request.account_id, account_type)
-            if session.state != SessionState.RUNNING:
+            persistent_session = order_ledger.get_sniper_session_state(request.account_id, account_type=account_type)
+            if session.state != SessionState.RUNNING or persistent_session["state"] != SessionState.RUNNING.value:
                 raise HTTPException(status_code=409, detail="Sniper session is not running or has been emergency-stopped. No purchase was sent.")
+            signal = StrategySignal(
+                signal_id=request.signal_id, strategy_id="sniper-digit-match",
+                symbol=request.symbol, contract_type="DIGITMATCH",
+                requested_stake=request.stake,
+                rationale=f"Qualified Sniper Digit Match target {request.barrier}",
+            )
+            if not sniper_orchestrator.accept_signal(request.account_id, signal, account_type):
+                raise HTTPException(status_code=409, detail="Duplicate or inactive Sniper signal rejected.")
             context = order_ledger.risk_context(request.account_id, account_type=account_type)
             broker_context = order_ledger.broker_risk_context(request.account_id, account_type=account_type)
             if broker_context.get("eligible"):
