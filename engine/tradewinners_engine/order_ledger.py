@@ -310,12 +310,16 @@ class OrderLedger:
         moment_iso = moment.isoformat()
         with self._connection() as conn:
             rows = conn.execute(
-                """SELECT status, created_at, updated_at, result_json, stake
+                """SELECT status, created_at, updated_at, result_json
                    FROM orders WHERE account_type=? AND account_id=? AND created_at>=? AND created_at<=?""",
                 (account_type, account_id, day_start, moment_iso),
             ).fetchall()
+            unresolved_rows = conn.execute(
+                """SELECT stake FROM orders
+                   WHERE account_type=? AND account_id=? AND status IN ('SUBMITTING','OPEN','UNKNOWN')""",
+                (account_type, account_id),
+            ).fetchall()
             trades_today = sum(1 for row in rows if row["status"] != "PREPARED")
-            unresolved_rows = [row for row in rows if row["status"] in {"SUBMITTING", "OPEN", "UNKNOWN"}]
             open_trades = len(unresolved_rows)
             open_exposure = sum(float(row["stake"] or 0) for row in unresolved_rows)
             settled = conn.execute(
