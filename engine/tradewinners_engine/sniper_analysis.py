@@ -89,6 +89,9 @@ def analyze_sniper_ticks(payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(symbol, str) or not _ALLOWED_SYMBOL.fullmatch(symbol):
         raise ValueError("Invalid market symbol.")
     ticks = _validate_ticks(payload.get("ticks"))
+    current_epoch = int(time.time())
+    if ticks[-1]["epoch"] > current_epoch + 2:
+        raise ValueError("Latest tick timestamp is unexpectedly in the future.")
     digits = [tick["digit"] for tick in ticks]
     counts = Counter(digits)
     recent = digits[-min(200, len(digits)):]
@@ -164,7 +167,7 @@ def analyze_sniper_ticks(payload: dict[str, Any]) -> dict[str, Any]:
         "selection_epoch": latest_epoch,
         "generated_at": now,
         "data_age_seconds": max(0, now - latest_epoch),
-        "data_fresh": now - latest_epoch <= 10,
+        "data_fresh": -2 <= now - latest_epoch <= 10,
         "execution_authority": "none",
         "trade_decision": "not_authorized",
     }
