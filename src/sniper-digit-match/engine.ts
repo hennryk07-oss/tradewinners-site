@@ -162,3 +162,16 @@ export function supportsOneTickDigitMatch(contracts:unknown):boolean{
  const maximum=parse(match.max_contract_duration)??(typeof match.max_contract_duration==='string'&&/^\d+\s*[mhd]$/i.test(match.max_contract_duration.trim())?Number.POSITIVE_INFINITY:null);
  return minimum!==null&&maximum!==null&&minimum<=1&&maximum>=1;
 }
+
+
+/** Bounds consecutive analysis cycles that produce no qualified target. */
+export class SniperScanBudget {
+ private misses=0;
+ constructor(private readonly maximumUnqualifiedCycles=3){
+  if(!Number.isInteger(maximumUnqualifiedCycles)||maximumUnqualifiedCycles<1)throw new Error('A positive analysis-cycle limit is required.');
+ }
+ recordNoSignal():boolean{this.misses++;return this.misses>=this.maximumUnqualifiedCycles;}
+ recordSignal():void{this.misses=0;}
+ reset():void{this.misses=0;}
+ get consecutiveNoSignalCycles():number{return this.misses;}
+}
