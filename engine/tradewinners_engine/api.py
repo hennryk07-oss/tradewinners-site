@@ -368,7 +368,7 @@ def update_sniper_session(account_type: str, action: str, request: SniperSession
             session = sniper_orchestrator.emergency_stop(request.account_id, "user_emergency_stop", account_type)
         elif action == "reset":
             if stored["state"] == SessionState.EMERGENCY_STOPPED.value:
-                session = sniper_orchestrator.reset_emergency_stop(request.account_id, account_type)
+                session = sniper_orchestrator.stop(request.account_id, "emergency_stop_reset", account_type)
             else:
                 session = sniper_orchestrator._session(request.account_id, account_type)
         else:
