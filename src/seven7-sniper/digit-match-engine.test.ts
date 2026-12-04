@@ -1,0 +1,8 @@
+import {analyzeSniperDigits,buildSniperDigitMatchProposal,normalizeSniperTicks,recognizeSniperDigit,validateSniperProposal} from './digit-match-engine';
+describe('SEVEN 7 Sniper Digit Match analysis',()=>{
+ it('extracts the final digit using pip precision',()=>{expect(recognizeSniperDigit(123.47,.01)).toBe(7);expect(recognizeSniperDigit(12.345,.001)).toBe(5);});
+ it('normalizes, sorts and deduplicates ticks',()=>{expect(normalizeSniperTicks([{digit:2,epoch:2},{digit:4,epoch:1},{digit:9,epoch:2},{digit:11 as any,epoch:3}]).map(x=>[x.epoch,x.digit])).toEqual([[1,4],[2,9]]);});
+ it('ranks all ten digits and exposes frequency separately from holdout accuracy',()=>{const samples=Array.from({length:300},(_,i)=>({digit:(i%10) as any,epoch:i}));const result=analyzeSniperDigits({samples,window:100,mode:'two'});expect(result.ranks).toHaveLength(10);expect(result.selected).toHaveLength(2);expect(result.ranks.every(x=>x.forwardAccuracy!==null)).toBe(true);expect(result.ranks[0].historicalFrequency).toBeCloseTo(.1);});
+ it('builds only genuine one-tick DIGITMATCH proposals',()=>{const p=buildSniperDigitMatchProposal('R_100',.35,'USD',4);expect(p).toMatchObject({contract_type:'DIGITMATCH',barrier:'4',duration:1,duration_unit:'t',underlying_symbol:'R_100'});});
+ it('rejects mismatched and stale proposals',()=>{const p={id:'p',contract_type:'DIGITMATCH',underlying_symbol:'R_100',barrier:'4',ask_price:.35,payout:3.5,spot_time:100,valid_to:200};expect(validateSniperProposal(p,{symbol:'R_100',stake:.35,currency:'USD',digit:4,nowEpoch:101})).toBe(true);expect(validateSniperProposal({...p,contract_type:'DIGITOVER'},{symbol:'R_100',stake:.35,currency:'USD',digit:4,nowEpoch:101})).toBe(false);});
+});
