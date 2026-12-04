@@ -54,6 +54,8 @@ export default function SniperDigitMatchDashboard(){
  const lastPurchaseEpochRef=useRef(new Map<number,number>());
  const subscriptionRef=useRef('');
  const availableBalanceRef=useRef<number|null>(null);
+ const contractAvailableRef=useRef(false);
+ const currencyRef=useRef('USD');
  const netRef=useRef(0);
  settingsRef.current={symbol,stake,takeProfit,stopLoss,targetMode,maxConcurrent,autoExecution};
 
@@ -76,7 +78,7 @@ export default function SniperDigitMatchDashboard(){
   const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)return;
   if(subscriptionRef.current)send({forget:subscriptionRef.current});
   subscriptionRef.current='';
-  ticksRef.current=[];setTickDigits([]);setLatestQuote('');setAnalysis(emptyAnalysis());setContractAvailable(false);
+  ticksRef.current=[];setTickDigits([]);setLatestQuote('');setAnalysis(emptyAnalysis());setContractAvailable(false);contractAvailableRef.current=false;
   send({ticks_history:market,count:700,end:'latest',style:'ticks'},{type:'history'});
   send({ticks:market,subscribe:1},{type:'ticks'});
   send({contracts_for:market},{type:'contracts'});
@@ -96,7 +98,7 @@ export default function SniperDigitMatchDashboard(){
    const accounts=await DerivWSAccountsService.fetchAccountsList(auth.access_token);
    const selected=accounts.find(a=>a.account_type===accountMode);
    if(!selected)throw new Error('No authorized '+accountMode.toUpperCase()+' account was found.');
-   accountRef.current=selected;setAccount(selected);setCurrency(selected.currency||'USD');
+   accountRef.current=selected;setAccount(selected);currencyRef.current=selected.currency||'USD';setCurrency(currencyRef.current);
    const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,selected.account_id);
    const ws=new WebSocket(url);socketRef.current=ws;
    ws.onopen=()=>{if(socketRef.current!==ws)return;send({authorize:auth.access_token},{type:'authorize'});setStatus('Authorizing Deriv account…');};
@@ -118,13 +120,13 @@ export default function SniperDigitMatchDashboard(){
     }
     if(message.msg_type==='balance'&&message.balance){
      const value=Number(message.balance.balance);if(Number.isFinite(value)){availableBalanceRef.current=value;setBalance(value);}
-     if(message.balance.currency)setCurrency(String(message.balance.currency));
+     if(message.balance.currency){currencyRef.current=String(message.balance.currency);setCurrency(currencyRef.current);}
     }
     if(message.msg_type==='contracts_for'){
      reqTypeRef.current.delete(req);
      const contracts=message.contracts_for?.available||[];
      const available=Array.isArray(contracts)&&contracts.some((item:any)=>item.contract_type==='DIGITMATCH');
-     setContractAvailable(available);
+     contractAvailableRef.current=available;setContractAvailable(available);
      if(!available)setStatus('DIGITMATCH is unavailable for this market. No trade will be sent.');
     }
     if(message.msg_type==='history'&&message.history){
@@ -152,14 +154,14 @@ export default function SniperDigitMatchDashboard(){
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));setLatestQuote(String(quote));
      if(subscriptionRef.current===''&&message.subscription?.id)subscriptionRef.current=String(message.subscription.id);
      const cfg=settingsRef.current;
-     if(runningRef.current&&contractAvailable&&ticksRef.current.length>=500&&
+     if(runningRef.current&&contractAvailableRef.current&&ticksRef.current.length>=500&&
        ticksRef.current.length>=500&&epoch-lastAnalysisEpochRef.current>=20&&!cycleRef.current){
       lastAnalysisEpochRef.current=epoch;
       const ranked=analyzeSniperTargets({ticks:ticksRef.current,mode:cfg.targetMode,minimumSamples:500});
       const count=cfg.targetMode==='single'?1:cfg.targetMode==='two'?2:3;
       const digits=ranked.rankings.slice(0,count).map(r=>r.digit);
       if(digits.length){const cycle:ProposalCycle={digits,pending:new Set(),proposals:{},epoch};cycleRef.current=cycle;
-       for(const target of digits){const id=send({proposal:1,amount:Number(cfg.stake),basis:'stake',contract_type:'DIGITMATCH',currency, duration:1,duration_unit:'t',underlying_symbol:cfg.symbol,barrier:String(target),subscribe:0},{type:'proposal',digit:target});if(id!==null)cycle.pending.add(id);}
+       for(const target of digits){const id=send({proposal:1,amount:Number(cfg.stake),basis:'stake',contract_type:'DIGITMATCH',currency:currencyRef.current, duration:1,duration_unit:'t',underlying_symbol:cfg.symbol,barrier:String(target),subscribe:0},{type:'proposal',digit:target});if(id!==null)cycle.pending.add(id);}
        if(!cycle.pending.size)cycleRef.current=null;else setStatus('Sniper analysis complete · validating fresh Digit Match quotes for targets '+digits.join(', ')+'.');
       }
      }
@@ -172,7 +174,7 @@ export default function SniperDigitMatchDashboard(){
      cycle.pending.delete(req);
      if(cycle.pending.size===0){
       cycleRef.current=null;
-      const result=analyzeSniperTargets({ticks:ticksRef.current,proposals:cycle.proposals,mode:settingsRef.current.targetMode,minimumSamples:500});
+      const result=analyzeSniperTargets({ticks:ticksRef.current,proposals:cycle.proposals,mode:settingsRef.current.targetMode,minimumSamples:500,symbol:settingsRef.current.symbol,stake:Number(settingsRef.current.stake)});
       setAnalysis(result);
       if(!runningRef.current||!settingsRef.current.autoExecution){setStatus(result.selectedTargets.length?'Targets qualified · automatic execution is OFF.':'No target passed forward-test and payout checks. Standing aside.');return;}
       if(result.selectedTargets.length===0){setStatus('No digit cleared the independent forward-test and live payout checks. Standing aside.');return;}
@@ -223,7 +225,7 @@ export default function SniperDigitMatchDashboard(){
      const sl=Number(settingsRef.current.stopLoss),tp=Number(settingsRef.current.takeProfit);
      if(sl>0&&netRef.current<=-sl)stop('Stop-loss reached · no new purchases. Open contracts remain monitored.');
      else if(tp>0&&netRef.current>=tp)stop('Take-profit reached · no new purchases. Open contracts remain monitored.');
-     else setStatus('Contract settled · actual P/L '+profit.toFixed(2)+' '+currency+'.');
+     else setStatus('Contract settled · actual P/L '+profit.toFixed(2)+' '+currencyRef.current+'.');
     }
    };
    ws.onerror=()=>{setConnected(false);stop('Deriv WebSocket error · new purchases disabled.');setError('Connection error. Reconnect before trading again.');};
@@ -236,7 +238,7 @@ export default function SniperDigitMatchDashboard(){
  const start=()=>{
   if(!connected||!account){setError('Connect an authorized Deriv account first.');return;}
   if(accountMode==='real'){setError('Real-account trading is locked until the isolated Demo integration tests pass. Select Demo for now.');return;}
-  if(!contractAvailable){setError('Deriv has not confirmed DIGITMATCH availability for this market.');return;}
+  if(!contractAvailableRef.current){setError('Deriv has not confirmed DIGITMATCH availability for this market.');return;}
   if(!Number.isFinite(Number(stake))||Number(stake)<=0){setError('Enter a valid positive stake.');return;}
   if(!Number.isFinite(Number(stopLoss))||Number(stopLoss)<=0||!Number.isFinite(Number(takeProfit))||Number(takeProfit)<=0){setError('Set positive take-profit and stop-loss limits.');return;}
   if(balance===null||Number(stake)>balance){setError('Stake exceeds the verified account balance.');return;}
