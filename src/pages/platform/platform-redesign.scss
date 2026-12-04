@@ -279,3 +279,23 @@
  .s7-lightning-rain,.s7-lightning-rain:before,.s7-lightning-bolt{animation:none!important;display:none!important}
  .s7-bot-card,.s7-start-button,.s7-button{transition:none!important}
 }
+
+
+/* Unified SEVEN 7 character-art direction across all seven bot cards.
+   These styles are presentation-only; the existing bot routes and logic are untouched. */
+.s7-bot-card{position:relative;isolation:isolate;overflow:hidden}
+.s7-bot-card:after{content:'';position:absolute;z-index:-1;inset:0;pointer-events:none;opacity:.55;background:radial-gradient(ellipse at 92% 8%,color-mix(in srgb,var(--accent),transparent 84%),transparent 43%)}
+.s7-art--character{background-size:200% 200%;background-repeat:no-repeat;background-color:#17264a}
+.s7-art--portrait{background-size:cover!important;background-position:center 24%!important;border-color:color-mix(in srgb,var(--accent),white 42%);box-shadow:inset 0 0 0 1px #ffffff35,0 12px 26px color-mix(in srgb,var(--accent),transparent 76%)}
+.s7-bot-card--mint .s7-art--portrait{background-color:#073e4d}
+.s7-bot-card--violet .s7-art--portrait{background-color:#493e91}
+.s7-bot-card--blue .s7-art--portrait{background-color:#102d58}
+.s7-bot-card--mint .s7-art--portrait:after,.s7-bot-card--violet .s7-art--portrait:after,.s7-bot-card--blue .s7-art--portrait:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 62%,#10243b25)}
+.s7-bot-card:hover .s7-art--portrait{filter:saturate(1.08) brightness(1.04)}
+.s7-bot-card .s7-bot-copy h3{letter-spacing:-.035em}
+.s7-bot-card .s7-start-button{border-radius:12px}
+.s7-bots{background-image:radial-gradient(ellipse at 4% 12%,#dcecff88,transparent 34%),radial-gradient(ellipse at 96% 48%,#e7e0ff66,transparent 33%),linear-gradient(180deg,#f2f5ff 0%,#f8faff 56%,#f1f7ff 100%)}
+.s7-hero{background-color:#1d3974}
+.s7-hero-visual .s7-hero-halo{background:radial-gradient(circle,#86f2df3b 0%,#8b83ff22 44%,transparent 72%)}
+.s7-highlights>div{backdrop-filter:blur(12px)}
+@media(prefers-reduced-motion:reduce){.s7-bot-card:hover .s7-art--portrait{filter:none}}
