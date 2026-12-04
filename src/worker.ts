@@ -80,7 +80,8 @@ async function sniperUnifiedPythonApi(request: Request, env: Env, url: URL): Pro
  if (!analysis && !execute && !refresh && !session) return null;
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'The unified Python risk and execution service is not configured. No browser-side purchase fallback is permitted.' }, 503);
+ const engineApiKey = env.TRADEWINNERS_ENGINE_API_KEY?.trim();
+ if (!env.PYTHON_RISK_ENGINE_URL || !engineApiKey) return json({ error: 'The unified Python risk and execution service is not configured. No browser-side purchase fallback is permitted.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
  if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account.' }, 401);
@@ -96,7 +97,7 @@ async function sniperUnifiedPythonApi(request: Request, env: Env, url: URL): Pro
   if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python engine URL must use HTTPS.' }, 503);
   upstreamUrl.search = ''; upstreamUrl.hash = '';
  } catch { return json({ error: 'Python engine URL is invalid.' }, 503); }
- const headers = { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` };
+ const headers = { 'content-type': 'application/json', authorization: `Bearer ${engineApiKey}` };
  try {
   let payload: Record<string, unknown>;
   if (analysis) {
@@ -165,6 +166,7 @@ async function sniperUnifiedPythonApi(request: Request, env: Env, url: URL): Pro
    method: 'POST', headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(execute ? 30000 : 20000),
   });
   const raw = await upstream.text();
+  if (upstream.status === 401) return json({ error: 'Python engine rejected the Cloudflare API key. The TRADEWINNERS_ENGINE_API_KEY secret in Cloudflare must exactly match the Render environment variable.' }, 503);
   if (raw.length > (analysis ? 120000 : 24000)) return json({ error: 'Python engine response exceeded its allowed size.' }, 502);
   return new Response(raw, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
  } catch {
@@ -179,7 +181,8 @@ async function pythonConnectionHealthApi(request: Request, env: Env, url: URL): 
  const origin = request.headers.get('Origin');
  if (origin && origin !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required. Unlock SmartTrader first.' }, 401);
- if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ connected: false, error: 'Python engine URL or API key is not configured.' }, 503);
+ const engineApiKey = env.TRADEWINNERS_ENGINE_API_KEY?.trim();
+ if (!env.PYTHON_RISK_ENGINE_URL || !engineApiKey) return json({ connected: false, error: 'Python engine URL or API key is not configured.' }, 503);
  let healthUrl: URL;
  try {
   healthUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
@@ -196,6 +199,12 @@ async function pythonConnectionHealthApi(request: Request, env: Env, url: URL): 
   let health: Record<string, unknown>;
   try { health = JSON.parse(raw) as Record<string, unknown>; }
   catch { return json({ connected: false, error: 'Python health endpoint did not return valid JSON.' }, 502); }
+  // /health is public, so verify the configured key against a protected route as well.
+  const authProbe = await fetch(new URL('/v1/engines', healthUrl.origin).toString(), {
+   method: 'GET', headers: { accept: 'application/json', authorization: `Bearer ${engineApiKey}` }, signal: AbortSignal.timeout(10000),
+  });
+  if (authProbe.status === 401) return json({ connected: false, error: 'Render is healthy, but its API key does not match Cloudflare. Set Cloudflare TRADEWINNERS_ENGINE_API_KEY to the exact Render value.' }, 503);
+  if (!authProbe.ok) return json({ connected: false, upstream_status: authProbe.status, error: 'Python engine API authentication check failed.' }, 502);
   return json({
    connected: health.status === 'healthy',
    service: typeof health.service === 'string' ? health.service : 'unknown',
