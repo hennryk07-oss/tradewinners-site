@@ -1,4 +1,4 @@
-import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, buildDigitMatchBuyRequest } from './engine';
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, SniperLossGuard, buildDigitMatchBuyRequest } from './engine';
 import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit:digit as SniperDigit,epoch:1800000000+i,quote:100+i/100}));
@@ -16,6 +16,15 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   expect(budget.recordNoSignal()).toBe(false);
   budget.reset();
   expect(budget.consecutiveNoSignalCycles).toBe(0);
+ });
+ it('pauses the session on the first losing settlement and resets on a new session',()=>{
+  const guard=new SniperLossGuard(1);
+  expect(guard.recordSettlement(0.5)).toBe(false);
+  expect(guard.recordSettlement(-0.35)).toBe(true);
+  expect(guard.lossStreak).toBe(1);
+  guard.reset();
+  expect(guard.lossStreak).toBe(0);
+  expect(guard.recordSettlement(0.2)).toBe(false);
  });
  it('records actual live next-tick outcomes for selected targets',()=>{
   const tracker=new LiveForwardTestTracker();tracker.schedule([4,1],10);
