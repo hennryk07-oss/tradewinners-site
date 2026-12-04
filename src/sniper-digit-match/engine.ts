@@ -175,3 +175,9 @@ export class SniperScanBudget {
  reset():void{this.misses=0;}
  get consecutiveNoSignalCycles():number{return this.misses;}
 }
+
+export function buildDigitMatchBuyRequest(proposalId:string,askPrice:number):Record<string,unknown>{
+ if(typeof proposalId!=='string'||proposalId.length<1||proposalId.length>128)throw new Error('A valid Deriv proposal ID is required.');
+ if(!Number.isFinite(askPrice)||askPrice<=0)throw new Error('A valid quoted purchase price is required.');
+ return {buy:proposalId,price:askPrice};
+}
