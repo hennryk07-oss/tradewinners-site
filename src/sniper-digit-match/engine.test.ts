@@ -1,4 +1,4 @@
-import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest } from './engine';
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch } from './engine';
 import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit:digit as SniperDigit,epoch:1800000000+i,quote:100+i/100}));
@@ -12,6 +12,12 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   const stats=tracker.observe(4,11);
   expect(stats.find(x=>x.digit===4)).toMatchObject({wins:1,observations:1,rate:1});
   expect(stats.find(x=>x.digit===1)).toMatchObject({wins:0,observations:1,rate:0});
+ });
+ it('requires Deriv to publish DIGITMATCH with a supported one-tick duration',()=>{
+  expect(supportsOneTickDigitMatch([{contract_type:'DIGITMATCH',min_contract_duration:'1t',max_contract_duration:'10t'}])).toBe(true);
+  expect(supportsOneTickDigitMatch([{contract_type:'DIGITMATCH',min_contract_duration:'2t',max_contract_duration:'10t'}])).toBe(false);
+  expect(supportsOneTickDigitMatch([{contract_type:'DIGITDIFF',min_contract_duration:'1t',max_contract_duration:'10t'}])).toBe(false);
+  expect(supportsOneTickDigitMatch([{contract_type:'DIGITMATCH'}])).toBe(false);
  });
  it('builds exact one-tick DIGITMATCH proposal requests for all ten targets',()=>{
   const requests=Array.from({length:10},(_,digit)=>buildDigitMatchProposalRequest({symbol:'R_100',stake:0.35,currency:'USD',digit:digit as SniperDigit}));
