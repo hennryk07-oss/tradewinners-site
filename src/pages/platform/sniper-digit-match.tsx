@@ -166,12 +166,12 @@ export default function SniperDigitMatchDashboard(){
      if(!Number.isFinite(quote)||!Number.isFinite(epoch)||!Number.isInteger(precision)||precision<0||precision>10)return;
      let digit:SniperDigit;try{digit=recognizeLastDigit(quote,precision);}catch{return;}
      const sample:SniperTick={quote,epoch,digit};
-     tickSequenceRef.current++;setForwardStats(forwardTrackerRef.current.observe(digit,tickSequenceRef.current));
+     if(subscriptionRef.current===''&&message.subscription?.id)subscriptionRef.current=String(message.subscription.id);
      const last=ticksRef.current[ticksRef.current.length-1];
      if(last&&last.epoch===epoch&&last.quote===quote)return;
+     tickSequenceRef.current++;setForwardStats(forwardTrackerRef.current.observe(digit,tickSequenceRef.current));
      ticksRef.current=normalizeSniperTicks([...ticksRef.current,sample],1200);
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));setLatestQuote(String(quote));
-     if(subscriptionRef.current===''&&message.subscription?.id)subscriptionRef.current=String(message.subscription.id);
      const cfg=settingsRef.current;
      if(runningRef.current&&contractAvailableRef.current&&ticksRef.current.length>=500&&
        ticksRef.current.length>=500&&epoch-lastAnalysisEpochRef.current>=30&&!cycleRef.current){
@@ -198,10 +198,10 @@ export default function SniperDigitMatchDashboard(){
       const displayResult=settingsRef.current.autoTargetSelection?result:{...result,selectedTargets:[]};
       setAnalysis(displayResult);
       if(!settingsRef.current.autoTargetSelection){setStatus('Automatic target selection is OFF · rankings remain visible and no target will be purchased.');return;}
-      if(!runningRef.current||!settingsRef.current.autoExecution){setStatus(result.selectedTargets.length?'Targets qualified · automatic execution is OFF.':'No target passed forward-test and payout checks. Standing aside.');return;}
       if(result.selectedTargets.length===0){setStatus('No digit cleared the independent historical holdout and live payout checks. Standing aside.');return;}
       if(settingsRef.current.autoTargetSelection)forwardTrackerRef.current.schedule(result.selectedTargets.map(t=>t.digit),tickSequenceRef.current);
       logEvent('signal_generated',{market:settingsRef.current.symbol,targets:result.selectedTargets.map(t=>t.digit),sample_count:result.sampleCount});
+      if(!runningRef.current||!settingsRef.current.autoExecution){setStatus('Targets qualified · automatic execution is OFF. Live forward-test tracking continues.');return;}
       const open=contractsRef.current.size+pendingBuysRef.current.size;
       const limit=Math.max(1,Math.min(5,Number(settingsRef.current.maxConcurrent)||1));
       const remainingTrades=Math.max(0,Number(settingsRef.current.maxTradesPerSession)-tradesPlacedRef.current-pendingBuysRef.current.size);
