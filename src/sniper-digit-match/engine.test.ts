@@ -15,6 +15,7 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
  });
  it('requires Deriv to publish DIGITMATCH with a supported one-tick duration',()=>{
   expect(supportsOneTickDigitMatch([{contract_type:'DIGITMATCH',min_contract_duration:'1t',max_contract_duration:'10t'}])).toBe(true);
+  expect(supportsOneTickDigitMatch([{contract_type:'DIGITMATCH',min_contract_duration:'1t',max_contract_duration:'1d'}])).toBe(true);
   expect(supportsOneTickDigitMatch([{contract_type:'DIGITMATCH',min_contract_duration:'2t',max_contract_duration:'10t'}])).toBe(false);
   expect(supportsOneTickDigitMatch([{contract_type:'DIGITDIFF',min_contract_duration:'1t',max_contract_duration:'10t'}])).toBe(false);
   expect(supportsOneTickDigitMatch([{contract_type:'DIGITMATCH'}])).toBe(false);
