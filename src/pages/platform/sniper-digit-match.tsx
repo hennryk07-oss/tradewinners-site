@@ -285,7 +285,7 @@ export default function SniperDigitMatchDashboard(){
        logEvent('risk_limit_reached',{reason:'balance_or_exposure',requested_exposure:totalExposure,balance:availableBalanceRef.current});setStatus('Risk gate blocked purchases: invalid stake, unavailable balance or exposure exceeds account balance.');return;
       }
       void (async()=>{
-       let pythonReport:{ranked_candidates:number[];selection_epoch:number;sample_count:number;data_fresh:boolean}|null=null;
+       let pythonReport:{ranked_candidates:number[];digit_statistics:Array<{digit:number;ranking_score:number}>;selection_epoch:number;sample_count:number;data_fresh:boolean}|null=null;
        try{
         const pendingAnalysis=pythonAnalysisPromiseRef.current;
         pythonReport=pendingAnalysis?await pendingAnalysis:pythonAnalysisRef.current;
