@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
-import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest } from '@/sniper-digit-match/engine';
+import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch } from '@/sniper-digit-match/engine';
 import type { DigitProposal, SniperAnalysis, SniperDigit, SniperTick, TargetMode, LiveForwardDigitStats } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
 
@@ -149,7 +149,7 @@ export default function SniperDigitMatchDashboard(){
      reqTypeRef.current.delete(req);
      if(meta.market!==settingsRef.current.symbol)return;
      const contracts=message.contracts_for?.available||[];
-     const available=Array.isArray(contracts)&&contracts.some((item:any)=>item.contract_type==='DIGITMATCH');
+     const available=supportsOneTickDigitMatch(contracts);
      contractAvailableRef.current=available;setContractAvailable(available);
      if(!available)setStatus('DIGITMATCH is unavailable for this market. No trade will be sent.');
     }
