@@ -1,4 +1,4 @@
-import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker } from './engine';
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest } from './engine';
 import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit,epoch:1800000000+i,quote:100+i/100}));
@@ -12,6 +12,13 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   const stats=tracker.observe(4,11);
   expect(stats.find(x=>x.digit===4)).toMatchObject({wins:1,observations:1,rate:1});
   expect(stats.find(x=>x.digit===1)).toMatchObject({wins:0,observations:1,rate:0});
+ });
+ it('builds exact one-tick DIGITMATCH proposal requests for all ten targets',()=>{
+  const requests=Array.from({length:10},(_,digit)=>buildDigitMatchProposalRequest({symbol:'R_100',stake:0.35,currency:'USD',digit:digit as SniperDigit}));
+  expect(requests).toHaveLength(10);
+  expect(requests.map(r=>r.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
+  expect(requests.map(r=>r.barrier)).toEqual(['0','1','2','3','4','5','6','7','8','9']);
+  expect(requests.every(r=>r.duration===1&&r.duration_unit==='t'&&r.subscribe===0)).toBe(true);
  });
  it('recognizes digits using Deriv decimal precision',()=>{
   expect(recognizeLastDigit(123.47,2)).toBe(7);
@@ -39,8 +46,9 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   const ticks=makeTicks(4);
   const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)] as const)) as Partial<Record<SniperDigit,DigitProposal>>;
   const result=analyzeSniperTargets({ticks,proposals,mode:'single',symbol:'R_100',stake:0.35,nowEpoch:1800000700});
+  expect(result.selectedTargets).toHaveLength(1);
+  expect(result.selectedTargets[0].digit).toBe(4);
   expect(result.selectedTargets.every(r=>r.eligible)).toBe(true);
-  expect(result.selectedTargets.length).toBeLessThanOrEqual(1);
   expect(result.rankings).toHaveLength(10);
  });
  it('supports independent multi-target selection without duplicate digits',()=>{
