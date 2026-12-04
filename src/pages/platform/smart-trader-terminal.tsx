@@ -15,6 +15,7 @@ import {
     type SmartTraderTick,
 } from '@/flash-bot/intelligence/smart-trader-engine';
 import { type HybridAIAnalysisSnapshot } from '@/flash-bot/intelligence/hybrid-ai-engine';
+import { type BackgroundDigitProcessorSnapshot } from '@/flash-bot/intelligence/background-digit-processor';
 import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligence/speed-bot-execution-engine';
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
@@ -92,7 +93,7 @@ const SmartTrader = () => {
     const sessionProfit = useRef(0);
     const sniperReady = useRef(false);
     // Background-only Hybrid AI diagnostics; never bypasses the existing strategy or risk gates.
-    const hybridAIAnalysis = useRef<HybridAIAnalysisSnapshot | null>(null);
+    const hybridAIAnalysis = useRef<(HybridAIAnalysisSnapshot & { digitIntelligence?: BackgroundDigitProcessorSnapshot }) | null>(null);
     const previousLiveDigit = useRef<number | null>(null);
     const speedTriggerEpoch = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
@@ -444,13 +445,14 @@ const SmartTrader = () => {
                     epoch: Number(times[index] || 0),
                 })).filter(item => Number.isFinite(item.quote)).slice(-600);
                 setTickCount(samples.current.length);
-                hybridAIAnalysis.current = speedBotMode ? null : runBackgroundIntelligence(samples.current, {
+                const backgroundSnapshot = speedBotMode ? null : runBackgroundIntelligence(samples.current, {
                     strategyId: 'smart-trader',
                     connected: true,
                     portfolioReady: portfolioClearRef.current,
                     liveTick: false,
                     selectedDigit: null,
-                }).hybridAIAnalysis;
+                });
+                hybridAIAnalysis.current = backgroundSnapshot ? { ...backgroundSnapshot.hybridAIAnalysis, digitIntelligence: backgroundSnapshot.backgroundDigitAnalysis } : null;
                 setChartValues(prices.map(Number).filter(Number.isFinite).slice(-90));
                 send({ ticks: marketRef.current, subscribe: 1, req_id: ++reqId.current });
                 setSignal('History loaded · waiting for live ticks');
@@ -478,14 +480,15 @@ const SmartTrader = () => {
                 samples.current = [...samples.current, sample].slice(-600);
                 if (speedBotMode) runSpeedBotBackgroundEngines(sample, samples.current, pip);
                 const activeOptions = latestOptions.current;
-                hybridAIAnalysis.current = speedBotMode ? null : runBackgroundIntelligence(samples.current, {
+                const backgroundSnapshot = speedBotMode ? null : runBackgroundIntelligence(samples.current, {
                     strategyId: 'smart-trader',
                     connected: true,
                     portfolioReady: portfolioClearRef.current,
                     liveTick: true,
                     selectedDigit: activeOptions && ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(activeOptions.contractType) &&
                         isWinningDigitForContract(activeOptions.contractType, digit, activeOptions.barrier) ? digit : null,
-                }).hybridAIAnalysis;
+                });
+                hybridAIAnalysis.current = backgroundSnapshot ? { ...backgroundSnapshot.hybridAIAnalysis, digitIntelligence: backgroundSnapshot.backgroundDigitAnalysis } : null;
                 setTickCount(samples.current.length);
                 setLatestQuote(quote.toFixed(pip));
                 setLastDigit(String(digit));
