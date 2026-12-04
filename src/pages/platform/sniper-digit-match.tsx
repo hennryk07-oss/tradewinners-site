@@ -272,6 +272,7 @@ export default function SniperDigitMatchDashboard(){
  const start=()=>{
   if(!connected||!account){setError('Connect an authorized Deriv account first.');return;}
   if(pendingBuysRef.current.size>0){setError('An earlier purchase is unconfirmed. Reconcile Deriv contract history before restarting.');return;}
+  if(contractsRef.current.size>0){setError('Wait for every open contract to settle before starting a new session.');return;}
   if(accountMode==='real'){setError('Real-account trading is locked until the isolated Demo integration tests pass. Select Demo for now.');return;}
   if(!contractAvailableRef.current){setError('Deriv has not confirmed DIGITMATCH availability for this market.');return;}
   if(!Number.isFinite(Number(stake))||Number(stake)<=0||Number(stake)>1000){setError('Enter a valid stake between 0 and 1,000.');return;}
