@@ -1,5 +1,5 @@
 import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker } from './engine';
-import type { DigitProposal, SniperTick } from './engine';
+import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit,epoch:1800000000+i,quote:100+i/100}));
 const proposal=(digit:number):DigitProposal=>({id:'p'+digit,contract_type:'DIGITMATCH',underlying_symbol:'R_100',barrier:String(digit),ask_price:0.35,payout:4,spot_time:1800000700,valid_to:1900000000});
@@ -36,7 +36,7 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
  });
  it('requires independent holdout evidence and real quote economics before selecting',()=>{
   const ticks=makeTicks(4);
-  const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)]));
+  const proposals=Object.fromEntries(Array.from({length:10},(_,d)=>[d,proposal(d)] as const)) as Partial<Record<SniperDigit,DigitProposal>>;
   const result=analyzeSniperTargets({ticks,proposals,mode:'single',symbol:'R_100',stake:0.35,nowEpoch:1800000700});
   expect(result.selectedTargets.every(r=>r.eligible)).toBe(true);
   expect(result.selectedTargets.length).toBeLessThanOrEqual(1);
