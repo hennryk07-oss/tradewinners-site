@@ -488,8 +488,7 @@ const SmartTrader = () => {
                     selectedDigit: activeOptions && ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(activeOptions.contractType) &&
                         isWinningDigitForContract(activeOptions.contractType, digit, activeOptions.barrier) ? digit : null,
                 });
-                hybridAIAnalysis.current = backgroundSnapshot?.hybridAIAnalysis ?? null;
-                backgroundDigitAnalysis.current = backgroundSnapshot?.backgroundDigitAnalysis ?? null;
+                hybridAIAnalysis.current = backgroundSnapshot ? { ...backgroundSnapshot.hybridAIAnalysis, digitIntelligence: backgroundSnapshot.backgroundDigitAnalysis } : null;
                 setTickCount(samples.current.length);
                 setLatestQuote(quote.toFixed(pip));
                 setLastDigit(String(digit));
