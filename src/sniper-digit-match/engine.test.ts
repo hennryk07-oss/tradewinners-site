@@ -1,4 +1,4 @@
-import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget } from './engine';
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, buildDigitMatchBuyRequest } from './engine';
 import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit:digit as SniperDigit,epoch:1800000000+i,quote:100+i/100}));
@@ -37,6 +37,11 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   expect(requests.map(r=>r.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
   expect(requests.map(r=>r.barrier)).toEqual(['0','1','2','3','4','5','6','7','8','9']);
   expect(requests.every(r=>r.duration===1&&r.duration_unit==='t'&&!('subscribe' in r))).toBe(true);
+ });
+ it('buys only the exact validated proposal at its quoted ask price',()=>{
+  expect(buildDigitMatchBuyRequest('proposal-123',0.35)).toEqual({buy:'proposal-123',price:0.35});
+  expect(()=>buildDigitMatchBuyRequest('',0.35)).toThrow();
+  expect(()=>buildDigitMatchBuyRequest('proposal-123',0)).toThrow();
  });
  it('recognizes digits using Deriv decimal precision',()=>{
   expect(recognizeLastDigit(123.47,2)).toBe(7);
