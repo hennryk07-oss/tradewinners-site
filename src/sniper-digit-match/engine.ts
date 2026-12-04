@@ -50,7 +50,9 @@ export function analyzeRepetitions(ticks: Array<{digit:number;epoch:number;quote
   const pairs = new Map<string,number>(), triples = new Map<string,number>();
   for(let i=0;i+1<digits.length;i++){const key=digits.slice(i,i+2).join('');pairs.set(key,(pairs.get(key)||0)+1);}
   for(let i=0;i+2<digits.length;i++){const key=digits.slice(i,i+3).join('');triples.set(key,(triples.get(key)||0)+1);}
-  return {latestRun,longestRun,repeatedPairs:[...pairs.values()].filter(n=>n>1).length,repeatedTriples:[...triples.values()].filter(n=>n>1).length};
+  const topPairs=[...pairs.entries()].filter(([,count])=>count>1).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([pattern,count])=>({pattern,count}));
+  const topTriples=[...triples.entries()].filter(([,count])=>count>1).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([pattern,count])=>({pattern,count}));
+  return {latestRun,longestRun,repeatedPairs:[...pairs.values()].filter(n=>n>1).length,repeatedTriples:[...triples.values()].filter(n=>n>1).length,topPairs,topTriples};
 }
 
 function wilsonLowerBound(wins:number, observations:number):number {
