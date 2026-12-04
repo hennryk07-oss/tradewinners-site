@@ -567,7 +567,7 @@ class OrderLedger:
                 (account_type, account_id, latest["snapshot_id"]),
             ).fetchall()
             local_rows = conn.execute(
-                """SELECT order_id,contract_id,status,created_at,updated_at,result_json
+                """SELECT order_id,contract_id,status,created_at,updated_at,result_json,stake
                    FROM orders WHERE account_type=? AND account_id=?
                    AND created_at>=? AND created_at<=?""",
                 (account_type, account_id, day_start_iso, moment_iso),
@@ -592,11 +592,14 @@ class OrderLedger:
             and row["contract_id"] not in broker_ids
         }
         broker_open = {row["contract_id"] for row in broker_rows if row["state"] == "open"}
-        local_open = {
-            row["contract_id"] or f"local:{row['order_id']}"
-            for row in local_rows
+        local_open_rows = [
+            row for row in local_rows
             if row["status"] in {"SUBMITTING", "OPEN", "UNKNOWN"}
             and (not row["contract_id"] or row["contract_id"] not in broker_ids)
+        ]
+        local_open = {
+            row["contract_id"] or f"local:{row['order_id']}"
+            for row in local_open_rows
         }
         open_ids = broker_open | local_open
         broker_open_exposure = sum(
@@ -604,6 +607,7 @@ class OrderLedger:
             if row["state"] == "open" and isinstance(row["buy_price"], (int, float))
             and math.isfinite(float(row["buy_price"]))
         )
+        unmatched_local_open_exposure = sum(float(row["stake"] or 0) for row in local_open_rows)
 
         realized = 0.0
         for row in broker_rows:
@@ -628,7 +632,7 @@ class OrderLedger:
             "realized_daily_pnl": realized,
             "trades_today": len(broker_trades | local_trades),
             "open_trades": len(open_ids),
-            "open_exposure": round(broker_open_exposure, 8),
+            "open_exposure": round(broker_open_exposure + unmatched_local_open_exposure, 8),
             "as_of": moment_iso,
             "timezone": "UTC",
             "snapshot_age_seconds": age,
