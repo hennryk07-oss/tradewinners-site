@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
-import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, buildDigitMatchBuyRequest } from '@/sniper-digit-match/engine';
+import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, SniperLossGuard, buildDigitMatchBuyRequest } from '@/sniper-digit-match/engine';
 import type { DigitProposal, SniperAnalysis, SniperDigit, SniperTick, TargetMode, LiveForwardDigitStats } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
 
@@ -23,7 +23,7 @@ export default function SniperDigitMatchDashboard(){
  const [takeProfit,setTakeProfit]=useState('5');
  const [stopLoss,setStopLoss]=useState('5');
  const [targetMode,setTargetMode]=useState<TargetMode>('two');
- const [maxConcurrent,setMaxConcurrent]=useState('2');
+ const [maxConcurrent,setMaxConcurrent]=useState('1');
  const [observationWindow,setObservationWindow]=useState('700');
  const [maxTradesPerSession,setMaxTradesPerSession]=useState('20');
  const [autoTargetSelection,setAutoTargetSelection]=useState(true);
@@ -52,6 +52,7 @@ export default function SniperDigitMatchDashboard(){
  const tickSequenceRef=useRef(0);
  const forwardTrackerRef=useRef(new LiveForwardTestTracker());
  const scanBudgetRef=useRef(new SniperScanBudget(3));
+ const lossGuardRef=useRef(new SniperLossGuard(1));
  const runningRef=useRef(false);
  const settingsRef=useRef({symbol,stake,takeProfit,stopLoss,targetMode,maxConcurrent,observationWindow,maxTradesPerSession,autoTargetSelection,autoExecution});
  const contractsRef=useRef(new Map<string,OpenTrade>());
@@ -278,7 +279,8 @@ export default function SniperDigitMatchDashboard(){
      const row:SettledTrade={contractId:id,digit:open.digit,stake:Number(c.buy_price||open.stake),payout:Number(c.payout||open.payout),profit,status:String(c.status||'settled'),settledAt:Math.floor(Date.now()/1000)};
      setHistory(old=>[row,...old].slice(0,100));netRef.current+=profit;setNet(netRef.current);const settlementStatus=profit>0?'won':profit<0?'lost':'sold';persistTrade({contractId:id,stake:row.stake,payout:row.payout,profit,status:settlementStatus,openedAt:open.openedAt,settledAt:row.settledAt});logEvent('contract_settled',{contract_id:id,digit:open.digit,profit,status:settlementStatus,session_net:netRef.current});
      const sl=Number(settingsRef.current.stopLoss),tp=Number(settingsRef.current.takeProfit);
-     if(sl>0&&netRef.current<=-sl)stop('Stop-loss reached · no new purchases. Open contracts remain monitored.');
+     if(lossGuardRef.current.recordSettlement(profit))stop('First losing contract settled · session paused to prevent consecutive-loss entries. Open contracts remain monitored.');
+     else if(sl>0&&netRef.current<=-sl)stop('Stop-loss reached · no new purchases. Open contracts remain monitored.');
      else if(tp>0&&netRef.current>=tp)stop('Take-profit reached · no new purchases. Open contracts remain monitored.');
      else setStatus('Contract settled · actual P/L '+profit.toFixed(2)+' '+currencyRef.current+'.');
     }
@@ -300,7 +302,7 @@ export default function SniperDigitMatchDashboard(){
   if(!Number.isFinite(Number(stake))||Number(stake)<=0||Number(stake)>1000){setError('Enter a valid stake between 0 and 1,000.');return;}
   if(!Number.isFinite(Number(stopLoss))||Number(stopLoss)<=0||!Number.isFinite(Number(takeProfit))||Number(takeProfit)<=0){setError('Set positive take-profit and stop-loss limits.');return;}
   if(balance===null||Number(stake)>balance){setError('Stake exceeds the verified account balance.');return;}
-  ticksRef.current=normalizeSniperTicks(ticksRef.current,1200);lastAnalysisEpochRef.current=0;scanBudgetRef.current.reset();tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();netRef.current=0;setNet(0);setHistory([]);setError('');
+  ticksRef.current=normalizeSniperTicks(ticksRef.current,1200);lastAnalysisEpochRef.current=0;scanBudgetRef.current.reset();lossGuardRef.current.reset();tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();netRef.current=0;setNet(0);setHistory([]);setError('');
   runningRef.current=true;setRunning(true);logEvent('session_started',{market:symbol,stake:Number(stake),target_mode:targetMode,observation_window:Number(observationWindow),account_type:accountMode});
   setStatus(ticksRef.current.length>=500?'SNIPER ARMED · evaluating bounded forward-tested evidence; no blind purchase.':'SNIPER ARMED · collecting the bounded 500-tick evidence window.');
  };
