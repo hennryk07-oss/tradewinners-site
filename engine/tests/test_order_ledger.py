@@ -420,3 +420,21 @@ def test_risk_context_counts_open_exposure_from_positions_opened_before_today(tm
     assert context["trades_today"] == 0
     assert context["open_trades"] == 1
     assert context["open_exposure"] == pytest.approx(1.25)
+
+
+def test_sniper_emergency_stop_state_persists_and_isolated_by_account_mode(tmp_path):
+    path = str(tmp_path / "orders.sqlite3")
+    ledger = OrderLedger(path)
+    saved = ledger.set_sniper_session_state(
+        "VRTC123456", account_type="demo", state="emergency_stopped",
+        last_stop_reason="user_emergency_stop",
+    )
+    assert saved["state"] == "emergency_stopped"
+    restarted = OrderLedger(path)
+    assert restarted.get_sniper_session_state("VRTC123456", account_type="demo")["state"] == "emergency_stopped"
+    assert restarted.get_sniper_session_state("VRTC123456", account_type="real")["state"] == "stopped"
+    reset = restarted.set_sniper_session_state(
+        "VRTC123456", account_type="demo", state="stopped",
+        last_stop_reason="emergency_stop_reset",
+    )
+    assert reset["state"] == "stopped"
