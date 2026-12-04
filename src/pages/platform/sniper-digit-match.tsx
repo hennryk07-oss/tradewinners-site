@@ -81,8 +81,7 @@ export default function SniperDigitMatchDashboard(){
   if(!ws||ws.readyState!==WebSocket.OPEN)return null;
   const req_id=++reqIdRef.current;
   if(meta)reqTypeRef.current.set(req_id,meta);
-  ws.send(JSON.stringify({...payload,req_id}));
-  return req_id;
+  try{ws.send(JSON.stringify({...payload,req_id}));return req_id;}catch{reqTypeRef.current.delete(req_id);return null;}
  },[]);
 
  const stop=(reason:string)=>{
@@ -220,7 +219,7 @@ export default function SniperDigitMatchDashboard(){
       if(!Number.isFinite(unitStake)||unitStake<=0||availableBalanceRef.current===null||totalExposure>availableBalanceRef.current){
        logEvent('risk_limit_reached',{reason:'balance_or_exposure',requested_exposure:totalExposure,balance:availableBalanceRef.current});setStatus('Risk gate blocked purchases: invalid stake, unavailable balance or exposure exceeds account balance.');return;
       }
-      const nowEpoch=cycle.epoch;
+      const nowEpoch=cycle.epoch;let submittedCount=0;
       for(const target of selectedTargets){
        const proposal=cycle.proposals[target.digit];if(!proposal)continue;
        const lastEpoch=lastPurchaseEpochRef.current.get(target.digit)||0;
@@ -234,9 +233,9 @@ export default function SniperDigitMatchDashboard(){
         setStatus('Quote integrity check rejected target '+target.digit+'. No purchase sent.');continue;
        }
        const buyReq=send({buy:proposal.id,price:Number(proposal.ask_price)},{type:'buy',digit:target.digit});
-       if(buyReq!==null){pendingBuysRef.current.set(buyReq,{digit:target.digit,proposal,epoch:nowEpoch});lastPurchaseEpochRef.current.set(target.digit,nowEpoch);logEvent('buy_submitted',{digit:target.digit,market:settingsRef.current.symbol,stake:unitStake,proposal_id:proposal.id});if(buyTimerRef.current===null)buyTimerRef.current=window.setTimeout(()=>{if(pendingBuysRef.current.size>0)stop('Buy confirmation timed out · purchase outcome unknown. Check Deriv history before restarting.');buyTimerRef.current=null;},15000);}
+       if(buyReq!==null){submittedCount++;pendingBuysRef.current.set(buyReq,{digit:target.digit,proposal,epoch:nowEpoch});lastPurchaseEpochRef.current.set(target.digit,nowEpoch);logEvent('buy_submitted',{digit:target.digit,market:settingsRef.current.symbol,stake:unitStake,proposal_id:proposal.id});if(buyTimerRef.current===null)buyTimerRef.current=window.setTimeout(()=>{if(pendingBuysRef.current.size>0){logEvent('buy_failed',{reason:'confirmation_timeout'});stop('Buy confirmation timed out · purchase outcome unknown. Check Deriv history before restarting.');}buyTimerRef.current=null;},15000);}
       }
-      setStatus(selectedTargets.length?'Qualified Digit Match targets submitted · awaiting Deriv confirmations.':'No qualified target remained within risk and cooldown limits.');
+      setStatus(submittedCount?'Submitted '+submittedCount+' qualified Digit Match purchase request(s) · awaiting Deriv confirmations.':'No qualified target remained within risk, cooldown and connection checks.');
      }
     }
     if(message.msg_type==='buy'&&meta?.type==='buy'){
