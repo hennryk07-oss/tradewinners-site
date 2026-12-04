@@ -214,3 +214,6 @@ The Cloudflare Worker must have both:
 The Worker verifies the user's Deriv account and keeps the engine API key server-side. It forwards the short-lived Deriv token only to the Python execution and settlement endpoints over HTTPS. It does not send that token to the analysis endpoint.
 
 The existing `PYTHON_ENGINE` service binding points to the Cloudflare Python shadow worker and is not the FastAPI order ledger/execution host. The full engine requires a Python-capable host with persistent storage for its SQLite order ledger. Until the host URL and matching API secret are configured, Sniper session start and execution fail closed; there is no browser BUY fallback. Real-account use remains locked in the Sniper dashboard until Demo end-to-end execution, settlement and reconciliation are verified.
+
+
+The Sniper reconnect API also exposes `POST /v1/sniper-digit-match/orders/{account_type}` to list unresolved orders for the verified account. The dashboard restores confirmed open contract IDs and resumes monitoring after reconnect. SUBMITTING/UNKNOWN rows are treated as unresolved and block new entries until broker history is reconciled; they are never retried automatically.
