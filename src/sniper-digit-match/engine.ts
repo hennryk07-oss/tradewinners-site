@@ -16,7 +16,7 @@ export type DigitRank = {
 export type SniperAnalysis = {
   sampleCount: number; latestDigit: SniperDigit | null; latestDigits: SniperDigit[];
   rankings: DigitRank[]; selectedTargets: DigitRank[]; mode: TargetMode;
-  repetitions: { latestRun: number; longestRun: number; repeatedPairs: number; repeatedTriples: number };
+  repetitions: { latestRun: number; longestRun: number; repeatedPairs: number; repeatedTriples: number; topPairs: Array<{pattern:string;count:number}>; topTriples: Array<{pattern:string;count:number}> };
 };
 const DIGITS: SniperDigit[] = [0,1,2,3,4,5,6,7,8,9];
 
