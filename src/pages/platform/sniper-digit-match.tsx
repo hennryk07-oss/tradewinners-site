@@ -276,13 +276,14 @@ export default function SniperDigitMatchDashboard(){
        :result.rankings.filter(item=>settingsRef.current.manualTargets.includes(item.digit)&&item.eligible);
       setAnalysis({...result,selectedTargets:candidateTargets});
       if(!candidateTargets.length){
+       setProposalEngineStatus('BLOCKED');
        const reason=settingsRef.current.autoTargetSelection?'no_target_cleared_evidence':'no_manual_target_cleared_evidence';
        const exhausted=recordUnqualifiedCycle(reason);
        if(exhausted)stop('Three bounded target checks found no eligible digit · session stopped. No blind trade was placed.');
        else setStatus(settingsRef.current.autoTargetSelection?'No digit cleared the independent holdout and live payout checks · bounded check remains.':'No manually selected digit cleared the forward-test and live payout checks · no purchase sent.');
        return;
       }
-      scanBudgetRef.current.recordSignal();setScanAttempts(0);
+      scanBudgetRef.current.recordSignal();setScanAttempts(0);setProposalEngineStatus('READY');
       forwardTrackerRef.current.schedule(candidateTargets.map(t=>t.digit),tickSequenceRef.current);
       logEvent('signal_generated',{market:settingsRef.current.symbol,targets:candidateTargets.map(t=>t.digit),sample_count:result.sampleCount,selection_mode:settingsRef.current.autoTargetSelection?'automatic':'manual'});
       if(!runningRef.current||!settingsRef.current.autoExecution){setStatus('Targets qualified · automatic execution is OFF. Live forward-test tracking continues.');return;}
@@ -306,6 +307,7 @@ export default function SniperDigitMatchDashboard(){
         return;
        }
        if(!pythonReport||!pythonReport.data_fresh||pythonReport.selection_epoch!==cycle.epoch||pythonReport.sample_count<500){
+        setPythonEngineStatus('BLOCKED');
         const exhausted=recordUnqualifiedCycle('python_analysis_stale_or_mismatched');
         if(exhausted)stop('Three bounded checks lacked a fresh Python analysis result · session stopped.');
         else setStatus('Python analysis is stale or mismatched · no purchase sent. A fresh bounded check remains.');
@@ -315,6 +317,7 @@ export default function SniperDigitMatchDashboard(){
        const pythonObserved=new Set(pythonReport.digit_statistics.map(item=>item.digit));
        const pythonQualified=selectedTargets.filter(target=>settingsRef.current.autoTargetSelection?pythonTop.has(target.digit):pythonObserved.has(target.digit));
        if(!pythonQualified.length){
+        setPythonEngineStatus('BLOCKED');
         const exhausted=recordUnqualifiedCycle('python_target_cross_check_failed');
         if(exhausted)stop('Three bounded checks failed Python target cross-validation · session stopped.');
         else setStatus('No target passed both independent analysis engines · no purchase sent.');
