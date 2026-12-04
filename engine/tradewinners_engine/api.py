@@ -383,7 +383,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
             broker_context = order_ledger.broker_risk_context(request.account_id, account_type=account_type)
             if broker_context.get("eligible"):
                 context["open_trades"] = max(context["open_trades"], broker_context["open_trades"])
-                context["open_exposure"] = max(context.get("open_exposure", 0), broker_context.get("open_exposure", 0))
+                context["open_exposure"] = broker_context.get("open_exposure", context.get("open_exposure", 0))
                 context["trades_today"] = max(context["trades_today"], broker_context["trades_today"])
                 context["realized_daily_pnl"] = min(context["realized_daily_pnl"], broker_context["realized_daily_pnl"])
             context["trades_today"] = max(context["trades_today"], request.d1_trades_today)
