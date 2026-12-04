@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
-import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget } from '@/sniper-digit-match/engine';
+import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, buildDigitMatchBuyRequest } from '@/sniper-digit-match/engine';
 import type { DigitProposal, SniperAnalysis, SniperDigit, SniperTick, TargetMode, LiveForwardDigitStats } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
 
@@ -253,7 +253,7 @@ export default function SniperDigitMatchDashboard(){
          Number(proposal.valid_to)<=Math.floor(Date.now()/1000)){
         setStatus('Quote integrity check rejected target '+target.digit+'. No purchase sent.');continue;
        }
-       const buyReq=send({buy:proposal.id,price:Number(proposal.ask_price)},{type:'buy',digit:target.digit});
+       const buyReq=send(buildDigitMatchBuyRequest(proposal.id,Number(proposal.ask_price)),{type:'buy',digit:target.digit});
        if(buyReq!==null){submittedCount++;pendingBuysRef.current.set(buyReq,{digit:target.digit,proposal,epoch:nowEpoch});lastPurchaseEpochRef.current.set(target.digit,nowEpoch);logEvent('buy_submitted',{digit:target.digit,market:settingsRef.current.symbol,stake:unitStake,proposal_id:proposal.id});if(buyTimerRef.current===null)buyTimerRef.current=window.setTimeout(()=>{if(pendingBuysRef.current.size>0){logEvent('buy_failed',{reason:'confirmation_timeout'});markExecutionUncertain('Buy confirmation timed out · purchase outcome unknown. Check Deriv history and acknowledge reconciliation before restarting.');}buyTimerRef.current=null;},15000);}
       }
       setStatus(submittedCount?'Submitted '+submittedCount+' qualified Digit Match purchase request(s) · awaiting Deriv confirmations.':'No qualified target remained within risk, cooldown and connection checks.');
