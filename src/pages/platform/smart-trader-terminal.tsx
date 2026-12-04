@@ -93,9 +93,7 @@ const SmartTrader = () => {
     const sessionProfit = useRef(0);
     const sniperReady = useRef(false);
     // Background-only Hybrid AI diagnostics; never bypasses the existing strategy or risk gates.
-    const hybridAIAnalysis = useRef<HybridAIAnalysisSnapshot | null>(null);
-    // Shared digit intelligence is retained internally for Smart Trader and Hybrid AI; it is not rendered or used to override strategy rules.
-    const backgroundDigitAnalysis = useRef<BackgroundDigitProcessorSnapshot | null>(null);
+    const hybridAIAnalysis = useRef<(HybridAIAnalysisSnapshot & { digitIntelligence?: BackgroundDigitProcessorSnapshot }) | null>(null);
     const previousLiveDigit = useRef<number | null>(null);
     const speedTriggerEpoch = useRef<number | null>(null);
     const accountRef = useRef<DerivAccount | null>(null);
@@ -454,8 +452,7 @@ const SmartTrader = () => {
                     liveTick: false,
                     selectedDigit: null,
                 });
-                hybridAIAnalysis.current = backgroundSnapshot?.hybridAIAnalysis ?? null;
-                backgroundDigitAnalysis.current = backgroundSnapshot?.backgroundDigitAnalysis ?? null;
+                hybridAIAnalysis.current = backgroundSnapshot ? { ...backgroundSnapshot.hybridAIAnalysis, digitIntelligence: backgroundSnapshot.backgroundDigitAnalysis } : null;
                 setChartValues(prices.map(Number).filter(Number.isFinite).slice(-90));
                 send({ ticks: marketRef.current, subscribe: 1, req_id: ++reqId.current });
                 setSignal('History loaded · waiting for live ticks');
