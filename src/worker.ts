@@ -173,36 +173,6 @@ async function sniperUnifiedPythonApi(request: Request, env: Env, url: URL): Pro
 }
 
 
-async function sniperDigitMatchPythonObserverApi(request: Request, env: Env, url: URL): Promise<Response | null> {
- if (url.pathname !== '/api/sniper-digit-match/python-observe') return null;
- if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
- if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- const body = await readJson(request, 12000);
- if (!body || !validAccountId(body.account_id) || !['demo','real'].includes(String(body.account_type)) ||
-     typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
-     !Array.isArray(body.ticks) || body.ticks.length < 1 || body.ticks.length > 30) {
-  return json({ error: 'A verified account, market and 1–30 bounded live ticks are required.' }, 400);
- }
- const verified = await verifyDerivAccount(request, body.account_id);
- if (!verified || verified.account_type !== body.account_type) return json({ error: 'Selected Deriv account authorization failed.' }, 401);
- for (const tick of body.ticks) {
-  if (!tick || typeof tick !== 'object' || typeof tick.quote !== 'number' || !Number.isFinite(tick.quote) || tick.quote <= 0 ||
-      !Number.isInteger(tick.digit) || tick.digit < 0 || tick.digit > 9 ||
-      !Number.isSafeInteger(tick.epoch) || tick.epoch <= 0) return json({ error: 'Invalid Sniper tick observation.' }, 400);
- }
- try {
-  const upstream = await env.PYTHON_ENGINE.fetch(new Request('https://python-engine.internal/v1/sniper-digit-match/observe', {
-   method: 'POST',
-   headers: { 'content-type': 'application/json', accept: 'application/json' },
-   body: JSON.stringify({ account_id: verified.account_id, account_type: verified.account_type, symbol: body.symbol, ticks: body.ticks }),
-  }));
-  const raw = await upstream.text();
-  if (raw.length > 16000) return json({ error: 'Python Sniper response exceeded the allowed size.' }, 502);
-  return new Response(raw, { status: upstream.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
- } catch { return json({ error: 'Python Sniper background observer is unavailable.' }, 503); }
-}
-
-
 async function pythonConnectionHealthApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-connection') return null;
  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
@@ -710,8 +680,6 @@ export default {
   if (aiBotPythonResponse) return aiBotPythonResponse;
   const sniperUnifiedPythonResponse = await sniperUnifiedPythonApi(request, env, url);
   if (sniperUnifiedPythonResponse) return sniperUnifiedPythonResponse;
-  const sniperPythonObserverResponse = await sniperDigitMatchPythonObserverApi(request, env, url);
-  if (sniperPythonObserverResponse) return sniperPythonObserverResponse;
   const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
   if (pythonConnectionHealthResponse) return pythonConnectionHealthResponse;
   const pythonPreflightResponse = await pythonRiskPreflightApi(request, env, url);
