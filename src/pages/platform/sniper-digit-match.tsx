@@ -53,13 +53,14 @@ export default function SniperDigitMatchDashboard(){
  const lastAnalysisEpochRef=useRef(0);
  const lastPurchaseEpochRef=useRef(new Map<number,number>());
  const subscriptionRef=useRef('');
+ const activeMarketRef=useRef('');
  const availableBalanceRef=useRef<number|null>(null);
  const contractAvailableRef=useRef(false);
  const currencyRef=useRef('USD');
  const netRef=useRef(0);
  settingsRef.current={symbol,stake,takeProfit,stopLoss,targetMode,maxConcurrent,autoExecution};
 
- const send=useCallback((payload:Record<string,unknown>,meta?:{type:string;digit?:SniperDigit})=>{
+ const send=useCallback((payload:Record<string,unknown>,meta?:{type:string;digit?:SniperDigit;market?:string})=>{
   const ws=socketRef.current;
   if(!ws||ws.readyState!==WebSocket.OPEN)return null;
   const req_id=++reqIdRef.current;
@@ -77,11 +78,12 @@ export default function SniperDigitMatchDashboard(){
  const requestMarket=(market:string)=>{
   const ws=socketRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)return;
   if(subscriptionRef.current)send({forget:subscriptionRef.current});
-  subscriptionRef.current='';
+  send({forget_all:'ticks'});
+  subscriptionRef.current='';activeMarketRef.current=market;
   ticksRef.current=[];setTickDigits([]);setLatestQuote('');setAnalysis(emptyAnalysis());setContractAvailable(false);contractAvailableRef.current=false;
-  send({ticks_history:market,count:700,end:'latest',style:'ticks'},{type:'history'});
+  send({ticks_history:market,count:700,end:'latest',style:'ticks'},{type:'history',market});
   send({ticks:market,subscribe:1});
-  send({contracts_for:market},{type:'contracts'});
+  send({contracts_for:market},{type:'contracts',market});
   setStatus('Loading a bounded 700-tick history and checking DIGITMATCH availability…');
  };
 
@@ -100,6 +102,7 @@ export default function SniperDigitMatchDashboard(){
    if(!selected)throw new Error('No authorized '+accountMode.toUpperCase()+' account was found.');
    accountRef.current=selected;setAccount(selected);currencyRef.current=selected.currency||'USD';setCurrency(currencyRef.current);
    const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,selected.account_id);
+   socketRef.current?.close();
    const ws=new WebSocket(url);socketRef.current=ws;
    ws.onopen=()=>{if(socketRef.current!==ws)return;send({authorize:auth.access_token},{type:'authorize'});setStatus('Authorizing Deriv account…');};
    ws.onmessage=event=>{
@@ -116,21 +119,24 @@ export default function SniperDigitMatchDashboard(){
      reqTypeRef.current.delete(req);
      send({balance:1,subscribe:1});
      requestMarket(settingsRef.current.symbol);
+     for(const trade of contractsRef.current.values())send({proposal_open_contract:1,contract_id:Number(trade.contractId),subscribe:1});
      setConnected(true);setStatus('Deriv connected · loading market evidence.');
     }
     if(message.msg_type==='balance'&&message.balance){
      const value=Number(message.balance.balance);if(Number.isFinite(value)){availableBalanceRef.current=value;setBalance(value);}
      if(message.balance.currency){currencyRef.current=String(message.balance.currency);setCurrency(currencyRef.current);}
     }
-    if(message.msg_type==='contracts_for'){
+    if(message.msg_type==='contracts_for'&&meta?.type==='contracts'){
      reqTypeRef.current.delete(req);
+     if(meta.market!==settingsRef.current.symbol)return;
      const contracts=message.contracts_for?.available||[];
      const available=Array.isArray(contracts)&&contracts.some((item:any)=>item.contract_type==='DIGITMATCH');
      contractAvailableRef.current=available;setContractAvailable(available);
      if(!available)setStatus('DIGITMATCH is unavailable for this market. No trade will be sent.');
     }
-    if(message.msg_type==='history'&&message.history){
+    if(message.msg_type==='history'&&message.history&&meta?.type==='history'){
      reqTypeRef.current.delete(req);
+     if(meta.market!==settingsRef.current.symbol)return;
      const prices=message.history.prices||[],times=message.history.times||[],precision=Number(message.pip_size);
      if(!Number.isInteger(precision)||precision<0||precision>10)return;
      const samples:SniperTick[]=[];
@@ -138,13 +144,14 @@ export default function SniperDigitMatchDashboard(){
       const quote=Number(prices[i]),epoch=Number(times[i]);if(!Number.isFinite(quote)||!Number.isFinite(epoch))continue;
       try{samples.push({quote,epoch,digit:recognizeLastDigit(quote,precision)});}catch{/* Ignore malformed historical ticks. */}
      }
-     ticksRef.current=normalizeSniperTicks(samples,1200);
+     ticksRef.current=normalizeSniperTicks([...samples,...ticksRef.current],1200);
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));
      if(ticksRef.current.length)setLatestQuote(String(prices[prices.length-1]));
      setStatus(ticksRef.current.length+' historical ticks loaded · live feed active.');
     }
     if(message.msg_type==='tick'&&message.tick){
-     const tick=message.tick,quote=Number(tick.quote),epoch=Number(tick.epoch),precision=Number(tick.pip_size);
+     const tick=message.tick;if(String(tick.symbol)!==settingsRef.current.symbol)return;
+     const quote=Number(tick.quote),epoch=Number(tick.epoch),precision=Number(tick.pip_size);
      if(!Number.isFinite(quote)||!Number.isFinite(epoch)||!Number.isInteger(precision)||precision<0||precision>10)return;
      let digit:SniperDigit;try{digit=recognizeLastDigit(quote,precision);}catch{return;}
      const sample:SniperTick={quote,epoch,digit};
@@ -234,7 +241,7 @@ export default function SniperDigitMatchDashboard(){
  },[accountMode,currency,send]);
 
  useEffect(()=>{void connect();return()=>{runningRef.current=false;socketRef.current?.close();socketRef.current=null;};},[accountMode]);
- useEffect(()=>{if(connected)requestMarket(symbol);},[symbol,connected]);
+ useEffect(()=>{if(connected&&activeMarketRef.current!==symbol)requestMarket(symbol);},[symbol,connected]);
  const start=()=>{
   if(!connected||!account){setError('Connect an authorized Deriv account first.');return;}
   if(accountMode==='real'){setError('Real-account trading is locked until the isolated Demo integration tests pass. Select Demo for now.');return;}
