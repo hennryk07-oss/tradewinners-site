@@ -46,7 +46,7 @@ export default function SniperDigitMatchDashboard(){
  const accountRef=useRef<DerivAccount|null>(null);
  const tokenRef=useRef('');
  const reqIdRef=useRef(0);
- const reqTypeRef=useRef(new Map<number,{type:string;digit?:SniperDigit}>());
+ const reqTypeRef=useRef(new Map<number,{type:string;digit?:SniperDigit;market?:string}>());
  const ticksRef=useRef<SniperTick[]>([]);
  const tickSequenceRef=useRef(0);
  const forwardTrackerRef=useRef(new LiveForwardTestTracker());
