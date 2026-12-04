@@ -154,16 +154,16 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('manual Flash can execute its selected Under 7 one-tick contract', () => {
+    it.each(['demo', 'real'] as const)('manual Flash can execute its selected Under 7 one-tick contract on %s', accountType => {
         const { socket, sent } = createSocket();
-        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-MANUAL-UNDER7');
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-' + accountType.toUpperCase() + '-FLASH-MANUAL-UNDER7', accountType);
         const now = Math.floor(Date.now() / 1000);
         session.selectMarket('1HZ10V');
         session.setConnected(true);
         session.requestAccountSync();
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
         session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
-        expect(session.start('demo', { ...config, flashMode: 'MANUAL', flashDirection: 'UNDER', flashBarrier: 7 }).started).toBe(true);
+        expect(session.start(accountType, { ...config, flashMode: 'MANUAL', flashDirection: 'UNDER', flashBarrier: 7 }).started).toBe(true);
         const discovery = sent.find(item => item.active_symbols === 'full');
         session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
             active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
@@ -214,6 +214,43 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(sent.some(item => item.proposal === 1)).toBe(false);
         expect(session.getSnapshot().lastReason).toMatch(/selected manual Under contract/i);
         session.stop();
+    });
+
+    it.each(['demo', 'real'] as const)('Flash AI Start and Stop controls remain functional on %s', accountType => {
+        const { socket } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-' + accountType.toUpperCase() + '-FLASH-START-STOP', accountType);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+
+        const started = session.start(accountType, { ...config, flashMode: 'MANUAL', flashDirection: 'UNDER', flashBarrier: 7 });
+        expect(started.started).toBe(true);
+        expect(session.getSnapshot().active).toBe(true);
+
+        session.stop('Test STOP control.');
+        expect(session.getSnapshot().active).toBe(false);
+        expect(session.getSnapshot().phase).toBe('STOPPED');
+    });
+
+    it('keeps Flash AI session target enforcement but suppresses the obsolete warning text', () => {
+        const { socket } = createSocket();
+        const accountId = 'CR-DEMO-FLASH-TARGET-MESSAGE';
+        const now = new Date();
+        const day = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+        if (typeof window !== 'undefined') {
+            window.localStorage.setItem('seven7-strategy-risk:' + accountId + ':over2', JSON.stringify({ day, results: [1], consecutiveLosses: 0 }));
+        }
+        const session = new StrategyBotSession('over2', socket, () => undefined, accountId);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+
+        const started = session.start('demo', { ...config, maxDailyProfit: 1, flashMode: 'MANUAL', flashDirection: 'UNDER', flashBarrier: 7 });
+        expect(started.started).toBe(false);
+        expect(started.reason).toBe('');
+        expect(session.getSnapshot().lastReason).not.toContain('Previously recorded session profit');
     });
 
     it('allows a real account to start only after balance and empty-portfolio reconciliation', () => {
