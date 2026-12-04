@@ -187,3 +187,30 @@ Python opens a single selected-account OTP WebSocket session, checks the account
 A repeated idempotency key never sends a second BUY. A confirmed broker rejection is journaled REJECTED. If the BUY may have reached Deriv but its response is lost, the order is journaled UNKNOWN and is not retried automatically; reconcile the selected account before taking further action. SmartTrader uses the existing JavaScript BUY executor only when the Worker explicitly reports that the Python host is not configured. A timeout, uncertain response, risk rejection, account mismatch, or other execution error never falls through to a second JavaScript BUY.
 
 The Python endpoint and UI integration are code changes only. They do not deploy the Python FastAPI service, provision a free host, configure Worker secrets, or prove a live trade. Before enabling Python execution, deploy the service on a Python-capable host with persistent SQLite storage, configure `PYTHON_RISK_ENGINE_URL` and `TRADEWINNERS_ENGINE_API_KEY` in Cloudflare and the matching engine secret, then verify Demo end-to-end. Only after Demo verification should Real be deliberately selected and tested with a minimal acceptable stake. No profitability is guaranteed.
+
+
+## SEVEN 7 Sniper Digit Match — unified Python integration
+
+Sniper uses this existing FastAPI service as its single backend for analysis, account coordination, risk evaluation, Deriv execution and order settlement. It does not use the separate Cloudflare Python shadow-observer Worker for trade execution.
+
+Authenticated Sniper endpoints:
+
+- `POST /v1/sniper-digit-match/analyze`: bounded 500–1,200 tick digit statistics, ranking scores, repetition/gap metrics and one-tick out-of-sample forward-test observations. Historical frequency is not presented as win probability.
+- `POST /v1/sniper-digit-match/session/{demo|real}/{start|stop|emergency-stop|reset}`: account- and mode-isolated session state. Emergency stop is latched until explicit reset. A BUY already sent to Deriv cannot be recalled; confirmed and uncertain contracts remain in the order ledger for reconciliation.
+- `POST /v1/sniper-digit-match/execute/{demo|real}`: accepts only one-tick `DIGITMATCH` with a target barrier 0–9. It requests a fresh proposal server-side, re-verifies the selected account and account mode, applies the shared risk evaluator, checks aggregate unresolved exposure, atomically claims the idempotency key, and records the broker contract ID or UNKNOWN outcome.
+- Existing `POST /v1/deriv/{demo|real}/contracts/{order_id}/refresh` updates the same durable order ledger after broker settlement.
+
+The browser still gathers live ticks and performs the existing forward-tested quote/break-even gate. Python independently ranks the current tick window; execution requires both gates to agree. The browser no longer sends Deriv BUY messages for Sniper. Each approved target is sent sequentially to Python with a unique signal and idempotency key; Python re-checks account-level exposure before each purchase. The default concurrency is one, and the configured cap is five. Combined open exposure is capped at 2% of verified balance per allowed concurrent contract; the existing per-trade, daily-loss, trade-count and minimum-stake checks still apply. Unknown submissions count as open exposure and are never retried automatically.
+
+Forward-test observations use only ticks after a candidate selection and score all selected candidates against the same next unseen tick. These diagnostics are process-memory state and reset when the Python service restarts; they are not advertised as persistent or calibrated confidence.
+
+### Required production connection
+
+The Cloudflare Worker must have both:
+
+- Plain-text Worker variable `PYTHON_RISK_ENGINE_URL`: HTTPS base URL of the separately hosted FastAPI service.
+- Worker secret `TRADEWINNERS_ENGINE_API_KEY`: same secret configured as `TRADEWINNERS_ENGINE_API_KEY` on the Python host.
+
+The Worker verifies the user's Deriv account and keeps the engine API key server-side. It forwards the short-lived Deriv token only to the Python execution and settlement endpoints over HTTPS. It does not send that token to the analysis endpoint.
+
+The existing `PYTHON_ENGINE` service binding points to the Cloudflare Python shadow worker and is not the FastAPI order ledger/execution host. The full engine requires a Python-capable host with persistent storage for its SQLite order ledger. Until the host URL and matching API secret are configured, Sniper session start and execution fail closed; there is no browser BUY fallback. Real-account use remains locked in the Sniper dashboard until Demo end-to-end execution, settlement and reconciliation are verified.
