@@ -180,6 +180,16 @@ export default function SniperDigitMatchDashboard(){
      tickSequenceRef.current++;setForwardStats(forwardTrackerRef.current.observe(digit,tickSequenceRef.current));
      ticksRef.current=normalizeSniperTicks([...ticksRef.current,sample],1200);
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));setLatestQuote(String(quote));
+     const liveRanking=analyzeSniperTargets({ticks:ticksRef.current,mode:settingsRef.current.targetMode,minimumSamples:500,maximumSamples:Number(settingsRef.current.observationWindow)});
+     setAnalysis(previous=>{
+      const targetLimit=settingsRef.current.targetMode==='single'?1:settingsRef.current.targetMode==='two'?2:3;
+      const currentTop=new Set(liveRanking.rankings.slice(0,targetLimit).map(item=>item.digit));
+      const stillQualified=previous.selectedTargets.filter(old=>{
+       const current=liveRanking.rankings.find(item=>item.digit===old.digit),threshold=old.breakEvenProbability??1;
+       return currentTop.has(old.digit)&&Boolean(current&&current.trainingRate>threshold&&current.wilsonLowerBound>threshold);
+      });
+      return {...liveRanking,selectedTargets:stillQualified};
+     });
      const cfg=settingsRef.current;
      if(runningRef.current&&contractAvailableRef.current&&ticksRef.current.length>=500&&
        ticksRef.current.length>=500&&epoch-lastAnalysisEpochRef.current>=30&&!cycleRef.current){
@@ -310,7 +320,7 @@ export default function SniperDigitMatchDashboard(){
   </section>
   <section className="s7-sniper__panel"><div className="s7-sniper__panel-title"><div><small>LIVE INTELLIGENCE</small><h2>SNIPER TARGET ANALYSIS</h2></div><span>{analysis.sampleCount} / 500+ ticks</span></div>
    <div className="s7-sniper__digits">{Array.from({length:10},(_,d)=>{const row=ranked.find(r=>r.digit===d);const selected=analysis.selectedTargets.some(t=>t.digit===d);return <div key={d} className={'s7-sniper__digit '+(selected?'is-selected':'')}><b>{d}</b><small>{row?(row.historicalFrequency*100).toFixed(1)+'%':'—'}</small></div>;})}</div>
-   <div className="s7-sniper__target"><small>SELECTED TARGETS</small><strong>{analysis.selectedTargets.length?analysis.selectedTargets.map(t=>t.digit).join(' · '):'—'}</strong><span>{analysis.selectedTargets.length?'Passed forward-test + live payout checks':'No qualified target yet · no purchase'}</span></div>
+   <div className="s7-sniper__target"><small>LAST QUALIFIED TARGETS</small><strong>{analysis.selectedTargets.length?analysis.selectedTargets.map(t=>t.digit).join(' · '):'—'}</strong><span>{analysis.selectedTargets.length?'Passed holdout + fresh quote checks · revalidated on live ticks':'No qualified target yet · no purchase'}</span></div>
    <div className="s7-sniper__recent"><small>RECENT LAST DIGITS</small><div>{tickDigits.slice(-20).map((d,i)=><span key={i}>{d}</span>)}</div></div>
    <div className="s7-sniper__table-wrap"><table className="s7-sniper__table"><thead><tr><th>Rank</th><th>Digit</th><th>Historical frequency</th><th>Recent frequency (100)</th><th>Historical holdout rate</th><th>Live forward test</th><th>Holdout lower bound</th><th>Selection status</th></tr></thead><tbody>{ranked.map((r,i)=><tr key={r.digit}><td>{i+1}</td><td><b>{r.digit}</b></td><td>{(r.historicalFrequency*100).toFixed(2)}%</td><td>{(r.recentFrequency*100).toFixed(2)}%</td><td>{(r.holdoutRate*100).toFixed(2)}% ({r.holdoutWins}/{r.holdoutObservations})</td><td>{forwardStats.find(s=>s.digit===r.digit)?.rate===null||!forwardStats.find(s=>s.digit===r.digit)?.observations?'Awaiting live outcomes':(Number(forwardStats.find(s=>s.digit===r.digit)?.rate)*100).toFixed(2)+'% ('+forwardStats.find(s=>s.digit===r.digit)?.wins+'/'+forwardStats.find(s=>s.digit===r.digit)?.observations+')'}</td><td>{(r.wilsonLowerBound*100).toFixed(2)}%</td><td>{analysis.selectedTargets.some(t=>t.digit===r.digit)?'SELECTED':r.reason}</td></tr>)}</tbody></table></div>
    <p className="s7-sniper__footnote">Historical frequency, historical holdout performance and actual live next-tick forward-test results are separate measurements. A past frequency is not a promise that a digit will repeat.</p>
