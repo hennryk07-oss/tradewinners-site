@@ -247,6 +247,7 @@ export default function SniperDigitMatchDashboard(){
      contractsRef.current.set(row.contractId,row);tradesPlacedRef.current++;setTrades([...contractsRef.current.values()]);logEvent('buy_confirmed',{contract_id:row.contractId,digit:row.digit,stake:row.stake,payout:row.payout});persistTrade({contractId:row.contractId,stake:row.stake,payout:row.payout,profit:null,status:'open',openedAt:row.openedAt});
      send({proposal_open_contract:1,contract_id:id,subscribe:1});
      setStatus('Confirmed real Deriv DIGITMATCH contract for digit '+row.digit+' · awaiting settlement.');
+     if(tradesPlacedRef.current>=Number(settingsRef.current.maxTradesPerSession)&&pendingBuysRef.current.size===0)stop('Maximum trades per session reached · no further target analysis or purchases.');
     }
     if(message.msg_type==='proposal_open_contract'&&message.proposal_open_contract){
      const c=message.proposal_open_contract,id=String(c.contract_id),open=contractsRef.current.get(id);
