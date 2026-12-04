@@ -65,15 +65,15 @@ export default function SniperDigitMatchBot(){
   socketRef.current?.close();setAccount(null);setReady(false);readyRef.current=false;setConnecting(true);setError('');
   const url=await DerivWSAccountsService.fetchOTPWebSocketURL(token,selected.account_id);
   const ws=new WebSocket(url);socketRef.current=ws;
-  ws.onopen=()=>{if(socketRef.current!==ws)return;setConnected(true);setAccount(selected);setConnecting(false);setStatus('Checking account and market metadata…');ws.send(JSON.stringify({balance:1,subscribe:1,req_id:++reqRef.current}));ws.send(JSON.stringify({portfolio:1,req_id:++reqRef.current}));ws.send(JSON.stringify({active_symbols:'brief',product_type:'basic',req_id:++reqRef.current}));};
+  ws.onopen=()=>{if(socketRef.current!==ws)return;setConnected(true);setAccount(selected);setConnecting(false);setStatus('Checking account and market metadata…');ws.send(JSON.stringify({balance:1,subscribe:1,req_id:++reqRef.current}));ws.send(JSON.stringify({portfolio:1,req_id:++reqRef.current}));ws.send(JSON.stringify({active_symbols:'brief',req_id:++reqRef.current}));};
   ws.onmessage=event=>{
    if(socketRef.current!==ws)return;let m:any;try{m=JSON.parse(String(event.data));}catch{return;}
    if(m.error){const requestId=Number(m.req_id);const proposalDigit=proposalDigitsRef.current.get(requestId);if(proposalDigit!==undefined){proposalDigitsRef.current.delete(requestId);pendingDigitsRef.current.delete(proposalDigit);}const buyDigit=buyDigitsRef.current.get(requestId);if(buyDigit!==undefined){buyDigitsRef.current.delete(requestId);stop('Purchase acknowledgement uncertain. Check Deriv contract history before restarting.');}setError(m.error.message||'Deriv rejected the request.');return;}
    if(m.msg_type==='balance'){const b=Number(m.balance?.balance);if(Number.isFinite(b))setBalance(b);}
    if(m.msg_type==='portfolio'){const open=(m.portfolio?.contracts||[]).filter((c:any)=>c.is_expired===0||c.is_sold===0);setPortfolioClear(open.length===0);setReady(true);readyRef.current=open.length===0;if(open.length)setStatus('Existing open contracts detected. Wait for the account portfolio to clear before starting.');else setStatus('Account ready · waiting for market metadata');}
    if(m.msg_type==='active_symbols'){
-    const found=(m.active_symbols||[]).find((x:any)=>x.symbol===settingsRef.current.market);
-    const pip=Number(found?.pip);if(Number.isInteger(pip)&&pip>=0&&pip<=10)pipStepRef.current=Math.pow(10,-pip);
+    const found=(m.active_symbols||[]).find((x:any)=>x.underlying_symbol===settingsRef.current.market||x.symbol===settingsRef.current.market);
+    const pip=Number(found?.pip_size??found?.pip);if(Number.isInteger(pip)&&pip>=0&&pip<=10)pipStepRef.current=Math.pow(10,-pip);
     if(found&&pipStepRef.current){ws.send(JSON.stringify({ticks:settingsRef.current.market,subscribe:1,req_id:++reqRef.current}));setStatus('Live tick stream connected · building digit evidence');}
     else setError('Deriv did not return valid pip precision for this market. Select another verified market.');
    }
