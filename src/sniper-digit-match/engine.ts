@@ -1,0 +1,109 @@
+export type SniperDigit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type SniperTick = { digit: SniperDigit; epoch: number; quote: number };
+export type TargetMode = 'single' | 'two' | 'three' | 'adaptive';
+export type DigitProposal = {
+  id: string; contract_type: string; underlying_symbol: string; barrier: string | number;
+  ask_price: number | string; payout: number | string; spot_time: number | string; valid_to: number | string;
+};
+export type DigitRank = {
+  digit: SniperDigit; count: number; historicalFrequency: number; trainingWins: number;
+  trainingObservations: number; trainingRate: number; holdoutWins: number;
+  holdoutObservations: number; holdoutRate: number; wilsonLowerBound: number;
+  breakEvenProbability: number | null; conservativeExpectedNet: number | null;
+  eligible: boolean; reason: string;
+};
+export type SniperAnalysis = {
+  sampleCount: number; latestDigit: SniperDigit | null; latestDigits: SniperDigit[];
+  rankings: DigitRank[]; selectedTargets: DigitRank[]; mode: TargetMode;
+  repetitions: { latestRun: number; longestRun: number; repeatedPairs: number; repeatedTriples: number };
+};
+const DIGITS: SniperDigit[] = [0,1,2,3,4,5,6,7,8,9];
+
+export function recognizeLastDigit(quote: number, decimalPlaces: number): SniperDigit {
+  if (!Number.isFinite(quote) || !Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 10) {
+    throw new Error('A valid quote and Deriv decimal precision are required.');
+  }
+  const fixed = quote.toFixed(decimalPlaces);
+  const digit = Number(fixed.replace('.', '').slice(-1));
+  if (!Number.isInteger(digit) || digit < 0 || digit > 9) throw new Error('Could not read the final quote digit.');
+  return digit as SniperDigit;
+}
+
+export function normalizeSniperTicks(ticks: SniperTick[], maximum = 1200): SniperTick[] {
+  if (!Number.isInteger(maximum) || maximum < 1) throw new Error('A positive rolling window is required.');
+  const unique = new Map<string, SniperTick>();
+  for (const tick of ticks) {
+    if (Number.isInteger(tick.digit) && tick.digit >= 0 && tick.digit <= 9 &&
+      Number.isFinite(tick.epoch) && tick.epoch > 0 && Number.isFinite(tick.quote)) {
+      unique.set(String(tick.epoch) + ':' + String(tick.quote), { ...tick });
+    }
+  }
+  return [...unique.values()].sort((a,b)=>a.epoch-b.epoch).slice(-maximum);
+}
+
+export function analyzeRepetitions(ticks: SniperTick[]) {
+  const digits = ticks.map(t=>t.digit);
+  let latestRun = 0, longestRun = 0, run = 0, previous = -1;
+  for (const digit of digits) { run = digit === previous ? run + 1 : 1; longestRun = Math.max(longestRun, run); previous = digit; }
+  for (let i=digits.length-1;i>=0 && digits.length && digits[i]===digits[digits.length-1];i--) latestRun++;
+  const pairs = new Map<string,number>(), triples = new Map<string,number>();
+  for(let i=0;i+1<digits.length;i++){const key=digits.slice(i,i+2).join('');pairs.set(key,(pairs.get(key)||0)+1);}
+  for(let i=0;i+2<digits.length;i++){const key=digits.slice(i,i+3).join('');triples.set(key,(triples.get(key)||0)+1);}
+  return {latestRun,longestRun,repeatedPairs:[...pairs.values()].filter(n=>n>1).length,repeatedTriples:[...triples.values()].filter(n=>n>1).length};
+}
+
+function wilsonLowerBound(wins:number, observations:number):number {
+  if(observations<=0)return 0;
+  const z=1.96,p=wins/observations,z2=z*z;
+  const center=p+z2/(2*observations);
+  const margin=z*Math.sqrt((p*(1-p)+z2/(4*observations))/observations);
+  return Math.max(0,(center-margin)/(1+z2/observations));
+}
+
+/** Ranks all ten digits from training data; the chronological holdout is never used to tune the ranking. */
+export function analyzeSniperTargets(input:{
+  ticks:SniperTick[]; proposals?:Partial<Record<SniperDigit,DigitProposal>>;
+  mode?:TargetMode; minimumSamples?:number; maximumTargets?:number;
+}):SniperAnalysis {
+  const ticks=normalizeSniperTicks(input.ticks);
+  const mode=input.mode||'single';
+  const minimum=input.minimumSamples??500;
+  const counts=Array(10).fill(0) as number[];
+  ticks.forEach(t=>counts[t.digit]++);
+  const split=Math.floor(ticks.length*0.7);
+  const training=ticks.slice(0,split), holdout=ticks.slice(split);
+  const trainingObservations=Math.max(0,training.length-1), holdoutObservations=Math.max(0,holdout.length-1);
+  const rankings:DigitRank[]=DIGITS.map(digit=>{
+    let trainingWins=0,holdoutWins=0;
+    for(let i=0;i+1<training.length;i++)if(training[i+1].digit===digit)trainingWins++;
+    for(let i=0;i+1<holdout.length;i++)if(holdout[i+1].digit===digit)holdoutWins++;
+    const proposal=input.proposals?.[digit];
+    const cost=Number(proposal?.ask_price), payout=Number(proposal?.payout);
+    const proposalValid=Boolean(proposal?.id && proposal.contract_type==='DIGITMATCH' &&
+      Number(proposal.barrier)===digit && Number.isFinite(cost) && cost>0 &&
+      Number.isFinite(payout) && payout>cost && Number(proposal.valid_to)>Math.floor(Date.now()/1000));
+    const breakEvenProbability=proposalValid?cost/payout:null;
+    const trainingRate=trainingObservations?(trainingWins+1)/(trainingObservations+10):0;
+    const holdoutRate=holdoutObservations?holdoutWins/holdoutObservations:0;
+    const lower=wilsonLowerBound(holdoutWins,holdoutObservations);
+    const expected=proposalValid?lower*payout-cost:null;
+    const enough=ticks.length>=minimum && trainingObservations>=100 && holdoutObservations>=50;
+    const eligible=Boolean(enough && proposalValid && breakEvenProbability!==null &&
+      trainingRate>breakEvenProbability && lower>breakEvenProbability && expected!==null && expected>0);
+    let reason='Collecting a bounded evidence window.';
+    if(ticks.length>=minimum && !proposalValid)reason='Waiting for a fresh, exact DIGITMATCH quote.';
+    if(enough && proposalValid && !eligible)reason='Forward-tested evidence did not clear this contract’s break-even threshold.';
+    if(eligible)reason='Passed the independent holdout and live proposal payout checks.';
+    return {digit,count:counts[digit],historicalFrequency:ticks.length?counts[digit]/ticks.length:0,
+      trainingWins,trainingObservations,trainingRate,holdoutWins,holdoutObservations,holdoutRate,
+      wilsonLowerBound:lower,breakEvenProbability,conservativeExpectedNet:expected,eligible,reason};
+  });
+  rankings.sort((a,b)=>b.trainingRate-a.trainingRate || b.historicalFrequency-a.historicalFrequency || a.digit-b.digit);
+  const maximum=Math.max(1,Math.min(3,input.maximumTargets??3));
+  const requested=mode==='single'?1:mode==='two'?2:mode==='three'?3:maximum;
+  const selectedTargets=rankings.filter(r=>r.eligible)
+    .sort((a,b)=>(b.conservativeExpectedNet??-Infinity)-(a.conservativeExpectedNet??-Infinity))
+    .slice(0,requested);
+  return {sampleCount:ticks.length,latestDigit:ticks.length?ticks[ticks.length-1].digit:null,
+    latestDigits:ticks.slice(-20).map(t=>t.digit),rankings,selectedTargets,mode,repetitions:analyzeRepetitions(ticks)};
+}
