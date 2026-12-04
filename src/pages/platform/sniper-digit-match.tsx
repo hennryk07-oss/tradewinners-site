@@ -286,7 +286,8 @@ export default function SniperDigitMatchDashboard(){
       scanBudgetRef.current.recordSignal();setScanAttempts(0);setProposalEngineStatus('READY');
       forwardTrackerRef.current.schedule(candidateTargets.map(t=>t.digit),tickSequenceRef.current);
       logEvent('signal_generated',{market:settingsRef.current.symbol,targets:candidateTargets.map(t=>t.digit),sample_count:result.sampleCount,selection_mode:settingsRef.current.autoTargetSelection?'automatic':'manual'});
-      if(!runningRef.current||!settingsRef.current.autoExecution){setStatus('Targets qualified · automatic execution is OFF. Live forward-test tracking continues.');return;}
+      if(!runningRef.current)return;
+       if(!settingsRef.current.autoExecution){stop('Target analysis complete · Automatic execution is OFF. Session stopped; no purchase was sent. Enable automatic execution only when you are ready to trade.');return;}
       const open=contractsRef.current.size+pendingBuysRef.current.size;
       const limit=Math.max(1,Math.min(5,Number(settingsRef.current.maxConcurrent)||1));
       const remainingTrades=Math.max(0,Number(settingsRef.current.maxTradesPerSession)-tradesPlacedRef.current-pendingBuysRef.current.size);
