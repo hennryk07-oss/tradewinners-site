@@ -31,6 +31,7 @@ export default function SniperDigitMatchDashboard(){
  const [connected,setConnected]=useState(false);
  const [contractAvailable,setContractAvailable]=useState(false);
  const [running,setRunning]=useState(false);
+ const [emergencyStopped,setEmergencyStopped]=useState(false);
  const [balance,setBalance]=useState<number|null>(null);
  const [currency,setCurrency]=useState('USD');
  const [analysis,setAnalysis]=useState<SniperAnalysis>(emptyAnalysis);
@@ -91,8 +92,17 @@ export default function SniperDigitMatchDashboard(){
   try{ws.send(JSON.stringify({...payload,req_id}));return req_id;}catch{reqTypeRef.current.delete(req_id);return null;}
  },[]);
 
- const stop=(reason:string)=>{
-  if(runningRef.current)logEvent('session_stopped',{reason,session_net:netRef.current});
+ const stop=(reason:string,sessionAction:'stop'|'emergency-stop'='stop')=>{
+  const wasRunning=runningRef.current;
+  if(wasRunning)logEvent('session_stopped',{reason,session_net:netRef.current});
+  const selected=accountRef.current,token=tokenRef.current;
+  if(wasRunning&&selected&&token){
+   void fetch('/api/sniper-digit-match/python-session/'+selected.account_type+'/'+sessionAction,{method:'POST',
+    headers:{'content-type':'application/json',authorization:'Bearer '+token},
+    body:JSON.stringify({account_id:selected.account_id})})
+    .catch(()=>logEvent('engine_status',{engine:'python-session-coordinator',status:'stop_unconfirmed'}));
+  }
+  if(sessionAction==='emergency-stop')setEmergencyStopped(true);
   runningRef.current=false;setRunning(false);setStatus(reason);
   cycleRef.current=null;
   if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}
@@ -399,8 +409,9 @@ export default function SniperDigitMatchDashboard(){
 
  useEffect(()=>{void connect();return()=>{runningRef.current=false;socketRef.current?.close();socketRef.current=null;};},[accountMode]);
  useEffect(()=>{if(connected&&activeMarketRef.current!==symbol)requestMarket(symbol);},[symbol,connected]);
- const start=()=>{
+ const start=async()=>{
   if(!connected||!account){setError('Connect an authorized Deriv account first.');return;}
+  if(emergencyStopped){setError('Emergency stop is latched. Reset it explicitly before starting.');return;}
   if(executionUncertainRef.current){setError('Execution is locked until you verify Deriv contract history and acknowledge reconciliation.');return;}
   if(pendingBuysRef.current.size>0){setError('An earlier purchase is unconfirmed. Reconcile Deriv contract history before restarting.');return;}
   if(contractsRef.current.size>0){setError('Wait for every open contract to settle before starting a new session.');return;}
@@ -409,11 +420,35 @@ export default function SniperDigitMatchDashboard(){
   if(!Number.isFinite(Number(stake))||Number(stake)<=0||Number(stake)>1000){setError('Enter a valid stake between 0 and 1,000.');return;}
   if(!Number.isFinite(Number(stopLoss))||Number(stopLoss)<=0||!Number.isFinite(Number(takeProfit))||Number(takeProfit)<=0){setError('Set positive take-profit and stop-loss limits.');return;}
   if(balance===null||Number(stake)>balance){setError('Stake exceeds the verified account balance.');return;}
-  ticksRef.current=normalizeSniperTicks(ticksRef.current,1200);lastAnalysisEpochRef.current=0;scanBudgetRef.current.reset();lossGuardRef.current.reset();tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();netRef.current=0;setNet(0);setHistory([]);setError('');
-  runningRef.current=true;setRunning(true);logEvent('session_started',{market:symbol,stake:Number(stake),target_mode:targetMode,observation_window:Number(observationWindow),account_type:accountMode});
-  setStatus(ticksRef.current.length>=500?'SNIPER ARMED · evaluating bounded forward-tested evidence; no blind purchase.':'SNIPER ARMED · collecting the bounded 500-tick evidence window.');
+  try{
+   const response=await fetch('/api/sniper-digit-match/python-session/'+account.account_type+'/start',{method:'POST',
+    headers:{'content-type':'application/json',authorization:'Bearer '+tokenRef.current},
+    body:JSON.stringify({account_id:account.account_id})});
+   const result=await response.json() as {state?:string;detail?:string;error?:string};
+   if(!response.ok||result.state!=='running')throw new Error(result.detail||result.error||'Python session coordinator did not start.');
+  }catch(error){
+   setError(error instanceof Error?error.message:'Python session coordinator is unavailable.');
+   setStatus('Python engine unavailable · no trading session started.');
+   return;
+  }
+  ticksRef.current=normalizeSniperTicks(ticksRef.current,1200);lastAnalysisEpochRef.current=0;lastPythonObservationEpochRef.current=0;pythonAnalysisRef.current=null;pythonAnalysisPromiseRef.current=null;
+  scanBudgetRef.current.reset();lossGuardRef.current.reset();tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();netRef.current=0;setNet(0);setHistory([]);setError('');
+  runningRef.current=true;setRunning(true);logEvent('session_started',{market:symbol,stake:Number(stake),target_mode:targetMode,observation_window:Number(observationWindow),account_type:accountMode,execution_engine:'unified-python'});
+  setStatus(ticksRef.current.length>=500?'SNIPER ARMED · Python analysis, risk and execution are connected.':'SNIPER ARMED · collecting the bounded 500-tick evidence window.');
  };
- const stopButton=()=>stop('Stopped · no new Digit Match purchases. In-flight confirmations and open contracts may still settle.');
+ const stopButton=()=>stop('Stopped · new Python orders blocked. Existing broker contracts continue to be monitored.','stop');
+ const emergencyStopButton=()=>stop('EMERGENCY STOP · Python coordinator has blocked new orders. Existing contracts remain monitored.','emergency-stop');
+ const resetEmergencyStop=async()=>{
+  const selected=accountRef.current,token=tokenRef.current;if(!selected||!token)return;
+  try{
+   const response=await fetch('/api/sniper-digit-match/python-session/'+selected.account_type+'/reset',{method:'POST',
+    headers:{'content-type':'application/json',authorization:'Bearer '+token},
+    body:JSON.stringify({account_id:selected.account_id})});
+   const result=await response.json() as {state?:string;detail?:string;error?:string};
+   if(!response.ok||result.state!=='stopped')throw new Error(result.detail||result.error||'Emergency stop reset was not confirmed.');
+   setEmergencyStopped(false);setError('');setStatus('Emergency stop reset · reconnect and start a new session explicitly.');
+  }catch(error){setError(error instanceof Error?error.message:'Could not reset the Python emergency stop.');}
+ };
  const ranked=analysis.rankings;
  const wins=history.filter(t=>t.profit>0).length,losses=history.filter(t=>t.profit<0).length;
  const digitFrequency=(digit:number)=>ranked.find(r=>r.digit===digit)?.historicalFrequency??0;
@@ -433,7 +468,7 @@ export default function SniperDigitMatchDashboard(){
    <label className="s7-sniper__toggle"><input type="checkbox" checked={autoTargetSelection} onChange={e=>{setAutoTargetSelection(e.target.checked);if(!e.target.checked)setAnalysis(old=>({...old,selectedTargets:[]}));}}/> Automatic target selection</label>
    <label className="s7-sniper__toggle"><input type="checkbox" checked={autoExecution} onChange={e=>setAutoExecution(e.target.checked)}/> Automatic execution</label>
   </section>
-  <div className="s7-sniper__actions"><button style={button} disabled={!connected||running} onClick={start}>START SNIPER</button><button style={{...button,background:'#a52b3d'}} onClick={stopButton}>STOP</button><button style={{...button,background:'#33445c'}} onClick={()=>void connect()}>RECONNECT</button>{executionUncertain&&<button style={{...button,background:'#8a5a22'}} onClick={()=>{if(window.confirm('Only continue if you have checked Deriv contract history for this account and resolved every uncertain purchase. Have you reconciled it?')){const id=accountRef.current?.account_id;if(id)try{localStorage.removeItem('seven7-sniper-uncertain:'+id);}catch{/* In-memory acknowledgement still applies. */}executionUncertainRef.current=false;setExecutionUncertain(false);pendingBuysRef.current.clear();if(buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}for(const [requestId,meta] of reqTypeRef.current)if(meta.type==='buy')reqTypeRef.current.delete(requestId);setError('');setStatus('Reconciliation acknowledged · reconnect and verify the account before starting.');}}}>I VERIFIED DERIV HISTORY</button>}<span>{status}</span></div>
+  <div className="s7-sniper__actions"><button style={button} disabled={!connected||running||emergencyStopped} onClick={()=>void start()}>START SNIPER</button><button style={{...button,background:'#a52b3d'}} onClick={stopButton}>STOP</button><button style={{...button,background:'#7f1529'}} onClick={emergencyStopButton}>EMERGENCY STOP</button>{emergencyStopped&&<button style={{...button,background:'#8a5a22'}} onClick={()=>void resetEmergencyStop()}>RESET EMERGENCY STOP</button>}<button style={{...button,background:'#33445c'}} onClick={()=>void connect()}>RECONNECT</button>{executionUncertain&&<button style={{...button,background:'#8a5a22'}} onClick={()=>{if(window.confirm('Only continue if you have checked Deriv contract history for this account and resolved every uncertain purchase. Have you reconciled it?')){const id=accountRef.current?.account_id;if(id)try{localStorage.removeItem('seven7-sniper-uncertain:'+id);}catch{/* In-memory acknowledgement still applies. */}executionUncertainRef.current=false;setExecutionUncertain(false);pendingBuysRef.current.clear();if(buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}for(const [requestId,meta] of reqTypeRef.current)if(meta.type==='buy')reqTypeRef.current.delete(requestId);setError('');setStatus('Reconciliation acknowledged · reconnect and verify the account before starting.');}}}>I VERIFIED DERIV HISTORY</button>}<span>{status}</span></div>
   {error&&<p className="s7-sniper__error" role="alert">{error}</p>}
   {accountMode==='real'&&<p className="s7-sniper__notice">Real-account execution is locked. Demo verification must pass before live trading is enabled.</p>}
   <section className="s7-sniper__metrics">
