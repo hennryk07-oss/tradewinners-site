@@ -111,3 +111,24 @@ export function analyzeSniperTargets(input:{
   return {sampleCount:ticks.length,latestDigit:ticks.length?ticks[ticks.length-1].digit:null,
     latestDigits:ticks.slice(-20).map(t=>t.digit),rankings,selectedTargets,mode,repetitions:analyzeRepetitions(ticks)};
 }
+
+export type LiveForwardDigitStats={digit:SniperDigit;wins:number;observations:number;rate:number|null};
+/** Tracks genuine live next-tick outcomes for targets selected before the next observation. */
+export class LiveForwardTestTracker{
+ private pending:Array<{afterSequence:number;digits:SniperDigit[]}>=[];
+ private totals=Array.from({length:10},()=>({wins:0,observations:0}));
+ schedule(digits:SniperDigit[],afterSequence:number):void{
+  const unique=[...new Set(digits)].filter(d=>Number.isInteger(d)&&d>=0&&d<=9);
+  if(unique.length&&Number.isSafeInteger(afterSequence)&&afterSequence>=0)this.pending.push({afterSequence,digits:unique});
+ }
+ observe(digit:SniperDigit,sequence:number):LiveForwardDigitStats[]{
+  const due=this.pending.filter(item=>sequence>item.afterSequence);
+  this.pending=this.pending.filter(item=>sequence<=item.afterSequence);
+  for(const forecast of due)for(const target of forecast.digits){const stat=this.totals[target];stat.observations++;if(digit===target)stat.wins++;}
+  return this.snapshot();
+ }
+ snapshot():LiveForwardDigitStats[]{
+  return this.totals.map((stat,index)=>({digit:index as SniperDigit,wins:stat.wins,observations:stat.observations,rate:stat.observations?stat.wins/stat.observations:null}));
+ }
+ reset():void{this.pending=[];this.totals=Array.from({length:10},()=>({wins:0,observations:0}));}
+}
