@@ -104,7 +104,7 @@ export default function SniperDigitMatchDashboard(){
    const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,selected.account_id);
    socketRef.current?.close();
    const ws=new WebSocket(url);socketRef.current=ws;
-   ws.onopen=()=>{if(socketRef.current!==ws)return;send({authorize:auth.access_token},{type:'authorize'});setStatus('Authorizing Deriv account…');};
+   ws.onopen=()=>{if(socketRef.current!==ws)return;send({balance:1,subscribe:1});requestMarket(settingsRef.current.symbol);for(const trade of contractsRef.current.values())send({proposal_open_contract:1,contract_id:Number(trade.contractId),subscribe:1});setConnected(true);setStatus('Authenticated Deriv account socket · loading market evidence.');};
    ws.onmessage=event=>{
     if(socketRef.current!==ws)return;
     let message:any;try{message=JSON.parse(String(event.data));}catch{return;}
@@ -115,13 +115,6 @@ export default function SniperDigitMatchDashboard(){
      setError(message.error.message||'Deriv request failed.');return;
     }
     const req=Number(message.req_id),meta=reqTypeRef.current.get(req);
-    if(message.msg_type==='authorize'){
-     reqTypeRef.current.delete(req);
-     send({balance:1,subscribe:1});
-     requestMarket(settingsRef.current.symbol);
-     for(const trade of contractsRef.current.values())send({proposal_open_contract:1,contract_id:Number(trade.contractId),subscribe:1});
-     setConnected(true);setStatus('Deriv connected · loading market evidence.');
-    }
     if(message.msg_type==='balance'&&message.balance){
      const value=Number(message.balance.balance);if(Number.isFinite(value)){availableBalanceRef.current=value;setBalance(value);}
      if(message.balance.currency){currencyRef.current=String(message.balance.currency);setCurrency(currencyRef.current);}
