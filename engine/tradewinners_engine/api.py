@@ -320,6 +320,7 @@ class SniperExecutionRequest(DerivDemoRequest):
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     max_concurrent: int = Field(default=1, ge=1, le=5)
     max_trades_per_session: int = Field(default=20, ge=1, le=20)
+    d1_open_exposure: float = Field(default=0, ge=0, le=1000000000, allow_inf_nan=False)
 
 
 @app.post("/v1/sniper-digit-match/analyze", dependencies=[Depends(require_api_key)])
