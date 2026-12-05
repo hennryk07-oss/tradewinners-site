@@ -12,6 +12,31 @@ type OpenTrade={contractId:string;orderId:string;digit:number;stake:number;payou
 type SettledTrade={contractId:string;digit:number;stake:number;payout:number;profit:number;status:string;settledAt:number};
 type ProposalCycle={digits:SniperDigit[];pending:Set<number>;proposals:Partial<Record<SniperDigit,DigitProposal>>;epoch:number};
 
+function formatSniperError(value:unknown,fallback:string):string{
+ if(typeof value==='string'&&value.trim())return value;
+ if(value instanceof Error&&value.message)return value.message;
+ if(Array.isArray(value)){
+  const messages=value.map(item=>{
+   if(item&&typeof item==='object'){
+    const issue=item as {loc?:unknown;msg?:unknown;message?:unknown};
+    const location=Array.isArray(issue.loc)?issue.loc.map(String).join(' → '):'';
+    const message=typeof issue.msg==='string'?issue.msg:typeof issue.message==='string'?issue.message:'';
+    return [location,message].filter(Boolean).join(': ');
+   }
+   return typeof item==='string'?item:'';
+  }).filter(Boolean);
+  if(messages.length)return messages.join('; ');
+ }
+ if(value&&typeof value==='object'){
+  const record=value as {message?:unknown;detail?:unknown;msg?:unknown};
+  for(const candidate of [record.message,record.detail,record.msg]){
+   if(candidate!==undefined&&candidate!==value){const formatted=formatSniperError(candidate,'');if(formatted)return formatted;}
+  }
+  try{return JSON.stringify(value);}catch{return fallback;}
+ }
+ return fallback;
+}
+
 const emptyAnalysis=():SniperAnalysis=>({sampleCount:0,latestDigit:null,latestDigits:[],rankings:[],selectedTargets:[],mode:'single',repetitions:{latestRun:0,longestRun:0,repeatedPairs:0,repeatedTriples:0,topPairs:[],topTriples:[]}});
 const field:React.CSSProperties={width:'100%',padding:'11px 12px',marginTop:6,borderRadius:10,border:'1px solid #ffffff30',background:'#101c2e',color:'#f7fbff',fontSize:14};
 const button:React.CSSProperties={padding:'12px 20px',border:0,borderRadius:10,fontWeight:800,cursor:'pointer',color:'#fff',background:'#0284c7'};
@@ -391,14 +416,14 @@ function SniperDigitMatchDashboardContent(){
            barrier:target.digit,idempotency_key:'sniper_'+crypto.randomUUID(),signal_id:'sniper_signal_'+crypto.randomUUID(),
            max_concurrent:Math.max(1,Math.min(5,Number(settingsRef.current.maxConcurrent)||1)),
            max_trades_per_session:sessionLimit})});
-         const outcome=await response.json() as {order_submitted?:boolean;contract_id?:string|number;order?:{order_id?:string;status?:string};buy_price?:number;payout?:number;proposal?:{ask_price?:number};message?:string;detail?:string};
+         const outcome=await response.json() as {order_submitted?:boolean;contract_id?:string|number;order?:{order_id?:string;status?:string};buy_price?:number;payout?:number;proposal?:{ask_price?:number};message?:unknown;detail?:unknown};
          if(!response.ok){
           pendingBuysRef.current.delete(buyReq);
           if(pendingBuysRef.current.size===0&&buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}
-          logEvent('buy_failed',{digit:target.digit,http_status:response.status,reason:outcome.message||outcome.detail||'Python risk/execution rejected'});
+          logEvent('buy_failed',{digit:target.digit,http_status:response.status,reason:formatSniperError(outcome.message??outcome.detail,'Python risk/execution rejected')});
           if(response.status>=500){markExecutionUncertain('Python execution service was interrupted · reconcile Deriv history before restarting.');return;}
           stop('Python risk/execution engine rejected this entry · no retry will be attempted.');
-          setError(outcome.message||outcome.detail||'Python execution rejected the order.');
+          setError(formatSniperError(outcome.message??outcome.detail,'Python execution rejected the order.'));
           return;
          }
          const id=Number(outcome.contract_id),orderId=String(outcome.order?.order_id||'');
@@ -408,7 +433,7 @@ function SniperDigitMatchDashboardContent(){
            markExecutionUncertain('Python recorded an uncertain BUY outcome · reconcile Deriv history before restarting.');
           }else{
            stop('Python did not confirm a broker contract ID · no automatic retry will be made.');
-           setError(outcome.message||'No confirmed Deriv contract was returned.');
+           setError(formatSniperError(outcome.message,'No confirmed Deriv contract was returned.'));
           }
           return;
          }
