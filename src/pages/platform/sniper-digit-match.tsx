@@ -33,7 +33,6 @@ export default function SniperDigitMatchDashboard(){
  const [feedState,setFeedState]=useState<'WAITING'|'LIVE'|'STALLED'|'ERROR'>('WAITING');
  const [contractAvailable,setContractAvailable]=useState(false);
  const [running,setRunning]=useState(false);
- const [emergencyStopped,setEmergencyStopped]=useState(false);
  const [balance,setBalance]=useState<number|null>(null);
  const [currency,setCurrency]=useState('USD');
  const [analysis,setAnalysis]=useState<SniperAnalysis>(emptyAnalysis);
@@ -119,7 +118,6 @@ export default function SniperDigitMatchDashboard(){
     body:JSON.stringify({account_id:selected.account_id})})
     .catch(()=>logEvent('engine_status',{engine:'python-session-coordinator',status:'stop_unconfirmed'}));
   }
-  if(sessionAction==='emergency-stop')setEmergencyStopped(true);
   runningRef.current=false;setRunning(false);setStatus(reason);
   cycleRef.current=null;
   if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}
@@ -234,16 +232,18 @@ export default function SniperDigitMatchDashboard(){
      ticksRef.current=normalizeSniperTicks([...ticksRef.current,sample],1200);
      if(!runningRef.current)setStatus('Live feed active · '+ticksRef.current.length+'/500 verified ticks collected · '+(contractAvailableRef.current?'DIGITMATCH confirmed':'checking DIGITMATCH availability')+'.');
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));setLatestQuote(String(quote));
-     const liveRanking=analyzeSniperTargets({ticks:ticksRef.current,mode:settingsRef.current.targetMode,minimumSamples:500,maximumSamples:Number(settingsRef.current.observationWindow)});
-     setAnalysis(previous=>{
-      const targetLimit=settingsRef.current.targetMode==='single'?1:settingsRef.current.targetMode==='two'?2:3;
-      const currentTop=new Set(liveRanking.rankings.slice(0,targetLimit).map(item=>item.digit));
-      const stillQualified=settingsRef.current.autoTargetSelection?previous.selectedTargets.filter(old=>{
-       const current=liveRanking.rankings.find(item=>item.digit===old.digit),threshold=old.breakEvenProbability??1;
-       return currentTop.has(old.digit)&&Boolean(current&&current.trainingRate>threshold&&current.wilsonLowerBound>threshold);
-      }):[];
-      return {...liveRanking,selectedTargets:stillQualified};
-     });
+     if(runningRef.current){
+      const liveRanking=analyzeSniperTargets({ticks:ticksRef.current,mode:settingsRef.current.targetMode,minimumSamples:500,maximumSamples:Number(settingsRef.current.observationWindow)});
+      setAnalysis(previous=>{
+       const targetLimit=settingsRef.current.targetMode==='single'?1:settingsRef.current.targetMode==='two'?2:3;
+       const currentTop=new Set(liveRanking.rankings.slice(0,targetLimit).map(item=>item.digit));
+       const stillQualified=settingsRef.current.autoTargetSelection?previous.selectedTargets.filter(old=>{
+        const current=liveRanking.rankings.find(item=>item.digit===old.digit),threshold=old.breakEvenProbability??1;
+        return currentTop.has(old.digit)&&Boolean(current&&current.trainingRate>threshold&&current.wilsonLowerBound>threshold);
+       }):[];
+       return {...liveRanking,selectedTargets:stillQualified};
+      });
+     }
      const cfg=settingsRef.current;
      if(runningRef.current&&contractAvailableRef.current&&ticksRef.current.length>=500&&
        ticksRef.current.length>=500&&epoch-lastAnalysisEpochRef.current>=30&&!cycleRef.current){
@@ -462,7 +462,7 @@ export default function SniperDigitMatchDashboard(){
   }catch(e){setConnected(false);setError(e instanceof Error?e.message:'Could not connect Deriv account.');}
  },[accountMode,currency,send]);
 
- useEffect(()=>{void connect();return()=>{runningRef.current=false;socketRef.current?.close();socketRef.current=null;};},[accountMode]);
+ useEffect(()=>{return()=>{runningRef.current=false;socketRef.current?.close();socketRef.current=null;};},[]);
  useEffect(()=>{if(connected&&activeMarketRef.current!==symbol)requestMarket(symbol);},[symbol,connected]);
  useEffect(()=>{
   if(!connected)return;
@@ -483,7 +483,6 @@ export default function SniperDigitMatchDashboard(){
  },[connected,send]);
  const start=async()=>{
   if(!connected||!account){setError('Connect an authorized Deriv account first.');return;}
-  if(emergencyStopped){setError('Emergency stop is latched. Reset it explicitly before starting.');return;}
   if(executionUncertainRef.current){setError('Execution is locked until you verify Deriv contract history and acknowledge reconciliation.');return;}
   if(pendingBuysRef.current.size>0){setError('An earlier purchase is unconfirmed. Reconcile Deriv contract history before restarting.');return;}
   if(contractsRef.current.size>0){setError('Wait for every open contract to settle before starting a new session.');return;}
@@ -510,18 +509,6 @@ export default function SniperDigitMatchDashboard(){
   setStatus(ticksRef.current.length>=500?'SNIPER ARMED · Python analysis, risk and execution are connected.':'SNIPER ARMED · collecting the bounded 500-tick evidence window.');
  };
  const stopButton=()=>stop('Stopped · new Python orders blocked. Existing broker contracts continue to be monitored.','stop');
- const emergencyStopButton=()=>stop('EMERGENCY STOP · Python coordinator has blocked new orders. Existing contracts remain monitored.','emergency-stop');
- const resetEmergencyStop=async()=>{
-  const selected=accountRef.current,token=tokenRef.current;if(!selected||!token)return;
-  try{
-   const response=await fetch('/api/sniper-digit-match/python-session/'+selected.account_type+'/reset',{method:'POST',
-    headers:{'content-type':'application/json',authorization:'Bearer '+token},
-    body:JSON.stringify({account_id:selected.account_id})});
-   const result=await response.json() as {state?:string;detail?:string;error?:string};
-   if(!response.ok||result.state!=='stopped')throw new Error(result.detail||result.error||'Emergency stop reset was not confirmed.');
-   setEmergencyStopped(false);setError('');setStatus('Emergency stop reset · reconnect and start a new session explicitly.');
-  }catch(error){setError(error instanceof Error?error.message:'Could not reset the Python emergency stop.');}
- };
  const ranked=analysis.rankings;
  const wins=history.filter(t=>t.profit>0).length,losses=history.filter(t=>t.profit<0).length;
 
@@ -537,11 +524,10 @@ export default function SniperDigitMatchDashboard(){
    <label>Stop loss<input type="number" min="0.01" value={stopLoss} disabled={running} onChange={e=>setStopLoss(e.target.value)} style={field}/></label>
   </section>
   <div className="s7-sniper-ai__actions">
-   <button style={button} disabled={!connected||running||emergencyStopped} onClick={()=>void start()}>START BOT</button>
+   <button style={{...button,background:'#34445b'}} disabled={connected} onClick={()=>void connect()}>CONNECT DERIV</button>
+   <button style={button} disabled={!connected||running} onClick={()=>void start()}>START BOT</button>
    <button style={{...button,background:'#a32132'}} disabled={!running} onClick={stopButton}>STOP</button>
-   <button style={{...button,background:'#7f1529'}} onClick={emergencyStopButton}>EMERGENCY STOP</button>
-   {emergencyStopped&&<button style={{...button,background:'#8a5a22'}} onClick={()=>void resetEmergencyStop()}>RESET STOP</button>}
-   <button style={{...button,background:'#34445b'}} onClick={()=>void connect()}>RECONNECT</button>
+   <button style={{...button,background:'#34445b'}} disabled={!connected||running} onClick={()=>void connect()}>RECONNECT</button>
   </div>
   {error&&<p role="alert" style={{padding:12,background:'#51242b',borderRadius:10,color:'#ffd8dc'}}>{error}</p>}
   <section className="s7-sniper-ai__stage" aria-live="polite">
@@ -563,6 +549,6 @@ export default function SniperDigitMatchDashboard(){
    <div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43'}}><h2 style={{fontSize:16,marginTop:0}}>ACTIVE CONTRACTS · {trades.length}</h2>{trades.length?trades.map(t=><p key={t.contractId}>#{t.contractId} · digit {t.digit} · stake {t.stake.toFixed(2)} · payout {t.payout.toFixed(2)}</p>):<p style={{fontSize:12,opacity:.7}}>No broker-confirmed contracts yet.</p>}</div>
    <div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43'}}><h2 style={{fontSize:16,marginTop:0}}>TRADE HISTORY · WINS {wins} · LOSSES {losses}</h2>{history.slice(0,6).map(t=><p key={t.contractId}>#{t.contractId} · {t.status} · <b style={{color:t.profit>=0?'#64e3a8':'#ff7d87'}}>{t.profit.toFixed(2)} {currency}</b></p>)}</div>
   </section>
-  <p style={{fontSize:12,opacity:.65,marginTop:18}}>Demo account only. Stop blocks new orders; emergency stop latches the coordinator. Uncertain purchases remain locked until Deriv history is reconciled.</p>
+  <p style={{fontSize:12,opacity:.65,marginTop:18}}>Demo account only. Stop blocks new orders. Uncertain purchases remain locked until Deriv history is reconciled.</p>
  </main>;
 }
