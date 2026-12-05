@@ -206,7 +206,7 @@ export default function SniperDigitMatchDashboard(){
      ticksRef.current=normalizeSniperTicks([...samples,...ticksRef.current],1200);
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));
      if(ticksRef.current.length)setLatestQuote(String(prices[prices.length-1]));
-     setStatus(ticksRef.current.length+' historical ticks loaded · live feed active.');
+     setStatus(ticksRef.current.length+' historical ticks loaded · waiting for the live tick stream.');
     }
     if(message.msg_type==='tick'&&message.tick){
      const tick=message.tick;
