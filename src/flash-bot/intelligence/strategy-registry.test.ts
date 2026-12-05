@@ -1,14 +1,17 @@
 import { STRATEGY_REGISTRY, StrategyAdapterRegistry } from './strategy-registry';
 
 describe('SEVEN 7 strategy adapter registry', () => {
-    it('lists all eleven independent strategies with bounded default risk', () => {
-        expect(Object.keys(STRATEGY_REGISTRY)).toHaveLength(11);
-        expect(Object.keys(STRATEGY_REGISTRY)).toEqual(expect.arrayContaining(['over2-under7', 'over5-under5', 'over3-under8', 'even-under7', 'odd-over1']));
+    it('lists all twelve independent strategies with bounded default risk', () => {
+        expect(Object.keys(STRATEGY_REGISTRY)).toHaveLength(12);
+        expect(Object.keys(STRATEGY_REGISTRY)).toEqual(expect.arrayContaining(['differs9', 'over2-under7', 'over5-under5', 'over3-under8', 'even-under7', 'odd-over1']));
         Object.entries(STRATEGY_REGISTRY).forEach(([id, strategy]) => {
             expect(strategy.maxOpenContracts).toBe(id === 'over2' ? 2 : 1);
             if (id === 'over2') {
                 expect(strategy.maxConsecutiveLosses).toBeUndefined();
                 expect(strategy.maxDailyLoss).toBeUndefined();
+            } else if (id === 'differs9') {
+                expect(strategy.maxConsecutiveLosses).toBe(2);
+                expect(strategy.maxDailyLoss).toBe(20);
             } else {
                 expect(strategy.maxConsecutiveLosses).toBe(3);
                 expect(strategy.maxDailyLoss).toBe(5);
