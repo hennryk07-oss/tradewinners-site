@@ -971,11 +971,11 @@ export class StrategyBotSession {
             this.lastReason = 'Trade Integrity blocked a duplicate purchase claim for this signal.'; this.publish(); return;
         }
         const reqId = ++this.requestSequence;
-        this.selectedContractType = candidate.strategyId === 'over2' ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType;
+        this.selectedContractType = candidate.strategyId === 'differs9' ? 'DIGITDIFF barrier 9' : candidate.strategyId === 'over2' ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType;
         pending.candidate = candidate;
         pending.buyRequestId = reqId;
         this.phase = 'BUYING';
-        this.lastReason = `${candidate.contractType}${candidate.strategyId === 'over2' ? ' barrier ' + candidate.digitBarrier : ''} fresh Deriv proposal and account-risk checks passed. Submitting one ${this.accountType.toUpperCase()} buy.`;
+        this.lastReason = `${candidate.contractType}${candidate.strategyId === 'differs9' ? ' barrier 9' : candidate.strategyId === 'over2' ? ' barrier ' + candidate.digitBarrier : ''} fresh Deriv proposal and account-risk checks passed. Submitting one ${this.accountType.toUpperCase()} buy.`;
         if (!this.send(buildStrategyBuyRequest(candidate, reqId))) {
             this.forgetProposalSubscriptions(pending);
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
