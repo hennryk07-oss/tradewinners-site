@@ -239,6 +239,7 @@ export function evaluateStrategyEngine(
         const evidence = evaluateStrategyEvidence({
             strategyId, contractType, samples, durationTicks, breakEvenProbability,
             ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashBarrier } : {}),
+            ...(strategyId === 'differs9' && contractType === 'DIGITDIFF' ? { digitBarrier: 9 } : {}),
             ...(strategyId === 'in-out' && config.barriers ? {
                 lowerBarrier: config.barriers.lowerBarrier,
                 upperBarrier: config.barriers.upperBarrier,
@@ -261,6 +262,7 @@ export function evaluateStrategyEngine(
             proposalId: quote.id!, askPrice: validation.cost, payout: validation.payout,
             breakEvenProbability, conservativeExpectedNet, evidence,
             ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashBarrier } : {}),
+            ...(strategyId === 'differs9' && contractType === 'DIGITDIFF' ? { digitBarrier: 9 } : {}),
             ...(strategyId === 'in-out' && config.barriers ? { barriers: config.barriers } : {}),
         });
     }
