@@ -320,9 +320,10 @@ export default function SniperDigitMatchDashboard(){
       const open=contractsRef.current.size+pendingBuysRef.current.size;
       const limit=Math.max(1,Math.min(5,Number(settingsRef.current.maxConcurrent)||1));
       const remainingTrades=Math.max(0,Number(settingsRef.current.maxTradesPerSession)-tradesPlacedRef.current-pendingBuysRef.current.size);
-      const selectedTargets=candidateTargets.slice(0,Math.max(0,Math.min(limit-open,remainingTrades)));
+      const selectedTargets=accountRef.current?.account_type==='demo'?candidateTargets:candidateTargets.slice(0,Math.max(0,Math.min(limit-open,remainingTrades)));
       const unitStake=Number(settingsRef.current.stake);
-      const totalExposure=(open+selectedTargets.length)*unitStake;
+      const plannedEntries=Math.min(selectedTargets.length,Math.max(0,Math.min(limit-open,remainingTrades)));
+      const totalExposure=(open+plannedEntries)*unitStake;
       if(!Number.isFinite(unitStake)||unitStake<=0||availableBalanceRef.current===null||totalExposure>availableBalanceRef.current){
        logEvent('risk_limit_reached',{reason:'balance_or_exposure',requested_exposure:totalExposure,balance:availableBalanceRef.current});stop('Risk gate blocked purchases: invalid stake, unavailable balance or exposure exceeds account balance. Session stopped; no purchase was sent.');return;
       }
@@ -345,8 +346,9 @@ export default function SniperDigitMatchDashboard(){
        }
        const pythonTop=new Set(pythonReport.ranked_candidates.slice(0,3));
        const pythonObserved=new Set(pythonReport.digit_statistics.map(item=>item.digit));
+       const executionSlots=Math.max(0,Math.min(limit-open,remainingTrades));
        const pythonQualified=selectedTargets.filter(target=>settingsRef.current.autoTargetSelection?pythonTop.has(target.digit):pythonObserved.has(target.digit))
-        .slice(0,settingsRef.current.targetMode==='single'?1:settingsRef.current.targetMode==='two'?2:3);
+        .slice(0,executionSlots);
        if(accountRef.current?.account_type==='demo')setAnalysis(previous=>({...previous,selectedTargets:pythonQualified}));
        if(!pythonQualified.length){
         setPythonEngineStatus('BLOCKED');
