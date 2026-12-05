@@ -741,7 +741,7 @@ export class StrategyBotSession {
             }
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
             // Never allow a digit contract or an Over 2 barrier into this session.
-            if (this.strategyId === 'differs9' && (requests.length !== 1 || String(requests[0]?.contract_type) !== 'DIGITDIFF' || Number(requests[0]?.barrier) !== 9 || Number(requests[0]?.duration) !== 1 || requests[0]?.duration_unit !== 't')) {
+            if (this.strategyId === 'differs9' && this.sniperParity && (requests.length !== 1 || String(requests[0]?.contract_type) !== 'DIGITDIFF' || Number(requests[0]?.barrier) !== 9 || Number(requests[0]?.duration) !== 1 || requests[0]?.duration_unit !== 't')) {
                 throw new Error('Diamond safety lock: only one-tick DIGITDIFF barrier 9 proposals are permitted.');
             }
             if (this.strategyId === 'parity') {
@@ -821,7 +821,7 @@ export class StrategyBotSession {
         const latestSamples = this.scanner.getSamples(pending.symbol);
         // Other strategy families retain the generic regime re-check. Parity
         // relies on its own holdout evidence and fresh streamed proposals.
-        if (this.strategyId !== 'parity' && this.strategyId !== 'flash-combo' && this.strategyId !== 'over2') {
+        if (this.strategyId !== 'parity' && this.strategyId !== 'differs9' && this.strategyId !== 'flash-combo' && this.strategyId !== 'over2') {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(latestSamples));
             if (!regimeGate.allowed) {
                 this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
@@ -834,7 +834,7 @@ export class StrategyBotSession {
         }
         const latestSample = latestSamples[latestSamples.length - 1];
         const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
-        if (!latestSample || !Number.isInteger(latestSample.digit) || latestAgeSeconds > (this.sniperParity && this.strategyId === 'parity' ? DIAMOND_QUOTE_FRESHNESS_SECONDS : 5)) {
+        if (!latestSample || !Number.isInteger(latestSample.digit) || latestAgeSeconds > (this.sniperParity && this.strategyId === 'differs9' ? DIAMOND_QUOTE_FRESHNESS_SECONDS : 5)) {
             this.lastReason = 'Latest market tick is missing or stale; discarding this quote pair and continuing the scan.';
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
