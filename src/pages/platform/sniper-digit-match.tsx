@@ -30,6 +30,7 @@ export default function SniperDigitMatchDashboard(){
  const [autoTargetSelection,setAutoTargetSelection]=useState(true);
  const [autoExecution,setAutoExecution]=useState(true);
  const [connected,setConnected]=useState(false);
+ const [feedState,setFeedState]=useState<'WAITING'|'LIVE'|'STALLED'|'ERROR'>('WAITING');
  const [contractAvailable,setContractAvailable]=useState(false);
  const [running,setRunning]=useState(false);
  const [emergencyStopped,setEmergencyStopped]=useState(false);
@@ -73,6 +74,8 @@ export default function SniperDigitMatchDashboard(){
  const lastPurchaseEpochRef=useRef(new Map<number,number>());
  const subscriptionRef=useRef('');
  const activeMarketRef=useRef('');
+ const lastTickAtRef=useRef(0);
+ const lastTickRecoveryAtRef=useRef(0);
  const availableBalanceRef=useRef<number|null>(null);
  const tradesPlacedRef=useRef(0);
  const contractAvailableRef=useRef(false);
@@ -135,9 +138,10 @@ export default function SniperDigitMatchDashboard(){
   if(subscriptionRef.current)send({forget:subscriptionRef.current});
   send({forget_all:'ticks'});
   subscriptionRef.current='';activeMarketRef.current=market;
+  lastTickAtRef.current=Date.now();lastTickRecoveryAtRef.current=0;setFeedState('WAITING');
   ticksRef.current=[];tickSequenceRef.current=0;forwardTrackerRef.current.reset();setForwardStats(forwardTrackerRef.current.snapshot());setTickDigits([]);setLatestQuote('');setAnalysis(emptyAnalysis());setContractAvailable(false);contractAvailableRef.current=false;
   send({ticks_history:market,count:Number(settingsRef.current.observationWindow),end:'latest',style:'ticks'},{type:'history',market});
-  send({ticks:market,subscribe:1});
+  send({ticks:market,subscribe:1},{type:'ticks',market});
   send({contracts_for:market},{type:'contracts',market});
   setStatus('Loading a bounded 700-tick history and checking DIGITMATCH availability…');
  };
@@ -172,6 +176,7 @@ export default function SniperDigitMatchDashboard(){
     if(message.error){const req=Number(message.req_id),meta=reqTypeRef.current.get(req);reqTypeRef.current.delete(req);
      if(meta?.type==='proposal'&&cycleRef.current){const cycle=cycleRef.current;cycle.pending.delete(req);if(cycle.pending.size===0){cycleRef.current=null;if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}setProposalEngineStatus('BLOCKED');const exhausted=recordUnqualifiedCycle('proposal_rejected');if(exhausted)stop('Three bounded target checks were rejected by Deriv · session stopped. No purchase was sent.');else setStatus('Deriv rejected the target quotes · bounded check '+scanBudgetRef.current.consecutiveNoSignalCycles+'/3.');}else setStatus('A target quote was rejected · checking remaining quotes.');return;}
      if(meta?.type==='buy'){pendingBuysRef.current.delete(req);if(pendingBuysRef.current.size===0&&buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}logEvent('buy_failed',{digit:meta.digit,error:message.error.message||'Deriv rejected purchase'});stop('Deriv rejected a purchase. No retry will be attempted automatically.');setError(message.error.message||'Purchase rejected.');return;}
+     if(meta?.type==='ticks'){setFeedState('ERROR');setStatus('Deriv rejected the live tick subscription · check the selected market and reconnect.');setError(message.error.message||'Live tick subscription rejected.');return;}
      if(meta?.type==='contracts'){setContractAvailable(false);setStatus('Deriv contract availability could not be verified.');return;}
      setError(message.error.message||'Deriv request failed.');return;
     }
@@ -201,10 +206,14 @@ export default function SniperDigitMatchDashboard(){
      ticksRef.current=normalizeSniperTicks([...samples,...ticksRef.current],1200);
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));
      if(ticksRef.current.length)setLatestQuote(String(prices[prices.length-1]));
-     setStatus(ticksRef.current.length+' historical ticks loaded · live feed active.');
+     setStatus(ticksRef.current.length+' historical ticks loaded · waiting for the live tick stream.');
     }
     if(message.msg_type==='tick'&&message.tick){
-     const tick=message.tick;if(String(tick.symbol)!==settingsRef.current.symbol)return;
+     const tick=message.tick;
+     // Deriv's tick schema makes symbol optional. Use the requested market from this socket when omitted,
+     // but reject an explicit symbol mismatch so ticks can never cross market boundaries.
+     const tickSymbol=typeof tick.symbol==='string'&&tick.symbol?tick.symbol:String(message.echo_req?.ticks||activeMarketRef.current);
+     if(tickSymbol!==settingsRef.current.symbol||activeMarketRef.current!==settingsRef.current.symbol)return;
      const quote=Number(tick.quote),epoch=Number(tick.epoch),precision=Number(tick.pip_size);
      if(!Number.isFinite(quote)||!Number.isFinite(epoch)||!Number.isInteger(precision)||precision<0||precision>10)return;
      let digit:SniperDigit;try{digit=recognizeLastDigit(quote,precision);}catch{return;}
@@ -212,6 +221,7 @@ export default function SniperDigitMatchDashboard(){
      if(subscriptionRef.current===''&&message.subscription?.id)subscriptionRef.current=String(message.subscription.id);
      const last=ticksRef.current[ticksRef.current.length-1];
      if(last&&last.epoch===epoch&&last.quote===quote)return;
+     lastTickAtRef.current=Date.now();setFeedState('LIVE');
      tickSequenceRef.current++;setForwardStats(forwardTrackerRef.current.observe(digit,tickSequenceRef.current));
      ticksRef.current=normalizeSniperTicks([...ticksRef.current,sample],1200);
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));setLatestQuote(String(quote));
@@ -425,13 +435,30 @@ export default function SniperDigitMatchDashboard(){
      else setStatus('Contract settled · actual P/L '+profit.toFixed(2)+' '+currencyRef.current+'.');
     }
    };
-   ws.onerror=()=>{setConnected(false);if(pendingBuysRef.current.size>0)markExecutionUncertain('Connection failed while a purchase was unconfirmed. Check Deriv history before restarting.');else stop('Deriv WebSocket error · new purchases disabled.');setError('Connection error. Reconnect before trading again.');};
-   ws.onclose=()=>{if(socketRef.current!==ws)return;setConnected(false);logEvent('connection_lost',{market:settingsRef.current.symbol});if(pendingBuysRef.current.size>0)markExecutionUncertain('Connection closed with an unconfirmed purchase. Check Deriv history before restarting.');else stop('Connection closed · new purchases disabled. Reconnect before restarting.');};
+   ws.onerror=()=>{setConnected(false);setFeedState('ERROR');if(pendingBuysRef.current.size>0)markExecutionUncertain('Connection failed while a purchase was unconfirmed. Check Deriv history before restarting.');else stop('Deriv WebSocket error · new purchases disabled.');setError('Connection error. Reconnect before trading again.');};
+   ws.onclose=()=>{if(socketRef.current!==ws)return;setConnected(false);setFeedState('WAITING');logEvent('connection_lost',{market:settingsRef.current.symbol});if(pendingBuysRef.current.size>0)markExecutionUncertain('Connection closed with an unconfirmed purchase. Check Deriv history before restarting.');else stop('Connection closed · new purchases disabled. Reconnect before restarting.');};
   }catch(e){setConnected(false);setError(e instanceof Error?e.message:'Could not connect Deriv account.');}
  },[accountMode,currency,send]);
 
  useEffect(()=>{void connect();return()=>{runningRef.current=false;socketRef.current?.close();socketRef.current=null;};},[accountMode]);
  useEffect(()=>{if(connected&&activeMarketRef.current!==symbol)requestMarket(symbol);},[symbol,connected]);
+ useEffect(()=>{
+  if(!connected)return;
+  const timer=window.setInterval(()=>{
+   const now=Date.now();
+   if(!activeMarketRef.current||now-lastTickAtRef.current<15000||now-lastTickRecoveryAtRef.current<20000)return;
+   lastTickRecoveryAtRef.current=now;
+   if(runningRef.current)stop('Live Deriv tick feed stalled · session paused and no new purchases will be sent. Reconnect or wait for fresh ticks before restarting.');
+   setFeedState('STALLED');
+   setStatus('Live tick feed stalled · safely resubscribing to '+activeMarketRef.current+'. Trading remains paused until fresh ticks arrive.');
+   const market=activeMarketRef.current;
+   if(subscriptionRef.current)send({forget:subscriptionRef.current});else send({forget_all:'ticks'});
+   subscriptionRef.current='';
+   lastTickAtRef.current=now;
+   send({ticks:market,subscribe:1},{type:'ticks',market});
+  },5000);
+  return()=>window.clearInterval(timer);
+ },[connected,send]);
  const start=async()=>{
   if(!connected||!account){setError('Connect an authorized Deriv account first.');return;}
   if(emergencyStopped){setError('Emergency stop is latched. Reset it explicitly before starting.');return;}
@@ -513,7 +540,7 @@ export default function SniperDigitMatchDashboard(){
   <section aria-live="polite" style={{padding:18,border:'1px solid #38bdf866',borderRadius:14,background:'linear-gradient(145deg,#123e66,#123454)',marginTop:18}}>
    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}><div><small>LIVE ENGINE · ONLY ANALYSIS PANEL</small><h2 style={{margin:'5px 0'}}>SNIPER TARGET ANALYSIS ENGINE</h2></div><b>{analysis.sampleCount} / 500+ verified ticks</b></div>
    <div style={{display:'grid',gridTemplateColumns:'repeat(10,minmax(0,1fr))',gap:6,margin:'16px 0'}}>{Array.from({length:10},(_,d)=>{const r=ranked.find(x=>x.digit===d),selected=analysis.selectedTargets.some(x=>x.digit===d);return <div key={d} style={{padding:'9px 2px',textAlign:'center',border:'1px solid '+(selected?'#38bdf8':'#ffffff22'),borderRadius:9,background:selected?'#16466a':'#173e60'}}><b style={{display:'block',fontSize:18}}>{d}</b><small>{r?(r.historicalFrequency*100).toFixed(1)+'%':'—'}</small></div>;})}</div>
-   <div style={{padding:14,borderRadius:10,background:'#0d2944',display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><div><small>QUALIFIED DIGIT MATCH TARGETS</small><div style={{fontSize:26,fontWeight:800,color:'#bae6fd'}}>{analysis.selectedTargets.length?analysis.selectedTargets.map(x=>x.digit).join(' · '):'—'}</div></div><div style={{textAlign:'right'}}><small>LIVE TICK FEED</small><div style={{fontWeight:700}}>{connected?'CONNECTED':'WAITING'}</div></div></div>
+   <div style={{padding:14,borderRadius:10,background:'#0d2944',display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><div><small>QUALIFIED DIGIT MATCH TARGETS</small><div style={{fontSize:26,fontWeight:800,color:'#bae6fd'}}>{analysis.selectedTargets.length?analysis.selectedTargets.map(x=>x.digit).join(' · '):'—'}</div></div><div style={{textAlign:'right'}}><small>LIVE TICK FEED</small><div style={{fontWeight:700}}>{feedState==='LIVE'?'LIVE':feedState==='STALLED'?'STALLED':feedState==='ERROR'?'ERROR':connected?'WAITING FOR TICKS':'DISCONNECTED'}</div></div></div>
    <p style={{fontSize:12,opacity:.72,marginBottom:0}}>Targets require independent evidence, fresh Deriv quotes and risk validation. No predictive signal alone can place a purchase.</p>
   </section>
   <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:12,marginTop:16}}>
@@ -523,4 +550,3 @@ export default function SniperDigitMatchDashboard(){
   <p style={{fontSize:12,opacity:.65,marginTop:18}}>STOP blocks new orders. Emergency STOP latches the coordinator. If a purchase outcome is uncertain, trading remains locked until Deriv history is reconciled.</p>
  </main>;
 }
-
