@@ -5,6 +5,7 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import { analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, SniperLossGuard } from '@/sniper-digit-match/engine';
 import type { DigitProposal, SniperAnalysis, SniperDigit, SniperTick, TargetMode, LiveForwardDigitStats } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
+import './smart-trader.scss';
 
 const APP_ID=process.env.NEXT_PUBLIC_DERIV_APP_ID||'34ZkCrLF2vSsE35nuxJoy';
 type OpenTrade={contractId:string;orderId:string;digit:number;stake:number;payout:number;openedAt:number};
@@ -512,43 +513,52 @@ export default function SniperDigitMatchDashboard(){
  const ranked=analysis.rankings;
  const wins=history.filter(t=>t.profit>0).length,losses=history.filter(t=>t.profit<0).length;
 
- return <main className="s7-sniper-ai s7-sniper-terminal">
-  <header className="s7-sniper-ai__hero">
-   <div><Link to="/" className="s7-sniper-ai__back">← SEVEN 7 PLATFORM</Link><small className="s7-sniper-ai__eyebrow">SEVEN 7 · SMART TRADING</small><h1>SNIPER MATCHES</h1><p>AI-ranked Digit Match · Demo execution</p></div>
-   <span className={'s7-sniper-ai__connection '+(connected?'is-live':'')}>{connected?'● DERIV CONNECTED':'○ DISCONNECTED'}</span>
-  </header>
-  <section className="s7-sniper-ai__settings s7-sniper-terminal__controls">
-   <label>Market<select value={symbol} disabled={running} onChange={e=>setSymbol(e.target.value)} style={field}>{SNIPER_MARKETS.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
-   <label>Stake<input type="number" min="0.35" step="0.01" value={stake} disabled={running} onChange={e=>setStake(e.target.value)} style={field}/></label>
-   <label>Take profit<input type="number" min="0.01" value={takeProfit} disabled={running} onChange={e=>setTakeProfit(e.target.value)} style={field}/></label>
-   <label>Stop loss<input type="number" min="0.01" value={stopLoss} disabled={running} onChange={e=>setStopLoss(e.target.value)} style={field}/></label>
-  </section>
-  <div className="s7-sniper-ai__actions">
-   <button style={{...button,background:'#34445b'}} disabled={connected} onClick={()=>void connect()}>CONNECT DERIV</button>
-   <button style={button} disabled={!connected||running} onClick={()=>void start()}>START BOT</button>
-   <button style={{...button,background:'#a32132'}} disabled={!running} onClick={stopButton}>STOP</button>
-   <button style={{...button,background:'#34445b'}} disabled={!connected||running} onClick={()=>void connect()}>RECONNECT</button>
-  </div>
-  {error&&<p role="alert" style={{padding:12,background:'#51242b',borderRadius:10,color:'#ffd8dc'}}>{error}</p>}
-  <section className="s7-sniper-ai__stage" aria-live="polite">
-   <div className="s7-sniper-ai__core">AI</div>
-   <div><small>{running?'SNIPER AI · RUNNING':connected?'SNIPER AI · READY':'SNIPER AI · OFFLINE'}</small><h2>{feedState==='LIVE'?'LIVE MARKET ANALYSIS':feedState==='STALLED'?'MARKET FEED STALLED':feedState==='ERROR'?'CONNECTION ERROR':'WAITING FOR MARKET'}</h2><p>{status}</p></div>
-   <strong className={'s7-sniper-ai__feed '+(feedState==='LIVE'?'is-live':'')}>{feedState}</strong>
-  </section>
-  <section className="s7-sniper-ai__metrics">
-   {[[ 'ACCOUNT',account?.account_id||'—'],['BALANCE',balance===null?'—':balance.toFixed(2)+' '+currency],['LIVE DIGIT',analysis.latestDigit??tickDigits[tickDigits.length-1]??'—'],['OPEN CONTRACTS',trades.length],['ACTUAL NET P/L',net.toFixed(2)+' '+currency]].map(([k,v])=><div key={String(k)} style={{padding:14,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43',minWidth:0}}><small style={{opacity:.7}}>{k}</small><div style={{fontSize:20,fontWeight:700,marginTop:6,overflowWrap:'anywhere',color:k==='ACTUAL NET P/L'?(net>=0?'#64e3a8':'#ff7d87'):undefined}}>{v}</div></div>)}
-  </section>
-  <section className="s7-sniper-ai__analysis s7-sniper-terminal__targets">
-   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}><div><small>AI DIGIT RANKING</small><h2 style={{margin:'5px 0'}}>BEST MATCH TARGETS</h2></div><b>{ticksRef.current.length} verified ticks</b></div>
-   <div style={{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:8,margin:'16px 0'}}>
-    {ranked.slice(0,5).map((r,index)=><div key={r.digit} style={{padding:12,textAlign:'center',border:'1px solid '+(index<(targetMode==='single'?1:targetMode==='two'?2:3)?'#38bdf8':'#ffffff22'),borderRadius:10,background:index<(targetMode==='single'?1:targetMode==='two'?2:3)?'#16466a':'#173e60'}}><small>#{index+1}</small><div style={{fontSize:25,fontWeight:800}}>{r.digit}</div><small>{(r.historicalFrequency*100).toFixed(1)}% frequency</small></div>)}
-   </div>
-   <p style={{fontSize:12,opacity:.72,marginBottom:0}}>Frequency is historical ranking, not a guaranteed win probability. Orders are sent only after fresh Deriv quote validation and Python risk approval.</p>
-  </section>
-  <section className="s7-sniper-ai__results">
-   <div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43'}}><h2 style={{fontSize:16,marginTop:0}}>ACTIVE CONTRACTS · {trades.length}</h2>{trades.length?trades.map(t=><p key={t.contractId}>#{t.contractId} · digit {t.digit} · stake {t.stake.toFixed(2)} · payout {t.payout.toFixed(2)}</p>):<p style={{fontSize:12,opacity:.7}}>No broker-confirmed contracts yet.</p>}</div>
-   <div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43'}}><h2 style={{fontSize:16,marginTop:0}}>TRADE HISTORY · WINS {wins} · LOSSES {losses}</h2>{history.slice(0,6).map(t=><p key={t.contractId}>#{t.contractId} · {t.status} · <b style={{color:t.profit>=0?'#64e3a8':'#ff7d87'}}>{t.profit.toFixed(2)} {currency}</b></p>)}</div>
-  </section>
-  <p style={{fontSize:12,opacity:.65,marginTop:18}}>Demo account only. Stop blocks new orders. Uncertain purchases remain locked until Deriv history is reconciled.</p>
- </main>;
+ return (
+  <main className='smart-trader sniper-smart-trader'>
+   <header className='smart-trader__hero'>
+    <div className='smart-trader__brand'><div className='smart-trader__brand-mark'>S7</div><div><small>SEVEN 7 · AI TRADING WORKSPACE</small><h1>SNIPER MATCHES</h1><p>Smart Trader dashboard · Digit Match Demo trading</p></div></div>
+    <nav className='diamond-dashboard__nav'><Link to='/'>Platform Home</Link><span className='smart-trader__live-pill'><i />{connected?'DERIV CONNECTED':'NOT CONNECTED'}</span></nav>
+   </header>
+   <section className='smart-trader__account'>
+    <div><small>DERIV DEMO ACCOUNT BALANCE</small><strong>{balance===null?'—':balance.toFixed(2)+' '+currency}</strong><span>{account?account.account_id:'Connect a Demo account'}</span></div>
+    <div className='smart-trader__account-actions'><button className='smart-trader__connect-btn' onClick={()=>void connect()} disabled={connected}>{connected?'CONNECTED':'CONNECT DERIV'}</button><b>{feedState}</b></div>
+   </section>
+   <section className='diamond-dashboard__purple'>
+    <div className='diamond-dashboard__configuration'><div className='smart-trader__ticket'>
+     <div className='smart-trader__ticket-head'><span>SM</span><div><small>TRADE SETTINGS</small><h2>Sniper Matches ticket</h2></div></div>
+     <label>VOLATILITY MARKET<select value={symbol} disabled={running} onChange={e=>setSymbol(e.target.value)}>{SNIPER_MARKETS.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
+     <label>STAKE ({currency})<input type='number' min='0.35' step='0.01' value={stake} disabled={running} onChange={e=>setStake(e.target.value)}/></label>
+     <div className='smart-trader__barriers'>
+      <label>TAKE PROFIT ({currency})<input type='number' min='0.01' step='0.01' value={takeProfit} disabled={running} onChange={e=>setTakeProfit(e.target.value)}/></label>
+      <label>STOP LOSS ({currency})<input type='number' min='0.01' step='0.01' value={stopLoss} disabled={running} onChange={e=>setStopLoss(e.target.value)}/></label>
+     </div>
+     <label>RANKING TARGETS<select value={targetMode} disabled={running} onChange={e=>setTargetMode(e.target.value as TargetMode)}><option value='single'>Best 1 target</option><option value='two'>Best 2 targets</option><option value='three'>Best 3 targets</option><option value='adaptive'>Adaptive</option></select></label>
+     <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' value={maxTradesPerSession} disabled={running} onChange={e=>setMaxTradesPerSession(e.target.value)}/></label>
+     <p className='smart-trader__quote-status'>Demo-only · fixed stake · one-tick Digit Match · fresh Deriv quote and risk approval required for each order.</p>
+    </div></div>
+    <div className='diamond-dashboard__run-controls'><div className='smart-trader__actions'><button className='smart-trader__start-btn' onClick={()=>void start()} disabled={!connected||running}>▶ START BOT</button><button className='smart-trader__stop-btn' onClick={stopButton} disabled={!running}>■ STOP</button></div></div>
+    {error&&<p role='alert' className='diamond-dashboard__error'>{error}</p>}
+    <div className='smart-trader__trade-status' role='status' aria-live='polite'>{status}</div>
+   </section>
+   <section className='diamond-dashboard__white-panel'>
+    <div className='diamond-dashboard__stats'>
+     <article><small>VERIFIED TICKS</small><strong>{ticksRef.current.length}/500</strong></article>
+     <article><small>OPEN CONTRACTS</small><strong>{trades.length}</strong></article>
+     <article><small>SESSION NET P/L</small><strong className={net>=0?'positive':'negative'}>{net>=0?'+':''}{net.toFixed(2)} {currency}</strong></article>
+    </div>
+    <section className='smart-trader__chart-wrap'><div className='smart-trader__section-head'><div><small>LIVE DERIV MARKET</small><h2>{symbol}</h2></div><strong>{latestQuote||'—'}</strong></div><div className='smart-trader__market-ticker'><small>LIVE LAST DIGIT</small><strong>{analysis.latestDigit??tickDigits[tickDigits.length-1]??'—'}</strong><span>{feedState==='LIVE'?'LIVE TICK STREAM':feedState}</span><p>Live price and verified last-digit observations.</p></div></section>
+    <section className='smart-trader__chart-wrap'><div className='smart-trader__section-head'><div><small>AI RANKED DIGIT TARGETS</small><h2>BEST MATCH TARGETS</h2></div><strong>{analysis.selectedTargets.length} qualified</strong></div>
+     <div className='sniper-smart-trader__digits'>{ranked.slice(0,10).map((r,index)=><article key={r.digit} className={r.eligible?'is-qualified':''}><small>#{index+1}</small><strong>{r.digit}</strong><span>{(r.historicalFrequency*100).toFixed(1)}% history</span><em>{r.eligible?'QUALIFIED':'OBSERVING'}</em></article>)}</div>
+     <p className='smart-trader__empty'>Historical frequency is a ranking measure, not a guaranteed prediction. Purchases require independent forward-test, fresh quote, payout and risk checks.</p>
+    </section>
+    <section className='smart-trader__monitor'><div className='smart-trader__monitor-head'><div><small>DERIV CONFIRMED</small><h2>ACTIVE CONTRACTS</h2></div><span className={trades.length?'open':''}>{trades.length} OPEN</span></div>
+     {trades.length?trades.map(t=><div className='smart-trader__contract-grid' key={t.contractId}><div><small>CONTRACT</small><b>{t.contractId}</b></div><div><small>MATCH DIGIT</small><b>{t.digit}</b></div><div><small>STAKE</small><b>{t.stake.toFixed(2)} {currency}</b></div></div>):<p className='smart-trader__empty'>No broker-confirmed contracts are open.</p>}
+    </section>
+    <section className='smart-trader__history'><div className='smart-trader__monitor-head'><div><small>SETTLED CONTRACTS</small><h2>TRADING HISTORY</h2></div><span>{history.length} RECORDS</span></div>
+     {history.length?<div className='smart-trader__history-list'>{history.slice(0,12).map(t=><div key={t.contractId}><span>Digit {t.digit} · {t.status}</span><strong className={t.profit>=0?'positive':'negative'}>{t.profit>=0?'+':''}{t.profit.toFixed(2)} {currency}</strong><b>#{t.contractId}</b></div>)}</div>:<p className='smart-trader__empty'>Settled Demo contracts will appear here.</p>}
+    </section>
+   </section>
+   <footer className='smart-trader__footer'><span>SEVEN 7 · SNIPER MATCHES</span><span>DEMO EXECUTION ONLY</span><p>Stop blocks new orders. Open contracts remain monitored until Deriv confirms settlement.</p></footer>
+  </main>
+ );
 }

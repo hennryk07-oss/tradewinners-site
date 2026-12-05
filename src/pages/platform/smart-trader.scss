@@ -812,3 +812,18 @@
 @keyframes speedBotAiAppear{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:520px){.speed-bot__ai-stage{gap:14px;min-height:124px;padding:15px}.speed-bot__ai-orbit{left:17px;width:84px;height:84px;margin-top:-42px}.speed-bot__ai-orbit--ccw{left:11px;width:96px;height:96px;margin-top:-48px}.speed-bot__ai-core{flex-basis:54px;height:54px;margin-left:21px;font-size:17px}.speed-bot__ai-copy strong{font-size:9px}.speed-bot__ai-copy span{font-size:11px}.speed-bot__ai-copy small{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.speed-bot__ai-orbit{animation:none!important}.speed-bot__ai-stage{animation:none!important}}
+
+
+/* Sniper Matches dashboard extension using the shared Smart Trader shell. */
+.sniper-smart-trader .diamond-dashboard__purple{background:#f7f9fc;border:1px solid #e5e9ef;border-radius:14px;padding:14px;margin:12px 0}
+.sniper-smart-trader .diamond-dashboard__configuration{display:block}
+.sniper-smart-trader .smart-trader__ticket{max-width:none}
+.sniper-smart-trader .sniper-smart-trader__digits{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:14px 0}
+.sniper-smart-trader .sniper-smart-trader__digits article{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 5px;border:1px solid #e2e7ee;border-radius:10px;background:#f8fafc;color:#334155;min-width:0}
+.sniper-smart-trader .sniper-smart-trader__digits article.is-qualified{border-color:#00b58e;background:#e7f8f3}
+.sniper-smart-trader .sniper-smart-trader__digits strong{font-size:27px;color:#263b75}
+.sniper-smart-trader .sniper-smart-trader__digits span,.sniper-smart-trader .sniper-smart-trader__digits em{font-size:9px;font-style:normal;text-align:center}
+.sniper-smart-trader .sniper-smart-trader__digits em{font-weight:900;color:#65748b}
+.sniper-smart-trader .sniper-smart-trader__digits .is-qualified em{color:#00866b}
+.sniper-smart-trader .smart-trader__monitor,.sniper-smart-trader .smart-trader__history{margin-top:14px}
+@media(max-width:480px){.sniper-smart-trader .sniper-smart-trader__digits{grid-template-columns:repeat(2,minmax(0,1fr))}}
