@@ -676,7 +676,8 @@ export class StrategyBotSession {
             this.selectedContractType = 'DIGITDIFF barrier 9';
             this.lastReason = 'ENTRY 9 CONFIRMED. Requesting one fresh one-tick DIGITDIFF quote with barrier 9.';
         }
-        // Diamond's sole entry trigger is a verified live digit 9.        const martingaleStep = this.config.martingale
+        // Diamond's sole entry trigger is a verified live digit 9.
+        const martingaleStep = this.config.martingale
             ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1))
             : 0;
         const progressedStake = this.config.stake * Math.pow(1.5, martingaleStep);
