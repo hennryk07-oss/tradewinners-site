@@ -318,7 +318,7 @@ function SniperDigitMatchDashboardContent(){
        logEvent('risk_limit_reached',{reason:'balance_or_exposure',requested_exposure:totalExposure,balance:availableBalanceRef.current});stop('Risk gate blocked purchases: invalid stake, unavailable balance or exposure exceeds account balance. Session stopped; no purchase was sent.');return;
       }
       void (async()=>{
-       // The local TypeScript analysis and forward-test gates replace the Python analysis service.
+       // Local TypeScript analysis and forward-test gates authorize each quote independently.
        const executionSlots=Math.max(0,Math.min(limit-open,remainingTrades));
        const localQualified=selectedTargets.slice(0,executionSlots);
        if(!localQualified.length){
@@ -329,7 +329,6 @@ function SniperDigitMatchDashboardContent(){
        }
        if(accountRef.current?.account_type==='demo')setAnalysis(previous=>({...previous,selectedTargets:localQualified}));
        const nowEpoch=cycle.epoch;
-       const sessionLimit=Math.max(1,Math.min(20,Number(settingsRef.current.maxTradesPerSession)||20));
        let submittedCount=0;
        for(const target of localQualified){
         if(!runningRef.current||executionUncertainRef.current)break;
