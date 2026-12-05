@@ -190,7 +190,7 @@ export function validateStrategyQuote(
             return { valid: false, reason: 'Flash Over/Under proposal direction or barrier does not match the selected signal.' };
         }
     } else if (strategyId === 'differs9' && contractType === 'DIGITDIFF') {
-        if (durationTicks !== 1 || Number(quote.barrier) !== 9 || quote.barrier2 !== undefined) return { valid: false, reason: 'Diamond requires a one-tick DIGITDIFF quote with barrier 9.' };
+        if ((expected.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId]) !== 1 || Number(quote.barrier) !== 9 || quote.barrier2 !== undefined) return { valid: false, reason: 'Diamond requires a one-tick DIGITDIFF quote with barrier 9.' };
     } else if (strategyId === 'over2' && (contractType === 'DIGITEVEN' || contractType === 'DIGITODD')) {
         if (quote.barrier !== undefined || quote.barrier2 !== undefined) return { valid: false, reason: 'Parity proposals must not include digit barriers.' };
     } else if (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') {
