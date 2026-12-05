@@ -551,6 +551,19 @@ export default function SniperDigitMatchDashboard(){
      <div className='sniper-smart-trader__digits'>{ranked.slice(0,10).map((r,index)=><article key={r.digit} className={r.eligible?'is-qualified':''}><small>#{index+1}</small><strong>{r.digit}</strong><span>{(r.historicalFrequency*100).toFixed(1)}% history</span><em>{r.eligible?'QUALIFIED':'OBSERVING'}</em></article>)}</div>
      <p className='smart-trader__empty'>Historical frequency is a ranking measure, not a guaranteed prediction. Purchases require independent forward-test, fresh quote, payout and risk checks.</p>
     </section>
+    <section className='sniper-smart-trader__engine' aria-live='polite'>
+     <div className='smart-trader__monitor-head'><div><small>LIVE INTELLIGENCE</small><h2>SNIPER TARGET ANALYSIS ENGINE</h2></div><span>{running?'ENGINE ACTIVE':'READY WHEN STARTED'}</span></div>
+     <div className='sniper-smart-trader__engine-grid'>
+      <article><small>PYTHON ANALYSIS ENGINE</small><strong>{pythonEngineStatus}</strong><span>{pythonAnalysisRef.current?pythonAnalysisRef.current.sample_count+' verified observations':'Waiting for a fresh analysis report'}</span></article>
+      <article><small>DERIV PROPOSAL ENGINE</small><strong>{proposalEngineStatus}</strong><span>{analysis.selectedTargets.length+' qualified targets selected'}</span></article>
+      <article><small>LIVE FORWARD TEST</small><strong>{forwardStats.reduce((n,item)=>n+item.observations,0)} checks</strong><span>Outcomes measured after target selection</span></article>
+     </div>
+     <div className='sniper-smart-trader__forward'>
+      <b>FORWARD-TEST DIGIT PERFORMANCE</b>
+      <div>{forwardStats.map(item=><span key={item.digit} className={(item.rate!==null&&item.rate>=0.1)?'is-positive':''}><strong>{item.digit}</strong><small>{item.observations?Math.round((item.rate||0)*100)+'%':'—'}</small></span>)}</div>
+     </div>
+     <p className='smart-trader__empty'>The engine ranks targets using Python analysis, chronological holdout testing and live Deriv quotes. It requests a purchase only after all checks pass. A waiting or blocked status displays the actual gate; it does not mean the engine is frozen.</p>
+    </section>
     <section className='smart-trader__monitor'><div className='smart-trader__monitor-head'><div><small>DERIV CONFIRMED</small><h2>ACTIVE CONTRACTS</h2></div><span className={trades.length?'open':''}>{trades.length} OPEN</span></div>
      {trades.length?trades.map(t=><div className='smart-trader__contract-grid' key={t.contractId}><div><small>CONTRACT</small><b>{t.contractId}</b></div><div><small>MATCH DIGIT</small><b>{t.digit}</b></div><div><small>STAKE</small><b>{t.stake.toFixed(2)} {currency}</b></div></div>):<p className='smart-trader__empty'>No broker-confirmed contracts are open.</p>}
     </section>
