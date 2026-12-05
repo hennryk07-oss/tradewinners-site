@@ -4,7 +4,7 @@ export type SniperTick = { digit: SniperDigit; epoch: number; quote: number };
 export type TargetMode = 'single' | 'two' | 'three' | 'adaptive';
 export type DigitProposal = {
   id: string; contract_type: string; underlying_symbol: string; barrier: string | number;
-  ask_price: number | string; payout: number | string; spot_time: number | string; valid_to: number | string;
+  ask_price: number | string; payout: number | string; spot_time: number | string; valid_to?: number | string | null;
 };
 export type DigitRank = {
   digit: SniperDigit; count: number; historicalFrequency: number; recentFrequency: number; trainingWins: number;
@@ -85,11 +85,13 @@ export function analyzeSniperTargets(input:{
     const proposal=input.proposals?.[digit];
     const cost=Number(proposal?.ask_price), payout=Number(proposal?.payout);
     const now=input.nowEpoch??Math.floor(Date.now()/1000);
+    const validTo=proposal?.valid_to==null?null:Number(proposal.valid_to);
+    const proposalWindowValid=proposal?.valid_to==null||(Number.isFinite(validTo)&&Number(validTo)>now);
     const proposalValid=Boolean(proposal?.id && proposal.contract_type==='DIGITMATCH' &&
       (!input.symbol || proposal.underlying_symbol===input.symbol) && Number(proposal.barrier)===digit &&
       Number.isFinite(cost) && cost>0 && (input.stake===undefined || Math.abs(cost-input.stake)<=0.000001) &&
       Number.isFinite(payout) && payout>cost && Number.isFinite(Number(proposal.spot_time)) &&
-      Number(proposal.spot_time)<=now+2 && now-Number(proposal.spot_time)<=5 && Number(proposal.valid_to)>now);
+      Number(proposal.spot_time)<=now+2 && now-Number(proposal.spot_time)<=5 && proposalWindowValid);
     const breakEvenProbability=proposalValid?cost/payout:null;
     const trainingRate=trainingObservations?(trainingWins+1)/(trainingObservations+10):0;
     const holdoutRate=holdoutObservations?holdoutWins/holdoutObservations:0;
