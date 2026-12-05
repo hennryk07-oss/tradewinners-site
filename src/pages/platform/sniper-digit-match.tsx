@@ -310,7 +310,7 @@ function SniperDigitMatchDashboardContent(){
       const open=contractsRef.current.size+pendingBuysRef.current.size;
       const limit=Math.max(1,Math.min(5,Number(settingsRef.current.maxConcurrent)||1));
       const remainingTrades=Math.max(0,Number(settingsRef.current.maxTradesPerSession)-tradesPlacedRef.current-pendingBuysRef.current.size);
-      const selectedTargets=accountRef.current?.account_type==='demo'?candidateTargets:candidateTargets.slice(0,Math.max(0,Math.min(limit-open,remainingTrades)));
+      const selectedTargets=accountRef.current?.account_type==='demo'?candidateTargets.slice(0,demoTargetLimit):candidateTargets.slice(0,Math.max(0,Math.min(limit-open,remainingTrades)));
       const unitStake=Number(settingsRef.current.stake);
       const plannedEntries=Math.min(selectedTargets.length,Math.max(0,Math.min(limit-open,remainingTrades)));
       const totalExposure=(open+plannedEntries)*unitStake;
