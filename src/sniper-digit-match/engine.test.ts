@@ -60,7 +60,8 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
  });
  it('normalizes, orders and bounds valid tick samples',()=>{
   const result=normalizeSniperTicks([{digit:2,epoch:2,quote:2},{digit:4,epoch:1,quote:1},{digit:12,epoch:3,quote:3},{digit:9,epoch:2,quote:9}],2);
-  expect(result.map(t=>t.digit)).toEqual([2,9]);
+  expect(result.map(t=>t.digit)).toEqual([4,9]);
+  expect(new Set(result.map(t=>t.epoch)).size).toBe(result.length);
  });
  it('counts repeated runs, pairs and triples',()=>{
   const ticks=[1,2,1,2,1,2,2,2].map((digit,i)=>({digit,epoch:i+1,quote:i}));
