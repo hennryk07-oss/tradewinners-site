@@ -1,4 +1,4 @@
-import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, SniperLossGuard, buildDigitMatchBuyRequest } from './engine';
+import { analyzeRepetitions, analyzeSniperTargets, normalizeSniperTicks, recognizeLastDigit, SNIPER_MARKETS, LiveForwardTestTracker, buildDigitMatchProposalRequest, supportsOneTickDigitMatch, SniperScanBudget, SniperLossGuard, buildDigitMatchBuyRequest, runDigitIntelligencePipeline } from './engine';
 import type { DigitProposal, SniperTick, SniperDigit } from './engine';
 
 const makeTicks=(digit:number,count=700):SniperTick[]=>Array.from({length:count},(_,i)=>({digit:digit as SniperDigit,epoch:1800000000+i,quote:100+i/100}));
@@ -51,6 +51,23 @@ describe('SEVEN 7 Sniper Digit Match analysis',()=>{
   expect(buildDigitMatchBuyRequest('proposal-123',0.35)).toEqual({buy:'proposal-123',price:0.35});
   expect(()=>buildDigitMatchBuyRequest('',0.35)).toThrow();
   expect(()=>buildDigitMatchBuyRequest('proposal-123',0)).toThrow();
+ });
+ it('runs all background digit engines over a bounded rolling window',()=>{
+  const result=runDigitIntelligencePipeline(makeTicks(7,1500),700);
+  expect(result.processedTicks).toBe(700);
+  expect(result.topCandidates[0]).toBe(7);
+  expect(result.stages).toEqual({
+   'digit-recognition':'complete','digit-processing':'complete','digit-processor':'complete',
+   'repetition-patterns':'complete','data-analysis':'complete','digit-picker-algorithms':'complete'
+  });
+  expect(result.frequencies).toHaveLength(10);
+  expect(result.repetitions.latestRun).toBe(700);
+ });
+ it('does not label a digit ranking score as a 100 percent probability',()=>{
+  const result=runDigitIntelligencePipeline(makeTicks(3,500));
+  expect(result.frequencies[0].score).toBeLessThanOrEqual(1);
+  expect(result).not.toHaveProperty('probability');
+  expect(result).not.toHaveProperty('confidence');
  });
  it('recognizes digits using Deriv decimal precision',()=>{
   expect(recognizeLastDigit(123.47,2)).toBe(7);
