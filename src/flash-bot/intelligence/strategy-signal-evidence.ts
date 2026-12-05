@@ -1,7 +1,7 @@
 import type { TickSample } from '../engine';
 import type { StrategyId } from './strategy-registry';
 
-export type StrategyContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
+export type StrategyContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD' | 'DIGITDIFF' | 'CALL' | 'PUT' | 'ASIANU' | 'ASIAND' | 'EXPIRYRANGE' | 'EXPIRYMISS';
 export type StrategyRegime = 'STABLE' | 'CHANGING' | 'INSUFFICIENT';
 export type StrategyEvidence = {
     strategyId: StrategyId;
@@ -78,6 +78,7 @@ function outcome(input: StrategyEvidenceInput, index: number): boolean | null {
     if (contractType === 'DIGITUNDER') return Number.isInteger(digitBarrier) && end.digit < digitBarrier;
     if (contractType === 'DIGITEVEN') return end.digit % 2 === 0;
     if (contractType === 'DIGITODD') return end.digit % 2 === 1;
+    if (contractType === 'DIGITDIFF') return end.digit !== (Number.isInteger(input.digitBarrier) ? input.digitBarrier : 9);
 
     const startQuote = Number(start.quote), endQuote = Number(end.quote);
     if (!Number.isFinite(startQuote) || !Number.isFinite(endQuote)) return null;
@@ -118,6 +119,7 @@ export function evaluateStrategyEvidence(input: StrategyEvidenceInput): Strategy
         input.strategyId === 'flash-combo' && ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(input.contractType) ||
         input.strategyId === 'over2' && ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'].includes(input.contractType) ||
         input.strategyId === 'parity' && ['DIGITEVEN', 'DIGITODD'].includes(input.contractType) ||
+        input.strategyId === 'differs9' && input.contractType === 'DIGITDIFF' && input.digitBarrier === 9 ||
         input.strategyId === 'rise-fall' && ['CALL', 'PUT'].includes(input.contractType) ||
         input.strategyId === 'asian' && ['ASIANU', 'ASIAND'].includes(input.contractType) ||
         input.strategyId === 'in-out' && ['EXPIRYRANGE', 'EXPIRYMISS'].includes(input.contractType)
