@@ -270,7 +270,7 @@ export default function SniperDigitMatchDashboard(){
           pythonAnalysisRef.current=normalized;setPythonEngineStatus('READY');
           logEvent('engine_status',{engine:'unified-python-analysis',status:'online',sample_count:normalized.sample_count});
           return normalized;
-         }).catch(error=>{pythonAnalysisRef.current=null;setPythonEngineStatus('BLOCKED');logEvent('engine_status',{engine:'unified-python-analysis',status:'unavailable',reason:String(error).slice(0,120)});throw error;});
+         }).catch(error=>{pythonAnalysisRef.current=null;setPythonEngineStatus('BLOCKED');setError(error instanceof Error?error.message:'Python analysis failed.');logEvent('engine_status',{engine:'unified-python-analysis',status:'unavailable',reason:String(error).slice(0,120)});throw error;});
        }
       }
       const ranked=analyzeSniperTargets({ticks:ticksRef.current,mode:cfg.targetMode,minimumSamples:500,maximumSamples:Number(cfg.observationWindow)});
@@ -333,9 +333,9 @@ export default function SniperDigitMatchDashboard(){
        try{
         const pendingAnalysis=pythonAnalysisPromiseRef.current;
         pythonReport=pendingAnalysis?await pendingAnalysis:pythonAnalysisRef.current;
-       }catch{
+       }catch(error){
         stop('Unified Python analysis is unavailable · no purchase was sent. Check the Python engine connection.');
-        setError('Python analysis must be online before Sniper can execute.');
+        setError(error instanceof Error?error.message:'Python analysis must be online before Sniper can execute.');
         return;
        }
        if(!pythonReport||!pythonReport.data_fresh||pythonReport.selection_epoch!==cycle.epoch||pythonReport.sample_count<500){
