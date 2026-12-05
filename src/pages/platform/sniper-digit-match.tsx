@@ -391,14 +391,14 @@ export default function SniperDigitMatchDashboard(){
            barrier:target.digit,idempotency_key:'sniper_'+crypto.randomUUID(),signal_id:'sniper_signal_'+crypto.randomUUID(),
            max_concurrent:Math.max(1,Math.min(5,Number(settingsRef.current.maxConcurrent)||1)),
            max_trades_per_session:sessionLimit})});
-         const outcome=await response.json() as {order_submitted?:boolean;contract_id?:string|number;order?:{order_id?:string;status?:string};buy_price?:number;payout?:number;proposal?:{ask_price?:number};message?:string};
+         const outcome=await response.json() as {order_submitted?:boolean;contract_id?:string|number;order?:{order_id?:string;status?:string};buy_price?:number;payout?:number;proposal?:{ask_price?:number};message?:string;detail?:string};
          if(!response.ok){
           pendingBuysRef.current.delete(buyReq);
           if(pendingBuysRef.current.size===0&&buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}
-          logEvent('buy_failed',{digit:target.digit,http_status:response.status,reason:outcome.message||'Python risk/execution rejected'});
+          logEvent('buy_failed',{digit:target.digit,http_status:response.status,reason:outcome.message||outcome.detail||'Python risk/execution rejected'});
           if(response.status>=500){markExecutionUncertain('Python execution service was interrupted · reconcile Deriv history before restarting.');return;}
           stop('Python risk/execution engine rejected this entry · no retry will be attempted.');
-          setError(outcome.message||'Python execution rejected the order.');
+          setError(outcome.message||outcome.detail||'Python execution rejected the order.');
           return;
          }
          const id=Number(outcome.contract_id),orderId=String(outcome.order?.order_id||'');
