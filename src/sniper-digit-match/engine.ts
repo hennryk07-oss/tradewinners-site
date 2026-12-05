@@ -45,6 +45,53 @@ export function normalizeSniperTicks(ticks: Array<{digit:number;epoch:number;quo
   return [...unique.values()].sort((a,b)=>a.epoch-b.epoch).slice(-maximum);
 }
 
+export type DigitEngineStage = 'digit-recognition'|'digit-processing'|'digit-processor'|'repetition-patterns'|'data-analysis'|'digit-picker-algorithms';
+export type DigitIntelligenceSnapshot = {
+  processedTicks:number;
+  frequencies:Array<{digit:SniperDigit;count:number;frequency:number;recentFrequency:number;score:number}>;
+  topCandidates:SniperDigit[];
+  repetitions:ReturnType<typeof analyzeRepetitions>;
+  stages:Record<DigitEngineStage,'complete'|'skipped'>;
+};
+
+/**
+ * Bounded background intelligence pipeline. It only ranks observed digits;
+ * its score is not a calibrated probability and never authorizes a purchase.
+ */
+export function runDigitIntelligencePipeline(
+  inputTicks:Array<{digit:number;epoch:number;quote:number}>,
+  maximum=1200
+):DigitIntelligenceSnapshot {
+  const ticks=normalizeSniperTicks(inputTicks,Math.min(1200,maximum));
+  const stages:Record<DigitEngineStage,'complete'|'skipped'>={
+    'digit-recognition':'skipped','digit-processing':'skipped','digit-processor':'skipped',
+    'repetition-patterns':'skipped','data-analysis':'skipped','digit-picker-algorithms':'skipped'
+  };
+  if(!ticks.length)return {processedTicks:0,frequencies:[],topCandidates:[],repetitions:analyzeRepetitions([]),stages};
+  // Recognition stage validates the already precision-normalized final digits.
+  const recognized=ticks.map(t=>t.digit).filter(d=>Number.isInteger(d)&&d>=0&&d<=9);
+  stages['digit-recognition']='complete';
+  // Processing stages operate on a capped rolling window, never an unbounded history.
+  const counts=Array(10).fill(0) as number[];
+  const recentCounts=Array(10).fill(0) as number[];
+  for(const digit of recognized)counts[digit]++;
+  const recent=recognized.slice(-Math.min(100,recognized.length));
+  for(const digit of recent)recentCounts[digit]++;
+  stages['digit-processing']='complete';
+  stages['digit-processor']='complete';
+  const repetitions=analyzeRepetitions(ticks);
+  stages['repetition-patterns']='complete';
+  const frequencies=DIGITS.map(digit=>{
+    const frequency=recognized.length?counts[digit]/recognized.length:0;
+    const recentFrequency=recent.length?recentCounts[digit]/recent.length:0;
+    return {digit,count:counts[digit],frequency,recentFrequency,score:0.55*frequency+0.45*recentFrequency};
+  });
+  stages['data-analysis']='complete';
+  frequencies.sort((a,b)=>b.score-a.score||b.frequency-a.frequency||a.digit-b.digit);
+  stages['digit-picker-algorithms']='complete';
+  return {processedTicks:recognized.length,frequencies,topCandidates:frequencies.slice(0,3).map(x=>x.digit),repetitions,stages};
+}
+
 export function analyzeRepetitions(ticks: Array<{digit:number;epoch:number;quote:number}>) {
   const digits = ticks.map(t=>t.digit);
   let latestRun = 0, longestRun = 0, run = 0, previous = -1;
@@ -71,13 +118,13 @@ export function analyzeSniperTargets(input:{
   ticks:SniperTick[]; proposals?:Partial<Record<SniperDigit,DigitProposal>>;
   mode?:TargetMode; minimumSamples?:number; maximumSamples?:number; maximumTargets?:number; symbol?:string; stake?:number; nowEpoch?:number;
 }):SniperAnalysis {
+  const intelligence=runDigitIntelligencePipeline(input.ticks,input.maximumSamples??700);
   const ticks=normalizeSniperTicks(input.ticks,input.maximumSamples??700);
   const mode=input.mode||'single';
   const minimum=input.minimumSamples??500;
-  const counts=Array(10).fill(0) as number[];
+  const counts=intelligence.frequencies.slice().sort((a,b)=>a.digit-b.digit).map(item=>item.count);
   const recentTicks=ticks.slice(-Math.min(100,ticks.length));
-  const recentCounts=Array(10).fill(0) as number[];
-  ticks.forEach(t=>counts[t.digit]++);recentTicks.forEach(t=>recentCounts[t.digit]++);
+  const recentCounts=intelligence.frequencies.slice().sort((a,b)=>a.digit-b.digit).map(item=>Math.round(item.recentFrequency*recentTicks.length));
   const split=Math.floor(ticks.length*0.7);
   const training=ticks.slice(0,split), holdout=ticks.slice(split);
   const trainingObservations=Math.max(0,training.length-1), holdoutObservations=Math.max(0,holdout.length-1);
@@ -112,14 +159,15 @@ export function analyzeSniperTargets(input:{
       trainingWins,trainingObservations,trainingRate,holdoutWins,holdoutObservations,holdoutRate,
       wilsonLowerBound:lower,breakEvenProbability,conservativeExpectedNet:expected,eligible,reason};
   });
-  rankings.sort((a,b)=>b.trainingRate-a.trainingRate || b.historicalFrequency-a.historicalFrequency || a.digit-b.digit);
+  const pickerScores=new Map(intelligence.frequencies.map(item=>[item.digit,item.score]));
+  rankings.sort((a,b)=>b.trainingRate-a.trainingRate || (pickerScores.get(b.digit)||0)-(pickerScores.get(a.digit)||0) || b.historicalFrequency-a.historicalFrequency || a.digit-b.digit);
   const maximum=Math.max(1,Math.min(3,input.maximumTargets??3));
   const requested=mode==='single'?1:mode==='two'?2:mode==='three'?3:maximum;
   const selectedTargets=rankings.filter(r=>r.eligible)
     .sort((a,b)=>(b.conservativeExpectedNet??-Infinity)-(a.conservativeExpectedNet??-Infinity))
     .slice(0,requested);
   return {sampleCount:ticks.length,latestDigit:ticks.length?ticks[ticks.length-1].digit:null,
-    latestDigits:ticks.slice(-20).map(t=>t.digit),rankings,selectedTargets,mode,repetitions:analyzeRepetitions(ticks)};
+    latestDigits:ticks.slice(-20).map(t=>t.digit),rankings,selectedTargets,mode,repetitions:intelligence.repetitions};
 }
 
 export type LiveForwardDigitStats={digit:SniperDigit;wins:number;observations:number;rate:number|null};
