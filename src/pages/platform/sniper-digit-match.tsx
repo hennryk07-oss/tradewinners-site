@@ -354,6 +354,7 @@ function SniperDigitMatchDashboardContent(){
          buyTimerRef.current=null;
         },35000);
         submittedCount++;
+       }
        if(submittedCount&&runningRef.current)setStatus('Deriv accepted '+submittedCount+' Digit Match purchase request(s) · awaiting broker contract confirmations.');
        else if(runningRef.current)stop('No target passed the final risk and quote checks · session stopped. No purchase was sent.');
       })();
