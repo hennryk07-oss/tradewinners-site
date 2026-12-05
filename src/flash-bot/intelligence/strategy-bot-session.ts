@@ -20,7 +20,7 @@ import { evaluateBackgroundLayers, type BackgroundLayerResult } from './backgrou
 import { type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
-import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 
 export type StrategyBotConfig = {
@@ -180,8 +180,6 @@ export class StrategyBotSession {
     private selectedMarket: string | null = null;
     private preferredMarket: string | null = null;
     private selectedContractType: string | null = null;
-    /** Last winning parity is only a tie-breaker; a clear live quote advantage can switch sides. */
-    private preferredParity: 'DIGITEVEN' | 'DIGITODD' | null = null;
     private marketCursor = 0;
     // Timestamp of the most recently accepted live tick; historical warm-up never sets this.
     private lastLiveTickAt = 0;
@@ -743,7 +741,7 @@ export class StrategyBotSession {
             }
             // Hard isolation: Rise/Fall may only ever request CALL and PUT.
             // Never allow a digit contract or an Over 2 barrier into this session.
-            if (this.strategyId === 'differs9' && (types.length !== 1 || types[0] !== 'DIGITDIFF' || Number(requests[0]?.barrier) !== 9 || Number(requests[0]?.duration) !== 1 || requests[0]?.duration_unit !== 't')) {
+            if (this.strategyId === 'differs9' && (requests.length !== 1 || String(requests[0]?.contract_type) !== 'DIGITDIFF' || Number(requests[0]?.barrier) !== 9 || Number(requests[0]?.duration) !== 1 || requests[0]?.duration_unit !== 't')) {
                 throw new Error('Diamond safety lock: only one-tick DIGITDIFF barrier 9 proposals are permitted.');
             }
             if (this.strategyId === 'parity') {
