@@ -58,6 +58,29 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
     });
 
+    it('locks Diamond to a live-entry Differs 9 contract with barrier 9', () => {
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, diagnosticEvidenceOnly: true };
+        const requests = buildStrategyProposalRequests('differs9', config);
+        expect(requests).toEqual([expect.objectContaining({
+            contract_type: 'DIGITDIFF', barrier: '9', duration: 1, duration_unit: 't',
+        })]);
+        expect(validateStrategyQuote('differs9', 'DIGITDIFF', quote('DIGITDIFF', {
+            underlying_symbol: 'R_100', barrier: '9',
+        }), config).valid).toBe(true);
+        expect(validateStrategyQuote('differs9', 'DIGITDIFF', quote('DIGITDIFF', {
+            underlying_symbol: 'R_100', barrier: '8',
+        }), config).valid).toBe(false);
+        const samples = Array.from({ length: 120 }, (_, index) => ({
+            quote: 100 + index * 0.01, epoch: now - 119 + index, digit: index % 10,
+        }));
+        const result = evaluateStrategyEngine('differs9', samples, {
+            DIGITDIFF: quote('DIGITDIFF', { underlying_symbol: 'R_100', barrier: '9' }),
+        }, config);
+        expect(result.candidate).toMatchObject({
+            strategyId: 'differs9', contractType: 'DIGITDIFF', digitBarrier: 9, durationTicks: 1,
+        });
+    });
+
     it('builds Rise/Fall CALL and PUT proposals without digit barriers', () => {
         const requests = buildStrategyProposalRequests('rise-fall', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
         expect(requests.map(item => item.contract_type)).toEqual(['CALL', 'PUT']);

@@ -57,6 +57,12 @@ export function buildDerivProposal(input: DerivProposalInput): Record<string, un
         request.barrier = String(barrier);
     }
 
+    if (input.contractType === 'DIGITDIFF') {
+        const barrier = input.barrier === undefined ? 9 : Number(input.barrier);
+        if (!Number.isInteger(barrier) || barrier !== 9) throw new Error('Diamond DIGITDIFF requires barrier 9.');
+        request.barrier = '9';
+    }
+
     if (input.contractType === 'EXPIRYRANGE' || input.contractType === 'EXPIRYMISS') {
         const lower = numericBarrier(input.barrier, 'Lower barrier');
         const upper = numericBarrier(input.barrier2, 'Upper barrier');
@@ -82,6 +88,11 @@ const STRATEGY_ADAPTERS: StrategyAdapter[] = [
     {
         strategyId: 'parity',
         supportedContractTypes: ['DIGITEVEN', 'DIGITODD'],
+        buildProposal: buildDerivProposal,
+    },
+    {
+        strategyId: 'differs9',
+        supportedContractTypes: ['DIGITDIFF'],
         buildProposal: buildDerivProposal,
     },
     {

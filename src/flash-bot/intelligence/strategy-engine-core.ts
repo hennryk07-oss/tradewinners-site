@@ -3,7 +3,7 @@ import { evaluateStrategyEvidence, type StrategyEvidence, type StrategyContractT
 import { buildDerivProposal, type DerivProposalInput } from './deriv-strategy-adapters';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 
-export type NewStrategyId = 'flash-combo' | 'over2' | 'parity' | 'rise-fall' | 'asian' | 'in-out';
+export type NewStrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out';
 export type StrategyQuote = {
     id?: string;
     streamed?: boolean;
@@ -63,6 +63,7 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'flash-combo': ['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'],
     over2: ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'],
     parity: ['DIGITEVEN', 'DIGITODD'],
+    differs9: ['DIGITDIFF'],
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
     'in-out': ['EXPIRYRANGE', 'EXPIRYMISS'],
@@ -72,6 +73,7 @@ export const DEFAULT_STRATEGY_DURATION: Record<NewStrategyId, number> = {
     'flash-combo': 1,
     over2: 1,
     parity: 1,
+    differs9: 1,
     'rise-fall': 1,
     asian: 5,
     'in-out': 5,
@@ -120,6 +122,7 @@ export function buildStrategyProposalRequests(
         config.barriers.lowerBarrier >= config.barriers.upperBarrier)) {
         throw new Error('In / Out requires explicit ascending lower and upper barrier offsets.');
     }
+    if (strategyId === 'differs9') return [buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITDIFF', stake: config.stake, currency: config.currency, durationTicks, barrier: 9 })];
     if (strategyId === 'over2') {
         if (config.flashMode === 'PAIRED') return [
             buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITOVER', stake: config.stake, currency: config.currency, durationTicks, barrier: 2 }),
@@ -186,6 +189,8 @@ export function validateStrategyQuote(
         if (contractType !== expectedType || !Number.isInteger(expectedBarrier) || expectedBarrier! < minBarrier || expectedBarrier! > maxBarrier || Number(quote.barrier) !== expectedBarrier || quote.barrier2 !== undefined) {
             return { valid: false, reason: 'Flash Over/Under proposal direction or barrier does not match the selected signal.' };
         }
+    } else if (strategyId === 'differs9' && contractType === 'DIGITDIFF') {
+        if ((expected.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId]) !== 1 || Number(quote.barrier) !== 9 || quote.barrier2 !== undefined) return { valid: false, reason: 'Diamond requires a one-tick DIGITDIFF quote with barrier 9.' };
     } else if (strategyId === 'over2' && (contractType === 'DIGITEVEN' || contractType === 'DIGITODD')) {
         if (quote.barrier !== undefined || quote.barrier2 !== undefined) return { valid: false, reason: 'Parity proposals must not include digit barriers.' };
     } else if (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') {
@@ -234,6 +239,7 @@ export function evaluateStrategyEngine(
         const evidence = evaluateStrategyEvidence({
             strategyId, contractType, samples, durationTicks, breakEvenProbability,
             ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashBarrier } : {}),
+            ...(strategyId === 'differs9' && contractType === 'DIGITDIFF' ? { digitBarrier: 9 } : {}),
             ...(strategyId === 'in-out' && config.barriers ? {
                 lowerBarrier: config.barriers.lowerBarrier,
                 upperBarrier: config.barriers.upperBarrier,
@@ -256,6 +262,7 @@ export function evaluateStrategyEngine(
             proposalId: quote.id!, askPrice: validation.cost, payout: validation.payout,
             breakEvenProbability, conservativeExpectedNet, evidence,
             ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashBarrier } : {}),
+            ...(strategyId === 'differs9' && contractType === 'DIGITDIFF' ? { digitBarrier: 9 } : {}),
             ...(strategyId === 'in-out' && config.barriers ? { barriers: config.barriers } : {}),
         });
     }
