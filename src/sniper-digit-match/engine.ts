@@ -32,11 +32,14 @@ export function recognizeLastDigit(quote: number, decimalPlaces: number): Sniper
 
 export function normalizeSniperTicks(ticks: Array<{digit:number;epoch:number;quote:number}>, maximum = 1200): SniperTick[] {
   if (!Number.isInteger(maximum) || maximum < 1) throw new Error('A positive rolling window is required.');
-  const unique = new Map<string, SniperTick>();
+  // The Python engine requires strictly increasing integer-second epochs.
+  // Deriv can stream more than one quote in the same second; retain the newest
+  // quote for that second so a valid market window is not rejected upstream.
+  const unique = new Map<number, SniperTick>();
   for (const tick of ticks) {
     if (Number.isInteger(tick.digit) && tick.digit >= 0 && tick.digit <= 9 &&
-      Number.isFinite(tick.epoch) && tick.epoch > 0 && Number.isFinite(tick.quote)) {
-      unique.set(String(tick.epoch) + ':' + String(tick.quote), { ...tick, digit: tick.digit as SniperDigit });
+      Number.isSafeInteger(tick.epoch) && tick.epoch > 0 && Number.isFinite(tick.quote)) {
+      unique.set(tick.epoch, { ...tick, digit: tick.digit as SniperDigit });
     }
   }
   return [...unique.values()].sort((a,b)=>a.epoch-b.epoch).slice(-maximum);
