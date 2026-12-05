@@ -273,7 +273,8 @@ export default function SniperDigitMatchDashboard(){
        }
       }
       const ranked=analyzeSniperTargets({ticks:ticksRef.current,mode:cfg.targetMode,minimumSamples:500,maximumSamples:Number(cfg.observationWindow)});
-      const digits=ranked.rankings.map(r=>r.digit);
+      // Demo exploration requests quotes for every digit so the independent Python ranking can choose among real, current broker prices. This is not a live-money signal.
+      const digits=accountRef.current?.account_type==='demo'?([0,1,2,3,4,5,6,7,8,9] as SniperDigit[]):ranked.rankings.map(r=>r.digit);
       if(!digits.length){setProposalEngineStatus('BLOCKED');const exhausted=recordUnqualifiedCycle('no_ranked_digits');if(exhausted)stop('Three bounded checks returned no ranked digits · session stopped. No purchase was sent.');else setStatus('No ranked digits in this evidence window · bounded check '+scanBudgetRef.current.consecutiveNoSignalCycles+'/3.');}
       if(digits.length){const cycle:ProposalCycle={digits,pending:new Set(),proposals:{},epoch};cycleRef.current=cycle;setProposalEngineStatus('CHECKING');
        if(proposalTimerRef.current!==null)window.clearTimeout(proposalTimerRef.current);
@@ -292,9 +293,16 @@ export default function SniperDigitMatchDashboard(){
      if(cycle.pending.size===0){
       cycleRef.current=null;setProposalEngineStatus('READY');if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}
       const result=analyzeSniperTargets({ticks:ticksRef.current,proposals:cycle.proposals,mode:settingsRef.current.targetMode,minimumSamples:500,maximumSamples:Number(settingsRef.current.observationWindow),symbol:settingsRef.current.symbol,stake:Number(settingsRef.current.stake)});
-      const candidateTargets=settingsRef.current.autoTargetSelection
-       ?result.selectedTargets
-       :result.rankings.filter(item=>settingsRef.current.manualTargets.includes(item.digit)&&item.eligible);
+      const demoAccount=accountRef.current?.account_type==='demo';
+      const demoTargetLimit=settingsRef.current.targetMode==='single'?1:settingsRef.current.targetMode==='two'?2:settingsRef.current.targetMode==='three'?3:3;
+      // Demo mode is a controlled execution test: require a fresh, exact broker quote and fresh Python ranking,
+      // but do not pretend a historical holdout threshold proves a predictive edge.
+      const candidateTargets=demoAccount
+       ?(settingsRef.current.autoTargetSelection
+          ?result.rankings.filter(item=>item.breakEvenProbability!==null).sort((a,b)=>b.trainingRate-a.trainingRate||b.historicalFrequency-a.historicalFrequency).slice(0,demoTargetLimit)
+          :result.rankings.filter(item=>settingsRef.current.manualTargets.includes(item.digit)&&item.breakEvenProbability!==null))
+       :settingsRef.current.autoTargetSelection?result.selectedTargets
+          :result.rankings.filter(item=>settingsRef.current.manualTargets.includes(item.digit)&&item.eligible);
       setAnalysis({...result,selectedTargets:candidateTargets});
       if(!candidateTargets.length){
        setProposalEngineStatus('BLOCKED');
@@ -475,7 +483,7 @@ export default function SniperDigitMatchDashboard(){
   if(executionUncertainRef.current){setError('Execution is locked until you verify Deriv contract history and acknowledge reconciliation.');return;}
   if(pendingBuysRef.current.size>0){setError('An earlier purchase is unconfirmed. Reconcile Deriv contract history before restarting.');return;}
   if(contractsRef.current.size>0){setError('Wait for every open contract to settle before starting a new session.');return;}
-  if(accountMode==='real'){setError('Real-account trading is locked until the isolated Demo integration tests pass. Select Demo for now.');return;}
+  if(accountMode!=='demo'||account.account_type!=='demo'){setError('This ranked-target workflow is Demo-only. Select and connect a Deriv Demo account.');return;}
   if(!contractAvailableRef.current){setError('Deriv has not confirmed DIGITMATCH availability for this market.');return;}
   if(ticksRef.current.length<500){setError('Waiting for at least 500 verified market ticks. Current evidence: '+ticksRef.current.length+'/500. The bot will not start an endless analysis session.');setStatus('Market history is incomplete · wait for 500 verified ticks, then press START BOT.');return;}
   if(!Number.isFinite(Number(stake))||Number(stake)<=0||Number(stake)>1000){setError('Enter a valid stake between 0 and 1,000.');return;}
@@ -546,13 +554,13 @@ export default function SniperDigitMatchDashboard(){
   {error&&<p role="alert" style={{padding:12,background:'#51242b',borderRadius:10,color:'#ffd8dc'}}>{error}</p>}
   {accountMode==='real'&&<p style={{padding:12,background:'#46391e',borderRadius:10}}>Real-account execution remains locked pending isolated Demo integration validation.</p>}
   <section className="s7-sniper-ai__metrics">
-   {[[ 'ACCOUNT',account?.account_id||'—'],['BALANCE',balance===null?'—':balance.toFixed(2)+' '+currency],['LIVE DIGIT',analysis.latestDigit??tickDigits[tickDigits.length-1]??'—'],['QUALIFIED TARGETS',analysis.selectedTargets.map(x=>x.digit).join(' · ')||'—'],['OPEN CONTRACTS',trades.length],['ACTUAL NET P/L',net.toFixed(2)+' '+currency]].map(([k,v])=><div key={String(k)} style={{padding:14,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43',minWidth:0}}><small style={{opacity:.7}}>{k}</small><div style={{fontSize:20,fontWeight:700,marginTop:6,overflowWrap:'anywhere',color:k==='ACTUAL NET P/L'?(net>=0?'#64e3a8':'#ff7d87'):undefined}}>{v}</div></div>)}
+   {[[ 'ACCOUNT',account?.account_id||'—'],['BALANCE',balance===null?'—':balance.toFixed(2)+' '+currency],['LIVE DIGIT',analysis.latestDigit??tickDigits[tickDigits.length-1]??'—'],['DEMO RANKED TARGETS',analysis.selectedTargets.map(x=>x.digit).join(' · ')||'—'],['OPEN CONTRACTS',trades.length],['ACTUAL NET P/L',net.toFixed(2)+' '+currency]].map(([k,v])=><div key={String(k)} style={{padding:14,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43',minWidth:0}}><small style={{opacity:.7}}>{k}</small><div style={{fontSize:20,fontWeight:700,marginTop:6,overflowWrap:'anywhere',color:k==='ACTUAL NET P/L'?(net>=0?'#64e3a8':'#ff7d87'):undefined}}>{v}</div></div>)}
   </section>
   <section className="s7-sniper-ai__analysis" aria-live="polite">
    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}><div><small>LIVE ENGINE · ONLY ANALYSIS PANEL</small><h2 style={{margin:'5px 0'}}>SNIPER TARGET ANALYSIS ENGINE</h2></div><b>{analysis.sampleCount} / 500+ verified ticks</b></div>
    <div style={{display:'grid',gridTemplateColumns:'repeat(10,minmax(0,1fr))',gap:6,margin:'16px 0'}}>{Array.from({length:10},(_,d)=>{const r=ranked.find(x=>x.digit===d),selected=analysis.selectedTargets.some(x=>x.digit===d);return <div key={d} style={{padding:'9px 2px',textAlign:'center',border:'1px solid '+(selected?'#38bdf8':'#ffffff22'),borderRadius:9,background:selected?'#16466a':'#173e60'}}><b style={{display:'block',fontSize:18}}>{d}</b><small>{r?(r.historicalFrequency*100).toFixed(1)+'%':'—'}</small></div>;})}</div>
-   <div style={{padding:14,borderRadius:10,background:'#0d2944',display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><div><small>QUALIFIED DIGIT MATCH TARGETS</small><div style={{fontSize:26,fontWeight:800,color:'#bae6fd'}}>{analysis.selectedTargets.length?analysis.selectedTargets.map(x=>x.digit).join(' · '):'—'}</div></div><div style={{textAlign:'right'}}><small>LIVE TICK FEED</small><div style={{fontWeight:700}}>{feedState==='LIVE'?'LIVE':feedState==='STALLED'?'STALLED':feedState==='ERROR'?'ERROR':connected?'WAITING FOR TICKS':'DISCONNECTED'}</div></div></div>
-   <p style={{fontSize:12,opacity:.72,marginBottom:0}}>Targets require independent evidence, fresh Deriv quotes and risk validation. No predictive signal alone can place a purchase.</p>
+   <div style={{padding:14,borderRadius:10,background:'#0d2944',display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><div><small>DEMO RANKED DIGIT MATCH TARGETS</small><div style={{fontSize:26,fontWeight:800,color:'#bae6fd'}}>{analysis.selectedTargets.length?analysis.selectedTargets.map(x=>x.digit).join(' · '):'—'}</div></div><div style={{textAlign:'right'}}><small>LIVE TICK FEED</small><div style={{fontWeight:700}}>{feedState==='LIVE'?'LIVE':feedState==='STALLED'?'STALLED':feedState==='ERROR'?'ERROR':connected?'WAITING FOR TICKS':'DISCONNECTED'}</div></div></div>
+   <p style={{fontSize:12,opacity:.72,marginBottom:0}}>Demo targets are ranked candidates, not proven predictions. Each purchase still requires a fresh Deriv quote, Python cross-check and risk validation.</p>
   </section>
   <section className="s7-sniper-ai__results">
    <div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43'}}><h2 style={{fontSize:16,marginTop:0}}>BROKER-CONFIRMED ACTIVE DIGIT MATCH CONTRACTS · {trades.length}</h2>{trades.length?trades.map(t=><p key={t.contractId}>#{t.contractId} · digit {t.digit} · stake {t.stake.toFixed(2)} · payout {t.payout.toFixed(2)}</p>):<p style={{fontSize:12,opacity:.7}}>No active contracts. Confirmed purchases appear here until settlement.</p>}</div>
