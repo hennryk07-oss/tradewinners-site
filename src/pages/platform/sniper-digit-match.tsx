@@ -16,7 +16,7 @@ const emptyAnalysis=():SniperAnalysis=>({sampleCount:0,latestDigit:null,latestDi
 const field:React.CSSProperties={width:'100%',padding:'11px 12px',marginTop:6,borderRadius:10,border:'1px solid #ffffff30',background:'#101c2e',color:'#f7fbff',fontSize:14};
 const button:React.CSSProperties={padding:'12px 20px',border:0,borderRadius:10,fontWeight:800,cursor:'pointer',color:'#fff',background:'#0284c7'};
 
-export default function SniperDigitMatchDashboard(){
+function SniperDigitMatchDashboardContent(){
  const [accountMode,setAccountMode]=useState<'demo'|'real'>('demo');
  const [account,setAccount]=useState<DerivAccount|null>(null);
  const [symbol,setSymbol]=useState('1HZ10V');
@@ -574,4 +574,26 @@ export default function SniperDigitMatchDashboard(){
    <footer className='smart-trader__footer'><span>SEVEN 7 · SNIPER MATCHES</span><span>DEMO EXECUTION ONLY</span><p>Stop blocks new orders. Open contracts remain monitored until Deriv confirms settlement.</p></footer>
   </main>
  );
+}
+
+
+type SniperDashboardBoundaryState={error:Error|null};
+class SniperDashboardErrorBoundary extends React.Component<React.PropsWithChildren,SniperDashboardBoundaryState>{
+ state:SniperDashboardBoundaryState={error:null};
+ static getDerivedStateFromError(error:Error):SniperDashboardBoundaryState{return {error};}
+ componentDidCatch(error:Error,info:React.ErrorInfo){console.error('[Sniper Matches] Dashboard render failed after an interaction.',error,info.componentStack);}
+ render(){
+  if(this.state.error){
+   return <main className='smart-trader sniper-smart-trader' role='alert' style={{minHeight:'60vh',padding:24,color:'#172033',background:'#f7f9fc'}}>
+    <h1>Sniper Matches paused safely</h1>
+    <p>The dashboard encountered a display error. No new purchase can be initiated from this screen.</p>
+    <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',padding:12,borderRadius:10,background:'#fff',border:'1px solid #dce5ef'}}>{this.state.error.message}</pre>
+    <button type='button' onClick={()=>window.location.reload()} style={{padding:'12px 18px',border:0,borderRadius:10,background:'#4338ca',color:'#fff',fontWeight:800}}>Reload Sniper Matches</button>
+   </main>;
+  }
+  return this.props.children;
+ }
+}
+export default function SniperDigitMatchDashboard(){
+ return <SniperDashboardErrorBoundary><SniperDigitMatchDashboardContent/></SniperDashboardErrorBoundary>;
 }
