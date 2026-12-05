@@ -75,6 +75,7 @@ export default function SniperDigitMatchDashboard(){
  const subscriptionRef=useRef('');
  const activeMarketRef=useRef('');
  const lastTickAtRef=useRef(0);
+ const marketRequestTimersRef=useRef(new Map<number,number>());
  const lastTickRecoveryAtRef=useRef(0);
  const availableBalanceRef=useRef<number|null>(null);
  const tradesPlacedRef=useRef(0);
@@ -105,6 +106,8 @@ export default function SniperDigitMatchDashboard(){
   if(meta)reqTypeRef.current.set(req_id,meta);
   try{ws.send(JSON.stringify({...payload,req_id}));return req_id;}catch{reqTypeRef.current.delete(req_id);return null;}
  },[]);
+ const clearMarketRequestTimer=(id:number)=>{const timer=marketRequestTimersRef.current.get(id);if(timer!==undefined){window.clearTimeout(timer);marketRequestTimersRef.current.delete(id);}};
+ const trackMarketRequest=(id:number|null,type:'history'|'contracts',market:string)=>{if(id===null)return;const timer=window.setTimeout(()=>{if(reqTypeRef.current.get(id)?.type!==type)return;reqTypeRef.current.delete(id);marketRequestTimersRef.current.delete(id);if(type==='history'){setError('Market history request timed out. Live ticks will continue, but START stays unavailable until 500 verified ticks are collected.');setStatus('Market history timed out · collecting verified live ticks '+ticksRef.current.length+'/500.');}else{contractAvailableRef.current=false;setContractAvailable(false);setError('Deriv did not confirm DIGITMATCH availability within 10 seconds. Reconnect before starting.');setStatus('Contract availability check timed out · no trades can be placed.');}},10000);marketRequestTimersRef.current.set(id,timer);};
 
  const stop=(reason:string,sessionAction:'stop'|'emergency-stop'='stop')=>{
   const wasRunning=runningRef.current;
@@ -121,6 +124,7 @@ export default function SniperDigitMatchDashboard(){
   cycleRef.current=null;
   if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}
   for(const id of [...reqTypeRef.current.keys()]){const type=reqTypeRef.current.get(id)?.type;if(type==='proposal')reqTypeRef.current.delete(id);}
+  for(const [id,meta] of reqTypeRef.current){if(meta.type==='history'||meta.type==='contracts'||meta.type==='ticks'){clearMarketRequestTimer(id);reqTypeRef.current.delete(id);}}
  };
 
  const markExecutionUncertain=(reason:string)=>{
@@ -140,9 +144,11 @@ export default function SniperDigitMatchDashboard(){
   subscriptionRef.current='';activeMarketRef.current=market;
   lastTickAtRef.current=Date.now();lastTickRecoveryAtRef.current=0;setFeedState('WAITING');
   ticksRef.current=[];tickSequenceRef.current=0;forwardTrackerRef.current.reset();setForwardStats(forwardTrackerRef.current.snapshot());setTickDigits([]);setLatestQuote('');setAnalysis(emptyAnalysis());setContractAvailable(false);contractAvailableRef.current=false;
-  send({ticks_history:market,count:Number(settingsRef.current.observationWindow),end:'latest',style:'ticks'},{type:'history',market});
+  const historyRequest=send({ticks_history:market,count:Number(settingsRef.current.observationWindow),end:'latest',style:'ticks'},{type:'history',market});
+  trackMarketRequest(historyRequest,'history',market);
   send({ticks:market,subscribe:1},{type:'ticks',market});
-  send({contracts_for:market},{type:'contracts',market});
+  const contractsRequest=send({contracts_for:market},{type:'contracts',market});
+  trackMarketRequest(contractsRequest,'contracts',market);
   setStatus('Loading a bounded 700-tick history and checking DIGITMATCH availability…');
  };
 
@@ -173,11 +179,12 @@ export default function SniperDigitMatchDashboard(){
    ws.onmessage=event=>{
     if(socketRef.current!==ws)return;
     let message:any;try{message=JSON.parse(String(event.data));}catch{return;}
-    if(message.error){const req=Number(message.req_id),meta=reqTypeRef.current.get(req);reqTypeRef.current.delete(req);
+    if(message.error){const req=Number(message.req_id),meta=reqTypeRef.current.get(req);clearMarketRequestTimer(req);reqTypeRef.current.delete(req);
      if(meta?.type==='proposal'&&cycleRef.current){const cycle=cycleRef.current;cycle.pending.delete(req);if(cycle.pending.size===0){cycleRef.current=null;if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}setProposalEngineStatus('BLOCKED');const exhausted=recordUnqualifiedCycle('proposal_rejected');if(exhausted)stop('Three bounded target checks were rejected by Deriv · session stopped. No purchase was sent.');else setStatus('Deriv rejected the target quotes · bounded check '+scanBudgetRef.current.consecutiveNoSignalCycles+'/3.');}else setStatus('A target quote was rejected · checking remaining quotes.');return;}
      if(meta?.type==='buy'){pendingBuysRef.current.delete(req);if(pendingBuysRef.current.size===0&&buyTimerRef.current!==null){window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;}logEvent('buy_failed',{digit:meta.digit,error:message.error.message||'Deriv rejected purchase'});stop('Deriv rejected a purchase. No retry will be attempted automatically.');setError(message.error.message||'Purchase rejected.');return;}
      if(meta?.type==='ticks'){setFeedState('ERROR');setStatus('Deriv rejected the live tick subscription · check the selected market and reconnect.');setError(message.error.message||'Live tick subscription rejected.');return;}
-     if(meta?.type==='contracts'){setContractAvailable(false);setStatus('Deriv contract availability could not be verified.');return;}
+     if(meta?.type==='contracts'){contractAvailableRef.current=false;setContractAvailable(false);setStatus('Deriv contract availability could not be verified · no trades can be placed.');setError(message.error.message||'Contract availability check failed.');return;}
+     if(meta?.type==='history'){setStatus('Market history request failed · waiting for live ticks.');setError(message.error.message||'Market history request failed.');return;}
      setError(message.error.message||'Deriv request failed.');return;
     }
     const req=Number(message.req_id),meta=reqTypeRef.current.get(req);
@@ -186,7 +193,7 @@ export default function SniperDigitMatchDashboard(){
      if(message.balance.currency){currencyRef.current=String(message.balance.currency);setCurrency(currencyRef.current);}
     }
     if(message.msg_type==='contracts_for'&&meta?.type==='contracts'){
-     reqTypeRef.current.delete(req);
+     clearMarketRequestTimer(req);reqTypeRef.current.delete(req);
      if(meta.market!==settingsRef.current.symbol)return;
      const contracts=message.contracts_for?.available||[];
      const available=supportsOneTickDigitMatch(contracts);
@@ -194,10 +201,10 @@ export default function SniperDigitMatchDashboard(){
      if(!available)setStatus('DIGITMATCH is unavailable for this market. No trade will be sent.');
     }
     if(message.msg_type==='history'&&message.history&&meta?.type==='history'){
-     reqTypeRef.current.delete(req);
+     clearMarketRequestTimer(req);reqTypeRef.current.delete(req);
      if(meta.market!==settingsRef.current.symbol)return;
      const prices=message.history.prices||[],times=message.history.times||[],precision=Number(message.pip_size);
-     if(!Number.isInteger(precision)||precision<0||precision>10)return;
+     if(!Number.isInteger(precision)||precision<0||precision>10){setError('Deriv returned invalid tick precision for this market. Reconnect to retry the history request.');setStatus('Market history response was invalid · no analysis will run on malformed data.');return;}
      const samples:SniperTick[]=[];
      for(let i=0;i<Math.min(prices.length,times.length);i++){
       const quote=Number(prices[i]),epoch=Number(times[i]);if(!Number.isFinite(quote)||!Number.isFinite(epoch))continue;
@@ -206,7 +213,8 @@ export default function SniperDigitMatchDashboard(){
      ticksRef.current=normalizeSniperTicks([...samples,...ticksRef.current],1200);
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));
      if(ticksRef.current.length)setLatestQuote(String(prices[prices.length-1]));
-     setStatus(ticksRef.current.length+' historical ticks loaded · waiting for the live tick stream.');
+     setError('');
+     setStatus(ticksRef.current.length+' verified historical ticks loaded · collecting live ticks '+ticksRef.current.length+'/500.');
     }
     if(message.msg_type==='tick'&&message.tick){
      const tick=message.tick;
@@ -224,6 +232,7 @@ export default function SniperDigitMatchDashboard(){
      lastTickAtRef.current=Date.now();setFeedState('LIVE');
      tickSequenceRef.current++;setForwardStats(forwardTrackerRef.current.observe(digit,tickSequenceRef.current));
      ticksRef.current=normalizeSniperTicks([...ticksRef.current,sample],1200);
+     if(!runningRef.current)setStatus('Live feed active · '+ticksRef.current.length+'/500 verified ticks collected · '+(contractAvailableRef.current?'DIGITMATCH confirmed':'checking DIGITMATCH availability')+'.');
      setTickDigits(ticksRef.current.slice(-24).map(t=>t.digit));setLatestQuote(String(quote));
      const liveRanking=analyzeSniperTargets({ticks:ticksRef.current,mode:settingsRef.current.targetMode,minimumSamples:500,maximumSamples:Number(settingsRef.current.observationWindow)});
      setAnalysis(previous=>{
@@ -239,6 +248,7 @@ export default function SniperDigitMatchDashboard(){
      if(runningRef.current&&contractAvailableRef.current&&ticksRef.current.length>=500&&
        ticksRef.current.length>=500&&epoch-lastAnalysisEpochRef.current>=30&&!cycleRef.current){
       lastAnalysisEpochRef.current=epoch;
+      setStatus('Analyzing market · evaluating '+ticksRef.current.length+' verified ticks and checking fresh Digit Match quotes.');
       if(epoch-lastPythonObservationEpochRef.current>=30){
        lastPythonObservationEpochRef.current=epoch;
        const selected=accountRef.current,token=tokenRef.current;
@@ -503,12 +513,13 @@ export default function SniperDigitMatchDashboard(){
  const ranked=analysis.rankings;
  const wins=history.filter(t=>t.profit>0).length,losses=history.filter(t=>t.profit<0).length;
 
- return <main style={{maxWidth:1100,margin:'0 auto',padding:'28px 18px 48px',color:'var(--text-general,#f5f7fa)'}}>
-  <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
-   <div><Link to="/" style={{color:'inherit'}}>← SEVEN 7</Link><h1 style={{margin:'12px 0 4px'}}>🎯 SNIPER DIGIT MATCH</h1><p style={{margin:0,opacity:.75}}>Speed Bot workspace · broker-validated Digit Match execution</p></div>
-   <span style={{padding:'8px 12px',borderRadius:20,background:connected?'#123d2a':'#49351a'}}>{connected?'DERIV CONNECTED':'DISCONNECTED'}</span>
+ return <main className="s7-sniper-ai">
+  <header className="s7-sniper-ai__hero">
+   <div><Link to="/" className="s7-sniper-ai__back">← SEVEN 7 PLATFORM</Link><small className="s7-sniper-ai__eyebrow">SEVEN 7 · AI TRADING WORKSPACE</small><h1>SNIPER DIGIT MATCH</h1><p>Live Deriv market intelligence · verified Digit Match execution</p></div>
+   <span className={'s7-sniper-ai__connection '+(connected?'is-live':'')}>{connected?'● DERIV CONNECTED':'○ DISCONNECTED'}</span>
   </header>
-  <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginTop:22}}>
+  <section className="s7-sniper-ai__stage" aria-live="polite"><div className="s7-sniper-ai__orbit"><i/></div><div className="s7-sniper-ai__core">AI</div><div><small>SNIPER AI · LIVE MARKET STATUS</small><h2>{feedState==='LIVE'?'LIVE DIGIT ANALYSIS':feedState==='STALLED'?'LIVE FEED STALLED':feedState==='ERROR'?'CONNECTION ERROR':connected?'WAITING FOR VERIFIED TICKS':'CONNECTING TO DERIV'}</h2><p>{status}</p></div><strong className={'s7-sniper-ai__feed '+(feedState==='LIVE'?'is-live':'')}>{feedState==='LIVE'?'LIVE':feedState==='STALLED'?'STALLED':feedState==='ERROR'?'ERROR':connected?'WAITING':'OFFLINE'}</strong></section>
+  <section className="s7-sniper-ai__settings">
    <label>Account mode<select value={accountMode} disabled={running||trades.length>0||pendingBuysRef.current.size>0} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')} style={field}><option value="demo">Demo</option><option value="real">Real (locked)</option></select></label>
    <label>Market<select value={symbol} disabled={running} onChange={e=>setSymbol(e.target.value)} style={field}>{SNIPER_MARKETS.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
    <label>Stake per contract<input type="number" min="0.35" step="0.01" value={stake} disabled={running} onChange={e=>setStake(e.target.value)} style={field}/></label>
@@ -519,13 +530,13 @@ export default function SniperDigitMatchDashboard(){
    <label>Evidence window<select value={observationWindow} disabled={running} onChange={e=>setObservationWindow(e.target.value)} style={field}>{['500','700','1000'].map(v=><option key={v}>{v} ticks</option>)}</select></label>
    <label>Max trades/session<select value={maxTradesPerSession} disabled={running} onChange={e=>setMaxTradesPerSession(e.target.value)} style={field}>{['5','10','20','50'].map(v=><option key={v}>{v}</option>)}</select></label>
   </section>
-  <div style={{display:'flex',gap:18,flexWrap:'wrap',margin:'14px 0',fontSize:13}}>
+  <div className="s7-sniper-ai__toggles">
    <label><input type="checkbox" checked={autoTargetSelection} disabled={running} onChange={e=>{setAutoTargetSelection(e.target.checked);setAnalysis(old=>({...old,selectedTargets:[]}));}}/> Automatic target selection</label>
    <label><input type="checkbox" checked={autoExecution} disabled={running} onChange={e=>setAutoExecution(e.target.checked)}/> Automatic execution</label>
    {!autoTargetSelection&&<span>Manual digits: {([0,1,2,3,4,5,6,7,8,9] as SniperDigit[]).map(d=><label key={d} style={{marginRight:8}}><input type="checkbox" checked={manualTargets.includes(d)} disabled={running} onChange={()=>setManualTargets(old=>old.includes(d)?old.filter(x=>x!==d):[...old,d])}/>{d}</label>)}</span>}
   </div>
-  <p style={{opacity:.8,fontSize:13}}>Account: {account?.account_id||'Not connected'} · {status}</p>
-  <div style={{display:'flex',gap:10,flexWrap:'wrap',margin:'16px 0'}}>
+  <div className="s7-sniper-ai__account-line">Account: {account?.account_id||'Not connected'} · {status}</div>
+  <div className="s7-sniper-ai__actions">
    <button style={button} disabled={!connected||running||emergencyStopped} onClick={()=>void start()}>START BOT</button>
    <button style={{...button,background:'#a32132'}} onClick={stopButton}>STOP</button>
    <button style={{...button,background:'#7f1529'}} onClick={emergencyStopButton}>EMERGENCY STOP</button>
@@ -534,16 +545,16 @@ export default function SniperDigitMatchDashboard(){
   </div>
   {error&&<p role="alert" style={{padding:12,background:'#51242b',borderRadius:10,color:'#ffd8dc'}}>{error}</p>}
   {accountMode==='real'&&<p style={{padding:12,background:'#46391e',borderRadius:10}}>Real-account execution remains locked pending isolated Demo integration validation.</p>}
-  <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:10,margin:'20px 0'}}>
+  <section className="s7-sniper-ai__metrics">
    {[[ 'ACCOUNT',account?.account_id||'—'],['BALANCE',balance===null?'—':balance.toFixed(2)+' '+currency],['LIVE DIGIT',analysis.latestDigit??tickDigits[tickDigits.length-1]??'—'],['QUALIFIED TARGETS',analysis.selectedTargets.map(x=>x.digit).join(' · ')||'—'],['OPEN CONTRACTS',trades.length],['ACTUAL NET P/L',net.toFixed(2)+' '+currency]].map(([k,v])=><div key={String(k)} style={{padding:14,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43',minWidth:0}}><small style={{opacity:.7}}>{k}</small><div style={{fontSize:20,fontWeight:700,marginTop:6,overflowWrap:'anywhere',color:k==='ACTUAL NET P/L'?(net>=0?'#64e3a8':'#ff7d87'):undefined}}>{v}</div></div>)}
   </section>
-  <section aria-live="polite" style={{padding:18,border:'1px solid #38bdf866',borderRadius:14,background:'linear-gradient(145deg,#123e66,#123454)',marginTop:18}}>
+  <section className="s7-sniper-ai__analysis" aria-live="polite">
    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}><div><small>LIVE ENGINE · ONLY ANALYSIS PANEL</small><h2 style={{margin:'5px 0'}}>SNIPER TARGET ANALYSIS ENGINE</h2></div><b>{analysis.sampleCount} / 500+ verified ticks</b></div>
    <div style={{display:'grid',gridTemplateColumns:'repeat(10,minmax(0,1fr))',gap:6,margin:'16px 0'}}>{Array.from({length:10},(_,d)=>{const r=ranked.find(x=>x.digit===d),selected=analysis.selectedTargets.some(x=>x.digit===d);return <div key={d} style={{padding:'9px 2px',textAlign:'center',border:'1px solid '+(selected?'#38bdf8':'#ffffff22'),borderRadius:9,background:selected?'#16466a':'#173e60'}}><b style={{display:'block',fontSize:18}}>{d}</b><small>{r?(r.historicalFrequency*100).toFixed(1)+'%':'—'}</small></div>;})}</div>
    <div style={{padding:14,borderRadius:10,background:'#0d2944',display:'flex',justifyContent:'space-between',gap:10,flexWrap:'wrap'}}><div><small>QUALIFIED DIGIT MATCH TARGETS</small><div style={{fontSize:26,fontWeight:800,color:'#bae6fd'}}>{analysis.selectedTargets.length?analysis.selectedTargets.map(x=>x.digit).join(' · '):'—'}</div></div><div style={{textAlign:'right'}}><small>LIVE TICK FEED</small><div style={{fontWeight:700}}>{feedState==='LIVE'?'LIVE':feedState==='STALLED'?'STALLED':feedState==='ERROR'?'ERROR':connected?'WAITING FOR TICKS':'DISCONNECTED'}</div></div></div>
    <p style={{fontSize:12,opacity:.72,marginBottom:0}}>Targets require independent evidence, fresh Deriv quotes and risk validation. No predictive signal alone can place a purchase.</p>
   </section>
-  <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(260px,1fr))',gap:12,marginTop:16}}>
+  <section className="s7-sniper-ai__results">
    <div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43'}}><h2 style={{fontSize:16,marginTop:0}}>BROKER-CONFIRMED ACTIVE DIGIT MATCH CONTRACTS · {trades.length}</h2>{trades.length?trades.map(t=><p key={t.contractId}>#{t.contractId} · digit {t.digit} · stake {t.stake.toFixed(2)} · payout {t.payout.toFixed(2)}</p>):<p style={{fontSize:12,opacity:.7}}>No active contracts. Confirmed purchases appear here until settlement.</p>}</div>
    <div style={{padding:16,border:'1px solid #ffffff22',borderRadius:12,background:'#122b43'}}><h2 style={{fontSize:16,marginTop:0}}>SETTLED RESULTS</h2><p>Wins <b style={{color:'#64e3a8'}}>{wins}</b> · Losses <b style={{color:'#ff7d87'}}>{losses}</b></p>{history.slice(0,6).map(t=><p key={t.contractId}>#{t.contractId} · {t.status} · <b style={{color:t.profit>=0?'#64e3a8':'#ff7d87'}}>{t.profit.toFixed(2)} {currency}</b></p>)}</div>
   </section>

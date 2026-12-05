@@ -4,3 +4,47 @@
 
 /* Speed Bot-inspired compact Matches workspace; keep only the Sniper Target Analysis engine visible. */
 .s7-sniper--speed-layout{max-width:1100px;padding:28px 18px 48px}.s7-sniper--speed-layout .s7-sniper__header{align-items:flex-start}.s7-sniper--speed-layout .s7-sniper__settings{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));background:#102b46;border-radius:12px}.s7-sniper--speed-layout .s7-sniper__actions{margin:16px 0}.s7-sniper--speed-layout .s7-sniper__metrics>div{background:#123454;border-radius:12px}.s7-sniper__engine-panel{border-color:#38bdf866;background:linear-gradient(145deg,#123e66,#123454)}.s7-sniper__engine-panel .s7-sniper__panel-title h2{color:#bae6fd}
+
+
+/* SEVEN 7 AI workspace treatment for Sniper Digit Match. */
+.s7-sniper-ai{max-width:1180px;margin:0 auto;padding:24px 18px 48px;color:#17233a;background:#f4f7fb;border-radius:22px;font-family:inherit}
+.s7-sniper-ai__hero{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;padding:24px 26px;border-radius:18px;background:linear-gradient(125deg,#172b4d,#244f83 58%,#3569a4);color:#fff;box-shadow:0 12px 30px #203a5a20}
+.s7-sniper-ai__back{display:inline-block;color:#dbeafe;text-decoration:none;font-size:12px;font-weight:800}
+.s7-sniper-ai__eyebrow{display:block;margin-top:17px;color:#b9d7ff;font-size:10px;font-weight:900;letter-spacing:1.7px}
+.s7-sniper-ai__hero h1{margin:6px 0;font-size:clamp(24px,4vw,34px);letter-spacing:.2px}
+.s7-sniper-ai__hero p{margin:0;color:#dbeafe;font-size:13px}
+.s7-sniper-ai__connection{padding:9px 13px;border-radius:30px;background:#533b25;color:#ffe3b0;font-size:11px;font-weight:900;white-space:nowrap}
+.s7-sniper-ai__connection.is-live{background:#d9fbe9;color:#12623d}
+.s7-sniper-ai__stage{position:relative;display:flex;align-items:center;gap:17px;min-height:112px;margin:16px 0;padding:19px 22px;overflow:hidden;border:1px solid #d6e2f2;border-radius:17px;background:radial-gradient(circle at 14% 50%,#e7f0ff 0,#f6f9ff 42%,#fff 100%);color:#17233a}
+.s7-sniper-ai__orbit{position:absolute;left:25px;top:50%;width:78px;height:78px;margin-top:-39px;border:2px solid #c7d8f7;border-radius:50%;animation:s7SniperOrbit 8s linear infinite}
+.s7-sniper-ai__orbit i{position:absolute;top:5px;left:9px;width:9px;height:9px;border-radius:50%;background:#3977c8;box-shadow:0 0 12px #3977c8}
+.s7-sniper-ai__core{z-index:1;display:grid;place-items:center;flex:none;width:52px;height:52px;margin-left:13px;border-radius:50%;background:linear-gradient(145deg,#245b9d,#6a91d0);color:#fff;font-size:18px;font-weight:900;box-shadow:0 0 0 7px #e0ebfa}
+.s7-sniper-ai__stage>div:nth-of-type(3){min-width:0;flex:1}
+.s7-sniper-ai__stage small{font-size:10px;font-weight:900;letter-spacing:1px;color:#59708d}
+.s7-sniper-ai__stage h2{margin:4px 0;font-size:16px;color:#1e3d63}
+.s7-sniper-ai__stage p{margin:0;color:#53657d;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.s7-sniper-ai__feed{padding:7px 10px;border-radius:20px;background:#e8edf5;color:#53657d;font-size:10px;font-weight:900}
+.s7-sniper-ai__feed.is-live{background:#d8f8e7;color:#137348}
+.s7-sniper-ai__settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:13px;margin:16px 0;padding:19px;background:#fff;border:1px solid #e0e7f0;border-radius:16px;box-shadow:0 5px 18px #1e35500a}
+.s7-sniper-ai__settings label{display:block;color:#34465f;font-size:12px;font-weight:800}
+.s7-sniper-ai__settings input,.s7-sniper-ai__settings select{width:100%;min-height:42px;margin-top:6px;padding:10px 11px;border:1px solid #d7e0eb;border-radius:9px;background:#fff;color:#17233a;font-size:13px}
+.s7-sniper-ai__toggles{display:flex;gap:18px;flex-wrap:wrap;margin:12px 2px;color:#334155;font-size:12px}
+.s7-sniper-ai__toggles label{display:inline-flex;align-items:center;gap:7px}
+.s7-sniper-ai__account-line{margin:12px 2px;color:#53657d;font-size:12px;line-height:1.5}
+.s7-sniper-ai__actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.s7-sniper-ai__actions button{min-height:43px;padding:11px 19px;border:0;border-radius:10px;background:#245b9d;color:#fff;font-weight:900;box-shadow:0 5px 12px #245b9d20}
+.s7-sniper-ai__actions button:disabled{opacity:.45;cursor:not-allowed}
+.s7-sniper-ai__metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:11px;margin:18px 0}
+.s7-sniper-ai__metrics>div{padding:15px;border:1px solid #e0e7f0;border-radius:13px;background:#fff;color:#17233a;box-shadow:0 5px 18px #1e35500a}
+.s7-sniper-ai__metrics small{color:#73839a;font-size:10px;font-weight:900;letter-spacing:.7px}
+.s7-sniper-ai__metrics>div>div{color:#1e3d63}
+.s7-sniper-ai__analysis{margin-top:16px;padding:19px;border:1px solid #cbdcf1;border-radius:16px;background:linear-gradient(145deg,#edf5ff,#fff);color:#17233a}
+.s7-sniper-ai__analysis h2{color:#1e3d63}
+.s7-sniper-ai__analysis>div[style*="grid-template-columns: repeat(10"]>div{background:#fff!important;color:#1e3d63;border-color:#d6e2f2!important}
+.s7-sniper-ai__analysis>div[style*="grid-template-columns: repeat(10"]>div[style*="#16466a"]{background:#e0efff!important;border-color:#3977c8!important}
+.s7-sniper-ai__analysis>div[style*="background: rgb(13, 41, 68)"]{background:#e7f0fb!important;color:#1e3d63}
+.s7-sniper-ai__results{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:13px;margin-top:15px}
+.s7-sniper-ai__results>div{padding:17px;border:1px solid #e0e7f0;border-radius:14px;background:#fff;color:#263b55;box-shadow:0 5px 18px #1e35500a}
+.s7-sniper-ai__results h2{color:#1e3d63}
+@keyframes s7SniperOrbit{to{transform:rotate(360deg)}}
+@media(max-width:600px){.s7-sniper-ai{padding:12px 10px 30px;border-radius:0}.s7-sniper-ai__hero{padding:20px 17px}.s7-sniper-ai__stage{gap:12px;padding:15px 12px}.s7-sniper-ai__orbit{left:12px;width:65px;height:65px;margin-top:-32px}.s7-sniper-ai__core{width:43px;height:43px;margin-left:8px}.s7-sniper-ai__stage h2{font-size:13px}.s7-sniper-ai__stage p{font-size:11px}.s7-sniper-ai__feed{padding:6px 8px;font-size:9px}.s7-sniper-ai__settings{grid-template-columns:repeat(2,minmax(0,1fr));padding:13px;gap:10px}.s7-sniper-ai__actions button{flex:1}.s7-sniper-ai__metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
