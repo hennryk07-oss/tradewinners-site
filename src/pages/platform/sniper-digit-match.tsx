@@ -82,7 +82,7 @@ function SniperDigitMatchDashboardContent(){
  settingsRef.current={symbol,stake,takeProfit,stopLoss,targetMode,manualTargets,maxConcurrent,observationWindow,maxTradesPerSession,autoTargetSelection,autoExecution};
 
  const logEvent=(eventType:string,details:Record<string,unknown>={})=>{
-  const selected=accountRef.current;if(!selected||!token)return;
+  const selected=accountRef.current,token=tokenRef.current;if(!selected||!token)return;
   void fetch('/api/trading/events',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account_id:selected.account_id,event_id:'sniper_'+crypto.randomUUID(),event_type:eventType,details:{strategy_id:'sniper-digit-match',...details}})}).catch(()=>{});
  };
  const recordUnqualifiedCycle=(reason:string)=>{
@@ -285,7 +285,7 @@ function SniperDigitMatchDashboardContent(){
       const result=analyzeSniperTargets({ticks:ticksRef.current,proposals:cycle.proposals,mode:settingsRef.current.targetMode,minimumSamples:500,maximumSamples:Number(settingsRef.current.observationWindow),symbol:settingsRef.current.symbol,stake:Number(settingsRef.current.stake)});
       const demoAccount=accountRef.current?.account_type==='demo';
       const demoTargetLimit=settingsRef.current.targetMode==='single'?1:settingsRef.current.targetMode==='two'?2:settingsRef.current.targetMode==='three'?3:3;
-      // Demo mode is a controlled execution test: require a fresh, exact broker quote and fresh Python ranking,
+      // Demo mode is a controlled execution test: require a fresh, exact broker quote and local ranking,
       // but do not pretend a historical holdout threshold proves a predictive edge.
       const candidateTargets=demoAccount
        ?(settingsRef.current.autoTargetSelection
@@ -319,6 +319,7 @@ function SniperDigitMatchDashboardContent(){
       }
       void (async()=>{
        // The local TypeScript analysis and forward-test gates replace the Python analysis service.
+       const executionSlots=Math.max(0,Math.min(limit-open,remainingTrades));
        const localQualified=selectedTargets.slice(0,executionSlots);
        if(!localQualified.length){
         const exhausted=recordUnqualifiedCycle('local_target_selection_empty');
@@ -411,9 +412,9 @@ function SniperDigitMatchDashboardContent(){
   ticksRef.current=normalizeSniperTicks(ticksRef.current,1200);lastAnalysisEpochRef.current=0;
   scanBudgetRef.current.reset();setScanAttempts(0);setProposalEngineStatus('WAITING');lossGuardRef.current.reset();tradesPlacedRef.current=0;lastPurchaseEpochRef.current.clear();netRef.current=0;setNet(0);setHistory([]);setError('');
   runningRef.current=true;setRunning(true);logEvent('session_started',{market:symbol,stake:Number(stake),target_mode:targetMode,observation_window:Number(observationWindow),account_type:accountMode,execution_engine:'local-analysis-deriv-websocket'});
-  setStatus(ticksRef.current.length>=500?'SNIPER ARMED · Python analysis, risk and execution are connected.':'SNIPER ARMED · collecting the bounded 500-tick evidence window.');
+  setStatus(ticksRef.current.length>=500?'SNIPER ARMED · local analysis and Deriv Demo execution are ready.':'SNIPER ARMED · collecting the bounded 500-tick evidence window.');
  };
- const stopButton=()=>stop('Stopped · new Deriv purchases blocked. Existing broker contracts continue to be monitored.','stop');
+ const stopButton=()=>stop('Stopped · new Deriv purchases blocked. Existing broker contracts continue to be monitored.');
  const ranked=analysis.rankings;
  const wins=history.filter(t=>t.profit>0).length,losses=history.filter(t=>t.profit<0).length;
 
