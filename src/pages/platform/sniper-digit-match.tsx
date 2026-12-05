@@ -299,11 +299,11 @@ export default function SniperDigitMatchDashboard(){
       // but do not pretend a historical holdout threshold proves a predictive edge.
       const candidateTargets=demoAccount
        ?(settingsRef.current.autoTargetSelection
-          ?result.rankings.filter(item=>item.breakEvenProbability!==null).sort((a,b)=>b.trainingRate-a.trainingRate||b.historicalFrequency-a.historicalFrequency).slice(0,demoTargetLimit)
+          ?result.rankings.filter(item=>item.breakEvenProbability!==null).sort((a,b)=>b.trainingRate-a.trainingRate||b.historicalFrequency-a.historicalFrequency)
           :result.rankings.filter(item=>settingsRef.current.manualTargets.includes(item.digit)&&item.breakEvenProbability!==null))
        :settingsRef.current.autoTargetSelection?result.selectedTargets
           :result.rankings.filter(item=>settingsRef.current.manualTargets.includes(item.digit)&&item.eligible);
-      setAnalysis({...result,selectedTargets:candidateTargets});
+      setAnalysis({...result,selectedTargets:candidateTargets.slice(0,demoTargetLimit)});
       if(!candidateTargets.length){
        setProposalEngineStatus('BLOCKED');
        const reason=settingsRef.current.autoTargetSelection?'no_target_cleared_evidence':'no_manual_target_cleared_evidence';
@@ -345,7 +345,9 @@ export default function SniperDigitMatchDashboard(){
        }
        const pythonTop=new Set(pythonReport.ranked_candidates.slice(0,3));
        const pythonObserved=new Set(pythonReport.digit_statistics.map(item=>item.digit));
-       const pythonQualified=selectedTargets.filter(target=>settingsRef.current.autoTargetSelection?pythonTop.has(target.digit):pythonObserved.has(target.digit));
+       const pythonQualified=selectedTargets.filter(target=>settingsRef.current.autoTargetSelection?pythonTop.has(target.digit):pythonObserved.has(target.digit))
+        .slice(0,settingsRef.current.targetMode==='single'?1:settingsRef.current.targetMode==='two'?2:3);
+       if(accountRef.current?.account_type==='demo')setAnalysis(previous=>({...previous,selectedTargets:pythonQualified}));
        if(!pythonQualified.length){
         setPythonEngineStatus('BLOCKED');
         const exhausted=recordUnqualifiedCycle('python_target_cross_check_failed');
