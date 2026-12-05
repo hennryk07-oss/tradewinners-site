@@ -124,6 +124,7 @@ export default function SniperDigitMatchDashboard(){
   cycleRef.current=null;
   if(proposalTimerRef.current!==null){window.clearTimeout(proposalTimerRef.current);proposalTimerRef.current=null;}
   for(const id of [...reqTypeRef.current.keys()]){const type=reqTypeRef.current.get(id)?.type;if(type==='proposal')reqTypeRef.current.delete(id);}
+  for(const [id,meta] of reqTypeRef.current){if(meta.type==='history'||meta.type==='contracts'||meta.type==='ticks'){clearMarketRequestTimer(id);reqTypeRef.current.delete(id);}}
  };
 
  const markExecutionUncertain=(reason:string)=>{
