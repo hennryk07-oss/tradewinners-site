@@ -1,4 +1,4 @@
-export type StrategyId = 'flash-combo' | 'over2' | 'parity' | 'rise-fall' | 'asian' | 'in-out' | 'over2-under7' | 'over5-under5' | 'over3-under8' | 'even-under7' | 'odd-over1';
+export type StrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out' | 'over2-under7' | 'over5-under5' | 'over3-under8' | 'even-under7' | 'odd-over1';
 export type StrategyStatus = 'available' | 'integration-required';
 
 export type StrategyDefinition = {
@@ -42,6 +42,17 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
         minimumStake: 0.01,
         maxConsecutiveLosses: 3,
         maxDailyLoss: 5,
+        maxOpenContracts: 1,
+    },
+    differs9: {
+        id: 'differs9',
+        name: 'Diamond Differs 9',
+        contractTypes: ['DIGITDIFF'],
+        status: 'available',
+        defaultDurationTicks: 1,
+        minimumStake: 0.01,
+        maxConsecutiveLosses: 2,
+        maxDailyLoss: 20,
         maxOpenContracts: 1,
     },
     'rise-fall': {
