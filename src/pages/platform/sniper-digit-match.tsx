@@ -565,3 +565,4 @@ export default function SniperDigitMatchDashboard(){
   </section>
   <p style={{fontSize:12,opacity:.65,marginTop:18}}>Demo account only. Stop blocks new orders; emergency stop latches the coordinator. Uncertain purchases remain locked until Deriv history is reconciled.</p>
  </main>;
+}
