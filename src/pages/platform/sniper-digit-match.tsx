@@ -7,6 +7,7 @@ import { SNIPER_MARKETS } from '@/sniper-digit-match/engine';
 import { analyzeSniperMarket, chooseInitialSniperDirection, nextSniperDirectionAfterSettlement, type SniperDirection, type SniperIndicatorSnapshot } from '@/sniper-digit-match/rise-fall-auto-switcher';
 import './sniper-digit-match.scss';
 import './smart-trader.scss';
+import TargetProfitCelebration from './target-profit-celebration';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 type Direction = SniperDirection;
@@ -43,6 +44,7 @@ function SpeedBotAutoRiseFallContent() {
   const [error, setError] = useState('');
   const [contractsReady, setContractsReady] = useState(false);
   const [reconciliationChecking, setReconciliationChecking] = useState(false);
+  const [targetProfitCelebrationOpen, setTargetProfitCelebrationOpen] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
@@ -66,6 +68,8 @@ function SpeedBotAutoRiseFallContent() {
   const currencyRef = useRef('USD');
   const proposalTimerRef = useRef<number | null>(null);
   const settlementTimerRef = useRef<number | null>(null);
+  const winAudioRef = useRef<HTMLAudioElement | null>(null);
+  const lossAudioContextRef = useRef<AudioContext | null>(null);
   const settingsRef = useRef({ symbol, stake, takeProfit, stopLoss, maxTrades });
   settingsRef.current = { symbol, stake, takeProfit, stopLoss, maxTrades };
 
@@ -162,6 +166,7 @@ function SpeedBotAutoRiseFallContent() {
           } else {
             setError(message.error.message || 'Deriv request failed.');
             if (meta?.type === 'contracts') setContractsReady(false);
+            if (meta?.type === 'portfolio') setReconciliationChecking(false);
           }
           return;
         }
@@ -348,6 +353,34 @@ function SpeedBotAutoRiseFallContent() {
             settledAt,
           };
           const won = profit > 0;
+          if (won && winAudioRef.current) {
+            const audio = winAudioRef.current;
+            audio.currentTime = 0;
+            audio.volume = 0.8;
+            void audio.play().catch(() => { /* Browser audio is optional. */ });
+          } else if (profit < 0) {
+            // Soft, short descending tone for a loss; deliberately quieter than the win sound.
+            try {
+              const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+              if (Ctx) {
+                const context = lossAudioContextRef.current || new Ctx();
+                lossAudioContextRef.current = context;
+                if (context.state === 'suspended') void context.resume();
+                const oscillator = context.createOscillator();
+                const gain = context.createGain();
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(220, context.currentTime);
+                oscillator.frequency.exponentialRampToValueAtTime(165, context.currentTime + 0.24);
+                gain.gain.setValueAtTime(0.0001, context.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.035, context.currentTime + 0.025);
+                gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.28);
+                oscillator.connect(gain);
+                gain.connect(context.destination);
+                oscillator.start();
+                oscillator.stop(context.currentTime + 0.3);
+              }
+            } catch { /* Sound is optional and never blocks settlement. */ }
+          }
           if (!won && profit < 0) {
             directionRef.current = nextSniperDirectionAfterSettlement(open.direction, profit);
             setDirection(directionRef.current);
@@ -390,7 +423,10 @@ function SpeedBotAutoRiseFallContent() {
           const tp = Number(settingsRef.current.takeProfit);
           const max = Number(settingsRef.current.maxTrades);
           if (sessionNetRef.current <= -sl) stop('Stop-loss reached · no further contracts will be opened.');
-          else if (sessionNetRef.current >= tp) stop('Take-profit reached · session target reached.');
+          else if (sessionNetRef.current >= tp) {
+            stop('Target profit reached · session completed successfully. No further contracts will be opened.');
+            setTargetProfitCelebrationOpen(true);
+          }
           else if (tradeCountRef.current >= max) stop('Maximum trades per session reached.');
           else if (runningRef.current) {
             setStatus(profit < 0
@@ -481,7 +517,7 @@ function SpeedBotAutoRiseFallContent() {
     if (uncertainRef.current) { setError('Trading locked pending contract-history reconciliation.'); return; }
     if (activeTradeRef.current || pendingBuyRef.current !== null || stageRef.current !== 'idle') { setError('A prior trade or order request is still active. Reconcile it before starting again.'); return; }
     if (!contractsReady) { setError('Deriv has not confirmed both Rise and Fall contracts for this market.'); return; }
-    if (ticksRef.current.length < 35) { setError('Wait for at least 35 verified historical prices before starting.'); return; }
+    if (ticksRef.current.length < 2) { setError('Waiting for the first two verified prices from Deriv.'); return; }
     const amount = Number(stake);
     const sl = Number(stopLoss);
     const tp = Number(takeProfit);
@@ -506,9 +542,30 @@ function SpeedBotAutoRiseFallContent() {
     setHistory([]);
     setTrades([]);
     setError('');
+    // Prime browser audio during the user's Start gesture, matching Smart Trader.
+    // Audio is optional and never blocks or delays trade execution.
+    try {
+      if (!winAudioRef.current) {
+        winAudioRef.current = new Audio('/sounds/win.mp3');
+        winAudioRef.current.preload = 'auto';
+        winAudioRef.current.volume = 0.8;
+      }
+      const audio = winAudioRef.current;
+      audio.muted = true;
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (Ctx) {
+        lossAudioContextRef.current = lossAudioContextRef.current || new Ctx();
+        if (lossAudioContextRef.current.state === 'suspended') void lossAudioContextRef.current.resume();
+      }
+      void audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
+    } catch { /* Sound is optional and never blocks trading. */ }
     runningRef.current = true;
     setRunning(true);
-    setStatus('Auto-Switcher armed · MACD, RSI and Balance of Power checked on a bounded recent window. ' + initial + ' selected; execution will not wait for endless analysis. One contract at a time.');
+    setStatus('Auto-Switcher started · ' + initial + ' selected from available recent prices. Requesting the first live quote now; indicator calculations continue in the background. One contract at a time.');
+    // Do not wait for another tick or a full indicator warmup: Deriv's proposal
+    // response supplies the fresh executable quote, while analysis stays bounded
+    // and runs independently in the background.
+    requestProposal(initial);
   };
 
   const stopButton = () => stop('Stopped by user · no new contracts will be opened. An open contract remains monitored.');
@@ -525,6 +582,15 @@ function SpeedBotAutoRiseFallContent() {
   const losses = history.filter(item => item.profit < 0).length;
 
   return (
+    <>
+    <TargetProfitCelebration
+      open={targetProfitCelebrationOpen}
+      botName="Speed Bot"
+      description="Your session completed successfully. Your target profit has been reached, and the bot has stopped trading."
+      buttonLabel="OK"
+      speak={false}
+      onClose={() => setTargetProfitCelebrationOpen(false)}
+    />
     <main className='smart-trader sniper-smart-trader'>
       <header className='smart-trader__hero'>
         <div className='smart-trader__brand'>
@@ -595,6 +661,7 @@ function SpeedBotAutoRiseFallContent() {
       </section>
       <footer className='smart-trader__footer'><span>SEVEN 7 · SPEED BOT · AUTO RISE / FALL</span><span>DEMO EXECUTION ONLY</span><p>After a loss the next direction reverses; after a win it remains unchanged. Stop blocks new orders while an open contract remains monitored.</p></footer>
     </main>
+    </>
   );
 }
 
