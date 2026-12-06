@@ -13,7 +13,7 @@ type Direction = SniperDirection;
 type Stage = 'idle' | 'proposal' | 'buy' | 'contract';
 type Trade = { contractId: string; direction: Direction; stake: number; payout: number; openedAt: number };
 type HistoryTrade = Trade & { profit: number; status: string; settledAt: number };
-type RequestMeta = { type: 'history' | 'ticks' | 'contracts' | 'proposal' | 'buy'; direction?: Direction };
+type RequestMeta = { type: 'history' | 'ticks' | 'contracts' | 'proposal' | 'buy' | 'portfolio'; direction?: Direction };
 
 const money = (value: number, currency: string) => (value > 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 const contractType = (direction: Direction) => direction === 'RISE' ? 'CALL' : 'PUT';
@@ -42,6 +42,7 @@ function SpeedBotAutoRiseFallContent() {
   const [status, setStatus] = useState('Connect a Deriv Demo account to begin.');
   const [error, setError] = useState('');
   const [contractsReady, setContractsReady] = useState(false);
+  const [reconciliationChecking, setReconciliationChecking] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
@@ -162,6 +163,45 @@ function SpeedBotAutoRiseFallContent() {
             setError(message.error.message || 'Deriv request failed.');
             if (meta?.type === 'contracts') setContractsReady(false);
           }
+          return;
+        }
+
+        if (message.msg_type === 'portfolio' && meta?.type === 'portfolio') {
+          requestMetaRef.current.delete(req);
+          setReconciliationChecking(false);
+          const openContracts = Array.isArray(message.portfolio?.contracts) ? message.portfolio.contracts : [];
+          if (openContracts.length > 0) {
+            setError('Deriv confirms ' + openContracts.length + ' open contract(s). The safety lock remains active until every contract settles.');
+            setStatus('Reconciliation found open Deriv contracts · monitoring is required before another trade.');
+            return;
+          }
+          const confirmedByUser = window.confirm(
+            'Deriv reports no open contracts. Before unlocking, open Deriv transaction history and confirm there is no recent unconfirmed purchase or unsettled contract for this Demo account. Only continue if you have checked it.'
+          );
+          if (!confirmedByUser) {
+            setError('Safety lock retained. Check Deriv transaction history, then run reconciliation again.');
+            return;
+          }
+          const linked = accountRef.current;
+          if (linked) {
+            const prefix = 'seven7-sniper-rise-fall:' + linked.account_id;
+            try {
+              localStorage.removeItem(prefix + ':uncertain');
+              localStorage.removeItem(prefix + ':pending-buy');
+              localStorage.removeItem(prefix + ':open-contract');
+            } catch {
+              setError('Could not clear the saved reconciliation marker. Check browser storage permissions and reconnect.');
+              return;
+            }
+          }
+          uncertainRef.current = false;
+          pendingBuyRef.current = null;
+          activeTradeRef.current = null;
+          pendingProposalRef.current = null;
+          pendingDirectionRef.current = null;
+          setTrades([]);
+          setError('');
+          setStatus('Deriv portfolio shows no open contracts and history was confirmed by you · ready for Demo trading.');
           return;
         }
 
@@ -422,13 +462,26 @@ function SpeedBotAutoRiseFallContent() {
     }
   };
 
+  const reconcileHistory = () => {
+    if (!connected || !account || !uncertainRef.current) return;
+    setError('');
+    setReconciliationChecking(true);
+    const request = send({ portfolio: 1 }, { type: 'portfolio' });
+    if (request === null) {
+      setReconciliationChecking(false);
+      setError('Could not request Deriv portfolio. Reconnect and try reconciliation again.');
+      return;
+    }
+    setStatus('Checking Deriv portfolio for open contracts before considering the safety lock.');
+  };
+
   const start = () => {
     if (!connected || !account) { setError('Connect a Deriv Demo account first.'); return; }
     if (account.account_type !== 'demo') { setError('Speed Bot Auto Rise / Fall is Demo-only.'); return; }
     if (uncertainRef.current) { setError('Trading locked pending contract-history reconciliation.'); return; }
     if (activeTradeRef.current || pendingBuyRef.current !== null || stageRef.current !== 'idle') { setError('A prior trade or order request is still active. Reconcile it before starting again.'); return; }
     if (!contractsReady) { setError('Deriv has not confirmed both Rise and Fall contracts for this market.'); return; }
-    if (ticksRef.current.length < 500) { setError('Wait for 500 verified historical prices before starting.'); return; }
+    if (ticksRef.current.length < 35) { setError('Wait for at least 35 verified historical prices before starting.'); return; }
     const amount = Number(stake);
     const sl = Number(stopLoss);
     const tp = Number(takeProfit);
@@ -486,6 +539,14 @@ function SpeedBotAutoRiseFallContent() {
         <div className='smart-trader__account-actions'><button className='smart-trader__connect-btn' onClick={() => void connect()} disabled={connected || connecting}>{connected ? 'CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button><b>{connected ? 'LIVE FEED' : 'WAITING'}</b></div>
       </section>
 
+      {uncertainRef.current && <section className='diamond-dashboard__purple' aria-label='Contract history reconciliation'>
+        <div className='diamond-dashboard__run-controls'>
+          <button type='button' className='smart-trader__start-btn' onClick={reconcileHistory} disabled={!connected || reconciliationChecking}>
+            {reconciliationChecking ? 'CHECKING DERIV PORTFOLIO…' : 'RECONCILE CONTRACT HISTORY'}
+          </button>
+          <p>Checks Deriv open positions first. If none are open, you must confirm you checked Demo transaction history before the saved lock is cleared.</p>
+        </div>
+      </section>}
       <section className='diamond-dashboard__purple'>
         <div className='diamond-dashboard__configuration'>
           <div className='smart-trader__ticket'>
