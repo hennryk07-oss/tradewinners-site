@@ -4,11 +4,12 @@ import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import { SNIPER_MARKETS } from '@/sniper-digit-match/engine';
+import { chooseInitialSniperDirection, nextSniperDirectionAfterSettlement, type SniperDirection } from '@/sniper-digit-match/rise-fall-auto-switcher';
 import './sniper-digit-match.scss';
 import './smart-trader.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
-type Direction = 'RISE' | 'FALL';
+type Direction = SniperDirection;
 type Stage = 'idle' | 'proposal' | 'buy' | 'contract';
 type Trade = { contractId: string; direction: Direction; stake: number; payout: number; openedAt: number };
 type HistoryTrade = Trade & { profit: number; status: string; settledAt: number };
@@ -281,12 +282,12 @@ function SniperRiseFallAutoSwitcherContent() {
           };
           const won = profit > 0;
           if (!won && profit < 0) {
-            directionRef.current = open.direction === 'RISE' ? 'FALL' : 'RISE';
+            directionRef.current = nextSniperDirectionAfterSettlement(open.direction, profit);
             setDirection(directionRef.current);
             setLastResult('LOSS');
           } else {
-            directionRef.current = open.direction;
-            setDirection(open.direction);
+            directionRef.current = nextSniperDirectionAfterSettlement(open.direction, profit);
+            setDirection(directionRef.current);
             setLastResult(won ? 'WIN' : null);
           }
           activeTradeRef.current = null;
@@ -400,11 +401,8 @@ function SniperRiseFallAutoSwitcherContent() {
     const max = Number(maxTrades);
     if (!Number.isFinite(amount) || amount <= 0 || balanceRef.current === null || amount > balanceRef.current) { setError('Enter a valid stake within the available Demo balance.'); return; }
     if (!Number.isFinite(sl) || sl <= 0 || !Number.isFinite(tp) || tp <= 0 || !Number.isInteger(max) || max < 1 || max > 100) { setError('Set valid positive stop-loss, take-profit and a trade limit from 1 to 100.'); return; }
-    const recent = ticksRef.current.slice(-20);
-    const first = recent[0];
-    const last = recent[recent.length - 1];
-    if (first === last) { setError('Recent prices show no directional movement. Wait for fresh ticks and try again.'); return; }
-    const initial: Direction = last > first ? 'RISE' : 'FALL';
+    const initial = chooseInitialSniperDirection(ticksRef.current.slice(-20));
+    if (!initial) { setError('Recent prices show no directional movement. Wait for fresh ticks and try again.'); return; }
     directionRef.current = initial;
     setDirection(initial);
     setLastResult(null);
