@@ -86,7 +86,7 @@ function SniperRiseFallAutoSwitcherContent() {
   const lockForReconciliation = (message: string) => {
     uncertainRef.current = true;
     const linked = accountRef.current;
-    if (linked) { try { localStorage.setItem('seven7-sniper-rise-fall-uncertain:' + linked.account_id, '1'); } catch { /* Keep the in-memory lock if storage is unavailable. */ } }
+    if (linked) { try { localStorage.setItem('seven7-sniper-rise-fall:' + linked.account_id + ':uncertain', '1'); } catch { /* Keep the in-memory lock if storage is unavailable. */ } }
     stop(message + ' Verify Deriv contract history before restarting.');
     setError(message + ' Automatic retry is disabled until the account is reconciled.');
   };
@@ -114,8 +114,12 @@ function SniperRiseFallAutoSwitcherContent() {
       const ws = new WebSocket(url);
       socketRef.current = ws;
       accountRef.current = selected;
-      try { uncertainRef.current = localStorage.getItem('seven7-sniper-rise-fall-uncertain:' + selected.account_id) === '1'; } catch { /* Keep the current in-memory lock. */ }
+      try {
+        const prefix = 'seven7-sniper-rise-fall:' + selected.account_id;
+        uncertainRef.current = localStorage.getItem(prefix + ':uncertain') === '1' || localStorage.getItem(prefix + ':pending-buy') === '1' || !!localStorage.getItem(prefix + ':open-contract');
+      } catch { /* Keep the current in-memory lock. */ }
       setAccount(selected);
+      if (uncertainRef.current) setStatus('A previous order may still be open or unconfirmed · reconcile Deriv history before starting.');
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
         setConnected(true);
@@ -217,8 +221,10 @@ function SniperRiseFallAutoSwitcherContent() {
           pendingProposalRef.current = proposal;
           pendingDirectionRef.current = chosen;
           setStageSafe('buy');
+          try { localStorage.setItem('seven7-sniper-rise-fall:' + (accountRef.current?.account_id || 'unknown') + ':pending-buy', '1'); } catch { /* The in-memory lock still prevents duplicate orders during this page session. */ }
           const buyReq = send({ buy: proposal.id, price: ask }, { type: 'buy', direction: chosen });
           if (buyReq === null) {
+            try { localStorage.removeItem('seven7-sniper-rise-fall:' + (accountRef.current?.account_id || 'unknown') + ':pending-buy'); } catch { /* Ignore storage failures. */ }
             setStageSafe('idle');
             stop('Deriv BUY request could not be sent · no retry attempted.');
             return;
@@ -248,6 +254,11 @@ function SniperRiseFallAutoSwitcherContent() {
             openedAt: Math.floor(Date.now() / 1000),
           };
           activeTradeRef.current = row;
+          try {
+            const prefix = 'seven7-sniper-rise-fall:' + (accountRef.current?.account_id || 'unknown');
+            localStorage.removeItem(prefix + ':pending-buy');
+            localStorage.setItem(prefix + ':open-contract', row.contractId);
+          } catch { /* In-memory contract tracking remains active. */ }
           setTrades([row]);
           setStageSafe('contract');
           tradeCountRef.current += 1;
@@ -291,6 +302,7 @@ function SniperRiseFallAutoSwitcherContent() {
             setLastResult(won ? 'WIN' : null);
           }
           activeTradeRef.current = null;
+          try { localStorage.removeItem('seven7-sniper-rise-fall:' + (accountRef.current?.account_id || 'unknown') + ':open-contract'); } catch { /* Settlement is still tracked in memory. */ }
           pendingProposalRef.current = null;
           pendingDirectionRef.current = null;
           setTrades([]);
@@ -336,6 +348,7 @@ function SniperRiseFallAutoSwitcherContent() {
       ws.onerror = () => {
         setConnected(false);
         if (stageRef.current === 'buy' || pendingBuyRef.current !== null) lockForReconciliation('WebSocket failed during purchase confirmation.');
+        else if (stageRef.current === 'contract' || activeTradeRef.current) lockForReconciliation('WebSocket failed while a contract was open.');
         else stop('Deriv connection error · trading paused.');
         setError('Deriv connection error. Reconnect after checking contract history.');
       };
@@ -344,6 +357,7 @@ function SniperRiseFallAutoSwitcherContent() {
         setConnecting(false);
         setConnected(false);
         if (stageRef.current === 'buy' || pendingBuyRef.current !== null) lockForReconciliation('Connection closed during purchase confirmation.');
+        else if (stageRef.current === 'contract' || activeTradeRef.current) lockForReconciliation('Connection closed while a contract was open.');
         else stop('Deriv connection closed · trading paused.');
       };
     } catch (cause) {
@@ -393,6 +407,7 @@ function SniperRiseFallAutoSwitcherContent() {
     if (!connected || !account) { setError('Connect a Deriv Demo account first.'); return; }
     if (account.account_type !== 'demo') { setError('Sniper Auto-Switcher is Demo-only.'); return; }
     if (uncertainRef.current) { setError('Trading locked pending contract-history reconciliation.'); return; }
+    if (activeTradeRef.current || pendingBuyRef.current !== null || stageRef.current !== 'idle') { setError('A prior trade or order request is still active. Reconcile it before starting again.'); return; }
     if (!contractsReady) { setError('Deriv has not confirmed both Rise and Fall contracts for this market.'); return; }
     if (ticksRef.current.length < 500) { setError('Wait for 500 verified historical prices before starting.'); return; }
     const amount = Number(stake);
