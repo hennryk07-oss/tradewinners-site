@@ -20,6 +20,17 @@ describe('Sniper background market indicators', () => {
     const flatThenRise = [...Array(80).fill(100), ...Array.from({ length: 20 }, (_, index) => 100 + index * 0.01)];
     expect(analyzeSniperMarket(flatThenRise)?.direction).toBe('RISE');
   });
+
+  it('selects a direction from a short recent tick window without waiting for 35 ticks', () => {
+    expect(chooseInitialSniperDirection([100, 101, 102])).toBe('RISE');
+    expect(chooseInitialSniperDirection([102, 101, 100])).toBe('FALL');
+  });
+
+  it('uses the latest non-flat movement and a stable tie-break for flat markets', () => {
+    expect(chooseInitialSniperDirection([100, 100, 101, 101])).toBe('RISE');
+    expect(chooseInitialSniperDirection([101, 101, 100, 100])).toBe('FALL');
+    expect(chooseInitialSniperDirection([100, 100, 100])).toBe('RISE');
+  });
 });
 
 describe('Sniper Rise/Fall Auto-Switcher settlement rules', () => {
