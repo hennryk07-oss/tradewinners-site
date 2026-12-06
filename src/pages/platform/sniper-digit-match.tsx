@@ -400,11 +400,10 @@ function SpeedBotAutoRiseFallContent() {
       currency: currencyRef.current,
       duration: 1,
       duration_unit: 't',
-      // The current Deriv trading endpoint validates the market as
-      // underlying_symbol; keep symbol as a compatibility alias for
-      // WebSocket versions that still expect the legacy field.
+      // The current Deriv API schema accepts underlying_symbol only.
+      // Do not include the legacy symbol alias: the new schema rejects
+      // additional properties and returns "Input validation failed: symbol".
       underlying_symbol: settingsRef.current.symbol,
-      symbol: settingsRef.current.symbol,
     }, { type: 'proposal', direction: chosen });
     if (request === null) {
       setStageSafe('idle');
