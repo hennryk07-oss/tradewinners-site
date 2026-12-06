@@ -588,6 +588,7 @@ function SpeedBotAutoRiseFallContent() {
       botName="Speed Bot"
       description="Your session completed successfully. Your target profit has been reached, and the bot has stopped trading."
       buttonLabel="OK"
+      speak={false}
       onClose={() => setTargetProfitCelebrationOpen(false)}
     />
     <main className='smart-trader sniper-smart-trader'>
