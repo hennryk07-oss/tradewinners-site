@@ -90,9 +90,28 @@ export function analyzeSniperMarket(prices: readonly number[]): SniperIndicatorS
   };
 }
 
-/** Initial direction uses all three bounded indicators, then a 20-tick fallback. */
+/**
+ * Choose an initial direction without waiting for the full indicator window.
+ * Use the three-indicator vote when available, otherwise use the latest
+ * non-flat movement in the available recent prices. If all observed prices
+ * are identical, use a stable RISE tie-break so the bot does not scan forever.
+ */
 export function chooseInitialSniperDirection(prices: readonly number[]): SniperDirection | null {
-  return analyzeSniperMarket(prices)?.direction ?? null;
+  const valid = prices.filter(Number.isFinite).slice(-100);
+  if (valid.length < 2) return null;
+  const indicatorDirection = analyzeSniperMarket(valid)?.direction;
+  if (indicatorDirection) return indicatorDirection;
+
+  const momentumStart = valid[Math.max(0, valid.length - 20)];
+  const momentumEnd = valid[valid.length - 1];
+  if (momentumEnd > momentumStart) return 'RISE';
+  if (momentumEnd < momentumStart) return 'FALL';
+
+  for (let index = valid.length - 1; index > 0; index -= 1) {
+    if (valid[index] > valid[index - 1]) return 'RISE';
+    if (valid[index] < valid[index - 1]) return 'FALL';
+  }
+  return 'RISE';
 }
 
 /** A losing settlement flips the next direction; a win or scratch keeps it unchanged. */
