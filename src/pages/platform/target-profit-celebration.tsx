@@ -1,22 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import './target-profit-celebration.scss';
 
-type Props = { open: boolean; botName: string; onClose: () => void; mode?: 'target' | 'win'; description?: string; buttonLabel?: string };
+type Props = { open: boolean; botName: string; onClose: () => void; mode?: 'target' | 'win'; description?: string; buttonLabel?: string; speak?: boolean };
 
-export default function TargetProfitCelebration({ open, botName, onClose, mode = 'target', description, buttonLabel = 'CONTINUE' }: Props) {
+export default function TargetProfitCelebration({ open, botName, onClose, mode = 'target', description, buttonLabel = 'CONTINUE', speak = true }: Props) {
   const [closing, setClosing] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
   useEffect(() => {
     if (open) setClosing(false);
     return () => { if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current); };
-  }, [open]);
+  }, [open, mode, speak]);
   const closeWithFade = () => {
     if (closing) return;
     setClosing(true);
     closeTimerRef.current = window.setTimeout(onClose, 220);
   };
   useEffect(() => {
-    if (!open || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (!open || !speak || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const speak = () => {
       const voices = window.speechSynthesis.getVoices();
       const preferred = voices.find(voice => /female|samantha|zira|aria|jenny|victoria|karen|susan|google.*english.*female/i.test(voice.name));
