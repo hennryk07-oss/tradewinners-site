@@ -17,7 +17,7 @@ export default function TargetProfitCelebration({ open, botName, onClose, mode =
   };
   useEffect(() => {
     if (!open || !speak || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const speak = () => {
+    const speakCelebration = () => {
       const voices = window.speechSynthesis.getVoices();
       const preferred = voices.find(voice => /female|samantha|zira|aria|jenny|victoria|karen|susan|google.*english.*female/i.test(voice.name));
       const utterance = new SpeechSynthesisUtterance(mode === 'win' ? 'Congratulations! You have a winning trade.' : 'Congratulations! Target profit reached.');
@@ -28,10 +28,10 @@ export default function TargetProfitCelebration({ open, botName, onClose, mode =
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
     };
-    if (window.speechSynthesis.getVoices().length) speak();
-    else window.speechSynthesis.addEventListener('voiceschanged', speak, { once: true });
-    return () => { window.speechSynthesis.removeEventListener('voiceschanged', speak); };
-  }, [open]);
+    if (window.speechSynthesis.getVoices().length) speakCelebration();
+    else window.speechSynthesis.addEventListener('voiceschanged', speakCelebration, { once: true });
+    return () => { window.speechSynthesis.removeEventListener('voiceschanged', speakCelebration); };
+  }, [open, speak, mode]);
 
   if (!open) return null;
   return (
