@@ -4,7 +4,7 @@ import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import { SNIPER_MARKETS } from '@/sniper-digit-match/engine';
-import { chooseInitialSniperDirection, nextSniperDirectionAfterSettlement, type SniperDirection } from '@/sniper-digit-match/rise-fall-auto-switcher';
+import { analyzeSniperMarket, chooseInitialSniperDirection, nextSniperDirectionAfterSettlement, type SniperDirection, type SniperIndicatorSnapshot } from '@/sniper-digit-match/rise-fall-auto-switcher';
 import './sniper-digit-match.scss';
 import './smart-trader.scss';
 
@@ -49,6 +49,7 @@ function SniperRiseFallAutoSwitcherContent() {
   const requestIdRef = useRef(0);
   const requestMetaRef = useRef(new Map<number, RequestMeta>());
   const ticksRef = useRef<number[]>([]);
+  const backgroundIndicatorsRef = useRef<SniperIndicatorSnapshot | null>(null);
   const runningRef = useRef(false);
   const stageRef = useRef<Stage>('idle');
   const directionRef = useRef<Direction | null>(null);
@@ -182,6 +183,9 @@ function SniperRiseFallAutoSwitcherContent() {
           const quote = Number(message.tick.quote);
           if (!Number.isFinite(quote)) return;
           ticksRef.current = [...ticksRef.current, quote].slice(-500);
+          // Recalculate MACD, RSI and tick-derived Balance of Power on a fixed
+          // 100-tick window. This is background-only and never blocks execution.
+          backgroundIndicatorsRef.current = analyzeSniperMarket(ticksRef.current);
           setTickCount(ticksRef.current.length);
           setLatestQuote(String(message.tick.quote));
           if (runningRef.current && stageRef.current === 'idle' && !activeTradeRef.current && !uncertainRef.current) {
@@ -420,7 +424,9 @@ function SniperRiseFallAutoSwitcherContent() {
     const max = Number(maxTrades);
     if (!Number.isFinite(amount) || amount <= 0 || balanceRef.current === null || amount > balanceRef.current) { setError('Enter a valid stake within the available Demo balance.'); return; }
     if (!Number.isFinite(sl) || sl <= 0 || !Number.isFinite(tp) || tp <= 0 || !Number.isInteger(max) || max < 1 || max > 100) { setError('Set valid positive stop-loss, take-profit and a trade limit from 1 to 100.'); return; }
-    const initial = chooseInitialSniperDirection(ticksRef.current.slice(-20));
+    // Indicator analysis is bounded to the latest 100 prices; the helper uses
+    // 20-tick momentum as a deterministic fallback when indicator votes tie.
+    const initial = chooseInitialSniperDirection(ticksRef.current.slice(-100));
     if (!initial) { setError('Recent prices show no directional movement. Wait for fresh ticks and try again.'); return; }
     directionRef.current = initial;
     setDirection(initial);
@@ -437,7 +443,7 @@ function SniperRiseFallAutoSwitcherContent() {
     setError('');
     runningRef.current = true;
     setRunning(true);
-    setStatus('Auto-Switcher armed · initial direction ' + initial + ' from recent price movement. One contract at a time.');
+    setStatus('Auto-Switcher armed · MACD, RSI and Balance of Power checked on a bounded recent window. ' + initial + ' selected; execution will not wait for endless analysis. One contract at a time.');
   };
 
   const stopButton = () => stop('Stopped by user · no new contracts will be opened. An open contract remains monitored.');
