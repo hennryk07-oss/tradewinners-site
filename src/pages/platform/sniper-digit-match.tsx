@@ -84,6 +84,8 @@ function SniperRiseFallAutoSwitcherContent() {
 
   const lockForReconciliation = (message: string) => {
     uncertainRef.current = true;
+    const linked = accountRef.current;
+    if (linked) { try { localStorage.setItem('seven7-sniper-rise-fall-uncertain:' + linked.account_id, '1'); } catch { /* Keep the in-memory lock if storage is unavailable. */ } }
     stop(message + ' Verify Deriv contract history before restarting.');
     setError(message + ' Automatic retry is disabled until the account is reconciled.');
   };
@@ -111,6 +113,7 @@ function SniperRiseFallAutoSwitcherContent() {
       const ws = new WebSocket(url);
       socketRef.current = ws;
       accountRef.current = selected;
+      try { uncertainRef.current = localStorage.getItem('seven7-sniper-rise-fall-uncertain:' + selected.account_id) === '1'; } catch { /* Keep the current in-memory lock. */ }
       setAccount(selected);
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
@@ -188,6 +191,7 @@ function SniperRiseFallAutoSwitcherContent() {
           requestMetaRef.current.delete(req);
           const proposal = message.proposal;
           const chosen = meta.direction;
+          if (!runningRef.current) { setStageSafe('idle'); setStatus('Session stopped before the quote returned · no purchase sent.'); return; }
           if (!proposal?.id || !chosen) {
             setStageSafe('idle');
             setStatus('No valid Deriv proposal returned · waiting for another tick.');
@@ -202,7 +206,7 @@ function SniperRiseFallAutoSwitcherContent() {
           const now = Math.floor(Date.now() / 1000);
           if ((returnedType && returnedType !== expectedType) ||
               returnedMarket !== settingsRef.current.symbol ||
-              !Number.isFinite(ask) || ask <= 0 || ask > (balanceRef.current || 0) ||
+              !Number.isFinite(ask) || ask <= 0 || ask > Number(settingsRef.current.stake) + 0.000001 || ask > (balanceRef.current || 0) ||
               !Number.isFinite(payout) || payout <= ask ||
               (proposal.valid_to && Number(proposal.valid_to) <= now)) {
             setStageSafe('idle');
