@@ -1,24 +1,34 @@
-import { chooseInitialSniperDirection, nextSniperDirectionAfterSettlement } from './rise-fall-auto-switcher';
+import { analyzeSniperMarket, chooseInitialSniperDirection, nextSniperDirectionAfterSettlement } from './rise-fall-auto-switcher';
 
-describe('Sniper Rise/Fall Auto-Switcher', () => {
-  it('chooses the initial direction from recent price movement', () => {
-    expect(chooseInitialSniperDirection([100, 100.1, 100.2])).toBe('RISE');
-    expect(chooseInitialSniperDirection([100.2, 100.1, 100])).toBe('FALL');
+describe('Sniper background market indicators', () => {
+  it('calculates a bounded indicator snapshot from recent tick prices', () => {
+    const rising = Array.from({ length: 100 }, (_, index) => 100 + index * 0.1);
+    const result = analyzeSniperMarket(rising);
+    expect(result).not.toBeNull();
+    expect(result?.direction).toBe('RISE');
+    expect(result?.rsi).toBeGreaterThan(50);
+    expect(['indicators', 'bounded-momentum-fallback']).toContain(result?.source);
   });
 
-  it('does not invent an initial direction from flat, short, or invalid data', () => {
+  it('returns no signal for insufficient or invalid history', () => {
+    expect(analyzeSniperMarket(Array.from({ length: 34 }, (_, index) => 100 + index))).toBeNull();
+    expect(analyzeSniperMarket([100, 101, Number.NaN, ...Array(40).fill(102)])).toBeNull();
     expect(chooseInitialSniperDirection([])).toBeNull();
-    expect(chooseInitialSniperDirection([100])).toBeNull();
-    expect(chooseInitialSniperDirection([100, 100])).toBeNull();
-    expect(chooseInitialSniperDirection([100, Number.NaN])).toBeNull();
   });
 
-  it('switches to the opposite direction after a loss', () => {
+  it('uses bounded momentum when the indicators do not produce a majority', () => {
+    const flatThenRise = [...Array(80).fill(100), ...Array.from({ length: 20 }, (_, index) => 100 + index * 0.01)];
+    expect(analyzeSniperMarket(flatThenRise)?.direction).toBe('RISE');
+  });
+});
+
+describe('Sniper Rise/Fall Auto-Switcher settlement rules', () => {
+  it('switches direction after a loss', () => {
     expect(nextSniperDirectionAfterSettlement('RISE', -0.35)).toBe('FALL');
     expect(nextSniperDirectionAfterSettlement('FALL', -0.35)).toBe('RISE');
   });
 
-  it('keeps the same direction after a win or scratch', () => {
+  it('keeps direction after a win or scratch', () => {
     expect(nextSniperDirectionAfterSettlement('RISE', 0.2)).toBe('RISE');
     expect(nextSniperDirectionAfterSettlement('FALL', 0.2)).toBe('FALL');
     expect(nextSniperDirectionAfterSettlement('RISE', 0)).toBe('RISE');
