@@ -162,6 +162,7 @@ function SpeedBotAutoRiseFallContent() {
           } else {
             setError(message.error.message || 'Deriv request failed.');
             if (meta?.type === 'contracts') setContractsReady(false);
+            if (meta?.type === 'portfolio') setReconciliationChecking(false);
           }
           return;
         }
@@ -481,7 +482,7 @@ function SpeedBotAutoRiseFallContent() {
     if (uncertainRef.current) { setError('Trading locked pending contract-history reconciliation.'); return; }
     if (activeTradeRef.current || pendingBuyRef.current !== null || stageRef.current !== 'idle') { setError('A prior trade or order request is still active. Reconcile it before starting again.'); return; }
     if (!contractsReady) { setError('Deriv has not confirmed both Rise and Fall contracts for this market.'); return; }
-    if (ticksRef.current.length < 35) { setError('Wait for at least 35 verified historical prices before starting.'); return; }
+    if (ticksRef.current.length < 2) { setError('Waiting for the first two verified prices from Deriv.'); return; }
     const amount = Number(stake);
     const sl = Number(stopLoss);
     const tp = Number(takeProfit);
@@ -508,7 +509,11 @@ function SpeedBotAutoRiseFallContent() {
     setError('');
     runningRef.current = true;
     setRunning(true);
-    setStatus('Auto-Switcher armed · MACD, RSI and Balance of Power checked on a bounded recent window. ' + initial + ' selected; execution will not wait for endless analysis. One contract at a time.');
+    setStatus('Auto-Switcher started · ' + initial + ' selected from available recent prices. Requesting the first live quote now; indicator calculations continue in the background. One contract at a time.');
+    // Do not wait for another tick or a full indicator warmup: Deriv's proposal
+    // response supplies the fresh executable quote, while analysis stays bounded
+    // and runs independently in the background.
+    requestProposal(initial);
   };
 
   const stopButton = () => stop('Stopped by user · no new contracts will be opened. An open contract remains monitored.');
