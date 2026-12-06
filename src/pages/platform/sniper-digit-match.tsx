@@ -60,6 +60,7 @@ function SniperRiseFallAutoSwitcherContent() {
   const uncertainRef = useRef(false);
   const sessionNetRef = useRef(0);
   const tradeCountRef = useRef(0);
+  const consecutiveProposalFailuresRef = useRef(0);
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
   const proposalTimerRef = useRef<number | null>(null);
@@ -82,6 +83,16 @@ function SniperRiseFallAutoSwitcherContent() {
     setRunning(false);
     setStatus(message);
     if (stageRef.current === 'proposal') setStageSafe('idle');
+  };
+
+  const noteProposalFailure = (message: string) => {
+    consecutiveProposalFailuresRef.current += 1;
+    const failures = consecutiveProposalFailuresRef.current;
+    if (failures >= 5) {
+      stop('Five consecutive quote failures · Sniper paused safely. Check market availability and reconnect before restarting.');
+    } else {
+      setStatus(message + ' · retry ' + failures + '/5 on the next fresh tick.');
+    }
   };
 
   const lockForReconciliation = (message: string) => {
@@ -143,7 +154,7 @@ function SniperRiseFallAutoSwitcherContent() {
             if (proposalTimerRef.current !== null) window.clearTimeout(proposalTimerRef.current);
             proposalTimerRef.current = null;
             setStageSafe('idle');
-            setStatus('Deriv rejected the ' + (meta.direction || 'Rise/Fall') + ' quote. Waiting for the next fresh tick.');
+            noteProposalFailure('Deriv rejected the ' + (meta.direction || 'Rise/Fall') + ' quote');
             setError(message.error.message || 'Proposal rejected.');
           } else if (meta?.type === 'buy' || stageRef.current === 'buy') {
             lockForReconciliation('Deriv returned an ambiguous BUY response.');
@@ -203,9 +214,10 @@ function SniperRiseFallAutoSwitcherContent() {
           if (!runningRef.current) { setStageSafe('idle'); setStatus('Session stopped before the quote returned · no purchase sent.'); return; }
           if (!proposal?.id || !chosen) {
             setStageSafe('idle');
-            setStatus('No valid Deriv proposal returned · waiting for another tick.');
+            noteProposalFailure('No valid Deriv proposal returned');
             return;
           }
+          consecutiveProposalFailuresRef.current = 0;
           const expectedType = contractType(chosen);
           const echo = message.echo_req || {};
           const returnedType = String(proposal.contract_type || echo.contract_type || '');
@@ -404,7 +416,7 @@ function SniperRiseFallAutoSwitcherContent() {
           requestMetaRef.current.delete(request);
           proposalTimerRef.current = null;
           setStageSafe('idle');
-          setStatus('Rise/Fall proposal timed out · waiting for a new tick.');
+          noteProposalFailure('Rise/Fall proposal timed out');
         }
       }, 10000);
       setStatus('Checking fresh ' + chosen + ' one-tick quote.');
@@ -436,6 +448,7 @@ function SniperRiseFallAutoSwitcherContent() {
     pendingDirectionRef.current = null;
     sessionNetRef.current = 0;
     tradeCountRef.current = 0;
+    consecutiveProposalFailuresRef.current = 0;
     setNet(0);
     setTradeCount(0);
     setHistory([]);
