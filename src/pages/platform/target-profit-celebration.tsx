@@ -1,9 +1,20 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import './target-profit-celebration.scss';
 
-type Props = { open: boolean; botName: string; onClose: () => void; mode?: 'target' | 'win' };
+type Props = { open: boolean; botName: string; onClose: () => void; mode?: 'target' | 'win'; description?: string; buttonLabel?: string };
 
-export default function TargetProfitCelebration({ open, botName, onClose, mode = 'target' }: Props) {
+export default function TargetProfitCelebration({ open, botName, onClose, mode = 'target', description, buttonLabel = 'CONTINUE' }: Props) {
+  const [closing, setClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (open) setClosing(false);
+    return () => { if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current); };
+  }, [open]);
+  const closeWithFade = () => {
+    if (closing) return;
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(onClose, 220);
+  };
   useEffect(() => {
     if (!open || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const speak = () => {
@@ -24,15 +35,15 @@ export default function TargetProfitCelebration({ open, botName, onClose, mode =
 
   if (!open) return null;
   return (
-    <div className="seven7-target-celebration" role="dialog" aria-modal="true" aria-labelledby="seven7-target-title">
+    <div className={"seven7-target-celebration" + (closing ? " is-closing" : "")} role="dialog" aria-modal="true" aria-labelledby="seven7-target-title">
       <section className="seven7-target-celebration__card">
         <div className="seven7-target-celebration__sparkles" aria-hidden="true">✦　✧　✦</div>
         <div className="seven7-target-celebration__trophy" aria-hidden="true">🏆</div>
         <p>SEVEN 7 · {botName.toUpperCase()}</p>
         <h2 id="seven7-target-title">CONGRATULATIONS!</h2>
         <strong>{mode === 'win' ? 'WIN CONFIRMED!' : 'TARGET PROFIT REACHED'}</strong>
-        <span>{mode === 'win' ? 'Deriv confirmed this contract closed in profit. Keep managing risk carefully.' : 'Your session target has been reached. Trading has stopped for this session.'}</span>
-        <button type="button" onClick={onClose}>CONTINUE</button>
+        <span>{description || (mode === 'win' ? 'Deriv confirmed this contract closed in profit. Keep managing risk carefully.' : 'Your session target has been reached. Trading has stopped for this session.')}</span>
+        <button type="button" onClick={closeWithFade} disabled={closing}>{buttonLabel}</button>
       </section>
     </div>
   );
