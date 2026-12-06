@@ -205,7 +205,7 @@ function SniperRiseFallAutoSwitcherContent() {
           const expectedType = contractType(chosen);
           const echo = message.echo_req || {};
           const returnedType = String(proposal.contract_type || echo.contract_type || '');
-          const returnedMarket = String(proposal.underlying_symbol || echo.underlying_symbol || settingsRef.current.symbol);
+          const returnedMarket = String(proposal.underlying_symbol || proposal.symbol || echo.underlying_symbol || echo.symbol || settingsRef.current.symbol);
           const ask = Number(proposal.ask_price);
           const payout = Number(proposal.payout);
           const now = Math.floor(Date.now() / 1000);
@@ -384,6 +384,10 @@ function SniperRiseFallAutoSwitcherContent() {
       currency: currencyRef.current,
       duration: 1,
       duration_unit: 't',
+      // The current Deriv trading endpoint validates the market as
+      // underlying_symbol; keep symbol as a compatibility alias for
+      // WebSocket versions that still expect the legacy field.
+      underlying_symbol: settingsRef.current.symbol,
       symbol: settingsRef.current.symbol,
     }, { type: 'proposal', direction: chosen });
     if (request === null) {
