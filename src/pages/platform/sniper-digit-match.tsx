@@ -18,7 +18,7 @@ type RequestMeta = { type: 'history' | 'ticks' | 'contracts' | 'proposal' | 'buy
 const money = (value: number, currency: string) => (value > 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 const contractType = (direction: Direction) => direction === 'RISE' ? 'CALL' : 'PUT';
 
-function SniperRiseFallAutoSwitcherContent() {
+function SpeedBotAutoRiseFallContent() {
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -89,7 +89,7 @@ function SniperRiseFallAutoSwitcherContent() {
     consecutiveProposalFailuresRef.current += 1;
     const failures = consecutiveProposalFailuresRef.current;
     if (failures >= 5) {
-      stop('Five consecutive quote failures · Sniper paused safely. Check market availability and reconnect before restarting.');
+      stop('Five consecutive quote failures · Speed Bot paused safely. Check market availability and reconnect before restarting.');
     } else {
       setStatus(message + ' · retry ' + failures + '/5 on the next fresh tick.');
     }
@@ -121,7 +121,7 @@ function SniperRiseFallAutoSwitcherContent() {
       tokenRef.current = auth.access_token;
       const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
       const selected = accounts.find(item => item.account_type === 'demo');
-      if (!selected) throw new Error('No authorized Deriv Demo account was found. This Sniper strategy is Demo-only.');
+      if (!selected) throw new Error('No authorized Deriv Demo account was found. This Speed Bot strategy is Demo-only.');
       const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, selected.account_id);
       const ws = new WebSocket(url);
       socketRef.current = ws;
@@ -425,7 +425,7 @@ function SniperRiseFallAutoSwitcherContent() {
 
   const start = () => {
     if (!connected || !account) { setError('Connect a Deriv Demo account first.'); return; }
-    if (account.account_type !== 'demo') { setError('Sniper Auto-Switcher is Demo-only.'); return; }
+    if (account.account_type !== 'demo') { setError('Speed Bot Auto Rise / Fall is Demo-only.'); return; }
     if (uncertainRef.current) { setError('Trading locked pending contract-history reconciliation.'); return; }
     if (activeTradeRef.current || pendingBuyRef.current !== null || stageRef.current !== 'idle') { setError('A prior trade or order request is still active. Reconcile it before starting again.'); return; }
     if (!contractsReady) { setError('Deriv has not confirmed both Rise and Fall contracts for this market.'); return; }
@@ -477,7 +477,7 @@ function SniperRiseFallAutoSwitcherContent() {
       <header className='smart-trader__hero'>
         <div className='smart-trader__brand'>
           <div className='smart-trader__brand-mark'>S7</div>
-          <div><small>SEVEN 7 · AI TRADING WORKSPACE</small><h1>SNIPER AUTO-SWITCHER</h1><p>Rise/Fall · loss-triggered direction switching</p></div>
+          <div><small>SEVEN 7 · AI TRADING WORKSPACE</small><h1>SPEED BOT · AUTO RISE / FALL</h1><p>Rise/Fall · loss-triggered direction switching</p></div>
         </div>
         <nav className='diamond-dashboard__nav'><Link to='/'>Platform Home</Link><span className='smart-trader__live-pill'><i />{connected ? 'DERIV CONNECTED' : 'NOT CONNECTED'}</span></nav>
       </header>
@@ -490,7 +490,7 @@ function SniperRiseFallAutoSwitcherContent() {
       <section className='diamond-dashboard__purple'>
         <div className='diamond-dashboard__configuration'>
           <div className='smart-trader__ticket'>
-            <div className='smart-trader__ticket-head'><span>SM</span><div><small>TRADE SETTINGS</small><h2>Sniper Auto-Switcher</h2></div></div>
+            <div className='smart-trader__ticket-head'><span>SM</span><div><small>TRADE SETTINGS</small><h2>Speed Bot Auto Rise / Fall</h2></div></div>
             <label>VOLATILITY MARKET<select value={symbol} disabled={running || connected} onChange={event => setSymbol(event.target.value)}>{SNIPER_MARKETS.map(market => <option key={market} value={market}>{market}</option>)}</select></label>
             <label>STAKE PER TRADE ({currency})<input type='number' min='0.35' step='0.01' value={stake} disabled={running} onChange={event => setStake(event.target.value)} /></label>
             <div className='smart-trader__barriers'>
@@ -533,7 +533,7 @@ function SniperRiseFallAutoSwitcherContent() {
           {history.length ? <div className='smart-trader__history-list'>{history.slice(0, 12).map(item => <div key={item.contractId}><span>{item.direction} · {item.status}</span><strong className={item.profit >= 0 ? 'positive' : 'negative'}>{money(item.profit, currency)}</strong><b>#{item.contractId}</b></div>)}</div> : <p className='smart-trader__empty'>Settled Demo contracts will appear here.</p>}
         </section>
       </section>
-      <footer className='smart-trader__footer'><span>SEVEN 7 · SNIPER AUTO-SWITCHER</span><span>DEMO EXECUTION ONLY</span><p>After a loss the next direction reverses; after a win it remains unchanged. Stop blocks new orders while an open contract remains monitored.</p></footer>
+      <footer className='smart-trader__footer'><span>SEVEN 7 · SPEED BOT · AUTO RISE / FALL</span><span>DEMO EXECUTION ONLY</span><p>After a loss the next direction reverses; after a win it remains unchanged. Stop blocks new orders while an open contract remains monitored.</p></footer>
     </main>
   );
 }
@@ -542,13 +542,13 @@ type BoundaryState = { error: Error | null };
 class SniperDashboardErrorBoundary extends React.Component<React.PropsWithChildren, BoundaryState> {
   state: BoundaryState = { error: null };
   static getDerivedStateFromError(error: Error): BoundaryState { return { error }; }
-  componentDidCatch(error: Error, info: React.ErrorInfo) { console.error('[Sniper Auto-Switcher] Dashboard render failed.', error, info.componentStack); }
+  componentDidCatch(error: Error, info: React.ErrorInfo) { console.error('[Speed Bot Auto Rise / Fall] Dashboard render failed.', error, info.componentStack); }
   render() {
-    if (this.state.error) return <main className='smart-trader sniper-smart-trader' role='alert' style={{ minHeight: '60vh', padding: 24, color: '#172033', background: '#f7f9fc' }}><h1>Sniper Auto-Switcher paused safely</h1><p>The dashboard encountered a display error. No new purchase can be initiated from this screen.</p><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', padding: 12, borderRadius: 10, background: '#fff', border: '1px solid #dce5ef' }}>{this.state.error.message}</pre><button type='button' onClick={() => window.location.reload()} style={{ padding: '12px 18px', border: 0, borderRadius: 10, background: '#4338ca', color: '#fff', fontWeight: 800 }}>Reload Sniper Auto-Switcher</button></main>;
+    if (this.state.error) return <main className='smart-trader sniper-smart-trader' role='alert' style={{ minHeight: '60vh', padding: 24, color: '#172033', background: '#f7f9fc' }}><h1>Speed Bot Auto Rise / Fall paused safely</h1><p>The dashboard encountered a display error. No new purchase can be initiated from this screen.</p><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', padding: 12, borderRadius: 10, background: '#fff', border: '1px solid #dce5ef' }}>{this.state.error.message}</pre><button type='button' onClick={() => window.location.reload()} style={{ padding: '12px 18px', border: 0, borderRadius: 10, background: '#4338ca', color: '#fff', fontWeight: 800 }}>Reload Speed Bot Auto Rise / Fall</button></main>;
     return this.props.children;
   }
 }
 
 export default function SniperDigitMatchDashboard() {
-  return <SniperDashboardErrorBoundary><SniperRiseFallAutoSwitcherContent /></SniperDashboardErrorBoundary>;
+  return <SniperDashboardErrorBoundary><SpeedBotAutoRiseFallContent /></SniperDashboardErrorBoundary>;
 }
