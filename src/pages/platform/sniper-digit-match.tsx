@@ -59,6 +59,9 @@ function SniperRiseFallAutoSwitcherContent() {
   const sessionNetRef = useRef(0);
   const tradeCountRef = useRef(0);
   const balanceRef = useRef<number | null>(null);
+  const currencyRef = useRef('USD');
+  const proposalTimerRef = useRef<number | null>(null);
+  const settlementTimerRef = useRef<number | null>(null);
   const settingsRef = useRef({ symbol, stake, takeProfit, stopLoss, maxTrades });
   settingsRef.current = { symbol, stake, takeProfit, stopLoss, maxTrades };
 
@@ -128,6 +131,8 @@ function SniperRiseFallAutoSwitcherContent() {
         if (message.error) {
           requestMetaRef.current.delete(req);
           if (meta?.type === 'proposal') {
+            if (proposalTimerRef.current !== null) window.clearTimeout(proposalTimerRef.current);
+            proposalTimerRef.current = null;
             setStageSafe('idle');
             setStatus('Deriv rejected the ' + (meta.direction || 'Rise/Fall') + ' quote. Waiting for the next fresh tick.');
             setError(message.error.message || 'Proposal rejected.');
@@ -143,7 +148,7 @@ function SniperRiseFallAutoSwitcherContent() {
         if (message.msg_type === 'balance' && message.balance) {
           const value = Number(message.balance.balance);
           if (Number.isFinite(value)) { balanceRef.current = value; setBalance(value); }
-          if (message.balance.currency) setCurrency(String(message.balance.currency));
+          if (message.balance.currency) { currencyRef.current = String(message.balance.currency); setCurrency(currencyRef.current); }
         }
 
         if (message.msg_type === 'history' && message.history) {
@@ -178,6 +183,8 @@ function SniperRiseFallAutoSwitcherContent() {
         }
 
         if (message.msg_type === 'proposal' && meta?.type === 'proposal') {
+          if (proposalTimerRef.current !== null) window.clearTimeout(proposalTimerRef.current);
+          proposalTimerRef.current = null;
           requestMetaRef.current.delete(req);
           const proposal = message.proposal;
           const chosen = meta.direction;
@@ -242,6 +249,10 @@ function SniperRiseFallAutoSwitcherContent() {
           setTradeCount(tradeCountRef.current);
           setStatus(chosen + ' contract confirmed · monitoring settlement.');
           send({ proposal_open_contract: 1, contract_id: contractId, subscribe: 1 });
+          if (settlementTimerRef.current !== null) window.clearTimeout(settlementTimerRef.current);
+          settlementTimerRef.current = window.setTimeout(() => {
+            if (activeTradeRef.current?.contractId === row.contractId) lockForReconciliation('Contract settlement was not confirmed in time.');
+          }, 30000);
         }
 
         if (message.msg_type === 'proposal_open_contract' && message.proposal_open_contract) {
@@ -253,6 +264,8 @@ function SniperRiseFallAutoSwitcherContent() {
             lockForReconciliation('Deriv returned an invalid settlement value.');
             return;
           }
+          if (settlementTimerRef.current !== null) window.clearTimeout(settlementTimerRef.current);
+          settlementTimerRef.current = null;
           const settledAt = Math.floor(Date.now() / 1000);
           const row: HistoryTrade = {
             ...open,
@@ -323,6 +336,7 @@ function SniperRiseFallAutoSwitcherContent() {
       };
       ws.onclose = () => {
         if (socketRef.current !== ws) return;
+        setConnecting(false);
         setConnected(false);
         if (stageRef.current === 'buy' || pendingBuyRef.current !== null) lockForReconciliation('Connection closed during purchase confirmation.');
         else stop('Deriv connection closed · trading paused.');
@@ -348,7 +362,7 @@ function SniperRiseFallAutoSwitcherContent() {
       amount,
       basis: 'stake',
       contract_type: contractType(chosen),
-      currency: currency,
+      currency: currencyRef.current,
       duration: 1,
       duration_unit: 't',
       symbol: settingsRef.current.symbol,
@@ -356,7 +370,18 @@ function SniperRiseFallAutoSwitcherContent() {
     if (request === null) {
       setStageSafe('idle');
       stop('Could not request a Deriv proposal · no order sent.');
-    } else setStatus('Checking fresh ' + chosen + ' one-tick quote.');
+    } else {
+      if (proposalTimerRef.current !== null) window.clearTimeout(proposalTimerRef.current);
+      proposalTimerRef.current = window.setTimeout(() => {
+        if (stageRef.current === 'proposal') {
+          requestMetaRef.current.delete(request);
+          proposalTimerRef.current = null;
+          setStageSafe('idle');
+          setStatus('Rise/Fall proposal timed out · waiting for a new tick.');
+        }
+      }, 10000);
+      setStatus('Checking fresh ' + chosen + ' one-tick quote.');
+    }
   };
 
   const start = () => {
@@ -400,6 +425,8 @@ function SniperRiseFallAutoSwitcherContent() {
     runningRef.current = false;
     socketRef.current?.close();
     socketRef.current = null;
+    if (proposalTimerRef.current !== null) window.clearTimeout(proposalTimerRef.current);
+    if (settlementTimerRef.current !== null) window.clearTimeout(settlementTimerRef.current);
   }, []);
 
   const wins = history.filter(item => item.profit > 0).length;
