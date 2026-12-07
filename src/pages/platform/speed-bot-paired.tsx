@@ -297,7 +297,7 @@ export default function SpeedBotPairedDashboard() {
         }).catch(() => { audio.muted = false; });
       } catch { /* Sound is optional and must never affect trading. */ }
     }
-    if (typeof window !== 'undefined'' && window.AudioContext) {
+    if (typeof window !== 'undefined' && window.AudioContext) {
       try {
         audioContextRef.current ??= new window.AudioContext();
         void audioContextRef.current.resume();
