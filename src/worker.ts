@@ -363,7 +363,7 @@ async function flashPythonShadowApi(request: Request, env: Env, url: URL): Promi
 }
 
 async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
- const match = url.pathname.match(/^\\/api\\/speed-bot\\/burst\\/(demo|real)$/);
+ const match = url.pathname.match(/^\/api\/speed-bot\/burst\/(demo|real)$/);
  if (!match) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -372,7 +372,7 @@ async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promi
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'The private Python execution engine is not configured.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
- if (token.length < 8 || token.length > 4096 || /\\s/.test(token)) return json({ error: 'Deriv trade authorization is required.' }, 401);
+ if (token.length < 8 || token.length > 4096 || /\s/.test(token)) return json({ error: 'Deriv trade authorization is required.' }, 401);
  const body = await readJson(request, 8000);
  if (!body || !validAccountId(body.account_id) || typeof body.symbol !== 'string' ||
      !/^(R_(10|25|50|75|100)|1HZ(10|15|25|30|50|75|90|100)V)$/.test(body.symbol) ||
@@ -409,7 +409,7 @@ async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promi
  try {
   upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
   if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python execution engine URL must use HTTPS.' }, 503);
-  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\\/$/, '') + '/v1/deriv/' + match[1] + '/speed-burst';
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/deriv/' + match[1] + '/speed-burst';
   upstreamUrl.search = '';
   upstreamUrl.hash = '';
  } catch { return json({ error: 'Python execution engine URL is invalid.' }, 503); }
