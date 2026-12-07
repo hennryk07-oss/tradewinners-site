@@ -221,7 +221,8 @@ export default function SpeedBotPairedDashboard() {
       currency: snapshot.currency,
       maxDailyLoss: loss,
       maxDailyProfit: target,
-      maxConsecutiveLosses: 3,
+      // Speed Bot no longer blocks a restart solely because of a prior losing streak.
+      // The configured daily max-loss, balance, portfolio, and paired-order safeguards remain active.
       flashMode: 'PAIRED',
       martingale: false,
     });
