@@ -8,7 +8,6 @@ import './smart-trader.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
-const TOTAL_STAKE = 1;
 
 const initialSnapshot: StrategyBotSnapshot = {
   active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
@@ -25,6 +24,7 @@ export default function SpeedBotPairedDashboard() {
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [symbol, setSymbol] = useState('R_50');
+  const [stake, setStake] = useState('1.00');
   const [takeProfit, setTakeProfit] = useState('8.00');
   const [stopLoss, setStopLoss] = useState('89.00');
   const [maxTrades, setMaxTrades] = useState('20');
@@ -190,14 +190,24 @@ export default function SpeedBotPairedDashboard() {
     }
   };
 
+  const stakeAmount = Number(stake);
+  const stakeMinorUnits = Math.round(stakeAmount * 100);
+  const overStake = Math.ceil(stakeMinorUnits / 2) / 100;
+  const underStake = Math.floor(stakeMinorUnits / 2) / 100;
+
   const start = () => {
     if (!account || !sessionRef.current) { setError('Connect a Deriv Demo account first.'); return; }
     const loss = Number(stopLoss);
     const target = Number(takeProfit);
     const limit = Number(maxTrades);
-    if (!Number.isFinite(loss) || loss <= 0 || !Number.isFinite(target) || target <= 0 ||
+    if (!Number.isFinite(stakeAmount) || stakeAmount < 1 || Math.abs(stakeAmount * 100 - stakeMinorUnits) > 0.000001 ||
+        !Number.isFinite(loss) || loss <= 0 || !Number.isFinite(target) || target <= 0 ||
         !Number.isInteger(limit) || limit < 1 || limit > 100) {
-      setError('Enter valid positive profit/loss limits and a trade-cycle limit from 1 to 100.');
+      setError('Enter a total pair stake of at least 1.00 with up to two decimal places, valid positive profit/loss limits, and a cycle limit from 1 to 100.');
+      return;
+    }
+    if (snapshot.balance !== null && stakeAmount > snapshot.balance) {
+      setError('The total paired stake exceeds the available Deriv account balance.');
       return;
     }
     if (snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || (snapshot.openContractIds?.length || 0) > 0) {
@@ -207,7 +217,7 @@ export default function SpeedBotPairedDashboard() {
     maxTradesHaltedRef.current = false;
     setError('');
     const result = sessionRef.current.start('demo', {
-      stake: TOTAL_STAKE,
+      stake: stakeAmount,
       currency: snapshot.currency,
       maxDailyLoss: loss,
       maxDailyProfit: target,
@@ -225,7 +235,8 @@ export default function SpeedBotPairedDashboard() {
   };
 
   const changeMarket = (next: string) => {
-    if (snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || (snapshot.openContractIds?.length || 0) > 0) return;
+    if (snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || (snapshot.openContractIds?.length || 0) > 0) return;
+    if (snapshot.active) sessionRef.current?.stop('Market changed by user. The current scan was stopped before reconnecting; no pending purchase was retained.');
     setSymbol(next);
     if (account) {
       const auth = getAuthInfo();
@@ -270,10 +281,10 @@ export default function SpeedBotPairedDashboard() {
         </section>
 
         <section className='speed-bot-dashboard__settings'>
-          <label>VOLATILITY MARKET<select value={symbol} disabled={snapshot.active || buying || open} onChange={event => changeMarket(event.target.value)}>{SNIPER_MARKETS.map(market => <option key={market} value={market}>{market}</option>)}</select></label>
-          <label>TOTAL STAKE PER PAIR (USD)<input type='number' value='1.00' readOnly disabled /></label>
-          <label>OVER 2 STAKE (USD)<input type='number' value='0.50' readOnly disabled /></label>
-          <label>UNDER 7 STAKE (USD)<input type='number' value='0.50' readOnly disabled /></label>
+          <label>VOLATILITY MARKET<select value={symbol} disabled={buying || open || (snapshot.openContractIds?.length || 0) > 0} onChange={event => changeMarket(event.target.value)}>{SNIPER_MARKETS.map(market => <option key={market} value={market}>{market}</option>)}</select></label>
+          <label>TOTAL STAKE PER PAIR ({snapshot.currency})<input type='number' min='1' step='0.01' value={stake} disabled={snapshot.active || buying || open} onChange={event => setStake(event.target.value)} /></label>
+          <label>OVER 2 STAKE ({snapshot.currency})<input type='number' value={overStake.toFixed(2)} readOnly disabled /></label>
+          <label>UNDER 7 STAKE ({snapshot.currency})<input type='number' value={underStake.toFixed(2)} readOnly disabled /></label>
           <label>TAKE PROFIT (USD)<input type='number' min='0.01' step='0.01' value={takeProfit} disabled={snapshot.active} onChange={event => setTakeProfit(event.target.value)} /></label>
           <label>MAX LOSS (USD)<input type='number' min='0.01' step='0.01' value={stopLoss} disabled={snapshot.active} onChange={event => setStopLoss(event.target.value)} /></label>
           <label>MAX TRADING CYCLES<input type='number' min='1' max='100' value={maxTrades} disabled={snapshot.active} onChange={event => setMaxTrades(event.target.value)} /></label>
@@ -312,7 +323,7 @@ export default function SpeedBotPairedDashboard() {
         <section className='speed-bot-dashboard__market'>
           <div><small>LIVE MARKET · {symbol}</small><strong>{liveQuote === null || liveQuote === undefined ? (snapshot.latestDigit ?? '—') : liveQuote}</strong></div>
           <div><small>SESSION LIMIT</small><strong>{cycleCount} / {maxTrades}</strong></div>
-          <p>Each cycle requests DIGITOVER barrier 2 and DIGITUNDER barrier 7. Total stake is fixed at USD 1.00, split USD 0.50 per contract. Both buys are submitted concurrently; a partial pair locks further trading for reconciliation.</p>
+          <p>Each cycle requests DIGITOVER barrier 2 and DIGITUNDER barrier 7. Enter a total stake of at least {snapshot.currency} 1.00; it is split between both contracts to the nearest cent. Both buys are submitted concurrently; a partial pair locks further trading for reconciliation.</p>
         </section>
 
         <section className='speed-bot-dashboard__history'>
