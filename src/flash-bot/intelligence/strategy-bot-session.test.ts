@@ -30,11 +30,11 @@ const makeStableRiseFallPrices = (): number[] => {
 };
 
 describe('StrategyBotSession account-mode execution guard', () => {
-    it.each([8, 9])('accepts Flash AI entry confirmation digit %i', digit => {
-        expect(isFlashOver2TriggerDigit(digit)).toBe(true);
+    it('accepts only digit 8 as Flash AI entry confirmation', () => {
+        expect(isFlashOver2TriggerDigit(8)).toBe(true);
     });
 
-    it.each([0, 1, 2, 7])('rejects Flash AI entry confirmation digit %i', digit => {
+    it.each([0, 1, 2, 3, 4, 5, 6, 7, 9])('rejects Flash AI entry confirmation digit %i', digit => {
         expect(isFlashOver2TriggerDigit(digit)).toBe(false);
     });
     it('scans only Volatility 10 (1s) and requests the four fixed Flash AI contracts', () => {
