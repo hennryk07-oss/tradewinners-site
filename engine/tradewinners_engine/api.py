@@ -607,7 +607,7 @@ async def execute_deriv_speed_burst(account_type: str, request: DerivSpeedBurstR
                             "message": "Not submitted because the batch was stopped safely: " + stop_reason})
     return {
         "account_id": request.account_id, "account_type": account_type,
-        "quantity_requested": request.quantity, "runs_processed": len(results),
+        "quantity_requested": request.quantity, "runs_processed": sum(1 for item in results if item.get("order", {}).get("status") != "SKIPPED"),
         "confirmed": sum(1 for item in results if item.get("order_submitted") is True),
         "results": results, "stopped_reason": stop_reason,
         "execution_mode": "event_triggered_bounded_burst",
