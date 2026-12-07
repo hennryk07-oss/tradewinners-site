@@ -51,6 +51,7 @@ export default function SpeedBotPairedDashboard() {
     socketRef.current = null;
     previous?.close();
     setConnecting(true);
+    setSnapshot(current => ({ ...current, connected: false, portfolioReady: false, phase: 'OFFLINE', lastReason: 'Reconnecting the selected Demo market and rechecking open contracts.' }));
     setError('');
     setStatus('GENERATING SECURE DERIV DEMO LINK');
     try {
@@ -196,7 +197,13 @@ export default function SpeedBotPairedDashboard() {
   const underStake = Math.floor(stakeMinorUnits / 2) / 100;
 
   const start = () => {
-    if (!account || !sessionRef.current) { setError('Connect a Deriv Demo account first.'); return; }
+    if (connecting) { setError('Deriv Demo is reconnecting. Wait for the account and portfolio check to finish.'); return; }
+    if (!account || !sessionRef.current) {
+      setError('The displayed account link was out of sync with the trading session. Reconnecting to Deriv Demo and checking open contracts now.');
+      setStatus('RESTORING DERIV DEMO TRADING SESSION');
+      void connect();
+      return;
+    }
     const loss = Number(stopLoss);
     const target = Number(takeProfit);
     const limit = Number(maxTrades);
@@ -292,7 +299,7 @@ export default function SpeedBotPairedDashboard() {
         </section>
 
         <div className='speed-bot-dashboard__actions'>
-          <button type='button' className='is-start' onClick={start} disabled={!snapshot.connected || snapshot.active || buying || open}>▶ START</button>
+          <button type='button' className='is-start' onClick={start} disabled={connecting || !snapshot.connected || snapshot.active || buying || open}>▶ START</button>
           <button type='button' className='is-stop' onClick={stop} disabled={!snapshot.active}>■ STOP</button>
         </div>
         {error && <p role='alert' className='speed-bot-dashboard__error'>{error}</p>}
