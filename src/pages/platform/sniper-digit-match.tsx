@@ -65,6 +65,7 @@ function SpeedBotAutoRiseFallContent() {
   const tradeCountRef = useRef(0);
   const consecutiveProposalFailuresRef = useRef(0);
   const consecutiveLossesRef = useRef(0);
+  const sessionLossHaltRef = useRef(false);
   const requiredDirectionRef = useRef<Direction | null>(null);
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
@@ -434,7 +435,10 @@ function SpeedBotAutoRiseFallContent() {
           const sl = Number(settingsRef.current.stopLoss);
           const tp = Number(settingsRef.current.takeProfit);
           const max = Number(settingsRef.current.maxTrades);
-          if (consecutiveLossesRef.current >= 3) stop('Three consecutive losses · Speed Bot paused for review. No further contracts will be opened.');
+          if (consecutiveLossesRef.current >= 3) {
+            sessionLossHaltRef.current = true;
+            stop('Three consecutive losses · Speed Bot paused for review. No further contracts will be opened.');
+          }
           else if (sessionNetRef.current <= -sl) stop('Stop-loss reached · no further contracts will be opened.');
           else if (sessionNetRef.current >= tp) {
             stop('Target profit reached · session completed successfully. No further contracts will be opened.');
@@ -472,6 +476,7 @@ function SpeedBotAutoRiseFallContent() {
   }, [connected, connecting, send]);
 
   const requestProposal = (chosen: Direction) => {
+    if (sessionLossHaltRef.current) { stop('Three consecutive losses · Speed Bot remains paused until you deliberately start a new session.'); return; }
     if (!runningRef.current || (stageRef.current !== 'idle' && stageRef.current !== 'scanning') || activeTradeRef.current || uncertainRef.current) return;
     const ws = socketRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) { stop('Deriv socket unavailable · trading paused.'); return; }
@@ -540,6 +545,7 @@ function SpeedBotAutoRiseFallContent() {
     directionRef.current = null;
     requiredDirectionRef.current = null;
     consecutiveLossesRef.current = 0;
+    sessionLossHaltRef.current = false;
     setDirection(null);
     setLastResult(null);
     activeTradeRef.current = null;
