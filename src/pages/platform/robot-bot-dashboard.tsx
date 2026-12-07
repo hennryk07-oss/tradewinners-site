@@ -176,7 +176,7 @@ export default function RobotBotDashboard() {
     const index=Number(item.id.slice(prefix.length+1))-1;
     const outcome=outcomes[index];
     if(!outcome)return {...item,status:response.ok?'failed':'unknown',detail:body?.detail||body?.error||body?.stopped_reason||'No broker result returned.',latency:elapsed};
-    const state:RunResult['status']=outcome.order_submitted===true?'open':outcome.order?.status==='UNKNOWN'?'unknown':outcome.order?.status==='REJECTED'?'failed':'failed';
+    const state:RunResult['status']=outcome.order_submitted===true?'open':outcome.order?.status==='UNKNOWN'?'unknown':outcome.order?.status==='SKIPPED'?'skipped':outcome.order?.status==='REJECTED'?'failed':'failed';
     const contractId=outcome.order_submitted===true?String(outcome.contract_id||outcome.order?.contract_id||''):undefined;
     if(contractId){openContractIdsRef.current.add(contractId);try{socketRef.current?.send(JSON.stringify({proposal_open_contract:1,contract_id:Number(contractId),subscribe:1}));}catch{setError('Purchase confirmed; reconnecting contract settlement feed.');}}
     return {...item,status:state,contractId,detail:outcome.message||outcome.order?.status||body?.stopped_reason||'Broker did not confirm this purchase.',latency:elapsed};
