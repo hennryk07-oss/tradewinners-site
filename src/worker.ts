@@ -363,43 +363,74 @@ async function flashPythonShadowApi(request: Request, env: Env, url: URL): Promi
 }
 
 async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
- const match = url.pathname.match(/^\/api\/speed-bot\/burst\/(demo|real)$/);
+ const match = url.pathname.match(/^\\/api\\/speed-bot\\/burst\\/(demo|real)$/);
  if (!match) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
- if (!env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'The private execution engine is not configured.' }, 503);
- const authorization = request.headers.get('Authorization');
- if (!authorization?.startsWith('Bearer ') || authorization.length > 8192) return json({ error: 'Deriv trade authorization is required.' }, 401);
- const token = authorization.slice(7).trim();
- if (!token || /\s/.test(token)) return json({ error: 'Invalid Deriv authorization.' }, 401);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'The private Python execution engine is not configured.' }, 503);
+ const authorization = request.headers.get('Authorization') || '';
+ const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (token.length < 8 || token.length > 4096 || /\\s/.test(token)) return json({ error: 'Deriv trade authorization is required.' }, 401);
  const body = await readJson(request, 8000);
  if (!body || !validAccountId(body.account_id) || typeof body.symbol !== 'string' ||
      !/^(R_(10|25|50|75|100)|1HZ(10|15|25|30|50|75|90|100)V)$/.test(body.symbol) ||
      !Number.isFinite(Number(body.stake)) || Number(body.stake) <= 0 || Number(body.stake) > 1000 ||
-     !Number.isInteger(body.quantity) || Number(body.quantity) < 1 || Number(body.quantity) > 20 ||
+     body.quantity !== 3 ||
      typeof body.idempotency_prefix !== 'string' || !/^[A-Za-z0-9_-]{12,100}$/.test(body.idempotency_prefix) ||
      typeof body.signal_prefix !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(body.signal_prefix)) {
-  return json({ error: 'Invalid SPEED BOT burst request.' }, 400);
+  return json({ error: 'Invalid Robot Bot burst request. Exactly three Under 8 purchases are required.' }, 400);
  }
  const verified = await verifyDerivAccount(request, body.account_id);
  if (!verified || verified.account_type !== match[1]) return json({ error: 'Selected Deriv account could not be verified for this account mode.' }, 401);
+ const now = new Date();
+ const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+ const dayEnd = new Date(Date.parse(dayStart) + 24 * 60 * 60 * 1000).toISOString();
+ let d1Risk: { trades_today: number; open_trades: number; realized_daily_loss: number };
  try {
-  const upstream = await env.PYTHON_ENGINE.fetch(new Request('https://python-engine/v1/deriv/' + match[1] + '/speed-burst', {
+  const journal = await env.TRADING_DB.prepare(
+   `SELECT
+      COALESCE(SUM(CASE WHEN t.opened_at >= ? AND t.opened_at < ? THEN 1 ELSE 0 END), 0) AS trades_today,
+      COALESCE(SUM(CASE WHEN t.status IN ('open','unknown') THEN 1 ELSE 0 END), 0) AS open_trades,
+      COALESCE(SUM(CASE WHEN t.settled_at >= ? AND t.settled_at < ? AND t.status IN ('won','lost','sold') AND t.profit < 0 THEN t.profit ELSE 0 END), 0) AS realized_daily_loss
+    FROM trade_executions t
+    INNER JOIN trading_accounts a ON a.account_id = t.account_id
+    WHERE t.account_id = ? AND a.account_type = ?`
+  ).bind(dayStart, dayEnd, dayStart, dayEnd, body.account_id, match[1])
+   .first<{ trades_today: number; open_trades: number; realized_daily_loss: number }>();
+  d1Risk = {
+   trades_today: Math.max(0, Math.min(100000, Number(journal?.trades_today) || 0)),
+   open_trades: Math.max(0, Math.min(100000, Number(journal?.open_trades) || 0)),
+   realized_daily_loss: Math.min(0, Number(journal?.realized_daily_loss) || 0),
+  };
+ } catch { return json({ error: 'The account trading journal could not be checked for risk context.' }, 503); }
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python execution engine URL must use HTTPS.' }, 503);
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\\/$/, '') + '/v1/deriv/' + match[1] + '/speed-burst';
+  upstreamUrl.search = '';
+  upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python execution engine URL is invalid.' }, 503); }
+ try {
+  const upstream = await fetch(upstreamUrl.toString(), {
    method: 'POST',
-   headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
+   headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
    body: JSON.stringify({
     access_token: token, account_id: verified.account_id, symbol: body.symbol,
     contract_type: 'DIGITUNDER', stake: Number(body.stake), duration: 1,
-    duration_unit: 't', barrier: 8, quantity: body.quantity,
+    duration_unit: 't', barrier: 8, quantity: 3,
     idempotency_prefix: body.idempotency_prefix, signal_prefix: body.signal_prefix,
+    d1_trades_today: d1Risk.trades_today, d1_open_trades: d1Risk.open_trades,
+    d1_realized_daily_loss: d1Risk.realized_daily_loss,
    }),
-  }));
+   signal: AbortSignal.timeout(45000),
+  });
   const responseBody = await upstream.text();
   if (responseBody.length > 30000) return json({ error: 'Execution engine response was too large.' }, 502);
   return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
- } catch { return json({ error: 'The private execution engine is temporarily unavailable.' }, 503); }
+ } catch { return json({ error: 'The private Python execution engine is temporarily unavailable.' }, 503); }
 }
 
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
