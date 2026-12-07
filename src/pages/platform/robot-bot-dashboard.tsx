@@ -25,6 +25,7 @@ export default function RobotBotDashboard() {
   const runningRef = useRef(false);
   const busyRef = useRef(false);
   const lastTriggerRef = useRef<number|null>(null);
+  const signalEpochRef = useRef<number|null>(null);
   const marketRef = useRef(market);
   const stakeRef = useRef(stake);
   marketRef.current=market; stakeRef.current=stake;
@@ -74,7 +75,7 @@ export default function RobotBotDashboard() {
           const finalDigit=Number(quote.toFixed(pip).replace('.','').slice(-1));
           setDigit(finalDigit); setHistory(old=>[finalDigit,...old].slice(0,24));
           if(!runningRef.current||busyRef.current||finalDigit!==9||epoch===lastTriggerRef.current)return;
-          lastTriggerRef.current=epoch;
+          lastTriggerRef.current=epoch; signalEpochRef.current=epoch;
           const amount=Number(stakeRef.current);
           const gate=evaluateRobotBotEntry({tick:{digit:finalDigit,epoch},now:Date.now(),stake:amount});
           if(gate.action!=='REQUEST_PROPOSAL')return;
@@ -105,7 +106,7 @@ export default function RobotBotDashboard() {
         if(msg.msg_type==='proposal'&&msg.proposal) {
           const p=msg.proposal, amount=Number(stakeRef.current);
           const ask=Number(p.ask_price), payout=Number(p.payout);
-          const gate=evaluateRobotBotEntry({tick:{digit:9,epoch:Number(p.date_start||Math.floor(Date.now()/1000))},now:Date.now(),stake:amount,proposal:{id:String(p.id||''),askPrice:ask,payout,receivedAt:Date.now()}});
+          const gate=evaluateRobotBotEntry({tick:{digit:9,epoch:Number(signalEpochRef.current||0)},now:Date.now(),stake:amount,proposal:{id:String(p.id||''),askPrice:ask,payout,receivedAt:Date.now()}});
           if(gate.action!=='BUY'||!p.id||!Number.isFinite(ask)||ask<=0||ask>amount||payout<=ask) {
             busyRef.current=false;setStatus('Quote rejected · waiting for the next fresh digit 9.');return;
           }
