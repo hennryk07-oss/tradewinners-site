@@ -26,7 +26,7 @@ export default function RobotBotDashboard() {
     const [trades, setTrades] = useState<TradeRow[]>([]);
     const [status, setStatus] = useState('Connect your Deriv Demo account to begin.');
     const [error, setError] = useState('');
-    const [manualReview, setManualReview] = useState(false);
+    const [manualReview, setManualReview] = useState(() => sessionStorage.getItem('seven7_robot_manual_review') === '1');
 
     const wsRef = useRef<WebSocket | null>(null);
     const tokenRef = useRef('');
@@ -55,7 +55,7 @@ export default function RobotBotDashboard() {
         setRunning(false);
         if (stageRef.current === 'idle') setStatus(message);
         else setStatus(message + ' Current trade will be reconciled before another entry.');
-        if (review) setManualReview(true);
+        if (review) { sessionStorage.setItem('seven7_robot_manual_review', '1'); setManualReview(true); }
     };
 
     const connect = useCallback(async () => {
@@ -83,6 +83,8 @@ export default function RobotBotDashboard() {
             const ws = new WebSocket(url);
             wsRef.current = ws;
             accountRef.current = selected;
+            profitRef.current = Number(sessionStorage.getItem('seven7_robot_profit_' + selected.account_id) || 0);
+            setProfit(Number.isFinite(profitRef.current) ? profitRef.current : 0);
             ws.onopen = () => {
                 if (wsRef.current !== ws) return;
                 setAccount(selected);
@@ -187,6 +189,7 @@ export default function RobotBotDashboard() {
                     const selected = accountRef.current;
                     const settled = new Date().toISOString();
                     profitRef.current += pnl;
+                    if (selected) sessionStorage.setItem('seven7_robot_profit_' + selected.account_id, String(profitRef.current));
                     setProfit(profitRef.current);
                     setTrades(rows => [{
                         id: String(contract.contract_id), digit: pending.digit,
@@ -302,6 +305,7 @@ export default function RobotBotDashboard() {
     const stopBot = () => stop('Emergency stop · no new entries will be triggered.');
     const resetReview = () => {
         if (stageRef.current !== 'idle') return;
+        sessionStorage.removeItem('seven7_robot_manual_review');
         setManualReview(false); setStatus('Review acknowledged · reconnect or start when ready.');
     };
 
