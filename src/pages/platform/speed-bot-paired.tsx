@@ -40,6 +40,7 @@ export default function SpeedBotPairedDashboard() {
   const takeProfitRef = useRef(8);
   const stopLossRef = useRef(89);
   const sessionBaselineRef = useRef({ dailyNet: 0, completedTrades: 0 });
+  const sessionStartedRef = useRef(false);
   const seenSettlementIdsRef = useRef(new Set<string>());
   const sessionTradeIdsRef = useRef(new Set<string>());
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -55,6 +56,7 @@ export default function SpeedBotPairedDashboard() {
     socketRef.current = null;
     previous?.close();
     setConnecting(true);
+    sessionStartedRef.current = false;
     setSnapshot(current => ({ ...current, connected: false, portfolioReady: false, phase: 'OFFLINE', lastReason: 'Reconnecting the selected Demo market and rechecking open contracts.' }));
     setError('');
     setStatus('GENERATING SECURE DERIV DEMO LINK');
@@ -69,6 +71,9 @@ export default function SpeedBotPairedDashboard() {
           ws,
           next => {
             setSnapshot(next);
+            if (!sessionStartedRef.current) sessionBaselineRef.current = { dailyNet: next.dailyNet, completedTrades: next.completedTrades };
+            const sessionNet = next.dailyNet - sessionBaselineRef.current.dailyNet;
+            const sessionTrades = next.completedTrades - sessionBaselineRef.current.completedTrades;
             for (const settled of next.history || []) {
               if (seenSettlementIdsRef.current.has(settled.contractId)) continue;
               seenSettlementIdsRef.current.add(settled.contractId);
@@ -102,12 +107,10 @@ export default function SpeedBotPairedDashboard() {
                 }
               }).catch(() => undefined);
             }
-            if (!maxTradesHaltedRef.current && sessionTrades >= maxTradesRef.current * 2) {
+            if (sessionStartedRef.current && !maxTradesHaltedRef.current && sessionTrades >= maxTradesRef.current * 2) {
               maxTradesHaltedRef.current = true;
               sessionRef.current?.stop('Maximum paired trading cycles reached. Both contracts per cycle have been counted; session stopped.');
             }
-            const sessionNet = next.dailyNet - sessionBaselineRef.current.dailyNet;
-            const sessionTrades = next.completedTrades - sessionBaselineRef.current.completedTrades;
             if (sessionNet >= takeProfitRef.current && sessionTrades > 0 && sessionTrades % 2 === 0 && !next.active && !next.lastReason.toLowerCase().includes('partial')) {
               setCelebrationOpen(true);
             }
@@ -262,6 +265,7 @@ export default function SpeedBotPairedDashboard() {
     }
     maxTradesHaltedRef.current = false;
     sessionBaselineRef.current = { dailyNet: snapshot.dailyNet, completedTrades: snapshot.completedTrades };
+    sessionStartedRef.current = true;
     seenSettlementIdsRef.current = new Set((snapshot.history || []).map(item => item.contractId));
     sessionTradeIdsRef.current.clear();
     if (typeof window !== 'undefined' && window.AudioContext) {
