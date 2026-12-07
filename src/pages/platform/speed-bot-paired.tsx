@@ -426,7 +426,7 @@ export default function SpeedBotPairedDashboard() {
         <section className='speed-bot-dashboard__market'>
           <div><small>LIVE MARKET · {symbol}</small><strong>{liveQuote === null || liveQuote === undefined ? (snapshot.latestDigit ?? '—') : liveQuote}</strong></div>
           <div><small>SESSION LIMIT</small><strong>{cycleCount} / {maxTrades}</strong></div>
-          <p>Each cycle requests DIGITOVER barrier 2 and DIGITUNDER barrier 7. Enter a total stake of at least {snapshot.currency} 1.00; it is split between both contracts to the nearest cent. {martingaleEnabled ? 'Martingale is ON: after a losing paired cycle, the next total pair stake progresses by 1.5×.' : 'Martingale is OFF: the configured total pair stake stays fixed.'} Both buys are submitted concurrently; a partial pair locks further trading for reconciliation.</p>
+          
         </section>
 
         <section className='speed-bot-dashboard__history'>
