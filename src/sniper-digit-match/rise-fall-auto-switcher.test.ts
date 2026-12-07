@@ -26,10 +26,10 @@ describe('Sniper background market indicators', () => {
     expect(chooseInitialSniperDirection([102, 101, 100])).toBe('FALL');
   });
 
-  it('uses the latest non-flat movement and a stable tie-break for flat markets', () => {
+  it('uses the latest non-flat movement and waits on a flat market', () => {
     expect(chooseInitialSniperDirection([100, 100, 101, 101])).toBe('RISE');
     expect(chooseInitialSniperDirection([101, 101, 100, 100])).toBe('FALL');
-    expect(chooseInitialSniperDirection([100, 100, 100])).toBe('RISE');
+    expect(chooseInitialSniperDirection([100, 100, 100])).toBeNull();
   });
 });
 
