@@ -669,16 +669,20 @@ describe('StrategyBotSession account-mode execution guard', () => {
     });
 
 
-    it('splits the Speed Bot one-dollar total into exactly 0.50 per paired contract', () => {
+    it.each([
+        { total: 1, legs: [0.5, 0.5] },
+        { total: 1.37, legs: [0.69, 0.68] },
+        { total: 5.99, legs: [3, 2.99] },
+    ])('splits a configurable Speed Bot total stake of $total into two cent-valid legs', ({ total, legs }) => {
         const { socket, sent } = createSocket();
-        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-SPEED-BOT-ONE-DOLLAR');
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-SPEED-BOT-STAKE-' + total);
         const now = Math.floor(Date.now() / 1000);
         session.selectMarket('1HZ10V');
         session.setConnected(true);
         session.requestAccountSync();
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
         session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
-        expect(session.start('demo', { ...config, stake: 1, flashMode: 'PAIRED' }).started).toBe(true);
+        expect(session.start('demo', { ...config, stake: total, flashMode: 'PAIRED' }).started).toBe(true);
 
         const discovery = sent.find(item => item.active_symbols === 'full');
         session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
@@ -694,9 +698,10 @@ describe('StrategyBotSession account-mode execution guard', () => {
         const proposals = sent.filter(item => item.proposal === 1);
         expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER']);
         expect(proposals.map(item => Number(item.barrier))).toEqual([2, 7]);
-        expect(proposals.map(item => Number(item.amount))).toEqual([0.5, 0.5]);
+        expect(proposals.map(item => Number(item.amount))).toEqual(legs);
+        expect(proposals.reduce((sum, item) => sum + Number(item.amount), 0)).toBeCloseTo(total, 8);
         expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
         session.stop();
-    });
+    });;
 
 });
