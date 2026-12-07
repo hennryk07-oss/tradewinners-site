@@ -17,12 +17,36 @@ const bots: Bot[] = [
 ];
 
 const BotArtwork = ({bot}:{bot:Bot}) => {
- const positions:Record<string,string> = {'Smart Trader':'0% 0%','Diamond Bot':'100% 0%','Hybrid AI':'0% 100%','Flash AI':'100% 100%'};
- const photoArt:Record<string,string> = {'SPIN BOT':'https://www.spinningdesigns.com/cdn/shop/files/Retro_24_Table_Stand.png?v=1755955082&width=1445','AI BOT':'https://images.pexels.com/photos/18799044/pexels-photo-18799044/free-photo-of-portrait-of-a-humanoid-robot.jpeg?auto=compress&dpr=1&w=1260'};
- if (positions[bot.title]) return <div className={'s7-art s7-art--'+bot.accent+' s7-art--character'} style={{backgroundImage:"url('/images/bots/bot-characters.webp')",backgroundSize:'200% 200%',backgroundPosition:positions[bot.title],backgroundRepeat:'no-repeat'}} aria-hidden="true"/>;
- if (bot.title==='SPEED BOT') return <div className={'s7-art s7-art--'+bot.accent+' s7-art--rocket'} aria-hidden="true"><span>🚀</span></div>;
- if (photoArt[bot.title]) return <div className={'s7-art s7-art--'+bot.accent+' s7-art--character s7-art--portrait s7-art--photo-'+(bot.title==='SPIN BOT'?'wheel':'robot')} style={{backgroundImage:`url('${photoArt[bot.title]}')`}} aria-hidden="true"/>;
- return <div className={'s7-art s7-art--'+bot.accent} aria-hidden="true"><div className="s7-art-orbit s7-art-orbit--one"/><div className="s7-art-orbit s7-art-orbit--two"/><div className="s7-art-spark s7-art-spark--one">✦</div><div className="s7-art-spark s7-art-spark--two">✧</div><div className="s7-art-core"><span>{bot.symbol}</span><small>SEVEN 7</small></div><div className="s7-art-chip">{bot.title.toUpperCase()}</div></div>;
+ const characterBots = ['Smart Trader','Diamond Bot','Hybrid AI','Flash AI'];
+ if (characterBots.includes(bot.title)) {
+  const variant = bot.title === 'Smart Trader' ? 'smart' : bot.title === 'Diamond Bot' ? 'diamond' : bot.title === 'Hybrid AI' ? 'hybrid' : 'flash';
+  return <div className={'s7-art s7-art--'+bot.accent+' s7-art--illustration s7-art--'+variant} role="img" aria-label={bot.title+' original robot character artwork'}>
+   <span className="s7-art-glow"/><span className="s7-art-orbit s7-art-orbit--one"/><span className="s7-art-orbit s7-art-orbit--two"/>
+   <svg className="s7-character-svg" viewBox="0 0 240 190" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs><linearGradient id={'s7-'+variant+'-body'} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffffff"/><stop offset="1" stopColor="var(--accent)"/></linearGradient><linearGradient id={'s7-'+variant+'-face'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff4e8"/><stop offset="1" stopColor="#e9c8b6"/></linearGradient></defs>
+    <ellipse cx="120" cy="177" rx="70" ry="8" fill="#24365b" opacity=".13"/>
+    {variant==='diamond'&&<path d="M61 67 L78 20 L104 43 L120 8 L137 43 L163 20 L179 67Z" fill="#8064e9" stroke="#fff" strokeWidth="4" strokeLinejoin="round"/>}
+    {variant==='hybrid'&&<g fill="#e58a35" stroke="#fff" strokeWidth="3"><circle cx="77" cy="52" r="19"/><circle cx="94" cy="31" r="18"/><circle cx="145" cy="31" r="18"/><circle cx="164" cy="52" r="19"/></g>}
+    {variant==='flash'&&<path d="M67 61 Q73 12 120 17 Q168 12 174 61 L158 49 L145 28 L120 45 L95 28 L82 49Z" fill="#278de0" stroke="#fff" strokeWidth="4" strokeLinejoin="round"/>}
+    {variant==='smart'&&<path d="M69 72 Q59 21 120 17 Q181 21 171 72 L157 51 L142 35 L120 48 L98 35 L83 51Z" fill="#0aa98e" stroke="#fff" strokeWidth="4" strokeLinejoin="round"/>}
+    <path d="M79 75 Q78 49 120 47 Q162 49 161 75 L156 111 Q150 132 120 132 Q90 132 84 111Z" fill={'url(#s7-'+variant+'-face)'} stroke="#fff" strokeWidth="4"/>
+    <path d="M92 86 Q101 78 111 86 M129 86 Q139 78 148 86" fill="none" stroke="#263c62" strokeWidth="4" strokeLinecap="round"/>
+    <path d="M111 106 Q120 114 130 106" fill="none" stroke="#b76c68" strokeWidth="3" strokeLinecap="round"/>
+    <path d="M73 145 Q78 124 104 122 L120 136 L136 122 Q162 124 167 145 L178 178 L62 178Z" fill={'url(#s7-'+variant+'-body)'} stroke="#fff" strokeWidth="4" strokeLinejoin="round"/>
+    <path d="M104 133 L120 146 L136 133 L143 166 L97 166Z" fill="var(--accent)" opacity=".9"/>
+    <circle cx="120" cy="153" r="8" fill="#fff" stroke="var(--accent)" strokeWidth="3"/>
+    <path d="M78 82 L63 89 L63 107 M162 82 L177 89 L177 107" fill="none" stroke="var(--accent)" strokeWidth="8" strokeLinecap="round"/>
+    {variant==='diamond'&&<path d="M120 12 L127 27 L143 29 L131 40 L134 56 L120 48 L106 56 L109 40 L97 29 L113 27Z" fill="#fff1b8" stroke="#8064e9" strokeWidth="2"/>}
+    {variant==='hybrid'&&<path d="M111 12 L120 2 L129 12" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"/>}
+    {variant==='flash'&&<path d="M128 55 L111 83 L125 83 L115 106 L143 73 L129 73Z" fill="#fff1b8" stroke="#278de0" strokeWidth="2" strokeLinejoin="round"/>}
+    {variant==='smart'&&<path d="M57 76 Q45 104 62 119" fill="none" stroke="#0aa98e" strokeWidth="8" strokeLinecap="round"/>}
+   </svg>
+   <span className="s7-art-chip">{bot.title.toUpperCase()}</span>
+  </div>;
+ }
+ if (bot.title==='SPEED BOT') return <div className={'s7-art s7-art--'+bot.accent+' s7-art--rocket'} role="img" aria-label="Speed Bot rocket illustration"><span>🚀</span></div>;
+ if (bot.title==='SPIN BOT') return <div className="s7-art s7-art--violet s7-art--spin" role="img" aria-label="Spin Bot numbered wheel illustration"><span className="s7-spin-card-pointer"/><span className="s7-spin-card-wheel"><span>7</span><i className="s7-spin-card-hub">S7</i></span></div>;
+ return <div className={'s7-art s7-art--'+bot.accent+' s7-art--ai-illustration'} role="img" aria-label="AI Bot neural network illustration"><span className="s7-ai-card-orbit s7-ai-card-orbit--one"/><span className="s7-ai-card-orbit s7-ai-card-orbit--two"/><span className="s7-ai-card-core">AI<small>SEVEN 7</small></span><span className="s7-art-chip">SMART SYSTEM</span></div>;
 };
 
 const Platform = () => {
