@@ -69,10 +69,10 @@ export default function SpeedBotPairedDashboard() {
               maxTradesHaltedRef.current = true;
               sessionRef.current?.stop('Maximum paired trading cycles reached. Both contracts per cycle have been counted; session stopped.');
             }
-            if (next.sessionNet >= takeProfitRef.current && next.completedTrades > 0 && next.completedTrades % 2 === 0 && !next.active && !next.lastReason.toLowerCase().includes('partial')) {
+            if ((next.sessionNet ?? 0) >= takeProfitRef.current && next.completedTrades > 0 && next.completedTrades % 2 === 0 && !next.active && !next.lastReason.toLowerCase().includes('partial')) {
               setCelebrationOpen(true);
             }
-            if (next.sessionNet <= -stopLossRef.current && next.completedTrades > 0 && !next.active) {
+            if ((next.sessionNet ?? 0) <= -stopLossRef.current && next.completedTrades > 0 && !next.active) {
               setStatus('Maximum loss reached · paired execution stopped.');
             }
           },
@@ -325,7 +325,7 @@ export default function SpeedBotPairedDashboard() {
           <article><small>PAIRED CYCLES</small><strong>{cycleCount}</strong></article>
           <article><small>WINNING LEGS</small><strong className='is-win-text'>{wins}</strong></article>
           <article><small>LOSING LEGS</small><strong className='is-loss-text'>{losses}</strong></article>
-          <article><small>THIS RUN P / L</small><strong className={snapshot.dailyNet >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(snapshot.sessionNet, snapshot.currency)}</strong></article>
+          <article><small>THIS RUN P / L</small><strong className={snapshot.dailyNet >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(snapshot.sessionNet ?? 0, snapshot.currency)}</strong></article>
         </section>
 
         <section className='speed-bot-dashboard__market'>
