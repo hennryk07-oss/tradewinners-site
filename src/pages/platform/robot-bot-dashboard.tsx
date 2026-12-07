@@ -7,7 +7,7 @@ import './robot-bot-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
-type RunResult = { id: string; status: 'queued'|'confirmed'|'failed'|'unknown'; detail: string; latency?: number; createdAt: number };
+type RunResult = { id: string; status: 'queued'|'open'|'won'|'lost'|'failed'|'unknown'|'skipped'; detail: string; latency?: number; createdAt: number; contractId?: string; profit?: number };
 
 export default function RobotBotDashboard() {
  const [mode,setMode]=useState<'demo'|'real'>('demo');
@@ -24,6 +24,9 @@ export default function RobotBotDashboard() {
  const [digit,setDigit]=useState<number|null>(null);
  const [history,setHistory]=useState<number[]>([]);
  const [triggerCount,setTriggerCount]=useState(0);
+ const [wins,setWins]=useState(0);
+ const [losses,setLosses]=useState(0);
+ const [netProfit,setNetProfit]=useState(0);
  const [results,setResults]=useState<RunResult[]>([]);
  const [status,setStatus]=useState('Connect your Deriv account to begin.');
  const [error,setError]=useState('');
@@ -38,6 +41,7 @@ export default function RobotBotDashboard() {
  const runningRef=useRef(false);
  const lastTriggerEpochRef=useRef<number|null>(null);
  const burstInFlightRef=useRef(false);
+ const openContractIdsRef=useRef<Set<string>>(new Set());
  const symbolRef=useRef(symbol);
  const stakeRef=useRef(stake);
  symbolRef.current=symbol;
@@ -70,6 +74,7 @@ export default function RobotBotDashboard() {
     auth=await refreshAccessToken(auth.refresh_token,APP_ID);
    }
    tokenRef.current=auth.access_token;
+   DerivWSAccountsService.clearCache();
    const list=await DerivWSAccountsService.fetchAccountsList(auth.access_token);
    const selected=list.find(x=>x.account_type===mode&&x.account_id===localStorage.getItem('active_loginid'))||list.find(x=>x.account_type===mode)||null;
    if(!selected)throw new Error('No authorized '+mode.toUpperCase()+' account was found.');
@@ -84,6 +89,7 @@ export default function RobotBotDashboard() {
     if(socketRef.current!==ws)return;
     ws.send(JSON.stringify({balance:1,subscribe:1,req_id:2}));
     ws.send(JSON.stringify({ticks:symbolRef.current,subscribe:1,req_id:3}));
+    for(const contractId of openContractIdsRef.current){ws.send(JSON.stringify({proposal_open_contract:1,contract_id:Number(contractId),subscribe:1}));}
     reconnectAttemptsRef.current=0;
     setConnected(true);
     setConnecting(false);
@@ -94,6 +100,23 @@ export default function RobotBotDashboard() {
     try{
      const msg=JSON.parse(String(event.data));
      if(msg.error){setError(String(msg.error.message||'Deriv request failed.'));return;}
+     if(msg.msg_type==='proposal_open_contract'){
+      const contract=msg.proposal_open_contract||{};
+      const contractId=String(contract.contract_id||'');
+      if(!contractId||!openContractIdsRef.current.has(contractId))return;
+      if(contract.is_sold===true){
+       const profit=Number(contract.profit);
+       if(!Number.isFinite(profit)){setError('Deriv settlement did not include a valid profit value. Check contract history.');return;}
+       const won=String(contract.status||'').toLowerCase()==='won'||profit>0;
+       const lost=String(contract.status||'').toLowerCase()==='lost'||profit<0;
+       const finalStatus=won?'won':lost?'lost':'lost';
+       openContractIdsRef.current.delete(contractId);
+       setResults(old=>old.map(item=>item.contractId===contractId?{...item,status:finalStatus,profit,detail:(won?'🏆 WON · ':'LOST · ')+(profit>=0?'+':'')+profit.toFixed(2)+' '+currency}:item));
+       if(won)setWins(value=>value+1);else setLosses(value=>value+1);
+       setNetProfit(value=>value+profit);
+      }
+      return;
+     }
      if(msg.msg_type==='balance'){
       const value=Number(msg.balance?.balance);
       if(Number.isFinite(value))setBalance(value);
@@ -118,9 +141,10 @@ export default function RobotBotDashboard() {
    ws.onerror=()=>{if(socketRef.current!==ws)return;setConnected(false);runningRef.current=false;setRunning(false);setStatus('Deriv connection interrupted. Trading has been stopped safely.');};
    ws.onclose=()=>{if(socketRef.current!==ws)return;setConnected(false);runningRef.current=false;setRunning(false);setConnecting(false);scheduleReconnect();};
   }catch(cause){
-   setConnecting(false);
-   setError(cause instanceof Error?cause.message:'Could not connect Deriv account.');
-   setStatus('Connection failed.');
+   const message=cause instanceof Error?cause.message:'Could not connect Deriv account.';
+   setError(message==='Failed to fetch'?'Deriv account service is temporarily unreachable. Retrying automatically.':message);
+   setStatus('Deriv connection failed · trading is stopped while connection is restored.');
+   scheduleReconnect();
   }
  },[mode,scheduleReconnect]);
 
@@ -152,15 +176,22 @@ export default function RobotBotDashboard() {
     const index=Number(item.id.slice(prefix.length+1))-1;
     const outcome=outcomes[index];
     if(!outcome)return {...item,status:response.ok?'failed':'unknown',detail:body?.detail||body?.error||body?.stopped_reason||'No broker result returned.',latency:elapsed};
-    const state:RunResult['status']=outcome.order_submitted===true?'confirmed':outcome.order?.status==='UNKNOWN'?'unknown':'failed';
-    return {...item,status:state,detail:outcome.message||outcome.order?.status||body?.stopped_reason||'Broker did not confirm this purchase.',latency:elapsed};
+    const state:RunResult['status']=outcome.order_submitted===true?'open':outcome.order?.status==='UNKNOWN'?'unknown':outcome.order?.status==='REJECTED'?'failed':'failed';
+    const contractId=outcome.order_submitted===true?String(outcome.contract_id||outcome.order?.contract_id||''):undefined;
+    if(contractId){openContractIdsRef.current.add(contractId);try{socketRef.current?.send(JSON.stringify({proposal_open_contract:1,contract_id:Number(contractId),subscribe:1}));}catch{setError('Purchase confirmed; reconnecting contract settlement feed.');}}
+    return {...item,status:state,contractId,detail:outcome.message||outcome.order?.status||body?.stopped_reason||'Broker did not confirm this purchase.',latency:elapsed};
    }));
    if(!response.ok)throw new Error(body?.detail||body?.error||'Bulk execution request failed ('+response.status+').');
-   setStatus((Number(body?.confirmed)||0)+' of 3 purchases confirmed'+(body?.stopped_reason?' · '+body.stopped_reason:' · batch complete'));
+   const stopReason=String(body?.stopped_reason||'');
+   if(/maximum concurrent open trades|concurrent open trades reached/i.test(stopReason)){
+    runningRef.current=false;setRunning(false);
+    setStatus('Trading paused safely: Deriv has reached its open-contract limit. Wait for existing contracts to settle, then press Start.');
+   }else setStatus((Number(body?.confirmed)||0)+' of 3 purchases confirmed'+(stopReason?' · '+stopReason:' · batch complete'));
   }catch(cause){
    const message=cause instanceof Error?cause.message:'Bulk execution outcome unknown.';
    setResults(old=>old.map(item=>item.id.startsWith(prefix+'_')&&item.status==='queued'?{...item,status:'unknown',detail:message}:item));
-   setStatus('Execution not confirmed. Check Deriv contract history before restarting.');
+   runningRef.current=false;setRunning(false);
+   setStatus('Trading paused safely because the execution service did not confirm the batch. Check Deriv contract history before restarting.');
    setError(message);
   }finally{burstInFlightRef.current=false;setBatchActive(false);}
  };
@@ -196,7 +227,7 @@ export default function RobotBotDashboard() {
    setAccount(null);setBalance(null);setConnected(false);void connect();
   }
  },[mode]);
- const confirmed=results.filter(x=>x.status==='confirmed').length;
+ const confirmed=results.filter(x=>['open','won','lost'].includes(x.status)).length;
  const failed=results.filter(x=>x.status==='failed').length;
  const unknown=results.filter(x=>x.status==='unknown').length;
  const recent=results.slice(0,12);
@@ -253,6 +284,9 @@ export default function RobotBotDashboard() {
   <section className="robot-system__metrics">
    <div className="robot-system__metric"><small>QUALIFIED TRIGGERS</small><strong>{triggerCount}</strong></div>
    <div className="robot-system__metric"><small>BUY CONFIRMED</small><strong className="robot-system__green">{confirmed}</strong></div>
+   <div className="robot-system__metric"><small>🏆 WINS</small><strong className="robot-system__green">{wins}</strong></div>
+   <div className="robot-system__metric"><small>LOSSES</small><strong className="robot-system__red">{losses}</strong></div>
+   <div className="robot-system__metric"><small>NET PROFIT / LOSS</small><strong className={netProfit>=0?'robot-system__green':'robot-system__red'}>{netProfit>=0?'+':''}{netProfit.toFixed(2)} {currency}</strong></div>
    <div className="robot-system__metric"><small>FAILED</small><strong className="robot-system__red">{failed}</strong></div>
    <div className="robot-system__metric"><small>UNKNOWN</small><strong className="robot-system__red">{unknown}</strong></div>
   </section>
@@ -264,9 +298,9 @@ export default function RobotBotDashboard() {
    </div>
    <div className="robot-system__panel">
     <div className="robot-system__panel-head"><h2>RECENT EXECUTIONS</h2><small>{results.length} PURCHASES</small></div>
-    {recent.length?<div className="robot-system__table-wrap"><table className="robot-system__table"><thead><tr><th>PURCHASE</th><th>STATUS</th><th>DETAIL</th><th>LATENCY</th></tr></thead><tbody>{recent.map((item,index)=><tr key={item.id}><td>#{index+1}</td><td><span className={'robot-system__state '+(item.status==='confirmed'?'robot-system__green':item.status==='failed'||item.status==='unknown'?'robot-system__red':'')}>{item.status.toUpperCase()}</span></td><td>{item.detail}</td><td>{item.latency===undefined?'—':item.latency+' ms'}</td></tr>)}</tbody></table></div>:<p className="robot-system__empty">No purchases have been made in this session.</p>}
+    {recent.length?<div className="robot-system__table-wrap"><table className="robot-system__table"><thead><tr><th>PURCHASE</th><th>STATUS</th><th>DETAIL</th><th>LATENCY</th></tr></thead><tbody>{recent.map((item,index)=><tr key={item.id}><td>#{index+1}</td><td><span className={'robot-system__state '+(['open','won'].includes(item.status)?'robot-system__green':item.status==='failed'||item.status==='unknown'||item.status==='lost'?'robot-system__red':'')}>{item.status==='won'?'🏆 WON':item.status.toUpperCase()}</span></td><td>{item.detail}</td><td>{item.latency===undefined?'—':item.latency+' ms'}</td></tr>)}</tbody></table></div>:<p className="robot-system__empty">No purchases have been made in this session.</p>}
    </div>
   </section>
-  <footer className="robot-system__foot">SEVEN 7 · ROBOT BOT · LIVE DERIV DATA</footer>
+  <footer className="robot-system__foot">SEVEN 7 · ROBOT BOT · LIVE DERIV DATA · Wins appear only after Deriv confirms settlement.</footer>
  </main>;
 }
