@@ -54,7 +54,10 @@ export default function DiamondEvenDashboard() {
   const settlementTimerRef = useRef<number | null>(null);
   const winAudioRef = useRef<HTMLAudioElement | null>(null);
   const lossAudioContextRef = useRef<AudioContext | null>(null);
-  const seenTradeCountRef = useRef(0);
+  const seenTradeCountRef = useRef<number | null>(null);
+  const sessionBaselineRef = useRef({ dailyNet: 0, completedTrades: 0 });
+  const sessionStartedRef = useRef(false);
+  const profitTargetHaltedRef = useRef(false);
   const [connecting, setConnecting] = useState(false);
   const [tradeAuthorized, setTradeAuthorized] = useState(false);
   const [error, setError] = useState('');
@@ -64,8 +67,6 @@ export default function DiamondEvenDashboard() {
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const restoringRef = useRef(false);
   const [targetProfitCelebrationOpen, setTargetProfitCelebrationOpen] = useState(false);
-  const targetSessionWasActive = useRef(false);
-  const targetCelebrationShown = useRef(false);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptsRef = useRef(0);
 
@@ -74,6 +75,8 @@ export default function DiamondEvenDashboard() {
     reconnectTimerRef.current = null;
     sessionRef.current?.stop('Switching the selected Deriv account.');
     sessionRef.current = null;
+    sessionStartedRef.current = false;
+    profitTargetHaltedRef.current = false;
     const previousSocket = socketRef.current;
     socketRef.current = null;
     previousSocket?.close();
@@ -265,13 +268,12 @@ export default function DiamondEvenDashboard() {
       stake: Number(settings.stake),
       currency: snapshot.currency,
       maxDailyLoss: Number(settings.stopLoss),
-      maxDailyProfit: Number(settings.targetProfit),
       maxConsecutiveLosses: 2, // One bounded 1.5× step at most when Martingale is manually enabled.
       martingale: settings.martingale,
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
         !Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0 ||
-        !Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0) {
+        !Number.isFinite(Number(settings.targetProfit)) || Number(settings.targetProfit) <= 0) {
       setError('Check your stake, stop-loss, target-profit and consecutive-loss settings.');
       return;
     }
@@ -288,10 +290,21 @@ export default function DiamondEvenDashboard() {
     } catch { /* Sound is optional and never blocks trading. */ }
     const result = sessionRef.current.start(accountMode, config);
     setStatus(result.started ? 'BOT RUNNING · ' + accountMode.toUpperCase() : 'START BLOCKED');
-    if (!result.started) setError(result.reason);
+    if (!result.started) {
+      setError(result.reason);
+      return;
+    }
+    sessionBaselineRef.current = { dailyNet: snapshot.dailyNet, completedTrades: snapshot.completedTrades };
+    sessionStartedRef.current = true;
+    profitTargetHaltedRef.current = false;
+    seenTradeCountRef.current = snapshot.completedTrades;
   };
 
   useEffect(() => {
+    if (seenTradeCountRef.current === null) {
+      seenTradeCountRef.current = snapshot.completedTrades;
+      return;
+    }
     if (snapshot.completedTrades <= seenTradeCountRef.current) return;
     seenTradeCountRef.current = snapshot.completedTrades;
     const latest = snapshot.history[0];
@@ -316,20 +329,18 @@ export default function DiamondEvenDashboard() {
     !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId);
   const modeAccounts = accounts.filter(item => item.account_type === accountMode);
   const currency = snapshot.currency || account?.currency || 'USD';
+  const sessionNet = sessionStartedRef.current ? snapshot.dailyNet - sessionBaselineRef.current.dailyNet : 0;
+  const sessionTrades = sessionStartedRef.current ? Math.max(0, snapshot.completedTrades - sessionBaselineRef.current.completedTrades) : 0;
 
   useEffect(() => {
-    if (snapshot.active) {
-      targetSessionWasActive.current = true;
-      targetCelebrationShown.current = false;
-      return;
-    }
     const target = Number(settings.targetProfit);
-    if (targetSessionWasActive.current && !targetCelebrationShown.current && target > 0 &&
-        snapshot.dailyNet >= target && snapshot.lastReason.toLowerCase().includes('target profit reached')) {
-      targetCelebrationShown.current = true;
-      setTargetProfitCelebrationOpen(true);
-    }
-  }, [snapshot.active, snapshot.dailyNet, snapshot.lastReason, settings.targetProfit]);
+    if (!sessionStartedRef.current || profitTargetHaltedRef.current || !snapshot.active ||
+        target <= 0 || sessionTrades < 1 || sessionNet < target ||
+        snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
+    profitTargetHaltedRef.current = true;
+    sessionRef.current?.stop('This Diamond Bot run reached its profit target. The settled trade is recorded and the bot has stopped.');
+    setTargetProfitCelebrationOpen(true);
+  }, [snapshot.active, snapshot.dailyNet, snapshot.completedTrades, snapshot.phase, sessionNet, sessionTrades, settings.targetProfit]);
 
   return (
     <>
@@ -363,7 +374,7 @@ export default function DiamondEvenDashboard() {
               {snapshot.phase === 'REQUESTING_QUOTES' && <div className="seven-diamond-even__signal-found" role="status"><strong>✓ ENTRY DIGIT 9 CONFIRMED</strong><span>Requesting one fresh one-tick DIGITDIFF quote · barrier 9</span></div>}
               {snapshot.phase === 'BUYING' && <div className="seven-diamond-even__signal-found is-buying" role="status"><strong>EXECUTING · {snapshot.selectedContractType || 'DIGITDIFF 9'}</strong><span>Validated quote accepted · submitting one contract</span></div>}
             </section>
-            <div className="seven-diamond-even__session-stats"><div><small>SESSION PROFIT / LOSS</small><strong className={snapshot.dailyNet >= 0 ? 'positive' : 'negative'}>{snapshot.dailyNet >= 0 ? '+' : '−'}{currency} {Math.abs(snapshot.dailyNet).toFixed(2)}</strong></div><div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : currency + ' ' + snapshot.balance.toFixed(2)}</strong></div><div><small>COMPLETED TRADES</small><strong>{snapshot.completedTrades}</strong></div></div>
+            <div className="seven-diamond-even__session-stats"><div><small>SESSION PROFIT / LOSS</small><strong className={sessionNet >= 0 ? 'positive' : 'negative'}>{sessionNet >= 0 ? '+' : '−'}{currency} {Math.abs(sessionNet).toFixed(2)}</strong></div><div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : currency + ' ' + snapshot.balance.toFixed(2)}</strong></div><div><small>COMPLETED TRADES</small><strong>{sessionTrades}</strong></div></div>
             <section className="seven-diamond-even__market-picker" aria-label="Market selection">
               <label htmlFor="diamond-market-select">MARKET · VOLATILITY INDEX</label>
               <select id="diamond-market-select" value={selectedSymbol} onChange={event => { selectedSymbolRef.current = event.target.value; setSelectedSymbol(event.target.value); sessionRef.current?.selectMarket(event.target.value); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
