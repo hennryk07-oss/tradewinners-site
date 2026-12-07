@@ -702,6 +702,6 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(proposals.reduce((sum, item) => sum + Number(item.amount), 0)).toBeCloseTo(total, 8);
         expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
         session.stop();
-    });;
+    });
 
 });
