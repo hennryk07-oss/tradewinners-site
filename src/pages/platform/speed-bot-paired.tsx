@@ -9,7 +9,6 @@ import TargetProfitCelebration from './target-profit-celebration';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const TOTAL_STAKE = 1;
-const LEG_STAKE = TOTAL_STAKE / 2;
 
 const initialSnapshot: StrategyBotSnapshot = {
   active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
@@ -155,7 +154,8 @@ export default function SpeedBotPairedDashboard() {
   }, [restoreSession]);
 
   const connect = async () => {
-    if (connecting || account) return;
+    if (connecting) return;
+    try {
     let auth = getAuthInfo();
     if (!auth?.access_token) {
       sessionStorage.setItem('seven7_strategy_return_to', '/sniper-digit-match');
@@ -176,6 +176,10 @@ export default function SpeedBotPairedDashboard() {
       || accounts.find(item => item.account_type === 'demo');
     if (!selected) { setError('No authorized Deriv Demo account was found.'); return; }
     await connectAccount(selected, auth.access_token, symbol);
+    } catch (cause) {
+      setConnecting(false);
+      setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv Demo.');
+    }
   };
 
   const start = () => {
@@ -272,6 +276,7 @@ export default function SpeedBotPairedDashboard() {
           <button type='button' className='is-stop' onClick={stop} disabled={!snapshot.active}>■ STOP</button>
         </div>
         {error && <p role='alert' className='speed-bot-dashboard__error'>{error}</p>}
+        <p className='speed-bot-dashboard__waiting'>{status}</p>
 
         {scanning && <section className='speed-bot-dashboard__scanner' role='status' aria-live='polite'>
           <small>DERIV LIVE MARKET SCANNER</small>
