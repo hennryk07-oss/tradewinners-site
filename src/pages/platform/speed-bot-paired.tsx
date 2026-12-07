@@ -13,7 +13,7 @@ const initialSnapshot: StrategyBotSnapshot = {
   active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
   phase: 'OFFLINE', sampleCount: 0, eligibleMarkets: 0, selectedMarket: null,
   openContractId: null, openContractIds: [], completedTrades: 0, consecutiveLosses: 0,
-  dailyNet: 0, lastReason: 'Connect a Deriv Demo account to begin.', history: [],
+  dailyNet: 0, sessionNet: 0, lastReason: 'Connect a Deriv Demo account to begin.', history: [],
 };
 
 const money = (value: number, currency: string) =>
@@ -69,10 +69,10 @@ export default function SpeedBotPairedDashboard() {
               maxTradesHaltedRef.current = true;
               sessionRef.current?.stop('Maximum paired trading cycles reached. Both contracts per cycle have been counted; session stopped.');
             }
-            if (next.dailyNet >= takeProfitRef.current && next.completedTrades > 0 && next.completedTrades % 2 === 0 && !next.active && !next.lastReason.toLowerCase().includes('partial')) {
+            if ((next.sessionNet ?? 0) >= takeProfitRef.current && next.completedTrades > 0 && next.completedTrades % 2 === 0 && !next.active && !next.lastReason.toLowerCase().includes('partial')) {
               setCelebrationOpen(true);
             }
-            if (next.dailyNet <= -stopLossRef.current && next.completedTrades > 0 && !next.active) {
+            if ((next.sessionNet ?? 0) <= -stopLossRef.current && next.completedTrades > 0 && !next.active) {
               setStatus('Maximum loss reached · paired execution stopped.');
             }
           },
@@ -325,7 +325,7 @@ export default function SpeedBotPairedDashboard() {
           <article><small>PAIRED CYCLES</small><strong>{cycleCount}</strong></article>
           <article><small>WINNING LEGS</small><strong className='is-win-text'>{wins}</strong></article>
           <article><small>LOSING LEGS</small><strong className='is-loss-text'>{losses}</strong></article>
-          <article><small>COMBINED P / L</small><strong className={snapshot.dailyNet >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(snapshot.dailyNet, snapshot.currency)}</strong></article>
+          <article><small>THIS RUN P / L</small><strong className={snapshot.dailyNet >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(snapshot.sessionNet ?? 0, snapshot.currency)}</strong></article>
         </section>
 
         <section className='speed-bot-dashboard__market'>
