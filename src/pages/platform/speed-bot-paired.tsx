@@ -34,6 +34,7 @@ export default function SpeedBotPairedDashboard() {
   const socketRef = useRef<WebSocket | null>(null);
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const restoringRef = useRef(false);
+  const restoreSessionRef = useRef<() => Promise<void>>(async () => undefined);
   const maxTradesRef = useRef(20);
   const maxTradesHaltedRef = useRef(false);
   const takeProfitRef = useRef(8);
@@ -141,17 +142,24 @@ export default function SpeedBotPairedDashboard() {
     }
   }, [account, connecting, connectAccount, symbol]);
 
+  // Keep the latest restore callback without tying the socket lifetime to
+  // account/connecting/symbol state changes. The previous dependency-based
+  // effect cleanup closed the WebSocket immediately after account state updated,
+  // which could prevent the portfolio response from arriving.
+  restoreSessionRef.current = restoreSession;
+
   useEffect(() => {
-    void restoreSession();
-    window.addEventListener('seven7-deriv-authorized', restoreSession);
+    const handleRestore = () => { void restoreSessionRef.current(); };
+    void handleRestore();
+    window.addEventListener('seven7-deriv-authorized', handleRestore);
     return () => {
-      window.removeEventListener('seven7-deriv-authorized', restoreSession);
+      window.removeEventListener('seven7-deriv-authorized', handleRestore);
       sessionRef.current?.stop('Speed Bot dashboard closed. Open contracts remain monitored by Deriv.');
       const socket = socketRef.current;
       socketRef.current = null;
       socket?.close();
     };
-  }, [restoreSession]);
+  }, []);
 
   const connect = async () => {
     if (connecting) return;
