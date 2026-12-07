@@ -39,6 +39,11 @@ export default function SpeedBotPairedDashboard() {
   const maxTradesHaltedRef = useRef(false);
   const takeProfitRef = useRef(8);
   const stopLossRef = useRef(89);
+  const sessionBaselineRef = useRef({ dailyNet: 0, completedTrades: 0 });
+  const sessionStartedRef = useRef(false);
+  const seenSettlementIdsRef = useRef(new Set<string>());
+  const sessionTradeIdsRef = useRef(new Set<string>());
+  const audioContextRef = useRef<AudioContext | null>(null);
 
   maxTradesRef.current = Math.max(1, Number(maxTrades) || 20);
   takeProfitRef.current = Math.max(0.01, Number(takeProfit) || 8);
@@ -51,6 +56,7 @@ export default function SpeedBotPairedDashboard() {
     socketRef.current = null;
     previous?.close();
     setConnecting(true);
+    sessionStartedRef.current = false;
     setSnapshot(current => ({ ...current, connected: false, portfolioReady: false, phase: 'OFFLINE', lastReason: 'Reconnecting the selected Demo market and rechecking open contracts.' }));
     setError('');
     setStatus('GENERATING SECURE DERIV DEMO LINK');
@@ -65,14 +71,50 @@ export default function SpeedBotPairedDashboard() {
           ws,
           next => {
             setSnapshot(next);
-            if (!maxTradesHaltedRef.current && next.completedTrades >= maxTradesRef.current * 2) {
+            if (!sessionStartedRef.current) sessionBaselineRef.current = { dailyNet: next.dailyNet, completedTrades: next.completedTrades };
+            const sessionNet = next.dailyNet - sessionBaselineRef.current.dailyNet;
+            const sessionTrades = next.completedTrades - sessionBaselineRef.current.completedTrades;
+            for (const settled of next.history || []) {
+              if (seenSettlementIdsRef.current.has(settled.contractId)) continue;
+              seenSettlementIdsRef.current.add(settled.contractId);
+              sessionTradeIdsRef.current.add(settled.contractId);
+              const context = audioContextRef.current;
+              if (!context) continue;
+              void context.resume().then(() => {
+                const now = context.currentTime;
+                const gain = context.createGain();
+                const oscillator = context.createOscillator();
+                oscillator.connect(gain);
+                gain.connect(context.destination);
+                gain.gain.setValueAtTime(0.0001, now);
+                if (settled.pnl > 0) {
+                  oscillator.type = 'sine';
+                  oscillator.frequency.setValueAtTime(659.25, now);
+                  oscillator.frequency.setValueAtTime(783.99, now + 0.12);
+                  oscillator.frequency.setValueAtTime(987.77, now + 0.24);
+                  gain.gain.exponentialRampToValueAtTime(0.10, now + 0.025);
+                  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+                  oscillator.start(now);
+                  oscillator.stop(now + 0.5);
+                } else if (settled.pnl < 0) {
+                  oscillator.type = 'sine';
+                  oscillator.frequency.setValueAtTime(220, now);
+                  oscillator.frequency.exponentialRampToValueAtTime(164.81, now + 0.22);
+                  gain.gain.exponentialRampToValueAtTime(0.035, now + 0.025);
+                  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+                  oscillator.start(now);
+                  oscillator.stop(now + 0.3);
+                }
+              }).catch(() => undefined);
+            }
+            if (sessionStartedRef.current && !maxTradesHaltedRef.current && sessionTrades >= maxTradesRef.current * 2) {
               maxTradesHaltedRef.current = true;
               sessionRef.current?.stop('Maximum paired trading cycles reached. Both contracts per cycle have been counted; session stopped.');
             }
-            if (next.dailyNet >= takeProfitRef.current && next.completedTrades > 0 && next.completedTrades % 2 === 0 && !next.active && !next.lastReason.toLowerCase().includes('partial')) {
+            if (sessionNet >= takeProfitRef.current && sessionTrades > 0 && sessionTrades % 2 === 0 && !next.active && !next.lastReason.toLowerCase().includes('partial')) {
               setCelebrationOpen(true);
             }
-            if (next.dailyNet <= -stopLossRef.current && next.completedTrades > 0 && !next.active) {
+            if (sessionNet <= -stopLossRef.current && sessionTrades > 0 && !next.active) {
               setStatus('Maximum loss reached · paired execution stopped.');
             }
           },
@@ -222,6 +264,16 @@ export default function SpeedBotPairedDashboard() {
       return;
     }
     maxTradesHaltedRef.current = false;
+    sessionBaselineRef.current = { dailyNet: snapshot.dailyNet, completedTrades: snapshot.completedTrades };
+    sessionStartedRef.current = true;
+    seenSettlementIdsRef.current = new Set((snapshot.history || []).map(item => item.contractId));
+    sessionTradeIdsRef.current.clear();
+    if (typeof window !== 'undefined' && window.AudioContext) {
+      try {
+        audioContextRef.current ??= new window.AudioContext();
+        void audioContextRef.current.resume();
+      } catch { /* Audio is optional and must never affect trading. */ }
+    }
     setError('');
     const result = sessionRef.current.start('demo', {
       stake: stakeAmount,
@@ -254,12 +306,15 @@ export default function SpeedBotPairedDashboard() {
 
   const liveQuote = snapshot.marketPrices?.find(item => item.symbol === symbol)?.latestQuote;
   const history = snapshot.history || [];
-  const wins = history.filter(item => item.pnl > 0).length;
-  const losses = history.filter(item => item.pnl < 0).length;
+  const sessionHistory = history.filter(item => sessionTradeIdsRef.current.has(item.contractId));
+  const wins = sessionHistory.filter(item => item.pnl > 0).length;
+  const losses = sessionHistory.filter(item => item.pnl < 0).length;
   const scanning = snapshot.active && ['SCANNING', 'REQUESTING_QUOTES'].includes(snapshot.phase);
   const buying = snapshot.phase === 'BUYING';
   const open = snapshot.phase === 'OPEN_CONTRACT';
-  const cycleCount = Math.floor(snapshot.completedTrades / 2);
+  const sessionNet = snapshot.dailyNet - sessionBaselineRef.current.dailyNet;
+  const sessionCompletedTrades = Math.max(0, snapshot.completedTrades - sessionBaselineRef.current.completedTrades);
+  const cycleCount = Math.floor(sessionCompletedTrades / 2);
 
   return (
     <>
@@ -325,7 +380,7 @@ export default function SpeedBotPairedDashboard() {
           <article><small>PAIRED CYCLES</small><strong>{cycleCount}</strong></article>
           <article><small>WINNING LEGS</small><strong className='is-win-text'>{wins}</strong></article>
           <article><small>LOSING LEGS</small><strong className='is-loss-text'>{losses}</strong></article>
-          <article><small>COMBINED P / L</small><strong className={snapshot.dailyNet >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(snapshot.dailyNet, snapshot.currency)}</strong></article>
+          <article><small>COMBINED P / L</small><strong className={sessionNet >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(sessionNet, snapshot.currency)}</strong></article>
         </section>
 
         <section className='speed-bot-dashboard__market'>
@@ -335,8 +390,8 @@ export default function SpeedBotPairedDashboard() {
         </section>
 
         <section className='speed-bot-dashboard__history'>
-          <div className='speed-bot-dashboard__history-head'><small>SETTLED CONTRACT LEGS</small><span>{history.length} RECORDS</span></div>
-          {history.length ? history.slice(0, 10).map(item => <div className='speed-bot-dashboard__history-row' key={item.contractId}>
+          <div className='speed-bot-dashboard__history-head'><small>SETTLED CONTRACT LEGS</small><span>{sessionHistory.length} RECORDS</span></div>
+          {sessionHistory.length ? sessionHistory.slice(0, 10).map(item => <div className='speed-bot-dashboard__history-row' key={item.contractId}>
             <span>{item.contractType} · {item.status}</span><strong className={item.pnl >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(item.pnl, snapshot.currency)}</strong>
           </div>) : <p>No settled contracts yet.</p>}
         </section>
