@@ -121,3 +121,17 @@
 @keyframes speedBotScannerIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:420px){.speed-bot-dashboard{padding:14px 9px 24px}.speed-bot-dashboard__settings{gap:10px 8px}.speed-bot-dashboard__settings input,.speed-bot-dashboard__settings select{height:42px;padding:0 8px;font-size:12px}.speed-bot-dashboard__stats{gap:6px}.speed-bot-dashboard__stats article{padding:11px 2px}.speed-bot-dashboard__stats strong{font-size:14px}.speed-bot-dashboard__radar{width:145px;height:145px}}
 @media(prefers-reduced-motion:reduce){.speed-bot-dashboard__radar-ring,.speed-bot-dashboard__purchasing i,.speed-bot-dashboard__scanner,.speed-bot-dashboard__result{animation:none!important}}
+
+/* Speed Bot manual 1.5x Martingale control. */
+.speed-bot-dashboard__martingale{display:flex;align-items:center;gap:12px;margin:10px 0 15px;padding:13px 14px;border:1px solid #263c37;border-radius:10px;background:#0d121b;color:#dce9e7}
+.speed-bot-dashboard__martingale>div{display:grid;gap:5px;flex:1;min-width:0}
+.speed-bot-dashboard__martingale strong{color:var(--sb-mint);font-size:10px;letter-spacing:.12em}
+.speed-bot-dashboard__martingale small{color:#84918f;font-size:10px;line-height:1.45}
+.speed-bot-dashboard__martingale>b{min-width:25px;color:var(--sb-green);font-size:10px}
+.speed-bot-dashboard__switch{position:relative;display:inline-block;flex:none;width:46px;height:26px}
+.speed-bot-dashboard__switch input{position:absolute;width:1px;height:1px;opacity:0}
+.speed-bot-dashboard__switch span{position:absolute;inset:0;border-radius:20px;background:#46534f;cursor:pointer;transition:background .2s}
+.speed-bot-dashboard__switch span:before{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
+.speed-bot-dashboard__switch input:checked+span{background:#17bd83}
+.speed-bot-dashboard__switch input:checked+span:before{transform:translateX(20px)}
+.speed-bot-dashboard__switch input:disabled+span{opacity:.45;cursor:not-allowed}
