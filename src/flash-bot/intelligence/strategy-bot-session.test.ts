@@ -682,7 +682,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.requestAccountSync();
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
         session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
-        expect(session.start('demo', { ...config, stake: total, flashMode: 'PAIRED' }).started).toBe(true);
+        expect(session.start('demo', { ...config, stake: total, maxDailyLoss: Math.max(config.maxDailyLoss, total), flashMode: 'PAIRED' }).started).toBe(true);
 
         const discovery = sent.find(item => item.active_symbols === 'full');
         session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
