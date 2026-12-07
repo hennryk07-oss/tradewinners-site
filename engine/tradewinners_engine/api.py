@@ -588,17 +588,26 @@ async def execute_deriv_speed_burst(account_type: str, request: DerivSpeedBurstR
                 )
             except HTTPException as exc:
                 stop_reason = str(exc.detail)
+                results.append({"order_submitted": False, "order": {"status": "REJECTED"},
+                                "message": stop_reason})
                 break
             except (ValueError, IdempotencyConflict, DerivConnectionError) as exc:
                 stop_reason = str(exc)
+                results.append({"order_submitted": False,
+                                "order": {"status": "REJECTED" if "rejected" in stop_reason.lower() or "maximum concurrent" in stop_reason.lower() else "UNKNOWN"},
+                                "message": stop_reason})
                 break
             results.append(outcome)
             if outcome.get("order_submitted") is not True:
                 stop_reason = outcome.get("message", "A run was not confirmed; remaining runs were stopped safely.")
                 break
+    if stop_reason and len(results) < request.quantity:
+        for skipped_index in range(len(results) + 1, request.quantity + 1):
+            results.append({"order_submitted": False, "order": {"status": "SKIPPED"},
+                            "message": "Not submitted because the batch was stopped safely: " + stop_reason})
     return {
         "account_id": request.account_id, "account_type": account_type,
-        "quantity_requested": request.quantity, "runs_processed": len(results),
+        "quantity_requested": request.quantity, "runs_processed": sum(1 for item in results if item.get("order", {}).get("status") != "SKIPPED"),
         "confirmed": sum(1 for item in results if item.get("order_submitted") is True),
         "results": results, "stopped_reason": stop_reason,
         "execution_mode": "event_triggered_bounded_burst",
