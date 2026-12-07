@@ -573,7 +573,7 @@ function SpeedBotAutoRiseFallContent() {
     runningRef.current = true;
     setRunning(true);
     setStageSafe('scanning');
-    setStatus('AI Market Scanner started · waiting for a fresh tick-based direction signal before requesting a quote.');
+    setStatus('Deriv live scanner started · waiting for 60 verified prices and independent multi-factor confirmation before requesting a quote.');
   };
 
   const stopButton = () => stop('Stopped by user · no new contracts will be opened. An open contract remains monitored.');
@@ -604,7 +604,7 @@ function SpeedBotAutoRiseFallContent() {
         <div>
           <small>SEVEN 7 · AI TRADING WORKSPACE</small>
           <h1>SPEED BOT</h1>
-          <p>AI RISE / FALL · AUTOMATIC DIRECTION SWITCHING</p>
+          <p>DERIV LIVE DATA · CONFIRMED RISE / FALL SIGNALS</p>
         </div>
         <div className={connected ? 'speed-bot-dashboard__connection is-live' : 'speed-bot-dashboard__connection'}>
           <i />{connected ? 'DERIV CONNECTED' : connecting ? 'CONNECTING' : 'OFFLINE'}
@@ -636,9 +636,9 @@ function SpeedBotAutoRiseFallContent() {
       {error && <p role='alert' className='speed-bot-dashboard__error'>{error}</p>}
 
       {(stage === 'scanning' || stage === 'proposal') && running && <section className='speed-bot-dashboard__scanner' role='status' aria-live='polite'>
-        <small>AI MARKET SCANNER</small>
+        <small>DERIV LIVE MARKET SCANNER</small>
         <div className='speed-bot-dashboard__radar'><div className='speed-bot-dashboard__radar-ring' /><div className='speed-bot-dashboard__radar-core'>↗</div></div>
-        <h2>ANALYZING MARKET</h2>
+        <h2>VERIFYING MARKET SIGNAL</h2>
         <p>Checking 60–100 live Deriv prices across trend, momentum and tick pressure. No signal means no trade.</p>
         <span>LIVE MARKET SCAN · {symbol}</span>
       </section>}
