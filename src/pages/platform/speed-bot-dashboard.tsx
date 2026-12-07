@@ -17,6 +17,7 @@ export default function RobotBotDashboard() {
   const [connected,setConnected] = useState(false);
   const [connecting,setConnecting] = useState(false);
   const [running,setRunning] = useState(false);
+  const [batchActive,setBatchActive] = useState(false);
   const [balance,setBalance] = useState<number|null>(null);
   const [currency,setCurrency] = useState('USD');
   const [digit,setDigit] = useState<number|null>(null);
@@ -65,7 +66,6 @@ export default function RobotBotDashboard() {
       socketRef.current=ws;
       ws.onopen=()=>{
         if(socketRef.current!==ws)return;
-        ws.send(JSON.stringify({authorize:auth.access_token,req_id:1}));
         ws.send(JSON.stringify({balance:1,subscribe:1,req_id:2}));
         ws.send(JSON.stringify({ticks:symbolRef.current,subscribe:1,req_id:3}));
         setConnected(true);
@@ -121,6 +121,7 @@ export default function RobotBotDashboard() {
       return;
     }
     burstInFlightRef.current=true;
+    setBatchActive(true);
     setTriggerCount(x=>x+1);
     const prefix='robot9_'+selected.account_id+'_'+epoch+'_'+crypto.randomUUID().replace(/-/g,'');
     const queued=Array.from({length:quantity},(_,i)=>({id:prefix+'_'+(i+1),status:'queued' as const,detail:'Waiting for broker confirmation.',createdAt:Date.now()}));
@@ -155,6 +156,7 @@ export default function RobotBotDashboard() {
       setError(message);
     }finally{
       burstInFlightRef.current=false;
+      setBatchActive(false);
     }
   };
 
@@ -219,8 +221,8 @@ export default function RobotBotDashboard() {
     </section>
 
     <section className="speed-bot-dashboard__settings">
-      <label>ACCOUNT MODE<select value={mode} disabled={running||burstInFlightRef.current} onChange={e=>setMode(e.target.value as 'demo'|'real')}><option value="demo">Demo</option><option value="real">Real</option></select></label>
-      <label>VOLATILITY MARKET<select value={symbol} disabled={running||burstInFlightRef.current} onChange={e=>changeSymbol(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
+      <label>ACCOUNT MODE<select value={mode} disabled={running||batchActive} onChange={e=>setMode(e.target.value as 'demo'|'real')}><option value="demo">Demo</option><option value="real">Real</option></select></label>
+      <label>VOLATILITY MARKET<select value={symbol} disabled={running||batchActive} onChange={e=>changeSymbol(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m}</option>)}</select></label>
       <label>STAKE PER PURCHASE ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={running||burstInFlightRef.current} onChange={e=>setStake(e.target.value)}/></label>
       <label>TOTAL STAKE PER TRIGGER ({currency})<input type="text" readOnly value={(Number(stake)>0?(Number(stake)*3).toFixed(2):'0.00')}/></label>
     </section>
@@ -233,9 +235,9 @@ export default function RobotBotDashboard() {
     <p className="speed-bot-dashboard__waiting">{status}</p>
 
     <section className="speed-bot-dashboard__execution">
-      <div className="speed-bot-dashboard__execution-head"><small>ROBOT BOT EXECUTION</small><span>{running?'ARMED':burstInFlightRef.current?'PURCHASING':'STANDBY'}</span></div>
+      <div className="speed-bot-dashboard__execution-head"><small>ROBOT BOT EXECUTION</small><span>{running?'ARMED':batchActive?'PURCHASING':'STANDBY'}</span></div>
       <div className="speed-bot-dashboard__purchasing">
-        <i/>{burstInFlightRef.current?'PURCHASING THREE UNDER 8 CONTRACTS…':running?'WAITING FOR DIGIT 9…':'READY · DIGIT 9 → THREE UNDER 8 PURCHASES'}
+        <i/>{batchActive?'PURCHASING THREE UNDER 8 CONTRACTS…':running?'WAITING FOR DIGIT 9…':'READY · DIGIT 9 → THREE UNDER 8 PURCHASES'}
       </div>
       <p className="speed-bot-dashboard__waiting">Trigger: exact final digit 9 · Contract: DIGITUNDER barrier 8 · Duration: 1 tick</p>
     </section>
