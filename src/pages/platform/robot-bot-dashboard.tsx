@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { evaluateRobotBotEntry } from '@/robot-bot/engine';
 import './robot-bot-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -121,9 +122,12 @@ export default function RobotBotDashboard() {
                     const digits = quote.toFixed(pip).replace('.', '').replace(/[^0-9]/g, '');
                     const digit = Number(digits.slice(-1));
                     setLastDigit(digit);
-                    if (runningRef.current && stageRef.current === 'idle' && digit === 9 && epoch !== lastTriggerEpochRef.current) {
-                        lastTriggerEpochRef.current = epoch;
-                        requestQuote(epoch, digit);
+                    if (runningRef.current && stageRef.current === 'idle' && epoch !== lastTriggerEpochRef.current) {
+                        const gate = evaluateRobotBotEntry({ tick: { digit, epoch }, now: Date.now(), stake: Number(settingsRef.current.stake), alreadyBuying: stageRef.current !== 'idle' });
+                        if (gate.action === 'REQUEST_PROPOSAL') {
+                            lastTriggerEpochRef.current = epoch;
+                            requestQuote(epoch, digit);
+                        }
                     }
                 }
                 if (message.msg_type === 'proposal' && stageRef.current === 'proposal' && pendingRef.current) {
@@ -137,8 +141,11 @@ export default function RobotBotDashboard() {
                     const exactContract = echo.contract_type === 'DIGITUNDER' && String(echo.barrier ?? proposal.barrier) === '8' &&
                         Number(echo.duration) === 1 && echo.duration_unit === 't' &&
                         (echo.underlying_symbol || settingsRef.current.market) === settingsRef.current.market;
-                    if (!proposal.id || !exactContract || now - p.epoch * 1000 > 5000 || !Number.isFinite(ask) || ask <= 0 ||
-                        ask > Number(settingsRef.current.stake) || !Number.isFinite(payout) || payout <= ask) {
+                    const gate = evaluateRobotBotEntry({
+                        tick: { digit: p.digit, epoch: p.epoch }, now, stake: Number(settingsRef.current.stake),
+                        proposal: { id: String(proposal.id || ''), askPrice: ask, payout, receivedAt: now }
+                    });
+                    if (!proposal.id || !exactContract || gate.action !== 'BUY') {
                         stageRef.current = 'idle'; pendingRef.current = null;
                         setStatus('Quote rejected or expired · no purchase was sent.');
                         return;
