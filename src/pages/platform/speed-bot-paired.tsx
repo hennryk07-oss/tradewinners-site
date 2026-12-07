@@ -25,6 +25,7 @@ export default function SpeedBotPairedDashboard() {
   const [connecting, setConnecting] = useState(false);
   const [symbol, setSymbol] = useState('R_50');
   const [stake, setStake] = useState('1.00');
+  const [martingaleEnabled, setMartingaleEnabled] = useState(false);
   const [takeProfit, setTakeProfit] = useState('8.00');
   const [stopLoss, setStopLoss] = useState('89.00');
   const [maxTrades, setMaxTrades] = useState('20');
@@ -45,6 +46,7 @@ export default function SpeedBotPairedDashboard() {
   const seenSettlementIdsRef = useRef(new Set<string>());
   const sessionTradeIdsRef = useRef(new Set<string>());
   const audioContextRef = useRef<AudioContext | null>(null);
+  const winAudioRef = useRef<HTMLAudioElement | null>(null);
 
   maxTradesRef.current = Math.max(1, Number(maxTrades) || 20);
   takeProfitRef.current = Math.max(0.01, Number(takeProfit) || 8);
@@ -79,8 +81,17 @@ export default function SpeedBotPairedDashboard() {
               if (seenSettlementIdsRef.current.has(settled.contractId)) continue;
               seenSettlementIdsRef.current.add(settled.contractId);
               sessionTradeIdsRef.current.add(settled.contractId);
+              if (settled.pnl > 0) {
+                const winAudio = winAudioRef.current;
+                if (winAudio) {
+                  winAudio.volume = 1;
+                  winAudio.currentTime = 0;
+                  void winAudio.play().catch(() => undefined);
+                }
+                continue;
+              }
               const context = audioContextRef.current;
-              if (!context) continue;
+              if (!context || settled.pnl >= 0) continue;
               void context.resume().then(() => {
                 const now = context.currentTime;
                 const gain = context.createGain();
@@ -88,16 +99,7 @@ export default function SpeedBotPairedDashboard() {
                 oscillator.connect(gain);
                 gain.connect(context.destination);
                 gain.gain.setValueAtTime(0.0001, now);
-                if (settled.pnl > 0) {
-                  oscillator.type = 'sine';
-                  oscillator.frequency.setValueAtTime(659.25, now);
-                  oscillator.frequency.setValueAtTime(783.99, now + 0.12);
-                  oscillator.frequency.setValueAtTime(987.77, now + 0.24);
-                  gain.gain.exponentialRampToValueAtTime(0.10, now + 0.025);
-                  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
-                  oscillator.start(now);
-                  oscillator.stop(now + 0.5);
-                } else if (settled.pnl < 0) {
+                if (settled.pnl < 0) {
                   oscillator.type = 'sine';
                   oscillator.frequency.setValueAtTime(220, now);
                   oscillator.frequency.exponentialRampToValueAtTime(164.81, now + 0.22);
@@ -277,11 +279,29 @@ export default function SpeedBotPairedDashboard() {
     sessionStartedRef.current = true;
     seenSettlementIdsRef.current = new Set((snapshot.history || []).map(item => item.contractId));
     sessionTradeIdsRef.current.clear();
-    if (typeof window !== 'undefined' && window.AudioContext) {
+    if (typeof window !== 'undefined') {
+      try {
+        if (!winAudioRef.current) {
+          winAudioRef.current = new Audio('/sounds/win.mp3');
+          winAudioRef.current.preload = 'auto';
+          winAudioRef.current.volume = 1;
+        }
+        // Prime the same Smart Trader win asset during the Start gesture so
+        // mobile browsers permit playback when Deriv confirms a winning leg.
+        const audio = winAudioRef.current;
+        audio.muted = true;
+        void audio.play().then(() => {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.muted = false;
+        }).catch(() => { audio.muted = false; });
+      } catch { /* Sound is optional and must never affect trading. */ }
+    }
+    if (typeof window !== 'undefined'' && window.AudioContext) {
       try {
         audioContextRef.current ??= new window.AudioContext();
         void audioContextRef.current.resume();
-      } catch { /* Audio is optional and must never affect trading. */ }
+      } catch { /* Soft loss tone is optional and must never affect trading. */ }
     }
     setError('');
     const result = sessionRef.current.start('demo', {
@@ -291,7 +311,7 @@ export default function SpeedBotPairedDashboard() {
       // Speed Bot no longer blocks a restart solely because of a prior losing streak.
       // The configured daily max-loss, balance, portfolio, and paired-order safeguards remain active.
       flashMode: 'PAIRED',
-      martingale: false,
+      martingale: martingaleEnabled,
     });
     setStatus(result.started ? 'RUNNING · OVER 2 + UNDER 7 PAIRED MODE' : 'START BLOCKED');
     if (!result.started) setError(result.reason);
@@ -361,6 +381,18 @@ export default function SpeedBotPairedDashboard() {
           <label>MAX TRADING CYCLES<input type='number' min='1' max='100' value={maxTrades} disabled={snapshot.active} onChange={event => setMaxTrades(event.target.value)} /></label>
         </section>
 
+        <section className='speed-bot-dashboard__martingale' aria-label='Martingale settings'>
+          <div>
+            <strong>MARTINGALE · 1.5×</strong>
+            <small>{martingaleEnabled ? 'ON · next paired stake increases by 1.5× after a losing pair' : 'OFF · base paired stake remains unchanged'}</small>
+          </div>
+          <label className='speed-bot-dashboard__switch'>
+            <input type='checkbox' checked={martingaleEnabled} disabled={snapshot.active || buying || open || (snapshot.openContractIds?.length || 0) > 0} onChange={event => setMartingaleEnabled(event.target.checked)} />
+            <span />
+          </label>
+          <b>{martingaleEnabled ? 'ON' : 'OFF'}</b>
+        </section>
+
         <div className='speed-bot-dashboard__actions'>
           <button type='button' className='is-start' onClick={start} disabled={connecting || !snapshot.connected || snapshot.active || buying || open}>▶ START</button>
           <button type='button' className='is-stop' onClick={stop} disabled={!snapshot.active}>■ STOP</button>
@@ -394,7 +426,7 @@ export default function SpeedBotPairedDashboard() {
         <section className='speed-bot-dashboard__market'>
           <div><small>LIVE MARKET · {symbol}</small><strong>{liveQuote === null || liveQuote === undefined ? (snapshot.latestDigit ?? '—') : liveQuote}</strong></div>
           <div><small>SESSION LIMIT</small><strong>{cycleCount} / {maxTrades}</strong></div>
-          <p>Each cycle requests DIGITOVER barrier 2 and DIGITUNDER barrier 7. Enter a total stake of at least {snapshot.currency} 1.00; it is split between both contracts to the nearest cent. Both buys are submitted concurrently; a partial pair locks further trading for reconciliation.</p>
+          <p>Each cycle requests DIGITOVER barrier 2 and DIGITUNDER barrier 7. Enter a total stake of at least {snapshot.currency} 1.00; it is split between both contracts to the nearest cent. {martingaleEnabled ? 'Martingale is ON: after a losing paired cycle, the next total pair stake progresses by 1.5×.' : 'Martingale is OFF: the configured total pair stake stays fixed.'} Both buys are submitted concurrently; a partial pair locks further trading for reconciliation.</p>
         </section>
 
         <section className='speed-bot-dashboard__history'>
