@@ -49,7 +49,7 @@ const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/s
 const SpinBot = lazyWithChunkRecovery(() => import('../pages/platform/spin-bot'));
 const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const AirplaneBot = lazyWithChunkRecovery(() => import('../pages/platform/airplane-bot'));
-const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/sniper-digit-match'));
+const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();

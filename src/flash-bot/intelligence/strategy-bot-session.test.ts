@@ -668,4 +668,35 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+
+    it('splits the Speed Bot one-dollar total into exactly 0.50 per paired contract', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-SPEED-BOT-ONE-DOLLAR');
+        const now = Math.floor(Date.now() / 1000);
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, stake: 1, flashMode: 'PAIRED' }).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+            { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+        ] } });
+        const history = sent.find(item => item.ticks_history === '1HZ10V');
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.13], times: [now - 1] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'speed-bot-paired-ticks' }, tick: { symbol: '1HZ10V', quote: 100.13, epoch: now, pip_size: 2 } });
+
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER']);
+        expect(proposals.map(item => Number(item.barrier))).toEqual([2, 7]);
+        expect(proposals.map(item => Number(item.amount))).toEqual([0.5, 0.5]);
+        expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
+        session.stop();
+    });
+
 });
