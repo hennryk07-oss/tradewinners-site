@@ -67,7 +67,7 @@ export default function SpeedBotPairedDashboard() {
               maxTradesHaltedRef.current = true;
               sessionRef.current?.stop('Maximum paired trading cycles reached. Both contracts per cycle have been counted; session stopped.');
             }
-            if (next.dailyNet >= takeProfitRef.current && next.completedTrades > 0 && !next.active) {
+            if (next.dailyNet >= takeProfitRef.current && next.completedTrades > 0 && next.completedTrades % 2 === 0 && !next.active && !next.lastReason.toLowerCase().includes('partial')) {
               setCelebrationOpen(true);
             }
             if (next.dailyNet <= -stopLossRef.current && next.completedTrades > 0 && !next.active) {
@@ -78,7 +78,7 @@ export default function SpeedBotPairedDashboard() {
           'demo',
           'BOTH',
           false,
-          { marketSymbols: [market], loadHistory: false, riskNamespace: 'speed-bot-paired-over2-under7' },
+          { marketSymbols: [market], loadHistory: false, riskNamespace: 'sniper-direct' },
         );
         session.selectMarket(market);
         sessionRef.current = session;
