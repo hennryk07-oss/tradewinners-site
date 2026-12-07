@@ -111,7 +111,7 @@ export function chooseInitialSniperDirection(prices: readonly number[]): SniperD
     if (valid[index] > valid[index - 1]) return 'RISE';
     if (valid[index] < valid[index - 1]) return 'FALL';
   }
-  return 'RISE';
+  return null;
 }
 
 /** A losing settlement flips the next direction; a win or scratch keeps it unchanged. */
