@@ -37,6 +37,7 @@ export default function SpeedBotPairedDashboard() {
   const restoreSessionRef = useRef<() => Promise<void>>(async () => undefined);
   const maxTradesRef = useRef(20);
   const maxTradesHaltedRef = useRef(false);
+  const profitTargetHaltedRef = useRef(false);
   const takeProfitRef = useRef(8);
   const stopLossRef = useRef(89);
   const sessionBaselineRef = useRef({ dailyNet: 0, completedTrades: 0 });
@@ -111,7 +112,14 @@ export default function SpeedBotPairedDashboard() {
               maxTradesHaltedRef.current = true;
               sessionRef.current?.stop('Maximum paired trading cycles reached. Both contracts per cycle have been counted; session stopped.');
             }
-            if (sessionNet >= takeProfitRef.current && sessionTrades > 0 && sessionTrades % 2 === 0 && !next.active && !next.lastReason.toLowerCase().includes('partial')) {
+            if (sessionStartedRef.current && !profitTargetHaltedRef.current &&
+                sessionNet >= takeProfitRef.current && sessionTrades > 0 && sessionTrades % 2 === 0 &&
+                (next.openContractIds?.length || 0) === 0 && next.phase !== 'BUYING' &&
+                next.phase !== 'OPEN_CONTRACT' && !next.lastReason.toLowerCase().includes('partial')) {
+              // The target belongs to this run, not the persisted daily P/L ledger.
+              // Stop only after both legs of the paired cycle have settled.
+              profitTargetHaltedRef.current = true;
+              sessionRef.current?.stop('This Speed Bot run reached its profit target. Both paired contracts have settled; trading stopped.');
               setCelebrationOpen(true);
             }
             if (sessionNet <= -stopLossRef.current && sessionTrades > 0 && !next.active) {
@@ -264,6 +272,7 @@ export default function SpeedBotPairedDashboard() {
       return;
     }
     maxTradesHaltedRef.current = false;
+    profitTargetHaltedRef.current = false;
     sessionBaselineRef.current = { dailyNet: snapshot.dailyNet, completedTrades: snapshot.completedTrades };
     sessionStartedRef.current = true;
     seenSettlementIdsRef.current = new Set((snapshot.history || []).map(item => item.contractId));
@@ -279,7 +288,6 @@ export default function SpeedBotPairedDashboard() {
       stake: stakeAmount,
       currency: snapshot.currency,
       maxDailyLoss: loss,
-      maxDailyProfit: target,
       // Speed Bot no longer blocks a restart solely because of a prior losing streak.
       // The configured daily max-loss, balance, portfolio, and paired-order safeguards remain active.
       flashMode: 'PAIRED',
