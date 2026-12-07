@@ -1,0 +1,315 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
+import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
+import { SNIPER_MARKETS } from '@/sniper-digit-match/engine';
+import './sniper-digit-match.scss';
+import './smart-trader.scss';
+import TargetProfitCelebration from './target-profit-celebration';
+
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const TOTAL_STAKE = 1;
+const LEG_STAKE = TOTAL_STAKE / 2;
+
+const initialSnapshot: StrategyBotSnapshot = {
+  active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
+  phase: 'OFFLINE', sampleCount: 0, eligibleMarkets: 0, selectedMarket: null,
+  openContractId: null, openContractIds: [], completedTrades: 0, consecutiveLosses: 0,
+  dailyNet: 0, lastReason: 'Connect a Deriv Demo account to begin.', history: [],
+};
+
+const money = (value: number, currency: string) =>
+  (value > 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
+
+export default function SpeedBotPairedDashboard() {
+  const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
+  const [account, setAccount] = useState<DerivAccount | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [symbol, setSymbol] = useState('R_50');
+  const [takeProfit, setTakeProfit] = useState('8.00');
+  const [stopLoss, setStopLoss] = useState('89.00');
+  const [maxTrades, setMaxTrades] = useState('20');
+  const [status, setStatus] = useState('Connect a Deriv Demo account to begin.');
+  const [error, setError] = useState('');
+  const [celebrationOpen, setCelebrationOpen] = useState(false);
+  const socketRef = useRef<WebSocket | null>(null);
+  const sessionRef = useRef<StrategyBotSession | null>(null);
+  const restoringRef = useRef(false);
+  const maxTradesRef = useRef(20);
+  const maxTradesHaltedRef = useRef(false);
+  const takeProfitRef = useRef(8);
+  const stopLossRef = useRef(89);
+
+  maxTradesRef.current = Math.max(1, Number(maxTrades) || 20);
+  takeProfitRef.current = Math.max(0.01, Number(takeProfit) || 8);
+  stopLossRef.current = Math.max(0.01, Number(stopLoss) || 89);
+
+  const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string, market: string) => {
+    sessionRef.current?.stop('Replacing the selected Deriv account connection.');
+    sessionRef.current = null;
+    const previous = socketRef.current;
+    socketRef.current = null;
+    previous?.close();
+    setConnecting(true);
+    setError('');
+    setStatus('GENERATING SECURE DERIV DEMO LINK');
+    try {
+      const url = await DerivWSAccountsService.fetchOTPWebSocketURL(accessToken, selected.account_id);
+      const ws = new WebSocket(url);
+      socketRef.current = ws;
+      ws.onopen = () => {
+        if (socketRef.current !== ws) return;
+        const session = new StrategyBotSession(
+          'over2',
+          ws,
+          next => {
+            setSnapshot(next);
+            if (!maxTradesHaltedRef.current && next.completedTrades >= maxTradesRef.current * 2) {
+              maxTradesHaltedRef.current = true;
+              sessionRef.current?.stop('Maximum paired trading cycles reached. Both contracts per cycle have been counted; session stopped.');
+            }
+            if (next.dailyNet >= takeProfitRef.current && next.completedTrades > 0 && !next.active) {
+              setCelebrationOpen(true);
+            }
+            if (next.dailyNet <= -stopLossRef.current && next.completedTrades > 0 && !next.active) {
+              setStatus('Maximum loss reached · paired execution stopped.');
+            }
+          },
+          selected.account_id,
+          'demo',
+          'BOTH',
+          false,
+          { marketSymbols: [market], loadHistory: false, riskNamespace: 'speed-bot-paired-over2-under7' },
+        );
+        session.selectMarket(market);
+        sessionRef.current = session;
+        session.setConnected(true);
+        session.requestAccountSync();
+        setAccount(selected);
+        setConnecting(false);
+        setStatus('DERIV DEMO CONNECTED · checking account balance and open positions.');
+      };
+      ws.onmessage = event => {
+        if (socketRef.current !== ws) return;
+        try { sessionRef.current?.handleMessage(JSON.parse(String(event.data))); }
+        catch { /* Ignore malformed WebSocket frames. */ }
+      };
+      ws.onerror = () => {
+        if (socketRef.current !== ws) return;
+        sessionRef.current?.setConnected(false);
+        setConnecting(false);
+        setStatus('DERIV CONNECTION ERROR · trading paused.');
+      };
+      ws.onclose = () => {
+        if (socketRef.current !== ws) return;
+        sessionRef.current?.setConnected(false);
+        setConnecting(false);
+        setStatus('DERIV DISCONNECTED · reconnect and reconcile before restarting.');
+      };
+    } catch (cause) {
+      setConnecting(false);
+      setError(cause instanceof Error ? cause.message : 'Could not create the Deriv Demo connection.');
+      setStatus('CONNECTION FAILED');
+    }
+  }, []);
+
+  const restoreSession = useCallback(async () => {
+    if (restoringRef.current || account || connecting) return;
+    restoringRef.current = true;
+    try {
+      let auth = getAuthInfo();
+      if (!auth?.access_token) {
+        setStatus('AUTHORIZE DERIV DEMO ACCOUNT');
+        return;
+      }
+      if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
+        if (!auth.refresh_token) throw new Error('Deriv access token expired. Authorize again.');
+        auth = await refreshAccessToken(auth.refresh_token, APP_ID);
+      }
+      const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      const selected = accounts.find(item => item.account_type === 'demo' && item.account_id === localStorage.getItem('active_loginid'))
+        || accounts.find(item => item.account_type === 'demo');
+      if (!selected) {
+        setStatus('NO AUTHORIZED DEMO ACCOUNT FOUND');
+        setError('Authorize a Deriv Demo account with trade permission. Speed Bot is Demo-only.');
+        return;
+      }
+      await connectAccount(selected, auth.access_token, symbol);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not restore the Deriv Demo session.');
+    } finally {
+      restoringRef.current = false;
+    }
+  }, [account, connecting, connectAccount, symbol]);
+
+  useEffect(() => {
+    void restoreSession();
+    window.addEventListener('seven7-deriv-authorized', restoreSession);
+    return () => {
+      window.removeEventListener('seven7-deriv-authorized', restoreSession);
+      sessionRef.current?.stop('Speed Bot dashboard closed. Open contracts remain monitored by Deriv.');
+      const socket = socketRef.current;
+      socketRef.current = null;
+      socket?.close();
+    };
+  }, [restoreSession]);
+
+  const connect = async () => {
+    if (connecting || account) return;
+    let auth = getAuthInfo();
+    if (!auth?.access_token) {
+      sessionStorage.setItem('seven7_strategy_return_to', '/sniper-digit-match');
+      setConnecting(true);
+      try { await initiateLogin({ clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' }); }
+      catch (cause) {
+        setConnecting(false);
+        setError(cause instanceof Error ? cause.message : 'Deriv authorization could not be started.');
+      }
+      return;
+    }
+    if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
+      if (!auth.refresh_token) { setError('Deriv session expired. Authorize again.'); return; }
+      auth = await refreshAccessToken(auth.refresh_token, APP_ID);
+    }
+    const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+    const selected = accounts.find(item => item.account_type === 'demo' && item.account_id === localStorage.getItem('active_loginid'))
+      || accounts.find(item => item.account_type === 'demo');
+    if (!selected) { setError('No authorized Deriv Demo account was found.'); return; }
+    await connectAccount(selected, auth.access_token, symbol);
+  };
+
+  const start = () => {
+    if (!account || !sessionRef.current) { setError('Connect a Deriv Demo account first.'); return; }
+    const loss = Number(stopLoss);
+    const target = Number(takeProfit);
+    const limit = Number(maxTrades);
+    if (!Number.isFinite(loss) || loss <= 0 || !Number.isFinite(target) || target <= 0 ||
+        !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      setError('Enter valid positive profit/loss limits and a trade-cycle limit from 1 to 100.');
+      return;
+    }
+    if (snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || (snapshot.openContractIds?.length || 0) > 0) {
+      setError('A paired order or contract is still active. Wait for both legs to settle or reconcile the account.');
+      return;
+    }
+    maxTradesHaltedRef.current = false;
+    setError('');
+    const result = sessionRef.current.start('demo', {
+      stake: TOTAL_STAKE,
+      currency: snapshot.currency,
+      maxDailyLoss: loss,
+      maxDailyProfit: target,
+      maxConsecutiveLosses: 3,
+      flashMode: 'PAIRED',
+      martingale: false,
+    });
+    setStatus(result.started ? 'RUNNING · OVER 2 + UNDER 7 PAIRED MODE' : 'START BLOCKED');
+    if (!result.started) setError(result.reason);
+  };
+
+  const stop = () => {
+    sessionRef.current?.stop('Stopped by user. No new paired orders will be opened; accepted contracts will still be monitored.');
+    setStatus('STOPPED · monitoring any accepted contracts until settlement.');
+  };
+
+  const changeMarket = (next: string) => {
+    if (snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || (snapshot.openContractIds?.length || 0) > 0) return;
+    setSymbol(next);
+    if (account) {
+      const auth = getAuthInfo();
+      if (auth?.access_token) void connectAccount(account, auth.access_token, next);
+    }
+  };
+
+  const liveQuote = snapshot.marketPrices?.find(item => item.symbol === symbol)?.latestQuote;
+  const history = snapshot.history || [];
+  const wins = history.filter(item => item.pnl > 0).length;
+  const losses = history.filter(item => item.pnl < 0).length;
+  const scanning = snapshot.active && ['SCANNING', 'REQUESTING_QUOTES'].includes(snapshot.phase);
+  const buying = snapshot.phase === 'BUYING';
+  const open = snapshot.phase === 'OPEN_CONTRACT';
+  const cycleCount = Math.floor(snapshot.completedTrades / 2);
+
+  return (
+    <>
+      <TargetProfitCelebration
+        open={celebrationOpen}
+        botName="Speed Bot"
+        description="Your paired trading session reached its profit target and has stopped."
+        buttonLabel="OK"
+        speak={false}
+        onClose={() => setCelebrationOpen(false)}
+      />
+      <main className='speed-bot-dashboard'>
+        <header className='speed-bot-dashboard__header'>
+          <div>
+            <small>SEVEN 7 · AI TRADING WORKSPACE</small>
+            <h1>SPEED BOT</h1>
+            <p>OVER 2 + UNDER 7 · PAIRED ONE-TICK CONTRACTS</p>
+          </div>
+          <div className={snapshot.connected ? 'speed-bot-dashboard__connection is-live' : 'speed-bot-dashboard__connection'}>
+            <i />{snapshot.connected ? 'DERIV CONNECTED' : connecting ? 'CONNECTING' : 'OFFLINE'}
+          </div>
+        </header>
+
+        <section className='speed-bot-dashboard__account'>
+          <div><small>DERIV DEMO BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2) + ' ' + snapshot.currency}</strong><span>{account?.account_id || 'Connect your Demo account'}</span></div>
+          <button type='button' onClick={() => void connect()} disabled={snapshot.connected || connecting}>{snapshot.connected ? 'CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button>
+        </section>
+
+        <section className='speed-bot-dashboard__settings'>
+          <label>VOLATILITY MARKET<select value={symbol} disabled={snapshot.active || buying || open} onChange={event => changeMarket(event.target.value)}>{SNIPER_MARKETS.map(market => <option key={market} value={market}>{market}</option>)}</select></label>
+          <label>TOTAL STAKE PER PAIR (USD)<input type='number' value='1.00' readOnly disabled /></label>
+          <label>OVER 2 STAKE (USD)<input type='number' value='0.50' readOnly disabled /></label>
+          <label>UNDER 7 STAKE (USD)<input type='number' value='0.50' readOnly disabled /></label>
+          <label>TAKE PROFIT (USD)<input type='number' min='0.01' step='0.01' value={takeProfit} disabled={snapshot.active} onChange={event => setTakeProfit(event.target.value)} /></label>
+          <label>MAX LOSS (USD)<input type='number' min='0.01' step='0.01' value={stopLoss} disabled={snapshot.active} onChange={event => setStopLoss(event.target.value)} /></label>
+          <label>MAX TRADING CYCLES<input type='number' min='1' max='100' value={maxTrades} disabled={snapshot.active} onChange={event => setMaxTrades(event.target.value)} /></label>
+        </section>
+
+        <div className='speed-bot-dashboard__actions'>
+          <button type='button' className='is-start' onClick={start} disabled={!snapshot.connected || snapshot.active || buying || open}>▶ START</button>
+          <button type='button' className='is-stop' onClick={stop} disabled={!snapshot.active}>■ STOP</button>
+        </div>
+        {error && <p role='alert' className='speed-bot-dashboard__error'>{error}</p>}
+
+        {scanning && <section className='speed-bot-dashboard__scanner' role='status' aria-live='polite'>
+          <small>DERIV LIVE MARKET SCANNER</small>
+          <div className='speed-bot-dashboard__radar'><div className='speed-bot-dashboard__radar-ring' /><div className='speed-bot-dashboard__radar-core'>↗</div></div>
+          <h2>VERIFYING LIVE ENTRY DIGIT</h2>
+          <p>Waiting for a fresh Deriv tick ending in 3, 4, 5 or 6. Both one-tick quotes are requested together when the trigger appears.</p>
+          <span>LIVE MARKET SCAN · {symbol} · {snapshot.sampleCount} TICKS</span>
+        </section>}
+
+        <section className='speed-bot-dashboard__execution' aria-live='polite'>
+          <div className='speed-bot-dashboard__execution-head'><small>PAIRED TRADE EXECUTION</small><span>{snapshot.active ? 'ACTIVE' : 'STANDBY'}</span></div>
+          {buying && <div className='speed-bot-dashboard__purchasing'><i />PURCHASING OVER 2 + UNDER 7…</div>}
+          {open && <div className='speed-bot-dashboard__purchasing is-confirmed'>BOTH CONTRACTS CONFIRMED · MONITORING SETTLEMENT</div>}
+          {snapshot.lastReason && <p className='speed-bot-dashboard__waiting'>{snapshot.lastReason}</p>}
+          {!snapshot.active && !buying && !open && !snapshot.lastReason && <p className='speed-bot-dashboard__waiting'>Press START to begin paired live scanning</p>}
+        </section>
+
+        <section className='speed-bot-dashboard__stats'>
+          <article><small>PAIRED CYCLES</small><strong>{cycleCount}</strong></article>
+          <article><small>WINNING LEGS</small><strong className='is-win-text'>{wins}</strong></article>
+          <article><small>LOSING LEGS</small><strong className='is-loss-text'>{losses}</strong></article>
+          <article><small>COMBINED P / L</small><strong className={snapshot.dailyNet >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(snapshot.dailyNet, snapshot.currency)}</strong></article>
+        </section>
+
+        <section className='speed-bot-dashboard__market'>
+          <div><small>LIVE MARKET · {symbol}</small><strong>{liveQuote === null || liveQuote === undefined ? (snapshot.latestDigit ?? '—') : liveQuote}</strong></div>
+          <div><small>SESSION LIMIT</small><strong>{cycleCount} / {maxTrades}</strong></div>
+          <p>Each cycle requests DIGITOVER barrier 2 and DIGITUNDER barrier 7. Total stake is fixed at USD 1.00, split USD 0.50 per contract. Both buys are submitted concurrently; a partial pair locks further trading for reconciliation.</p>
+        </section>
+
+        <section className='speed-bot-dashboard__history'>
+          <div className='speed-bot-dashboard__history-head'><small>SETTLED CONTRACT LEGS</small><span>{history.length} RECORDS</span></div>
+          {history.length ? history.slice(0, 10).map(item => <div className='speed-bot-dashboard__history-row' key={item.contractId}>
+            <span>{item.contractType} · {item.status}</span><strong className={item.pnl >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(item.pnl, snapshot.currency)}</strong>
+          </div>) : <p>No settled contracts yet.</p>}
+        </section>
+        <footer className='speed-bot-dashboard__footer'>SEVEN 7 · SPEED BOT · DEMO EXECUTION ONLY</footer>
+      </main>
+    </>
+  );
+}
