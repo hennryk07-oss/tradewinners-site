@@ -39,6 +39,8 @@ export default function SpeedBotPairedDashboard() {
   const maxTradesHaltedRef = useRef(false);
   const takeProfitRef = useRef(8);
   const stopLossRef = useRef(89);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const soundedSettlementsRef = useRef<Set<string>>(new Set());
 
   maxTradesRef.current = Math.max(1, Number(maxTrades) || 20);
   takeProfitRef.current = Math.max(0.01, Number(takeProfit) || 8);
@@ -65,7 +67,29 @@ export default function SpeedBotPairedDashboard() {
           ws,
           next => {
             setSnapshot(next);
-            if (!maxTradesHaltedRef.current && next.completedTrades >= maxTradesRef.current * 2) {
+            for (const settled of next.history) {
+              if (soundedSettlementsRef.current.has(settled.contractId)) continue;
+              soundedSettlementsRef.current.add(settled.contractId);
+              const audio = audioContextRef.current;
+              if (!audio || settled.pnl === 0) continue;
+              const now = audio.currentTime;
+              const frequencies = settled.pnl > 0 ? [659.25, 783.99, 987.77] : [196, 146.83];
+              frequencies.forEach((frequency, index) => {
+                const oscillator = audio.createOscillator();
+                const gain = audio.createGain();
+                const startAt = now + index * (settled.pnl > 0 ? 0.14 : 0.18);
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(frequency, startAt);
+                gain.gain.setValueAtTime(0.0001, startAt);
+                gain.gain.exponentialRampToValueAtTime(settled.pnl > 0 ? 0.12 : 0.025, startAt + 0.025);
+                gain.gain.exponentialRampToValueAtTime(0.0001, startAt + (settled.pnl > 0 ? 0.22 : 0.28));
+                oscillator.connect(gain);
+                gain.connect(audio.destination);
+                oscillator.start(startAt);
+                oscillator.stop(startAt + (settled.pnl > 0 ? 0.24 : 0.30));
+              });
+            }
+            if (next.active && !maxTradesHaltedRef.current && next.completedTrades >= maxTradesRef.current * 2) {
               maxTradesHaltedRef.current = true;
               sessionRef.current?.stop('Maximum paired trading cycles reached. Both contracts per cycle have been counted; session stopped.');
             }
@@ -223,6 +247,14 @@ export default function SpeedBotPairedDashboard() {
     }
     maxTradesHaltedRef.current = false;
     setError('');
+    // Prime audio from the user's Start gesture so settlement sounds can play later in the background.
+    try {
+      const AudioContextConstructor = window.AudioContext;
+      if (AudioContextConstructor) {
+        audioContextRef.current ??= new AudioContextConstructor();
+        if (audioContextRef.current.state === 'suspended') void audioContextRef.current.resume();
+      }
+    } catch { /* Audio is optional and must never affect trade execution. */ }
     const result = sessionRef.current.start('demo', {
       stake: stakeAmount,
       currency: snapshot.currency,

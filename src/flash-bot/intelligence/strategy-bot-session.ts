@@ -173,6 +173,9 @@ export class StrategyBotSession {
     private completedTrades = 0;
     private consecutiveLosses = 0;
     private dailyNet = 0;
+    /** Speed Bot display counters reset per explicit run; persisted daily risk remains account-scoped. */
+    private sessionNet = 0;
+    private sessionCompletedTrades = 0;
     private lastReason = 'Connect a Deriv account to begin.';
     private history: StrategyBotSnapshot['history'] = [];
     private risk = new CapitalEfficiencyGuardian();
@@ -297,6 +300,10 @@ export class StrategyBotSession {
             return this.reject('Choose a valid Over barrier from 0–8 or Under barrier from 1–9.');
         }
         this.config = { ...config };
+        if (this.riskNamespace === 'sniper-direct') {
+            this.sessionNet = 0;
+            this.sessionCompletedTrades = 0;
+        }
         this.rollRiskDay();
         this.risk = new CapitalEfficiencyGuardian({
             ...(config.maxDailyLoss !== undefined ? { maxDailyLoss: config.maxDailyLoss } : {}),
@@ -308,10 +315,7 @@ export class StrategyBotSession {
         this.consecutiveLosses = this.persistedLossStreak ?? this.trailingLosses();
         this.risk.restoreConsecutiveLosses(this.consecutiveLosses);
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
-        if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) {
-            // Keep the configured session target as a hard trading stop. Flash AI's
-            // dashboard no longer displays the obsolete persisted-profit warning.
-            if (this.strategyId === 'over2' && this.riskNamespace !== 'sniper-direct') return this.reject('');
+        if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit && this.riskNamespace !== 'sniper-direct') {
             return this.reject('Previously recorded session profit has already reached the target; trading remains stopped.');
         }
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
@@ -993,7 +997,7 @@ export class StrategyBotSession {
         const ids=new Map<number,StrategyContractType>();const buys:Record<string,unknown>[]=[];for(const type of types){const req_id=++this.requestSequence;ids.set(req_id,type);buys.push(buildStrategyBuyRequest(candidates.get(type)!,req_id));}pending.buyRequestIds=ids;pending.buyResponses=new Set();pending.pairCandidates=candidates;pending.pairFailed=false;pending.candidate=candidates.get('DIGITOVER');this.lastExecutionLatencyMs=Math.max(0,Date.now()-pending.createdAt);this.phase='BUYING';this.lastReason='SIGNAL FOUND. Both quotes validated; submitting Over 2 + Under 7 concurrently. Signal-to-buy request: '+this.lastExecutionLatencyMs+' ms.';for(let i=0;i<buys.length;i++)if(!this.send(buys[i])){pending.pairFailed=true;this.active=false;for(let j=i;j<buys.length;j++)pending.buyResponses.add(Number(buys[j].req_id));this.lastReason='A paired buy request could not be sent. Any sent leg will be reconciled; no retry will be attempted.';break;}if(pending.pairFailed&&pending.buyResponses.size===pending.buyRequestIds.size)this.finishPairedBuyResponses();this.publish(); }
     private discardPairedProposal(reason:string):void{if(this.pending)this.forgetProposalSubscriptions(this.pending);this.pending=null;this.phase=this.active?'SCANNING':'STOPPED';this.lastReason=reason;this.publish();}
     private finishPairedBuyResponses():void{const pending=this.pending;if(!pending?.buyRequestIds||!pending.buyResponses||[...pending.buyRequestIds.keys()].some(id=>!pending.buyResponses!.has(id)))return;this.forgetProposalSubscriptions(pending);this.pending=null;const accepted=[...this.pairedContracts.keys()];const early=pending.earlySettlements;this.pairedRound={remaining:new Set(accepted),net:0,failed:Boolean(pending.pairFailed)||accepted.length!==2};if(accepted.length!==2){this.active=false;this.scanner.stop(this.send);this.portfolioReady=false;this.send({portfolio:1,req_id:++this.requestSequence});this.lastReason=accepted.length?'Only one leg of the paired signal was accepted. It will settle normally; new trading is locked until reconciliation.':'Neither paired purchase was confirmed. Portfolio reconciliation is required before restarting.';}else this.lastReason='Both one-tick contracts were accepted from the single combined stake. Waiting for both settlements.';this.phase=accepted.length?'OPEN_CONTRACT':'WAITING_FOR_PORTFOLIO';early?.forEach(x=>this.settlePaired(x));}
-    private settlePaired(contract:any):void{const id=String(contract.contract_id);const active=this.pairedContracts.get(id);if(!active||!this.pairedRound)return;const pnl=Number(contract.profit);if(!Number.isFinite(pnl)){this.active=false;this.phase='STOPPED';this.lastReason='Paired contract settlement omitted valid profit. Trading halted for reconciliation.';return;}const status=String(contract.status||(pnl>0?'won':pnl<0?'lost':'flat')).toLowerCase();this.risk.settled(pnl);this.pairedRound.net+=pnl;this.pairedRound.remaining.delete(id);this.dailyResults.push(pnl);this.dailyNet+=pnl;this.persistDailyResults();this.completedTrades++;this.history=[{contractId:id,contractType:active.contractType,pnl,status,symbol:active.symbol},...this.history].slice(0,50);if(active.subscriptionId)this.send({forget:active.subscriptionId});this.pairedContracts.delete(id);if(this.pairedRound.remaining.size){this.lastReason='One contract settled. Waiting for the other leg so the combined signal result can be reconciled.';return;}const net=this.pairedRound.net;const failed=this.pairedRound.failed;this.pairedRound=null;this.consecutiveLosses=net<0?this.consecutiveLosses+1:0;this.risk.restoreConsecutiveLosses(this.consecutiveLosses);this.persistedLossStreak=this.consecutiveLosses;this.persistDailyResults();if(failed||(this.config?.maxConsecutiveLosses!==undefined&&this.consecutiveLosses>=this.config.maxConsecutiveLosses)||(this.config?.maxDailyLoss!==undefined&&this.dailyNet<=-Math.abs(this.config.maxDailyLoss))||(this.config?.maxDailyProfit!==undefined&&this.dailyNet>=this.config.maxDailyProfit)){this.active=false;this.scanner.stop(this.send);this.lastReason=failed?'Partial paired execution reconciled. Trading remains stopped.':'Paired signal settled; configured account risk limit reached. Trading stopped.';}else this.lastReason='Both contracts settled. Combined signal result: '+(net>=0?'+':'-')+this.currency+' '+Math.abs(net).toFixed(2)+'. Waiting for a new independent signal.';this.phase=this.active?'SCANNING':'STOPPED';this.publish();}
+    private settlePaired(contract:any):void{const id=String(contract.contract_id);const active=this.pairedContracts.get(id);if(!active||!this.pairedRound)return;const pnl=Number(contract.profit);if(!Number.isFinite(pnl)){this.active=false;this.phase='STOPPED';this.lastReason='Paired contract settlement omitted valid profit. Trading halted for reconciliation.';return;}const status=String(contract.status||(pnl>0?'won':pnl<0?'lost':'flat')).toLowerCase();this.risk.settled(pnl);this.pairedRound.net+=pnl;this.pairedRound.remaining.delete(id);this.dailyResults.push(pnl);this.dailyNet+=pnl;if(this.riskNamespace==='sniper-direct'){this.sessionNet+=pnl;this.sessionCompletedTrades++;}this.persistDailyResults();this.completedTrades++;this.history=[{contractId:id,contractType:active.contractType,pnl,status,symbol:active.symbol},...this.history].slice(0,50);if(active.subscriptionId)this.send({forget:active.subscriptionId});this.pairedContracts.delete(id);if(this.pairedRound.remaining.size){this.lastReason='One contract settled. Waiting for the other leg so the combined signal result can be reconciled.';return;}const net=this.pairedRound.net;const failed=this.pairedRound.failed;this.pairedRound=null;this.consecutiveLosses=net<0?this.consecutiveLosses+1:0;this.risk.restoreConsecutiveLosses(this.consecutiveLosses);this.persistedLossStreak=this.consecutiveLosses;this.persistDailyResults();if(failed||(this.config?.maxConsecutiveLosses!==undefined&&this.consecutiveLosses>=this.config.maxConsecutiveLosses)||(this.config?.maxDailyLoss!==undefined&&this.dailyNet<=-Math.abs(this.config.maxDailyLoss))||(this.config?.maxDailyProfit!==undefined&&(this.riskNamespace==='sniper-direct'?this.sessionNet:this.dailyNet)>=this.config.maxDailyProfit)){this.active=false;this.scanner.stop(this.send);this.lastReason=failed?'Partial paired execution reconciled. Trading remains stopped.':'Paired signal settled; configured account risk limit reached. Trading stopped.';}else this.lastReason='Both contracts settled. Combined signal result: '+(net>=0?'+':'-')+this.currency+' '+Math.abs(net).toFixed(2)+'. Waiting for a new independent signal.';this.phase=this.active?'SCANNING':'STOPPED';this.publish();}
     private forgetProposalSubscriptions(pending: PendingProposal): void {
         pending.subscriptionIds.forEach(id => this.send({ forget: id }));
         pending.subscriptionIds.clear();
@@ -1020,6 +1024,7 @@ export class StrategyBotSession {
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
         this.dailyResults.push(pnl);
         this.dailyNet += pnl;
+        if (this.riskNamespace === 'sniper-direct') { this.sessionNet += pnl; this.sessionCompletedTrades++; }
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
         this.persistedLossStreak = this.consecutiveLosses;
         this.persistDailyResults();
@@ -1234,9 +1239,9 @@ export class StrategyBotSession {
             openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
             openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
             executionLatencyMs: this.lastExecutionLatencyMs,
-            completedTrades: this.completedTrades,
+            completedTrades: this.riskNamespace === 'sniper-direct' ? this.sessionCompletedTrades : this.completedTrades,
             consecutiveLosses: this.consecutiveLosses,
-            dailyNet: this.dailyNet,
+            dailyNet: this.riskNamespace === 'sniper-direct' ? this.sessionNet : this.dailyNet,
             lastReason: this.lastReason,
             history: [...this.history],
             marketPrices,
