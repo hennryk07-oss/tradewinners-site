@@ -58,7 +58,7 @@ export type StrategyBotSnapshot = {
     consecutiveLosses: number;
     dailyNet: number;
     /** P/L accumulated only since the latest explicit Start; persisted daily P/L remains internal for risk limits. */
-    sessionNet: number;
+    sessionNet?: number;
     lastReason: string;
     history: Array<{ contractId: string; contractType: string; pnl: number; status: string; symbol: string }>;
     backgroundLayers?: BackgroundLayerResult[];
@@ -1027,6 +1027,7 @@ export class StrategyBotSession {
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
         this.dailyResults.push(pnl);
         this.dailyNet += pnl;
+        this.sessionNet += pnl;
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
         this.persistedLossStreak = this.consecutiveLosses;
         this.persistDailyResults();
