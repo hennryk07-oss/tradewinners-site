@@ -45,6 +45,7 @@ export default function SpeedBotPairedDashboard() {
   const seenSettlementIdsRef = useRef(new Set<string>());
   const sessionTradeIdsRef = useRef(new Set<string>());
   const audioContextRef = useRef<AudioContext | null>(null);
+  const winAudioRef = useRef<HTMLAudioElement | null>(null);
 
   maxTradesRef.current = Math.max(1, Number(maxTrades) || 20);
   takeProfitRef.current = Math.max(0.01, Number(takeProfit) || 8);
@@ -79,25 +80,26 @@ export default function SpeedBotPairedDashboard() {
               if (seenSettlementIdsRef.current.has(settled.contractId)) continue;
               seenSettlementIdsRef.current.add(settled.contractId);
               sessionTradeIdsRef.current.add(settled.contractId);
-              const context = audioContextRef.current;
-              if (!context) continue;
-              void context.resume().then(() => {
-                const now = context.currentTime;
-                const gain = context.createGain();
-                const oscillator = context.createOscillator();
-                oscillator.connect(gain);
-                gain.connect(context.destination);
-                gain.gain.setValueAtTime(0.0001, now);
-                if (settled.pnl > 0) {
-                  oscillator.type = 'sine';
-                  oscillator.frequency.setValueAtTime(659.25, now);
-                  oscillator.frequency.setValueAtTime(783.99, now + 0.12);
-                  oscillator.frequency.setValueAtTime(987.77, now + 0.24);
-                  gain.gain.exponentialRampToValueAtTime(0.10, now + 0.025);
-                  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
-                  oscillator.start(now);
-                  oscillator.stop(now + 0.5);
-                } else if (settled.pnl < 0) {
+              if (settled.pnl > 0) {
+                // Reuse the exact Smart Trader victory sound asset and playback volume.
+                try {
+                  const audio = winAudioRef.current || new Audio('/sounds/win.mp3');
+                  winAudioRef.current = audio;
+                  audio.volume = 1;
+                  audio.currentTime = 0;
+                  void audio.play().catch(() => undefined);
+                } catch { /* Optional sound must never affect trading. */ }
+              } else if (settled.pnl < 0) {
+                // Keep Speed Bot's quiet descending loss tone.
+                const context = audioContextRef.current;
+                if (!context) continue;
+                void context.resume().then(() => {
+                  const now = context.currentTime;
+                  const gain = context.createGain();
+                  const oscillator = context.createOscillator();
+                  oscillator.connect(gain);
+                  gain.connect(context.destination);
+                  gain.gain.setValueAtTime(0.0001, now);
                   oscillator.type = 'sine';
                   oscillator.frequency.setValueAtTime(220, now);
                   oscillator.frequency.exponentialRampToValueAtTime(164.81, now + 0.22);
@@ -105,8 +107,8 @@ export default function SpeedBotPairedDashboard() {
                   gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
                   oscillator.start(now);
                   oscillator.stop(now + 0.3);
-                }
-              }).catch(() => undefined);
+                }).catch(() => undefined);
+              }
             }
             if (sessionStartedRef.current && !maxTradesHaltedRef.current && sessionTrades >= maxTradesRef.current * 2) {
               maxTradesHaltedRef.current = true;
@@ -277,10 +279,26 @@ export default function SpeedBotPairedDashboard() {
     sessionStartedRef.current = true;
     seenSettlementIdsRef.current = new Set((snapshot.history || []).map(item => item.contractId));
     sessionTradeIdsRef.current.clear();
-    if (typeof window !== 'undefined' && window.AudioContext) {
+    if (typeof window !== 'undefined') {
       try {
-        audioContextRef.current ??= new window.AudioContext();
-        void audioContextRef.current.resume();
+        if (!winAudioRef.current) {
+          winAudioRef.current = new Audio('/sounds/win.mp3');
+          winAudioRef.current.preload = 'auto';
+          winAudioRef.current.volume = 1;
+        }
+        // Prime Smart Trader's shared victory sound during the user's Start gesture
+        // so mobile browser audio policies allow it to play on settlement.
+        const winAudio = winAudioRef.current;
+        winAudio.muted = true;
+        void winAudio.play().then(() => {
+          winAudio.pause();
+          winAudio.currentTime = 0;
+          winAudio.muted = false;
+        }).catch(() => { winAudio.muted = false; });
+        if (window.AudioContext) {
+          audioContextRef.current ??= new window.AudioContext();
+          void audioContextRef.current.resume();
+        }
       } catch { /* Audio is optional and must never affect trading. */ }
     }
     setError('');
