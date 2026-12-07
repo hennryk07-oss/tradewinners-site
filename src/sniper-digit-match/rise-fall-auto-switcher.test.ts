@@ -1,47 +1,29 @@
 import { analyzeSniperMarket, chooseInitialSniperDirection, nextSniperDirectionAfterSettlement } from './rise-fall-auto-switcher';
 
-describe('Sniper background market indicators', () => {
-  it('calculates a bounded indicator snapshot from recent tick prices', () => {
+describe('Deriv live multi-factor market direction engine', () => {
+  it('confirms a persistent rising market only after enough Deriv ticks', () => {
     const rising = Array.from({ length: 100 }, (_, index) => 100 + index * 0.1);
     const result = analyzeSniperMarket(rising);
-    expect(result).not.toBeNull();
     expect(result?.direction).toBe('RISE');
-    expect(result?.rsi).toBeGreaterThan(50);
-    expect(['indicators', 'bounded-momentum-fallback']).toContain(result?.source);
+    expect(result?.votes).toBeGreaterThanOrEqual(4);
+    expect(result?.source).toBe('deriv-live-multi-factor');
+    expect(result?.emaFast).toBeGreaterThan(result?.emaSlow ?? Infinity);
   });
 
-  it('returns no signal for insufficient or invalid history', () => {
-    expect(analyzeSniperMarket(Array.from({ length: 34 }, (_, index) => 100 + index))).toBeNull();
-    expect(analyzeSniperMarket([100, 101, Number.NaN, ...Array(40).fill(102)])).toBeNull();
-    expect(chooseInitialSniperDirection([])).toBeNull();
+  it('confirms a persistent falling market', () => {
+    const falling = Array.from({ length: 100 }, (_, index) => 120 - index * 0.1);
+    expect(analyzeSniperMarket(falling)?.direction).toBe('FALL');
   });
 
-  it('uses bounded momentum when the indicators do not produce a majority', () => {
-    const flatThenRise = [...Array(80).fill(100), ...Array.from({ length: 20 }, (_, index) => 100 + index * 0.01)];
-    expect(analyzeSniperMarket(flatThenRise)?.direction).toBe('RISE');
+  it('does not guess from short history, flat prices, invalid values or weak disagreement', () => {
+    expect(chooseInitialSniperDirection([100, 101, 102])).toBeNull();
+    expect(analyzeSniperMarket(Array(100).fill(100))).toBeNull();
+    expect(analyzeSniperMarket([100, 101, Number.NaN, ...Array(70).fill(102)])).toBeNull();
+    expect(analyzeSniperMarket(Array.from({ length: 59 }, (_, index) => 100 + index))).toBeNull();
   });
 
-  it('selects a direction from a short recent tick window without waiting for 35 ticks', () => {
-    expect(chooseInitialSniperDirection([100, 101, 102])).toBe('RISE');
-    expect(chooseInitialSniperDirection([102, 101, 100])).toBe('FALL');
-  });
-
-  it('uses the latest non-flat movement and waits on a flat market', () => {
-    expect(chooseInitialSniperDirection([100, 100, 101, 101])).toBe('RISE');
-    expect(chooseInitialSniperDirection([101, 101, 100, 100])).toBe('FALL');
-    expect(chooseInitialSniperDirection([100, 100, 100])).toBeNull();
-  });
-});
-
-describe('Sniper Rise/Fall Auto-Switcher settlement rules', () => {
-  it('switches direction after a loss', () => {
-    expect(nextSniperDirectionAfterSettlement('RISE', -0.35)).toBe('FALL');
-    expect(nextSniperDirectionAfterSettlement('FALL', -0.35)).toBe('RISE');
-  });
-
-  it('keeps direction after a win or scratch', () => {
-    expect(nextSniperDirectionAfterSettlement('RISE', 0.2)).toBe('RISE');
-    expect(nextSniperDirectionAfterSettlement('FALL', 0.2)).toBe('FALL');
-    expect(nextSniperDirectionAfterSettlement('RISE', 0)).toBe('RISE');
+  it('does not let a previous loss or win dictate the next direction', () => {
+    expect(nextSniperDirectionAfterSettlement('RISE', -2)).toBe('RISE');
+    expect(nextSniperDirectionAfterSettlement('FALL', 2)).toBe('FALL');
   });
 });
