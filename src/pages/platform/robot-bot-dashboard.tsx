@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
+import './smart-trader.scss';
 import './robot-bot-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -27,6 +28,10 @@ export default function RobotBotDashboard() {
  const [status,setStatus]=useState('Connect your Deriv account to begin.');
  const [error,setError]=useState('');
  const socketRef=useRef<WebSocket|null>(null);
+ const reconnectTimerRef=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const reconnectAttemptsRef=useRef(0);
+ const mountedRef=useRef(true);
+ const connectRef=useRef<() => Promise<void>>(async()=>{});
  const integrityRef=useRef(new TradeIntegrityGuard());
  const tokenRef=useRef('');
  const accountRef=useRef<DerivAccount|null>(null);
@@ -38,7 +43,19 @@ export default function RobotBotDashboard() {
  symbolRef.current=symbol;
  stakeRef.current=stake;
 
+ const scheduleReconnect=useCallback(()=>{
+  if(!mountedRef.current||reconnectTimerRef.current!==null)return;
+  const delay=Math.min(30000,1000*Math.pow(2,reconnectAttemptsRef.current));
+  reconnectAttemptsRef.current+=1;
+  setConnecting(true);
+  setStatus('Deriv connection lost · reconnecting in '+Math.ceil(delay/1000)+'s. Trading remains stopped.');
+  reconnectTimerRef.current=setTimeout(()=>{
+   reconnectTimerRef.current=null;
+   if(mountedRef.current)void connectRef.current();
+  },delay);
+ },[]);
  const connect=useCallback(async()=>{
+  if(reconnectTimerRef.current!==null){clearTimeout(reconnectTimerRef.current);reconnectTimerRef.current=null;}
   setError('');
   setConnecting(true);
   try{
@@ -67,9 +84,10 @@ export default function RobotBotDashboard() {
     if(socketRef.current!==ws)return;
     ws.send(JSON.stringify({balance:1,subscribe:1,req_id:2}));
     ws.send(JSON.stringify({ticks:symbolRef.current,subscribe:1,req_id:3}));
+    reconnectAttemptsRef.current=0;
     setConnected(true);
     setConnecting(false);
-    setStatus('Connected to Deriv live feed. Waiting for a fresh digit 9 tick.');
+    setStatus('Connected to Deriv live feed. Trading remains stopped until you press Start.');
    };
    ws.onmessage=event=>{
     if(socketRef.current!==ws)return;
@@ -97,14 +115,14 @@ export default function RobotBotDashboard() {
      }
     }catch{/* Ignore malformed WebSocket messages. */}
    };
-   ws.onerror=()=>{setConnected(false);runningRef.current=false;setRunning(false);setStatus('Connection error. Reconnect before restarting.');setConnecting(false);};
-   ws.onclose=()=>{if(socketRef.current!==ws)return;setConnected(false);runningRef.current=false;setRunning(false);setConnecting(false);setStatus('Deriv disconnected. Reconnect before restarting.');};
+   ws.onerror=()=>{if(socketRef.current!==ws)return;setConnected(false);runningRef.current=false;setRunning(false);setStatus('Deriv connection interrupted. Trading has been stopped safely.');};
+   ws.onclose=()=>{if(socketRef.current!==ws)return;setConnected(false);runningRef.current=false;setRunning(false);setConnecting(false);scheduleReconnect();};
   }catch(cause){
    setConnecting(false);
    setError(cause instanceof Error?cause.message:'Could not connect Deriv account.');
    setStatus('Connection failed.');
   }
- },[mode]);
+ },[mode,scheduleReconnect]);
 
  const dispatchBurst=async(epoch:number)=>{
   const selected=accountRef.current,token=tokenRef.current,unitStake=Number(stakeRef.current);
@@ -170,7 +188,8 @@ export default function RobotBotDashboard() {
   setSymbol(next);symbolRef.current=next;
  };
 
- useEffect(()=>{void connect();return()=>{runningRef.current=false;socketRef.current?.close();socketRef.current=null;};},[]);
+ connectRef.current=connect;
+ useEffect(()=>{mountedRef.current=true;void connectRef.current();return()=>{mountedRef.current=false;runningRef.current=false;if(reconnectTimerRef.current!==null)clearTimeout(reconnectTimerRef.current);reconnectTimerRef.current=null;socketRef.current?.close();socketRef.current=null;};},[]);
  useEffect(()=>{
   if(account&&account.account_type!==mode){
    stop();socketRef.current?.close();socketRef.current=null;accountRef.current=null;
@@ -208,7 +227,7 @@ export default function RobotBotDashboard() {
   <div className="robot-system__actions">
    <button className="robot-system__start" type="button" onClick={start} disabled={!connected||running||connecting}>▶ START ROBOT</button>
    <button className="robot-system__stop" type="button" onClick={stop} disabled={!running}>■ EMERGENCY STOP</button>
-   <button className="robot-system__reconnect" type="button" onClick={()=>void connect()} disabled={connecting||connected}>↻ RECONNECT</button>
+   <button className="robot-system__reconnect" type="button" onClick={()=>{reconnectAttemptsRef.current=0;void connect();}} disabled={connecting||connected}>↻ RECONNECT</button>
   </div>
   {error&&<div className="robot-system__alert" role="alert">{error}</div>}
   <div className="robot-system__status"><i/>{status}</div>
