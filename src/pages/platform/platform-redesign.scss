@@ -307,3 +307,108 @@
 .s7-art--rocket{background:radial-gradient(circle at 50% 42%,#d8f0ff 0%,#eaf5ff 38%,#d9eaff 100%)!important}
 .s7-art--rocket span{position:relative;z-index:2;font-size:112px;line-height:1;filter:drop-shadow(0 12px 12px #244b6b35);transform:rotate(-12deg);animation:s7-rocket-float 3s ease-in-out infinite}
 @keyframes s7-rocket-float{0%,100%{transform:translateY(3px) rotate(-12deg)}50%{transform:translateY(-7px) rotate(-8deg)}}
+
+
+/* ===== Readability, clear type and individual bot artwork =====
+   Homepage-only visual layer. No dashboard or trading behaviour changes. */
+.s7-lightning-rain{z-index:0!important;opacity:.08!important;pointer-events:none!important}
+.s7-lightning-rain:before,.s7-lightning-bolt{opacity:0!important}
+.s7-home{font-family:'Sora','DM Sans',Arial,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.s7-home .s7-header,.s7-home .s7-hero,.s7-home .s7-highlights,.s7-home .s7-bots,.s7-home .s7-christmas,.s7-home .s7-support,.s7-home .s7-footer{position:relative}
+.s7-home .s7-nav a{font-size:12px;font-weight:700;color:#435273}
+.s7-home .s7-header-cta{font-size:12px}
+.s7-home .s7-brand strong{font-size:16px}
+.s7-home .s7-brand small{font-size:9px;letter-spacing:.12em}
+.s7-home .s7-season-pill{font-size:10px;letter-spacing:.11em}
+.s7-home .s7-hero .s7-eyebrow{font-size:11px;letter-spacing:.14em;color:#d6fff4}
+.s7-home .s7-hero h1{font-size:clamp(48px,6.1vw,82px);line-height:1.04;letter-spacing:-.055em}
+.s7-home .s7-hero-subheading{margin:15px 0 0;color:#fff;font-size:clamp(18px,2vw,23px);font-weight:800;letter-spacing:-.02em}
+.s7-home .s7-hero-description{font-size:15px;line-height:1.8;color:#f0f5ff}
+.s7-home .s7-button{font-size:12px}
+.s7-home .s7-hero-stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px}
+.s7-home .s7-hero-stats>div{min-width:112px;padding:11px 13px;border-radius:12px;background:#ffffff18;border:1px solid #ffffff38}
+.s7-home .s7-hero-stats b{display:block;color:#fff;font:800 25px 'Orbitron','Manrope',sans-serif;line-height:1.2}
+.s7-home .s7-hero-stats span{display:block;margin-top:5px;color:#e4eaff;font-size:9px;font-weight:800;letter-spacing:.08em;line-height:1.4}
+.s7-home .s7-hero-note{font-size:10px;color:#e3edff;letter-spacing:.1em}
+.s7-home .s7-hero-footer{font-size:9px;color:#e0eaff}
+.s7-home .s7-highlights b{font-size:13px;color:#1c3156}
+.s7-home .s7-highlights small{font-size:11px;color:#526582;line-height:1.5}
+.s7-home .s7-section-heading h2{font-size:clamp(36px,4vw,52px);line-height:1.12}
+.s7-home .s7-section-heading>p{font-size:14px;line-height:1.8;color:#465a7a}
+.s7-home .s7-bot-card{min-height:0;padding:19px}
+.s7-home .s7-access-tag{font-size:9px;letter-spacing:.09em}
+.s7-home .s7-card-number{font:800 12px 'Orbitron','Manrope',sans-serif;color:#687995}
+.s7-home .s7-art{height:190px;margin:16px 0 18px;border-radius:16px}
+.s7-home .s7-bot-copy>p{font-size:10px;line-height:1.5;letter-spacing:.1em}
+.s7-home .s7-bot-copy h3{font-size:25px;line-height:1.18}
+.s7-home .s7-bot-copy>span{min-height:82px;font-size:12px;line-height:1.75;color:#435675}
+.s7-home .s7-feature-list{gap:10px;margin:16px 0 18px;padding-top:14px}
+.s7-home .s7-feature-list li{font-size:11px;line-height:1.55;color:#405472}
+.s7-home .s7-feature-list i{width:18px;height:18px;font-size:11px}
+.s7-home .s7-start-button{min-height:49px;font-size:12px}
+.s7-home .s7-christmas-label,.s7-home .s7-campaign-topline{font-size:10px;letter-spacing:.12em}
+.s7-home .s7-campaign-copy h2{font-size:clamp(35px,4.2vw,54px);line-height:1.1;color:#fff}
+.s7-home .s7-campaign-copy>p{font-size:14px;line-height:1.8;color:#fff0f2}
+.s7-home .s7-price-ticket small,.s7-home .s7-price-now small{font-size:10px;font-weight:800;letter-spacing:.1em}
+.s7-home .s7-price-ticket s{font-size:18px}
+.s7-home .s7-price-now strong{font:900 clamp(25px,3vw,34px) 'Orbitron','Manrope',sans-serif}
+.s7-home .s7-discount-sticker{font-size:20px;font-weight:900}
+.s7-home .s7-campaign-footnote{display:block;max-width:560px;margin-top:13px;color:#fff!important;font-size:11px;line-height:1.6}
+.s7-home .s7-countdown-panel{font-size:12px}
+.s7-home .s7-countdown-panel small{font-size:10px;letter-spacing:.1em}
+.s7-home .s7-countdown-panel strong{font-size:14px}
+.s7-home .s7-countdown-digits b{font:800 25px 'Orbitron','Manrope',sans-serif}
+.s7-home .s7-countdown-digits small{font-size:9px}
+.s7-home .s7-support h2{font-size:clamp(34px,4vw,48px)}
+.s7-home .s7-support>div>p:last-child{font-size:14px;line-height:1.8;color:#405675}
+.s7-home .s7-footer{font-size:11px}
+.s7-home .s7-footer .s7-brand small{font-size:9px}
+.s7-home .s7-customer-care{font-size:10px;letter-spacing:.08em}
+.s7-home .s7-customer-care b{font-size:19px}
+
+/* Four original vector characters: each has its own silhouette and bot colour. */
+.s7-home .s7-art--illustration{isolation:isolate;overflow:hidden;background:linear-gradient(145deg,#f5fbff,#e7f1ff 58%,#f9f5ff);border:1px solid color-mix(in srgb,var(--accent),white 48%)}
+.s7-home .s7-art--illustration:before{content:'';position:absolute;inset:auto;width:190px;height:190px;border-radius:50%;background:color-mix(in srgb,var(--accent),transparent 78%);filter:blur(24px)}
+.s7-home .s7-art-glow{position:absolute;width:145px;height:145px;border-radius:50%;background:color-mix(in srgb,var(--accent),transparent 86%);filter:blur(15px)}
+.s7-home .s7-art--illustration .s7-art-orbit{border-color:color-mix(in srgb,var(--accent),transparent 38%);opacity:.7}
+.s7-home .s7-character-svg{position:relative;z-index:2;width:min(100%,245px);height:100%;overflow:visible;filter:drop-shadow(0 10px 9px #24385b22)}
+.s7-home .s7-art--illustration .s7-art-chip{z-index:3;bottom:9px;right:9px;padding:6px 9px;font-size:8px;letter-spacing:.08em;color:#263b60;background:#ffffffed;border-color:#ffffff}
+.s7-home .s7-art--smart{background:linear-gradient(145deg,#e5fff7,#e8f5ff)}
+.s7-home .s7-art--diamond{background:linear-gradient(145deg,#f0eaff,#e7efff)}
+.s7-home .s7-art--hybrid{background:linear-gradient(145deg,#fff1df,#fff8ec)}
+.s7-home .s7-art--flash{background:linear-gradient(145deg,#e3f3ff,#e9edff)}
+.s7-home .s7-art--rocket span{font-size:118px}
+.s7-home .s7-art--spin{min-height:190px}
+.s7-home .s7-spin-card-wheel{width:132px;height:132px}
+.s7-home .s7-ai-card-core{width:82px;height:82px;font-size:35px}
+.s7-home .s7-ai-card-core small{display:block;margin-top:3px;font-size:8px}
+.s7-home .s7-art--ai-illustration{background:radial-gradient(circle at 50% 45%,#d9f5ff,#e8edff 72%)}
+.s7-home .s7-art--ai-illustration .s7-art-chip{color:#075985}
+.s7-home a:focus-visible,.s7-home button:focus-visible{outline:3px solid #ffbf47;outline-offset:3px}
+.s7-home .s7-bot-card:hover .s7-art--illustration{filter:saturate(1.08)}
+
+/* On phones, give every bot a full-width card so its artwork and copy stay legible. */
+@media(max-width:600px){
+ .s7-home .s7-header{gap:8px}
+ .s7-home .s7-nav a{font-size:13px}
+ .s7-home .s7-hero{min-height:720px;padding:45px 20px 88px}
+ .s7-home .s7-hero h1{font-size:clamp(45px,12vw,61px)}
+ .s7-home .s7-hero-description{font-size:14px;max-width:94%;line-height:1.75}
+ .s7-home .s7-hero-stats{max-width:100%;gap:6px}
+ .s7-home .s7-hero-stats>div{min-width:0;flex:1;padding:9px 7px}
+ .s7-home .s7-hero-stats b{font-size:19px}
+ .s7-home .s7-hero-stats span{font-size:8px;letter-spacing:.035em}
+ .s7-home .s7-bot-grid{grid-template-columns:1fr;gap:16px}
+ .s7-home .s7-bot-card{padding:16px}
+ .s7-home .s7-art{height:210px}
+ .s7-home .s7-character-svg{width:min(100%,270px)}
+ .s7-home .s7-bot-copy h3{font-size:24px}
+ .s7-home .s7-bot-copy>span{min-height:0;font-size:13px;line-height:1.7}
+ .s7-home .s7-feature-list li{font-size:12px}
+ .s7-home .s7-start-button{font-size:13px}
+ .s7-home .s7-campaign-layout{gap:24px}
+ .s7-home .s7-campaign-copy>p{font-size:13px}
+ .s7-home .s7-countdown-digits b{font-size:20px}
+ .s7-home .s7-support>div>p:last-child{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){.s7-home .s7-art--rocket span{animation:none!important}}
