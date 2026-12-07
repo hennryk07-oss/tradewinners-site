@@ -65,6 +65,7 @@ function SpeedBotAutoRiseFallContent() {
   const tradeCountRef = useRef(0);
   const consecutiveProposalFailuresRef = useRef(0);
   const consecutiveLossesRef = useRef(0);
+  const sessionLossHaltRef = useRef(false);
   const requiredDirectionRef = useRef<Direction | null>(null);
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
@@ -249,16 +250,11 @@ function SpeedBotAutoRiseFallContent() {
           if (runningRef.current && stageRef.current === 'scanning' && !activeTradeRef.current && !uncertainRef.current) {
             const analyzed = chooseInitialSniperDirection(ticksRef.current.slice(-100));
             if (analyzed) {
-              const required = requiredDirectionRef.current;
-              if (required && analyzed !== required) {
-                setStatus('Fresh scan says ' + analyzed + ' · waiting for confirmation of the post-loss ' + required + ' direction.');
-              } else {
-                directionRef.current = analyzed;
-                setDirection(analyzed);
-                requestProposal(analyzed);
-              }
+              directionRef.current = analyzed;
+              setDirection(analyzed);
+              requestProposal(analyzed);
             } else {
-              setStatus('AI scanner is checking fresh ticks · no directional signal yet.');
+              setStatus('Deriv scanner is checking fresh ticks · waiting for at least 60 prices and 4-of-5 indicator agreement.');
             }
           }
         }
@@ -396,7 +392,7 @@ function SpeedBotAutoRiseFallContent() {
           }
           if (!won && profit < 0) {
             consecutiveLossesRef.current += 1;
-            requiredDirectionRef.current = nextSniperDirectionAfterSettlement(open.direction, profit);
+            requiredDirectionRef.current = null;
             directionRef.current = null;
             setDirection(null);
             setLastResult('LOSS');
@@ -439,7 +435,10 @@ function SpeedBotAutoRiseFallContent() {
           const sl = Number(settingsRef.current.stopLoss);
           const tp = Number(settingsRef.current.takeProfit);
           const max = Number(settingsRef.current.maxTrades);
-          if (consecutiveLossesRef.current >= 3) stop('Three consecutive losses · Speed Bot paused for review. No further contracts will be opened.');
+          if (consecutiveLossesRef.current >= 3) {
+            sessionLossHaltRef.current = true;
+            stop('Three consecutive losses · Speed Bot paused for review. No further contracts will be opened.');
+          }
           else if (sessionNetRef.current <= -sl) stop('Stop-loss reached · no further contracts will be opened.');
           else if (sessionNetRef.current >= tp) {
             stop('Target profit reached · session completed successfully. No further contracts will be opened.');
@@ -448,7 +447,7 @@ function SpeedBotAutoRiseFallContent() {
           else if (tradeCountRef.current >= max) stop('Maximum trades per session reached.');
           else if (runningRef.current) {
             setStatus(profit < 0
-              ? 'Loss settled · scanning for fresh confirmation of ' + requiredDirectionRef.current + '.'
+              ? 'Loss settled · waiting for a new independent Deriv market signal.'
               : profit > 0
                 ? 'Win settled · scanning the market again for a fresh direction.'
                 : 'Contract settled without a win or loss · scanning for a fresh direction.');
@@ -477,6 +476,7 @@ function SpeedBotAutoRiseFallContent() {
   }, [connected, connecting, send]);
 
   const requestProposal = (chosen: Direction) => {
+    if (sessionLossHaltRef.current) { stop('Three consecutive losses · Speed Bot remains paused until you deliberately start a new session.'); return; }
     if (!runningRef.current || (stageRef.current !== 'idle' && stageRef.current !== 'scanning') || activeTradeRef.current || uncertainRef.current) return;
     const ws = socketRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) { stop('Deriv socket unavailable · trading paused.'); return; }
@@ -535,7 +535,7 @@ function SpeedBotAutoRiseFallContent() {
     if (uncertainRef.current) { setError('Trading locked pending contract-history reconciliation.'); return; }
     if (activeTradeRef.current || pendingBuyRef.current !== null || stageRef.current !== 'idle') { setError('A prior trade or order request is still active. Reconcile it before starting again.'); return; }
     if (!contractsReady) { setError('Deriv has not confirmed both Rise and Fall contracts for this market.'); return; }
-    if (ticksRef.current.length < 2) { setError('Waiting for the first two verified prices from Deriv.'); return; }
+    if (ticksRef.current.length < 60) { setError('At least 60 verified Deriv prices are required before the scanner can confirm a direction.'); return; }
     const amount = Number(stake);
     const sl = Number(stopLoss);
     const tp = Number(takeProfit);
@@ -545,6 +545,7 @@ function SpeedBotAutoRiseFallContent() {
     directionRef.current = null;
     requiredDirectionRef.current = null;
     consecutiveLossesRef.current = 0;
+    sessionLossHaltRef.current = false;
     setDirection(null);
     setLastResult(null);
     activeTradeRef.current = null;
@@ -578,7 +579,7 @@ function SpeedBotAutoRiseFallContent() {
     runningRef.current = true;
     setRunning(true);
     setStageSafe('scanning');
-    setStatus('AI Market Scanner started · waiting for a fresh tick-based direction signal before requesting a quote.');
+    setStatus('Deriv live scanner started · waiting for 60 verified prices and independent multi-factor confirmation before requesting a quote.');
   };
 
   const stopButton = () => stop('Stopped by user · no new contracts will be opened. An open contract remains monitored.');
@@ -609,7 +610,7 @@ function SpeedBotAutoRiseFallContent() {
         <div>
           <small>SEVEN 7 · AI TRADING WORKSPACE</small>
           <h1>SPEED BOT</h1>
-          <p>AI RISE / FALL · AUTOMATIC DIRECTION SWITCHING</p>
+          <p>DERIV LIVE DATA · CONFIRMED RISE / FALL SIGNALS</p>
         </div>
         <div className={connected ? 'speed-bot-dashboard__connection is-live' : 'speed-bot-dashboard__connection'}>
           <i />{connected ? 'DERIV CONNECTED' : connecting ? 'CONNECTING' : 'OFFLINE'}
@@ -641,10 +642,10 @@ function SpeedBotAutoRiseFallContent() {
       {error && <p role='alert' className='speed-bot-dashboard__error'>{error}</p>}
 
       {(stage === 'scanning' || stage === 'proposal') && running && <section className='speed-bot-dashboard__scanner' role='status' aria-live='polite'>
-        <small>AI MARKET SCANNER</small>
+        <small>DERIV LIVE MARKET SCANNER</small>
         <div className='speed-bot-dashboard__radar'><div className='speed-bot-dashboard__radar-ring' /><div className='speed-bot-dashboard__radar-core'>↗</div></div>
-        <h2>ANALYZING MARKET</h2>
-        <p>Checking live prices to select the next Rise / Fall direction</p>
+        <h2>VERIFYING MARKET SIGNAL</h2>
+        <p>Checking 60–100 live Deriv prices across trend, momentum and tick pressure. No signal means no trade.</p>
         <span>LIVE MARKET SCAN · {symbol}</span>
       </section>}
 
@@ -673,7 +674,7 @@ function SpeedBotAutoRiseFallContent() {
       <section className='speed-bot-dashboard__market'>
         <div><small>LIVE MARKET · {symbol}</small><strong>{latestQuote}</strong></div>
         <div><small>SESSION LIMIT</small><strong>{tradeCount} / {maxTrades}</strong></div>
-        <p>One confirmed Rise or Fall contract at a time. After a loss, the next direction switches; after a win, it stays the same.</p>
+        <p>One confirmed Rise or Fall contract at a time. Every entry requires a fresh Deriv-data signal; previous trade results never determine direction.</p>
       </section>
 
       <section className='speed-bot-dashboard__history'>
