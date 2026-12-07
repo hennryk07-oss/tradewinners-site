@@ -50,6 +50,7 @@ const SpinBot = lazyWithChunkRecovery(() => import('../pages/platform/spin-bot')
 const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const AirplaneBot = lazyWithChunkRecovery(() => import('../pages/platform/airplane-bot'));
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
+const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/robot-bot-dashboard'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -101,6 +102,7 @@ const router = createBrowserRouter(
             <Route path='only-up-only-down-robot' element={<OnlyUpOnlyDownRobot />} />
             <Route path='airplane-bot' element={<AirplaneBot />} />
             <Route path='sniper-digit-match' element={<SniperDigitMatch />} />
+            <Route path='robot-bot' element={<RobotBotDashboard />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
             <Route path='bot' element={<AppRoot />} />
@@ -212,7 +214,7 @@ function App() {
 
                     const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
                     const primeReturnTo = sessionStorage.getItem('seven7_prime_return_to');
-                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even' || strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot' || strategyReturnTo === '/spin-bot' || strategyReturnTo === '/airplane-bot' || strategyReturnTo === '/only-up-only-down-robot') {
+                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even' || strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot' || strategyReturnTo === '/spin-bot' || strategyReturnTo === '/airplane-bot' || strategyReturnTo === '/only-up-only-down-robot' || strategyReturnTo === '/robot-bot') {
                         const grantedScopes = String(authInfo.scope || '').split(/[ ,]+/).filter(Boolean);
                         if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting the selected bot.');
                         if (strategyReturnTo === '/diamond-even') localStorage.setItem('seven7_diamond_even_trade_authorized', '1');
