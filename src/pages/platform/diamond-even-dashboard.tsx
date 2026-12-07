@@ -68,8 +68,6 @@ export default function DiamondEvenDashboard() {
   const sessionRef = useRef<StrategyBotSession | null>(null);
   const restoringRef = useRef(false);
   const [targetProfitCelebrationOpen, setTargetProfitCelebrationOpen] = useState(false);
-  const targetSessionWasActive = useRef(false);
-  const targetCelebrationShown = useRef(false);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptsRef = useRef(0);
 
