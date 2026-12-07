@@ -591,75 +591,85 @@ function SpeedBotAutoRiseFallContent() {
       speak={false}
       onClose={() => setTargetProfitCelebrationOpen(false)}
     />
-    <main className='smart-trader sniper-smart-trader'>
-      <header className='smart-trader__hero'>
-        <div className='smart-trader__brand'>
-          <div className='smart-trader__brand-mark'>S7</div>
-          <div><small>SEVEN 7 · AI TRADING WORKSPACE</small><h1>SPEED BOT · AUTO RISE / FALL</h1><p>Rise/Fall · loss-triggered direction switching</p></div>
+    <main className='speed-bot-dashboard'>
+      <header className='speed-bot-dashboard__header'>
+        <div>
+          <small>SEVEN 7 · AI TRADING WORKSPACE</small>
+          <h1>SPEED BOT</h1>
+          <p>AI RISE / FALL · AUTOMATIC DIRECTION SWITCHING</p>
         </div>
-        <nav className='diamond-dashboard__nav'><Link to='/'>Platform Home</Link><span className='smart-trader__live-pill'><i />{connected ? 'DERIV CONNECTED' : 'NOT CONNECTED'}</span></nav>
+        <div className={connected ? 'speed-bot-dashboard__connection is-live' : 'speed-bot-dashboard__connection'}>
+          <i />{connected ? 'DERIV CONNECTED' : connecting ? 'CONNECTING' : 'OFFLINE'}
+        </div>
       </header>
 
-      <section className='smart-trader__account'>
-        <div><small>DERIV DEMO ACCOUNT BALANCE</small><strong>{balance === null ? '—' : balance.toFixed(2) + ' ' + currency}</strong><span>{account ? account.account_id : 'Connect a Demo account'}</span></div>
-        <div className='smart-trader__account-actions'><button className='smart-trader__connect-btn' onClick={() => void connect()} disabled={connected || connecting}>{connected ? 'CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button><b>{connected ? 'LIVE FEED' : 'WAITING'}</b></div>
+      <section className='speed-bot-dashboard__account'>
+        <div><small>DERIV DEMO BALANCE</small><strong>{balance === null ? '—' : balance.toFixed(2) + ' ' + currency}</strong><span>{account ? account.account_id : 'Connect your Demo account'}</span></div>
+        <button type='button' onClick={() => void connect()} disabled={connected || connecting}>{connected ? 'CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button>
       </section>
 
-      {uncertainRef.current && <section className='diamond-dashboard__purple' aria-label='Contract history reconciliation'>
-        <div className='diamond-dashboard__run-controls'>
-          <button type='button' className='smart-trader__start-btn' onClick={reconcileHistory} disabled={!connected || reconciliationChecking}>
-            {reconciliationChecking ? 'CHECKING DERIV PORTFOLIO…' : 'RECONCILE CONTRACT HISTORY'}
-          </button>
-          <p>Checks Deriv open positions first. If none are open, you must confirm you checked Demo transaction history before the saved lock is cleared.</p>
-        </div>
+      {uncertainRef.current && <section className='speed-bot-dashboard__reconcile'>
+        <button type='button' onClick={reconcileHistory} disabled={!connected || reconciliationChecking}>{reconciliationChecking ? 'CHECKING DERIV…' : 'RECONCILE CONTRACT HISTORY'}</button>
+        <p>Check Deriv open positions and transaction history before clearing a previous-order safety lock.</p>
       </section>}
-      <section className='diamond-dashboard__purple'>
-        <div className='diamond-dashboard__configuration'>
-          <div className='smart-trader__ticket'>
-            <div className='smart-trader__ticket-head'><span>SM</span><div><small>TRADE SETTINGS</small><h2>Speed Bot Auto Rise / Fall</h2></div></div>
-            <label>VOLATILITY MARKET<select value={symbol} disabled={running || connected} onChange={event => setSymbol(event.target.value)}>{SNIPER_MARKETS.map(market => <option key={market} value={market}>{market}</option>)}</select></label>
-            <label>STAKE PER TRADE ({currency})<input type='number' min='0.35' step='0.01' value={stake} disabled={running} onChange={event => setStake(event.target.value)} /></label>
-            <div className='smart-trader__barriers'>
-              <label>TAKE PROFIT ({currency})<input type='number' min='0.01' step='0.01' value={takeProfit} disabled={running} onChange={event => setTakeProfit(event.target.value)} /></label>
-              <label>STOP LOSS ({currency})<input type='number' min='0.01' step='0.01' value={stopLoss} disabled={running} onChange={event => setStopLoss(event.target.value)} /></label>
-            </div>
-            <label>MAXIMUM TRADES PER SESSION<input type='number' min='1' max='100' value={maxTrades} disabled={running} onChange={event => setMaxTrades(event.target.value)} /></label>
-            <p className='smart-trader__quote-status'>Demo-only · fixed stake · one-tick Rise/Fall · one open contract at a time. A loss switches the next direction; a win keeps the current direction.</p>
-          </div>
-        </div>
-        <div className='diamond-dashboard__run-controls'><div className='smart-trader__actions'><button className='smart-trader__start-btn' onClick={start} disabled={!connected || running}>▶ START BOT</button><button className='smart-trader__stop-btn' onClick={stopButton} disabled={!running}>■ STOP</button></div></div>
-        {error && <p role='alert' className='diamond-dashboard__error'>{error}</p>}
-        <div className='smart-trader__trade-status' role='status' aria-live='polite'>{status}</div>
+
+      <section className='speed-bot-dashboard__settings'>
+        <label>VOLATILITY MARKET<select value={symbol} disabled={running || connected} onChange={event => setSymbol(event.target.value)}>{SNIPER_MARKETS.map(market => <option key={market} value={market}>{market}</option>)}</select></label>
+        <label>STAKE ({currency})<input type='number' min='0.01' step='0.01' value={stake} disabled={running} onChange={event => setStake(event.target.value)} /></label>
+        <label>TAKE PROFIT ({currency})<input type='number' min='0.01' step='0.01' value={takeProfit} disabled={running} onChange={event => setTakeProfit(event.target.value)} /></label>
+        <label>MAX LOSS ({currency})<input type='number' min='0.01' step='0.01' value={stopLoss} disabled={running} onChange={event => setStopLoss(event.target.value)} /></label>
+        <label>MAX TRADES<input type='number' min='1' max='100' value={maxTrades} disabled={running} onChange={event => setMaxTrades(event.target.value)} /></label>
       </section>
 
-      <section className='diamond-dashboard__white-panel'>
-        <div className='diamond-dashboard__stats'>
-          <article><small>VERIFIED PRICES</small><strong>{tickCount}/500</strong></article>
-          <article><small>NEXT DIRECTION</small><strong>{direction || '—'}</strong></article>
-          <article><small>SESSION NET P/L</small><strong className={net >= 0 ? 'positive' : 'negative'}>{money(net, currency)}</strong></article>
-        </div>
-        <section className='smart-trader__chart-wrap'>
-          <div className='smart-trader__section-head'><div><small>LIVE DERIV MARKET</small><h2>{symbol}</h2></div><strong>{latestQuote}</strong></div>
-          <div className='smart-trader__market-ticker'><small>LAST SETTLEMENT</small><strong>{lastResult || 'WAITING'}</strong><span>{stage.toUpperCase()}</span><p>One Rise or Fall contract at a time. No simultaneous opposite positions.</p></div>
-        </section>
-        <section className='smart-trader__chart-wrap'>
-          <div className='smart-trader__section-head'><div><small>TRADE PERFORMANCE</small><h2>SESSION RESULTS</h2></div><strong>{tradeCount} / {maxTrades}</strong></div>
-          <div className='diamond-dashboard__stats'>
-            <article><small>WINS</small><strong>{wins}</strong></article>
-            <article><small>LOSSES</small><strong>{losses}</strong></article>
-            <article><small>OPEN CONTRACTS</small><strong>{trades.length}</strong></article>
-          </div>
-        </section>
-        <section className='smart-trader__monitor'>
-          <div className='smart-trader__monitor-head'><div><small>DERIV CONFIRMED</small><h2>ACTIVE CONTRACT</h2></div><span className={trades.length ? 'open' : ''}>{trades.length} OPEN</span></div>
-          {trades.length ? trades.map(item => <div className='smart-trader__contract-grid' key={item.contractId}><div><small>CONTRACT</small><b>{item.contractId}</b></div><div><small>DIRECTION</small><b>{item.direction}</b></div><div><small>STAKE</small><b>{item.stake.toFixed(2)} {currency}</b></div></div>) : <p className='smart-trader__empty'>No broker-confirmed contracts are open.</p>}
-        </section>
-        <section className='smart-trader__history'>
-          <div className='smart-trader__monitor-head'><div><small>SETTLED CONTRACTS</small><h2>TRADING HISTORY</h2></div><span>{history.length} RECORDS</span></div>
-          {history.length ? <div className='smart-trader__history-list'>{history.slice(0, 12).map(item => <div key={item.contractId}><span>{item.direction} · {item.status}</span><strong className={item.profit >= 0 ? 'positive' : 'negative'}>{money(item.profit, currency)}</strong><b>#{item.contractId}</b></div>)}</div> : <p className='smart-trader__empty'>Settled Demo contracts will appear here.</p>}
-        </section>
+      <div className='speed-bot-dashboard__actions'>
+        <button type='button' className='is-start' onClick={start} disabled={!connected || running}>▶ START</button>
+        <button type='button' className='is-stop' onClick={stopButton} disabled={!running}>■ STOP</button>
+      </div>
+      {error && <p role='alert' className='speed-bot-dashboard__error'>{error}</p>}
+
+      {stage === 'proposal' && running && <section className='speed-bot-dashboard__scanner' role='status' aria-live='polite'>
+        <small>AI MARKET SCANNER</small>
+        <div className='speed-bot-dashboard__radar'><div className='speed-bot-dashboard__radar-ring' /><div className='speed-bot-dashboard__radar-core'>↗</div></div>
+        <h2>ANALYZING MARKET</h2>
+        <p>Checking live prices to select the next Rise / Fall direction</p>
+        <span>LIVE MARKET SCAN · {symbol}</span>
+      </section>}
+
+      <section className='speed-bot-dashboard__execution' aria-live='polite'>
+        <div className='speed-bot-dashboard__execution-head'><small>TRADE EXECUTION</small><span>{running ? 'ACTIVE' : 'STANDBY'}</span></div>
+        {direction && (running || stage !== 'idle') && <div className='speed-bot-dashboard__upcoming'>
+          <small>UPCOMING</small><strong className={direction === 'RISE' ? 'is-rise' : 'is-fall'}>{direction}</strong>
+          <span>{direction === 'RISE' ? '▲' : '▼'} NEXT ONE-TICK CONTRACT</span>
+        </div>}
+        {stage === 'buy' && <div className='speed-bot-dashboard__purchasing'><i />PURCHASING…</div>}
+        {stage === 'contract' && <div className='speed-bot-dashboard__purchasing is-confirmed'>PURCHASE CONFIRMED · MONITORING TRADE</div>}
+        {lastResult && <div className={'speed-bot-dashboard__result ' + (lastResult === 'WIN' ? 'is-win' : 'is-loss')}>
+          {lastResult === 'WIN' ? '🏆 WIN' : 'LOSS'}
+        </div>}
+        {!running && stage === 'idle' && !lastResult && <p className='speed-bot-dashboard__waiting'>Press START to begin the live direction scan</p>}
+        {running && stage === 'idle' && <p className='speed-bot-dashboard__waiting'>Waiting for the next fresh market tick</p>}
       </section>
-      <footer className='smart-trader__footer'><span>SEVEN 7 · SPEED BOT · AUTO RISE / FALL</span><span>DEMO EXECUTION ONLY</span><p>After a loss the next direction reverses; after a win it remains unchanged. Stop blocks new orders while an open contract remains monitored.</p></footer>
+
+      <section className='speed-bot-dashboard__stats'>
+        <article><small>TRADES</small><strong>{tradeCount}</strong></article>
+        <article><small>WINS</small><strong className='is-win-text'>{wins}</strong></article>
+        <article><small>LOSSES</small><strong className='is-loss-text'>{losses}</strong></article>
+        <article><small>P / L</small><strong className={net >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(net, currency)}</strong></article>
+      </section>
+
+      <section className='speed-bot-dashboard__market'>
+        <div><small>LIVE MARKET · {symbol}</small><strong>{latestQuote}</strong></div>
+        <div><small>SESSION LIMIT</small><strong>{tradeCount} / {maxTrades}</strong></div>
+        <p>One confirmed Rise or Fall contract at a time. After a loss, the next direction switches; after a win, it stays the same.</p>
+      </section>
+
+      <section className='speed-bot-dashboard__history'>
+        <div className='speed-bot-dashboard__history-head'><small>SETTLED TRADES</small><span>{history.length} RECORDS</span></div>
+        {history.length ? history.slice(0, 10).map(item => <div className='speed-bot-dashboard__history-row' key={item.contractId}>
+          <span>{item.direction} · {item.status}</span><strong className={item.profit >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(item.profit, currency)}</strong>
+        </div>) : <p>No settled trades yet.</p>}
+      </section>
+      <footer className='speed-bot-dashboard__footer'>SEVEN 7 · SPEED BOT · DEMO EXECUTION ONLY</footer>
     </main>
     </>
   );
