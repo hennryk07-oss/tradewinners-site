@@ -249,16 +249,11 @@ function SpeedBotAutoRiseFallContent() {
           if (runningRef.current && stageRef.current === 'scanning' && !activeTradeRef.current && !uncertainRef.current) {
             const analyzed = chooseInitialSniperDirection(ticksRef.current.slice(-100));
             if (analyzed) {
-              const required = requiredDirectionRef.current;
-              if (required && analyzed !== required) {
-                setStatus('Fresh scan says ' + analyzed + ' · waiting for confirmation of the post-loss ' + required + ' direction.');
-              } else {
-                directionRef.current = analyzed;
-                setDirection(analyzed);
-                requestProposal(analyzed);
-              }
+              directionRef.current = analyzed;
+              setDirection(analyzed);
+              requestProposal(analyzed);
             } else {
-              setStatus('AI scanner is checking fresh ticks · no directional signal yet.');
+              setStatus('Deriv scanner is checking fresh ticks · waiting for at least 60 prices and 4-of-5 indicator agreement.');
             }
           }
         }
@@ -396,7 +391,7 @@ function SpeedBotAutoRiseFallContent() {
           }
           if (!won && profit < 0) {
             consecutiveLossesRef.current += 1;
-            requiredDirectionRef.current = nextSniperDirectionAfterSettlement(open.direction, profit);
+            requiredDirectionRef.current = null;
             directionRef.current = null;
             setDirection(null);
             setLastResult('LOSS');
@@ -448,7 +443,7 @@ function SpeedBotAutoRiseFallContent() {
           else if (tradeCountRef.current >= max) stop('Maximum trades per session reached.');
           else if (runningRef.current) {
             setStatus(profit < 0
-              ? 'Loss settled · scanning for fresh confirmation of ' + requiredDirectionRef.current + '.'
+              ? 'Loss settled · waiting for a new independent Deriv market signal.'
               : profit > 0
                 ? 'Win settled · scanning the market again for a fresh direction.'
                 : 'Contract settled without a win or loss · scanning for a fresh direction.');
@@ -535,7 +530,7 @@ function SpeedBotAutoRiseFallContent() {
     if (uncertainRef.current) { setError('Trading locked pending contract-history reconciliation.'); return; }
     if (activeTradeRef.current || pendingBuyRef.current !== null || stageRef.current !== 'idle') { setError('A prior trade or order request is still active. Reconcile it before starting again.'); return; }
     if (!contractsReady) { setError('Deriv has not confirmed both Rise and Fall contracts for this market.'); return; }
-    if (ticksRef.current.length < 2) { setError('Waiting for the first two verified prices from Deriv.'); return; }
+    if (ticksRef.current.length < 60) { setError('At least 60 verified Deriv prices are required before the scanner can confirm a direction.'); return; }
     const amount = Number(stake);
     const sl = Number(stopLoss);
     const tp = Number(takeProfit);
@@ -644,7 +639,7 @@ function SpeedBotAutoRiseFallContent() {
         <small>AI MARKET SCANNER</small>
         <div className='speed-bot-dashboard__radar'><div className='speed-bot-dashboard__radar-ring' /><div className='speed-bot-dashboard__radar-core'>↗</div></div>
         <h2>ANALYZING MARKET</h2>
-        <p>Checking live prices to select the next Rise / Fall direction</p>
+        <p>Checking 60–100 live Deriv prices across trend, momentum and tick pressure. No signal means no trade.</p>
         <span>LIVE MARKET SCAN · {symbol}</span>
       </section>}
 
@@ -673,7 +668,7 @@ function SpeedBotAutoRiseFallContent() {
       <section className='speed-bot-dashboard__market'>
         <div><small>LIVE MARKET · {symbol}</small><strong>{latestQuote}</strong></div>
         <div><small>SESSION LIMIT</small><strong>{tradeCount} / {maxTrades}</strong></div>
-        <p>One confirmed Rise or Fall contract at a time. After a loss, the next direction switches; after a win, it stays the same.</p>
+        <p>One confirmed Rise or Fall contract at a time. Every entry requires a fresh Deriv-data signal; previous trade results never determine direction.</p>
       </section>
 
       <section className='speed-bot-dashboard__history'>
