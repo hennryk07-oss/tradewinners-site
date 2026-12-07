@@ -48,7 +48,7 @@ const DiamondEvenDashboard = lazyWithChunkRecovery(() => import('../pages/platfo
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 const SpinBot = lazyWithChunkRecovery(() => import('../pages/platform/spin-bot'));
 const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
-const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-dashboard'));
+const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/robot-bot-dashboard'));
 const AirplaneBot = lazyWithChunkRecovery(() => import('../pages/platform/airplane-bot'));
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
 
