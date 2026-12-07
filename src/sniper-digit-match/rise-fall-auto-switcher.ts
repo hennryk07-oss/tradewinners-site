@@ -63,13 +63,13 @@ export function analyzeSniperMarket(prices: readonly number[]): SniperIndicatorS
   const macdSlow = ema(window, 26);
   const macdLine = macdFast.map((value, index) => value - macdSlow[index]);
   const macdSignal = ema(macdLine, 9);
-  const macdHistogram = macdLine.at(-1)! - macdSignal.at(-1)!;
+  const macdHistogram = macdLine[macdLine.length - 1] - macdSignal[macdSignal.length - 1];
   const rsi = calculateRsi(window);
   const balanceOfPower = calculateBalanceOfPower(window);
-  const emaFast = fastSeries.at(-1)!;
-  const emaSlow = slowSeries.at(-1)!;
+  const emaFast = fastSeries[fastSeries.length - 1];
+  const emaSlow = slowSeries[slowSeries.length - 1];
   const momentumStart = window[window.length - 21];
-  const momentum = (window.at(-1)! - momentumStart) / momentumStart;
+  const momentum = (window[window.length - 1] - momentumStart) / momentumStart;
   const returns = window.slice(1).map((price, index) => (price - window[index]) / window[index]);
   const meanReturn = returns.reduce((sum, value) => sum + value, 0) / returns.length;
   const volatility = Math.sqrt(returns.reduce((sum, value) => sum + (value - meanReturn) ** 2, 0) / returns.length);
