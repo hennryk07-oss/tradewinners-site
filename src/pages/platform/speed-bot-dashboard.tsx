@@ -125,10 +125,10 @@ export default function SpeedBotDashboard() {
     <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:12,marginTop:22}}>
       <label>Account mode<select value={mode} onChange={e=>setMode(e.target.value as 'demo'|'real')} style={field}><option value="demo">Demo</option><option value="real">Real</option></select></label>
       <label>Market<select value={symbol} onChange={e=>setSymbol(e.target.value)} style={field}>{MARKETS.map(x=><option key={x} value={x}>{x}</option>)}</select></label>
-      <label>Stake per run<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)} style={field}/></label>
+      <label>Stake per purchase<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)} style={field}/></label>
       <label>Purchases per trigger<input value="3 fixed purchases" readOnly style={field}/></label>
     </section>
-    <p style={{opacity:.8}}>Account: {account?.account_id||'Not connected'} · Contract: DIGITUNDER barrier 8 · Trigger: digit 9 · Three purchases from one tick</p>
+    <p style={{opacity:.8}}>Account: {account?.account_id||'Not connected'} · Contract: DIGITUNDER barrier 8 · Trigger: digit 9 · Three purchases from one tick · Total per trigger: {(Number(stake)>0?Number(stake)*3:0).toFixed(2)} {account?.currency||''}</p>
     <div style={{display:'flex',gap:10,flexWrap:'wrap',margin:'16px 0'}}><button onClick={start} disabled={!connected||running} style={btn}>START BOT</button><button onClick={stop} style={{...btn,background:'#a32132'}}>EMERGENCY STOP</button><button onClick={()=>void connect().catch(e=>setError(String(e)))} style={{...btn,background:'#34445b'}}>RECONNECT</button></div>
     {error&&<p role="alert" style={{color:'#ff8181'}}>{error}</p>}<p>{status}</p>
     <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:10}}>
