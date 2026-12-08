@@ -141,7 +141,9 @@ export default function ClassicBotDashboard() {
       const lockKey = 'seven7-classic-bot:' + selected.account_id;
       const pendingPurchase = localStorage.getItem(lockKey + ':pending') === '1';
       const openContractId = localStorage.getItem(lockKey + ':open');
+      const lastExecutedTick = Number(localStorage.getItem(lockKey + ':last-tick:' + symbolRef.current));
       uncertainRef.current = pendingPurchase;
+      lastExecutedTickEpochRef.current = Number.isSafeInteger(lastExecutedTick) && lastExecutedTick > 0 ? lastExecutedTick : null;
       if (openContractId) activeContractRef.current = openContractId;
       setAccount(selected);
       setCurrency(selected.currency || 'USD');
@@ -353,9 +355,11 @@ export default function ClassicBotDashboard() {
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.setItem(lockKey + ':pending', '1');
           lastExecutedTickEpochRef.current = Number(meta.signalEpoch);
+          localStorage.setItem(lockKey + ':last-tick:' + symbolRef.current, String(meta.signalEpoch));
           const buyReq = send({ buy: proposal.id, price: ask }, { type: 'buy', target, contractType: 'DIGITODD', signalEpoch: meta.signalEpoch, signalDigit });
           if (buyReq === null) {
             lastExecutedTickEpochRef.current = null;
+            localStorage.removeItem(lockKey + ':last-tick:' + symbolRef.current);
             localStorage.removeItem(lockKey + ':pending');
             pause('Could not send the BUY request. No automatic retry was attempted.');
             return;
@@ -523,7 +527,8 @@ export default function ClassicBotDashboard() {
     lastEpochRef.current = null;
     latestTickEpochRef.current = null;
     latestTickDigitRef.current = null;
-    lastExecutedTickEpochRef.current = null;
+    const nextLastExecutedTick = Number(localStorage.getItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':last-tick:' + next));
+    lastExecutedTickEpochRef.current = Number.isSafeInteger(nextLastExecutedTick) && nextLastExecutedTick > 0 ? nextLastExecutedTick : null;
     setSymbol(next);
     symbolRef.current = next;
     setStatus('Market changed. Verifying Digit Odd availability.');
