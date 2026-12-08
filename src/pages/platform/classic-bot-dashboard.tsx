@@ -133,7 +133,6 @@ export default function ClassicBotDashboard() {
         setConnected(true);
         setConnecting(false);
         setStatus('Deriv connected. Checking balance and Digit Match availability.');
-        send({ authorize: auth.access_token });
         send({ balance: 1, subscribe: 1 }, { type: 'balance' });
         send({ contracts_for: symbolRef.current }, { type: 'contracts' });
         send({ ticks: symbolRef.current, subscribe: 1 });
