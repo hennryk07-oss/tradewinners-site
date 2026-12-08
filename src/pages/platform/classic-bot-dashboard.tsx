@@ -167,7 +167,11 @@ export default function ClassicBotDashboard() {
         send({ ticks_history: symbolRef.current, count: 500, end: 'latest', style: 'ticks' });
         send({ ticks: symbolRef.current, subscribe: 1 });
         if (activeContractRef.current) {
-          send({ proposal_open_contract: 1, contract_id: Number(activeContractRef.current), subscribe: 1 }, { type: 'monitor' });
+          const restoredMonitorReq = send({ proposal_open_contract: 1, contract_id: Number(activeContractRef.current), subscribe: 1 }, { type: 'monitor' });
+          if (restoredMonitorReq === null) {
+            uncertainRef.current = true;
+            pause('Could not restore the open contract monitor after reconnect. Trading remains locked; reconcile Deriv history.');
+          }
         }
       };
       ws.onmessage = event => {
