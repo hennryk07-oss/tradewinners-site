@@ -339,6 +339,7 @@ export default function ClassicBotDashboard() {
     setError('');
     const amount = Number(stake);
     if (!connected || !account) { setError('Connect a Deriv account first.'); return; }
+    if (balance === null) { setError('Wait for Deriv to confirm the current account balance before starting.'); return; }
     const requiredContract = mode === 'odd-only' ? 'DIGITODD' : 'DIGITMATCH';
     if (!availableContracts.includes(requiredContract)) { setError(requiredContract + ' is not available for this market.'); return; }
     if (!Number.isFinite(amount) || amount < 0.35) { setError('Stake must be at least 0.35 ' + currency + '.'); return; }
