@@ -1,4 +1,5 @@
 import asyncio
+import time
 import secrets
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -560,6 +561,9 @@ async def execute_flash_bot_digit_match(account_type: str, request: FlashBotExec
             spot_time = proposal.get("spot_time")
             if not isinstance(spot_time, (int, float)) or int(spot_time) != request.expected_spot_epoch:
                 raise HTTPException(status_code=409, detail="The server proposal does not match the exact signal tick. No purchase was sent.")
+            now_epoch = int(time.time())
+            if now_epoch - int(spot_time) > 2 or int(spot_time) > now_epoch + 1:
+                raise HTTPException(status_code=409, detail="The server proposal is stale relative to the live market tick.")
             if int(snapshot.get("open_contract_count", -1)) != 0:
                 raise HTTPException(status_code=409, detail="Deriv reports an unresolved open contract. Flash Bot will not overlap it.")
             ask_price = float(proposal.get("ask_price") or 0)
