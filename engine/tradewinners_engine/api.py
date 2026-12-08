@@ -436,7 +436,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
         try:
             return await execute_deriv_order(
                 access_token=request.access_token.get_secret_value(),
-                account_id=request.account_id, app_id=settings.deriv_app_id,
+                account_id=request.account_id, app_id=request.app_id,
                 account_type=account_type, symbol=request.symbol,
                 contract_type="DIGITMATCH", stake=request.stake,
                 duration=1, duration_unit="t", barrier=request.barrier,
@@ -453,6 +453,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
 class FlashBotSessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     access_token: SecretStr = Field(min_length=8, max_length=4096)
+    app_id: str = Field(min_length=5, max_length=64, pattern=r"^[A-Za-z0-9]+$")
     session_id: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
     symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
@@ -460,6 +461,7 @@ class FlashBotSessionRequest(BaseModel):
 
 
 class FlashBotExecutionRequest(DerivDemoRequest):
+    app_id: str = Field(min_length=5, max_length=64, pattern=r"^[A-Za-z0-9]+$")
     contract_type: Literal["DIGITMATCH"] = "DIGITMATCH"
     duration: Literal[1] = 1
     duration_unit: Literal["t"] = "t"
@@ -475,6 +477,7 @@ class FlashBotExecutionRequest(DerivDemoRequest):
 
 class FlashBotRefreshRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    app_id: str = Field(min_length=5, max_length=64, pattern=r"^[A-Za-z0-9]+$")
     access_token: SecretStr = Field(min_length=8, max_length=4096)
     account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
     session_id: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
@@ -502,7 +505,7 @@ async def update_flash_bot_session(account_type: str, action: str, request: Flas
         if action in {"check", "start"}:
             readiness = await inspect_flash_bot_account(
                 access_token=request.access_token.get_secret_value(), account_id=request.account_id,
-                app_id=settings.deriv_app_id, account_type=account_type,
+                app_id=request.app_id, account_type=account_type,
                 symbol=request.symbol, stake=request.stake,
             )
             if action == "check":
