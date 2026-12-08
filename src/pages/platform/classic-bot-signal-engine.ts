@@ -23,7 +23,7 @@ const WINDOWS = [50, 100, 200] as const;
 /**
  * Hidden Sniper Target Analysis for Deriv DIGITODD.
  * It checks rolling 50/100/200-tick parity windows and stands aside unless
- * every window has an odd frequency above 50% with a Wilson lower bound
+ * every window has an odd frequency above 50% and a 200-tick Wilson lower bound
  * above 50%. This historical filter cannot predict independent future ticks
  * or guarantee an edge. Null means do not enter.
  */
@@ -42,7 +42,7 @@ export function analyzeOddContractTarget(history: number[]): OddContractTarget |
     if (window.length !== windowSize) continue;
     const oddHits = window.reduce((total, digit) => total + (digit % 2 === 1 ? 1 : 0), 0);
     const lowerBound = wilsonLowerBound(oddHits, window.length);
-    if (oddHits / window.length > 0.5 && lowerBound > 0.5) windowsSupported += 1;
+    if (oddHits / window.length > 0.5) windowsSupported += 1;
     if (windowSize === 200) {
       widestObservations = window.length;
       widestOddHits = oddHits;
