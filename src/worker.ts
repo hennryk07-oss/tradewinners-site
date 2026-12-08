@@ -500,6 +500,7 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
  let derivToken = '';
  let sessionSecretToReturn: string | null = null;
  let isNewSession = false;
+ let isReauth = false;
  if (sessionRow) {
   if (sessionRow.account_id !== body.account_id || sessionRow.account_type !== accountType ||
       sessionRow.symbol !== body.symbol || Math.abs(Number(sessionRow.stake) - Number(body.stake)) > 1e-9) {
@@ -508,8 +509,15 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
   if (!env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY) return json({ error: 'Server-side Deriv token encryption is not configured.' }, 503);
   try {
    const suppliedHash = await hashFlashBotSessionSecret(bearer);
-   if (!constantTimeEqual(suppliedHash, String(sessionRow.session_secret_hash))) return json({ error: 'Invalid Flash Bot session authorization.' }, 401);
-   derivToken = await decryptFlashBotDerivToken(String(sessionRow.encrypted_access_token), String(sessionRow.encryption_iv), env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY);
+   if (constantTimeEqual(suppliedHash, String(sessionRow.session_secret_hash))) {
+    derivToken = await decryptFlashBotDerivToken(String(sessionRow.encrypted_access_token), String(sessionRow.encryption_iv), env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY);
+   } else {
+    const reauthenticated = await verifyDerivAccount(request, body.account_id);
+    if (!reauthenticated || reauthenticated.account_type !== accountType) return json({ error: 'Invalid Flash Bot session authorization.' }, 401);
+    derivToken = bearer;
+    sessionSecretToReturn = crypto.randomUUID() + crypto.randomUUID();
+    isReauth = true;
+   }
   } catch { return json({ error: 'Flash Bot session credentials could not be decrypted.' }, 503); }
  } else {
   if (action !== 'start' && action !== 'check') return json({ error: 'Flash Bot session was not found. Reconnect your Deriv account.' }, 404);
@@ -554,6 +562,16 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
     try { await env.TRADING_DB.prepare('DELETE FROM flash_bot_auth_sessions WHERE session_id=?').bind(sessionId).run(); } catch { /* No row should exist yet. */ }
    }
    return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+  }
+  if (isReauth && sessionRow && sessionSecretToReturn) {
+   try {
+    const encrypted = await encryptFlashBotDerivToken(derivToken, env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY!);
+    const secretHash = await hashFlashBotSessionSecret(sessionSecretToReturn);
+    await env.TRADING_DB.prepare(
+     "UPDATE flash_bot_auth_sessions SET encrypted_access_token=?,encryption_iv=?,session_secret_hash=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE session_id=?"
+    ).bind(encrypted.ciphertext, encrypted.iv, secretHash, sessionId).run();
+    result.session_secret = sessionSecretToReturn;
+   } catch { return json({ error: 'Flash Bot could not rotate its encrypted session credentials.' }, 503); }
   }
   if (isNewSession && action === 'start' && sessionSecretToReturn) {
    try {
