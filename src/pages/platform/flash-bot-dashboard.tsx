@@ -372,6 +372,7 @@ export default function FlashBotDashboard() {
           }
           setStageSafe('buying');
           setStatus('Quote validated · submitting one Digit Match purchase.');
+          try { if (accountRef.current) localStorage.setItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy', '1'); } catch { markNeedsReconciliation('Browser storage is unavailable to protect this purchase from duplicate retries.'); return; }
           const buyReq = send({ buy: quote.id, price: Number(quote.ask_price) }, { type: 'buy', signal });
           if (buyReq !== null) {
             if (buyTimeoutRef.current !== null) window.clearTimeout(buyTimeoutRef.current);
@@ -386,6 +387,7 @@ export default function FlashBotDashboard() {
             }, 5000);
           }
           if (buyReq === null) {
+            try { if (accountRef.current) localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); } catch { /* Safety lock remains conservative. */ }
             stopNewTrades('Deriv connection closed before purchase confirmation · reconcile before retrying.');
             setError('Purchase confirmation was not received.');
           }
@@ -393,6 +395,7 @@ export default function FlashBotDashboard() {
         if (message.msg_type === 'buy' && meta?.type === 'buy') {
           requestMetaRef.current.delete(reqId);
           if (buyTimeoutRef.current !== null) { window.clearTimeout(buyTimeoutRef.current); buyTimeoutRef.current = null; }
+          try { if (accountRef.current) localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); } catch { /* The in-memory contract lock remains active. */ }
           const contractId = String(message.buy?.contract_id || '');
           const signal = meta.signal;
           if (!contractId || !signal) {
@@ -430,6 +433,8 @@ export default function FlashBotDashboard() {
             status: settledStatus, openedAt: active.openedAt, settledAt,
           };
           activeContractRef.current = null;
+          try { if (accountRef.current) { localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain'); } } catch { /* Settlement is still recorded from Deriv. */ }
+          setNeedsReconciliation(false);
           send({ portfolio: 1 }, { type: 'portfolio' });
           sessionNetRef.current += rawProfit;
           settledCountRef.current += 1;
@@ -554,7 +559,7 @@ export default function FlashBotDashboard() {
     if (!accountRef.current || !portfolioReady || portfolioOpenRef.current) return;
     const confirmed = window.confirm('Have you checked your Deriv transaction history and confirmed that there is no unconfirmed purchase or unsettled contract? Only clear this lock if you have verified it.');
     if (!confirmed) return;
-    try { localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain'); } catch { setError('Could not clear the saved safety lock.'); return; }
+    try { localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain'); localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); } catch { setError('Could not clear the saved safety lock.'); return; }
     setNeedsReconciliation(false);
     setError('');
     setStatus('Safety lock cleared after your manual Deriv history check.');
