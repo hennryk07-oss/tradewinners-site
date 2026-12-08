@@ -13,6 +13,7 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 type RequestMeta = { type: 'balance' | 'portfolio' | 'history' | 'contracts' | 'ticks' | 'proposal' | 'buy' | 'open-contract'; signal?: DigitMatchSignal; symbol?: string };
 type SettledTrade = { contractId: string; digit: number; stake: number; profit: number; status: 'won' | 'lost' | 'sold'; openedAt: string; settledAt: string };
 type Stage = 'idle' | 'searching' | 'proposal' | 'buying' | 'contract' | 'complete';
+type PersistedFlashSession = { sessionId: string; stake: number; market: string; settledCount: number; net: number; trades: SettledTrade[]; activeContract: { id: string; digit: number; stake: number; openedAt: string } | null; completed: boolean; dismissed?: boolean };
 
 const money = (amount: number, currency: string) => (amount > 0 ? '+' : '') + amount.toFixed(2) + ' ' + currency;
 const createSessionId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'flash-' + Date.now() + '-' + Math.random().toString(36).slice(2));
@@ -33,6 +34,7 @@ export default function FlashBotDashboard() {
   const [profit, setProfit] = useState(0);
   const [sessionProfit, setSessionProfit] = useState(0);
   const [trades, setTrades] = useState<SettledTrade[]>([]);
+  const tradesRef = useRef<SettledTrade[]>([]);
   const [stage, setStage] = useState<Stage>('idle');
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState('Connect your Deriv account to prepare a five-trade session.');
@@ -63,9 +65,20 @@ export default function FlashBotDashboard() {
   const currencyRef = useRef('USD');
   const stakeRef = useRef(0);
   const marketRef = useRef(market);
+  const sessionStorageKeyRef = useRef('');
   marketRef.current = market;
 
   const setStageSafe = (next: Stage) => { stageRef.current = next; setStage(next); };
+  const persistSessionState = (completed = false, dismissed = false) => {
+    const key = sessionStorageKeyRef.current;
+    if (!key || !sessionIdRef.current) return;
+    const snapshot: PersistedFlashSession = {
+      sessionId: sessionIdRef.current, stake: stakeRef.current, market: marketRef.current,
+      settledCount: settledCountRef.current, net: sessionNetRef.current, trades: tradesRef.current,
+      activeContract: activeContractRef.current, completed, dismissed,
+    };
+    try { localStorage.setItem(key, JSON.stringify(snapshot)); } catch { /* Server trade ledger remains the durable record. */ }
+  };
   const send = useCallback((payload: Record<string, unknown>, meta?: RequestMeta) => {
     const ws = socketRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) return null;
@@ -158,7 +171,34 @@ export default function FlashBotDashboard() {
       socketRef.current = ws;
       accountRef.current = selected;
       setAccount(selected);
-      try { setNeedsReconciliation(localStorage.getItem('seven7-flash-bot:' + selected.account_id + ':uncertain') === '1'); } catch { setNeedsReconciliation(true); }
+      sessionStorageKeyRef.current = 'seven7-flash-bot-session:' + selected.account_id;
+      try {
+        setNeedsReconciliation(localStorage.getItem('seven7-flash-bot:' + selected.account_id + ':uncertain') === '1');
+        const savedRaw = localStorage.getItem(sessionStorageKeyRef.current);
+        if (savedRaw) {
+          const saved = JSON.parse(savedRaw) as PersistedFlashSession;
+          if (saved && typeof saved.sessionId === 'string' && Number.isFinite(saved.stake) && Array.isArray(saved.trades) && Number.isInteger(saved.settledCount)) {
+            sessionIdRef.current = saved.sessionId;
+            stakeRef.current = saved.stake;
+            settledCountRef.current = Math.min(FLASH_BOT_MAX_TRADES, saved.settledCount);
+            sessionNetRef.current = Number(saved.net) || 0;
+            tradesRef.current = saved.trades;
+            settledIdsRef.current = new Set(saved.trades.map(trade => trade.contractId));
+            activeContractRef.current = saved.activeContract || null;
+            marketRef.current = saved.market || marketRef.current;
+            setMarket(marketRef.current);
+            setStakeInput(saved.stake.toFixed(2));
+            setTrades(saved.trades);
+            setSessionProfit(sessionNetRef.current);
+            const lastTrade = saved.trades[saved.trades.length - 1];
+            setProfit(lastTrade?.profit || 0);
+            setResult(lastTrade ? (lastTrade.status === 'won' ? 'WIN' : 'LOSS') : null);
+            if (saved.completed && !saved.dismissed) setStageSafe('complete');
+            else if (saved.activeContract) setStageSafe('contract');
+            setStatus(saved.activeContract ? 'Restored session · reconciling the previously confirmed contract.' : 'Previous session restored · reconnect and resume only after account checks.');
+          }
+        }
+      } catch { setNeedsReconciliation(true); }
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
         setConnected(true);
@@ -167,6 +207,9 @@ export default function FlashBotDashboard() {
         send({ balance: 1, subscribe: 1 }, { type: 'balance' });
         send({ portfolio: 1 }, { type: 'portfolio' });
         requestMarketFeed(marketRef.current);
+        if (activeContractRef.current) {
+          send({ proposal_open_contract: 1, contract_id: Number(activeContractRef.current.id), subscribe: 1 }, { type: 'open-contract' });
+        }
       };
       ws.onmessage = event => {
         if (socketRef.current !== ws) return;
@@ -343,6 +386,7 @@ export default function FlashBotDashboard() {
           }
           const openedAt = new Date().toISOString();
           activeContractRef.current = { id: contractId, digit: signal.digit, stake: stakeRef.current, openedAt };
+          persistSessionState(false);
           setStageSafe('contract');
           setStatus('Purchase confirmed · monitoring Deriv contract ' + contractId + '.');
           send({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1 }, { type: 'open-contract' });
@@ -373,21 +417,26 @@ export default function FlashBotDashboard() {
           setSessionProfit(sessionNetRef.current);
           setProfit(rawProfit);
           setResult(settledStatus === 'won' ? 'WIN' : 'LOSS');
-          setTrades(current => [...current, trade]);
+          tradesRef.current = [...tradesRef.current, trade];
+          setTrades(tradesRef.current);
           persistSettlement(trade);
           setPrediction(null);
           pendingSignalEpochRef.current = null;
           if (settledCountRef.current >= FLASH_BOT_MAX_TRADES) {
+            persistSessionState(true);
             stopNewTrades('Five contracts settled · Flash Bot session complete. No sixth trade will be placed.');
             setStageSafe('complete');
             if (accountRef.current && tokenRef.current) void fetch('/api/trading/events', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenRef.current }, body: JSON.stringify({ account_id: accountRef.current.account_id, event_id: 'flash-bot-' + sessionIdRef.current + '-completed', event_type: 'session_stopped', details: { strategy_id: 'flash-bot-digit-match', session_id: sessionIdRef.current, completed_trades: settledCountRef.current, total_profit: sessionNetRef.current, reason: 'five_settled_trades' } }) }).catch(() => undefined);
           } else if (sessionNetRef.current <= -stakeRef.current * FLASH_BOT_MAX_TRADES) {
+            persistSessionState(false);
             stopNewTrades('Maximum session loss reached · no further trades will be opened.');
             setStageSafe('idle');
           } else if (runningRef.current) {
+            persistSessionState(false);
             setStageSafe('searching');
             setStatus('Trade ' + settledCountRef.current + ' of 5 settled · searching for the next fresh eligible signal.');
           } else {
+            persistSessionState(false);
             setStageSafe('idle');
             setStatus('Trade settled · session is stopped. Press Start to resume only if fewer than five trades are complete.');
           }
@@ -422,6 +471,10 @@ export default function FlashBotDashboard() {
       setError('Safety lock active. Verify Deriv transaction history and clear the lock before starting.');
       return;
     }
+    if (activeContractRef.current) {
+      setError('A previously confirmed contract is still being reconciled. Wait for its verified settlement.');
+      return;
+    }
     if (!portfolioReady || portfolioOpenRef.current) {
       setError('Wait until Deriv confirms the account has no open contracts.');
       return;
@@ -442,11 +495,13 @@ export default function FlashBotDashboard() {
     settledCountRef.current = 0;
     settledIdsRef.current = new Set();
     sessionIdRef.current = createSessionId();
+    persistSessionState(false);
     if (accountRef.current && tokenRef.current) {
       void fetch('/api/trading/events', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenRef.current }, body: JSON.stringify({ account_id: accountRef.current.account_id, event_id: 'flash-bot-' + sessionIdRef.current + '-started', event_type: 'session_started', details: { strategy_id: 'flash-bot-digit-match', session_id: sessionIdRef.current, market: marketRef.current, contract_type: 'DIGITMATCH', stake, trade_limit: FLASH_BOT_MAX_TRADES, algorithm: 'rolling-digit-frequency-v1' } }) }).catch(() => undefined);
     }
     scanStartedAtRef.current = Date.now();
     pendingSignalEpochRef.current = null;
+    tradesRef.current = [];
     setTrades([]);
     setSessionProfit(0);
     setProfit(0);
@@ -459,6 +514,7 @@ export default function FlashBotDashboard() {
   };
 
   const stopSession = () => {
+    persistSessionState(false);
     if (proposalTimeoutRef.current !== null) { window.clearTimeout(proposalTimeoutRef.current); proposalTimeoutRef.current = null; }
     pendingSignalEpochRef.current = null;
     stopNewTrades('Session stopped · no new trades will be placed. Any confirmed contract will still be monitored until settlement.');
@@ -504,6 +560,7 @@ export default function FlashBotDashboard() {
   };
 
   const tradeAgain = () => {
+    persistSessionState(false, true);
     if (!connected || !portfolioReady || !digitMatchAvailable) {
       setError('Reconnect and verify the account and market before starting another session.');
       return;
@@ -511,6 +568,7 @@ export default function FlashBotDashboard() {
     settledCountRef.current = 0;
     sessionNetRef.current = 0;
     settledIdsRef.current = new Set();
+    tradesRef.current = [];
     setTrades([]);
     setSessionProfit(0);
     setProfit(0);
@@ -591,7 +649,7 @@ export default function FlashBotDashboard() {
       <div className="flash-bot-check">✓</div><p className="flash-bot-kicker">SESSION RESULTS</p><h1>Trading Session Complete</h1>
       <div className="flash-bot-result-grid"><div><span>Total Trades</span><strong>{trades.length}</strong></div><div><span>Success Rate</span><strong>{trades.length ? Math.round(trades.filter(trade => trade.status === 'won').length / trades.length * 100) : 0}%</strong></div><div><span>Total Profit</span><strong className={sessionProfit >= 0 ? 'is-win' : 'is-loss'}>{money(sessionProfit, currency)}</strong></div></div>
       <p className="flash-bot-muted">Five contracts have settled. The session is closed and no sixth trade can be placed.</p>
-      <div className="flash-bot-complete-actions"><button className="flash-bot-primary" onClick={tradeAgain}>TRADE AGAIN</button><button className="flash-bot-secondary" onClick={() => { setTrades([]); setSessionProfit(0); setProfit(0); setResult(null); setPrediction(null); setError(''); setStageSafe('idle'); setStatus('Ready for a new stake and session.'); }}>DONE</button></div>
+      <div className="flash-bot-complete-actions"><button className="flash-bot-primary" onClick={tradeAgain}>TRADE AGAIN</button><button className="flash-bot-secondary" onClick={() => { persistSessionState(true, true); tradesRef.current = []; setTrades([]); setSessionProfit(0); setProfit(0); setResult(null); setPrediction(null); setError(''); setStageSafe('idle'); setStatus('Ready for a new stake and session.'); }}>DONE</button></div>
     </section>}
 
     {error && stage === 'idle' && <p className="flash-bot-error flash-bot-error--outside" role="alert">{error}</p>}
