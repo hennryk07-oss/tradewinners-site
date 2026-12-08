@@ -22,6 +22,7 @@ import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hyb
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
+import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -193,6 +194,8 @@ export class StrategyBotSession {
     private readonly sniperParity: boolean;
     private readonly riskNamespace: string;
     private lastSniperSignalKey: string | null = null;
+    /** Prevent repeated quote requests against the same live Flash CALL/PUT tick. */
+    private lastRiseFallSignalKey: string | null = null;
     private nextEntryAllowedAt = 0;
     /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
     private diamondScanElapsedMs = 0;
@@ -635,6 +638,32 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        if (this.strategyId === 'rise-fall') {
+            const latest = samples[samples.length - 1];
+            const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
+            if (!latest || ageSeconds < -2 || ageSeconds > 2) {
+                this.phase = 'SCANNING';
+                this.lastReason = market.symbol + ': waiting for a fresh live tick before evaluating CALL/PUT.';
+                return;
+            }
+            const candle = analyzeCandlestickIntelligence(samples);
+            if (!candle.ready || candle.direction === 'NEUTRAL') {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Flash AI is waiting for the next fresh five-tick candle with a clear direction.';
+                return;
+            }
+            const direction = this.riseFallNextDirection ?? candle.direction;
+            if (candle.direction !== direction) {
+                this.phase = 'SCANNING';
+                this.lastReason = 'Flash AI has switched to ' + direction + ' after the last loss and is waiting for a fresh candle in that direction.';
+                return;
+            }
+            const signalKey = market.symbol + ':' + latest.epoch + ':' + direction;
+            if (signalKey === this.lastRiseFallSignalKey) return;
+            this.lastRiseFallSignalKey = signalKey;
+            this.selectedContractType = direction;
+            this.lastReason = 'Fresh five-tick ' + direction + ' signal confirmed. Requesting its one-tick Deriv quote.';
+        }
         let flashPrediction: FlashLivePrediction | undefined;
         if (this.strategyId === 'over2') {
             const latest = samples[samples.length - 1];
@@ -713,8 +742,12 @@ export class StrategyBotSession {
                     return;
                 }
             }
-            if (this.strategyId === 'rise-fall' && this.riseFallNextDirection) {
-                requests = requests.filter(request => request.contract_type === this.riseFallNextDirection);
+            if (this.strategyId === 'rise-fall') {
+                const signalDirection = this.selectedContractType;
+                requests = requests.filter(request => request.contract_type === signalDirection);
+                if (!signalDirection || (this.riseFallNextDirection && signalDirection !== this.riseFallNextDirection)) {
+                    throw new Error('Flash AI direction lock: waiting for a fresh candle that confirms the required CALL/PUT direction.');
+                }
                 if (requests.length !== 1 || !market.availableContracts.includes(this.riseFallNextDirection) ||
                     Number(requests[0].duration) !== 1 || requests[0].duration_unit !== 't') {
                     throw new Error('Flash AI direction lock: the switched CALL/PUT contract must be Deriv-verified and exactly one tick. No order was submitted.');
@@ -763,11 +796,11 @@ export class StrategyBotSession {
                 if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) || requests.some(request => Number(request.duration) !== 1 || request.duration_unit !== 't' || 'barrier' in request || 'barrier2' in request)) throw new Error('Even/Odd safety lock: only the configured one-tick, barrier-free parity contracts are permitted.');
             }
             if (this.strategyId === 'rise-fall') {
-                const expected = ['CALL', 'PUT'];
                 const actual = requests.map(request => String(request.contract_type));
-                if (actual.length !== expected.length || expected.some(type => !actual.includes(type)) ||
-                    requests.some(request => 'barrier' in request || 'barrier2' in request)) {
-                    throw new Error('Rise/Fall safety lock: only barrier-free CALL and PUT proposals are permitted.');
+                if (actual.length !== 1 || actual[0] !== this.selectedContractType ||
+                    Number(requests[0].duration) !== 1 || requests[0].duration_unit !== 't' ||
+                    'barrier' in requests[0] || 'barrier2' in requests[0]) {
+                    throw new Error('Rise/Fall safety lock: exactly one candle-confirmed, barrier-free one-tick CALL or PUT proposal is permitted.');
                 }
             }
         } catch (error) {
