@@ -23,13 +23,13 @@ describe('Classic Bot background odd-only execution pipeline', () => {
     for (const digit of [0, 2, 4, 6, 8, null, undefined]) expect(isOddDigit(digit)).toBe(false);
   });
 
-  it('qualifies the odd contract target only when all 50/100/200 windows support it', () => {
-    const signal = analyzeOddContractTarget(qualifyingHistory);
-    expect(signal).not.toBeNull();
-    expect(signal?.contractType).toBe('DIGITODD');
-    expect(signal?.target).toBe('ODD');
-    expect(signal?.windowsSupported).toBe(3);
-    expect(signal?.lowerBound).toBeGreaterThan(0.5);
+  it('summarizes available 50/100/200 windows without delaying a live odd signal', () => {
+    const analysis = analyzeOddContractTarget(qualifyingHistory);
+    expect(analysis).not.toBeNull();
+    expect(analysis?.contractType).toBe('DIGITODD');
+    expect(analysis?.target).toBe('ODD');
+    expect(analysis?.windowsSupported).toBe(3);
+    expect(analysis?.observations).toBe(200);
   });
 
   it('does not create a signal from an even live digit or invalid tick epoch', () => {
@@ -45,9 +45,10 @@ describe('Classic Bot background odd-only execution pipeline', () => {
     expect(signal?.target).toBe('ODD');
   });
 
-  it('stands aside with insufficient or balanced historical evidence', () => {
-    expect(analyzeOddContractTarget([1, 3, 5, 7, 9])).toBeNull();
-    expect(analyzeOddContractTarget(Array.from({ length: 200 }, (_, index) => index % 10))).toBeNull();
+  it('does not wait for 200 historical ticks or block an odd digit on balanced history', () => {
+    expect(analyzeOddContractTarget([])).toBeNull();
+    expect(analyzeOddContractTarget([1])?.observations).toBe(1);
+    expect(createOddExecutionSignal(9, 1_700_000_000, [0, 2, 4, 6, 8])).not.toBeNull();
   });
 
   it('rechecks the odd digit and same live tick immediately before purchase', () => {
