@@ -10,7 +10,7 @@ import {
 import './flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
-type RequestMeta = { type: 'balance' | 'portfolio' | 'history' | 'contracts' | 'ticks' | 'proposal' | 'buy' | 'open-contract'; signal?: DigitMatchSignal };
+type RequestMeta = { type: 'balance' | 'portfolio' | 'history' | 'contracts' | 'ticks' | 'proposal' | 'buy' | 'open-contract'; signal?: DigitMatchSignal; symbol?: string };
 type SettledTrade = { contractId: string; digit: number; stake: number; profit: number; status: 'won' | 'lost' | 'sold'; openedAt: string; settledAt: string };
 type Stage = 'idle' | 'searching' | 'proposal' | 'buying' | 'contract' | 'complete';
 
@@ -37,7 +37,7 @@ export default function FlashBotDashboard() {
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState('Connect your Deriv account to prepare a five-trade session.');
   const [error, setError] = useState('');
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [needsReconciliation, setNeedsReconciliation] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
@@ -56,6 +56,8 @@ export default function FlashBotDashboard() {
   const sessionNetRef = useRef(0);
   const settledCountRef = useRef(0);
   const scanStartedAtRef = useRef(0);
+  const proposalTimeoutRef = useRef<number | null>(null);
+  const buyTimeoutRef = useRef<number | null>(null);
   const portfolioOpenRef = useRef(false);
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
@@ -109,9 +111,9 @@ export default function FlashBotDashboard() {
     setLatestDigit(null);
     setPrediction(null);
     setDigitMatchAvailable(false);
-    send({ ticks_history: symbol, count: 1000, end: 'latest', style: 'ticks' }, { type: 'history' });
-    send({ ticks: symbol, subscribe: 1 }, { type: 'ticks' });
-    send({ contracts_for: symbol }, { type: 'contracts' });
+    send({ ticks_history: symbol, count: 1000, end: 'latest', style: 'ticks' }, { type: 'history', symbol });
+    send({ ticks: symbol, subscribe: 1 }, { type: 'ticks', symbol });
+    send({ contracts_for: symbol }, { type: 'contracts', symbol });
   }, [send]);
 
   const connect = useCallback(async () => {
@@ -139,6 +141,7 @@ export default function FlashBotDashboard() {
       socketRef.current = ws;
       accountRef.current = selected;
       setAccount(selected);
+      try { setNeedsReconciliation(localStorage.getItem('seven7-flash-bot:' + selected.account_id + ':uncertain') === '1'); } catch { setNeedsReconciliation(true); }
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
         setConnected(true);
@@ -186,16 +189,18 @@ export default function FlashBotDashboard() {
             stopNewTrades('Deriv reports an existing open contract · settle or reconcile it before starting Flash Bot.');
             setError('An existing contract was found. Flash Bot will not place another order.');
           } else {
-            setStatus('Account is clear · choose your stake and start a five-trade session.');
+            setStatus(needsReconciliation ? 'No open contracts found · verify recent transaction history before clearing the safety lock.' : 'Account is clear · choose your stake and start a five-trade session.');
           }
         }
         if (message.msg_type === 'contracts_for' && meta?.type === 'contracts') {
           requestMetaRef.current.delete(reqId);
+          if (meta.symbol !== marketRef.current) return;
           const available = Array.isArray(message.contracts_for?.available) ? message.contracts_for.available : [];
           setDigitMatchAvailable(available.some((item: any) => item.contract_type === 'DIGITMATCH'));
         }
         if (message.msg_type === 'history' && meta?.type === 'history') {
           requestMetaRef.current.delete(reqId);
+          if (meta.symbol !== marketRef.current) return;
           const prices: (number | string)[] = message.history?.prices || [];
           const times: number[] = message.history?.times || [];
           const precision = Number(message.pip_size);
@@ -214,6 +219,7 @@ export default function FlashBotDashboard() {
         }
         if (message.msg_type === 'tick' && message.tick) {
           const tick = message.tick;
+          if (String(tick.symbol || '') !== marketRef.current) return;
           const precision = Number(tick.pip_size);
           const digit = extractLastDigit(tick.quote, precision);
           const epoch = Number(tick.epoch);
@@ -246,6 +252,18 @@ export default function FlashBotDashboard() {
             proposal: 1, amount: stakeRef.current, basis: 'stake', contract_type: 'DIGITMATCH',
             currency: currencyRef.current, duration: 1, duration_unit: 't', symbol: marketRef.current, barrier: signal.digit,
           }, { type: 'proposal', signal });
+          if (req !== null) {
+            if (proposalTimeoutRef.current !== null) window.clearTimeout(proposalTimeoutRef.current);
+            proposalTimeoutRef.current = window.setTimeout(() => {
+              proposalTimeoutRef.current = null;
+              if (stageRef.current === 'proposal' && pendingSignalEpochRef.current === signal.latestEpoch) {
+                pendingSignalEpochRef.current = null;
+                setPrediction(null);
+                setStageSafe('searching');
+                setStatus('Deriv quote timed out · no purchase was sent; waiting for another fresh tick.');
+              }
+            }, 2500);
+          }
           if (req === null) {
             pendingSignalEpochRef.current = null;
             setStageSafe('searching');
@@ -254,6 +272,7 @@ export default function FlashBotDashboard() {
         }
         if (message.msg_type === 'proposal' && meta?.type === 'proposal') {
           requestMetaRef.current.delete(reqId);
+          if (proposalTimeoutRef.current !== null) { window.clearTimeout(proposalTimeoutRef.current); proposalTimeoutRef.current = null; }
           const quote = message.proposal;
           const signal = meta.signal;
           const latest = latestTickRef.current;
@@ -268,7 +287,7 @@ export default function FlashBotDashboard() {
             spotEpoch: Number(quote.spot_time), latestTickEpoch: latest.epoch,
             nowEpoch: Math.floor(Date.now() / 1000), stake: stakeRef.current,
           });
-          if (!eligibility.eligible || !runningRef.current || settledCountRef.current >= FLASH_BOT_MAX_TRADES || activeContractRef.current) {
+          if (!eligibility.eligible || pendingSignalEpochRef.current !== signal.latestEpoch || !runningRef.current || settledCountRef.current >= FLASH_BOT_MAX_TRADES || activeContractRef.current) {
             pendingSignalEpochRef.current = null;
             setPrediction(null);
             setStageSafe('searching');
@@ -278,6 +297,20 @@ export default function FlashBotDashboard() {
           setStageSafe('buying');
           setStatus('Quote validated · submitting one Digit Match purchase.');
           const buyReq = send({ buy: quote.id, price: Number(quote.ask_price) }, { type: 'buy', signal });
+          if (buyReq !== null) {
+            if (buyTimeoutRef.current !== null) window.clearTimeout(buyTimeoutRef.current);
+            buyTimeoutRef.current = window.setTimeout(() => {
+              buyTimeoutRef.current = null;
+              if (stageRef.current === 'buying' && !activeContractRef.current) {
+                stopNewTrades('BUY acknowledgement timed out · purchase status is uncertain. No retry will be sent.');
+                setStageSafe('idle');
+                setPortfolioReady(false);
+                setNeedsReconciliation(true);
+                setError('Check Deriv transaction history and open contracts before clearing the safety lock.');
+                try { if (accountRef.current) localStorage.setItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain', '1'); } catch { /* In-memory lock remains active. */ }
+              }
+            }, 5000);
+          }
           if (buyReq === null) {
             stopNewTrades('Deriv connection closed before purchase confirmation · reconcile before retrying.');
             setError('Purchase confirmation was not received.');
@@ -285,6 +318,7 @@ export default function FlashBotDashboard() {
         }
         if (message.msg_type === 'buy' && meta?.type === 'buy') {
           requestMetaRef.current.delete(reqId);
+          if (buyTimeoutRef.current !== null) { window.clearTimeout(buyTimeoutRef.current); buyTimeoutRef.current = null; }
           const contractId = String(message.buy?.contract_id || '');
           const signal = meta.signal;
           if (!contractId || !signal) {
@@ -366,6 +400,10 @@ export default function FlashBotDashboard() {
       setError('Connect your Deriv account first.');
       return;
     }
+    if (needsReconciliation) {
+      setError('Safety lock active. Verify Deriv transaction history and clear the lock before starting.');
+      return;
+    }
     if (!portfolioReady || portfolioOpenRef.current) {
       setError('Wait until Deriv confirms the account has no open contracts.');
       return;
@@ -400,8 +438,20 @@ export default function FlashBotDashboard() {
   };
 
   const stopSession = () => {
+    if (proposalTimeoutRef.current !== null) { window.clearTimeout(proposalTimeoutRef.current); proposalTimeoutRef.current = null; }
+    pendingSignalEpochRef.current = null;
     stopNewTrades('Session stopped · no new trades will be placed. Any confirmed contract will still be monitored until settlement.');
     if (!activeContractRef.current) setStageSafe('idle');
+  };
+
+  const clearReconciliationLock = () => {
+    if (!accountRef.current || !portfolioReady || portfolioOpenRef.current) return;
+    const confirmed = window.confirm('Have you checked your Deriv transaction history and confirmed that there is no unconfirmed purchase or unsettled contract? Only clear this lock if you have verified it.');
+    if (!confirmed) return;
+    try { localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain'); } catch { setError('Could not clear the saved safety lock.'); return; }
+    setNeedsReconciliation(false);
+    setError('');
+    setStatus('Safety lock cleared after your manual Deriv history check.');
   };
 
   const resumeSession = () => {
@@ -451,6 +501,8 @@ export default function FlashBotDashboard() {
       runningRef.current = false;
       const ws = socketRef.current;
       socketRef.current = null;
+      if (proposalTimeoutRef.current !== null) window.clearTimeout(proposalTimeoutRef.current);
+      if (buyTimeoutRef.current !== null) window.clearTimeout(buyTimeoutRef.current);
       if (ws) { try { ws.close(); } catch { /* Socket may already be closed. */ } }
     };
   }, []);
@@ -472,6 +524,7 @@ export default function FlashBotDashboard() {
       <p className="flash-bot-muted">Connect Deriv, choose your market and enter a fixed stake. Flash Bot will only buy a fresh, validated Digit Match quote.</p>
       <button className="flash-bot-connect" onClick={() => void connect()} disabled={connecting || connected}>{connected ? 'DERIV ACCOUNT CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV ACCOUNT'}</button>
       {account && <p className="flash-bot-account">{account.account_id} · {account.account_type.toUpperCase()} · {balance === null ? 'Balance syncing…' : balance.toFixed(2) + ' ' + currency}</p>}
+      {needsReconciliation && portfolioReady && <button className="flash-bot-secondary" onClick={clearReconciliationLock}>I CHECKED DERIV HISTORY — CLEAR SAFETY LOCK</button>}
       <p className="flash-bot-live-line"><i className={connected ? 'is-live' : ''}/><span>{status}</span></p>
       <label className="flash-bot-label" htmlFor="flash-stake">Stake Amount ({currency})</label>
       <div className="flash-bot-stake-field"><span>{currency}</span><input id="flash-stake" type="number" inputMode="decimal" min={FLASH_BOT_MINIMUM_STAKE} step="0.01" value={stakeInput} onChange={event => setStakeInput(event.target.value)} disabled={running || !!activeContractRef.current}/></div>
