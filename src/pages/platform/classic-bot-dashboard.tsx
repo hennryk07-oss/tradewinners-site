@@ -402,49 +402,55 @@ export default function ClassicBotDashboard() {
   const progress = Math.min(5, settled);
   const controlsLocked = running || stage === 'proposal' || stage === 'buy' || !!activeContractRef.current || pendingBuyRef.current !== null;
 
+  const lastTrade = trades[0] || null;
+  const prediction = pendingDigitRef.current ?? lastTrade?.digit ?? predictedDigitRef.current;
+  const resultLabel = lastTrade ? (lastTrade.status === 'OPEN' ? 'Pending' : lastTrade.status) : '—';
+  const lastProfit = lastTrade?.profit ?? 0;
+
   return <main className="classic-bot">
-    <header className="classic-bot__top">
-      <Link to="/" className="classic-bot__back">← SEVEN 7 HOME</Link>
-      <div className="classic-bot__brand"><span>7</span><div><small>SEVEN 7 · TRADING WORKSPACE</small><h1>CLASSIC BOT</h1><p>Digit Match · Odd-only · Five-trade session</p></div></div>
-      <div className={'classic-bot__connection ' + (connected ? 'is-live' : '')}><i />{connected ? 'DERIV CONNECTED' : connecting ? 'CONNECTING' : 'NOT CONNECTED'}</div>
-    </header>
-
-    <section className="classic-bot__summary">
-      <article><small>{accountMode.toUpperCase()} ACCOUNT BALANCE</small><strong>{balance === null ? '—' : balance.toFixed(2) + ' ' + currency}</strong><span>{account?.account_id || 'Connect your Deriv account'}</span></article>
-      <article><small>SESSION PROFIT / LOSS</small><strong className={sessionNet >= 0 ? 'is-win' : 'is-loss'}>{money(sessionNet, currency)}</strong><span>{wins} wins · {losses} losses</span></article>
-      <article><small>TRADE PROGRESS</small><strong>{progress}/5</strong><span>Settled trades</span></article>
-    </section>
-
-    <section className="classic-bot__panel classic-bot__settings">
-      <div className="classic-bot__section-title"><div><small>SESSION SETTINGS</small><h2>Configure your trade</h2></div><span>MINIMUM STAKE 0.35 {currency}</span></div>
-      <div className="classic-bot__fields">
-        <label>ACCOUNT MODE<select value={accountMode} disabled={running || connecting || connected || !!activeContractRef.current || pendingBuyRef.current !== null} onChange={event => setAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
-        <label>VOLATILITY MARKET<select value={symbol} disabled={controlsLocked} onChange={event => changeMarket(event.target.value)}>{MARKETS.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
-        <label>TRADE MODE<select value={mode} disabled={controlsLocked} onChange={event => setMode(event.target.value as Mode)}><option value="digit-match">Digit Match</option><option value="odd-only">Odd-only</option></select></label>
-        {mode === 'digit-match' ? <label>SELECT DIGIT<select value={selectedDigit} disabled={controlsLocked} onChange={event => setSelectedDigit(Number(event.target.value))}>{Array.from({length:10},(_,i)=><option key={i} value={i}>{i}</option>)}</select></label> : <label>ODD DIGITS<input value="1 · 3 · 5 · 7 · 9" readOnly /></label>}
-        <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={event => setStake(event.target.value)} /></label>
+    <section className="classic-bot__screen">
+      <header className="classic-bot__screen-head">
+        <h1>CLASSIC BOT</h1>
+        <span>Stake: {Number(stake || 0).toFixed(2)} {currency}</span>
+      </header>
+      <div className="classic-bot__settings">
+        <label>Market
+          <select value={symbol} disabled={controlsLocked} onChange={event => changeMarket(event.target.value)}>{MARKETS.map(item => <option key={item} value={item}>{item.replace('R_', 'Volatility ') + (item.endsWith('V') ? ' Index' : ' Index')}</option>)}</select>
+        </label>
+        <label>Stake ({currency})
+          <input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={event => setStake(event.target.value)} />
+        </label>
+        <label>Account
+          <select value={accountMode} disabled={running || connecting || connected || !!activeContractRef.current || pendingBuyRef.current !== null} onChange={event => setAccountMode(event.target.value as 'demo' | 'real')}>
+            <option value="demo">Demo</option><option value="real">Real</option>
+          </select>
+        </label>
       </div>
-      <div className="classic-bot__actions">
-        {!connected ? <button className="is-primary" onClick={() => void connect()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button> : <button className="is-primary" onClick={start} disabled={running || controlsLocked && !running || stage === 'complete' || !availableContracts.includes(mode === 'odd-only' ? 'DIGITODD' : 'DIGITMATCH')}>{running ? 'SESSION RUNNING' : 'START SESSION'}</button>}
+      <div className="classic-bot__readout">
+        <div><span>Market:</span><strong>{symbol.replace('R_', 'Volatility ') + ' Index'}</strong></div>
+        <div><span>Trade Type:</span><strong>Digit Match</strong></div>
+        <div><span>Prediction:</span><strong>{prediction === null ? '—' : prediction}</strong></div>
+        <div><span>Result:</span><strong className={lastTrade?.status === 'WON' ? 'is-win' : lastTrade?.status === 'LOST' ? 'is-loss' : ''}>{resultLabel}</strong></div>
+        <div><span>Profit:</span><strong className={lastTrade?.profit === undefined || lastTrade?.profit === null ? '' : lastTrade.profit >= 0 ? 'is-win' : 'is-loss'}>{lastTrade?.profit === undefined || lastTrade?.profit === null ? '0.00' : money(lastTrade.profit,currency)}</strong></div>
+        <div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet >= 0 ? 'is-win' : 'is-loss'}>{money(sessionNet,currency)}</strong></div>
+      </div>
+      <div className="classic-bot__signal">
+        <div><span>Signal progress</span><strong>{progress}/5</strong></div>
+        <div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}} /></div>
+      </div>
+      <div className="classic-bot__controls">
+        {!connected ? <button className="is-primary" onClick={() => void connect()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button> : <button className="is-primary" onClick={start} disabled={running || controlsLocked && !running || stage === 'complete' || !availableContracts.includes('DIGITMATCH')}>{running ? 'SESSION RUNNING' : 'START SESSION'}</button>}
         <button className="is-stop" onClick={stop} disabled={!running}>STOP</button>
         <button className="is-secondary" onClick={tradeAgain} disabled={settled < 5 || !!activeContractRef.current || uncertainRef.current}>TRADE AGAIN</button>
         {uncertainRef.current && <button className="is-secondary" onClick={reconcile} disabled={!connected || reconciling}>{reconciling ? 'CHECKING…' : 'RECONCILE'}</button>}
+        {stage === 'complete' && <button className="is-secondary" onClick={() => { setStageSafe('idle'); setStatus('Session closed.'); }}>DONE</button>}
       </div>
       {error && <p className="classic-bot__error" role="alert">{error}</p>}
       <p className="classic-bot__status" aria-live="polite">{status}</p>
+      <footer className="classic-bot__screen-foot">
+        <span>{connected ? 'DERIV CONNECTED' : 'NOT CONNECTED'} · {account?.account_id || 'ACCOUNT NOT LINKED'}</span>
+        <span>{balance === null ? 'Balance —' : balance.toFixed(2)+' '+currency}</span>
+      </footer>
     </section>
-
-    <section className="classic-bot__panel classic-bot__progress">
-      <div className="classic-bot__section-title"><div><small>FIVE-TRADE SESSION</small><h2>Signal progress</h2></div><strong>{settled}/5</strong></div>
-      <div className="classic-bot__progress-track">{Array.from({length:5},(_,i)=><span key={i} className={i < settled ? 'is-done' : i === settled && running ? 'is-current' : ''}>{i+1}</span>)}</div>
-      <div className="classic-bot__live"><div><small>LIVE MARKET DIGIT · {symbol}</small><strong>{liveDigit ?? '—'}</strong><span>Quote {quote}</span></div><div><small>EXECUTION STAGE</small><strong>{stage === 'complete' ? 'COMPLETE' : stage.toUpperCase()}</strong><span>{mode === 'odd-only' ? 'Odd digits only' : 'Selected digit ' + selectedDigit}</span></div></div>
-    </section>
-
-    <section className="classic-bot__panel classic-bot__history">
-      <div className="classic-bot__section-title"><div><small>SESSION RECORD</small><h2>Trade results</h2></div><span>{trades.length} / 5 PURCHASES</span></div>
-      {trades.length ? <div className="classic-bot__rows">{[...trades].reverse().map((item,index)=><article key={item.id}><span className="classic-bot__trade-no">0{index+1}</span><div><strong>{item.contractType === 'DIGITODD' ? 'DIGITODD · ODD-ONLY' : 'DIGITMATCH ' + item.digit}</strong><small>{item.time} · {item.status}</small></div><b className={item.profit === null ? '' : item.profit >= 0 ? 'is-win' : 'is-loss'}>{item.profit === null ? 'Awaiting result' : money(item.profit,currency)}</b></article>)}</div> : <p className="classic-bot__empty">Your five settled trade results will appear here.</p>}
-      {stage === 'complete' && <div className="classic-bot__complete"><strong>SESSION COMPLETE</strong><span>{wins} wins · {losses} losses · {money(sessionNet,currency)}</span><button onClick={tradeAgain}>TRADE AGAIN</button><button onClick={() => { setStageSafe('idle'); setStatus('Session closed. You can start a new session when ready.'); }}>DONE</button></div>}
-    </section>
-    <footer className="classic-bot__footer">SEVEN 7 · CLASSIC BOT · Deriv-confirmed results only. Trading involves risk; no profit is guaranteed.</footer>
   </main>;
 }
