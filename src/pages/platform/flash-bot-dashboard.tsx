@@ -126,22 +126,29 @@ export default function FlashBotDashboard() {
     const targetSessionId = typeof payload.session_id === 'string' ? payload.session_id : sessionIdRef.current;
     const usingSessionSecret = Boolean(sessionSecretRef.current && sessionSecretSessionIdRef.current === targetSessionId);
     let token = usingSessionSecret ? sessionSecretRef.current : tokenRef.current;
-    if (!token) {
+    const getDerivToken = async () => {
       let auth = getAuthInfo();
       if (auth?.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
         if (!auth.refresh_token) throw new Error('Deriv authorization expired. Reconnect your account.');
         auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
-      token = auth?.access_token || '';
-      tokenRef.current = token;
-    }
+      const fresh = auth?.access_token || '';
+      if (fresh) tokenRef.current = fresh;
+      return fresh;
+    };
+    if (!token) token = await getDerivToken();
     if (!token) throw new Error('Deriv authorization expired. Reconnect your account.');
-    const response = await fetch(path, {
+    const sendRequest = (bearer: string) => fetch(path, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+      headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + bearer },
       body: JSON.stringify({ ...payload, account_id: linked.account_id, account_type: linked.account_type }),
       signal: AbortSignal.timeout(45000),
     });
+    let response = await sendRequest(token);
+    if (response.status === 401 && usingSessionSecret) {
+      const reauthToken = await getDerivToken();
+      if (reauthToken) response = await sendRequest(reauthToken);
+    }
     const data: any = await response.json().catch(() => ({}));
     if (usingSessionSecret) tokenRef.current = '';
     if (!response.ok) {
@@ -152,7 +159,8 @@ export default function FlashBotDashboard() {
     if (typeof data.session_secret === 'string' && targetSessionId) {
       sessionSecretRef.current = data.session_secret;
       sessionSecretSessionIdRef.current = targetSessionId;
-      try { localStorage.setItem('seven7-flash-bot-auth:' + linked.account_id + ':' + targetSessionId, data.session_secret); } catch { throw new Error('Could not save the encrypted Flash Bot session authorization.'); }
+      try { localStorage.setItem('seven7-flash-bot-auth:' + linked.account_id + ':' + targetSessionId, data.session_secret); }
+      catch { throw new Error('Could not save the encrypted Flash Bot session authorization.'); }
       tokenRef.current = '';
     }
     return data;
