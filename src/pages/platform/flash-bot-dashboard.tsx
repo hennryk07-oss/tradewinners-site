@@ -160,7 +160,7 @@ export default function FlashBotDashboard() {
   const checkFlashBotReadiness = useCallback(async () => {
     const checkSessionId = sessionIdRef.current || createSessionId();
     const data = await apiPost('/api/flash-bot/session/check', {
-      session_id: checkSessionId, symbol: marketRef.current, stake: Number(stakeInput) || stakeRef.current,
+      session_id: checkSessionId, symbol: marketRef.current, stake: sessionIdRef.current ? stakeRef.current : (Number(stakeInput) || stakeRef.current),
     });
     const readiness = data.readiness || {};
     const ready = Boolean(readiness.ready);
