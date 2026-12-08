@@ -175,20 +175,8 @@ export default function ClassicBotDashboard() {
           uncertainRef.current = false;
           activeContractRef.current = null;
           pendingBuyRef.current = null;
-          pendingDigitRef.current = null;
-          predictedDigitRef.current = null;
-          pendingProposalRef.current = null;
-          setAiPrediction(null);
-          setTrades([]);
-          setSessionNet(0);
-          settledRef.current = 0;
-          runningRef.current = false;
-          setRunning(false);
-          setStageSafe('idle');
-          stopActionTimer();
-          stopScanTimer();
           setError('');
-          setStatus('Contract check complete. Previous pending display cleared. Press START to begin a fresh five-trade scan.');
+          setStatus('Contract status cleared. Ready to scan.');
         }
         if (msg.msg_type === 'balance' && msg.balance) {
           const value = Number(msg.balance.balance);
