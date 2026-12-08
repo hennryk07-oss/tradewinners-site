@@ -227,7 +227,12 @@ export default function FlashBotDashboard() {
           }
         } catch { /* The Python order ledger remains authoritative. */ }
         setNeedsReconciliation(false);
-        void checkFlashBotReadiness().catch(cause => setError(cause instanceof Error ? cause.message : 'Could not refresh Deriv account readiness.'));
+        const accountReady = await checkFlashBotReadiness().catch(cause => { setError(cause instanceof Error ? cause.message : 'Could not refresh Deriv account readiness.'); return false; });
+        if (!accountReady) {
+          stopNewTrades('Deriv portfolio could not be verified after settlement · no next trade will be started.');
+          setStageSafe('idle');
+          return;
+        }
         const complete = data.session.status === 'COMPLETE' || settledCountRef.current >= FLASH_BOT_MAX_TRADES;
         persistSessionState(complete);
         if (complete) {
