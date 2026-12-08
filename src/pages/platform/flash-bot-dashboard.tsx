@@ -465,6 +465,16 @@ export default function FlashBotDashboard() {
     if (!activeContractRef.current) setStageSafe('idle');
   };
 
+  const checkDerivPortfolio = () => {
+    if (!connected || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
+      setError('Reconnect Deriv before checking open contracts.');
+      return;
+    }
+    setPortfolioReady(false);
+    send({ portfolio: 1 }, { type: 'portfolio' });
+    setStatus('Checking Deriv open contracts before allowing another purchase.');
+  };
+
   const clearReconciliationLock = () => {
     if (!accountRef.current || !portfolioReady || portfolioOpenRef.current) return;
     const confirmed = window.confirm('Have you checked your Deriv transaction history and confirmed that there is no unconfirmed purchase or unsettled contract? Only clear this lock if you have verified it.');
@@ -545,6 +555,7 @@ export default function FlashBotDashboard() {
       <p className="flash-bot-muted">Connect Deriv, choose your market and enter a fixed stake. Flash Bot will only buy a fresh, validated Digit Match quote.</p>
       <button className="flash-bot-connect" onClick={() => void connect()} disabled={connecting || connected}>{connected ? 'DERIV ACCOUNT CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV ACCOUNT'}</button>
       {account && <p className="flash-bot-account">{account.account_id} · {account.account_type.toUpperCase()} · {balance === null ? 'Balance syncing…' : balance.toFixed(2) + ' ' + currency}</p>}
+      {needsReconciliation && <button className="flash-bot-secondary" onClick={checkDerivPortfolio} disabled={!connected}>CHECK DERIV OPEN CONTRACTS</button>}
       {needsReconciliation && portfolioReady && <button className="flash-bot-secondary" onClick={clearReconciliationLock}>I CHECKED DERIV HISTORY — CLEAR SAFETY LOCK</button>}
       <p className="flash-bot-live-line"><i className={connected ? 'is-live' : ''}/><span>{status}</span></p>
       <label className="flash-bot-label" htmlFor="flash-stake">Stake Amount ({currency})</label>
