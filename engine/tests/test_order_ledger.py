@@ -451,7 +451,7 @@ def test_flash_bot_session_counts_only_verified_settlements_and_stops_at_five(tm
 
     assert session["status"] == "COMPLETE"
     assert len([item for item in session["orders"] if item["status"] == "SETTLED"]) == 5
-    assert session["total_profit"] == -1.6
+    assert session["total_profit"] == pytest.approx(-1.6)
 
 
 def test_flash_bot_session_blocks_overlapping_orders_and_is_idempotent(tmp_path):
