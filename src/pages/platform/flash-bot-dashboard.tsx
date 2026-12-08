@@ -5,7 +5,7 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import {
   analyzeDigitMatch, canStartFlashSession, extractLastDigit, isDigitMatchQuoteEligible,
-  FLASH_BOT_MAX_TRADES, FLASH_BOT_MINIMUM_STAKE, type DigitMatchSignal, type FlashDigitSample,
+  FLASH_BOT_MAXIMUM_STAKE, FLASH_BOT_MAX_TRADES, FLASH_BOT_MINIMUM_STAKE, type DigitMatchSignal, type FlashDigitSample,
 } from './flash-bot-engine';
 import './flash-bot.scss';
 
@@ -736,7 +736,7 @@ export default function FlashBotDashboard() {
       {needsReconciliation && portfolioReady && <button className="flash-bot-secondary" onClick={clearReconciliationLock}>I CHECKED DERIV HISTORY — CLEAR SAFETY LOCK</button>}
       <p className="flash-bot-live-line"><i className={connected ? 'is-live' : ''}/><span>{status}</span></p>
       <label className="flash-bot-label" htmlFor="flash-stake">Stake Amount ({currency})</label>
-      <div className="flash-bot-stake-field"><span>{currency}</span><input id="flash-stake" type="number" inputMode="decimal" min={FLASH_BOT_MINIMUM_STAKE} step="0.01" value={stakeInput} onChange={event => setStakeInput(event.target.value)} disabled={running || !!activeContractRef.current}/></div>
+      <div className="flash-bot-stake-field"><span>{currency}</span><input id="flash-stake" type="number" inputMode="decimal" min={FLASH_BOT_MINIMUM_STAKE} max={FLASH_BOT_MAXIMUM_STAKE} step="0.01" value={stakeInput} onChange={event => setStakeInput(event.target.value)} disabled={running || !!activeContractRef.current}/></div>
       <label className="flash-bot-label" htmlFor="flash-market">Market</label>
       <select id="flash-market" value={market} onChange={event => changeMarket(event.target.value)} disabled={running || !!activeContractRef.current}>
         {DEFAULT_MARKET_REGISTRY.map(item => <option key={item.symbol} value={item.symbol}>{item.label} ({item.symbol})</option>)}
