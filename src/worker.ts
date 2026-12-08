@@ -7,6 +7,7 @@ import { checkInternalEngine, summarizePlatformHealth, type EngineHealthState } 
 import { vipBotAccessApi, guardVipWorkspace, hasVipBotAccess } from './smart-trader/vip-bot-access';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
+const FLASH_BOT_DERIV_APP_ID = '34ZkCrLF2vSsE35nuxJoy';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
 const json = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extraHeaders } });
 const validAccountId = (value: unknown): value is string => typeof value === 'string' && /^[A-Z0-9]{3,32}$/.test(value);
@@ -550,7 +551,7 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
   const upstream = await fetch(upstreamUrl.toString(), {
    method: 'POST',
    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
-   body: JSON.stringify({ ...payload, access_token: derivToken, account_id: verified.account_id }),
+   body: JSON.stringify({ ...payload, access_token: derivToken, account_id: verified.account_id, app_id: FLASH_BOT_DERIV_APP_ID }),
    signal: AbortSignal.timeout(45000),
   });
   const responseBody = await upstream.text();
