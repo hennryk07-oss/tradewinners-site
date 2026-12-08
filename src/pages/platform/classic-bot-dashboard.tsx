@@ -330,7 +330,8 @@ export default function ClassicBotDashboard() {
         }
         if (msg.msg_type === 'proposal_open_contract' && msg.proposal_open_contract) {
           const contract = msg.proposal_open_contract;
-          if (!activeContractRef.current || String(contract.contract_id) !== activeContractRef.current || contract.is_sold !== true) return;
+          const contractIsSold = contract.is_sold === true || Number(contract.is_sold) === 1;
+          if (!activeContractRef.current || String(contract.contract_id) !== activeContractRef.current || !contractIsSold) return;
           stopActionTimer();
           const profit = Number(contract.profit);
           if (!Number.isFinite(profit)) {
