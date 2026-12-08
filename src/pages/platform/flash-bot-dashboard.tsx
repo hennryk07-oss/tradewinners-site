@@ -109,7 +109,6 @@ export default function FlashBotDashboard() {
     setLatestDigit(null);
     setPrediction(null);
     setDigitMatchAvailable(false);
-    setPortfolioReady(false);
     send({ ticks_history: symbol, count: 1000, end: 'latest', style: 'ticks' }, { type: 'history' });
     send({ ticks: symbol, subscribe: 1 }, { type: 'ticks' });
     send({ contracts_for: symbol }, { type: 'contracts' });
