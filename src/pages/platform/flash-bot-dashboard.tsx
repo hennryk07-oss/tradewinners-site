@@ -298,6 +298,8 @@ export default function FlashBotDashboard() {
         expected_spot_epoch: signal.latestEpoch,
         observations: signal.observations,
         hits: signal.hits,
+        history_digits: signal.historyDigits,
+        history_epochs: signal.historyEpochs,
         idempotency_key: createSessionId(),
         signal_id: sessionIdRef.current + '_' + signal.latestEpoch,
       });
