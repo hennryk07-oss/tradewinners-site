@@ -436,7 +436,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
         try:
             return await execute_deriv_order(
                 access_token=request.access_token.get_secret_value(),
-                account_id=request.account_id, app_id=request.app_id,
+                account_id=request.account_id, app_id=settings.deriv_app_id,
                 account_type=account_type, symbol=request.symbol,
                 contract_type="DIGITMATCH", stake=request.stake,
                 duration=1, duration_unit="t", barrier=request.barrier,
