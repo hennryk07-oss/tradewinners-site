@@ -38,16 +38,16 @@ describe('SEVEN 7 FLASH BOT session controller', () => {
         const started = startFlashBotSession(createFlashBotSessionState(), 5, 'session-1');
         const after = settleFlashBotTrade(started, settled('contract-1', 'signal-0001', 4, 100));
         expect(authorizeFlashBotMatchEntry(after, {
-            contractType: 'DIGITMATCH', digit: 5, signalId: 'signal-0002', tickEpoch: 100, hasOpenContract: false,
+            contractType: 'DIGITMATCH', digit: 5, signalId: 'signal-0002', tickEpoch: 201, hasOpenContract: false,
         }).allowed).toBe(false);
         expect(authorizeFlashBotMatchEntry(after, {
             contractType: 'DIGITMATCH', digit: 5, signalId: 'signal-0001', tickEpoch: 101, hasOpenContract: false,
         }).allowed).toBe(false);
         expect(authorizeFlashBotMatchEntry(after, {
-            contractType: 'DIGITMATCH', digit: 5, signalId: 'signal-0002', tickEpoch: 101, hasOpenContract: true,
+            contractType: 'DIGITMATCH', digit: 5, signalId: 'signal-0002', tickEpoch: 201, hasOpenContract: true,
         }).allowed).toBe(false);
         expect(authorizeFlashBotMatchEntry(after, {
-            contractType: 'DIGITMATCH', digit: 5, signalId: 'signal-0002', tickEpoch: 101, hasOpenContract: false,
+            contractType: 'DIGITMATCH', digit: 5, signalId: 'signal-0002', tickEpoch: 201, hasOpenContract: false,
         }).allowed).toBe(true);
     });
 
