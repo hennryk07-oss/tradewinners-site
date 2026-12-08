@@ -18,7 +18,7 @@ describe('Flash Bot Digit Match engine', () => {
     expect(analyzeDigitMatch(samples)?.digit).toBe(7);
     expect(analyzeDigitMatch(samples)?.observations).toBe(500);
     expect(analyzeDigitMatch(samples)?.historyDigits).toHaveLength(500);
-    expect(analyzeDigitMatch(samples)?.historyEpochs.at(-1)).toBe(1499);
+    expect(analyzeDigitMatch(samples)?.historyEpochs[499]).toBe(1499);
   });
 
   test('rejects duplicate tick epochs before counting', () => {
