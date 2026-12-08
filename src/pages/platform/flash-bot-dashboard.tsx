@@ -155,7 +155,8 @@ export default function FlashBotDashboard() {
         }
         const statusValue = String(data.status || 'sold').toLowerCase();
         const settledStatus: SettledTrade['status'] = statusValue === 'won' ? 'won' : statusValue === 'lost' ? 'lost' : 'sold';
-        const settledAt = new Date().toISOString();
+        const settledEpoch = Number(data.sell_time || data.date_expiry);
+        const settledAt = Number.isFinite(settledEpoch) && settledEpoch > 0 ? new Date(settledEpoch * 1000).toISOString() : new Date().toISOString();
         const trade: SettledTrade = {
           orderId: active.orderId, contractId: active.id, digit: active.digit, stake: active.stake,
           profit: rawProfit, status: settledStatus, openedAt: active.openedAt, settledAt,
@@ -254,7 +255,8 @@ export default function FlashBotDashboard() {
         }
         return;
       }
-      const openedAt = typeof order.created_at === 'string' ? order.created_at : new Date().toISOString();
+      const purchaseEpoch = Number(data.purchase_time);
+      const openedAt = Number.isFinite(purchaseEpoch) && purchaseEpoch > 0 ? new Date(purchaseEpoch * 1000).toISOString() : (typeof order.created_at === 'string' ? order.created_at : new Date().toISOString());
       const active: ActiveFlashContract = { orderId, id: contractId, digit: signal.digit, stake: stakeRef.current, openedAt };
       activeContractRef.current = active;
       pendingSignalEpochRef.current = null;
