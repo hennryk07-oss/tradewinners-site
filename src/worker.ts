@@ -503,13 +503,14 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
       VALUES (?,?,?,?,?,?,?,?,?,'open',?,NULL,'flash-bot-python-engine','flash-bot-digit-match')
       ON CONFLICT(account_id,contract_id) DO UPDATE SET status='open',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`
     ).bind(crypto.randomUUID(), verified.account_id, String(result.contract_id), 'DIGITMATCH', body.symbol, Number(body.stake),
-           Number(result.payout) || null, null, verified.currency, order.created_at || new Date().toISOString()).run();
+           Number(result.payout) || null, null, verified.currency, (Number(result.purchase_time) > 0 ? new Date(Number(result.purchase_time) * 1000).toISOString() : order.created_at) || new Date().toISOString()).run();
    } catch { /* The Python SQLite order ledger remains the execution source of truth. */ }
   }
   if (upstream.ok && result && env.TRADING_DB && action === 'refresh' && result.order_status === 'SETTLED') {
    try {
     const status = ['won','lost','sold'].includes(String(result.status)) ? String(result.status) : (Number(result.profit) >= 0 ? 'won' : 'lost');
-    const settledAt = new Date().toISOString();
+    const sellEpoch = Number(result.sell_time || result.date_expiry);
+    const settledAt = Number.isFinite(sellEpoch) && sellEpoch > 0 ? new Date(sellEpoch * 1000).toISOString() : new Date().toISOString();
     await env.TRADING_DB.prepare(
      `UPDATE trade_executions SET payout=?,profit=?,status=?,settled_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
       WHERE account_id=? AND contract_id=? AND strategy_id='flash-bot-digit-match'`
