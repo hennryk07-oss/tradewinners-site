@@ -10,7 +10,7 @@ import {
 import './flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
-type RequestMeta = { type: 'balance' | 'portfolio' | 'history' | 'contracts' | 'ticks' | 'proposal' | 'buy' | 'open-contract'; signal?: DigitMatchSignal; symbol?: string };
+type RequestMeta = { type: 'balance' | 'portfolio' | 'history' | 'contracts' | 'active-symbols' | 'ticks' | 'proposal' | 'buy' | 'open-contract'; signal?: DigitMatchSignal; symbol?: string };
 type SettledTrade = { contractId: string; digit: number; stake: number; profit: number; status: 'won' | 'lost' | 'sold'; openedAt: string; settledAt: string };
 type Stage = 'idle' | 'searching' | 'proposal' | 'buying' | 'contract' | 'complete';
 type PersistedFlashSession = { sessionId: string; stake: number; market: string; settledCount: number; net: number; trades: SettledTrade[]; activeContract: { id: string; digit: number; stake: number; openedAt: string } | null; completed: boolean; dismissed?: boolean };
@@ -28,6 +28,7 @@ export default function FlashBotDashboard() {
   const [currency, setCurrency] = useState('USD');
   const [portfolioReady, setPortfolioReady] = useState(false);
   const [digitMatchAvailable, setDigitMatchAvailable] = useState(false);
+  const [marketAvailable, setMarketAvailable] = useState(false);
   const [latestDigit, setLatestDigit] = useState<number | null>(null);
   const [prediction, setPrediction] = useState<number | null>(null);
   const [result, setResult] = useState<'WIN' | 'LOSS' | null>(null);
@@ -156,6 +157,8 @@ export default function FlashBotDashboard() {
     setLatestDigit(null);
     setPrediction(null);
     setDigitMatchAvailable(false);
+    setMarketAvailable(false);
+    send({ active_symbols: 'brief' }, { type: 'active-symbols', symbol });
     send({ ticks_history: symbol, count: 1000, end: 'latest', style: 'ticks' }, { type: 'history', symbol });
     send({ ticks: symbol, subscribe: 1 }, { type: 'ticks', symbol });
     send({ contracts_for: symbol }, { type: 'contracts', symbol });
@@ -269,6 +272,7 @@ export default function FlashBotDashboard() {
           } else {
             setError(message.error.message || 'Deriv request failed.');
             if (meta?.type === 'contracts') setDigitMatchAvailable(false);
+            if (meta?.type === 'active-symbols') setMarketAvailable(false);
             if (meta?.type === 'portfolio') setPortfolioReady(false);
             if (meta?.type === 'open-contract') markNeedsReconciliation('Deriv could not reconcile the previously confirmed contract. Check transaction history before restarting.');
           }
@@ -291,6 +295,12 @@ export default function FlashBotDashboard() {
           } else {
             setStatus((() => { try { return localStorage.getItem('seven7-flash-bot:' + selected.account_id + ':uncertain') === '1'; } catch { return true; } })() ? 'No open contracts found · verify recent transaction history before clearing the safety lock.' : 'Account is clear · choose your stake and start a five-trade session.');
           }
+        }
+        if (message.msg_type === 'active_symbols' && meta?.type === 'active-symbols') {
+          requestMetaRef.current.delete(reqId);
+          if (meta.symbol !== marketRef.current) return;
+          const symbols = Array.isArray(message.active_symbols) ? message.active_symbols : [];
+          setMarketAvailable(symbols.some((item: any) => item.symbol === meta.symbol && item.exchange_is_open !== 0 && item.is_trading_suspended !== 1));
         }
         if (message.msg_type === 'contracts_for' && meta?.type === 'contracts') {
           requestMetaRef.current.delete(reqId);
@@ -547,6 +557,10 @@ export default function FlashBotDashboard() {
       setError('Wait until Deriv confirms the account has no open contracts.');
       return;
     }
+    if (!marketAvailable) {
+      setError('The selected market is not confirmed active by Deriv.');
+      return;
+    }
     if (!digitMatchAvailable) {
       setError('Digit Match is not confirmed as available for the selected market.');
       return;
@@ -610,7 +624,7 @@ export default function FlashBotDashboard() {
   };
 
   const resumeSession = () => {
-    if (!connected || !portfolioReady || !digitMatchAvailable || activeContractRef.current || needsReconciliation || multiTabLocked) {
+    if (!connected || !portfolioReady || !marketAvailable || !digitMatchAvailable || activeContractRef.current || needsReconciliation || multiTabLocked) {
       setError('Reconnect and verify the account, market and any open contract before resuming.');
       return;
     }
@@ -726,8 +740,8 @@ export default function FlashBotDashboard() {
       <select id="flash-market" value={market} onChange={event => changeMarket(event.target.value)} disabled={running || !!activeContractRef.current}>
         {DEFAULT_MARKET_REGISTRY.map(item => <option key={item.symbol} value={item.symbol}>{item.label} ({item.symbol})</option>)}
       </select>
-      <div className="flash-bot-readiness"><span>Account portfolio</span><b>{portfolioReady ? 'READY' : 'WAITING'}</b><span>Digit Match</span><b>{digitMatchAvailable ? 'AVAILABLE' : 'CHECKING'}</b></div>
-      <button className="flash-bot-primary" onClick={startSession} disabled={!connected || connecting || !portfolioReady || !digitMatchAvailable || needsReconciliation || multiTabLocked}>START FIVE-TRADE SESSION</button>
+      <div className="flash-bot-readiness"><span>Account portfolio</span><b>{portfolioReady ? 'READY' : 'WAITING'}</b><span>Market status</span><b>{marketAvailable ? 'ACTIVE' : 'CHECKING'}</b><span>Digit Match</span><b>{digitMatchAvailable ? 'AVAILABLE' : 'CHECKING'}</b></div>
+      <button className="flash-bot-primary" onClick={startSession} disabled={!connected || connecting || !portfolioReady || !marketAvailable || !digitMatchAvailable || needsReconciliation || multiTabLocked}>START FIVE-TRADE SESSION</button>
       <p className="flash-bot-small">Minimum stake 0.35 · Fixed stake · One open contract · No martingale</p>
     </section>}
 
