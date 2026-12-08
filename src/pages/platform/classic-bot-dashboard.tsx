@@ -369,7 +369,14 @@ export default function ClassicBotDashboard() {
     if (!availableContracts.includes(requiredContract)) { setError(requiredContract + ' is not available for this market.'); return; }
     if (!Number.isFinite(amount) || amount < 0.35) { setError('Stake must be at least 0.35 ' + currency + '.'); return; }
     if (balance !== null && amount > balance) { setError('Stake exceeds the available account balance.'); return; }
-    if (uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) { setError('An unresolved contract or purchase lock must be reconciled first.'); return; }
+    if (uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) {
+      setActivityView(true);
+      setSettingsOpen(false);
+      setRunning(false);
+      setError('');
+      setStatus('TRADING RESTRICTED · An earlier purchase or contract is still awaiting confirmation or settlement. Reconcile the Deriv portfolio before starting another trade.');
+      return;
+    }
     if (settledRef.current >= 5) { setError('This five-trade session is complete. Choose Trade Again to begin a new session.'); return; }
     lastEpochRef.current = null;
     runningRef.current = true;
