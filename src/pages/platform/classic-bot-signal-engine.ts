@@ -116,3 +116,54 @@ export function canExecuteOddPurchase(input: {
     && latestEpoch === signal.epoch
     && lastExecutedEpoch !== signal.epoch;
 }
+
+/** Validate the Deriv quote response immediately before the buy stage. */
+export function validateOddProposal(input: {
+  proposalId: unknown;
+  target: string | undefined;
+  contractType: string;
+  symbol: string;
+  expectedSymbol: string;
+  signalDigit: number;
+  latestDigit: number | null;
+  latestEpoch: number | null;
+  signalEpoch: number;
+  responseAgeMs: number;
+  ask: number;
+  minStake: number;
+  maxStake: number;
+  payout: number;
+  balance: number | null;
+}): boolean {
+  return !!input.proposalId
+    && input.target === 'ODD'
+    && isOddDigit(input.signalDigit)
+    && input.latestDigit === input.signalDigit
+    && input.contractType === 'DIGITODD'
+    && input.symbol === input.expectedSymbol
+    && Number.isFinite(input.ask)
+    && input.ask >= input.minStake
+    && input.ask <= input.maxStake + 0.000001
+    && Number.isFinite(input.payout)
+    && input.payout > input.ask
+    && input.responseAgeMs >= 0
+    && input.responseAgeMs <= 1500
+    && input.latestEpoch === input.signalEpoch
+    && (input.balance === null || input.ask <= input.balance);
+}
+
+/** Contract Confirmation Engine: accept only a real Deriv DIGITODD buy ID. */
+export function isValidOddBuyConfirmation(input: {
+  contractId: number;
+  target: string | undefined;
+  signalDigit: number;
+  contractType: string | undefined;
+  hasProposal: boolean;
+}): boolean {
+  return Number.isSafeInteger(input.contractId)
+    && input.contractId > 0
+    && input.target === 'ODD'
+    && isOddDigit(input.signalDigit)
+    && input.contractType === 'DIGITODD'
+    && input.hasProposal;
+}
