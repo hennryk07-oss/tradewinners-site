@@ -8,8 +8,8 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type Mode = 'digit-match' | 'odd-only';
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'complete';
-type Trade = { id: string; digit: number; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
-type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy'; digit?: number };
+type Trade = { id: string; digit: number; contractType: 'DIGITMATCH' | 'DIGITODD'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
+type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy'; digit?: number; contractType?: 'DIGITMATCH' | 'DIGITODD' };
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 const lastDigit = (quote: number, pip: number) => {
@@ -27,7 +27,7 @@ export default function ClassicBotDashboard() {
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const [contractsReady, setContractsReady] = useState(false);
+  const [availableContracts, setAvailableContracts] = useState<string[]>([]);
   const [balance, setBalance] = useState<number | null>(null);
   const [currency, setCurrency] = useState('USD');
   const [quote, setQuote] = useState('—');
@@ -152,7 +152,7 @@ export default function ClassicBotDashboard() {
             pause('Purchase acknowledgement was ambiguous. Trading locked; check Deriv contract history before restarting.');
           } else {
             setError(String(msg.error.message || 'Deriv request failed.'));
-            if (meta?.type === 'contracts') setContractsReady(false);
+            if (meta?.type === 'contracts') setAvailableContracts([]);
           }
           return;
         }
@@ -164,9 +164,9 @@ export default function ClassicBotDashboard() {
         if (msg.msg_type === 'contracts_for' && meta?.type === 'contracts') {
           metaRef.current.delete(req);
           const available = msg.contracts_for?.available || [];
-          const ready = available.some((item: any) => item.contract_type === 'DIGITMATCH');
-          setContractsReady(ready);
-          setStatus(ready ? 'Digit Match contract verified. Configure your session and press Start.' : 'Digit Match is not available for this market. No trades will be placed.');
+          const contractTypes = available.map((item: any) => String(item.contract_type || '')).filter(Boolean);
+          setAvailableContracts(contractTypes);
+          setStatus(contractTypes.includes('DIGITMATCH') || contractTypes.includes('DIGITODD') ? 'Digit Match and Odd contract availability checked. Configure your session and press Start.' : 'Digit Match and Odd contracts are not available for this market. No trades will be placed.');
         }
         if (msg.msg_type === 'tick' && msg.tick?.symbol === symbolRef.current) {
           const price = Number(msg.tick.quote);
@@ -204,9 +204,9 @@ export default function ClassicBotDashboard() {
           const echo = msg.echo_req || {};
           const now = Math.floor(Date.now() / 1000);
           const valid = proposal?.id && digit !== undefined &&
-            String(proposal.contract_type || echo.contract_type) === 'DIGITMATCH' &&
+            String(proposal.contract_type || echo.contract_type) === (meta.contractType || 'DIGITMATCH') &&
             String(proposal.underlying_symbol || echo.underlying_symbol) === symbolRef.current &&
-            Number(proposal.barrier ?? echo.barrier) === digit &&
+            ((meta.contractType || 'DIGITMATCH') === 'DIGITODD' || Number(proposal.barrier ?? echo.barrier) === digit) &&
             Number.isFinite(ask) && ask >= 0.35 && ask <= Number(stakeRef.current) + 0.000001 &&
             Number.isFinite(payout) && payout > ask &&
             (!proposal.valid_to || Number(proposal.valid_to) > now) &&
@@ -248,9 +248,9 @@ export default function ClassicBotDashboard() {
             return;
           }
           activeContractRef.current = String(id);
-          setTrades(old => [{ id: String(id), digit, stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN', time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
+          setTrades(old => [{ id: String(id), digit, contractType: meta.contractType || 'DIGITMATCH', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN', time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
           setStageSafe('contract');
-          setStatus('DIGITMATCH ' + digit + ' purchased and confirmed. Monitoring settlement.');
+          setStatus((meta.contractType || 'DIGITMATCH') + (meta.contractType === 'DIGITODD' ? ' odd-only contract' : ' ' + digit) + ' purchased and confirmed. Monitoring settlement.');
           send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 });
           actionTimerRef.current = window.setTimeout(() => { if (activeContractRef.current === String(id)) { uncertainRef.current = true; pause('Contract settlement timed out. Check Deriv contract history before continuing.'); } }, 60000);
         }
@@ -310,7 +310,8 @@ export default function ClassicBotDashboard() {
     setError('');
     const amount = Number(stake);
     if (!connected || !account) { setError('Connect a Deriv account first.'); return; }
-    if (!contractsReady) { setError('Digit Match is not verified for this market yet.'); return; }
+    const requiredContract = mode === 'odd-only' ? 'DIGITODD' : 'DIGITMATCH';
+    if (!availableContracts.includes(requiredContract)) { setError(requiredContract + ' is not available for this market.'); return; }
     if (!Number.isFinite(amount) || amount < 0.35) { setError('Stake must be at least 0.35 ' + currency + '.'); return; }
     if (balance !== null && amount > balance) { setError('Stake exceeds the available account balance.'); return; }
     if (uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) { setError('An unresolved contract or purchase lock must be reconciled first.'); return; }
@@ -342,7 +343,7 @@ export default function ClassicBotDashboard() {
       ws.send(JSON.stringify({ ticks: next, subscribe: 1 }));
       send({ contracts_for: next }, { type: 'contracts' });
     }
-    setContractsReady(false);
+    setAvailableContracts([]);
     setSymbol(next);
     symbolRef.current = next;
     setStatus('Market changed. Verifying Digit Match availability.');
@@ -385,7 +386,7 @@ export default function ClassicBotDashboard() {
         <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={event => setStake(event.target.value)} /></label>
       </div>
       <div className="classic-bot__actions">
-        {!connected ? <button className="is-primary" onClick={() => void connect()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button> : <button className="is-primary" onClick={start} disabled={running || controlsLocked && !running || stage === 'complete' || !contractsReady}>{running ? 'SESSION RUNNING' : 'START SESSION'}</button>}
+        {!connected ? <button className="is-primary" onClick={() => void connect()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button> : <button className="is-primary" onClick={start} disabled={running || controlsLocked && !running || stage === 'complete' || !availableContracts.includes(mode === 'odd-only' ? 'DIGITODD' : 'DIGITMATCH')}>{running ? 'SESSION RUNNING' : 'START SESSION'}</button>}
         <button className="is-stop" onClick={stop} disabled={!running}>STOP</button>
         <button className="is-secondary" onClick={tradeAgain} disabled={settled < 5 || !!activeContractRef.current || uncertainRef.current}>TRADE AGAIN</button>
       </div>
@@ -401,7 +402,7 @@ export default function ClassicBotDashboard() {
 
     <section className="classic-bot__panel classic-bot__history">
       <div className="classic-bot__section-title"><div><small>SESSION RECORD</small><h2>Trade results</h2></div><span>{trades.length} / 5 PURCHASES</span></div>
-      {trades.length ? <div className="classic-bot__rows">{[...trades].reverse().map((item,index)=><article key={item.id}><span className="classic-bot__trade-no">0{index+1}</span><div><strong>DIGITMATCH {item.digit}</strong><small>{item.time} · {item.status}</small></div><b className={item.profit === null ? '' : item.profit >= 0 ? 'is-win' : 'is-loss'}>{item.profit === null ? 'Awaiting result' : money(item.profit,currency)}</b></article>)}</div> : <p className="classic-bot__empty">Your five settled trade results will appear here.</p>}
+      {trades.length ? <div className="classic-bot__rows">{[...trades].reverse().map((item,index)=><article key={item.id}><span className="classic-bot__trade-no">0{index+1}</span><div><strong>{item.contractType === 'DIGITODD' ? 'DIGITODD · ODD-ONLY' : 'DIGITMATCH ' + item.digit}</strong><small>{item.time} · {item.status}</small></div><b className={item.profit === null ? '' : item.profit >= 0 ? 'is-win' : 'is-loss'}>{item.profit === null ? 'Awaiting result' : money(item.profit,currency)}</b></article>)}</div> : <p className="classic-bot__empty">Your five settled trade results will appear here.</p>}
       {stage === 'complete' && <div className="classic-bot__complete"><strong>SESSION COMPLETE</strong><span>{wins} wins · {losses} losses · {money(sessionNet,currency)}</span><button onClick={tradeAgain}>TRADE AGAIN</button><button onClick={() => { setStageSafe('idle'); setStatus('Session closed. You can start a new session when ready.'); }}>DONE</button></div>}
     </section>
     <footer className="classic-bot__footer">SEVEN 7 · CLASSIC BOT · Deriv-confirmed results only. Trading involves risk; no profit is guaranteed.</footer>
