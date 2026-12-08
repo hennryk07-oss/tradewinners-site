@@ -159,6 +159,25 @@ export default function ClassicBotDashboard() {
           }
           return;
         }
+        if (msg.msg_type === 'portfolio' && meta?.type === 'portfolio') {
+          metaRef.current.delete(req);
+          setReconciling(false);
+          const openContracts = Array.isArray(msg.portfolio?.contracts) ? msg.portfolio.contracts : [];
+          if (openContracts.length > 0) {
+            setStatus('Deriv reports ' + openContracts.length + ' open contract(s). Wait for them to settle, then reconcile again.');
+            return;
+          }
+          const confirmed = window.confirm('Deriv reports no open contracts. Check Deriv transaction history and confirm there is no unconfirmed Classic Bot purchase before unlocking.');
+          if (!confirmed) { setStatus('Safety lock retained. Check Deriv transaction history before trying again.'); return; }
+          const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
+          localStorage.removeItem(lockKey + ':pending');
+          localStorage.removeItem(lockKey + ':open');
+          uncertainRef.current = false;
+          activeContractRef.current = null;
+          pendingBuyRef.current = null;
+          setError('');
+          setStatus('Reconciliation complete. No open contracts were found and transaction history was confirmed.');
+        }
         if (msg.msg_type === 'balance' && msg.balance) {
           const value = Number(msg.balance.balance);
           if (Number.isFinite(value)) { balanceRef.current = value; setBalance(value); }
