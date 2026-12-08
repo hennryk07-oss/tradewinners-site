@@ -8,7 +8,7 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'complete';
 type Trade = { id: string; target: 'ODD'; contractType: 'DIGITODD'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
-type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio'; target?: 'ODD'; contractType?: 'DIGITODD'; requestedAt?: number; signalEpoch?: number; signalDigit?: number };
+type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio' | 'monitor'; target?: 'ODD'; contractType?: 'DIGITODD'; requestedAt?: number; signalEpoch?: number; signalDigit?: number };
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 export default function ClassicBotDashboard() {
@@ -167,7 +167,7 @@ export default function ClassicBotDashboard() {
         send({ ticks_history: symbolRef.current, count: 500, end: 'latest', style: 'ticks' });
         send({ ticks: symbolRef.current, subscribe: 1 });
         if (activeContractRef.current) {
-          send({ proposal_open_contract: 1, contract_id: Number(activeContractRef.current), subscribe: 1 });
+          send({ proposal_open_contract: 1, contract_id: Number(activeContractRef.current), subscribe: 1 }, { type: 'monitor' });
         }
       };
       ws.onmessage = event => {
@@ -187,6 +187,9 @@ export default function ClassicBotDashboard() {
           } else if (meta?.type === 'buy' || stageRef.current === 'buy') {
             uncertainRef.current = true;
             pause('Purchase acknowledgement was ambiguous. Trading locked; check Deriv contract history before restarting.');
+          } else if (meta?.type === 'monitor') {
+            uncertainRef.current = true;
+            pause('Deriv could not restore contract monitoring. Trading remains locked until contract history is reconciled.');
           } else {
             setError(String(msg.error.message || 'Deriv request failed.'));
             if (meta?.type === 'contracts') setAvailableContracts([]);
@@ -393,7 +396,7 @@ export default function ClassicBotDashboard() {
           setTrades(old => [{ id: String(id), target, contractType: meta.contractType || 'DIGITODD', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN' as const, time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
           setStageSafe('contract');
           setStatus('DIGITODD contract purchased and confirmed. Monitoring settlement.');
-          const monitorReq = send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 });
+          const monitorReq = send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 }, { type: 'monitor' });
           if (monitorReq === null) {
             uncertainRef.current = true;
             pause('Contract purchase is confirmed, but settlement monitoring could not be opened. Trading locked; reconcile this contract.');
@@ -402,6 +405,7 @@ export default function ClassicBotDashboard() {
           actionTimerRef.current = window.setTimeout(() => { if (activeContractRef.current === String(id)) { uncertainRef.current = true; pause('Contract settlement timed out. Check Deriv contract history before continuing.'); } }, 60000);
         }
         if (msg.msg_type === 'proposal_open_contract' && msg.proposal_open_contract) {
+          if (meta?.type === 'monitor') metaRef.current.delete(req);
           const contract = msg.proposal_open_contract;
           const contractIsSold = contract.is_sold === true || Number(contract.is_sold) === 1;
           if (!activeContractRef.current || String(contract.contract_id) !== activeContractRef.current || !contractIsSold) return;
