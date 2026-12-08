@@ -363,6 +363,16 @@ export default function ClassicBotDashboard() {
   };
 
   const stop = () => pause('Session paused. No new trade will be started; any confirmed contract will still be monitored.');
+  const reconcile = () => {
+    if (!connected || reconciling) return;
+    setReconciling(true);
+    setStatus('Checking the Deriv portfolio for open contracts…');
+    if (send({ portfolio: 1 }, { type: 'portfolio' }) === null) {
+      setReconciling(false);
+      setStatus('Could not request the Deriv portfolio. Reconnect and try again.');
+    }
+  };
+
   const changeMarket = (next: string) => {
     if (runningRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
     const ws = socketRef.current;
@@ -417,6 +427,7 @@ export default function ClassicBotDashboard() {
         {!connected ? <button className="is-primary" onClick={() => void connect()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button> : <button className="is-primary" onClick={start} disabled={running || controlsLocked && !running || stage === 'complete' || !availableContracts.includes(mode === 'odd-only' ? 'DIGITODD' : 'DIGITMATCH')}>{running ? 'SESSION RUNNING' : 'START SESSION'}</button>}
         <button className="is-stop" onClick={stop} disabled={!running}>STOP</button>
         <button className="is-secondary" onClick={tradeAgain} disabled={settled < 5 || !!activeContractRef.current || uncertainRef.current}>TRADE AGAIN</button>
+        {uncertainRef.current && <button className="is-secondary" onClick={reconcile} disabled={!connected || reconciling}>{reconciling ? 'CHECKING…' : 'RECONCILE'}</button>}
       </div>
       {error && <p className="classic-bot__error" role="alert">{error}</p>}
       <p className="classic-bot__status" aria-live="polite">{status}</p>
