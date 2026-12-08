@@ -344,6 +344,54 @@ export default function FlashBotDashboard() {
     send({ contracts_for: symbol }, { type: 'contracts', symbol });
   }, [send]);
 
+  const restoreServerSession = useCallback(async () => {
+    if (!sessionIdRef.current || !accountRef.current) return;
+    const data = await apiPost('/api/flash-bot/session/status', {
+      session_id: sessionIdRef.current, symbol: marketRef.current, stake: stakeRef.current,
+    });
+    const session = data.session;
+    if (!session || !Array.isArray(session.orders)) throw new Error('The server could not restore the previous Flash Bot session.');
+    settledCountRef.current = Number(session.settled_count);
+    sessionNetRef.current = Number(session.total_profit);
+    const settledTrades: SettledTrade[] = session.orders.filter((order: any) => order.status === 'SETTLED' && order.contract_id && Number.isFinite(Number(order.profit))).map((order: any) => ({
+      orderId: String(order.order_id), contractId: String(order.contract_id), digit: Number(order.digit),
+      stake: Number(order.stake), profit: Number(order.profit),
+      status: order.outcome === 'won' ? 'won' : order.outcome === 'lost' ? 'lost' : 'sold',
+      openedAt: String(order.created_at || new Date().toISOString()),
+      settledAt: String(order.settled_at || new Date().toISOString()),
+    }));
+    tradesRef.current = settledTrades;
+    setTrades(settledTrades);
+    setSessionProfit(sessionNetRef.current);
+    const lastTrade = settledTrades[settledTrades.length - 1];
+    setProfit(lastTrade?.profit || 0);
+    setResult(lastTrade ? (lastTrade.profit >= 0 ? 'WIN' : 'LOSS') : null);
+    settledIdsRef.current = new Set(settledTrades.map(trade => trade.contractId));
+    const unresolved = session.orders.find((order: any) => ['PENDING','OPEN','UNKNOWN'].includes(order.status));
+    if (unresolved) {
+      if (unresolved.contract_id && ['OPEN','UNKNOWN'].includes(unresolved.status)) {
+        activeContractRef.current = {
+          orderId: String(unresolved.order_id), id: String(unresolved.contract_id),
+          digit: Number(unresolved.digit), stake: Number(unresolved.stake),
+          openedAt: String(unresolved.created_at || new Date().toISOString()),
+        };
+        setStageSafe('contract');
+        setStatus('Server restored an unresolved contract · reconciling its broker settlement.');
+      } else {
+        activeContractRef.current = null;
+        markNeedsReconciliation('The server has a pending or unknown BUY without a confirmed contract ID. Verify Deriv transaction history before any new purchase.');
+        stopNewTrades('Unresolved server order · Flash Bot will not retry or submit another trade.');
+        setStageSafe('idle');
+      }
+    } else {
+      activeContractRef.current = null;
+      if (session.status === 'COMPLETE' || settledCountRef.current >= FLASH_BOT_MAX_TRADES) setStageSafe('complete');
+      else setStageSafe('idle');
+      setStatus(session.status === 'COMPLETE' ? 'Five broker settlements restored · session complete.' : 'Previous server session restored · press Resume Session when ready.');
+    }
+    persistSessionState(session.status === 'COMPLETE' || settledCountRef.current >= FLASH_BOT_MAX_TRADES);
+  }, [apiPost, stopNewTrades]);
+
   const connect = useCallback(async () => {
     if (connecting || connected) return;
     setConnecting(true);
@@ -420,6 +468,10 @@ export default function FlashBotDashboard() {
           }
         }
       } catch { setNeedsReconciliation(true); }
+      if (sessionIdRef.current) {
+        try { await restoreServerSession(); }
+        catch (cause) { markNeedsReconciliation('Previous server session could not be restored. Verify Deriv transaction history before restarting.'); setError(cause instanceof Error ? cause.message : 'Could not restore the server session.'); }
+      }
       await checkFlashBotReadiness();
       const ws = new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=' + encodeURIComponent(APP_ID));
       socketRef.current = ws;
@@ -548,7 +600,7 @@ export default function FlashBotDashboard() {
       setConnecting(false);
       setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv.');
     }
-  }, [checkFlashBotReadiness, connected, connecting, executeFlashTrade, pollContract, requestMarketFeed, send, stopNewTrades]);
+  }, [checkFlashBotReadiness, connected, connecting, executeFlashTrade, pollContract, requestMarketFeed, restoreServerSession, send, stopNewTrades]);
 
   const startSession = async () => {
     setError('');
