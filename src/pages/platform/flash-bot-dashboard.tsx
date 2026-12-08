@@ -227,6 +227,15 @@ export default function FlashBotDashboard() {
     setStageSafe('buying');
     setStatus('Sending the signal to the private execution engine for a fresh quote and risk approval.');
     try {
+      if (!accountRef.current) throw new Error('Deriv account is not connected.');
+      localStorage.setItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy', '1');
+    } catch {
+      markNeedsReconciliation('Could not persist the pending-order safety marker. No order will be retried.');
+      stopNewTrades('Browser storage safety check failed · execution stopped.');
+      setStageSafe('idle');
+      return;
+    }
+    try {
       const data = await apiPost('/api/flash-bot/execute', {
         session_id: sessionIdRef.current,
         trade_number: settledCountRef.current + 1,
@@ -243,6 +252,7 @@ export default function FlashBotDashboard() {
       const contractId = String(data.contract_id || order.contract_id || '');
       const orderId = String(order.order_id || '');
       if ((!data.order_submitted && !contractId) || !contractId || !orderId) {
+        try { if (accountRef.current) localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); } catch { /* Keep the existing uncertainty marker if storage is unavailable. */ }
         pendingSignalEpochRef.current = null;
         setPrediction(null);
         if (['OPEN','UNKNOWN','SUBMITTING'].includes(String(order.status))) {
@@ -259,6 +269,7 @@ export default function FlashBotDashboard() {
       const openedAt = Number.isFinite(purchaseEpoch) && purchaseEpoch > 0 ? new Date(purchaseEpoch * 1000).toISOString() : (typeof order.created_at === 'string' ? order.created_at : new Date().toISOString());
       const active: ActiveFlashContract = { orderId, id: contractId, digit: signal.digit, stake: stakeRef.current, openedAt };
       activeContractRef.current = active;
+      try { if (accountRef.current) localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); } catch { markNeedsReconciliation('The server confirmed a contract but the browser could not clear its pending marker.'); }
       pendingSignalEpochRef.current = null;
       persistSessionState(false);
       setStageSafe('contract');
@@ -272,6 +283,7 @@ export default function FlashBotDashboard() {
         stopNewTrades('Purchase outcome is uncertain · no automatic retry will be sent.');
         setStageSafe('idle');
       } else {
+        try { if (accountRef.current) localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); } catch { /* The error is still shown. */ }
         setPrediction(null);
         setStageSafe('searching');
         setStatus(cause instanceof Error ? cause.message : 'The server rejected the signal without submitting a purchase.');
@@ -343,7 +355,7 @@ export default function FlashBotDashboard() {
       setAccount(selected);
       sessionStorageKeyRef.current = 'seven7-flash-bot-session:' + selected.account_id;
       try {
-        setNeedsReconciliation(localStorage.getItem('seven7-flash-bot:' + selected.account_id + ':uncertain') === '1');
+        setNeedsReconciliation(localStorage.getItem('seven7-flash-bot:' + selected.account_id + ':uncertain') === '1' || localStorage.getItem('seven7-flash-bot:' + selected.account_id + ':pending-buy') === '1');
         const savedRaw = localStorage.getItem(sessionStorageKeyRef.current);
         if (savedRaw) {
           const saved = JSON.parse(savedRaw) as PersistedFlashSession;
