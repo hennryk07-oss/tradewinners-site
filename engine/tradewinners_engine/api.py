@@ -471,6 +471,8 @@ class FlashBotExecutionRequest(DerivDemoRequest):
     expected_spot_epoch: int = Field(gt=0, le=4102444800)
     observations: int = Field(ge=300, le=500)
     hits: int = Field(ge=0, le=500)
+    history_digits: list[int] = Field(min_length=300, max_length=500)
+    history_epochs: list[int] = Field(min_length=300, max_length=500)
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
@@ -564,6 +566,19 @@ async def execute_flash_bot_digit_match(account_type: str, request: FlashBotExec
             payout = float(proposal.get("payout") or 0)
             if abs(ask_price - request.stake) > 0.000001 or payout <= ask_price:
                 raise HTTPException(status_code=409, detail="Fresh Digit Match quote failed fixed-stake or payout validation.")
+            if len(request.history_digits) != request.observations or len(request.history_epochs) != request.observations:
+                raise HTTPException(status_code=409, detail="Tick history length does not match the submitted observation count.")
+            if any(isinstance(digit, bool) or digit < 0 or digit > 9 for digit in request.history_digits):
+                raise HTTPException(status_code=409, detail="Tick history contains an invalid last digit.")
+            if any(epoch <= 0 for epoch in request.history_epochs) or request.history_epochs[-1] != request.expected_spot_epoch:
+                raise HTTPException(status_code=409, detail="Tick history does not end on the exact submitted signal tick.")
+            if any(request.history_epochs[index] <= request.history_epochs[index - 1] for index in range(1, len(request.history_epochs))):
+                raise HTTPException(status_code=409, detail="Tick history epochs must be strictly increasing and de-duplicated.")
+            digit_counts = [request.history_digits.count(digit) for digit in range(10)]
+            modal_count = max(digit_counts)
+            selected_digit = next(digit for digit, count in enumerate(digit_counts) if count == modal_count)
+            if request.hits != digit_counts[request.barrier] or request.barrier != selected_digit:
+                raise HTTPException(status_code=409, detail="Displayed prediction does not match the most-frequent digit in the submitted tick history.")
             lower_bound = _flash_bot_wilson_lower(request.hits, request.observations)
             if lower_bound <= ask_price / payout:
                 raise HTTPException(status_code=409, detail="Historical evidence does not clear the live quote break-even threshold.")
