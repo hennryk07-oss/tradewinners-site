@@ -177,7 +177,7 @@ export default function FlashBotDashboard() {
         const savedRaw = localStorage.getItem(sessionStorageKeyRef.current);
         if (savedRaw) {
           const saved = JSON.parse(savedRaw) as PersistedFlashSession;
-          if (saved && typeof saved.sessionId === 'string' && Number.isFinite(saved.stake) && Array.isArray(saved.trades) && Number.isInteger(saved.settledCount)) {
+          if (saved && !saved.dismissed && typeof saved.sessionId === 'string' && Number.isFinite(saved.stake) && Array.isArray(saved.trades) && Number.isInteger(saved.settledCount)) {
             sessionIdRef.current = saved.sessionId;
             stakeRef.current = saved.stake;
             settledCountRef.current = Math.min(FLASH_BOT_MAX_TRADES, saved.settledCount);
@@ -250,7 +250,7 @@ export default function FlashBotDashboard() {
             stopNewTrades('Deriv reports an existing open contract · settle or reconcile it before starting Flash Bot.');
             setError('An existing contract was found. Flash Bot will not place another order.');
           } else {
-            setStatus(needsReconciliation ? 'No open contracts found · verify recent transaction history before clearing the safety lock.' : 'Account is clear · choose your stake and start a five-trade session.');
+            setStatus((() => { try { return localStorage.getItem('seven7-flash-bot:' + selected.account_id + ':uncertain') === '1'; } catch { return true; } })() ? 'No open contracts found · verify recent transaction history before clearing the safety lock.' : 'Account is clear · choose your stake and start a five-trade session.');
           }
         }
         if (message.msg_type === 'contracts_for' && meta?.type === 'contracts') {
@@ -562,7 +562,7 @@ export default function FlashBotDashboard() {
   };
 
   const tradeAgain = () => {
-    persistSessionState(false, true);
+    persistSessionState(true, true);
     if (!connected || !portfolioReady || !digitMatchAvailable) {
       setError('Reconnect and verify the account and market before starting another session.');
       return;
@@ -616,7 +616,6 @@ export default function FlashBotDashboard() {
       <button className="flash-bot-connect" onClick={() => void connect()} disabled={connecting || connected}>{connected ? 'DERIV ACCOUNT CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV ACCOUNT'}</button>
       {account && <p className="flash-bot-account">{account.account_id} · {account.account_type.toUpperCase()} · {balance === null ? 'Balance syncing…' : balance.toFixed(2) + ' ' + currency}</p>}
       {connected && !portfolioReady && <button className="flash-bot-secondary" onClick={checkDerivPortfolio}>CHECK DERIV OPEN CONTRACTS</button>}
-      {needsReconciliation && <button className="flash-bot-secondary" onClick={checkDerivPortfolio} disabled={!connected}>CHECK DERIV OPEN CONTRACTS</button>}
       {needsReconciliation && portfolioReady && <button className="flash-bot-secondary" onClick={clearReconciliationLock}>I CHECKED DERIV HISTORY — CLEAR SAFETY LOCK</button>}
       <p className="flash-bot-live-line"><i className={connected ? 'is-live' : ''}/><span>{status}</span></p>
       <label className="flash-bot-label" htmlFor="flash-stake">Stake Amount ({currency})</label>
@@ -652,7 +651,7 @@ export default function FlashBotDashboard() {
       <div className="flash-bot-check">✓</div><p className="flash-bot-kicker">SESSION RESULTS</p><h1>Trading Session Complete</h1>
       <div className="flash-bot-result-grid"><div><span>Total Trades</span><strong>{trades.length}</strong></div><div><span>Success Rate</span><strong>{trades.length ? Math.round(trades.filter(trade => trade.status === 'won').length / trades.length * 100) : 0}%</strong></div><div><span>Total Profit</span><strong className={sessionProfit >= 0 ? 'is-win' : 'is-loss'}>{money(sessionProfit, currency)}</strong></div></div>
       <p className="flash-bot-muted">Five contracts have settled. The session is closed and no sixth trade can be placed.</p>
-      <div className="flash-bot-complete-actions"><button className="flash-bot-primary" onClick={tradeAgain}>TRADE AGAIN</button><button className="flash-bot-secondary" onClick={() => { persistSessionState(true, true); tradesRef.current = []; setTrades([]); setSessionProfit(0); setProfit(0); setResult(null); setPrediction(null); setError(''); setStageSafe('idle'); setStatus('Ready for a new stake and session.'); }}>DONE</button></div>
+      <div className="flash-bot-complete-actions"><button className="flash-bot-primary" onClick={tradeAgain}>TRADE AGAIN</button><button className="flash-bot-secondary" onClick={() => { persistSessionState(true, true); tradesRef.current = []; settledCountRef.current = 0; sessionNetRef.current = 0; settledIdsRef.current = new Set(); sessionIdRef.current = ''; setTrades([]); setSessionProfit(0); setProfit(0); setResult(null); setPrediction(null); setError(''); setStageSafe('idle'); setStatus('Ready for a new stake and session.'); }}>DONE</button></div>
     </section>}
 
     {error && stage === 'idle' && <p className="flash-bot-error flash-bot-error--outside" role="alert">{error}</p>}
