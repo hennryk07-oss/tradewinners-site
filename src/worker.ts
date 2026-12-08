@@ -483,6 +483,7 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
  } catch { return json({ error: 'Python execution engine URL is invalid.' }, 503); }
  try {
   const { account_type: _accountType, ...payload } = body;
+  if (action === 'refresh') { delete payload.symbol; delete payload.stake; }
   const upstream = await fetch(upstreamUrl.toString(), {
    method: 'POST',
    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
@@ -495,6 +496,7 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
   try { result = JSON.parse(responseBody); } catch { /* Preserve the upstream error body below. */ }
   if (upstream.ok && result && env.TRADING_DB && action === 'execute' && result.order_submitted && result.contract_id) {
    try {
+    await env.TRADING_DB.prepare('INSERT INTO trading_accounts (account_id,account_type,currency) VALUES (?,?,?) ON CONFLICT(account_id) DO UPDATE SET account_type=excluded.account_type,currency=excluded.currency,updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\')').bind(verified.account_id, verified.account_type, verified.currency).run();
     const order = result.order || {};
     await env.TRADING_DB.prepare(
      `INSERT INTO trade_executions (id,account_id,contract_id,contract_type,symbol,stake,payout,profit,currency,status,opened_at,settled_at,source,strategy_id)
