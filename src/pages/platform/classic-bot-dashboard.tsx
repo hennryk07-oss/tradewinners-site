@@ -41,7 +41,6 @@ export default function ClassicBotDashboard() {
 
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
-  const tokenRef = useRef('');
   const reqRef = useRef(0);
   const metaRef = useRef(new Map<number, Meta>());
   const runningRef = useRef(false);
@@ -61,13 +60,11 @@ export default function ClassicBotDashboard() {
   const settledRef = useRef(0);
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
-  const tradesRef = useRef<Trade[]>([]);
 
   symbolRef.current = symbol;
   stakeRef.current = stake;
   modeRef.current = mode;
   selectedDigitRef.current = selectedDigit;
-  tradesRef.current = trades;
 
   const setStageSafe = (next: Stage) => { stageRef.current = next; setStage(next); };
   const send = useCallback((payload: Record<string, unknown>, meta?: Meta) => {
@@ -115,7 +112,6 @@ export default function ClassicBotDashboard() {
         if (!auth.refresh_token) throw new Error('Deriv session expired. Reconnect and authorize again.');
         auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
-      tokenRef.current = auth.access_token;
       const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
       const preferredId = localStorage.getItem('active_loginid');
       const selected = accounts.find(item => item.account_type === accountMode && item.account_id === preferredId)
@@ -146,6 +142,7 @@ export default function ClassicBotDashboard() {
         if (msg.error) {
           metaRef.current.delete(req);
           if (meta?.type === 'proposal') {
+            stopActionTimer();
             pendingDigitRef.current = null;
             setStageSafe('scanning');
             setStatus('Deriv rejected the quote. Waiting for a new qualified tick.');
@@ -363,6 +360,7 @@ export default function ClassicBotDashboard() {
   const wins = trades.filter(item => item.status === 'WON').length;
   const losses = trades.filter(item => item.status === 'LOST').length;
   const progress = Math.min(5, settled);
+  const controlsLocked = running || stage === 'proposal' || stage === 'buy' || !!activeContractRef.current || pendingBuyRef.current !== null;
 
   return <main className="classic-bot">
     <header className="classic-bot__top">
@@ -380,14 +378,14 @@ export default function ClassicBotDashboard() {
     <section className="classic-bot__panel classic-bot__settings">
       <div className="classic-bot__section-title"><div><small>SESSION SETTINGS</small><h2>Configure your trade</h2></div><span>MINIMUM STAKE 0.35 {currency}</span></div>
       <div className="classic-bot__fields">
-        <label>ACCOUNT MODE<select value={accountMode} disabled={running || connecting || connected || !!activeContractRef.current} onChange={event => setAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
-        <label>VOLATILITY MARKET<select value={symbol} disabled={running || !!activeContractRef.current} onChange={event => changeMarket(event.target.value)}>{MARKETS.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
-        <label>TRADE MODE<select value={mode} disabled={running || !!activeContractRef.current} onChange={event => setMode(event.target.value as Mode)}><option value="digit-match">Digit Match</option><option value="odd-only">Odd-only</option></select></label>
-        {mode === 'digit-match' ? <label>SELECT DIGIT<select value={selectedDigit} disabled={running || !!activeContractRef.current} onChange={event => setSelectedDigit(Number(event.target.value))}>{Array.from({length:10},(_,i)=><option key={i} value={i}>{i}</option>)}</select></label> : <label>ODD DIGITS<input value="1 · 3 · 5 · 7 · 9" readOnly /></label>}
-        <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={running || !!activeContractRef.current} onChange={event => setStake(event.target.value)} /></label>
+        <label>ACCOUNT MODE<select value={accountMode} disabled={running || connecting || connected || !!activeContractRef.current || pendingBuyRef.current !== null} onChange={event => setAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
+        <label>VOLATILITY MARKET<select value={symbol} disabled={controlsLocked} onChange={event => changeMarket(event.target.value)}>{MARKETS.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
+        <label>TRADE MODE<select value={mode} disabled={controlsLocked} onChange={event => setMode(event.target.value as Mode)}><option value="digit-match">Digit Match</option><option value="odd-only">Odd-only</option></select></label>
+        {mode === 'digit-match' ? <label>SELECT DIGIT<select value={selectedDigit} disabled={controlsLocked} onChange={event => setSelectedDigit(Number(event.target.value))}>{Array.from({length:10},(_,i)=><option key={i} value={i}>{i}</option>)}</select></label> : <label>ODD DIGITS<input value="1 · 3 · 5 · 7 · 9" readOnly /></label>}
+        <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={event => setStake(event.target.value)} /></label>
       </div>
       <div className="classic-bot__actions">
-        {!connected ? <button className="is-primary" onClick={() => void connect()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button> : <button className="is-primary" onClick={start} disabled={running || stage === 'complete' || !contractsReady}>{running ? 'SESSION RUNNING' : 'START SESSION'}</button>}
+        {!connected ? <button className="is-primary" onClick={() => void connect()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button> : <button className="is-primary" onClick={start} disabled={running || controlsLocked && !running || stage === 'complete' || !contractsReady}>{running ? 'SESSION RUNNING' : 'START SESSION'}</button>}
         <button className="is-stop" onClick={stop} disabled={!running}>STOP</button>
         <button className="is-secondary" onClick={tradeAgain} disabled={settled < 5 || !!activeContractRef.current || uncertainRef.current}>TRADE AGAIN</button>
       </div>
