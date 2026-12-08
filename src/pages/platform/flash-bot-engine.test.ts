@@ -45,6 +45,7 @@ describe('Flash Bot Digit Match engine', () => {
   test('validates minimum stake and available balance', () => {
     expect(canStartFlashSession(0.35, 10, 'USD').valid).toBe(true);
     expect(canStartFlashSession(0.34, 10, 'USD').valid).toBe(false);
+    expect(canStartFlashSession(3484.01, 4000, 'USD').valid).toBe(false);
     expect(canStartFlashSession(1, 0.5, 'USD').valid).toBe(false);
   });
 });
