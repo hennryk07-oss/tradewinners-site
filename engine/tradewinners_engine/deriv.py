@@ -415,11 +415,19 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
             balance = float(balance_data.get("balance", 0))
             if not math.isfinite(balance) or balance <= 0:
                 raise DerivConnectionError("The selected account has no available balance.")
-            await ws.send(json.dumps(proposal_payload(
+            await ws.send(json.dumps({"portfolio": 1, "req_id": 2}))
+            portfolio_message = await _receive_req(ws, 2)
+            portfolio_data = portfolio_message.get("portfolio", {})
+            if not isinstance(portfolio_data, dict) or not isinstance(portfolio_data.get("contracts"), list):
+                raise DerivConnectionError("Deriv did not return a verifiable open-contract portfolio.")
+            open_contracts = portfolio_data.get("contracts", [])
+            proposal_request = proposal_payload(
                 symbol=symbol, contract_type=contract_type, stake=stake,
                 currency=currency, duration=duration, duration_unit=duration_unit, barrier=barrier,
-            )))
-            proposal_message = await _receive_req(ws, 2)
+            )
+            proposal_request["req_id"] = 3
+            await ws.send(json.dumps(proposal_request))
+            proposal_message = await _receive_req(ws, 3)
             quote = proposal_message.get("proposal", {})
             proposal_id = quote.get("id")
             ask_price = quote.get("ask_price")
@@ -430,7 +438,7 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
             if float(ask_price) > balance:
                 raise DerivConnectionError("The fresh proposal price exceeds the selected account balance.")
             snapshot = {"account_id": account_id, "account_type": account_type,
-                        "currency": currency, "balance": balance,
+                        "currency": currency, "balance": balance, "open_contract_count": len(open_contracts),
                         "proposal": {"id": str(proposal_id), "ask_price": float(ask_price),
                                      "payout": quote.get("payout"), "symbol": symbol,
                                      "contract_type": contract_type, "stake": stake,
@@ -442,8 +450,8 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
                         "message": "This idempotency key already has a journaled order; no second BUY was sent."}
             order_id = claim["order_id"]
             try:
-                await ws.send(json.dumps({"buy": str(proposal_id), "price": float(ask_price), "req_id": 3}))
-                buy_message = await _receive_req(ws, 3)
+                await ws.send(json.dumps({"buy": str(proposal_id), "price": float(ask_price), "req_id": 4}))
+                buy_message = await _receive_req(ws, 4)
                 buy = buy_message.get("buy", {})
                 contract_id = buy.get("contract_id")
                 if not contract_id:
