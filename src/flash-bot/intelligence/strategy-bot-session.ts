@@ -748,7 +748,7 @@ export class StrategyBotSession {
                 if (!signalDirection || (this.riseFallNextDirection && signalDirection !== this.riseFallNextDirection)) {
                     throw new Error('Flash AI direction lock: waiting for a fresh candle that confirms the required CALL/PUT direction.');
                 }
-                if (requests.length !== 1 || !market.availableContracts.includes(this.riseFallNextDirection) ||
+                if (requests.length !== 1 || !market.availableContracts.includes(signalDirection) ||
                     Number(requests[0].duration) !== 1 || requests[0].duration_unit !== 't') {
                     throw new Error('Flash AI direction lock: the switched CALL/PUT contract must be Deriv-verified and exactly one tick. No order was submitted.');
                 }
