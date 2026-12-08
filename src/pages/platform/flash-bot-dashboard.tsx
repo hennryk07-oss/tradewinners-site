@@ -178,6 +178,7 @@ export default function FlashBotDashboard() {
           }
         } catch { /* The Python order ledger remains authoritative. */ }
         setNeedsReconciliation(false);
+        send({ portfolio: 1 }, { type: 'portfolio' });
         const complete = data.session.status === 'COMPLETE' || settledCountRef.current >= FLASH_BOT_MAX_TRADES;
         persistSessionState(complete);
         if (complete) {
@@ -211,7 +212,7 @@ export default function FlashBotDashboard() {
         setStageSafe('idle');
       }
     }
-  }, [apiPost, stopNewTrades]);
+  }, [apiPost, send, stopNewTrades]);
 
   const executeFlashTrade = useCallback(async (signal: DigitMatchSignal) => {
     const latest = latestTickRef.current;
