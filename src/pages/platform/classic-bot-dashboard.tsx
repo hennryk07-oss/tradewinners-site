@@ -17,7 +17,9 @@ const selectOddDigitPrediction = (history: number[]) => {
   const sample = history.slice(-50);
   const counts = new Map(odd.map(digit => [digit, sample.filter(value => value === digit).length]));
   const lastSeen = new Map(odd.map(digit => [digit, sample.lastIndexOf(digit)]));
-  return odd.slice().sort((a,b) => (counts.get(a)! - counts.get(b)!) || (lastSeen.get(a)! - lastSeen.get(b)!))[0];
+  const eligible = odd.filter(digit => counts.get(digit)! > 0);
+  if (!eligible.length) return null;
+  return eligible.sort((a,b) => (counts.get(a)! - counts.get(b)!) || (lastSeen.get(a)! - lastSeen.get(b)!))[0];
 };
 
 const lastDigit = (quote: number, pip: number) => {
@@ -412,7 +414,6 @@ export default function ClassicBotDashboard() {
   const lastTrade = trades[0] || null;
   const prediction = pendingDigitRef.current ?? lastTrade?.digit ?? predictedDigitRef.current;
   const resultLabel = lastTrade ? (lastTrade.status === 'OPEN' ? 'Pending' : lastTrade.status) : '—';
-  const lastProfit = lastTrade?.profit ?? 0;
 
   return <main className="classic-bot">
     <section className="classic-bot__screen">
