@@ -206,7 +206,7 @@ export default function ClassicBotDashboard() {
           const available = msg.contracts_for?.available || [];
           const contractTypes = available.map((item: any) => String(item.contract_type || '')).filter(Boolean);
           setAvailableContracts(contractTypes);
-          setStatus(contractTypes.includes('DIGITODD') ? 'Digit Odd is available. Hidden Sniper Target Analysis is restricted to the DIGITODD contract.' : 'Digit Odd is not available for this market. No trades will be placed.');
+          setStatus(contractTypes.includes('DIGITODD') ? 'Digit Odd is available. Only DIGITODD contracts can be purchased.' : 'Digit Odd is not available for this market. No trades will be placed.');
         }
         if (msg.msg_type === 'history' && msg.history && Array.isArray(msg.history.prices) && Array.isArray(msg.history.times)) {
           const prices = msg.history.prices;
@@ -247,7 +247,7 @@ export default function ClassicBotDashboard() {
           predictedDigitRef.current = prediction;
           setAiPrediction(prediction);
           const contractType = 'DIGITODD';
-          setStatus('Sniper Target Analysis: DIGITODD · ' + (signal.oddRate * 100).toFixed(1) + '% odd outcomes in the 200-tick window · requesting live Digit Odd quote.');
+          setStatus('Qualified DIGITODD entry · ' + (signal.oddRate * 100).toFixed(1) + '% odd outcomes in the 200-tick window · requesting live Digit Odd quote.');
           setStageSafe('proposal');
           const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
           const proposalReq = send(proposalPayload, { type: 'proposal', target: prediction, contractType, requestedAt: Date.now(), signalEpoch: epoch });
@@ -427,7 +427,7 @@ export default function ClassicBotDashboard() {
     predictedDigitRef.current = null;
     pendingTargetRef.current = null;
     setAiPrediction(null);
-    setStatus('Searching... Sniper Target Analysis is checking live parity windows for a qualified Digit Odd entry. Scan ends automatically after 30 seconds if no signal qualifies.');
+    setStatus('Searching... checking live parity windows for a qualified Digit Odd entry. Scan ends automatically after 30 seconds if no signal qualifies.');
     armScanWindow();
   };
 
