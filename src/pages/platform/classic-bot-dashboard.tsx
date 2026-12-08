@@ -47,6 +47,8 @@ export default function ClassicBotDashboard() {
   const [error, setError] = useState('');
   const [trades, setTrades] = useState<Trade[]>([]);
   const [sessionNet, setSessionNet] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activityView, setActivityView] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
@@ -354,6 +356,8 @@ export default function ClassicBotDashboard() {
     if (settledRef.current >= 5) { setError('This five-trade session is complete. Choose Trade Again to begin a new session.'); return; }
     lastEpochRef.current = null;
     runningRef.current = true;
+    setActivityView(true);
+    setSettingsOpen(false);
     setRunning(true);
     setStageSafe('scanning');
     digitHistoryRef.current = [];
@@ -367,6 +371,7 @@ export default function ClassicBotDashboard() {
     settledRef.current = 0;
     setTrades([]);
     setSessionNet(0);
+    setActivityView(false);
     setError('');
     setStageSafe('idle');
     setStatus('New five-trade session ready. Press Start when you are ready.');
@@ -415,50 +420,14 @@ export default function ClassicBotDashboard() {
   const prediction = pendingDigitRef.current ?? lastTrade?.digit ?? predictedDigitRef.current;
   const resultLabel = lastTrade ? (lastTrade.status === 'OPEN' ? 'Pending' : lastTrade.status) : '—';
 
-  return <main className="classic-bot">
-    <section className="classic-bot__screen">
-      <header className="classic-bot__screen-head">
-        <h1>CLASSIC BOT</h1>
-        <span>Stake: {Number(stake || 0).toFixed(2)} {currency}</span>
-      </header>
-      <div className="classic-bot__settings">
-        <label>Market
-          <select value={symbol} disabled={controlsLocked} onChange={event => changeMarket(event.target.value)}>{MARKETS.map(item => <option key={item} value={item}>{item.replace('R_', 'Volatility ') + (item.endsWith('V') ? ' Index' : ' Index')}</option>)}</select>
-        </label>
-        <label>Stake ({currency})
-          <input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={event => setStake(event.target.value)} />
-        </label>
-        <label>Account
-          <select value={accountMode} disabled={running || connecting || connected || !!activeContractRef.current || pendingBuyRef.current !== null} onChange={event => setAccountMode(event.target.value as 'demo' | 'real')}>
-            <option value="demo">Demo</option><option value="real">Real</option>
-          </select>
-        </label>
-      </div>
-      <div className="classic-bot__readout">
-        <div><span>Market:</span><strong>{symbol.replace('R_', 'Volatility ') + ' Index'}</strong></div>
-        <div><span>Trade Type:</span><strong>Digit Match</strong></div>
-        <div><span>Prediction:</span><strong>{prediction === null ? '—' : prediction}</strong></div>
-        <div><span>Result:</span><strong className={lastTrade?.status === 'WON' ? 'is-win' : lastTrade?.status === 'LOST' ? 'is-loss' : ''}>{resultLabel}</strong></div>
-        <div><span>Profit:</span><strong className={lastTrade?.profit === undefined || lastTrade?.profit === null ? '' : lastTrade.profit >= 0 ? 'is-win' : 'is-loss'}>{lastTrade?.profit === undefined || lastTrade?.profit === null ? '0.00' : money(lastTrade.profit,currency)}</strong></div>
-        <div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet >= 0 ? 'is-win' : 'is-loss'}>{money(sessionNet,currency)}</strong></div>
-      </div>
-      <div className="classic-bot__signal">
-        <div><span>Signal progress</span><strong>{progress}/5</strong></div>
-        <div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}} /></div>
-      </div>
-      <div className="classic-bot__controls">
-        {!connected ? <button className="is-primary" onClick={() => void connect()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button> : <button className="is-primary" onClick={start} disabled={running || controlsLocked && !running || stage === 'complete' || !availableContracts.includes('DIGITMATCH')}>{running ? 'SESSION RUNNING' : 'START SESSION'}</button>}
-        <button className="is-stop" onClick={stop} disabled={!running}>STOP</button>
-        <button className="is-secondary" onClick={tradeAgain} disabled={settled < 5 || !!activeContractRef.current || uncertainRef.current}>TRADE AGAIN</button>
-        {uncertainRef.current && <button className="is-secondary" onClick={reconcile} disabled={!connected || reconciling}>{reconciling ? 'CHECKING…' : 'RECONCILE'}</button>}
-        {stage === 'complete' && <button className="is-secondary" onClick={() => { setStageSafe('idle'); setStatus('Session closed.'); }}>DONE</button>}
-      </div>
-      {error && <p className="classic-bot__error" role="alert">{error}</p>}
-      <p className="classic-bot__status" aria-live="polite">{status}</p>
-      <footer className="classic-bot__screen-foot">
-        <span>{connected ? 'DERIV CONNECTED' : 'NOT CONNECTED'} · {account?.account_id || 'ACCOUNT NOT LINKED'}</span>
-        <span>{balance === null ? 'Balance —' : balance.toFixed(2)+' '+currency}</span>
-      </footer>
-    </section>
-  </main>;
+  return <main className="classic-bot"><section className="classic-bot__screen">
+<header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
+{!activityView ? <section className="classic-bot__welcome"><p>SEVEN 7 · ODD DIGIT MATCH</p><h2>CLASSIC BOT</h2><span>AI-selected odd digits only · 5-trade session</span><strong>Stake: {Number(stake||0).toFixed(2)} {currency}</strong><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'} · {accountMode.toUpperCase()}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
+<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Match</strong></div><div><span>Prediction:</span><strong>{prediction===null?'—':prediction}</strong></div><div><span>Result:</span><strong>{resultLabel}</strong></div><div><span>Profit:</span><strong>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong>{money(sessionNet,currency)}</strong></div></div>
+<div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
+<div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:stage!=='complete'?<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITMATCH')}>START</button>:<><button className="is-secondary" onClick={tradeAgain}>TRADE AGAIN</button><button className="is-secondary" onClick={()=>{setStageSafe('idle');setActivityView(false);setStatus('Session closed.');}}>DONE</button></>}{uncertainRef.current&&<button onClick={reconcile}>RECONCILE</button>}</div>
+{error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span>{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</span></footer>
+</>}
+{settingsOpen&&<div className="classic-bot__settings-backdrop"><section className="classic-bot__settings-dialog"><header><h2>SETTINGS</h2><button onClick={()=>setSettingsOpen(false)}>×</button></header><label>MARKET<select value={symbol} disabled={controlsLocked} onChange={e=>changeMarket(e.target.value)}>{MARKETS.map(item=><option key={item} value={item}>{item.replace('R_','Volatility ')+' Index'}</option>)}</select></label><label>STAKE AMOUNT ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={e=>setStake(e.target.value)}/><small>Minimum stake: 0.35 {currency}</small></label><label>ACCOUNT<select value={accountMode} disabled={running||connecting||connected} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>{!connected?<button className="classic-bot__connect" onClick={()=>void connect()} disabled={connecting}>{connecting?'CONNECTING…':'CONNECT DERIV'}</button>:<p>● CONNECTED · {account?.account_id}</p>}<button className="classic-bot__save" onClick={()=>{setSettingsOpen(false);setError('');}}>SAVE SETTINGS</button></section></div>}
+</section></main>;
 }
