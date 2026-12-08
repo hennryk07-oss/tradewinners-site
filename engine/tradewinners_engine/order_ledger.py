@@ -509,7 +509,7 @@ class OrderLedger:
             result["orders"] = [
                 dict(item) for item in conn.execute(
                     """SELECT so.order_id,so.trade_number,so.digit,so.status,so.profit,so.outcome,so.created_at,so.settled_at,
-                              o.contract_id,o.symbol,o.contract_type,o.stake
+                              o.contract_id,o.symbol,o.contract_type,o.stake,o.status AS order_status
                        FROM flash_bot_session_orders so JOIN orders o ON o.order_id=so.order_id
                        WHERE so.session_id=? ORDER BY so.trade_number,so.created_at""",
                     (session_id,),
@@ -578,6 +578,11 @@ class OrderLedger:
             raise ValueError("A verified finite broker profit is required.")
         outcome = str(result.get("status") or "sold")[:24]
         now = _now()
+        broker_time = result.get('sell_time') or result.get('date_expiry')
+        try:
+            settled_at = datetime.fromtimestamp(float(broker_time), timezone.utc).isoformat() if broker_time is not None else now
+        except (TypeError, ValueError, OverflowError):
+            settled_at = now
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
@@ -593,7 +598,7 @@ class OrderLedger:
                     raise ValueError("Flash Bot order is not eligible for settlement.")
                 conn.execute(
                     "UPDATE flash_bot_session_orders SET status='SETTLED',profit=?,outcome=?,settled_at=? WHERE order_id=?",
-                    (float(profit), outcome, now, order_id),
+                    (float(profit), outcome, settled_at, order_id),
                 )
                 session = conn.execute("SELECT * FROM flash_bot_sessions WHERE session_id=?", (session_id,)).fetchone()
                 settled_count = int(session["settled_count"]) + 1
