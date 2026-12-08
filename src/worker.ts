@@ -488,6 +488,12 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
       !Number.isInteger(body.expected_spot_epoch) || body.expected_spot_epoch <= 0 ||
       !Number.isInteger(body.observations) || body.observations < 300 || body.observations > 500 ||
       !Number.isInteger(body.hits) || body.hits < 0 || body.hits > body.observations ||
+      !Array.isArray(body.history_digits) || body.history_digits.length !== body.observations ||
+      !body.history_digits.every((digit: unknown) => Number.isInteger(digit) && Number(digit) >= 0 && Number(digit) <= 9) ||
+      !Array.isArray(body.history_epochs) || body.history_epochs.length !== body.observations ||
+      !body.history_epochs.every((epoch: unknown) => Number.isInteger(epoch) && Number(epoch) > 0) ||
+      body.history_epochs[body.history_epochs.length - 1] !== body.expected_spot_epoch ||
+      body.history_epochs.some((epoch: number, index: number, all: number[]) => index > 0 && epoch <= all[index - 1]) ||
       typeof body.idempotency_key !== 'string' || !/^[A-Za-z0-9_-]{12,128}$/.test(body.idempotency_key) ||
       typeof body.signal_id !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(body.signal_id))) {
   return json({ error: 'Invalid Flash Bot signal or execution request.' }, 400);
