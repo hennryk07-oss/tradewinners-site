@@ -1,4 +1,5 @@
 import type { TickSample } from '../engine';
+import { FLASH_BOT_ALLOWED_DIGITS, isAllowedDigit, type FlashBotAllowedDigit } from './allowed-digit-policy';
 import { evaluateBackgroundLayers, type BackgroundLayerInput, type BackgroundLayerResult } from './background-analysis-layers';
 
 export type DigitMatchProposal = {
@@ -47,8 +48,8 @@ export type DigitMatchEngineInput = {
     nowEpoch?: number;
 };
 
-export type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-const DIGITS: readonly Digit[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+export type Digit = FlashBotAllowedDigit;
+const DIGITS: readonly Digit[] = FLASH_BOT_ALLOWED_DIGITS;
 const MINIMUM_SAMPLES = 200;
 
 /** Quote precision is derived from the market's pip step, not hard-coded. */
@@ -159,6 +160,8 @@ export function evaluateDigitMatchCandidates(input: DigitMatchEngineInput): Digi
     const training = samples.slice(0, split);
     const now = input.nowEpoch ?? Math.floor(Date.now() / 1000);
     for (const digit of DIGITS) {
+        // Defense in depth: candidate generation must never include 0 or 1.
+        if (!isAllowedDigit(digit)) { rejected.push({ digit, reason: 'Digit is prohibited by the SEVEN 7 FLASH BOT policy.' }); continue; }
         const proposal = input.proposals[digit];
         if (!proposal) { rejected.push({ digit, reason: 'No fresh Digit Match proposal for this digit.' }); continue; }
         const cost = Number(proposal.ask_price), payout = Number(proposal.payout);
@@ -211,7 +214,7 @@ export function buildDigitMatchProposalRequests(input: { symbol: string; stake: 
     if (!/^[A-Z0-9_]+$/.test(input.symbol)) throw new Error('A valid Deriv market symbol is required.');
     if (!Number.isFinite(input.stake) || input.stake <= 0) throw new Error('A positive fixed stake is required.');
     if (!/^[A-Z]{3}$/.test(input.currency)) throw new Error('A valid account currency is required.');
-    return DIGITS.map(digit => ({
+    return DIGITS.filter(isAllowedDigit).map(digit => ({
         proposal: 1, amount: input.stake, basis: 'stake', contract_type: 'DIGITMATCH',
         currency: input.currency, duration: 1, duration_unit: 't',
         underlying_symbol: input.symbol, barrier: String(digit), subscribe: 1,
