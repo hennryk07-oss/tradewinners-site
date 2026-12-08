@@ -588,7 +588,7 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
     try {
      const stopUrl = new URL(upstreamUrl.toString());
      stopUrl.pathname = stopUrl.pathname.replace(/\/start$/, '/stop');
-     await fetch(stopUrl.toString(), { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY }, body: JSON.stringify({ session_id: sessionId, account_id: verified.account_id, symbol: body.symbol, stake: Number(body.stake), access_token: derivToken }), signal: AbortSignal.timeout(10000) });
+     await fetch(stopUrl.toString(), { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY }, body: JSON.stringify({ session_id: sessionId, account_id: verified.account_id, symbol: body.symbol, stake: Number(body.stake), access_token: derivToken, app_id: FLASH_BOT_DERIV_APP_ID }), signal: AbortSignal.timeout(10000) });
     } catch { /* Session remains locked in the Python ledger until reconciled. */ }
     return json({ error: 'Flash Bot could not safely save its encrypted server session. No trading session was released to the browser.' }, 503);
    }
