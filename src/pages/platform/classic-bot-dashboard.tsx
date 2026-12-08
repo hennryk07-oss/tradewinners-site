@@ -226,8 +226,11 @@ export default function ClassicBotDashboard() {
           }
           pendingProposalRef.current = proposal;
           setStageSafe('buy');
+          const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
+          localStorage.setItem(lockKey + ':pending', '1');
           const buyReq = send({ buy: proposal.id, price: ask }, { type: 'buy', digit, contractType: meta.contractType || 'DIGITMATCH' });
           if (buyReq === null) {
+            localStorage.removeItem(lockKey + ':pending');
             pause('Could not send the BUY request. No automatic retry was attempted.');
             return;
           }
@@ -248,6 +251,9 @@ export default function ClassicBotDashboard() {
             return;
           }
           activeContractRef.current = String(id);
+          const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
+          localStorage.removeItem(lockKey + ':pending');
+          localStorage.setItem(lockKey + ':open', String(id));
           setTrades(old => [{ id: String(id), digit, contractType: meta.contractType || 'DIGITMATCH', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN' as const, time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
           setStageSafe('contract');
           setStatus((meta.contractType || 'DIGITMATCH') + (meta.contractType === 'DIGITODD' ? ' odd-only contract' : ' ' + digit) + ' purchased and confirmed. Monitoring settlement.');
@@ -269,6 +275,8 @@ export default function ClassicBotDashboard() {
           const result: Trade['status'] = won ? 'WON' : lost ? 'LOST' : profit >= 0 ? 'WON' : 'LOST';
           const id = activeContractRef.current;
           activeContractRef.current = null;
+          const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
+          localStorage.removeItem(lockKey + ':open');
           pendingProposalRef.current = null;
           settledRef.current += 1;
           setTrades(old => old.map(item => item.id === id ? { ...item, profit, status: result } : item));
