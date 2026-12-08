@@ -27,11 +27,11 @@ export default function ClassicBotDashboard() {
   const [connecting, setConnecting] = useState(false);
   const [availableContracts, setAvailableContracts] = useState<string[]>([]);
   const [reconciling, setReconciling] = useState(false);
-  const [balance, setBalance] = useState<'ODD' | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
   const [currency, setCurrency] = useState('USD');
   const [quote, setQuote] = useState('—');
   const [liveDigit, setLiveDigit] = useState<number | null>(null);
-  const [aiPrediction, setAiPrediction] = useState<number | null>(null);
+  const [aiPrediction, setAiPrediction] = useState<'ODD' | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState('Connect Deriv to prepare your Classic Bot session.');
