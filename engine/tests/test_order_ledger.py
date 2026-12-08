@@ -440,7 +440,7 @@ def test_flash_bot_session_counts_only_verified_settlements_and_stops_at_five(tm
             proposal_id=f"proposal-{trade_number}",
         ))
         assert created
-        ledger.prepare_flash_session_order("flash-session-0001", trade_number, order["order_id"])
+        ledger.prepare_flash_session_order("flash-session-0001", trade_number, order["order_id"], 7)
         ledger.claim_submission(order["order_id"])
         ledger.record_open(order["order_id"], f"contract-{trade_number}")
         ledger.update_flash_session_order("flash-session-0001", order["order_id"], "OPEN")
@@ -462,11 +462,11 @@ def test_flash_bot_session_blocks_overlapping_orders_and_is_idempotent(tmp_path)
         signal_id="flash-session-0002:1", symbol="1HZ10V", contract_type="DIGITMATCH",
         stake=0.35, proposal_id="proposal-open",
     ))
-    ledger.prepare_flash_session_order("flash-session-0002", 1, order["order_id"])
+    ledger.prepare_flash_session_order("flash-session-0002", 1, order["order_id"], 3)
     with pytest.raises(ValueError, match="pending or unresolved"):
         other, _ = ledger.prepare(intent(
             account_id="CR12345", account_type="demo", idempotency_key="flash-order-open-02",
             signal_id="flash-session-0002:1:retry", symbol="1HZ10V", contract_type="DIGITMATCH",
             stake=0.35, proposal_id="proposal-open-2",
         ))
-        ledger.prepare_flash_session_order("flash-session-0002", 1, other["order_id"])
+        ledger.prepare_flash_session_order("flash-session-0002", 1, other["order_id"], 3)
