@@ -299,7 +299,10 @@ export class StrategyMarketScanner {
                     market.reason = 'Deriv did not return this underlying market as active.';
                     return;
                 }
-                market.pipSize = decimalPlacesFromStep(actual.pip_size);
+                // Deriv active_symbols publishes the quote increment as `pip` (for example 0.01).
+                // `pip_size` is accepted as a compatibility alias, but is not the
+                // authoritative active_symbols field. Convert the increment to decimals.
+                market.pipSize = decimalPlacesFromStep(actual.pip ?? actual.pip_size);
                 market.connection = 'VERIFYING';
                 this.requestContractAvailability(symbol, send, now);
                 if (this.strategyId === 'over2') {
