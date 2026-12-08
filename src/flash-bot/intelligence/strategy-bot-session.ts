@@ -260,7 +260,7 @@ export class StrategyBotSession {
 
     /** Start the read-only volatility price tape before the user starts automation. */
     startMarketFeed(): void {
-        if (!this.connected || this.strategyId !== 'over2') return;
+        if (!this.connected) return;
         this.scanner.start(this.send);
         this.publish();
     }

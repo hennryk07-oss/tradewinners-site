@@ -30,6 +30,16 @@ const makeStableRiseFallPrices = (): number[] => {
 };
 
 describe('StrategyBotSession account-mode execution guard', () => {
+    it('starts the read-only 13-market price feed for Flash AI CALL/PUT while the bot is stopped', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('rise-fall', socket, () => undefined, 'CR-DEMO-FLASH-FEED');
+        session.setConnected(true);
+        session.startMarketFeed();
+        expect(sent).toContainEqual(expect.objectContaining({ active_symbols: 'full' }));
+        expect(sent.some(item => item.ticks || item.ticks_history)).toBe(false);
+        session.stop();
+    });
+
     it('accepts only digit 8 as Flash AI entry confirmation', () => {
         expect(isFlashOver2TriggerDigit(8)).toBe(true);
     });
