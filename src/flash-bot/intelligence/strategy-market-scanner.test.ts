@@ -44,6 +44,38 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         });
     });
 
+    it('uses Deriv active_symbols.pip to initialize quote precision across volatility indices', () => {
+        const scanner = new StrategyMarketScanner('rise-fall', ['R_10', '1HZ10V'], 1);
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [
+                { underlying_symbol: 'R_10', pip: 0.01 },
+                { underlying_symbol: '1HZ10V', pip: 0.001 },
+            ] }, send);
+        const requests = sent.filter(item => item.contracts_for);
+        expect(requests.map(item => item.contracts_for)).toEqual(['R_10', '1HZ10V']);
+        requests.forEach(request => scanner.handleMessage({
+            msg_type: 'contracts_for', req_id: request.req_id,
+            contracts_for: { available: [
+                { contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'PUT', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] },
+        }, send));
+        expect(sent.some(item => item.ticks_history === 'R_10')).toBe(true);
+        expect(sent.some(item => item.ticks_history === '1HZ10V')).toBe(true);
+        expect(sent.some(item => item.ticks === 'R_10')).toBe(true);
+        expect(sent.some(item => item.ticks === '1HZ10V')).toBe(true);
+        scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'r10' },
+            tick: { symbol: 'R_10', quote: 100.27, epoch: 10, pip_size: 2 } }, send);
+        scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'hz10' },
+            tick: { symbol: '1HZ10V', quote: 100.271, epoch: 11, pip_size: 3 } }, send);
+        expect(scanner.snapshot().map(item => item.connection)).toEqual(['SUBSCRIBED', 'SUBSCRIBED']);
+        expect(scanner.snapshot().map(item => item.sampleCount)).toEqual([1, 1]);
+    });
+
     it('discovers markets without hard-coding DIGITOVER and verifies parity contract types independently', () => {
         const { scanner, sent, send } = setup('parity', 1);
         expect(sent.find(item => item.active_symbols)).toEqual(expect.objectContaining({ active_symbols: 'full' }));
