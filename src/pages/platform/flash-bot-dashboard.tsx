@@ -561,7 +561,7 @@ export default function FlashBotDashboard() {
   };
 
   const resumeSession = () => {
-    if (!connected || !portfolioReady || !digitMatchAvailable || activeContractRef.current) {
+    if (!connected || !portfolioReady || !digitMatchAvailable || activeContractRef.current || needsReconciliation) {
       setError('Reconnect and verify the account, market and any open contract before resuming.');
       return;
     }
@@ -659,6 +659,9 @@ export default function FlashBotDashboard() {
       <div className="flash-bot-progress"><div className="flash-bot-progress-label"><span>Signal progress</span><strong>{trades.length}/{FLASH_BOT_MAX_TRADES}</strong></div><div className="flash-bot-progress-track"><span style={{ width: progress + '%' }}/></div></div>
       <div className="flash-bot-live-line"><i className={running ? 'is-live' : ''}/><span>{status}</span></div>
       {error && <p className="flash-bot-error" role="alert">{error}</p>}
+      {!connected && <button className="flash-bot-connect" onClick={() => void connect()} disabled={connecting}>{connecting ? 'CONNECTING…' : 'RECONNECT DERIV'}</button>}
+      {connected && !portfolioReady && <button className="flash-bot-secondary" onClick={checkDerivPortfolio}>CHECK DERIV OPEN CONTRACTS</button>}
+      {needsReconciliation && portfolioReady && <button className="flash-bot-secondary" onClick={clearReconciliationLock}>I CHECKED DERIV HISTORY — CLEAR SAFETY LOCK</button>}
       <button className="flash-bot-stop" onClick={stopSession} disabled={!running && !activeContractRef.current}>STOP SESSION</button>
       {!running && !activeContractRef.current && trades.length > 0 && trades.length < FLASH_BOT_MAX_TRADES && <button className="flash-bot-primary" onClick={resumeSession}>RESUME SESSION</button>
       <div className="flash-bot-history"><h2>Session trades</h2>{trades.map((trade, index) => <div key={trade.contractId}><span>Trade {index + 1} · Digit {trade.digit}</span><b className={trade.profit >= 0 ? 'is-win' : 'is-loss'}>{money(trade.profit, currency)}</b></div>)}</div>
