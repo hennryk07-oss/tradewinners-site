@@ -339,6 +339,32 @@ async def fetch_deriv_reconciliation_preview(*, access_token: str, account_id: s
         raise DerivConnectionError("Deriv reconciliation data could not be retrieved. Reconnect and retry.") from None
 
 
+
+async def inspect_flash_bot_account(*, access_token: str, account_id: str, app_id: str,
+                                    account_type: str, symbol: str, stake: float) -> dict[str, Any]:
+    """Read-only Flash Bot readiness check: account, balance, open portfolio and Digit Match quote."""
+    account = await inspect_deriv_account(
+        access_token=access_token, account_id=account_id, app_id=app_id,
+        symbol=symbol, contract_type="DIGITMATCH", stake=stake,
+        duration=1, duration_unit="t", barrier=0, account_type=account_type,
+    )
+    if float(account.get("balance", 0)) < stake:
+        raise DerivConnectionError("The selected Deriv balance is below the Flash Bot fixed stake.")
+    broker = await fetch_deriv_reconciliation_preview(
+        access_token=access_token, account_id=account_id, app_id=app_id,
+        account_type=account_type, date_from=0, date_to=int(time.time()), max_records=1,
+    )
+    open_contracts = broker.get("open_contracts", [])
+    return {
+        **account,
+        "market_available": True,
+        "digit_match_available": True,
+        "open_contract_count": len(open_contracts),
+        "open_contracts": open_contracts,
+        "ready": len(open_contracts) == 0,
+    }
+
+
 async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str,
                                account_type: str, symbol: str, contract_type: str,
                                stake: float, duration: int, duration_unit: str,
