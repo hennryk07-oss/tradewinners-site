@@ -212,6 +212,9 @@ async def monitor_deriv_contract(*, access_token: str, account_id: str, app_id: 
                 "payout": contract.get("payout"),
                 "buy_price": contract.get("buy_price"),
                 "sell_price": contract.get("sell_price"),
+                "purchase_time": contract.get("purchase_time"),
+                "sell_time": contract.get("sell_time"),
+                "date_expiry": contract.get("date_expiry"),
                 "currency": contract.get("currency"),
             }
     except DerivConnectionError:
@@ -339,6 +342,32 @@ async def fetch_deriv_reconciliation_preview(*, access_token: str, account_id: s
         raise DerivConnectionError("Deriv reconciliation data could not be retrieved. Reconnect and retry.") from None
 
 
+
+async def inspect_flash_bot_account(*, access_token: str, account_id: str, app_id: str,
+                                    account_type: str, symbol: str, stake: float) -> dict[str, Any]:
+    """Read-only Flash Bot readiness check: account, balance, open portfolio and Digit Match quote."""
+    account = await inspect_deriv_account(
+        access_token=access_token, account_id=account_id, app_id=app_id,
+        symbol=symbol, contract_type="DIGITMATCH", stake=stake,
+        duration=1, duration_unit="t", barrier=0, account_type=account_type,
+    )
+    if float(account.get("balance", 0)) < stake:
+        raise DerivConnectionError("The selected Deriv balance is below the Flash Bot fixed stake.")
+    broker = await fetch_deriv_reconciliation_preview(
+        access_token=access_token, account_id=account_id, app_id=app_id,
+        account_type=account_type, date_from=0, date_to=int(time.time()), max_records=1,
+    )
+    open_contracts = broker.get("open_contracts", [])
+    return {
+        **account,
+        "market_available": True,
+        "digit_match_available": True,
+        "open_contract_count": len(open_contracts),
+        "open_contracts": open_contracts,
+        "ready": len(open_contracts) == 0,
+    }
+
+
 async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str,
                                account_type: str, symbol: str, contract_type: str,
                                stake: float, duration: int, duration_unit: str,
@@ -386,11 +415,19 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
             balance = float(balance_data.get("balance", 0))
             if not math.isfinite(balance) or balance <= 0:
                 raise DerivConnectionError("The selected account has no available balance.")
-            await ws.send(json.dumps(proposal_payload(
+            await ws.send(json.dumps({"portfolio": 1, "req_id": 2}))
+            portfolio_message = await _receive_req(ws, 2)
+            portfolio_data = portfolio_message.get("portfolio", {})
+            if not isinstance(portfolio_data, dict) or not isinstance(portfolio_data.get("contracts"), list):
+                raise DerivConnectionError("Deriv did not return a verifiable open-contract portfolio.")
+            open_contracts = portfolio_data.get("contracts", [])
+            proposal_request = proposal_payload(
                 symbol=symbol, contract_type=contract_type, stake=stake,
                 currency=currency, duration=duration, duration_unit=duration_unit, barrier=barrier,
-            )))
-            proposal_message = await _receive_req(ws, 2)
+            )
+            proposal_request["req_id"] = 3
+            await ws.send(json.dumps(proposal_request))
+            proposal_message = await _receive_req(ws, 3)
             quote = proposal_message.get("proposal", {})
             proposal_id = quote.get("id")
             ask_price = quote.get("ask_price")
@@ -401,20 +438,20 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
             if float(ask_price) > balance:
                 raise DerivConnectionError("The fresh proposal price exceeds the selected account balance.")
             snapshot = {"account_id": account_id, "account_type": account_type,
-                        "currency": currency, "balance": balance,
+                        "currency": currency, "balance": balance, "open_contract_count": len(open_contracts),
                         "proposal": {"id": str(proposal_id), "ask_price": float(ask_price),
                                      "payout": quote.get("payout"), "symbol": symbol,
                                      "contract_type": contract_type, "stake": stake,
                                      "duration": duration, "duration_unit": duration_unit,
-                                     "barrier": barrier}}
+                                     "barrier": barrier, "spot_time": quote.get("spot_time")}}
             claim = before_buy(snapshot)
             if not claim.get("submit"):
                 return {"order_submitted": False, "order": claim.get("order"),
                         "message": "This idempotency key already has a journaled order; no second BUY was sent."}
             order_id = claim["order_id"]
             try:
-                await ws.send(json.dumps({"buy": str(proposal_id), "price": float(ask_price), "req_id": 3}))
-                buy_message = await _receive_req(ws, 3)
+                await ws.send(json.dumps({"buy": str(proposal_id), "price": float(ask_price), "req_id": 4}))
+                buy_message = await _receive_req(ws, 4)
                 buy = buy_message.get("buy", {})
                 contract_id = buy.get("contract_id")
                 if not contract_id:
@@ -425,6 +462,7 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
                     "account_id": account_id, "account_type": account_type,
                     "contract_id": str(contract_id), "transaction_id": buy.get("transaction_id"),
                     "buy_price": buy.get("buy_price"), "payout": buy.get("payout"),
+                    "purchase_time": buy.get("purchase_time"),
                     "currency": currency, "proposal": snapshot["proposal"],
                     "message": "Deriv confirmed the BUY. Contract monitoring can now refresh this order.",
                 }
