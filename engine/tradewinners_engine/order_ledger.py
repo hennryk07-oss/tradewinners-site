@@ -517,7 +517,9 @@ class OrderLedger:
             ]
             return result
 
-    def prepare_flash_session_order(self, session_id: str, trade_number: int, order_id: str) -> dict[str, Any]:
+    def prepare_flash_session_order(self, session_id: str, trade_number: int, order_id: str, digit: int) -> dict[str, Any]:
+        if not isinstance(digit, int) or digit < 0 or digit > 9:
+            raise ValueError("Flash Bot prediction digit must be from 0 to 9.")
         now = _now()
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
