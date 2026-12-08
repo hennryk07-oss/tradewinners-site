@@ -50,7 +50,7 @@ export default function ClassicBotDashboard() {
   const symbolRef = useRef(symbol);
   const stakeRef = useRef(stake);
   const digitHistoryRef = useRef<number[]>([]);
-  const predictedDigitRef = useRef<number | null>(null);
+  const predictedDigitRef = useRef<'ODD' | null>(null);
   const lastEpochRef = useRef<number | null>(null);
   const latestTickEpochRef = useRef<number | null>(null);
   const pendingTargetRef = useRef<'ODD' | null>(null);
