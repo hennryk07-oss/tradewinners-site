@@ -4,11 +4,11 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
+from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict, InvalidOrderTransition
 from .integrations import framework_statuses
 from .models import AccountSnapshot, RiskContext, RiskProfile, StakeDecision, StakeRequest
 from .risk import evaluate_stake
-from .deriv import DerivDemoRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, monitor_deriv_contract, execute_deriv_order, DerivConnectionError
+from .deriv import DerivDemoRequest, fetch_deriv_reconciliation_preview, inspect_demo_account, inspect_deriv_account, inspect_flash_bot_account, monitor_deriv_contract, execute_deriv_order, DerivConnectionError
 from .sniper_analysis import analyze_sniper_ticks
 from .orchestrator import TradingOrchestrator
 from .models import SessionState
@@ -452,6 +452,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
 
 class FlashBotSessionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    access_token: SecretStr = Field(min_length=8, max_length=4096)
     session_id: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
     symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
@@ -494,11 +495,18 @@ def _flash_bot_wilson_lower(hits: int, observations: int, z: float = 1.96) -> fl
 
 
 @app.post("/v1/flash-bot/session/{account_type}/{action}", dependencies=[Depends(require_api_key)])
-def update_flash_bot_session(account_type: str, action: str, request: FlashBotSessionRequest):
+async def update_flash_bot_session(account_type: str, action: str, request: FlashBotSessionRequest):
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
     try:
         if action == "start":
+            readiness = await inspect_flash_bot_account(
+                access_token=request.access_token.get_secret_value(), account_id=request.account_id,
+                app_id=settings.deriv_app_id, account_type=account_type,
+                symbol=request.symbol, stake=request.stake,
+            )
+            if not readiness.get("ready"):
+                raise HTTPException(status_code=409, detail="An open Deriv contract must be settled before Flash Bot can start.")
             session = order_ledger.start_flash_session(
                 request.session_id, request.account_id, account_type, request.symbol, request.stake
             )
@@ -510,7 +518,9 @@ def update_flash_bot_session(account_type: str, action: str, request: FlashBotSe
                 raise ValueError("Flash Bot session was not found for this account.")
         else:
             raise HTTPException(status_code=404, detail="Unknown Flash Bot session action.")
-        return {"session": session, "trade_limit": 5, "execution_authority": "python_order_ledger"}
+        return {"session": session, "trade_limit": 5, "execution_authority": "python_order_ledger",
+                "balance": readiness.get("balance") if action == "start" else None,
+                "currency": readiness.get("currency") if action == "start" else None}
     except (ValueError, IdempotencyConflict) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
