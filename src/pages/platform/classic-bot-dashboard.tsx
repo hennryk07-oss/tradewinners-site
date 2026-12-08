@@ -66,6 +66,22 @@ export default function ClassicBotDashboard() {
   const reconnectAttemptsRef = useRef(0);
   const unmountedRef = useRef(false);
   const connectRef = useRef<(() => Promise<void>) | null>(null);
+  const scheduleReconnect = () => {
+    const delays = [1000, 2000, 4000];
+    if (unmountedRef.current || reconnectTimerRef.current !== null) return;
+    const delay = delays[reconnectAttemptsRef.current];
+    if (delay === undefined) {
+      setStatus('Automatic reconnection attempts are exhausted. Reconnect Deriv manually; trading remains paused.');
+      return;
+    }
+    reconnectTimerRef.current = window.setTimeout(() => {
+      reconnectTimerRef.current = null;
+      if (unmountedRef.current) return;
+      reconnectAttemptsRef.current += 1;
+      setStatus('Deriv connection lost. Reconnecting (' + reconnectAttemptsRef.current + '/3)… Trading remains paused until you press START.');
+      void connectRef.current?.();
+    }, delay);
+  };
 
   symbolRef.current = symbol;
   stakeRef.current = stake;
@@ -134,6 +150,9 @@ export default function ClassicBotDashboard() {
         if (socketRef.current !== ws) return;
         setConnected(true);
         setConnecting(false);
+        reconnectAttemptsRef.current = 0;
+        if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
         setStatus(uncertainRef.current ? 'An earlier Classic Bot purchase is unresolved. Check Deriv history before unlocking.' : 'Deriv connected. Checking balance and Digit Odd availability.');
         send({ balance: 1, subscribe: 1 }, { type: 'balance' });
         send({ contracts_for: symbolRef.current }, { type: 'contracts' });
@@ -403,18 +422,22 @@ export default function ClassicBotDashboard() {
         if (socketRef.current !== ws) return;
         setConnected(false);
         pause('Deriv connection interrupted. Trading stopped safely.');
+        scheduleReconnect();
       };
       ws.onclose = () => {
         if (socketRef.current !== ws) return;
         setConnected(false);
         setConnecting(false);
-        pause('Deriv connection closed. Reconnect before continuing.');
+        pause('Deriv connection closed. Trading paused; attempting a bounded reconnection.');
+        scheduleReconnect();
       };
     } catch (cause) {
       setConnecting(false);
       setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv.');
+      if (reconnectAttemptsRef.current > 0) scheduleReconnect();
     }
   }, [accountMode, connected, connecting, send]);
+  connectRef.current = connect;
 
   const start = () => {
     setError('');
@@ -480,12 +503,18 @@ export default function ClassicBotDashboard() {
     setStatus('Market changed. Verifying Digit Odd availability.');
   };
 
-  useEffect(() => () => {
-    runningRef.current = false;
-    stopScanTimer();
-    stopActionTimer();
-    socketRef.current?.close();
-    socketRef.current = null;
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      runningRef.current = false;
+      stopScanTimer();
+      stopActionTimer();
+      if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+      socketRef.current?.close();
+      socketRef.current = null;
+    };
   }, []);
 
   const settled = trades.filter(item => item.status !== 'OPEN').length;
