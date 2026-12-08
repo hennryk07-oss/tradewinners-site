@@ -474,7 +474,14 @@ class OrderLedger:
                     "SELECT 1 FROM flash_bot_session_orders WHERE session_id=? AND status IN ('PENDING','OPEN','UNKNOWN') LIMIT 1",
                     (session_id,),
                 ).fetchone()
+                other = conn.execute(
+                    "SELECT session_id FROM flash_bot_sessions WHERE account_id=? AND account_type=? AND status='RUNNING' AND session_id<>? LIMIT 1",
+                    (account_id, account_type, session_id),
+                ).fetchone()
                 if existing["status"] == "STOPPED" and int(existing["settled_count"]) < 5 and not active:
+                    if other:
+                        conn.rollback()
+                        raise IdempotencyConflict("Another Flash Bot session is already running for this Deriv account.")
                     conn.execute("UPDATE flash_bot_sessions SET status='RUNNING',updated_at=? WHERE session_id=?", (now, session_id))
                 conn.commit()
                 return self.get_flash_session(session_id)
