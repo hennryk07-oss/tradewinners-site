@@ -497,6 +497,9 @@ export default function ClassicBotDashboard() {
     setAvailableContracts([]);
     digitHistoryRef.current = [];
     lastEpochRef.current = null;
+    latestTickEpochRef.current = null;
+    latestTickDigitRef.current = null;
+    lastExecutedTickEpochRef.current = null;
     setSymbol(next);
     symbolRef.current = next;
     setStatus('Market changed. Verifying Digit Odd availability.');
