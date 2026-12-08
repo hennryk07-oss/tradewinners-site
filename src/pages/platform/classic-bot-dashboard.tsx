@@ -20,6 +20,7 @@ const lastDigit = (quote: number, pip: number) => {
 export default function ClassicBotDashboard() {
   const [symbol, setSymbol] = useState('1HZ10V');
   const [stake, setStake] = useState('0.35');
+  const [takeProfit, setTakeProfit] = useState('5.00');
   const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [connected, setConnected] = useState(false);
@@ -59,6 +60,9 @@ export default function ClassicBotDashboard() {
   const scanTimerRef = useRef<number | null>(null);
   const actionTimerRef = useRef<number | null>(null);
   const settledRef = useRef(0);
+  const sessionNetRef = useRef(0);
+  const takeProfitRef = useRef(5);
+  takeProfitRef.current = Number(takeProfit);
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
 
@@ -181,6 +185,7 @@ export default function ClassicBotDashboard() {
           setAiPrediction(null);
           setTrades([]);
           setSessionNet(0);
+          sessionNetRef.current = 0;
           settledRef.current = 0;
           runningRef.current = false;
           setRunning(false);
@@ -349,18 +354,22 @@ export default function ClassicBotDashboard() {
           pendingProposalRef.current = null;
           settledRef.current += 1;
           setTrades(old => old.map(item => item.id === id ? { ...item, profit, status: result } : item));
-          setSessionNet(old => old + profit);
-          if (settledRef.current >= 5) {
+          sessionNetRef.current += profit;
+          setSessionNet(sessionNetRef.current);
+          if (sessionNetRef.current >= takeProfitRef.current) {
             runningRef.current = false;
             setRunning(false);
             setStageSafe('complete');
+            setAiPrediction(null);
+            pendingDigitRef.current = null;
             stopScanTimer();
-            setStatus('Five trades settled. Your Classic Bot session is complete.');
+            setStatus('TAKE PROFIT REACHED. Session target achieved. Press START to reset and begin a fresh session.');
           } else if (runningRef.current) {
             setAiPrediction(null);
             pendingDigitRef.current = null;
             setStageSafe('scanning');
-            setStatus('Trade ' + settledRef.current + '/5 settled. Waiting for the next qualified digit.');
+            const cycleProgress = settledRef.current % 5 || 5;
+            setStatus(cycleProgress === 5 ? 'Five trades settled, but take profit has not been reached. Continuing the session toward your target.' : 'Trade ' + cycleProgress + '/5 settled. Waiting for the next qualified digit.');
             armScanWindow();
           } else {
             setStageSafe('idle');
@@ -398,7 +407,18 @@ export default function ClassicBotDashboard() {
       setStatus('Trading is paused while the previous Deriv contract is checked. Use CHECK CONTRACT STATUS below; no new purchase will be sent.');
       return;
     }
-    if (settledRef.current >= 5) { setStatus('Five trades are complete. Select Trade Again to begin a new session.'); return; }
+    if (stageRef.current === 'complete') {
+      settledRef.current = 0;
+      sessionNetRef.current = 0;
+      setSessionNet(0);
+      setTrades([]);
+      setAiPrediction(null);
+      pendingDigitRef.current = null;
+      predictedDigitRef.current = null;
+      setError('');
+      setStatus('Fresh session reset. Searching for the next qualified odd-digit signal.');
+    }
+    if (!Number.isFinite(Number(takeProfit)) || Number(takeProfit) <= 0) { setStatus('Enter a take-profit target greater than zero.'); return; }
     lastEpochRef.current = null;
     runningRef.current = true;
     setRunning(true);
@@ -408,17 +428,6 @@ export default function ClassicBotDashboard() {
     setAiPrediction(null);
     setStatus('Searching... checking live ticks for a qualified odd Digit Match signal. Scan ends automatically after 30 seconds if no signal qualifies.');
     armScanWindow();
-  };
-
-  const tradeAgain = () => {
-    if (activeContractRef.current || pendingBuyRef.current !== null || uncertainRef.current) return;
-    settledRef.current = 0;
-    setTrades([]);
-    setSessionNet(0);
-    setActivityView(false);
-    setError('');
-    setStageSafe('idle');
-    setStatus('New five-trade session ready. Press Start when you are ready.');
   };
 
   const stop = () => pause('Session paused. No new trade will be started; any confirmed contract will still be monitored.');
@@ -460,7 +469,7 @@ export default function ClassicBotDashboard() {
   const settled = trades.filter(item => item.status !== 'OPEN').length;
   const wins = trades.filter(item => item.status === 'WON').length;
   const losses = trades.filter(item => item.status === 'LOST').length;
-  const progress = Math.min(5, settled);
+  const progress = settledRef.current === 0 ? 0 : (settledRef.current % 5 || 5);
   const controlsLocked = running || stage === 'proposal' || stage === 'buy' || !!activeContractRef.current || pendingBuyRef.current !== null;
 
   const lastTrade = trades[0] || null;
@@ -470,10 +479,11 @@ export default function ClassicBotDashboard() {
   return <main className="classic-bot"><section className="classic-bot__screen">
 <header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
-<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Match</strong></div><div><span>AI Prediction:</span><strong>{prediction===null?(running?'Searching...':'—'):prediction}</strong></div><div><span>Result:</span><strong>{resultLabel}</strong></div><div><span>Profit:</span><strong>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong>{money(sessionNet,currency)}</strong></div></div>
+<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Match</strong></div><div><span>AI Prediction:</span><strong>{prediction===null?(running?'Searching...':'—'):prediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
+<div className="classic-bot__take-profit"><label>TAKE PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={takeProfit} disabled={controlsLocked} onChange={e=>setTakeProfit(e.target.value)} /></label><span>Target: {Number(takeProfit)>0?money(Number(takeProfit),currency):'Enter a valid target'}</span></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
-<div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:stage!=='complete'?<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITMATCH')}>START</button>:<><button className="is-secondary" onClick={tradeAgain}>TRADE AGAIN</button><button className="is-secondary" onClick={()=>{setStageSafe('idle');setActivityView(false);setStatus('Session closed.');}}>DONE</button></>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
-{error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span>{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</span></footer>
+<div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITMATCH')}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
+{error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
 </>}
 {settingsOpen&&<div className="classic-bot__settings-backdrop"><section className="classic-bot__settings-dialog"><header><h2>SETTINGS</h2><button onClick={()=>setSettingsOpen(false)}>×</button></header><label>MARKET<select value={symbol} disabled={controlsLocked} onChange={e=>changeMarket(e.target.value)}>{MARKETS.map(item=><option key={item} value={item}>{item.replace('R_','Volatility ')+' Index'}</option>)}</select></label><label>STAKE AMOUNT ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={e=>setStake(e.target.value)}/><small>Minimum stake: 0.35 {currency}</small></label><label>ACCOUNT<select value={accountMode} disabled={running||connecting||connected} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>{!connected?<button className="classic-bot__connect" onClick={()=>void connect()} disabled={connecting}>{connecting?'CONNECTING…':'CONNECT DERIV'}</button>:<p>● CONNECTED · {account?.account_id}</p>}<button className="classic-bot__save" onClick={()=>{setSettingsOpen(false);setError('');}}>SAVE SETTINGS</button></section></div>}
 </section></main>;
