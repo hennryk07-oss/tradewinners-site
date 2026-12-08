@@ -456,13 +456,16 @@ class OrderLedger:
 
 
     def start_flash_session(self, session_id: str, account_id: str, account_type: str,
-                            symbol: str, stake: float) -> dict[str, Any]:
+                            symbol: str, stake: float, settled_count: int = 0,
+                            total_profit: float = 0.0) -> dict[str, Any]:
         if not re.fullmatch(r"[A-Za-z0-9_-]{12,128}", session_id):
             raise ValueError("Invalid Flash Bot session ID.")
         if account_type not in {"demo", "real"} or not re.fullmatch(r"[A-Z0-9]{3,32}", account_id):
             raise ValueError("Invalid Flash Bot account.")
         if not re.fullmatch(r"[A-Z0-9_]{2,30}", symbol) or not math.isfinite(stake) or not 0 < stake <= 1000:
             raise ValueError("Invalid Flash Bot market or fixed stake.")
+        if not isinstance(settled_count, int) or settled_count < 0 or settled_count > 5 or not math.isfinite(total_profit):
+            raise ValueError("Invalid persisted Flash Bot session totals.")
         now = _now()
         with self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -479,11 +482,15 @@ class OrderLedger:
                     "SELECT session_id FROM flash_bot_sessions WHERE account_id=? AND account_type=? AND status='RUNNING' AND session_id<>? LIMIT 1",
                     (account_id, account_type, session_id),
                 ).fetchone()
-                if existing["status"] == "STOPPED" and int(existing["settled_count"]) < 5 and not active:
-                    if other:
+                if not active:
+                    if other and existing["status"] == "STOPPED" and settled_count < 5:
                         conn.rollback()
                         raise IdempotencyConflict("Another Flash Bot session is already running for this Deriv account.")
-                    conn.execute("UPDATE flash_bot_sessions SET status='RUNNING',updated_at=? WHERE session_id=?", (now, session_id))
+                    next_status = "COMPLETE" if settled_count >= 5 else ("RUNNING" if existing["status"] in {"RUNNING", "STOPPED"} else existing["status"])
+                    conn.execute(
+                        "UPDATE flash_bot_sessions SET settled_count=?,total_profit=?,status=?,updated_at=? WHERE session_id=?",
+                        (settled_count, float(total_profit), next_status, now, session_id),
+                    )
                 conn.commit()
                 return self.get_flash_session(session_id)
             other = conn.execute(
@@ -494,8 +501,8 @@ class OrderLedger:
                 conn.rollback()
                 raise IdempotencyConflict("Another Flash Bot session is already running for this Deriv account.")
             conn.execute(
-                "INSERT INTO flash_bot_sessions(session_id,account_id,account_type,symbol,stake,status,settled_count,total_profit,created_at,updated_at) VALUES(?,?,?,?,?,'RUNNING',0,0,?,?)",
-                (session_id, account_id, account_type, symbol, float(stake), now, now),
+                "INSERT INTO flash_bot_sessions(session_id,account_id,account_type,symbol,stake,status,settled_count,total_profit,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (session_id, account_id, account_type, symbol, float(stake), "COMPLETE" if settled_count >= 5 else "RUNNING", settled_count, float(total_profit), now, now),
             )
             conn.commit()
         return self.get_flash_session(session_id)
