@@ -172,7 +172,7 @@ export default function EvenOddDashboard() {
         reconnectAttemptsRef.current = 0;
         if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
         setError('');
-        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type);
+        const session = new StrategyBotSession('rise-fall', ws, publishFlashSnapshot, selected.account_id, selected.account_type);
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
@@ -357,13 +357,10 @@ export default function EvenOddDashboard() {
     const config = {
       stake: Number(settings.stake),
       currency: snapshot.currency,
-      flashMode: 'MANUAL' as const,
-      flashDirection: 'UNDER' as const,
-      flashBarrier: 7,
+      martingale: false,
       ...(settings.stopLoss.trim() ? { maxDailyLoss: Number(settings.stopLoss) } : {}),
       maxDailyProfit: Number(settings.targetProfit),
       ...(settings.maxConsecutiveLosses.trim() ? { maxConsecutiveLosses: Number(settings.maxConsecutiveLosses) } : {}),
-      martingale: settings.martingale,
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
         (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) ||
@@ -451,9 +448,9 @@ export default function EvenOddDashboard() {
               <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES · OPTIONAL<input type="number" min="1" max="1000" step="1" placeholder="Leave blank for no limit" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
             </div>
             <div className="seven-even-odd__control-row">
-              <div className="seven-even-odd__martingale-card"><div><b>MARTINGALE · 1.5×</b><small>{settings.martingale ? 'ON · increases the next stake by up to 1.5× after a loss, capped by the remaining stop-loss budget' : 'OFF · keeps the configured base stake'}</small></div><label className="seven-even-odd__switch" aria-label="Toggle Flash AI Martingale"><input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/><span /></label><strong>{settings.martingale ? 'ON' : 'OFF'}</strong></div>
+              <div className="seven-even-odd__martingale-card"><div><b>AI CALL / PUT SWITCHER</b><small>After a confirmed loss, switches to the opposite direction. Fixed stake only; no martingale.</small></div><strong>{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI SELECTING'}</strong></div>
             </div>
-            <small className="seven-even-odd__stake-note">The full configured stake is used for one Under 7 contract when the live last digit is exactly 9. No Over 2 trades. {currency}.</small>
+            <small className="seven-even-odd__stake-note">One CALL or PUT contract per entry, one tick at a time. After a confirmed loss the next eligible direction switches; fresh candle and momentum checks must agree. Fixed stake only. {currency}.</small>
           </section>
           <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
@@ -463,9 +460,9 @@ export default function EvenOddDashboard() {
         <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
           <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
           <div className="seven-even-odd__signal-readout">
-            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING UNDER 7 ENTRY' : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? 'UNDER 7 CONTRACT OPEN' : snapshot.active ? 'LIVE DIGIT MONITOR' : 'FLASH AI SIGNAL'}</small>
-            <strong className="seven-even-odd__signal-digit">{snapshot.latestDigit ?? '—'}</strong>
-            <span>{snapshot.phase === 'BUYING' ? 'Submitting Under 7 only' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Digit ' + (snapshot.latestDigit ?? '—') + ' · validating same-tick quotes' : snapshot.phase === 'OPEN_CONTRACT' ? 'Under 7 · awaiting settlement' : snapshot.active ? (snapshot.latestDigit === 9 ? 'Digit 9 confirmed · requesting Under 7 quote' : 'Waiting for the next live digit 9') : 'Entry digit: 9 · Under 7 only'}</span>
+            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING ' + (snapshot.selectedContractType || 'CALL / PUT') : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE DIRECTION SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? (snapshot.selectedContractType || 'CALL / PUT') + ' CONTRACT OPEN' : snapshot.active ? 'LIVE CANDLE & MOMENTUM ANALYSIS' : 'FLASH AI DIRECTION ENGINE'}</small>
+            <strong className="seven-even-odd__signal-digit">{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI'}</strong>
+            <span>{snapshot.phase === 'BUYING' ? 'Submitting one validated ' + (snapshot.selectedContractType || 'CALL / PUT') + ' contract' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Checking fresh CALL and PUT quotes against the market signal' : snapshot.phase === 'OPEN_CONTRACT' ? 'Waiting for Deriv settlement before another entry' : snapshot.active ? (snapshot.nextContractDirection ? 'Next direction: ' + snapshot.nextContractDirection + ' · waiting for confirming candle signal' : 'AI selects CALL or PUT from fresh market analysis') : 'CALL / PUT · switches direction after a confirmed loss'}</span>
           </div>
         </section>
         <section className="seven-even-odd__white-panel">
