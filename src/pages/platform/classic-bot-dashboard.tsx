@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { predictOddDigit } from './classic-bot-signal-engine';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './classic-bot-dashboard.scss';
@@ -11,17 +11,6 @@ type Trade = { id: string; digit: number; contractType: 'DIGITMATCH' | 'DIGITODD
 type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio'; digit?: number; contractType?: 'DIGITMATCH' | 'DIGITODD' };
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
-const selectOddDigitPrediction = (history: number[]) => {
-  const odd = [1, 3, 5, 7, 9];
-  if (history.length < 20) return null;
-  const sample = history.slice(-50);
-  const counts = new Map(odd.map(digit => [digit, sample.filter(value => value === digit).length]));
-  const lastSeen = new Map(odd.map(digit => [digit, sample.lastIndexOf(digit)]));
-  const eligible = odd.filter(digit => counts.get(digit)! > 0);
-  if (!eligible.length) return null;
-  return eligible.sort((a,b) => (counts.get(a)! - counts.get(b)!) || (lastSeen.get(a)! - lastSeen.get(b)!))[0];
-};
-
 const lastDigit = (quote: number, pip: number) => {
   if (!Number.isFinite(quote) || !Number.isInteger(pip) || pip < 0 || pip > 10) return null;
   const digit = Number(quote.toFixed(pip).replace('.', '').slice(-1));
@@ -142,6 +131,7 @@ export default function ClassicBotDashboard() {
         setStatus(uncertainRef.current ? 'An earlier Classic Bot purchase is unresolved. Check Deriv history before unlocking.' : 'Deriv connected. Checking balance and Digit Match availability.');
         send({ balance: 1, subscribe: 1 }, { type: 'balance' });
         send({ contracts_for: symbolRef.current }, { type: 'contracts' });
+        send({ ticks_history: symbolRef.current, count: 500, end: 'latest', style: 'ticks' });
         send({ ticks: symbolRef.current, subscribe: 1 });
       };
       ws.onmessage = event => {
@@ -198,6 +188,26 @@ export default function ClassicBotDashboard() {
           setAvailableContracts(contractTypes);
           setStatus(contractTypes.includes('DIGITMATCH') ? 'Digit Match is available. The prediction engine is restricted to odd target digits.' : 'Digit Match is not available for this market. No trades will be placed.');
         }
+        if (msg.msg_type === 'history' && msg.history && Array.isArray(msg.history.prices) && Array.isArray(msg.history.times)) {
+          const prices = msg.history.prices;
+          const times = msg.history.times;
+          const inferredPip = Math.max(0, ...prices.map((value: unknown) => {
+            const raw = String(value);
+            return raw.includes('.') ? raw.split('.')[1].length : 0;
+          }));
+          const pip = Number(msg.history.pip_size ?? msg.pip_size ?? inferredPip);
+          const seeded = prices.map((value: unknown, index: number) => ({
+            digit: lastDigit(Number(value), pip),
+            epoch: Number(times[index]),
+          })).filter((item: { digit: number | null; epoch: number }) =>
+            item.digit !== null && Number.isInteger(item.epoch)
+          );
+          if (seeded.length) {
+            digitHistoryRef.current = seeded.slice(-2000).map((item: { digit: number | null }) => Number(item.digit));
+            lastEpochRef.current = Math.max(...seeded.map((item: { epoch: number }) => item.epoch));
+            setStatus('Loaded ' + seeded.length + ' historical ticks for the odd-digit signal model. Live ticks are being checked.');
+          }
+        }
         if (msg.msg_type === 'tick' && msg.tick?.symbol === symbolRef.current) {
           const price = Number(msg.tick.quote);
           const digit = lastDigit(price, Number(msg.tick.pip_size));
@@ -209,12 +219,13 @@ export default function ClassicBotDashboard() {
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
           if (lastEpochRef.current === epoch) return;
           lastEpochRef.current = epoch;
-          const prediction = selectOddDigitPrediction(digitHistoryRef.current);
-          if (prediction === null) return;
+          const signal = predictOddDigit(digitHistoryRef.current);
+          if (signal === null) return;
+          const prediction = signal.digit;
           pendingDigitRef.current = prediction;
           predictedDigitRef.current = prediction;
           const contractType = 'DIGITMATCH';
-          setStatus('Odd-only prediction selected. Requesting Digit Match quote for ' + prediction + '.');
+          setStatus('Odd-only signal: ' + prediction + ' · ' + signal.hits + '/' + signal.observations + ' conditional observations · requesting live Digit Match quote.');
           setStageSafe('proposal');
           const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(prediction), currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
           const proposalReq = send(proposalPayload, { type: 'proposal', digit: prediction, contractType });
@@ -358,9 +369,8 @@ export default function ClassicBotDashboard() {
     setSettingsOpen(false);
     setRunning(true);
     setStageSafe('scanning');
-    digitHistoryRef.current = [];
     predictedDigitRef.current = null;
-    setStatus('Odd-only prediction engine armed. Building a short rolling sample; only odd Digit Match barriers are permitted.');
+    setStatus('Odd-only signal engine armed. Using recent historical and live ticks; only odd Digit Match barriers are permitted.');
     armScanWindow();
   };
 
@@ -392,9 +402,12 @@ export default function ClassicBotDashboard() {
     if (ws?.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ forget_all: 'ticks' }));
       ws.send(JSON.stringify({ ticks: next, subscribe: 1 }));
+      send({ ticks_history: next, count: 500, end: 'latest', style: 'ticks' });
       send({ contracts_for: next }, { type: 'contracts' });
     }
     setAvailableContracts([]);
+    digitHistoryRef.current = [];
+    lastEpochRef.current = null;
     setSymbol(next);
     symbolRef.current = next;
     setStatus('Market changed. Verifying Digit Match availability.');
