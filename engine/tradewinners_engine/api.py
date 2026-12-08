@@ -448,6 +448,207 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+
+
+class FlashBotSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
+    symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
+    stake: float = Field(gt=0, le=1000, allow_inf_nan=False)
+
+
+class FlashBotExecutionRequest(DerivDemoRequest):
+    contract_type: Literal["DIGITMATCH"] = "DIGITMATCH"
+    duration: Literal[1] = 1
+    duration_unit: Literal["t"] = "t"
+    barrier: int = Field(ge=0, le=9)
+    session_id: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    trade_number: int = Field(ge=1, le=5)
+    expected_spot_epoch: int = Field(gt=0, le=4102444800)
+    observations: int = Field(ge=300, le=500)
+    hits: int = Field(ge=0, le=500)
+    idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class FlashBotRefreshRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    access_token: SecretStr = Field(min_length=8, max_length=4096)
+    account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
+    session_id: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+FLASH_BOT_EXECUTION_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+def _flash_bot_wilson_lower(hits: int, observations: int, z: float = 1.96) -> float:
+    if observations <= 0 or hits < 0 or hits > observations:
+        return 0.0
+    p = hits / observations
+    z2 = z * z
+    denominator = 1 + z2 / observations
+    centre = p + z2 / (2 * observations)
+    margin = z * ((p * (1 - p) + z2 / (4 * observations)) / observations) ** 0.5
+    return max(0.0, (centre - margin) / denominator)
+
+
+@app.post("/v1/flash-bot/session/{account_type}/{action}", dependencies=[Depends(require_api_key)])
+def update_flash_bot_session(account_type: str, action: str, request: FlashBotSessionRequest):
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    try:
+        if action == "start":
+            session = order_ledger.start_flash_session(
+                request.session_id, request.account_id, account_type, request.symbol, request.stake
+            )
+        elif action == "stop":
+            session = order_ledger.stop_flash_session(request.session_id, request.account_id, account_type)
+        elif action == "status":
+            session = order_ledger.get_flash_session(request.session_id)
+            if not session or session["account_id"] != request.account_id or session["account_type"] != account_type:
+                raise ValueError("Flash Bot session was not found for this account.")
+        else:
+            raise HTTPException(status_code=404, detail="Unknown Flash Bot session action.")
+        return {"session": session, "trade_limit": 5, "execution_authority": "python_order_ledger"}
+    except (ValueError, IdempotencyConflict) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/v1/flash-bot/execute/{account_type}", dependencies=[Depends(require_api_key)])
+async def execute_flash_bot_digit_match(account_type: str, request: FlashBotExecutionRequest):
+    """Server-authoritative one-tick Digit Match purchase with a durable five-trade session limit."""
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    lock_key = account_type + ":" + request.account_id + ":" + request.session_id
+    lock = FLASH_BOT_EXECUTION_LOCKS.setdefault(lock_key, asyncio.Lock())
+    async with lock:
+        session = order_ledger.get_flash_session(request.session_id)
+        if not session or session["account_id"] != request.account_id or session["account_type"] != account_type:
+            raise HTTPException(status_code=404, detail="Flash Bot session was not found for this account.")
+        if session["symbol"] != request.symbol or abs(float(session["stake"]) - request.stake) > 1e-9:
+            raise HTTPException(status_code=409, detail="Market or fixed stake differs from the active Flash Bot session.")
+
+        def before_buy(snapshot: dict):
+            current = order_ledger.get_flash_session(request.session_id)
+            if not current or current["status"] != "RUNNING":
+                raise HTTPException(status_code=409, detail="Flash Bot session is stopped or complete. No purchase was sent.")
+            if int(current["settled_count"]) >= 5 or request.trade_number != int(current["settled_count"]) + 1:
+                raise HTTPException(status_code=409, detail="Flash Bot has already reached this trade number or completed five settlements.")
+            if float(current["total_profit"]) - request.stake < -5 * request.stake - 1e-9:
+                order_ledger.stop_flash_session(request.session_id, request.account_id, account_type)
+                raise HTTPException(status_code=409, detail="Flash Bot maximum session loss would be exceeded.")
+            proposal = snapshot.get("proposal") or {}
+            spot_time = proposal.get("spot_time")
+            if not isinstance(spot_time, (int, float)) or int(spot_time) != request.expected_spot_epoch:
+                raise HTTPException(status_code=409, detail="The server proposal does not match the exact signal tick. No purchase was sent.")
+            ask_price = float(proposal.get("ask_price") or 0)
+            payout = float(proposal.get("payout") or 0)
+            if abs(ask_price - request.stake) > 0.000001 or payout <= ask_price:
+                raise HTTPException(status_code=409, detail="Fresh Digit Match quote failed fixed-stake or payout validation.")
+            lower_bound = _flash_bot_wilson_lower(request.hits, request.observations)
+            if lower_bound <= ask_price / payout:
+                raise HTTPException(status_code=409, detail="Historical evidence does not clear the live quote break-even threshold.")
+            context = order_ledger.risk_context(request.account_id, account_type=account_type)
+            profile = RiskProfile(max_open_trades=1, max_trades_per_day=100)
+            decision = evaluate_stake(StakeRequest(
+                account=AccountSnapshot(
+                    account_id=request.account_id, account_type=account_type,
+                    currency=snapshot["currency"], balance=snapshot["balance"],
+                    available_balance=snapshot["balance"],
+                ),
+                profile=profile,
+                context=RiskContext(
+                    realized_daily_pnl=context["realized_daily_pnl"],
+                    trades_today=context["trades_today"],
+                    open_trades=context["open_trades"],
+                ),
+                requested_stake=request.stake,
+            ))
+            if not decision.can_trade:
+                raise HTTPException(status_code=409, detail=decision.reason or "Flash Bot risk checks blocked this entry.")
+            if context["open_trades"] > 0:
+                raise HTTPException(status_code=409, detail="Another unresolved Deriv contract is already open for this account.")
+            intent = OrderIntent(
+                account_id=request.account_id, account_type=account_type,
+                idempotency_key=request.idempotency_key, signal_id=request.signal_id,
+                symbol=request.symbol, contract_type="DIGITMATCH",
+                stake=request.stake, proposal_id=str(proposal["id"]),
+            )
+            order, _created = order_ledger.prepare(intent)
+            order_ledger.prepare_flash_session_order(request.session_id, request.trade_number, order["order_id"])
+            if order["status"] == "PREPARED" and order_ledger.claim_submission(order["order_id"]):
+                return {"submit": True, "order_id": order["order_id"], "order": order}
+            return {"submit": False, "order": order_ledger.get(order["order_id"])}
+
+        def on_open(order_id: str, contract_id: str):
+            saved = order_ledger.record_open(order_id, contract_id)
+            order_ledger.update_flash_session_order(request.session_id, order_id, "OPEN")
+            return saved
+
+        def on_failure(order_id: str, state: str, reason: str):
+            if state == "REJECTED":
+                saved = order_ledger.record_rejected(order_id, reason)
+                order_ledger.update_flash_session_order(request.session_id, order_id, "REJECTED")
+                return saved
+            saved = order_ledger.record_unknown(order_id, reason)
+            order_ledger.update_flash_session_order(request.session_id, order_id, "UNKNOWN")
+            return saved
+
+        try:
+            result = await execute_deriv_order(
+                access_token=request.access_token.get_secret_value(),
+                account_id=request.account_id, app_id=settings.deriv_app_id,
+                account_type=account_type, symbol=request.symbol,
+                contract_type="DIGITMATCH", stake=request.stake,
+                duration=1, duration_unit="t", barrier=request.barrier,
+                before_buy=before_buy, on_open=on_open, on_failure=on_failure,
+            )
+            return {**result, "session": order_ledger.get_flash_session(request.session_id),
+                    "trade_number": request.trade_number, "execution_authority": "python_order_ledger"}
+        except (ValueError, IdempotencyConflict, InvalidOrderTransition) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except DerivConnectionError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/v1/flash-bot/contracts/{account_type}/{order_id}/refresh", dependencies=[Depends(require_api_key)])
+async def refresh_flash_bot_contract(account_type: str, order_id: str, request: FlashBotRefreshRequest):
+    if account_type not in {"demo", "real"}:
+        raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    session = order_ledger.get_flash_session(request.session_id)
+    order = order_ledger.get(order_id)
+    if not session or session["account_id"] != request.account_id or session["account_type"] != account_type or not order:
+        raise HTTPException(status_code=404, detail="Flash Bot session or order was not found.")
+    session_order = next((item for item in session["orders"] if item["order_id"] == order_id), None)
+    if not session_order:
+        raise HTTPException(status_code=409, detail="Order does not belong to this Flash Bot session.")
+    try:
+        snapshot = await monitor_deriv_contract(
+            access_token=request.access_token.get_secret_value(),
+            account_id=request.account_id, app_id=settings.deriv_app_id,
+            contract_id=str(order.get("contract_id") or ""), account_type=account_type,
+        )
+        if snapshot["is_sold"]:
+            if order["status"] != "SETTLED":
+                order_ledger.record_settled(order_id, snapshot)
+            if session_order["status"] != "SETTLED":
+                session = order_ledger.record_flash_session_settlement(request.session_id, order_id, snapshot)
+            else:
+                session = order_ledger.get_flash_session(request.session_id)
+            return {**snapshot, "order_status": "SETTLED", "session": session,
+                    "execution_authority": "python_order_ledger"}
+        if order["status"] in {"UNKNOWN", "SUBMITTING"}:
+            order_ledger.record_open(order_id, str(order.get("contract_id") or ""))
+            order_ledger.update_flash_session_order(request.session_id, order_id, "OPEN")
+        return {**snapshot, "order_status": "OPEN", "session": order_ledger.get_flash_session(request.session_id),
+                "execution_authority": "python_order_ledger"}
+    except (ValueError, InvalidOrderTransition) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except DerivConnectionError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
 class DerivExecutionRequest(DerivDemoRequest):
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
