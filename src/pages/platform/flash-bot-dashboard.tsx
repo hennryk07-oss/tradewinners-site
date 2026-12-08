@@ -231,6 +231,7 @@ export default function FlashBotDashboard() {
             setError(message.error.message || 'Deriv request failed.');
             if (meta?.type === 'contracts') setDigitMatchAvailable(false);
             if (meta?.type === 'portfolio') setPortfolioReady(false);
+            if (meta?.type === 'open-contract') markNeedsReconciliation('Deriv could not reconcile the previously confirmed contract. Check transaction history before restarting.');
           }
           return;
         }
@@ -412,6 +413,7 @@ export default function FlashBotDashboard() {
             status: settledStatus, openedAt: active.openedAt, settledAt,
           };
           activeContractRef.current = null;
+          send({ portfolio: 1 }, { type: 'portfolio' });
           sessionNetRef.current += rawProfit;
           settledCountRef.current += 1;
           setSessionProfit(sessionNetRef.current);
@@ -495,7 +497,6 @@ export default function FlashBotDashboard() {
     settledCountRef.current = 0;
     settledIdsRef.current = new Set();
     sessionIdRef.current = createSessionId();
-    persistSessionState(false);
     if (accountRef.current && tokenRef.current) {
       void fetch('/api/trading/events', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenRef.current }, body: JSON.stringify({ account_id: accountRef.current.account_id, event_id: 'flash-bot-' + sessionIdRef.current + '-started', event_type: 'session_started', details: { strategy_id: 'flash-bot-digit-match', session_id: sessionIdRef.current, market: marketRef.current, contract_type: 'DIGITMATCH', stake, trade_limit: FLASH_BOT_MAX_TRADES, algorithm: 'rolling-digit-frequency-v1' } }) }).catch(() => undefined);
     }
@@ -503,6 +504,7 @@ export default function FlashBotDashboard() {
     pendingSignalEpochRef.current = null;
     tradesRef.current = [];
     setTrades([]);
+    persistSessionState(false);
     setSessionProfit(0);
     setProfit(0);
     setResult(null);
@@ -613,6 +615,7 @@ export default function FlashBotDashboard() {
       <p className="flash-bot-muted">Connect Deriv, choose your market and enter a fixed stake. Flash Bot will only buy a fresh, validated Digit Match quote.</p>
       <button className="flash-bot-connect" onClick={() => void connect()} disabled={connecting || connected}>{connected ? 'DERIV ACCOUNT CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV ACCOUNT'}</button>
       {account && <p className="flash-bot-account">{account.account_id} · {account.account_type.toUpperCase()} · {balance === null ? 'Balance syncing…' : balance.toFixed(2) + ' ' + currency}</p>}
+      {connected && !portfolioReady && <button className="flash-bot-secondary" onClick={checkDerivPortfolio}>CHECK DERIV OPEN CONTRACTS</button>}
       {needsReconciliation && <button className="flash-bot-secondary" onClick={checkDerivPortfolio} disabled={!connected}>CHECK DERIV OPEN CONTRACTS</button>}
       {needsReconciliation && portfolioReady && <button className="flash-bot-secondary" onClick={clearReconciliationLock}>I CHECKED DERIV HISTORY — CLEAR SAFETY LOCK</button>}
       <p className="flash-bot-live-line"><i className={connected ? 'is-live' : ''}/><span>{status}</span></p>
