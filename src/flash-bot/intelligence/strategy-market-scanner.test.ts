@@ -59,6 +59,10 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
             })) }, send);
         const requests = sent.filter(item => item.contracts_for);
         expect(requests.map(item => item.contracts_for)).toEqual(symbols);
+        // Live prices and warm-up history must begin from active-symbol discovery,
+        // before any contract-availability response can delay or block them.
+        expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(symbols);
+        expect(sent.filter(item => item.ticks_history).map(item => item.ticks_history)).toEqual(symbols);
         requests.forEach(request => scanner.handleMessage({
             msg_type: 'contracts_for', req_id: request.req_id,
             contracts_for: { available: [
@@ -74,6 +78,28 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         }, send));
         expect(scanner.snapshot().map(item => item.connection)).toEqual(symbols.map(() => 'SUBSCRIBED'));
         expect(scanner.snapshot().map(item => item.sampleCount)).toEqual(symbols.map(() => 1));
+    });
+
+
+    it('keeps Flash live prices subscribed when CALL/PUT contract checks return unavailable', () => {
+        const scanner = new StrategyMarketScanner('rise-fall', ['R_10'], 1);
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip: 0.01 }] }, send);
+        const contractRequest = sent.find(item => item.contracts_for);
+        expect(sent.some(item => item.ticks === 'R_10')).toBe(true);
+        expect(sent.some(item => item.ticks_history === 'R_10')).toBe(true);
+        scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'rise-fall-live' },
+            tick: { symbol: 'R_10', quote: 100.27, epoch: 50, pip_size: 2 } }, send);
+        scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+            contracts_for: { available: [] } }, send);
+        expect(scanner.snapshot()[0]).toMatchObject({
+            connection: 'SUBSCRIBED', latestQuote: 100.27, latestEpoch: 50,
+            availableContracts: [],
+        });
     });
 
     it('discovers markets without hard-coding DIGITOVER and verifies parity contract types independently', () => {

@@ -151,7 +151,7 @@ export class StrategyMarketScanner {
             this.contractRequests.delete(requestId);
             this.contractRequestStartedAt.delete(requestId);
             if (market) {
-                market.connection = 'UNAVAILABLE';
+                if (this.strategyId !== 'rise-fall') market.connection = 'UNAVAILABLE';
                 market.reason = 'Could not send Deriv contract-availability request.';
             }
         }
@@ -200,7 +200,7 @@ export class StrategyMarketScanner {
             } else {
                 const market = this.markets.get(symbol);
                 if (market) {
-                    market.connection = 'UNAVAILABLE';
+                    if (this.strategyId !== 'rise-fall') market.connection = 'UNAVAILABLE';
                     market.availableContracts = [];
                     market.reason = 'Deriv contract availability timed out after ' + MAX_SCAN_REQUEST_ATTEMPTS + ' attempts. This market is skipped; no trade was sent.';
                 }
@@ -265,7 +265,7 @@ export class StrategyMarketScanner {
                 } else {
                     const market = this.markets.get(contractSymbol);
                     if (market) {
-                        market.connection = 'UNAVAILABLE';
+                        if (this.strategyId !== 'rise-fall') market.connection = 'UNAVAILABLE';
                         market.availableContracts = [];
                         market.reason = String(data.error.message || 'Deriv rejected contract availability lookup.') + ' Market skipped after ' + MAX_SCAN_REQUEST_ATTEMPTS + ' attempts.';
                     }
@@ -305,15 +305,16 @@ export class StrategyMarketScanner {
                 market.pipSize = decimalPlacesFromStep(actual.pip ?? actual.pip_size);
                 market.connection = 'VERIFYING';
                 this.requestContractAvailability(symbol, send, now);
-                if (this.strategyId === 'over2') {
-                    // The direct Sniper path deliberately skips history requests:
-                    // its only entry input is the next accepted live tick.
+                if (this.strategyId === 'over2' || this.strategyId === 'rise-fall') {
+                    // Flash CALL/PUT price collection starts as soon as Deriv confirms
+                    // the underlying is active; it must not wait for contracts_for.
+                    // The direct Sniper path keeps its shorter bounded warm-up.
                     if (this.loadHistory) {
                         const historyId = ++this.requestSequence;
                         this.historyRequests.set(historyId, symbol);
                         market.historyStatus = 'PENDING';
                         market.historyRequestedAt = now;
-                        if (!send({ ticks_history: symbol, count: FLASH_HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
+                        if (!send({ ticks_history: symbol, count: this.strategyId === 'rise-fall' ? HISTORY_COUNT : FLASH_HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
                             this.historyRequests.delete(historyId);
                             market.historyStatus = 'FAILED';
                             market.reason = 'Historical tick request failed; live price collection continues.';
@@ -345,14 +346,14 @@ export class StrategyMarketScanner {
             }));
             if (!market.availableContracts.length) {
                 market.reason = market.rejectedContracts.map(item => `${item.contractType}: ${item.reason}`).join(' ');
-                if (this.strategyId !== 'over2') market.connection = 'UNAVAILABLE';
+                if (this.strategyId !== 'over2' && this.strategyId !== 'rise-fall') market.connection = 'UNAVAILABLE';
             } else if (market.pipSize === null) {
                 market.reason = 'Deriv did not provide valid quote precision for digit extraction.';
                 if (this.strategyId !== 'over2') market.connection = 'UNAVAILABLE';
             } else {
                 market.reason = 'Required contract availability verified by Deriv.';
             }
-            if (this.strategyId !== 'over2') {
+            if (this.strategyId !== 'over2' && this.strategyId !== 'rise-fall') {
                 if (market.connection === 'UNAVAILABLE') return this.snapshot();
                 const historyId = ++this.requestSequence;
                 this.historyRequests.set(historyId, contractSymbol);
