@@ -614,7 +614,7 @@ async def execute_flash_bot_digit_match(account_type: str, request: FlashBotExec
         try:
             result = await execute_deriv_order(
                 access_token=request.access_token.get_secret_value(),
-                account_id=request.account_id, app_id=settings.deriv_app_id,
+                account_id=request.account_id, app_id=request.app_id,
                 account_type=account_type, symbol=request.symbol,
                 contract_type="DIGITMATCH", stake=request.stake,
                 duration=1, duration_unit="t", barrier=request.barrier,
@@ -642,7 +642,7 @@ async def refresh_flash_bot_contract(account_type: str, order_id: str, request: 
     try:
         snapshot = await monitor_deriv_contract(
             access_token=request.access_token.get_secret_value(),
-            account_id=request.account_id, app_id=settings.deriv_app_id,
+            account_id=request.account_id, app_id=request.app_id,
             contract_id=str(order.get("contract_id") or ""), account_type=account_type,
         )
         if snapshot["is_sold"]:
