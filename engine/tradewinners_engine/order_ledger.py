@@ -206,6 +206,34 @@ class OrderLedger:
                 "ON orders(account_type, account_id, status)"
             )
             conn.executescript("""
+                CREATE TABLE IF NOT EXISTS flash_bot_sessions (
+                    session_id TEXT PRIMARY KEY,
+                    account_id TEXT NOT NULL,
+                    account_type TEXT NOT NULL CHECK(account_type IN ('demo','real')),
+                    symbol TEXT NOT NULL,
+                    stake REAL NOT NULL CHECK(stake > 0),
+                    status TEXT NOT NULL CHECK(status IN ('RUNNING','STOPPED','COMPLETE')),
+                    settled_count INTEGER NOT NULL DEFAULT 0 CHECK(settled_count BETWEEN 0 AND 5),
+                    total_profit REAL NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_flash_bot_sessions_account
+                    ON flash_bot_sessions(account_type, account_id, status);
+                CREATE TABLE IF NOT EXISTS flash_bot_session_orders (
+                    order_id TEXT PRIMARY KEY REFERENCES orders(order_id),
+                    session_id TEXT NOT NULL REFERENCES flash_bot_sessions(session_id),
+                    trade_number INTEGER NOT NULL CHECK(trade_number BETWEEN 1 AND 5),
+                    status TEXT NOT NULL CHECK(status IN ('PENDING','OPEN','UNKNOWN','SETTLED','REJECTED')),
+                    profit REAL,
+                    outcome TEXT,
+                    created_at TEXT NOT NULL,
+                    settled_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_flash_bot_session_orders_session
+                    ON flash_bot_session_orders(session_id, trade_number, status);
+            """)
+            conn.executescript("""
                 CREATE TABLE IF NOT EXISTS broker_reconciliation_snapshots (
                     snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     account_type TEXT NOT NULL CHECK(account_type IN ('demo','real')),
@@ -423,6 +451,162 @@ class OrderLedger:
             conn.commit()
             return self._row(row)
 
+
+
+    def start_flash_session(self, session_id: str, account_id: str, account_type: str,
+                            symbol: str, stake: float) -> dict[str, Any]:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{12,128}", session_id):
+            raise ValueError("Invalid Flash Bot session ID.")
+        if account_type not in {"demo", "real"} or not re.fullmatch(r"[A-Z0-9]{3,32}", account_id):
+            raise ValueError("Invalid Flash Bot account.")
+        if not re.fullmatch(r"[A-Z0-9_]{2,30}", symbol) or not math.isfinite(stake) or not 0 < stake <= 1000:
+            raise ValueError("Invalid Flash Bot market or fixed stake.")
+        now = _now()
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            existing = conn.execute("SELECT * FROM flash_bot_sessions WHERE session_id=?", (session_id,)).fetchone()
+            if existing:
+                if (existing["account_id"], existing["account_type"], existing["symbol"], float(existing["stake"])) != (account_id, account_type, symbol, float(stake)):
+                    conn.rollback()
+                    raise IdempotencyConflict("Flash Bot session ID was reused with different settings.")
+                active = conn.execute(
+                    "SELECT 1 FROM flash_bot_session_orders WHERE session_id=? AND status IN ('PENDING','OPEN','UNKNOWN') LIMIT 1",
+                    (session_id,),
+                ).fetchone()
+                if existing["status"] == "STOPPED" and int(existing["settled_count"]) < 5 and not active:
+                    conn.execute("UPDATE flash_bot_sessions SET status='RUNNING',updated_at=? WHERE session_id=?", (now, session_id))
+                conn.commit()
+                return self.get_flash_session(session_id)
+            other = conn.execute(
+                "SELECT session_id FROM flash_bot_sessions WHERE account_id=? AND account_type=? AND status='RUNNING' LIMIT 1",
+                (account_id, account_type),
+            ).fetchone()
+            if other:
+                conn.rollback()
+                raise IdempotencyConflict("Another Flash Bot session is already running for this Deriv account.")
+            conn.execute(
+                "INSERT INTO flash_bot_sessions(session_id,account_id,account_type,symbol,stake,status,settled_count,total_profit,created_at,updated_at) VALUES(?,?,?,?,?,'RUNNING',0,0,?,?)",
+                (session_id, account_id, account_type, symbol, float(stake), now, now),
+            )
+            conn.commit()
+        return self.get_flash_session(session_id)
+
+    def get_flash_session(self, session_id: str) -> dict[str, Any] | None:
+        with self._connection() as conn:
+            row = conn.execute("SELECT * FROM flash_bot_sessions WHERE session_id=?", (session_id,)).fetchone()
+            if not row:
+                return None
+            result = dict(row)
+            result["orders"] = [
+                dict(item) for item in conn.execute(
+                    """SELECT so.order_id,so.trade_number,so.status,so.profit,so.outcome,so.created_at,so.settled_at,
+                              o.contract_id,o.symbol,o.contract_type,o.stake
+                       FROM flash_bot_session_orders so JOIN orders o ON o.order_id=so.order_id
+                       WHERE so.session_id=? ORDER BY so.trade_number,so.created_at""",
+                    (session_id,),
+                ).fetchall()
+            ]
+            return result
+
+    def prepare_flash_session_order(self, session_id: str, trade_number: int, order_id: str) -> dict[str, Any]:
+        now = _now()
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            session = conn.execute("SELECT * FROM flash_bot_sessions WHERE session_id=?", (session_id,)).fetchone()
+            order = conn.execute("SELECT * FROM orders WHERE order_id=?", (order_id,)).fetchone()
+            if not session or not order:
+                conn.rollback()
+                raise ValueError("Flash Bot session or order was not found.")
+            if (order["account_id"], order["account_type"], order["symbol"], order["contract_type"], float(order["stake"])) != (session["account_id"], session["account_type"], session["symbol"], "DIGITMATCH", float(session["stake"])):
+                conn.rollback()
+                raise ValueError("Flash Bot order does not match its session configuration.")
+            if session["status"] != "RUNNING" or int(session["settled_count"]) >= 5 or trade_number != int(session["settled_count"]) + 1:
+                conn.rollback()
+                raise ValueError("Flash Bot session is stopped or the trade number is not the next unsettled trade.")
+            active = conn.execute(
+                "SELECT 1 FROM flash_bot_session_orders WHERE session_id=? AND status IN ('PENDING','OPEN','UNKNOWN') AND order_id<>? LIMIT 1",
+                (session_id, order_id),
+            ).fetchone()
+            if active:
+                conn.rollback()
+                raise ValueError("Flash Bot already has a pending or unresolved contract.")
+            previous = conn.execute("SELECT * FROM flash_bot_session_orders WHERE order_id=?", (order_id,)).fetchone()
+            if previous:
+                if previous["session_id"] != session_id or int(previous["trade_number"]) != trade_number:
+                    conn.rollback()
+                    raise IdempotencyConflict("Flash Bot order was already assigned to a different session trade.")
+                conn.commit()
+                return dict(previous)
+            settled = conn.execute(
+                "SELECT 1 FROM flash_bot_session_orders WHERE session_id=? AND trade_number=? AND status='SETTLED' LIMIT 1",
+                (session_id, trade_number),
+            ).fetchone()
+            if settled:
+                conn.rollback()
+                raise ValueError("This Flash Bot trade number has already settled.")
+            conn.execute(
+                "INSERT INTO flash_bot_session_orders(order_id,session_id,trade_number,status,created_at) VALUES(?,?,?,'PENDING',?)",
+                (order_id, session_id, trade_number, now),
+            )
+            conn.commit()
+        return {"order_id": order_id, "session_id": session_id, "trade_number": trade_number, "status": "PENDING"}
+
+    def update_flash_session_order(self, session_id: str, order_id: str, status: str) -> None:
+        if status not in {"OPEN", "UNKNOWN", "REJECTED"}:
+            raise ValueError("Invalid Flash Bot order state.")
+        with self._connection() as conn:
+            conn.execute(
+                "UPDATE flash_bot_session_orders SET status=? WHERE session_id=? AND order_id=? AND status IN ('PENDING','OPEN','UNKNOWN')",
+                (status, session_id, order_id),
+            )
+
+    def record_flash_session_settlement(self, session_id: str, order_id: str,
+                                        result: dict[str, Any]) -> dict[str, Any]:
+        profit = result.get("profit")
+        if not isinstance(profit, (int, float)) or isinstance(profit, bool) or not math.isfinite(float(profit)):
+            raise ValueError("A verified finite broker profit is required.")
+        outcome = str(result.get("status") or "sold")[:24]
+        now = _now()
+        with self._connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM flash_bot_session_orders WHERE session_id=? AND order_id=?",
+                (session_id, order_id),
+            ).fetchone()
+            if not row:
+                conn.rollback()
+                raise ValueError("Settled order does not belong to this Flash Bot session.")
+            if row["status"] != "SETTLED":
+                if row["status"] not in {"OPEN", "UNKNOWN", "PENDING"}:
+                    conn.rollback()
+                    raise ValueError("Flash Bot order is not eligible for settlement.")
+                conn.execute(
+                    "UPDATE flash_bot_session_orders SET status='SETTLED',profit=?,outcome=?,settled_at=? WHERE order_id=?",
+                    (float(profit), outcome, now, order_id),
+                )
+                session = conn.execute("SELECT * FROM flash_bot_sessions WHERE session_id=?", (session_id,)).fetchone()
+                settled_count = int(session["settled_count"]) + 1
+                total_profit = float(session["total_profit"]) + float(profit)
+                status = "COMPLETE" if settled_count >= 5 else session["status"]
+                if total_profit <= -5 * float(session["stake"]):
+                    status = "STOPPED"
+                conn.execute(
+                    "UPDATE flash_bot_sessions SET settled_count=?,total_profit=?,status=?,updated_at=? WHERE session_id=?",
+                    (settled_count, total_profit, status, now, session_id),
+                )
+            conn.commit()
+        return self.get_flash_session(session_id)
+
+    def stop_flash_session(self, session_id: str, account_id: str, account_type: str) -> dict[str, Any]:
+        with self._connection() as conn:
+            conn.execute(
+                "UPDATE flash_bot_sessions SET status='STOPPED',updated_at=? WHERE session_id=? AND account_id=? AND account_type=? AND status='RUNNING'",
+                (_now(), session_id, account_id, account_type),
+            )
+        result = self.get_flash_session(session_id)
+        if not result or result["account_id"] != account_id or result["account_type"] != account_type:
+            raise ValueError("Flash Bot session was not found for this account.")
+        return result
 
     def import_broker_reconciliation(self, snapshot: dict[str, Any]) -> dict[str, Any]:
         """Idempotently persist broker contracts and snapshot metadata without changing order states."""
