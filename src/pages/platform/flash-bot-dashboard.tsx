@@ -662,6 +662,7 @@ export default function FlashBotDashboard() {
     }
     settledCountRef.current = 0;
     sessionNetRef.current = 0;
+    sessionIdRef.current = '';
     settledIdsRef.current = new Set();
     tradesRef.current = [];
     setTrades([]);
