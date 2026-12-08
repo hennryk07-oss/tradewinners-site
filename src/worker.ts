@@ -433,6 +433,91 @@ async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promi
  } catch { return json({ error: 'The private Python execution engine is temporarily unavailable.' }, 503); }
 }
 
+
+async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const route = url.pathname.match(/^\/api\/flash-bot\/(session\/(start|stop|status)|execute|refresh)$/);
+ if (!route) return null;
+ if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
+ if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
+ if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+ if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'The private Python execution engine is not configured.' }, 503);
+ const authorization = request.headers.get('Authorization') || '';
+ const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (token.length < 8 || token.length > 4096 || /\s/.test(token)) return json({ error: 'Deriv account authorization is required.' }, 401);
+ const body = await readJson(request, 12000);
+ const action = route[1] === 'execute' ? 'execute' : route[1] === 'refresh' ? 'refresh' : route[2];
+ const accountType = body?.account_type;
+ const sessionId = body?.session_id;
+ if (!body || !validAccountId(body.account_id) || !['demo','real'].includes(String(accountType)) ||
+     typeof sessionId !== 'string' || !/^[A-Za-z0-9_-]{12,128}$/.test(sessionId) ||
+     typeof body.symbol !== 'string' || !/^(R_(10|25|50|75|100)|1HZ(10|15|25|30|50|75|90|100)V)$/.test(body.symbol) ||
+     !Number.isFinite(Number(body.stake)) || Number(body.stake) < 0.35 || Number(body.stake) > 1000) {
+  return json({ error: 'Invalid Flash Bot session or account request.' }, 400);
+ }
+ if (action === 'execute' &&
+     (!Number.isInteger(body.trade_number) || body.trade_number < 1 || body.trade_number > 5 ||
+      !Number.isInteger(body.barrier) || body.barrier < 0 || body.barrier > 9 ||
+      !Number.isInteger(body.expected_spot_epoch) || body.expected_spot_epoch <= 0 ||
+      !Number.isInteger(body.observations) || body.observations < 300 || body.observations > 500 ||
+      !Number.isInteger(body.hits) || body.hits < 0 || body.hits > body.observations ||
+      typeof body.idempotency_key !== 'string' || !/^[A-Za-z0-9_-]{12,128}$/.test(body.idempotency_key) ||
+      typeof body.signal_id !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(body.signal_id))) {
+  return json({ error: 'Invalid Flash Bot signal or execution request.' }, 400);
+ }
+ if (action === 'refresh' && (typeof body.order_id !== 'string' || !/^[A-Fa-f0-9-]{20,64}$/.test(body.order_id))) {
+  return json({ error: 'A valid server order ID is required for settlement refresh.' }, 400);
+ }
+ const verified = await verifyDerivAccount(request, body.account_id);
+ if (!verified || verified.account_type !== accountType) return json({ error: 'Selected Deriv account could not be verified for this account mode.' }, 401);
+ let endpoint: string;
+ if (action === 'start' || action === 'stop' || action === 'status') endpoint = '/v1/flash-bot/session/' + accountType + '/' + action;
+ else if (action === 'execute') endpoint = '/v1/flash-bot/execute/' + accountType;
+ else endpoint = '/v1/flash-bot/contracts/' + accountType + '/' + body.order_id + '/refresh';
+ let upstreamUrl: URL;
+ try {
+  upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
+  if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python execution engine URL must use HTTPS.' }, 503);
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + endpoint;
+  upstreamUrl.search = '';
+  upstreamUrl.hash = '';
+ } catch { return json({ error: 'Python execution engine URL is invalid.' }, 503); }
+ try {
+  const { account_type: _accountType, ...payload } = body;
+  const upstream = await fetch(upstreamUrl.toString(), {
+   method: 'POST',
+   headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
+   body: JSON.stringify({ ...payload, access_token: token, account_id: verified.account_id }),
+   signal: AbortSignal.timeout(45000),
+  });
+  const responseBody = await upstream.text();
+  if (responseBody.length > 30000) return json({ error: 'Flash Bot execution engine response was too large.' }, 502);
+  let result: any = null;
+  try { result = JSON.parse(responseBody); } catch { /* Preserve the upstream error body below. */ }
+  if (upstream.ok && result && env.TRADING_DB && action === 'execute' && result.order_submitted && result.contract_id) {
+   try {
+    const order = result.order || {};
+    await env.TRADING_DB.prepare(
+     `INSERT INTO trade_executions (id,account_id,contract_id,contract_type,symbol,stake,payout,profit,currency,status,opened_at,settled_at,source,strategy_id)
+      VALUES (?,?,?,?,?,?,?,?,?,'open',?,NULL,'flash-bot-python-engine','flash-bot-digit-match')
+      ON CONFLICT(account_id,contract_id) DO UPDATE SET status='open',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+    ).bind(crypto.randomUUID(), verified.account_id, String(result.contract_id), 'DIGITMATCH', body.symbol, Number(body.stake),
+           Number(result.payout) || null, null, verified.currency, order.created_at || new Date().toISOString()).run();
+   } catch { /* The Python SQLite order ledger remains the execution source of truth. */ }
+  }
+  if (upstream.ok && result && env.TRADING_DB && action === 'refresh' && result.order_status === 'SETTLED') {
+   try {
+    const status = ['won','lost','sold'].includes(String(result.status)) ? String(result.status) : (Number(result.profit) >= 0 ? 'won' : 'lost');
+    const settledAt = new Date().toISOString();
+    await env.TRADING_DB.prepare(
+     `UPDATE trade_executions SET payout=?,profit=?,status=?,settled_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+      WHERE account_id=? AND contract_id=? AND strategy_id='flash-bot-digit-match'`
+    ).bind(Number(result.payout) || null, Number(result.profit), status, settledAt, verified.account_id, String(result.contract_id)).run();
+   } catch { /* The Python SQLite order ledger remains the settlement source of truth. */ }
+  }
+  return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+ } catch { return json({ error: 'The private Flash Bot execution engine is temporarily unavailable.' }, 503); }
+}
+
 async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/smart-trader/python-shadow') return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
@@ -613,6 +698,8 @@ export default {
   if (ownerAccessResponse) return ownerAccessResponse;
   const speedBotResponse = await speedBotExecutionApi(request, env, url);
   if (speedBotResponse) return speedBotResponse;
+  const flashBotExecutionResponse = await flashBotExecutionApi(request, env, url);
+  if (flashBotExecutionResponse) return flashBotExecutionResponse;
   const aiBotPythonResponse = await aiBotPythonBackgroundApi(request, env, url);
   if (aiBotPythonResponse) return aiBotPythonResponse;
   const pythonConnectionHealthResponse = await pythonConnectionHealthApi(request, env, url);
