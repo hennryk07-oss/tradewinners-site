@@ -124,8 +124,8 @@ export default function FlashBotDashboard() {
     const linked = accountRef.current;
     if (!linked) throw new Error('Connect the authorized Deriv account first.');
     const targetSessionId = typeof payload.session_id === 'string' ? payload.session_id : sessionIdRef.current;
-    let token = sessionSecretRef.current && sessionSecretSessionIdRef.current === targetSessionId
-      ? sessionSecretRef.current : tokenRef.current;
+    const usingSessionSecret = Boolean(sessionSecretRef.current && sessionSecretSessionIdRef.current === targetSessionId);
+    let token = usingSessionSecret ? sessionSecretRef.current : tokenRef.current;
     if (!token) {
       let auth = getAuthInfo();
       if (auth?.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
@@ -143,6 +143,7 @@ export default function FlashBotDashboard() {
       signal: AbortSignal.timeout(45000),
     });
     const data: any = await response.json().catch(() => ({}));
+    if (usingSessionSecret) tokenRef.current = '';
     if (!response.ok) {
       const error = new Error(data.detail || data.error || 'Flash Bot server request failed.');
       (error as Error & { status?: number }).status = response.status;
@@ -427,7 +428,7 @@ export default function FlashBotDashboard() {
         if (socketRef.current !== ws) return;
         setConnected(true);
         setConnecting(false);
-        setStatus('Connected to Deriv · verifying account, open contracts and Digit Match availability.');
+        setStatus('Connected to Deriv live market feed · account checks completed by the private engine.');
         requestMarketFeed(marketRef.current);
         if (activeContractRef.current) {
           void pollContract(activeContractRef.current);
