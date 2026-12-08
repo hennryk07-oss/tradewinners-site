@@ -10,7 +10,7 @@ export type DigitMatchSignal = {
 };
 
 export const FLASH_BOT_MINIMUM_STAKE = 0.35;
-export const FLASH_BOT_MAXIMUM_STAKE = 3484;
+export const FLASH_BOT_MAXIMUM_STAKE = 1000;
 export const FLASH_BOT_MAX_TRADES = 5;
 export const FLASH_BOT_HISTORY_WINDOW = 500;
 export const FLASH_BOT_MINIMUM_OBSERVATIONS = 300;
