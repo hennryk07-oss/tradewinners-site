@@ -6,6 +6,8 @@ export type DigitMatchSignal = {
   frequency: number;
   wilsonLowerBound: number;
   latestEpoch: number;
+  historyDigits: number[];
+  historyEpochs: number[];
   strategyId: 'rolling-digit-frequency-v1';
 };
 
@@ -62,6 +64,8 @@ export function analyzeDigitMatch(samples: FlashDigitSample[]): DigitMatchSignal
     frequency: hits / clean.length,
     wilsonLowerBound: wilsonLowerBound(hits, clean.length),
     latestEpoch: clean[clean.length - 1].epoch,
+    historyDigits: clean.map(sample => sample.digit),
+    historyEpochs: clean.map(sample => sample.epoch),
     strategyId: 'rolling-digit-frequency-v1',
   };
 }
@@ -93,7 +97,7 @@ export function isDigitMatchQuoteEligible(input: {
 
 export function canStartFlashSession(stake: number, balance: number | null, currency: string): { valid: boolean; reason: string } {
   if (!Number.isFinite(stake) || stake < FLASH_BOT_MINIMUM_STAKE) return { valid: false, reason: 'Stake must be at least 0.35.' };
-  if (stake > FLASH_BOT_MAXIMUM_STAKE) return { valid: false, reason: 'Stake cannot exceed 3,484.' };
+  if (stake > FLASH_BOT_MAXIMUM_STAKE) return { valid: false, reason: 'Stake cannot exceed 1,000.' };
   if (Math.round(stake * 100) !== stake * 100) return { valid: false, reason: 'Stake may have no more than two decimal places.' };
   if (!balance || !Number.isFinite(balance) || balance < stake) return { valid: false, reason: 'The connected account balance is insufficient.' };
   if (!/^[A-Z]{3}$/.test(currency)) return { valid: false, reason: 'The connected account currency is invalid.' };
