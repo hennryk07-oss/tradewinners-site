@@ -57,6 +57,7 @@ export default function ClassicBotDashboard() {
   const activeContractRef = useRef<string | null>(null);
   const uncertainRef = useRef(false);
   const scanTimerRef = useRef<number | null>(null);
+  const actionTimerRef = useRef<number | null>(null);
   const settledRef = useRef(0);
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
@@ -78,6 +79,7 @@ export default function ClassicBotDashboard() {
     catch { metaRef.current.delete(req_id); return null; }
   }, []);
 
+  const stopActionTimer = () => { if (actionTimerRef.current !== null) window.clearTimeout(actionTimerRef.current); actionTimerRef.current = null; };
   const stopScanTimer = () => {
     if (scanTimerRef.current !== null) window.clearTimeout(scanTimerRef.current);
     scanTimerRef.current = null;
@@ -148,6 +150,7 @@ export default function ClassicBotDashboard() {
             pendingDigitRef.current = null;
             setStageSafe('scanning');
             setStatus('Deriv rejected the quote. Waiting for a new qualified tick.');
+            armScanWindow();
           } else if (meta?.type === 'buy' || stageRef.current === 'buy') {
             uncertainRef.current = true;
             pause('Purchase acknowledgement was ambiguous. Trading locked; check Deriv contract history before restarting.');
@@ -194,6 +197,7 @@ export default function ClassicBotDashboard() {
         }
         if (msg.msg_type === 'proposal' && meta?.type === 'proposal') {
           metaRef.current.delete(req);
+          stopActionTimer();
           const proposal = msg.proposal;
           const digit = meta.digit;
           const ask = Number(proposal?.ask_price);
@@ -229,10 +233,13 @@ export default function ClassicBotDashboard() {
             return;
           }
           pendingBuyRef.current = buyReq;
+          stopActionTimer();
+          actionTimerRef.current = window.setTimeout(() => { if (pendingBuyRef.current === buyReq) { uncertainRef.current = true; pause('BUY acknowledgement timed out. Trading locked; verify Deriv contract history before restarting.'); } }, 15000);
           setStatus('Purchasing DIGITMATCH ' + digit + ' · awaiting Deriv confirmation.');
         }
         if (msg.msg_type === 'buy' && meta?.type === 'buy') {
           metaRef.current.delete(req);
+          stopActionTimer();
           pendingBuyRef.current = null;
           const id = Number(msg.buy?.contract_id);
           const digit = meta.digit;
@@ -246,10 +253,12 @@ export default function ClassicBotDashboard() {
           setStageSafe('contract');
           setStatus('DIGITMATCH ' + digit + ' purchased and confirmed. Monitoring settlement.');
           send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 });
+          actionTimerRef.current = window.setTimeout(() => { if (activeContractRef.current === String(id)) { uncertainRef.current = true; pause('Contract settlement timed out. Check Deriv contract history before continuing.'); } }, 60000);
         }
         if (msg.msg_type === 'proposal_open_contract' && msg.proposal_open_contract) {
           const contract = msg.proposal_open_contract;
           if (!activeContractRef.current || String(contract.contract_id) !== activeContractRef.current || contract.is_sold !== true) return;
+          stopActionTimer();
           const profit = Number(contract.profit);
           if (!Number.isFinite(profit)) {
             uncertainRef.current = true;
@@ -332,7 +341,7 @@ export default function ClassicBotDashboard() {
     if (ws?.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ forget_all: 'ticks' }));
       ws.send(JSON.stringify({ ticks: next, subscribe: 1 }));
-      ws.send(JSON.stringify({ contracts_for: next, req_id: ++reqRef.current }));
+      send({ contracts_for: next }, { type: 'contracts' });
     }
     setContractsReady(false);
     setSymbol(next);
@@ -343,6 +352,7 @@ export default function ClassicBotDashboard() {
   useEffect(() => () => {
     runningRef.current = false;
     stopScanTimer();
+    stopActionTimer();
     socketRef.current?.close();
     socketRef.current = null;
   }, []);
@@ -368,7 +378,7 @@ export default function ClassicBotDashboard() {
     <section className="classic-bot__panel classic-bot__settings">
       <div className="classic-bot__section-title"><div><small>SESSION SETTINGS</small><h2>Configure your trade</h2></div><span>MINIMUM STAKE 0.35 {currency}</span></div>
       <div className="classic-bot__fields">
-        <label>ACCOUNT MODE<select value={accountMode} disabled={running || connecting || !!activeContractRef.current} onChange={event => setAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
+        <label>ACCOUNT MODE<select value={accountMode} disabled={running || connecting || connected || !!activeContractRef.current} onChange={event => setAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
         <label>VOLATILITY MARKET<select value={symbol} disabled={running || !!activeContractRef.current} onChange={event => changeMarket(event.target.value)}>{MARKETS.map(item => <option key={item} value={item}>{item}</option>)}</select></label>
         <label>TRADE MODE<select value={mode} disabled={running || !!activeContractRef.current} onChange={event => setMode(event.target.value as Mode)}><option value="digit-match">Digit Match</option><option value="odd-only">Odd-only</option></select></label>
         {mode === 'digit-match' ? <label>SELECT DIGIT<select value={selectedDigit} disabled={running || !!activeContractRef.current} onChange={event => setSelectedDigit(Number(event.target.value))}>{Array.from({length:10},(_,i)=><option key={i} value={i}>{i}</option>)}</select></label> : <label>ODD DIGITS<input value="1 · 3 · 5 · 7 · 9" readOnly /></label>}
