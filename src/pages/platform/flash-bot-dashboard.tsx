@@ -348,11 +348,26 @@ export default function FlashBotDashboard() {
             spotEpoch: Number(quote.spot_time), latestTickEpoch: latest.epoch,
             nowEpoch: Math.floor(Date.now() / 1000), stake: stakeRef.current,
           });
-          if (!eligibility.eligible || pendingSignalEpochRef.current !== signal.latestEpoch || !runningRef.current || settledCountRef.current >= FLASH_BOT_MAX_TRADES || activeContractRef.current) {
+          if (!eligibility.eligible) {
             pendingSignalEpochRef.current = null;
             setPrediction(null);
             setStageSafe('searching');
-            setStatus(eligibility.reason || 'Session is no longer eligible to buy.');
+            setStatus(eligibility.reason);
+            return;
+          }
+          if (pendingSignalEpochRef.current !== signal.latestEpoch || !runningRef.current || settledCountRef.current >= FLASH_BOT_MAX_TRADES || activeContractRef.current) {
+            pendingSignalEpochRef.current = null;
+            setPrediction(null);
+            setStageSafe('searching');
+            setStatus('Signal expired or session stopped before purchase · no buy was sent.');
+            return;
+          }
+          if (balanceRef.current === null || balanceRef.current < Number(quote.ask_price)) {
+            pendingSignalEpochRef.current = null;
+            setPrediction(null);
+            setStageSafe('idle');
+            stopNewTrades('Account balance is insufficient for the live quote · session paused.');
+            setError('No purchase was sent because the current Deriv balance does not cover the fixed stake.');
             return;
           }
           setStageSafe('buying');
@@ -382,10 +397,11 @@ export default function FlashBotDashboard() {
           const signal = meta.signal;
           if (!contractId || !signal) {
             stopNewTrades('Deriv purchase response was incomplete · do not retry until contract history is reconciled.');
-            setError('No confirmed contract ID was returned.');
+            markNeedsReconciliation('No confirmed contract ID was returned. Check Deriv transaction history and open contracts.');
             return;
           }
-          const openedAt = new Date().toISOString();
+          const purchaseEpoch = Number(message.buy?.purchase_time);
+          const openedAt = Number.isFinite(purchaseEpoch) && purchaseEpoch > 0 ? new Date(purchaseEpoch * 1000).toISOString() : new Date().toISOString();
           activeContractRef.current = { id: contractId, digit: signal.digit, stake: stakeRef.current, openedAt };
           persistSessionState(false);
           setStageSafe('contract');
@@ -402,12 +418,13 @@ export default function FlashBotDashboard() {
           const rawProfit = Number(contract.profit);
           if (!Number.isFinite(rawProfit)) {
             stopNewTrades('Deriv marked the contract sold but did not provide a valid profit value. Session is paused for reconciliation.');
-            setError('Settlement profit was missing; no result was fabricated.');
+            markNeedsReconciliation('Settlement profit was missing; no result was fabricated.');
             return;
           }
           const statusValue = String(contract.status || '').toLowerCase();
           const settledStatus: SettledTrade['status'] = statusValue === 'won' ? 'won' : statusValue === 'lost' ? 'lost' : 'sold';
-          const settledAt = new Date().toISOString();
+          const settlementEpoch = Number(contract.sell_time || contract.date_expiry || contract.date_settlement);
+          const settledAt = Number.isFinite(settlementEpoch) && settlementEpoch > 0 ? new Date(settlementEpoch * 1000).toISOString() : new Date().toISOString();
           const trade: SettledTrade = {
             contractId: active.id, digit: active.digit, stake: active.stake, profit: rawProfit,
             status: settledStatus, openedAt: active.openedAt, settledAt,
