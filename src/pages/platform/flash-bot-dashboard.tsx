@@ -375,7 +375,7 @@ export default function FlashBotDashboard() {
         send({ portfolio: 1 }, { type: 'portfolio' });
         requestMarketFeed(marketRef.current);
         if (activeContractRef.current) {
-          send({ proposal_open_contract: 1, contract_id: Number(activeContractRef.current.id), subscribe: 1 }, { type: 'open-contract' });
+          void pollContract(activeContractRef.current);
         }
       };
       ws.onmessage = event => {
@@ -386,21 +386,10 @@ export default function FlashBotDashboard() {
         const meta = requestMetaRef.current.get(reqId);
         if (message.error) {
           requestMetaRef.current.delete(reqId);
-          if (meta?.type === 'proposal') {
-            pendingSignalEpochRef.current = null;
-            setStageSafe('searching');
-            setStatus('Deriv rejected the proposal · waiting for a new eligible signal.');
-            setError(message.error.message || 'Deriv proposal failed.');
-          } else if (meta?.type === 'buy' || stageRef.current === 'buying') {
-            stopNewTrades('BUY response is uncertain · no retry will be sent until Deriv contract history is reconciled.');
-            markNeedsReconciliation(message.error.message || 'Deriv returned an ambiguous purchase response.');
-          } else {
-            setError(message.error.message || 'Deriv request failed.');
-            if (meta?.type === 'contracts') setDigitMatchAvailable(false);
-            if (meta?.type === 'active-symbols') setMarketAvailable(false);
-            if (meta?.type === 'portfolio') setPortfolioReady(false);
-            if (meta?.type === 'open-contract') markNeedsReconciliation('Deriv could not reconcile the previously confirmed contract. Check transaction history before restarting.');
-          }
+          setError(message.error.message || 'Deriv market-data request failed.');
+          if (meta?.type === 'contracts') setDigitMatchAvailable(false);
+          if (meta?.type === 'active-symbols') setMarketAvailable(false);
+          if (meta?.type === 'portfolio') setPortfolioReady(false);
           return;
         }
 
@@ -479,177 +468,21 @@ export default function FlashBotDashboard() {
             setStatus(signal ? 'Searching for a fresh eligible signal…' : 'Searching… collecting enough genuine tick history.');
             return;
           }
-          signalRef.current = signal;
           pendingSignalEpochRef.current = epoch;
           setPrediction(signal.digit);
           setStageSafe('proposal');
-          setStatus('Candidate ' + signal.digit + ' found · validating a live one-tick Digit Match quote.');
-          const req = send({
-            proposal: 1, amount: stakeRef.current, basis: 'stake', contract_type: 'DIGITMATCH',
-            currency: currencyRef.current, duration: 1, duration_unit: 't', symbol: marketRef.current, barrier: signal.digit,
-          }, { type: 'proposal', signal });
-          if (req !== null) {
-            if (proposalTimeoutRef.current !== null) window.clearTimeout(proposalTimeoutRef.current);
-            proposalTimeoutRef.current = window.setTimeout(() => {
-              proposalTimeoutRef.current = null;
-              if (stageRef.current === 'proposal' && pendingSignalEpochRef.current === signal.latestEpoch) {
-                pendingSignalEpochRef.current = null;
-                setPrediction(null);
-                setStageSafe('searching');
-                setStatus('Deriv quote timed out · no purchase was sent; waiting for another fresh tick.');
-              }
-            }, 2500);
-          }
-          if (req === null) {
-            pendingSignalEpochRef.current = null;
-            setStageSafe('searching');
-            setStatus('Deriv connection is unavailable · no purchase was sent.');
-          }
+          setStatus('Candidate ' + signal.digit + ' found · sending it to the private execution engine.');
+          void executeFlashTrade(signal);
         }
-        if (message.msg_type === 'proposal' && meta?.type === 'proposal') {
-          requestMetaRef.current.delete(reqId);
-          if (proposalTimeoutRef.current !== null) { window.clearTimeout(proposalTimeoutRef.current); proposalTimeoutRef.current = null; }
-          const quote = message.proposal;
-          const signal = meta.signal;
-          const latest = latestTickRef.current;
-          if (!quote || !signal || !latest) {
-            pendingSignalEpochRef.current = null;
-            setStageSafe('searching');
-            return;
-          }
-          const eligibility = isDigitMatchQuoteEligible({
-            signal, quoteId: String(quote.id || ''), contractType: String(quote.contract_type || ''),
-            barrier: quote.barrier, askPrice: Number(quote.ask_price), payout: Number(quote.payout),
-            spotEpoch: Number(quote.spot_time), latestTickEpoch: latest.epoch,
-            nowEpoch: Math.floor(Date.now() / 1000), stake: stakeRef.current,
-          });
-          if (!eligibility.eligible) {
-            pendingSignalEpochRef.current = null;
-            setPrediction(null);
-            setStageSafe('searching');
-            setStatus(eligibility.reason);
-            return;
-          }
-          if (pendingSignalEpochRef.current !== signal.latestEpoch || !runningRef.current || settledCountRef.current >= FLASH_BOT_MAX_TRADES || activeContractRef.current) {
-            pendingSignalEpochRef.current = null;
-            setPrediction(null);
-            setStageSafe('searching');
-            setStatus('Signal expired or session stopped before purchase · no buy was sent.');
-            return;
-          }
-          if (balanceRef.current === null || balanceRef.current < Number(quote.ask_price)) {
-            pendingSignalEpochRef.current = null;
-            setPrediction(null);
-            setStageSafe('idle');
-            stopNewTrades('Account balance is insufficient for the live quote · session paused.');
-            setError('No purchase was sent because the current Deriv balance does not cover the fixed stake.');
-            return;
-          }
-          setStageSafe('buying');
-          setStatus('Quote validated · submitting one Digit Match purchase.');
-          try { if (accountRef.current) localStorage.setItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy', '1'); } catch { markNeedsReconciliation('Browser storage is unavailable to protect this purchase from duplicate retries.'); return; }
-          const buyReq = send({ buy: quote.id, price: Number(quote.ask_price) }, { type: 'buy', signal });
-          if (buyReq !== null) {
-            if (buyTimeoutRef.current !== null) window.clearTimeout(buyTimeoutRef.current);
-            buyTimeoutRef.current = window.setTimeout(() => {
-              buyTimeoutRef.current = null;
-              if (stageRef.current === 'buying' && !activeContractRef.current) {
-                stopNewTrades('BUY acknowledgement timed out · purchase status is uncertain. No retry will be sent.');
-                setStageSafe('idle');
-                setPortfolioReady(false);
-                markNeedsReconciliation('Check Deriv transaction history and open contracts before clearing the safety lock.');
-              }
-            }, 5000);
-          }
-          if (buyReq === null) {
-            try { if (accountRef.current) localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); } catch { /* Safety lock remains conservative. */ }
-            stopNewTrades('Deriv connection closed before purchase confirmation · reconcile before retrying.');
-            setError('Purchase confirmation was not received.');
-          }
-        }
-        if (message.msg_type === 'buy' && meta?.type === 'buy') {
-          requestMetaRef.current.delete(reqId);
-          if (buyTimeoutRef.current !== null) { window.clearTimeout(buyTimeoutRef.current); buyTimeoutRef.current = null; }
-          try { if (accountRef.current) localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); } catch { /* The in-memory contract lock remains active. */ }
-          const contractId = String(message.buy?.contract_id || '');
-          const signal = meta.signal;
-          if (!contractId || !signal) {
-            stopNewTrades('Deriv purchase response was incomplete · do not retry until contract history is reconciled.');
-            markNeedsReconciliation('No confirmed contract ID was returned. Check Deriv transaction history and open contracts.');
-            return;
-          }
-          const purchaseEpoch = Number(message.buy?.purchase_time);
-          const openedAt = Number.isFinite(purchaseEpoch) && purchaseEpoch > 0 ? new Date(purchaseEpoch * 1000).toISOString() : new Date().toISOString();
-          activeContractRef.current = { id: contractId, digit: signal.digit, stake: stakeRef.current, openedAt };
-          persistSessionState(false);
-          setStageSafe('contract');
-          setStatus('Purchase confirmed · monitoring Deriv contract ' + contractId + '.');
-          send({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1 }, { type: 'open-contract' });
-        }
-        if (message.msg_type === 'proposal_open_contract' && message.proposal_open_contract) {
-          const contract = message.proposal_open_contract;
-          const active = activeContractRef.current;
-          if (!active || String(contract.contract_id) !== active.id) return;
-          if (contract.is_sold !== 1 && contract.is_sold !== true) return;
-          if (settledIdsRef.current.has(active.id)) return;
-          settledIdsRef.current.add(active.id);
-          const rawProfit = Number(contract.profit);
-          if (!Number.isFinite(rawProfit)) {
-            stopNewTrades('Deriv marked the contract sold but did not provide a valid profit value. Session is paused for reconciliation.');
-            markNeedsReconciliation('Settlement profit was missing; no result was fabricated.');
-            return;
-          }
-          const statusValue = String(contract.status || '').toLowerCase();
-          const settledStatus: SettledTrade['status'] = statusValue === 'won' ? 'won' : statusValue === 'lost' ? 'lost' : 'sold';
-          const settlementEpoch = Number(contract.sell_time || contract.date_expiry || contract.date_settlement);
-          const settledAt = Number.isFinite(settlementEpoch) && settlementEpoch > 0 ? new Date(settlementEpoch * 1000).toISOString() : new Date().toISOString();
-          const trade: SettledTrade = {
-            contractId: active.id, digit: active.digit, stake: active.stake, profit: rawProfit,
-            status: settledStatus, openedAt: active.openedAt, settledAt,
-          };
-          activeContractRef.current = null;
-          try { if (accountRef.current) { localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain'); } } catch { /* Settlement is still recorded from Deriv. */ }
-          setNeedsReconciliation(false);
-          send({ portfolio: 1 }, { type: 'portfolio' });
-          sessionNetRef.current += rawProfit;
-          settledCountRef.current += 1;
-          setSessionProfit(sessionNetRef.current);
-          setProfit(rawProfit);
-          setResult(settledStatus === 'won' ? 'WIN' : 'LOSS');
-          tradesRef.current = [...tradesRef.current, trade];
-          setTrades(tradesRef.current);
-          persistSettlement(trade);
-          setPrediction(null);
-          pendingSignalEpochRef.current = null;
-          if (settledCountRef.current >= FLASH_BOT_MAX_TRADES) {
-            persistSessionState(true);
-            stopNewTrades('Five contracts settled · Flash Bot session complete. No sixth trade will be placed.');
-            setStageSafe('complete');
-            if (accountRef.current && tokenRef.current) void fetch('/api/trading/events', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenRef.current }, body: JSON.stringify({ account_id: accountRef.current.account_id, event_id: 'flash-bot-' + sessionIdRef.current + '-completed', event_type: 'session_stopped', details: { strategy_id: 'flash-bot-digit-match', session_id: sessionIdRef.current, completed_trades: settledCountRef.current, total_profit: sessionNetRef.current, reason: 'five_settled_trades' } }) }).catch(() => undefined);
-          } else if (sessionNetRef.current <= -stakeRef.current * FLASH_BOT_MAX_TRADES) {
-            persistSessionState(false);
-            stopNewTrades('Maximum session loss reached · no further trades will be opened.');
-            setStageSafe('idle');
-          } else if (runningRef.current) {
-            persistSessionState(false);
-            setStageSafe('searching');
-            setStatus('Trade ' + settledCountRef.current + ' of 5 settled · searching for the next fresh eligible signal.');
-          } else {
-            persistSessionState(false);
-            setStageSafe('idle');
-            setStatus('Trade settled · session is stopped. Press Start to resume only if fewer than five trades are complete.');
-          }
-        }
+
       };
       ws.onerror = () => {
         if (socketRef.current !== ws) return;
-        if (stageRef.current === 'buying' || activeContractRef.current) markNeedsReconciliation('Connection failed while a purchase or contract may be active. Reconcile Deriv history before restarting.');
         stopNewTrades('Deriv connection error · all new purchases are stopped.');
         setError('Connection interrupted. Any confirmed contract remains monitored if the socket is still available.');
       };
       ws.onclose = () => {
         if (socketRef.current !== ws) return;
-        if (stageRef.current === 'buying' || activeContractRef.current) markNeedsReconciliation('Deriv disconnected while a purchase or contract may be active. Reconcile history before restarting.');
         setConnected(false);
         setConnecting(false);
         stopNewTrades('Deriv disconnected · new purchases stopped.');
@@ -659,7 +492,7 @@ export default function FlashBotDashboard() {
       setConnecting(false);
       setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv.');
     }
-  }, [connected, connecting, persistSettlement, requestMarketFeed, send, stopNewTrades]);
+  }, [connected, connecting, executeFlashTrade, pollContract, requestMarketFeed, send, stopNewTrades]);
 
   const startSession = () => {
     setError('');
