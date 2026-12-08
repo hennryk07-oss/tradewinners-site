@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { canExecuteOddPurchase, createOddExecutionSignal, isOddDigit, recognizeLastDigit } from './classic-bot-signal-engine';
+import { canExecuteOddPurchase, createOddExecutionSignal, isOddDigit, isValidOddBuyConfirmation, recognizeLastDigit, validateOddProposal } from './classic-bot-signal-engine';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './classic-bot-dashboard.scss';
@@ -292,15 +292,23 @@ export default function ClassicBotDashboard() {
           // Deriv's proposal response does not guarantee a valid_to field for every
           // one-tick contract. Validate freshness from our request/response round trip.
           const signalDigit = Number(meta.signalDigit);
-          const valid = !!proposal?.id && target === 'ODD' && isOddDigit(signalDigit) &&
-            latestTickDigitRef.current === signalDigit &&
-            String(echoedType) === 'DIGITODD' &&
-            String(echoedSymbol) === symbolRef.current &&
-            Number.isFinite(ask) && ask >= 0.35 &&
-            ask <= Number(stakeRef.current) + 0.000001 &&
-            Number.isFinite(payout) && payout > ask &&
-            responseAgeMs >= 0 && responseAgeMs <= 1500 && latestTickEpochRef.current === Number(meta.signalEpoch) &&
-            (balanceRef.current === null || ask <= balanceRef.current);
+          const valid = validateOddProposal({
+            proposalId: proposal?.id,
+            target,
+            contractType: String(echoedType || ''),
+            symbol: String(echoedSymbol || ''),
+            expectedSymbol: symbolRef.current,
+            signalDigit,
+            latestDigit: latestTickDigitRef.current,
+            latestEpoch: latestTickEpochRef.current,
+            signalEpoch: Number(meta.signalEpoch),
+            responseAgeMs,
+            ask,
+            minStake: 0.35,
+            maxStake: Number(stakeRef.current),
+            payout,
+            balance: balanceRef.current,
+          });
           if (!runningRef.current || stageRef.current !== 'proposal') {
             pendingTargetRef.current = null;
             setAiPrediction(null);
@@ -353,7 +361,13 @@ export default function ClassicBotDashboard() {
           pendingBuyRef.current = null;
           const id = Number(msg.buy?.contract_id);
           const target = meta.target;
-          if (!Number.isSafeInteger(id) || id <= 0 || target !== 'ODD' || !isOddDigit(Number(meta.signalDigit)) || meta.contractType !== 'DIGITODD' || !pendingProposalRef.current) {
+          if (!isValidOddBuyConfirmation({
+            contractId: id,
+            target,
+            signalDigit: Number(meta.signalDigit),
+            contractType: meta.contractType,
+            hasProposal: !!pendingProposalRef.current,
+          })) {
             uncertainRef.current = true;
             pause('Deriv did not confirm a valid contract ID. Trading locked for reconciliation.');
             return;
