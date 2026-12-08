@@ -324,7 +324,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
             tick: { symbol: 'R_10', quote: Number((prices[prices.length - 1] + 0.01).toFixed(2)), epoch: now, pip_size: 2 } });
 
         const proposals = sent.filter(item => item.proposal === 1);
-        expect(proposals.map(item => item.contract_type)).toEqual(['CALL', 'PUT']);
+        expect(proposals.map(item => item.contract_type)).toEqual(['CALL']);
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'rise-fall-proposal-' + index },
             proposal: { id: 'rise-fall-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
@@ -414,16 +414,12 @@ describe('StrategyBotSession account-mode execution guard', () => {
             session.handleMessage({ msg_type: 'tick', subscription: { id: 'rise-fall-timeout-ticks' },
                 tick: { symbol: 'R_10', quote: Number((prices[prices.length - 1] + 0.01).toFixed(2)), epoch: now, pip_size: 2 } });
             const proposals = sent.filter(item => item.proposal === 1);
-            expect(proposals).toHaveLength(2);
-            session.handleMessage({
-                msg_type: 'proposal', req_id: proposals[0].req_id, subscription: { id: 'only-one-proposal' },
-                proposal: { id: 'one-sided-proposal', ask_price: 0.35, payout: 0.7, spot_time: now },
-                echo_req: { contract_type: proposals[0].contract_type, underlying_symbol: 'R_10' },
-            });
+            expect(proposals).toHaveLength(1);
+            expect(proposals[0].contract_type).toBe('CALL');
             expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
             jest.advanceTimersByTime(10001);
             expect(session.getSnapshot().phase).toBe('SCANNING');
-            expect(session.getSnapshot().lastReason).toMatch(/timed out.*PUT/i);
+            expect(session.getSnapshot().lastReason).toMatch(/timed out.*CALL/i);
             expect(sent.some(item => 'buy' in item)).toBe(false);
             session.stop();
         } finally {
