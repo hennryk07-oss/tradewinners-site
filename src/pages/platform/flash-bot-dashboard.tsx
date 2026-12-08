@@ -300,7 +300,8 @@ export default function FlashBotDashboard() {
           requestMetaRef.current.delete(reqId);
           if (meta.symbol !== marketRef.current) return;
           const symbols = Array.isArray(message.active_symbols) ? message.active_symbols : [];
-          setMarketAvailable(symbols.some((item: any) => item.symbol === meta.symbol && item.exchange_is_open !== 0 && item.is_trading_suspended !== 1));
+          const selectedMarket = symbols.find((item: any) => item.symbol === meta.symbol);
+          setMarketAvailable(!!selectedMarket && (selectedMarket.exchange_is_open === true || selectedMarket.exchange_is_open === 1) && selectedMarket.is_trading_suspended !== true && selectedMarket.is_trading_suspended !== 1);
         }
         if (message.msg_type === 'contracts_for' && meta?.type === 'contracts') {
           requestMetaRef.current.delete(reqId);
@@ -643,7 +644,7 @@ export default function FlashBotDashboard() {
 
   const tradeAgain = () => {
     persistSessionState(true, true);
-    if (!connected || !portfolioReady || !digitMatchAvailable) {
+    if (!connected || !portfolioReady || !marketAvailable || !digitMatchAvailable || needsReconciliation || multiTabLocked) {
       setError('Reconnect and verify the account and market before starting another session.');
       return;
     }
