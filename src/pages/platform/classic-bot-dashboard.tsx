@@ -118,6 +118,8 @@ export default function ClassicBotDashboard() {
         || accounts.find(item => item.account_type === accountMode);
       if (!selected) throw new Error('No authorized ' + accountMode.toUpperCase() + ' Deriv account was found.');
       accountRef.current = selected;
+      const lockKey = 'seven7-classic-bot:' + selected.account_id;
+      uncertainRef.current = localStorage.getItem(lockKey + ':pending') === '1' || !!localStorage.getItem(lockKey + ':open');
       setAccount(selected);
       setCurrency(selected.currency || 'USD');
       currencyRef.current = selected.currency || 'USD';
@@ -128,7 +130,7 @@ export default function ClassicBotDashboard() {
         if (socketRef.current !== ws) return;
         setConnected(true);
         setConnecting(false);
-        setStatus('Deriv connected. Checking balance and Digit Match availability.');
+        setStatus(uncertainRef.current ? 'An earlier Classic Bot purchase is unresolved. Check Deriv history before unlocking.' : 'Deriv connected. Checking balance and Digit Match availability.');
         send({ balance: 1, subscribe: 1 }, { type: 'balance' });
         send({ contracts_for: symbolRef.current }, { type: 'contracts' });
         send({ ticks: symbolRef.current, subscribe: 1 });
