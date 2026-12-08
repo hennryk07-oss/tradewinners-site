@@ -9,7 +9,7 @@ const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V',
 type Mode = 'digit-match' | 'odd-only';
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'complete';
 type Trade = { id: string; digit: number; contractType: 'DIGITMATCH' | 'DIGITODD'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
-type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy'; digit?: number; contractType?: 'DIGITMATCH' | 'DIGITODD' };
+type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio'; digit?: number; contractType?: 'DIGITMATCH' | 'DIGITODD' };
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 const lastDigit = (quote: number, pip: number) => {
@@ -28,6 +28,7 @@ export default function ClassicBotDashboard() {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [availableContracts, setAvailableContracts] = useState<string[]>([]);
+  const [reconciling, setReconciling] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [currency, setCurrency] = useState('USD');
   const [quote, setQuote] = useState('—');
