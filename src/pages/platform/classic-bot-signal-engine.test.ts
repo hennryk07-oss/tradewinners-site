@@ -1,9 +1,28 @@
-import { analyzeOddContractTarget } from './classic-bot-signal-engine';
+import {
+  analyzeOddContractTarget,
+  canExecuteOddPurchase,
+  createOddExecutionSignal,
+  isOddDigit,
+  recognizeLastDigit,
+} from './classic-bot-signal-engine';
 
-describe('Classic Bot background Sniper Target Analysis for Digit Odd', () => {
-  it('selects DIGITODD only when all rolling windows support an above-baseline odd rate', () => {
-    const history = Array.from({ length: 200 }, (_, index) => index % 10 < 6 ? 1 : 2);
-    const signal = analyzeOddContractTarget(history);
+const qualifyingHistory = Array.from({ length: 200 }, (_, index) => index % 10 < 6 ? 1 : 2);
+
+describe('Classic Bot background odd-only execution pipeline', () => {
+  it('recognizes the final quote digit using the market pip size', () => {
+    expect(recognizeLastDigit(123.45, 2)).toBe(5);
+    expect(recognizeLastDigit(123, 0)).toBe(3);
+    expect(recognizeLastDigit(Number.NaN, 2)).toBeNull();
+    expect(recognizeLastDigit(123.45, -1)).toBeNull();
+  });
+
+  it('allows only 1, 3, 5, 7 and 9 through the odd restriction', () => {
+    for (const digit of [1, 3, 5, 7, 9]) expect(isOddDigit(digit)).toBe(true);
+    for (const digit of [0, 2, 4, 6, 8, null, undefined]) expect(isOddDigit(digit)).toBe(false);
+  });
+
+  it('qualifies the odd contract target only when all 50/100/200 windows support it', () => {
+    const signal = analyzeOddContractTarget(qualifyingHistory);
     expect(signal).not.toBeNull();
     expect(signal?.contractType).toBe('DIGITODD');
     expect(signal?.target).toBe('ODD');
@@ -11,17 +30,35 @@ describe('Classic Bot background Sniper Target Analysis for Digit Odd', () => {
     expect(signal?.lowerBound).toBeGreaterThan(0.5);
   });
 
-  it('stands aside when there is insufficient history', () => {
-    expect(analyzeOddContractTarget([1, 3, 5, 7, 9])).toBeNull();
+  it('does not create a signal from an even live digit or invalid tick epoch', () => {
+    expect(createOddExecutionSignal(2, 1_700_000_000, qualifyingHistory)).toBeNull();
+    expect(createOddExecutionSignal(9, 0, qualifyingHistory)).toBeNull();
   });
 
-  it('stands aside when odd outcomes do not beat the even baseline', () => {
+  it('creates an immediate odd-only execution signal for a qualifying live odd tick', () => {
+    const signal = createOddExecutionSignal(7, 1_700_000_000, qualifyingHistory);
+    expect(signal).not.toBeNull();
+    expect(signal?.digit).toBe(7);
+    expect(signal?.contractType).toBe('DIGITODD');
+    expect(signal?.target).toBe('ODD');
+  });
+
+  it('stands aside with insufficient or balanced historical evidence', () => {
+    expect(analyzeOddContractTarget([1, 3, 5, 7, 9])).toBeNull();
     expect(analyzeOddContractTarget(Array.from({ length: 200 }, (_, index) => index % 10))).toBeNull();
   });
 
-  it('never returns a Digit Match contract or an even target', () => {
-    const history = [...Array.from({ length: 200 }, () => 3), 10, -1, 2.5];
-    const signal = analyzeOddContractTarget(history);
-    expect(signal === null || (signal.contractType === 'DIGITODD' && signal.target === 'ODD')).toBe(true);
+  it('rechecks the odd digit and same live tick immediately before purchase', () => {
+    const signal = createOddExecutionSignal(7, 1_700_000_000, qualifyingHistory)!;
+    const valid = {
+      signal,
+      latestDigit: 7,
+      latestEpoch: 1_700_000_000,
+      lastExecutedEpoch: null,
+    };
+    expect(canExecuteOddPurchase(valid)).toBe(true);
+    expect(canExecuteOddPurchase({ ...valid, latestDigit: 8 })).toBe(false);
+    expect(canExecuteOddPurchase({ ...valid, latestEpoch: 1_700_000_001 })).toBe(false);
+    expect(canExecuteOddPurchase({ ...valid, lastExecutedEpoch: 1_700_000_000 })).toBe(false);
   });
 });
