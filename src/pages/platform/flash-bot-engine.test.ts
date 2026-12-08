@@ -39,7 +39,7 @@ describe('Flash Bot Digit Match engine', () => {
     expect(isDigitMatchQuoteEligible({ ...base, barrier: 3 }).eligible).toBe(false);
     expect(isDigitMatchQuoteEligible({ ...base, latestTickEpoch: 1001 }).eligible).toBe(false);
     expect(isDigitMatchQuoteEligible({ ...base, contractType: 'DIGITODD' }).eligible).toBe(false);
-    expect(isDigitMatchQuoteEligible({ ...base, payout: 10 }).eligible).toBe(false);
+    expect(isDigitMatchQuoteEligible({ ...base, payout: 0.3 }).eligible).toBe(false);
   });
 
   test('validates minimum stake and available balance', () => {
