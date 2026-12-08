@@ -486,6 +486,10 @@ class FlashBotRefreshRequest(BaseModel):
     access_token: SecretStr = Field(min_length=8, max_length=4096)
     account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
     session_id: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    order_id: str | None = Field(default=None, min_length=20, max_length=64, pattern=r"^[A-Fa-f0-9-]+$")
+    contract_id: str = Field(min_length=1, max_length=64)
+    symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
+    stake: float = Field(gt=0, le=1000, allow_inf_nan=False)
 
 
 FLASH_BOT_EXECUTION_LOCKS: dict[str, asyncio.Lock] = {}
@@ -657,29 +661,34 @@ async def refresh_flash_bot_contract(account_type: str, order_id: str, request: 
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
     session = order_ledger.get_flash_session(request.session_id)
-    order = order_ledger.get(order_id)
-    if not session or session["account_id"] != request.account_id or session["account_type"] != account_type or not order:
-        raise HTTPException(status_code=404, detail="Flash Bot session or order was not found.")
-    session_order = next((item for item in session["orders"] if item["order_id"] == order_id), None)
-    if not session_order:
-        raise HTTPException(status_code=409, detail="Order does not belong to this Flash Bot session.")
+    order = order_ledger.get(order_id) if order_id and order_id != "unknown" else None
+    if session and (session["account_id"] != request.account_id or session["account_type"] != account_type):
+        raise HTTPException(status_code=404, detail="Flash Bot session was not found for this account.")
+    if order and (order["account_id"] != request.account_id or order["account_type"] != account_type or order.get("contract_id") != request.contract_id):
+        raise HTTPException(status_code=409, detail="Flash Bot order does not match the requested broker contract.")
+    if session and order:
+        session_order = next((item for item in session["orders"] if item["order_id"] == order_id), None)
+        if not session_order:
+            raise HTTPException(status_code=409, detail="Order does not belong to this Flash Bot session.")
+    else:
+        session_order = None
     try:
         snapshot = await monitor_deriv_contract(
             access_token=request.access_token.get_secret_value(),
             account_id=request.account_id, app_id=request.app_id,
-            contract_id=str(order.get("contract_id") or ""), account_type=account_type,
+            contract_id=request.contract_id, account_type=account_type,
         )
         if snapshot["is_sold"]:
-            if order["status"] != "SETTLED":
+            if order and order["status"] != "SETTLED":
                 order_ledger.record_settled(order_id, snapshot)
-            if session_order["status"] != "SETTLED":
+            if session_order and session_order["status"] != "SETTLED":
                 session = order_ledger.record_flash_session_settlement(request.session_id, order_id, snapshot)
             else:
                 session = order_ledger.get_flash_session(request.session_id)
             return {**snapshot, "order_status": "SETTLED", "session": session,
                     "execution_authority": "python_order_ledger"}
-        if order["status"] in {"UNKNOWN", "SUBMITTING"}:
-            order_ledger.record_open(order_id, str(order.get("contract_id") or ""))
+        if order and order["status"] in {"UNKNOWN", "SUBMITTING"}:
+            order_ledger.record_open(order_id, request.contract_id)
             order_ledger.update_flash_session_order(request.session_id, order_id, "OPEN")
         return {**snapshot, "order_status": "OPEN", "session": order_ledger.get_flash_session(request.session_id),
                 "execution_authority": "python_order_ledger"}
