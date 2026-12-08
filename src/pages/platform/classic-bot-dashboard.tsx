@@ -6,12 +6,21 @@ import './classic-bot-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
-type Mode = 'digit-match' | 'odd-only';
+type Mode = 'odd-only';
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'complete';
 type Trade = { id: string; digit: number; contractType: 'DIGITMATCH' | 'DIGITODD'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
 type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio'; digit?: number; contractType?: 'DIGITMATCH' | 'DIGITODD' };
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
+const selectOddDigitPrediction = (history: number[]) => {
+  const odd = [1, 3, 5, 7, 9];
+  if (history.length < 20) return null;
+  const sample = history.slice(-50);
+  const counts = new Map(odd.map(digit => [digit, sample.filter(value => value === digit).length]));
+  const lastSeen = new Map(odd.map(digit => [digit, sample.lastIndexOf(digit)]));
+  return odd.slice().sort((a,b) => (counts.get(a)! - counts.get(b)!) || (lastSeen.get(a)! - lastSeen.get(b)!))[0];
+};
+
 const lastDigit = (quote: number, pip: number) => {
   if (!Number.isFinite(quote) || !Number.isInteger(pip) || pip < 0 || pip > 10) return null;
   const digit = Number(quote.toFixed(pip).replace('.', '').slice(-1));
@@ -19,8 +28,7 @@ const lastDigit = (quote: number, pip: number) => {
 };
 
 export default function ClassicBotDashboard() {
-  const [mode, setMode] = useState<Mode>('digit-match');
-  const [selectedDigit, setSelectedDigit] = useState(7);
+  const mode: Mode = 'odd-only';
   const [symbol, setSymbol] = useState('1HZ10V');
   const [stake, setStake] = useState('0.35');
   const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
@@ -49,7 +57,8 @@ export default function ClassicBotDashboard() {
   const symbolRef = useRef(symbol);
   const stakeRef = useRef(stake);
   const modeRef = useRef(mode);
-  const selectedDigitRef = useRef(selectedDigit);
+  const digitHistoryRef = useRef<number[]>([]);
+  const predictedDigitRef = useRef<number | null>(null);
   const lastEpochRef = useRef<number | null>(null);
   const pendingDigitRef = useRef<number | null>(null);
   const pendingProposalRef = useRef<any>(null);
@@ -65,7 +74,6 @@ export default function ClassicBotDashboard() {
   symbolRef.current = symbol;
   stakeRef.current = stake;
   modeRef.current = mode;
-  selectedDigitRef.current = selectedDigit;
 
   const setStageSafe = (next: Stage) => { stageRef.current = next; setStage(next); };
   const send = useCallback((payload: Record<string, unknown>, meta?: Meta) => {
@@ -189,7 +197,7 @@ export default function ClassicBotDashboard() {
           const available = msg.contracts_for?.available || [];
           const contractTypes = available.map((item: any) => String(item.contract_type || '')).filter(Boolean);
           setAvailableContracts(contractTypes);
-          setStatus(contractTypes.includes('DIGITMATCH') || contractTypes.includes('DIGITODD') ? 'Digit Match and Odd contract availability checked. Configure your session and press Start.' : 'Digit Match and Odd contracts are not available for this market. No trades will be placed.');
+          setStatus(contractTypes.includes('DIGITMATCH') ? 'Digit Match is available. The prediction engine is restricted to odd target digits.' : 'Digit Match is not available for this market. No trades will be placed.');
         }
         if (msg.msg_type === 'tick' && msg.tick?.symbol === symbolRef.current) {
           const price = Number(msg.tick.quote);
@@ -198,18 +206,19 @@ export default function ClassicBotDashboard() {
           if (digit === null || !Number.isInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 5) return;
           setQuote(String(msg.tick.quote));
           setLiveDigit(digit);
+          digitHistoryRef.current = [...digitHistoryRef.current, digit].slice(-50);
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
           if (lastEpochRef.current === epoch) return;
-          const qualified = modeRef.current === 'digit-match' ? digit === selectedDigitRef.current : [1,3,5,7,9].includes(digit);
-          if (!qualified) return;
           lastEpochRef.current = epoch;
+          const prediction = selectOddDigitPrediction(digitHistoryRef.current);
+          if (prediction === null) return;
           stopScanTimer();
-          pendingDigitRef.current = digit;
-          const contractType = modeRef.current === 'odd-only' ? 'DIGITODD' : 'DIGITMATCH';
-          setStatus((modeRef.current === 'odd-only' ? 'Odd digit ' : 'Selected digit ') + digit + ' confirmed. Requesting ' + contractType + ' quote.');
+          pendingDigitRef.current = prediction;
+          predictedDigitRef.current = prediction;
+          const contractType = 'DIGITMATCH';
+          setStatus('Odd-only prediction selected. Requesting Digit Match quote for ' + prediction + '.');
           setStageSafe('proposal');
-          const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
-          if (contractType === 'DIGITMATCH') proposalPayload.barrier = String(digit);
+          const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(prediction), currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
           const proposalReq = send(proposalPayload, { type: 'proposal', digit, contractType });
           if (proposalReq === null) { pause('Could not request a Digit Match quote. No purchase was sent.'); return; }
           stopActionTimer();
@@ -225,9 +234,9 @@ export default function ClassicBotDashboard() {
           const echo = msg.echo_req || {};
           const now = Math.floor(Date.now() / 1000);
           const valid = proposal?.id && digit !== undefined &&
-            String(proposal.contract_type || echo.contract_type) === (meta.contractType || 'DIGITMATCH') &&
+            String(proposal.contract_type || echo.contract_type) === 'DIGITMATCH' &&
             String(proposal.underlying_symbol || echo.underlying_symbol) === symbolRef.current &&
-            ((meta.contractType || 'DIGITMATCH') === 'DIGITODD' || Number(proposal.barrier ?? echo.barrier) === digit) &&
+            [1,3,5,7,9].includes(digit) && Number(proposal.barrier ?? echo.barrier) === digit &&
             Number.isFinite(ask) && ask >= 0.35 && ask <= Number(stakeRef.current) + 0.000001 &&
             Number.isFinite(payout) && payout > ask &&
             (!proposal.valid_to || Number(proposal.valid_to) > now) &&
@@ -339,7 +348,7 @@ export default function ClassicBotDashboard() {
     setError('');
     const amount = Number(stake);
     if (!connected || !account) { setError('Connect a Deriv account first.'); return; }
-    const requiredContract = mode === 'odd-only' ? 'DIGITODD' : 'DIGITMATCH';
+    const requiredContract = 'DIGITMATCH';
     if (!availableContracts.includes(requiredContract)) { setError(requiredContract + ' is not available for this market.'); return; }
     if (!Number.isFinite(amount) || amount < 0.35) { setError('Stake must be at least 0.35 ' + currency + '.'); return; }
     if (balance !== null && amount > balance) { setError('Stake exceeds the available account balance.'); return; }
@@ -349,7 +358,9 @@ export default function ClassicBotDashboard() {
     runningRef.current = true;
     setRunning(true);
     setStageSafe('scanning');
-    setStatus('Classic Bot armed. Waiting for a qualified live digit; no random digit selection.');
+    digitHistoryRef.current = [];
+    predictedDigitRef.current = null;
+    setStatus('Odd-only prediction engine armed. Building a short rolling sample; only odd Digit Match barriers are permitted.');
     armScanWindow();
   };
 
