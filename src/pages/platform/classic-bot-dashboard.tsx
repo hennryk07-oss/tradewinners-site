@@ -228,7 +228,7 @@ export default function ClassicBotDashboard() {
           setStatus('Odd-only signal: ' + prediction + ' · ' + signal.hits + '/' + signal.observations + ' conditional observations · requesting live Digit Match quote.');
           setStageSafe('proposal');
           const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(prediction), currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
-          const proposalReq = send(proposalPayload, { type: 'proposal', digit: prediction, contractType });
+          const proposalReq = send(proposalPayload, { type: 'proposal', digit: prediction, contractType, requestedAt: Date.now() });
           if (proposalReq === null) { pause('Could not request a Digit Match quote. No purchase was sent.'); return; }
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingDigitRef.current = null; pause('Digit Match quote timed out. No purchase was sent; press Start to retry.'); } }, 10000);
@@ -241,17 +241,21 @@ export default function ClassicBotDashboard() {
           const ask = Number(proposal?.ask_price);
           const payout = Number(proposal?.payout);
           const echo = msg.echo_req || {};
-          const now = Math.floor(Date.now() / 1000);
-          const spotTime = Number(proposal?.spot_time);
-          const validTo = Number(proposal?.valid_to);
-          const valid = proposal?.id && digit !== undefined &&
-            String(proposal.contract_type || echo.contract_type) === 'DIGITMATCH' &&
-            String(proposal.underlying_symbol || echo.underlying_symbol) === symbolRef.current &&
-            [1,3,5,7,9].includes(digit) && Number(proposal.barrier ?? echo.barrier) === digit &&
-            Number.isFinite(ask) && ask >= 0.35 && ask <= Number(stakeRef.current) + 0.000001 &&
+          const requestedAt = Number(meta.requestedAt || 0);
+          const responseAgeMs = requestedAt > 0 ? Date.now() - requestedAt : Number.POSITIVE_INFINITY;
+          const echoedBarrier = proposal?.barrier ?? proposal?.contract_details?.barrier ?? echo.barrier;
+          const echoedSymbol = proposal?.underlying_symbol ?? proposal?.contract_details?.underlying ?? echo.underlying_symbol;
+          const echoedType = proposal?.contract_type ?? proposal?.contract_details?.contract_type ?? echo.contract_type;
+          // Deriv's proposal response does not guarantee a valid_to field for every
+          // one-tick contract. Validate freshness from our request/response round trip.
+          const valid = !!proposal?.id && digit !== undefined &&
+            String(echoedType) === 'DIGITMATCH' &&
+            String(echoedSymbol) === symbolRef.current &&
+            [1,3,5,7,9].includes(digit) && Number(echoedBarrier) === digit &&
+            Number.isFinite(ask) && ask >= 0.35 &&
+            ask <= Number(stakeRef.current) + 0.000001 &&
             Number.isFinite(payout) && payout > ask &&
-            Number.isFinite(spotTime) && Math.abs(now - spotTime) <= 5 &&
-            Number.isFinite(validTo) && validTo > now &&
+            responseAgeMs >= 0 && responseAgeMs <= 10000 &&
             (balanceRef.current === null || ask <= balanceRef.current);
           if (!runningRef.current || stageRef.current !== 'proposal') {
             pendingDigitRef.current = null;
@@ -262,7 +266,7 @@ export default function ClassicBotDashboard() {
           if (!valid) {
             pendingDigitRef.current = null;
             setStageSafe('scanning');
-            setStatus('Quote integrity, stake, payout or balance check failed. No purchase sent; remaining scan time is limited.');
+            setStatus('Deriv quote did not pass validation (market, odd barrier, stake, payout, balance or response freshness). No purchase was sent; continuing the bounded search.');
             return;
           }
           pendingProposalRef.current = proposal;
@@ -380,7 +384,7 @@ export default function ClassicBotDashboard() {
     setRunning(true);
     setStageSafe('scanning');
     predictedDigitRef.current = null;
-    setStatus('Checking live ticks for a qualified odd Digit Match signal. This scan ends automatically after 30 seconds if no signal qualifies.');
+    setStatus('Searching... checking live ticks for a qualified odd Digit Match signal. Scan ends automatically after 30 seconds if no signal qualifies.');
     armScanWindow();
   };
 
@@ -444,7 +448,7 @@ export default function ClassicBotDashboard() {
   return <main className="classic-bot"><section className="classic-bot__screen">
 <header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
-<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Match</strong></div><div><span>Prediction:</span><strong>{prediction===null?'—':prediction}</strong></div><div><span>Result:</span><strong>{resultLabel}</strong></div><div><span>Profit:</span><strong>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong>{money(sessionNet,currency)}</strong></div></div>
+<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Match</strong></div><div><span>Prediction:</span><strong>{prediction===null?(running?'Searching...':'—'):prediction}</strong></div><div><span>Result:</span><strong>{resultLabel}</strong></div><div><span>Profit:</span><strong>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:stage!=='complete'?<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITMATCH')}>START</button>:<><button className="is-secondary" onClick={tradeAgain}>TRADE AGAIN</button><button className="is-secondary" onClick={()=>{setStageSafe('idle');setActivityView(false);setStatus('Session closed.');}}>DONE</button></>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
 {error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span>{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</span></footer>
