@@ -17,6 +17,8 @@ describe('Flash Bot Digit Match engine', () => {
     expect(analyzeDigitMatch(samples.slice(0, 299))).toBeNull();
     expect(analyzeDigitMatch(samples)?.digit).toBe(7);
     expect(analyzeDigitMatch(samples)?.observations).toBe(500);
+    expect(analyzeDigitMatch(samples)?.historyDigits).toHaveLength(500);
+    expect(analyzeDigitMatch(samples)?.historyEpochs.at(-1)).toBe(1499);
   });
 
   test('rejects duplicate tick epochs before counting', () => {
@@ -28,7 +30,8 @@ describe('Flash Bot Digit Match engine', () => {
   test('requires exact fresh quote and quote break-even evidence', () => {
     const signal = {
       digit: 4, observations: 500, hits: 200, frequency: 0.4,
-      wilsonLowerBound: 0.36, latestEpoch: 1000, strategyId: 'rolling-digit-frequency-v1' as const,
+      wilsonLowerBound: 0.36, latestEpoch: 1000, historyDigits: Array(500).fill(4),
+      historyEpochs: Array.from({ length: 500 }, (_, index) => 501 + index), strategyId: 'rolling-digit-frequency-v1' as const,
     };
     const base = {
       signal, quoteId: 'q1', contractType: 'DIGITMATCH', barrier: 4,
@@ -45,7 +48,7 @@ describe('Flash Bot Digit Match engine', () => {
   test('validates minimum stake and available balance', () => {
     expect(canStartFlashSession(0.35, 10, 'USD').valid).toBe(true);
     expect(canStartFlashSession(0.34, 10, 'USD').valid).toBe(false);
-    expect(canStartFlashSession(3484.01, 4000, 'USD').valid).toBe(false);
+    expect(canStartFlashSession(1000.01, 4000, 'USD').valid).toBe(false);
     expect(canStartFlashSession(1, 0.5, 'USD').valid).toBe(false);
   });
 });
