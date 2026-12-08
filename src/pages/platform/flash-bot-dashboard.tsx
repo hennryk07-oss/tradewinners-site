@@ -10,10 +10,11 @@ import {
 import './flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
-type RequestMeta = { type: 'balance' | 'portfolio' | 'history' | 'contracts' | 'active-symbols' | 'ticks' | 'proposal' | 'buy' | 'open-contract'; signal?: DigitMatchSignal; symbol?: string };
-type SettledTrade = { contractId: string; digit: number; stake: number; profit: number; status: 'won' | 'lost' | 'sold'; openedAt: string; settledAt: string };
+type RequestMeta = { type: 'balance' | 'portfolio' | 'history' | 'contracts' | 'active-symbols' | 'ticks'; symbol?: string };
+type SettledTrade = { orderId?: string; contractId: string; digit: number; stake: number; profit: number; status: 'won' | 'lost' | 'sold'; openedAt: string; settledAt: string };
 type Stage = 'idle' | 'searching' | 'proposal' | 'buying' | 'contract' | 'complete';
-type PersistedFlashSession = { sessionId: string; stake: number; market: string; settledCount: number; net: number; trades: SettledTrade[]; activeContract: { id: string; digit: number; stake: number; openedAt: string } | null; completed: boolean; dismissed?: boolean };
+type ActiveFlashContract = { orderId: string; id: string; digit: number; stake: number; openedAt: string };
+type PersistedFlashSession = { sessionId: string; stake: number; market: string; settledCount: number; net: number; trades: SettledTrade[]; activeContract: ActiveFlashContract | null; completed: boolean; dismissed?: boolean };
 
 const money = (amount: number, currency: string) => (amount > 0 ? '+' : '') + amount.toFixed(2) + ' ' + currency;
 const createSessionId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'flash-' + Date.now() + '-' + Math.random().toString(36).slice(2));
@@ -54,14 +55,13 @@ export default function FlashBotDashboard() {
   const runningRef = useRef(false);
   const stageRef = useRef<Stage>('idle');
   const pendingSignalEpochRef = useRef<number | null>(null);
-  const activeContractRef = useRef<{ id: string; digit: number; stake: number; openedAt: string } | null>(null);
+  const activeContractRef = useRef<ActiveFlashContract | null>(null);
   const settledIdsRef = useRef(new Set<string>());
   const sessionIdRef = useRef('');
   const sessionNetRef = useRef(0);
   const settledCountRef = useRef(0);
   const scanStartedAtRef = useRef(0);
-  const proposalTimeoutRef = useRef<number | null>(null);
-  const buyTimeoutRef = useRef<number | null>(null);
+  const contractPollRef = useRef<number | null>(null);
   const portfolioOpenRef = useRef(false);
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
@@ -118,38 +118,163 @@ export default function FlashBotDashboard() {
     setStatus(message);
   }, []);
 
-  const persistSettlement = useCallback((trade: SettledTrade) => {
+  const apiPost = useCallback(async (path: string, payload: Record<string, unknown>) => {
     const linked = accountRef.current;
     const token = tokenRef.current;
-    if (!linked || !token) return;
-    const tradeNumber = settledCountRef.current;
-    const body = {
-      account_id: linked.account_id,
-      strategy_id: 'flash-bot-digit-match',
-      contract_id: trade.contractId,
-      contract_type: 'DIGITMATCH',
-      symbol: marketRef.current,
-      stake: trade.stake,
-      payout: null,
-      profit: trade.profit,
-      status: trade.status,
-      opened_at: trade.openedAt,
-      settled_at: trade.settledAt,
-    };
-    void fetch('/api/trading/trades', {
-      method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify(body), keepalive: true,
-    }).catch(() => undefined);
-    void fetch('/api/trading/events', {
-      method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({
-        account_id: linked.account_id,
-        event_id: 'flash-bot-' + sessionIdRef.current + '-trade-' + trade.contractId,
-        event_type: 'contract_settled',
-        details: { strategy_id: 'flash-bot-digit-match', session_id: sessionIdRef.current, trade_number: tradeNumber, contract_id: trade.contractId, digit: trade.digit, market: marketRef.current, stake: trade.stake, actual_profit: trade.profit, outcome: trade.status, settled_at: trade.settledAt },
-      }), keepalive: true,
-    }).catch(() => undefined);
+    if (!linked || !token) throw new Error('Connect the authorized Deriv account first.');
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ ...payload, account_id: linked.account_id, account_type: linked.account_type }),
+      signal: AbortSignal.timeout(45000),
+    });
+    const data: any = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(data.detail || data.error || 'Flash Bot server request failed.');
+      (error as Error & { status?: number }).status = response.status;
+      throw error;
+    }
+    return data;
   }, []);
+
+  const pollContract = useCallback(async (active: ActiveFlashContract, attempt = 0) => {
+    if (activeContractRef.current?.id !== active.id) return;
+    try {
+      const data = await apiPost('/api/flash-bot/refresh', {
+        session_id: sessionIdRef.current, order_id: active.orderId,
+        symbol: marketRef.current, stake: active.stake,
+      });
+      if (data.order_status === 'SETTLED' && data.session) {
+        if (contractPollRef.current !== null) { window.clearTimeout(contractPollRef.current); contractPollRef.current = null; }
+        const rawProfit = Number(data.profit);
+        if (!Number.isFinite(rawProfit)) {
+          markNeedsReconciliation('The server ledger marked a contract settled without a valid broker profit. Reconcile before continuing.');
+          stopNewTrades('Settlement value is incomplete · no result was fabricated.');
+          setStageSafe('idle');
+          return;
+        }
+        const statusValue = String(data.status || 'sold').toLowerCase();
+        const settledStatus: SettledTrade['status'] = statusValue === 'won' ? 'won' : statusValue === 'lost' ? 'lost' : 'sold';
+        const settledAt = new Date().toISOString();
+        const trade: SettledTrade = {
+          orderId: active.orderId, contractId: active.id, digit: active.digit, stake: active.stake,
+          profit: rawProfit, status: settledStatus, openedAt: active.openedAt, settledAt,
+        };
+        activeContractRef.current = null;
+        settledIdsRef.current.add(active.id);
+        settledCountRef.current = Number(data.session.settled_count);
+        sessionNetRef.current = Number(data.session.total_profit);
+        tradesRef.current = [...tradesRef.current.filter(item => item.contractId !== active.id), trade];
+        setTrades(tradesRef.current);
+        setSessionProfit(sessionNetRef.current);
+        setProfit(rawProfit);
+        setResult(rawProfit >= 0 ? 'WIN' : 'LOSS');
+        setPrediction(null);
+        pendingSignalEpochRef.current = null;
+        try {
+          if (accountRef.current) {
+            localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy');
+            localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain');
+          }
+        } catch { /* The Python order ledger remains authoritative. */ }
+        setNeedsReconciliation(false);
+        const complete = data.session.status === 'COMPLETE' || settledCountRef.current >= FLASH_BOT_MAX_TRADES;
+        persistSessionState(complete);
+        if (complete) {
+          stopNewTrades('Five contracts settled · Flash Bot session complete. No sixth trade will be placed.');
+          setStageSafe('complete');
+        } else if (data.session.status === 'STOPPED') {
+          stopNewTrades('The server session is stopped · the settled result has been recorded.');
+          setStageSafe('idle');
+        } else if (runningRef.current && data.session.status === 'RUNNING') {
+          setStageSafe('searching');
+          setStatus('Trade ' + settledCountRef.current + ' of 5 settled · searching for the next fresh eligible signal.');
+        } else {
+          setStageSafe('idle');
+          setStatus('Trade settled · session is stopped. Resume only if fewer than five trades are complete.');
+        }
+        return;
+      }
+      if (data.order_status === 'OPEN') {
+        setStatus('Contract confirmed by the server · waiting for Deriv settlement.');
+        contractPollRef.current = window.setTimeout(() => void pollContract(active, 0), 1500);
+        return;
+      }
+      throw new Error('The server could not confirm the Flash Bot contract state.');
+    } catch (cause) {
+      if (attempt < 9) {
+        setStatus('Reconnecting to the server settlement ledger · no new contract will be opened.');
+        contractPollRef.current = window.setTimeout(() => void pollContract(active, attempt + 1), 2000);
+      } else {
+        markNeedsReconciliation('Server settlement could not be confirmed after repeated checks. Reconnect and reconcile this contract before another trade.');
+        stopNewTrades('Contract settlement is awaiting reconciliation · no new purchase will be sent.');
+        setStageSafe('idle');
+      }
+    }
+  }, [apiPost, stopNewTrades]);
+
+  const executeFlashTrade = useCallback(async (signal: DigitMatchSignal) => {
+    const latest = latestTickRef.current;
+    if (!latest || latest.epoch !== signal.latestEpoch || !runningRef.current || activeContractRef.current) {
+      pendingSignalEpochRef.current = null;
+      setPrediction(null);
+      setStageSafe('searching');
+      setStatus('Signal expired before server validation · waiting for a fresh tick.');
+      return;
+    }
+    setStageSafe('buying');
+    setStatus('Sending the signal to the private execution engine for a fresh quote and risk approval.');
+    try {
+      const data = await apiPost('/api/flash-bot/execute', {
+        session_id: sessionIdRef.current,
+        trade_number: settledCountRef.current + 1,
+        symbol: marketRef.current,
+        stake: stakeRef.current,
+        barrier: signal.digit,
+        expected_spot_epoch: signal.latestEpoch,
+        observations: signal.observations,
+        hits: signal.hits,
+        idempotency_key: createSessionId(),
+        signal_id: sessionIdRef.current + '_' + signal.latestEpoch,
+      });
+      const order = data.order || {};
+      const contractId = String(data.contract_id || order.contract_id || '');
+      const orderId = String(order.order_id || '');
+      if ((!data.order_submitted && !contractId) || !contractId || !orderId) {
+        pendingSignalEpochRef.current = null;
+        setPrediction(null);
+        if (['OPEN','UNKNOWN','SUBMITTING'].includes(String(order.status))) {
+          markNeedsReconciliation('The execution engine has a pending or unknown order. Reconcile the server ledger before retrying.');
+          stopNewTrades('Order outcome is uncertain · no duplicate purchase will be sent.');
+          setStageSafe('idle');
+        } else {
+          setStageSafe('searching');
+          setStatus(data.message || 'The server did not submit a purchase · waiting for another eligible signal.');
+        }
+        return;
+      }
+      const openedAt = typeof order.created_at === 'string' ? order.created_at : new Date().toISOString();
+      const active: ActiveFlashContract = { orderId, id: contractId, digit: signal.digit, stake: stakeRef.current, openedAt };
+      activeContractRef.current = active;
+      pendingSignalEpochRef.current = null;
+      persistSessionState(false);
+      setStageSafe('contract');
+      setStatus('Server confirmed one Digit Match purchase · monitoring the durable order ledger.');
+      void pollContract(active);
+    } catch (cause) {
+      pendingSignalEpochRef.current = null;
+      const statusCode = (cause as Error & { status?: number }).status;
+      if (!statusCode || statusCode >= 500 || (cause instanceof Error && cause.name === 'TimeoutError')) {
+        markNeedsReconciliation('The execution request did not return a definitive result. Check the server order ledger before retrying.');
+        stopNewTrades('Purchase outcome is uncertain · no automatic retry will be sent.');
+        setStageSafe('idle');
+      } else {
+        setPrediction(null);
+        setStageSafe('searching');
+        setStatus(cause instanceof Error ? cause.message : 'The server rejected the signal without submitting a purchase.');
+      }
+    }
+  }, [apiPost, pollContract, stopNewTrades]);
 
   const requestMarketFeed = useCallback((symbol: string) => {
     samplesRef.current = [];
