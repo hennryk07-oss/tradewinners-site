@@ -31,10 +31,10 @@ describe('Classic Bot live multi-window odd Digit Match signal engine', () => {
     expect(signal === null || [1, 3, 5, 7, 9].includes(signal.digit)).toBe(true);
   });
 
-  it('does not issue a signal when evidence exists in only one window', () => {
-    const history: number[] = [];
-    for (let index = 0; index < 24; index += 1) history.push(2, 7, 4, 7, 6, 7, 8, 7, 0, 7, 2, 7);
-    history.push(2);
-    expect(predictOddDigit(history)).toBeNull();
+  it('does not issue a signal when evidence is present in only one window', () => {
+    const olderEvidence: number[] = [];
+    for (let index = 0; index < 25; index += 1) olderEvidence.push(2, 7, 4, 7, 6, 7, 8, 7);
+    const recentTicks = [...Array(99).fill(1), 2];
+    expect(predictOddDigit([...olderEvidence, ...recentTicks])).toBeNull();
   });
 });
