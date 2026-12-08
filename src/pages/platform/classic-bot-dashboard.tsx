@@ -156,6 +156,7 @@ export default function ClassicBotDashboard() {
           } else {
             setError(String(msg.error.message || 'Deriv request failed.'));
             if (meta?.type === 'contracts') setAvailableContracts([]);
+            if (meta?.type === 'portfolio') setReconciling(false);
           }
           return;
         }
