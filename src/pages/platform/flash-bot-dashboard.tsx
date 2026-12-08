@@ -531,6 +531,10 @@ export default function FlashBotDashboard() {
       setError('Connect your Deriv account first.');
       return;
     }
+    if (multiTabLocked) {
+      setError('Flash Bot is locked by another browser tab for this Deriv account.');
+      return;
+    }
     if (needsReconciliation) {
       setError('Safety lock active. Verify Deriv transaction history and clear the lock before starting.');
       return;
@@ -744,7 +748,7 @@ export default function FlashBotDashboard() {
       {connected && !portfolioReady && <button className="flash-bot-secondary" onClick={checkDerivPortfolio}>CHECK DERIV OPEN CONTRACTS</button>}
       {needsReconciliation && portfolioReady && <button className="flash-bot-secondary" onClick={clearReconciliationLock}>I CHECKED DERIV HISTORY — CLEAR SAFETY LOCK</button>}
       <button className="flash-bot-stop" onClick={stopSession} disabled={!running && !activeContractRef.current}>STOP SESSION</button>
-      {!running && !activeContractRef.current && trades.length > 0 && trades.length < FLASH_BOT_MAX_TRADES && <button className="flash-bot-primary" onClick={resumeSession}>RESUME SESSION</button>
+      {!running && !activeContractRef.current && trades.length > 0 && trades.length < FLASH_BOT_MAX_TRADES && <button className="flash-bot-primary" onClick={resumeSession}>RESUME SESSION</button>}
       <div className="flash-bot-history"><h2>Session trades</h2>{trades.map((trade, index) => <div key={trade.contractId}><span>Trade {index + 1} · Digit {trade.digit}</span><b className={trade.profit >= 0 ? 'is-win' : 'is-loss'}>{money(trade.profit, currency)}</b></div>)}</div>
     </section>}
 
