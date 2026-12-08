@@ -459,6 +459,8 @@ class FlashBotSessionRequest(BaseModel):
     account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
     symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
     stake: float = Field(gt=0, le=1000, allow_inf_nan=False)
+    settled_count: int = Field(default=0, ge=0, le=5)
+    total_profit: float = Field(default=0.0, allow_inf_nan=False)
 
 
 class FlashBotExecutionRequest(DerivDemoRequest):
@@ -517,7 +519,8 @@ async def update_flash_bot_session(account_type: str, action: str, request: Flas
             if not readiness.get("ready"):
                 raise HTTPException(status_code=409, detail="An open Deriv contract must be settled before Flash Bot can start.")
             session = order_ledger.start_flash_session(
-                request.session_id, request.account_id, account_type, request.symbol, request.stake
+                request.session_id, request.account_id, account_type, request.symbol, request.stake,
+                request.settled_count, request.total_profit
             )
         elif action == "stop":
             session = order_ledger.stop_flash_session(request.session_id, request.account_id, account_type)
