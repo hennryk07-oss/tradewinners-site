@@ -224,7 +224,7 @@ export default function ClassicBotDashboard() {
           }
           pendingProposalRef.current = proposal;
           setStageSafe('buy');
-          const buyReq = send({ buy: proposal.id, price: ask }, { type: 'buy', digit });
+          const buyReq = send({ buy: proposal.id, price: ask }, { type: 'buy', digit, contractType: meta.contractType || 'DIGITMATCH' });
           if (buyReq === null) {
             pause('Could not send the BUY request. No automatic retry was attempted.');
             return;
@@ -232,7 +232,7 @@ export default function ClassicBotDashboard() {
           pendingBuyRef.current = buyReq;
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (pendingBuyRef.current === buyReq) { uncertainRef.current = true; pause('BUY acknowledgement timed out. Trading locked; verify Deriv contract history before restarting.'); } }, 15000);
-          setStatus('Purchasing DIGITMATCH ' + digit + ' · awaiting Deriv confirmation.');
+          setStatus('Purchasing ' + (meta.contractType || 'DIGITMATCH') + ' · awaiting Deriv confirmation.');
         }
         if (msg.msg_type === 'buy' && meta?.type === 'buy') {
           metaRef.current.delete(req);
