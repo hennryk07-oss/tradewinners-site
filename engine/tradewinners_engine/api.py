@@ -560,7 +560,7 @@ async def execute_flash_bot_digit_match(account_type: str, request: FlashBotExec
             if lower_bound <= ask_price / payout:
                 raise HTTPException(status_code=409, detail="Historical evidence does not clear the live quote break-even threshold.")
             context = order_ledger.risk_context(request.account_id, account_type=account_type)
-            profile = RiskProfile(max_open_trades=1, max_trades_per_day=100)
+            profile = RiskProfile(max_open_trades=1, max_trades_per_day=100, max_stake=1000)
             decision = evaluate_stake(StakeRequest(
                 account=AccountSnapshot(
                     account_id=request.account_id, account_type=account_type,
