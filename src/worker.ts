@@ -1,7 +1,7 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+interface Env { SMART_TRADER_OWNER_ACCESS_CODE?: string; SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 import { hasSmartTraderAccess, smartTraderCustomerAccessApi } from './smart-trader/customer-access';
 import { checkInternalEngine, summarizePlatformHealth, type EngineHealthState } from './trading/platform-health';
 import { vipBotAccessApi, guardVipWorkspace, hasVipBotAccess } from './smart-trader/vip-bot-access';
@@ -30,6 +30,32 @@ async function verifyDerivAccount(request: Request, accountId: string): Promise<
 
 const OWNER_COOKIE = 'diamond_owner_access';
 const constantTimeEqual = (a: string, b: string) => { let diff = a.length ^ b.length; const size = Math.max(a.length, b.length); for (let i = 0; i < size; i++) diff |= (a.charCodeAt(i % (a.length || 1)) || 0) ^ (b.charCodeAt(i % (b.length || 1)) || 0); return diff === 0; };
+
+const bytesToBase64 = (bytes: Uint8Array) => {
+ let binary = '';
+ for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+ return btoa(binary);
+};
+const base64ToBytes = (value: string) => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+async function flashBotEncryptionKey(secret: string): Promise<CryptoKey> {
+ const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+ return crypto.subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, ['encrypt','decrypt']);
+}
+async function encryptFlashBotDerivToken(token: string, secret: string): Promise<{ ciphertext: string; iv: string }> {
+ const iv = crypto.getRandomValues(new Uint8Array(12));
+ const key = await flashBotEncryptionKey(secret);
+ const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(token));
+ return { ciphertext: bytesToBase64(new Uint8Array(encrypted)), iv: bytesToBase64(iv) };
+}
+async function decryptFlashBotDerivToken(ciphertext: string, iv: string, secret: string): Promise<string> {
+ const key = await flashBotEncryptionKey(secret);
+ const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToBytes(iv) }, key, base64ToBytes(ciphertext));
+ return new TextDecoder().decode(decrypted);
+}
+async function hashFlashBotSessionSecret(value: string): Promise<string> {
+ const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+ return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
 const ownerCookieValue = (request: Request) => (request.headers.get('Cookie') || '').split(';').map(part => part.trim()).find(part => part.startsWith(`${OWNER_COOKIE}=`))?.slice(OWNER_COOKIE.length + 1) || '';
 const hasDiamondOwnerAccess = (request: Request, env: Env) => Boolean(env.SMART_TRADER_OWNER_ACCESS_CODE && env.SMART_TRADER_OWNER_ACCESS_CODE.length >= 32 && constantTimeEqual(ownerCookieValue(request), env.SMART_TRADER_OWNER_ACCESS_CODE));
 async function smartTraderOwnerAccessApi(request: Request, env: Env, url: URL): Promise<Response | null> {
@@ -435,15 +461,16 @@ async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promi
 
 
 async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
- const route = url.pathname.match(/^\/api\/flash-bot\/(session\/(start|stop|status)|execute|refresh)$/);
+ const route = url.pathname.match(/^\/api\/flash-bot\/(session\/(start|stop|status|check)|execute|refresh)$/);
  if (!route) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'The private Python execution engine is not configured.' }, 503);
+ if (!env.TRADING_DB) return json({ error: 'The Flash Bot session database is not configured.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
- const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
- if (token.length < 8 || token.length > 4096 || /\s/.test(token)) return json({ error: 'Deriv account authorization is required.' }, 401);
+ const bearer = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+ if (bearer.length < 8 || bearer.length > 4096 || /\s/.test(bearer)) return json({ error: 'Deriv account or Flash Bot session authorization is required.' }, 401);
  const body = await readJson(request, 12000);
  const action = route[1] === 'execute' ? 'execute' : route[1] === 'refresh' ? 'refresh' : route[2];
  const accountType = body?.account_type;
@@ -467,10 +494,38 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
  if (action === 'refresh' && (typeof body.order_id !== 'string' || !/^[A-Fa-f0-9-]{20,64}$/.test(body.order_id))) {
   return json({ error: 'A valid server order ID is required for settlement refresh.' }, 400);
  }
- const verified = await verifyDerivAccount(request, body.account_id);
+ const sessionRow = await env.TRADING_DB.prepare(
+  'SELECT * FROM flash_bot_auth_sessions WHERE session_id=?'
+ ).bind(sessionId).first<any>();
+ let derivToken = '';
+ let sessionSecretToReturn: string | null = null;
+ let isNewSession = false;
+ if (sessionRow) {
+  if (sessionRow.account_id !== body.account_id || sessionRow.account_type !== accountType ||
+      sessionRow.symbol !== body.symbol || Math.abs(Number(sessionRow.stake) - Number(body.stake)) > 1e-9) {
+   return json({ error: 'Flash Bot session does not match the selected account, market or fixed stake.' }, 403);
+  }
+  if (!env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY) return json({ error: 'Server-side Deriv token encryption is not configured.' }, 503);
+  try {
+   const suppliedHash = await hashFlashBotSessionSecret(bearer);
+   if (!constantTimeEqual(suppliedHash, String(sessionRow.session_secret_hash))) return json({ error: 'Invalid Flash Bot session authorization.' }, 401);
+   derivToken = await decryptFlashBotDerivToken(String(sessionRow.encrypted_access_token), String(sessionRow.encryption_iv), env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY);
+  } catch { return json({ error: 'Flash Bot session credentials could not be decrypted.' }, 503); }
+ } else {
+  if (action !== 'start' && action !== 'check') return json({ error: 'Flash Bot session was not found. Reconnect your Deriv account.' }, 404);
+  derivToken = bearer;
+  if (action === 'start') {
+   if (!env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY) return json({ error: 'Server-side Deriv token encryption is not configured.' }, 503);
+   sessionSecretToReturn = crypto.randomUUID() + crypto.randomUUID();
+   isNewSession = true;
+  }
+ }
+ const internalRequest = new Request(request, { headers: new Headers(request.headers) });
+ internalRequest.headers.set('Authorization', 'Bearer ' + derivToken);
+ const verified = await verifyDerivAccount(internalRequest, body.account_id);
  if (!verified || verified.account_type !== accountType) return json({ error: 'Selected Deriv account could not be verified for this account mode.' }, 401);
  let endpoint: string;
- if (action === 'start' || action === 'stop' || action === 'status') endpoint = '/v1/flash-bot/session/' + accountType + '/' + action;
+ if (action === 'start' || action === 'stop' || action === 'status' || action === 'check') endpoint = '/v1/flash-bot/session/' + accountType + '/' + action;
  else if (action === 'execute') endpoint = '/v1/flash-bot/execute/' + accountType;
  else endpoint = '/v1/flash-bot/contracts/' + accountType + '/' + body.order_id + '/refresh';
  let upstreamUrl: URL;
@@ -487,14 +542,43 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
   const upstream = await fetch(upstreamUrl.toString(), {
    method: 'POST',
    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY },
-   body: JSON.stringify({ ...payload, access_token: token, account_id: verified.account_id }),
+   body: JSON.stringify({ ...payload, access_token: derivToken, account_id: verified.account_id }),
    signal: AbortSignal.timeout(45000),
   });
   const responseBody = await upstream.text();
   if (responseBody.length > 30000) return json({ error: 'Flash Bot execution engine response was too large.' }, 502);
   let result: any = null;
   try { result = JSON.parse(responseBody); } catch { /* Preserve the upstream error body below. */ }
-  if (upstream.ok && result && env.TRADING_DB && action === 'execute' && result.order_submitted && result.contract_id) {
+  if (!upstream.ok || !result) {
+   if (isNewSession) {
+    try { await env.TRADING_DB.prepare('DELETE FROM flash_bot_auth_sessions WHERE session_id=?').bind(sessionId).run(); } catch { /* No row should exist yet. */ }
+   }
+   return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+  }
+  if (isNewSession && action === 'start' && sessionSecretToReturn) {
+   try {
+    const encrypted = await encryptFlashBotDerivToken(derivToken, env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY!);
+    const secretHash = await hashFlashBotSessionSecret(sessionSecretToReturn);
+    await env.TRADING_DB.prepare(
+     `INSERT INTO flash_bot_auth_sessions(session_id,account_id,account_type,currency,symbol,stake,encrypted_access_token,encryption_iv,session_secret_hash,status,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))`
+    ).bind(sessionId, verified.account_id, verified.account_type, verified.currency, body.symbol, Number(body.stake),
+           encrypted.ciphertext, encrypted.iv, secretHash, result.session?.status || 'RUNNING').run();
+    result.session_secret = sessionSecretToReturn;
+   } catch {
+    try {
+     const stopUrl = new URL(upstreamUrl.toString());
+     stopUrl.pathname = stopUrl.pathname.replace(/\/start$/, '/stop');
+     await fetch(stopUrl.toString(), { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.TRADEWINNERS_ENGINE_API_KEY }, body: JSON.stringify({ session_id: sessionId, account_id: verified.account_id, symbol: body.symbol, stake: Number(body.stake), access_token: derivToken }), signal: AbortSignal.timeout(10000) });
+    } catch { /* Session remains locked in the Python ledger until reconciled. */ }
+    return json({ error: 'Flash Bot could not safely save its encrypted server session. No trading session was released to the browser.' }, 503);
+   }
+  } else if (sessionRow && (action === 'start' || action === 'stop' || action === 'refresh')) {
+   const nextStatus = action === 'stop' ? 'STOPPED' : (result.session?.status || sessionRow.status);
+   await env.TRADING_DB.prepare("UPDATE flash_bot_auth_sessions SET status=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE session_id=?")
+    .bind(nextStatus, sessionId).run();
+  }
+  if (upstream.ok && env.TRADING_DB && action === 'execute' && result.order_submitted && result.contract_id) {
    try {
     await env.TRADING_DB.prepare('INSERT INTO trading_accounts (account_id,account_type,currency) VALUES (?,?,?) ON CONFLICT(account_id) DO UPDATE SET account_type=excluded.account_type,currency=excluded.currency,updated_at=strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\')').bind(verified.account_id, verified.account_type, verified.currency).run();
     const order = result.order || {};
@@ -517,7 +601,7 @@ async function flashBotExecutionApi(request: Request, env: Env, url: URL): Promi
     ).bind(Number(result.payout) || null, Number(result.profit), status, settledAt, verified.account_id, String(result.contract_id)).run();
    } catch { /* The Python SQLite order ledger remains the settlement source of truth. */ }
   }
-  return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
+  return json(result);
  } catch { return json({ error: 'The private Flash Bot execution engine is temporarily unavailable.' }, 503); }
 }
 
