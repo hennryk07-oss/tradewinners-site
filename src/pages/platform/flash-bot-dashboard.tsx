@@ -40,6 +40,7 @@ export default function FlashBotDashboard() {
   const [status, setStatus] = useState('Connect your Deriv account to prepare a five-trade session.');
   const [error, setError] = useState('');
   const [needsReconciliation, setNeedsReconciliation] = useState(false);
+  const [multiTabLocked, setMultiTabLocked] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
@@ -66,6 +67,8 @@ export default function FlashBotDashboard() {
   const stakeRef = useRef(0);
   const marketRef = useRef(market);
   const sessionStorageKeyRef = useRef('');
+  const tabOwnerIdRef = useRef('');
+  const tabLeaseKeyRef = useRef('');
   marketRef.current = market;
 
   const setStageSafe = (next: Stage) => { stageRef.current = next; setStage(next); };
@@ -87,6 +90,18 @@ export default function FlashBotDashboard() {
     try { ws.send(JSON.stringify({ ...payload, req_id })); return req_id; }
     catch { requestMetaRef.current.delete(req_id); return null; }
   }, []);
+
+  const releaseTabLease = () => {
+    const key = tabLeaseKeyRef.current;
+    const ownerId = tabOwnerIdRef.current;
+    if (!key || !ownerId) return;
+    try {
+      const current = JSON.parse(localStorage.getItem(key) || 'null');
+      if (current?.id === ownerId) localStorage.removeItem(key);
+    } catch { /* A stale lease expires after 30 seconds. */ }
+    tabLeaseKeyRef.current = '';
+    tabOwnerIdRef.current = '';
+  };
 
   const markNeedsReconciliation = (message: string) => {
     setNeedsReconciliation(true);
@@ -166,6 +181,30 @@ export default function FlashBotDashboard() {
       if (!accounts.length) throw new Error('Deriv returned no authorized trading accounts.');
       const storedId = (() => { try { return localStorage.getItem('active_loginid'); } catch { return null; } })();
       const selected = accounts.find(item => item.account_id === storedId) || accounts.find(item => item.account_type === 'demo') || accounts[0];
+      const leaseKey = 'seven7-flash-bot:' + selected.account_id + ':tab-owner';
+      const ownerId = (() => {
+        try {
+          const existing = sessionStorage.getItem('seven7-flash-bot-tab-id');
+          if (existing) return existing;
+          const created = createSessionId();
+          sessionStorage.setItem('seven7-flash-bot-tab-id', created);
+          return created;
+        } catch { return createSessionId(); }
+      })();
+      try {
+        const existingLease = JSON.parse(localStorage.getItem(leaseKey) || 'null');
+        if (existingLease?.id && existingLease.id !== ownerId && Date.now() - Number(existingLease.at || 0) < 30000) {
+          setMultiTabLocked(true);
+          throw new Error('Flash Bot is already connected in another browser tab for this Deriv account. Close that tab or wait for its safety lease to expire.');
+        }
+        localStorage.setItem(leaseKey, JSON.stringify({ id: ownerId, at: Date.now() }));
+        tabLeaseKeyRef.current = leaseKey;
+        tabOwnerIdRef.current = ownerId;
+        setMultiTabLocked(false);
+      } catch (leaseError) {
+        if (leaseError instanceof Error && leaseError.message.startsWith('Flash Bot is already connected')) throw leaseError;
+        throw new Error('Flash Bot could not establish its cross-tab safety lock. Enable browser storage before connecting.');
+      }
       const wsUrl = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, selected.account_id);
       const ws = new WebSocket(wsUrl);
       socketRef.current = ws;
@@ -480,6 +519,7 @@ export default function FlashBotDashboard() {
         stopNewTrades('Deriv disconnected · new purchases stopped.');
       };
     } catch (cause) {
+      releaseTabLease();
       setConnecting(false);
       setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv.');
     }
@@ -566,7 +606,7 @@ export default function FlashBotDashboard() {
   };
 
   const resumeSession = () => {
-    if (!connected || !portfolioReady || !digitMatchAvailable || activeContractRef.current || needsReconciliation) {
+    if (!connected || !portfolioReady || !digitMatchAvailable || activeContractRef.current || needsReconciliation || multiTabLocked) {
       setError('Reconnect and verify the account, market and any open contract before resuming.');
       return;
     }
@@ -610,7 +650,43 @@ export default function FlashBotDashboard() {
   };
 
   useEffect(() => {
+    if (!connected || !tabLeaseKeyRef.current || !tabOwnerIdRef.current) return;
+    const key = tabLeaseKeyRef.current;
+    const ownerId = tabOwnerIdRef.current;
+    const heartbeat = () => {
+      try {
+        const current = JSON.parse(localStorage.getItem(key) || 'null');
+        if (current?.id && current.id !== ownerId) {
+          setMultiTabLocked(true);
+          stopNewTrades('Another tab took control of this Deriv account · Flash Bot stopped new purchases.');
+          try { socketRef.current?.close(); } catch { /* Socket may already be closed. */ }
+          return;
+        }
+        localStorage.setItem(key, JSON.stringify({ id: ownerId, at: Date.now() }));
+      } catch {
+        setMultiTabLocked(true);
+        stopNewTrades('Cross-tab safety lock is unavailable · Flash Bot stopped new purchases.');
+      }
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== key || !event.newValue) return;
+      try {
+        const next = JSON.parse(event.newValue);
+        if (next?.id && next.id !== ownerId) {
+          setMultiTabLocked(true);
+          stopNewTrades('Another tab took control of this Deriv account · Flash Bot stopped new purchases.');
+          try { socketRef.current?.close(); } catch { /* Socket may already be closed. */ }
+        }
+      } catch { /* Ignore malformed lease updates. */ }
+    };
+    const timer = window.setInterval(heartbeat, 10000);
+    window.addEventListener('storage', onStorage);
+    return () => { window.clearInterval(timer); window.removeEventListener('storage', onStorage); };
+  }, [connected, stopNewTrades]);
+
+  useEffect(() => {
     return () => {
+      releaseTabLease();
       runningRef.current = false;
       const ws = socketRef.current;
       socketRef.current = null;
@@ -647,7 +723,7 @@ export default function FlashBotDashboard() {
         {DEFAULT_MARKET_REGISTRY.map(item => <option key={item.symbol} value={item.symbol}>{item.label} ({item.symbol})</option>)}
       </select>
       <div className="flash-bot-readiness"><span>Account portfolio</span><b>{portfolioReady ? 'READY' : 'WAITING'}</b><span>Digit Match</span><b>{digitMatchAvailable ? 'AVAILABLE' : 'CHECKING'}</b></div>
-      <button className="flash-bot-primary" onClick={startSession} disabled={!connected || connecting || !portfolioReady || !digitMatchAvailable || needsReconciliation}>START FIVE-TRADE SESSION</button>
+      <button className="flash-bot-primary" onClick={startSession} disabled={!connected || connecting || !portfolioReady || !digitMatchAvailable || needsReconciliation || multiTabLocked}>START FIVE-TRADE SESSION</button>
       <p className="flash-bot-small">Minimum stake 0.35 · Fixed stake · One open contract · No martingale</p>
     </section>}
 
