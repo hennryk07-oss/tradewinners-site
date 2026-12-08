@@ -1,4 +1,5 @@
 import { extractLastDecimalDigit, StrategyMarketScanner } from './strategy-market-scanner';
+import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 
 describe('Deriv quote-precision digit extraction', () => {
     it('reads the displayed final decimal digit without losing trailing zeroes', () => {
@@ -44,19 +45,20 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
         });
     });
 
-    it('uses Deriv active_symbols.pip to initialize quote precision across volatility indices', () => {
-        const scanner = new StrategyMarketScanner('rise-fall', ['R_10', '1HZ10V'], 1);
+    it('uses Deriv active_symbols.pip to initialize all 13 volatility index feeds', () => {
+        const symbols = DEFAULT_MARKET_REGISTRY.map(item => item.symbol);
+        const scanner = new StrategyMarketScanner('rise-fall', symbols, 1);
         const sent: Record<string, unknown>[] = [];
         const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
         scanner.start(send);
         const discovery = sent.find(item => item.active_symbols);
         scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
-            active_symbols: [
-                { underlying_symbol: 'R_10', pip: 0.01 },
-                { underlying_symbol: '1HZ10V', pip: 0.001 },
-            ] }, send);
+            active_symbols: symbols.map(symbol => ({
+                underlying_symbol: symbol,
+                pip: symbol.startsWith('1HZ') ? 0.001 : 0.01,
+            })) }, send);
         const requests = sent.filter(item => item.contracts_for);
-        expect(requests.map(item => item.contracts_for)).toEqual(['R_10', '1HZ10V']);
+        expect(requests.map(item => item.contracts_for)).toEqual(symbols);
         requests.forEach(request => scanner.handleMessage({
             msg_type: 'contracts_for', req_id: request.req_id,
             contracts_for: { available: [
@@ -64,16 +66,14 @@ describe('SEVEN 7 strategy-scoped market scanner', () => {
                 { contract_type: 'PUT', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] },
         }, send));
-        expect(sent.some(item => item.ticks_history === 'R_10')).toBe(true);
-        expect(sent.some(item => item.ticks_history === '1HZ10V')).toBe(true);
-        expect(sent.some(item => item.ticks === 'R_10')).toBe(true);
-        expect(sent.some(item => item.ticks === '1HZ10V')).toBe(true);
-        scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'r10' },
-            tick: { symbol: 'R_10', quote: 100.27, epoch: 10, pip_size: 2 } }, send);
-        scanner.handleMessage({ msg_type: 'tick', subscription: { id: 'hz10' },
-            tick: { symbol: '1HZ10V', quote: 100.271, epoch: 11, pip_size: 3 } }, send);
-        expect(scanner.snapshot().map(item => item.connection)).toEqual(['SUBSCRIBED', 'SUBSCRIBED']);
-        expect(scanner.snapshot().map(item => item.sampleCount)).toEqual([1, 1]);
+        expect(sent.filter(item => item.ticks_history).map(item => item.ticks_history)).toEqual(symbols);
+        expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(symbols);
+        symbols.forEach((symbol, index) => scanner.handleMessage({
+            msg_type: 'tick', subscription: { id: 'sub-' + symbol },
+            tick: { symbol, quote: symbol.startsWith('1HZ') ? 100.271 : 100.27, epoch: 10 + index, pip_size: symbol.startsWith('1HZ') ? 3 : 2 },
+        }, send));
+        expect(scanner.snapshot().map(item => item.connection)).toEqual(symbols.map(() => 'SUBSCRIBED'));
+        expect(scanner.snapshot().map(item => item.sampleCount)).toEqual(symbols.map(() => 1));
     });
 
     it('discovers markets without hard-coding DIGITOVER and verifies parity contract types independently', () => {
