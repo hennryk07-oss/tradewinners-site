@@ -152,6 +152,25 @@ export default function FlashBotDashboard() {
     return data;
   }, []);
 
+  const checkFlashBotReadiness = useCallback(async () => {
+    const checkSessionId = sessionIdRef.current || createSessionId();
+    const data = await apiPost('/api/flash-bot/session/check', {
+      session_id: checkSessionId, symbol: marketRef.current, stake: Number(stakeInput) || stakeRef.current,
+    });
+    const readiness = data.readiness || {};
+    const ready = Boolean(readiness.ready);
+    portfolioOpenRef.current = !ready;
+    setPortfolioReady(ready);
+    setMarketAvailable(Boolean(readiness.market_available));
+    setDigitMatchAvailable(Boolean(readiness.digit_match_available));
+    const currentBalance = Number(data.balance);
+    if (Number.isFinite(currentBalance)) { balanceRef.current = currentBalance; setBalance(currentBalance); }
+    if (typeof data.currency === 'string') { currencyRef.current = data.currency; setCurrency(data.currency); }
+    if (!ready) setStatus('Deriv account verified · settle existing open contracts before starting Flash Bot.');
+    else setStatus('Deriv account, balance, portfolio and Digit Match availability verified by the private engine.');
+    return ready;
+  }, [apiPost, stakeInput]);
+
   const pollContract = useCallback(async (active: ActiveFlashContract, attempt = 0) => {
     if (activeContractRef.current?.id !== active.id) return;
     try {
@@ -194,7 +213,7 @@ export default function FlashBotDashboard() {
           }
         } catch { /* The Python order ledger remains authoritative. */ }
         setNeedsReconciliation(false);
-        send({ portfolio: 1 }, { type: 'portfolio' });
+        void checkFlashBotReadiness().catch(cause => setError(cause instanceof Error ? cause.message : 'Could not refresh Deriv account readiness.'));
         const complete = data.session.status === 'COMPLETE' || settledCountRef.current >= FLASH_BOT_MAX_TRADES;
         persistSessionState(complete);
         if (complete) {
@@ -228,7 +247,7 @@ export default function FlashBotDashboard() {
         setStageSafe('idle');
       }
     }
-  }, [apiPost, send, stopNewTrades]);
+  }, [apiPost, checkFlashBotReadiness, stopNewTrades]);
 
   const executeFlashTrade = useCallback(async (signal: DigitMatchSignal) => {
     const latest = latestTickRef.current;
@@ -363,9 +382,6 @@ export default function FlashBotDashboard() {
         if (leaseError instanceof Error && leaseError.message.startsWith('Flash Bot is already connected')) throw leaseError;
         throw new Error('Flash Bot could not establish its cross-tab safety lock. Enable browser storage before connecting.');
       }
-      const wsUrl = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, selected.account_id);
-      const ws = new WebSocket(wsUrl);
-      socketRef.current = ws;
       accountRef.current = selected;
       setAccount(selected);
       sessionStorageKeyRef.current = 'seven7-flash-bot-session:' + selected.account_id;
@@ -398,13 +414,15 @@ export default function FlashBotDashboard() {
           }
         }
       } catch { setNeedsReconciliation(true); }
+      await checkFlashBotReadiness();
+      const ws = new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=' + encodeURIComponent(APP_ID));
+      socketRef.current = ws;
+
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
         setConnected(true);
         setConnecting(false);
         setStatus('Connected to Deriv · verifying account, open contracts and Digit Match availability.');
-        send({ balance: 1, subscribe: 1 }, { type: 'balance' });
-        send({ portfolio: 1 }, { type: 'portfolio' });
         requestMarketFeed(marketRef.current);
         if (activeContractRef.current) {
           void pollContract(activeContractRef.current);
@@ -524,7 +542,7 @@ export default function FlashBotDashboard() {
       setConnecting(false);
       setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv.');
     }
-  }, [connected, connecting, executeFlashTrade, pollContract, requestMarketFeed, send, stopNewTrades]);
+  }, [checkFlashBotReadiness, connected, connecting, executeFlashTrade, pollContract, requestMarketFeed, send, stopNewTrades]);
 
   const startSession = async () => {
     setError('');
@@ -590,13 +608,9 @@ export default function FlashBotDashboard() {
   };
 
   const checkDerivPortfolio = () => {
-    if (!connected || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
-      setError('Reconnect Deriv before checking open contracts.');
-      return;
-    }
+    if (!connected) { setError('Reconnect Deriv before checking account readiness.'); return; }
     setPortfolioReady(false);
-    send({ portfolio: 1 }, { type: 'portfolio' });
-    setStatus('Checking Deriv open contracts before allowing another purchase.');
+    void checkFlashBotReadiness().catch(cause => setError(cause instanceof Error ? cause.message : 'Could not refresh Deriv account readiness.'));
   };
 
   const clearReconciliationLock = () => {
