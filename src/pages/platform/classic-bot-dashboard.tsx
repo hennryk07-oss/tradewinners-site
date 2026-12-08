@@ -100,7 +100,7 @@ export default function ClassicBotDashboard() {
   const armScanWindow = () => {
     stopScanTimer();
     scanTimerRef.current = window.setTimeout(() => {
-      if (runningRef.current && stageRef.current === 'scanning') {
+      if (runningRef.current && (stageRef.current === 'scanning' || stageRef.current === 'proposal')) {
         pause('No qualified entry in the 30-second scan window. Session paused safely; press Start to scan again.');
       }
     }, 30000);
@@ -156,8 +156,7 @@ export default function ClassicBotDashboard() {
             stopActionTimer();
             pendingDigitRef.current = null;
             setStageSafe('scanning');
-            setStatus('Deriv rejected the quote. Waiting for a new qualified tick.');
-            armScanWindow();
+            setStatus('Deriv rejected the quote. Waiting for a new qualified tick within the remaining scan window.');
           } else if (meta?.type === 'buy' || stageRef.current === 'buy') {
             uncertainRef.current = true;
             pause('Purchase acknowledgement was ambiguous. Trading locked; check Deriv contract history before restarting.');
@@ -212,7 +211,6 @@ export default function ClassicBotDashboard() {
           lastEpochRef.current = epoch;
           const prediction = selectOddDigitPrediction(digitHistoryRef.current);
           if (prediction === null) return;
-          stopScanTimer();
           pendingDigitRef.current = prediction;
           predictedDigitRef.current = prediction;
           const contractType = 'DIGITMATCH';
@@ -250,11 +248,11 @@ export default function ClassicBotDashboard() {
           if (!valid) {
             pendingDigitRef.current = null;
             setStageSafe('scanning');
-            setStatus('Quote integrity, stake, payout or balance check failed. No purchase sent.');
-            armScanWindow();
+            setStatus('Quote integrity, stake, payout or balance check failed. No purchase sent; remaining scan time is limited.');
             return;
           }
           pendingProposalRef.current = proposal;
+          stopScanTimer();
           setStageSafe('buy');
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.setItem(lockKey + ':pending', '1');
