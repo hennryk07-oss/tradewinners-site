@@ -242,13 +242,16 @@ export default function ClassicBotDashboard() {
           const payout = Number(proposal?.payout);
           const echo = msg.echo_req || {};
           const now = Math.floor(Date.now() / 1000);
+          const spotTime = Number(proposal?.spot_time);
+          const validTo = Number(proposal?.valid_to);
           const valid = proposal?.id && digit !== undefined &&
             String(proposal.contract_type || echo.contract_type) === 'DIGITMATCH' &&
             String(proposal.underlying_symbol || echo.underlying_symbol) === symbolRef.current &&
             [1,3,5,7,9].includes(digit) && Number(proposal.barrier ?? echo.barrier) === digit &&
             Number.isFinite(ask) && ask >= 0.35 && ask <= Number(stakeRef.current) + 0.000001 &&
             Number.isFinite(payout) && payout > ask &&
-            (!proposal.valid_to || Number(proposal.valid_to) > now) &&
+            Number.isFinite(spotTime) && Math.abs(now - spotTime) <= 5 &&
+            Number.isFinite(validTo) && validTo > now &&
             (balanceRef.current === null || ask <= balanceRef.current);
           if (!runningRef.current || stageRef.current !== 'proposal') {
             pendingDigitRef.current = null;
@@ -296,7 +299,12 @@ export default function ClassicBotDashboard() {
           setTrades(old => [{ id: String(id), digit, contractType: meta.contractType || 'DIGITMATCH', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN' as const, time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
           setStageSafe('contract');
           setStatus('DIGITMATCH barrier ' + digit + ' purchased and confirmed. Monitoring settlement.');
-          send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 });
+          const monitorReq = send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 });
+          if (monitorReq === null) {
+            uncertainRef.current = true;
+            pause('Contract purchase is confirmed, but settlement monitoring could not be opened. Trading locked; reconcile this contract.');
+            return;
+          }
           actionTimerRef.current = window.setTimeout(() => { if (activeContractRef.current === String(id)) { uncertainRef.current = true; pause('Contract settlement timed out. Check Deriv contract history before continuing.'); } }, 60000);
         }
         if (msg.msg_type === 'proposal_open_contract' && msg.proposal_open_contract) {
