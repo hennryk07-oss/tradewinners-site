@@ -494,40 +494,19 @@ export default function FlashBotDashboard() {
     }
   }, [connected, connecting, executeFlashTrade, pollContract, requestMarketFeed, send, stopNewTrades]);
 
-  const startSession = () => {
+  const startSession = async () => {
     setError('');
     if (!connected || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
       setError('Connect your Deriv account first.');
       return;
     }
-    if (multiTabLocked) {
-      setError('Flash Bot is locked by another browser tab for this Deriv account.');
-      return;
-    }
-    if (needsReconciliation) {
-      setError('Safety lock active. Verify Deriv transaction history and clear the lock before starting.');
-      return;
-    }
-    if (activeContractRef.current) {
-      setError('A previously confirmed contract is still being reconciled. Wait for its verified settlement.');
-      return;
-    }
-    if (!portfolioReady || portfolioOpenRef.current) {
-      setError('Wait until Deriv confirms the account has no open contracts.');
-      return;
-    }
-    if (!marketAvailable) {
-      setError('The selected market is not confirmed active by Deriv.');
-      return;
-    }
-    if (!digitMatchAvailable) {
-      setError('Digit Match is not confirmed as available for the selected market.');
-      return;
-    }
-    if (settledCountRef.current >= FLASH_BOT_MAX_TRADES) {
-      setError('This session already completed five trades. Choose Trade again to start a fresh session.');
-      return;
-    }
+    if (multiTabLocked) { setError('Flash Bot is locked by another browser tab for this Deriv account.'); return; }
+    if (needsReconciliation) { setError('Safety lock active. Verify Deriv transaction history and clear the lock before starting.'); return; }
+    if (activeContractRef.current) { setError('A previously confirmed contract is still being reconciled. Wait for its verified settlement.'); return; }
+    if (!portfolioReady || portfolioOpenRef.current) { setError('Wait until Deriv confirms the account has no open contracts.'); return; }
+    if (!marketAvailable) { setError('The selected market is not confirmed active by Deriv.'); return; }
+    if (!digitMatchAvailable) { setError('Digit Match is not confirmed as available for the selected market.'); return; }
+    if (settledCountRef.current >= FLASH_BOT_MAX_TRADES) { setError('This session already completed five trades. Choose Trade again to start a fresh session.'); return; }
     const stake = Number(stakeInput);
     const validation = canStartFlashSession(stake, balanceRef.current, currencyRef.current);
     if (!validation.valid) { setError(validation.reason); return; }
@@ -535,30 +514,46 @@ export default function FlashBotDashboard() {
     sessionNetRef.current = 0;
     settledCountRef.current = 0;
     settledIdsRef.current = new Set();
-    sessionIdRef.current = createSessionId();
-    if (accountRef.current && tokenRef.current) {
-      void fetch('/api/trading/events', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenRef.current }, body: JSON.stringify({ account_id: accountRef.current.account_id, event_id: 'flash-bot-' + sessionIdRef.current + '-started', event_type: 'session_started', details: { strategy_id: 'flash-bot-digit-match', session_id: sessionIdRef.current, market: marketRef.current, contract_type: 'DIGITMATCH', stake, trade_limit: FLASH_BOT_MAX_TRADES, algorithm: 'rolling-digit-frequency-v1' } }) }).catch(() => undefined);
-    }
-    scanStartedAtRef.current = Date.now();
-    pendingSignalEpochRef.current = null;
     tradesRef.current = [];
     setTrades([]);
-    persistSessionState(false);
     setSessionProfit(0);
     setProfit(0);
     setResult(null);
     setPrediction(null);
-    setRunning(true);
-    runningRef.current = true;
-    setStageSafe('searching');
-    setStatus('Flash Bot is searching live ticks for an eligible Digit Match candidate.');
+    sessionIdRef.current = createSessionId();
+    setConnecting(true);
+    try {
+      const started = await apiPost('/api/flash-bot/session/start', {
+        session_id: sessionIdRef.current, symbol: marketRef.current, stake,
+      });
+      if (!started.session || started.session.status !== 'RUNNING') throw new Error('The server did not confirm a running five-trade session.');
+      const serverBalance = Number(started.balance);
+      if (Number.isFinite(serverBalance)) { balanceRef.current = serverBalance; setBalance(serverBalance); }
+      if (typeof started.currency === 'string') { currencyRef.current = started.currency; setCurrency(started.currency); }
+      persistSessionState(false);
+      scanStartedAtRef.current = Date.now();
+      pendingSignalEpochRef.current = null;
+      setRunning(true);
+      runningRef.current = true;
+      setStageSafe('searching');
+      setStatus('Private execution engine confirmed the session · searching live ticks for an eligible Digit Match signal.');
+    } catch (cause) {
+      sessionIdRef.current = '';
+      setRunning(false);
+      runningRef.current = false;
+      setStageSafe('idle');
+      setError(cause instanceof Error ? cause.message : 'Flash Bot session could not be started.');
+    } finally { setConnecting(false); }
   };
 
   const stopSession = () => {
     persistSessionState(false);
-    if (proposalTimeoutRef.current !== null) { window.clearTimeout(proposalTimeoutRef.current); proposalTimeoutRef.current = null; }
     pendingSignalEpochRef.current = null;
     stopNewTrades('Session stopped · no new trades will be placed. Any confirmed contract will still be monitored until settlement.');
+    if (sessionIdRef.current && accountRef.current) {
+      void apiPost('/api/flash-bot/session/stop', { session_id: sessionIdRef.current, symbol: marketRef.current, stake: stakeRef.current })
+        .catch(cause => setError(cause instanceof Error ? cause.message : 'Server stop request could not be confirmed.'));
+    }
     if (!activeContractRef.current) setStageSafe('idle');
   };
 
@@ -582,22 +577,35 @@ export default function FlashBotDashboard() {
     setStatus('Safety lock cleared after your manual Deriv history check.');
   };
 
-  const resumeSession = () => {
+  const resumeSession = async () => {
     if (!connected || !portfolioReady || !marketAvailable || !digitMatchAvailable || activeContractRef.current || needsReconciliation || multiTabLocked) {
       setError('Reconnect and verify the account, market and any open contract before resuming.');
       return;
     }
-    if (settledCountRef.current >= FLASH_BOT_MAX_TRADES || sessionNetRef.current <= -stakeRef.current * FLASH_BOT_MAX_TRADES) {
+    if (settledCountRef.current >= FLASH_BOT_MAX_TRADES || sessionNetRef.current <= -stakeRef.current * FLASH_BOT_MAX_TRADES || !sessionIdRef.current) {
       setError('This session has reached its trade or loss limit. Start a new session instead.');
       return;
     }
-    scanStartedAtRef.current = Date.now();
-    runningRef.current = true;
-    setRunning(true);
-    setPrediction(null);
-    setError('');
-    setStageSafe('searching');
-    setStatus('Session resumed · waiting for a fresh eligible Digit Match signal.');
+    setConnecting(true);
+    try {
+      const resumed = await apiPost('/api/flash-bot/session/start', {
+        session_id: sessionIdRef.current, symbol: marketRef.current, stake: stakeRef.current,
+      });
+      if (!resumed.session || resumed.session.status !== 'RUNNING') throw new Error('The server did not resume this Flash Bot session.');
+      settledCountRef.current = Number(resumed.session.settled_count);
+      sessionNetRef.current = Number(resumed.session.total_profit);
+      setSessionProfit(sessionNetRef.current);
+      persistSessionState(false);
+      scanStartedAtRef.current = Date.now();
+      runningRef.current = true;
+      setRunning(true);
+      setPrediction(null);
+      setError('');
+      setStageSafe('searching');
+      setStatus('Server session resumed · waiting for a fresh eligible Digit Match signal.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Flash Bot session could not be resumed.');
+    } finally { setConnecting(false); }
   };
 
   const tradeAgain = () => {
@@ -664,11 +672,10 @@ export default function FlashBotDashboard() {
   useEffect(() => {
     return () => {
       releaseTabLease();
+      if (contractPollRef.current !== null) window.clearTimeout(contractPollRef.current);
       runningRef.current = false;
       const ws = socketRef.current;
       socketRef.current = null;
-      if (proposalTimeoutRef.current !== null) window.clearTimeout(proposalTimeoutRef.current);
-      if (buyTimeoutRef.current !== null) window.clearTimeout(buyTimeoutRef.current);
       if (ws) { try { ws.close(); } catch { /* Socket may already be closed. */ } }
     };
   }, []);
