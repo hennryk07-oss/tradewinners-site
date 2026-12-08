@@ -448,7 +448,7 @@ export default function EvenOddDashboard() {
             <div className="seven-even-odd__control-row">
               <div className="seven-even-odd__martingale-card"><div><b>AI CALL / PUT SWITCHER</b><small>After a confirmed loss, switches to the opposite direction. Fixed stake only; no martingale.</small></div><strong>{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI SELECTING'}</strong></div>
             </div>
-            <small className="seven-even-odd__stake-note">One CALL or PUT contract per entry, one tick at a time. After a confirmed loss the next eligible direction switches; fresh candle and momentum checks must agree. Fixed stake only. {currency}.</small>
+            <small className="seven-even-odd__stake-note">One CALL or PUT contract per entry, one tick at a time. After a confirmed loss the next eligible direction switches; a fresh completed candle must confirm the switched direction. Fixed stake only. {currency}.</small>
           </section>
           <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
