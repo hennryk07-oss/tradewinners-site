@@ -47,6 +47,8 @@ export default function FlashBotDashboard() {
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
   const tokenRef = useRef('');
+  const sessionSecretRef = useRef('');
+  const sessionSecretSessionIdRef = useRef('');
   const requestIdRef = useRef(1000);
   const requestMetaRef = useRef(new Map<number, RequestMeta>());
   const samplesRef = useRef<FlashDigitSample[]>([]);
@@ -120,8 +122,15 @@ export default function FlashBotDashboard() {
 
   const apiPost = useCallback(async (path: string, payload: Record<string, unknown>) => {
     const linked = accountRef.current;
-    const token = tokenRef.current;
-    if (!linked || !token) throw new Error('Connect the authorized Deriv account first.');
+    if (!linked) throw new Error('Connect the authorized Deriv account first.');
+    const targetSessionId = typeof payload.session_id === 'string' ? payload.session_id : sessionIdRef.current;
+    let token = sessionSecretRef.current && sessionSecretSessionIdRef.current === targetSessionId
+      ? sessionSecretRef.current : tokenRef.current;
+    if (!token) {
+      const auth = getAuthInfo();
+      token = auth?.access_token || '';
+    }
+    if (!token) throw new Error('Deriv authorization expired. Reconnect your account.');
     const response = await fetch(path, {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
@@ -133,6 +142,12 @@ export default function FlashBotDashboard() {
       const error = new Error(data.detail || data.error || 'Flash Bot server request failed.');
       (error as Error & { status?: number }).status = response.status;
       throw error;
+    }
+    if (typeof data.session_secret === 'string' && targetSessionId) {
+      sessionSecretRef.current = data.session_secret;
+      sessionSecretSessionIdRef.current = targetSessionId;
+      try { localStorage.setItem('seven7-flash-bot-auth:' + linked.account_id + ':' + targetSessionId, data.session_secret); } catch { throw new Error('Could not save the encrypted Flash Bot session authorization.'); }
+      tokenRef.current = '';
     }
     return data;
   }, []);
@@ -361,6 +376,8 @@ export default function FlashBotDashboard() {
           const saved = JSON.parse(savedRaw) as PersistedFlashSession;
           if (saved && !saved.dismissed && typeof saved.sessionId === 'string' && Number.isFinite(saved.stake) && Array.isArray(saved.trades) && Number.isInteger(saved.settledCount)) {
             sessionIdRef.current = saved.sessionId;
+            const savedSessionSecret = localStorage.getItem('seven7-flash-bot-auth:' + selected.account_id + ':' + saved.sessionId);
+            if (savedSessionSecret) { sessionSecretRef.current = savedSessionSecret; sessionSecretSessionIdRef.current = saved.sessionId; }
             stakeRef.current = saved.stake;
             settledCountRef.current = Math.min(FLASH_BOT_MAX_TRADES, saved.settledCount);
             sessionNetRef.current = Number(saved.net) || 0;
