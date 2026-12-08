@@ -499,12 +499,15 @@ async def update_flash_bot_session(account_type: str, action: str, request: Flas
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
     try:
-        if action == "start":
+        if action in {"check", "start"}:
             readiness = await inspect_flash_bot_account(
                 access_token=request.access_token.get_secret_value(), account_id=request.account_id,
                 app_id=settings.deriv_app_id, account_type=account_type,
                 symbol=request.symbol, stake=request.stake,
             )
+            if action == "check":
+                return {"readiness": readiness, "balance": readiness.get("balance"),
+                        "currency": readiness.get("currency"), "execution_authority": "python_order_ledger"}
             if not readiness.get("ready"):
                 raise HTTPException(status_code=409, detail="An open Deriv contract must be settled before Flash Bot can start.")
             session = order_ledger.start_flash_session(
