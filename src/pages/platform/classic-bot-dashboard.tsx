@@ -6,7 +6,6 @@ import './classic-bot-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
-type Mode = 'odd-only';
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'complete';
 type Trade = { id: string; digit: number; contractType: 'DIGITMATCH' | 'DIGITODD'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
 type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio'; digit?: number; contractType?: 'DIGITMATCH' | 'DIGITODD' };
@@ -28,7 +27,6 @@ const lastDigit = (quote: number, pip: number) => {
 };
 
 export default function ClassicBotDashboard() {
-  const mode: Mode = 'odd-only';
   const [symbol, setSymbol] = useState('1HZ10V');
   const [stake, setStake] = useState('0.35');
   const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
@@ -56,7 +54,6 @@ export default function ClassicBotDashboard() {
   const stageRef = useRef<Stage>('idle');
   const symbolRef = useRef(symbol);
   const stakeRef = useRef(stake);
-  const modeRef = useRef(mode);
   const digitHistoryRef = useRef<number[]>([]);
   const predictedDigitRef = useRef<number | null>(null);
   const lastEpochRef = useRef<number | null>(null);
@@ -73,7 +70,6 @@ export default function ClassicBotDashboard() {
 
   symbolRef.current = symbol;
   stakeRef.current = stake;
-  modeRef.current = mode;
 
   const setStageSafe = (next: Stage) => { stageRef.current = next; setStage(next); };
   const send = useCallback((payload: Record<string, unknown>, meta?: Meta) => {
