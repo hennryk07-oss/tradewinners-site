@@ -3,7 +3,9 @@ import {
   canExecuteOddPurchase,
   createOddExecutionSignal,
   isOddDigit,
+  isValidOddBuyConfirmation,
   recognizeLastDigit,
+  validateOddProposal,
 } from './classic-bot-signal-engine';
 
 const qualifyingHistory = Array.from({ length: 200 }, (_, index) => index % 10 < 6 ? 1 : 2);
@@ -61,4 +63,45 @@ describe('Classic Bot background odd-only execution pipeline', () => {
     expect(canExecuteOddPurchase({ ...valid, latestEpoch: 1_700_000_001 })).toBe(false);
     expect(canExecuteOddPurchase({ ...valid, lastExecutedEpoch: 1_700_000_000 })).toBe(false);
   });
+  it('validates a fresh DIGITODD proposal for the same odd tick and selected market', () => {
+    const valid = {
+      proposalId: 'proposal-odd-1',
+      target: 'ODD',
+      contractType: 'DIGITODD',
+      symbol: '1HZ10V',
+      expectedSymbol: '1HZ10V',
+      signalDigit: 7,
+      latestDigit: 7,
+      latestEpoch: 1_700_000_000,
+      signalEpoch: 1_700_000_000,
+      responseAgeMs: 120,
+      ask: 0.35,
+      minStake: 0.35,
+      maxStake: 0.35,
+      payout: 0.62,
+      balance: 20,
+    };
+    expect(validateOddProposal(valid)).toBe(true);
+    expect(validateOddProposal({ ...valid, signalDigit: 8 })).toBe(false);
+    expect(validateOddProposal({ ...valid, contractType: 'DIGITMATCH' })).toBe(false);
+    expect(validateOddProposal({ ...valid, latestEpoch: 1_700_000_001 })).toBe(false);
+    expect(validateOddProposal({ ...valid, responseAgeMs: 1600 })).toBe(false);
+    expect(validateOddProposal({ ...valid, symbol: 'R_100' })).toBe(false);
+  });
+
+  it('accepts only a confirmed DIGITODD contract with an odd signal and proposal', () => {
+    const valid = {
+      contractId: 123456,
+      target: 'ODD',
+      signalDigit: 9,
+      contractType: 'DIGITODD',
+      hasProposal: true,
+    };
+    expect(isValidOddBuyConfirmation(valid)).toBe(true);
+    expect(isValidOddBuyConfirmation({ ...valid, signalDigit: 2 })).toBe(false);
+    expect(isValidOddBuyConfirmation({ ...valid, contractType: 'DIGITMATCH' })).toBe(false);
+    expect(isValidOddBuyConfirmation({ ...valid, hasProposal: false })).toBe(false);
+    expect(isValidOddBuyConfirmation({ ...valid, contractId: 0 })).toBe(false);
+  });
+
 });
