@@ -1,4 +1,5 @@
 import type { TickSample } from '../engine';
+import { isAllowedDigit } from './allowed-digit-policy';
 
 export type BackgroundLayerStatus = 'READY' | 'WAITING' | 'BLOCKED';
 export type BackgroundLayerResult = {
@@ -79,7 +80,8 @@ export function evaluateBackgroundLayers(input: BackgroundLayerInput): Backgroun
         contract === 'DIGITOVER' ? digit > 2 :
         contract === 'DIGITUNDER' ? digit < 8 :
         contract === 'DIGITEVEN' ? digit % 2 === 0 :
-        contract === 'DIGITODD' ? digit % 2 === 1 : true);
+        contract === 'DIGITODD' ? digit % 2 === 1 :
+        contract === 'DIGITMATCH' ? isAllowedDigit(digit) : true);
     const latestEligible = Boolean(latest && digitAllowed(latest.digit));
     const candidateDigits = Array.from({ length: 10 }, (_, digit) => digit).filter(digitAllowed);
     const sniperReady = input.diamondParity ? fresh && latestEligible : count >= 100 && fresh && latestEligible && drift <= 0.35 && longestStreak <= 3;
