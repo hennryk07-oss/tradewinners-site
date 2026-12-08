@@ -10,7 +10,7 @@ import {
 import './flash-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
-type RequestMeta = { type: 'balance' | 'portfolio' | 'history' | 'contracts' | 'active-symbols' | 'ticks'; symbol?: string };
+type RequestMeta = { type: 'history' | 'contracts' | 'active-symbols' | 'ticks'; symbol?: string };
 type SettledTrade = { orderId?: string; contractId: string; digit: number; stake: number; profit: number; status: 'won' | 'lost' | 'sold'; openedAt: string; settledAt: string };
 type Stage = 'idle' | 'searching' | 'proposal' | 'buying' | 'contract' | 'complete';
 type ActiveFlashContract = { orderId: string; id: string; digit: number; stake: number; openedAt: string };
@@ -497,27 +497,9 @@ export default function FlashBotDashboard() {
           setError(message.error.message || 'Deriv market-data request failed.');
           if (meta?.type === 'contracts') setDigitMatchAvailable(false);
           if (meta?.type === 'active-symbols') setMarketAvailable(false);
-          if (meta?.type === 'portfolio') setPortfolioReady(false);
           return;
         }
 
-        if (message.msg_type === 'balance' && message.balance) {
-          const value = Number(message.balance.balance);
-          if (Number.isFinite(value)) { balanceRef.current = value; setBalance(value); }
-          if (message.balance.currency) { currencyRef.current = String(message.balance.currency); setCurrency(currencyRef.current); }
-        }
-        if (message.msg_type === 'portfolio' && meta?.type === 'portfolio') {
-          requestMetaRef.current.delete(reqId);
-          const openContracts = Array.isArray(message.portfolio?.contracts) ? message.portfolio.contracts : [];
-          portfolioOpenRef.current = openContracts.length > 0;
-          setPortfolioReady(openContracts.length === 0);
-          if (openContracts.length) {
-            stopNewTrades('Deriv reports an existing open contract · settle or reconcile it before starting Flash Bot.');
-            setError('An existing contract was found. Flash Bot will not place another order.');
-          } else {
-            setStatus((() => { try { return localStorage.getItem('seven7-flash-bot:' + selected.account_id + ':uncertain') === '1'; } catch { return true; } })() ? 'No open contracts found · verify recent transaction history before clearing the safety lock.' : 'Account is clear · choose your stake and start a five-trade session.');
-          }
-        }
         if (message.msg_type === 'active_symbols' && meta?.type === 'active-symbols') {
           requestMetaRef.current.delete(reqId);
           if (meta.symbol !== marketRef.current) return;
