@@ -59,7 +59,7 @@ describe('Digit Match analysis engine', () => {
     it('builds exactly eight one-tick Digit Match proposals for allowed digits only', () => {
         const requests = buildDigitMatchProposalRequests({ symbol: 'R_100', stake: 0.35, currency: 'USD' });
         expect(requests).toHaveLength(8);
-        expect(requests.map(x => x.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
+        expect(requests.map(x => x.contract_type)).toEqual(Array(8).fill('DIGITMATCH'));
         expect(requests.map(x => x.barrier)).toEqual(['2', '3', '4', '5', '6', '7', '8', '9']);
         expect(requests.every(x => isAllowedDigit(Number(x.barrier)))).toBe(true);
         expect(requests.every(x => x.duration === 1 && x.duration_unit === 't' && x.subscribe === 1)).toBe(true);
