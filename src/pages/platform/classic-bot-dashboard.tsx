@@ -182,14 +182,12 @@ export default function ClassicBotDashboard() {
           lastEpochRef.current = epoch;
           stopScanTimer();
           pendingDigitRef.current = digit;
-          setStatus((modeRef.current === 'odd-only' ? 'Odd digit ' : 'Selected digit ') + digit + ' confirmed. Requesting its exact one-tick Digit Match quote.');
+          const contractType = modeRef.current === 'odd-only' ? 'DIGITODD' : 'DIGITMATCH';
+          setStatus((modeRef.current === 'odd-only' ? 'Odd digit ' : 'Selected digit ') + digit + ' confirmed. Requesting ' + contractType + ' quote.');
           setStageSafe('proposal');
-          const proposalReq = send({
-            proposal: 1, amount: Number(stakeRef.current), basis: 'stake',
-            contract_type: 'DIGITMATCH', currency: currencyRef.current,
-            duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current,
-            barrier: String(digit),
-          }, { type: 'proposal', digit });
+          const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
+          if (contractType === 'DIGITMATCH') proposalPayload.barrier = String(digit);
+          const proposalReq = send(proposalPayload, { type: 'proposal', digit, contractType });
           if (proposalReq === null) { pause('Could not request a Digit Match quote. No purchase was sent.'); return; }
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingDigitRef.current = null; pause('Digit Match quote timed out. No purchase was sent; press Start to retry.'); } }, 10000);
