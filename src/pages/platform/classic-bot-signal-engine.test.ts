@@ -104,4 +104,51 @@ describe('Classic Bot background odd-only execution pipeline', () => {
     expect(isValidOddBuyConfirmation({ ...valid, contractId: 0 })).toBe(false);
   });
 
+  it('simulates the complete live odd tick → target → Deriv quote → guarded buy confirmation path', () => {
+    const liveQuote = 123.47;
+    const pipSize = 2;
+    const epoch = 1_700_000_001;
+    const digit = recognizeLastDigit(liveQuote, pipSize);
+    expect(digit).toBe(7);
+
+    const signal = createOddExecutionSignal(digit!, epoch, [...qualifyingHistory, digit!]);
+    expect(signal).not.toBeNull();
+
+    const proposalAccepted = validateOddProposal({
+      proposalId: 'mock-deriv-proposal',
+      target: signal!.target,
+      contractType: 'DIGITODD',
+      symbol: '1HZ10V',
+      expectedSymbol: '1HZ10V',
+      signalDigit: digit!,
+      latestDigit: digit,
+      latestEpoch: epoch,
+      signalEpoch: signal!.epoch,
+      responseAgeMs: 80,
+      ask: 0.35,
+      minStake: 0.35,
+      maxStake: 0.35,
+      payout: 0.63,
+      balance: 100,
+    });
+    expect(proposalAccepted).toBe(true);
+
+    const purchaseAllowed = canExecuteOddPurchase({
+      signal: signal!,
+      latestDigit: digit,
+      latestEpoch: epoch,
+      lastExecutedEpoch: null,
+    });
+    expect(purchaseAllowed).toBe(true);
+
+    const derivBuyConfirmed = isValidOddBuyConfirmation({
+      contractId: 987654321,
+      target: signal!.target,
+      signalDigit: digit!,
+      contractType: 'DIGITODD',
+      hasProposal: true,
+    });
+    expect(derivBuyConfirmed).toBe(true);
+  });
+
 });
