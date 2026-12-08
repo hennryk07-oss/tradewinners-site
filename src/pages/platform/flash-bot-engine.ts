@@ -10,6 +10,7 @@ export type DigitMatchSignal = {
 };
 
 export const FLASH_BOT_MINIMUM_STAKE = 0.35;
+export const FLASH_BOT_MAXIMUM_STAKE = 3484;
 export const FLASH_BOT_MAX_TRADES = 5;
 export const FLASH_BOT_HISTORY_WINDOW = 500;
 export const FLASH_BOT_MINIMUM_OBSERVATIONS = 300;
@@ -92,6 +93,7 @@ export function isDigitMatchQuoteEligible(input: {
 
 export function canStartFlashSession(stake: number, balance: number | null, currency: string): { valid: boolean; reason: string } {
   if (!Number.isFinite(stake) || stake < FLASH_BOT_MINIMUM_STAKE) return { valid: false, reason: 'Stake must be at least 0.35.' };
+  if (stake > FLASH_BOT_MAXIMUM_STAKE) return { valid: false, reason: 'Stake cannot exceed 3,484.' };
   if (Math.round(stake * 100) !== stake * 100) return { valid: false, reason: 'Stake may have no more than two decimal places.' };
   if (!balance || !Number.isFinite(balance) || balance < stake) return { valid: false, reason: 'The connected account balance is insufficient.' };
   if (!/^[A-Z]{3}$/.test(currency)) return { valid: false, reason: 'The connected account currency is invalid.' };
