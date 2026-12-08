@@ -41,7 +41,6 @@ export function analyzeOddContractTarget(history: number[]): OddContractTarget |
     const window = clean.slice(-windowSize);
     if (window.length !== windowSize) continue;
     const oddHits = window.reduce((total, digit) => total + (digit % 2 === 1 ? 1 : 0), 0);
-    const lowerBound = wilsonLowerBound(oddHits, window.length);
     if (oddHits / window.length > 0.5) windowsSupported += 1;
     if (windowSize === 200) {
       widestObservations = window.length;
