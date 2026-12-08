@@ -420,3 +420,53 @@ def test_risk_context_counts_open_exposure_from_positions_opened_before_today(tm
     assert context["trades_today"] == 0
     assert context["open_trades"] == 1
     assert context["open_exposure"] == pytest.approx(1.25)
+
+
+def test_flash_bot_session_counts_only_verified_settlements_and_stops_at_five(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "flash-bot.sqlite3"))
+    session = ledger.start_flash_session("flash-session-0001", "CR12345", "demo", "1HZ10V", 0.5)
+    assert session["status"] == "RUNNING"
+    assert session["settled_count"] == 0
+
+    for trade_number in range(1, 6):
+        order, created = ledger.prepare(intent(
+            account_id="CR12345",
+            account_type="demo",
+            idempotency_key=f"flash-order-{trade_number:02d}",
+            signal_id=f"flash-session-0001:{trade_number}",
+            symbol="1HZ10V",
+            contract_type="DIGITMATCH",
+            stake=0.5,
+            proposal_id=f"proposal-{trade_number}",
+        ))
+        assert created
+        ledger.prepare_flash_session_order("flash-session-0001", trade_number, order["order_id"])
+        ledger.claim_submission(order["order_id"])
+        ledger.record_open(order["order_id"], f"contract-{trade_number}")
+        ledger.update_flash_session_order("flash-session-0001", order["order_id"], "OPEN")
+        result = {"status": "won" if trade_number == 1 else "lost", "profit": 0.4 if trade_number == 1 else -0.5}
+        ledger.record_settled(order["order_id"], result)
+        session = ledger.record_flash_session_settlement("flash-session-0001", order["order_id"], result)
+        assert session["settled_count"] == trade_number
+
+    assert session["status"] == "COMPLETE"
+    assert len([item for item in session["orders"] if item["status"] == "SETTLED"]) == 5
+    assert session["total_profit"] == -1.6
+
+
+def test_flash_bot_session_blocks_overlapping_orders_and_is_idempotent(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "flash-bot-guards.sqlite3"))
+    ledger.start_flash_session("flash-session-0002", "CR12345", "demo", "1HZ10V", 0.35)
+    order, _ = ledger.prepare(intent(
+        account_id="CR12345", account_type="demo", idempotency_key="flash-order-open-01",
+        signal_id="flash-session-0002:1", symbol="1HZ10V", contract_type="DIGITMATCH",
+        stake=0.35, proposal_id="proposal-open",
+    ))
+    ledger.prepare_flash_session_order("flash-session-0002", 1, order["order_id"])
+    with pytest.raises(ValueError, match="pending or unresolved"):
+        other, _ = ledger.prepare(intent(
+            account_id="CR12345", account_type="demo", idempotency_key="flash-order-open-02",
+            signal_id="flash-session-0002:1:retry", symbol="1HZ10V", contract_type="DIGITMATCH",
+            stake=0.35, proposal_id="proposal-open-2",
+        ))
+        ledger.prepare_flash_session_order("flash-session-0002", 1, other["order_id"])
