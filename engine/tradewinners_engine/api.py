@@ -558,6 +558,8 @@ async def execute_flash_bot_digit_match(account_type: str, request: FlashBotExec
             spot_time = proposal.get("spot_time")
             if not isinstance(spot_time, (int, float)) or int(spot_time) != request.expected_spot_epoch:
                 raise HTTPException(status_code=409, detail="The server proposal does not match the exact signal tick. No purchase was sent.")
+            if int(snapshot.get("open_contract_count", -1)) != 0:
+                raise HTTPException(status_code=409, detail="Deriv reports an unresolved open contract. Flash Bot will not overlap it.")
             ask_price = float(proposal.get("ask_price") or 0)
             payout = float(proposal.get("payout") or 0)
             if abs(ask_price - request.stake) > 0.000001 or payout <= ask_price:
