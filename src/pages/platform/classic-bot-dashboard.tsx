@@ -363,22 +363,24 @@ export default function ClassicBotDashboard() {
 
   const start = () => {
     setError('');
-    const amount = Number(stake);
-    if (!connected || !account) { setError('Connect a Deriv account first.'); return; }
-    const requiredContract = 'DIGITMATCH';
-    if (!availableContracts.includes(requiredContract)) { setError(requiredContract + ' is not available for this market.'); return; }
-    if (!Number.isFinite(amount) || amount < 0.35) { setError('Stake must be at least 0.35 ' + currency + '.'); return; }
-    if (balance !== null && amount > balance) { setError('Stake exceeds the available account balance.'); return; }
-    if (uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) { setError('An unresolved contract or purchase lock must be reconciled first.'); return; }
-    if (settledRef.current >= 5) { setError('This five-trade session is complete. Choose Trade Again to begin a new session.'); return; }
-    lastEpochRef.current = null;
-    runningRef.current = true;
     setActivityView(true);
     setSettingsOpen(false);
+    const amount = Number(stake);
+    if (!connected || !account) { setStatus('Connect your Deriv account in Settings to start trading.'); return; }
+    if (!availableContracts.includes('DIGITMATCH')) { setStatus('Digit Match is not currently available for this market. Choose another volatility index in Settings.'); return; }
+    if (!Number.isFinite(amount) || amount < 0.35) { setStatus('Set a stake of at least 0.35 ' + currency + ' in Settings.'); return; }
+    if (balance !== null && amount > balance) { setStatus('Your selected stake is higher than the available account balance. Adjust it in Settings.'); return; }
+    if (uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) {
+      setStatus('Trading is paused while the previous Deriv contract is checked. Use CHECK CONTRACT STATUS below; no new purchase will be sent.');
+      return;
+    }
+    if (settledRef.current >= 5) { setStatus('Five trades are complete. Select Trade Again to begin a new session.'); return; }
+    lastEpochRef.current = null;
+    runningRef.current = true;
     setRunning(true);
     setStageSafe('scanning');
     predictedDigitRef.current = null;
-    setStatus('Odd-only signal engine armed. Using recent historical and live ticks; only odd Digit Match barriers are permitted.');
+    setStatus('Checking live ticks for a qualified odd Digit Match signal. This scan ends automatically after 30 seconds if no signal qualifies.');
     armScanWindow();
   };
 
@@ -444,7 +446,7 @@ export default function ClassicBotDashboard() {
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
 <div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Match</strong></div><div><span>Prediction:</span><strong>{prediction===null?'—':prediction}</strong></div><div><span>Result:</span><strong>{resultLabel}</strong></div><div><span>Profit:</span><strong>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
-<div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:stage!=='complete'?<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITMATCH')}>START</button>:<><button className="is-secondary" onClick={tradeAgain}>TRADE AGAIN</button><button className="is-secondary" onClick={()=>{setStageSafe('idle');setActivityView(false);setStatus('Session closed.');}}>DONE</button></>}{uncertainRef.current&&<button onClick={reconcile}>RECONCILE</button>}</div>
+<div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:stage!=='complete'?<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITMATCH')}>START</button>:<><button className="is-secondary" onClick={tradeAgain}>TRADE AGAIN</button><button className="is-secondary" onClick={()=>{setStageSafe('idle');setActivityView(false);setStatus('Session closed.');}}>DONE</button></>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
 {error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span>{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</span></footer>
 </>}
 {settingsOpen&&<div className="classic-bot__settings-backdrop"><section className="classic-bot__settings-dialog"><header><h2>SETTINGS</h2><button onClick={()=>setSettingsOpen(false)}>×</button></header><label>MARKET<select value={symbol} disabled={controlsLocked} onChange={e=>changeMarket(e.target.value)}>{MARKETS.map(item=><option key={item} value={item}>{item.replace('R_','Volatility ')+' Index'}</option>)}</select></label><label>STAKE AMOUNT ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={e=>setStake(e.target.value)}/><small>Minimum stake: 0.35 {currency}</small></label><label>ACCOUNT<select value={accountMode} disabled={running||connecting||connected} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>{!connected?<button className="classic-bot__connect" onClick={()=>void connect()} disabled={connecting}>{connecting?'CONNECTING…':'CONNECT DERIV'}</button>:<p>● CONNECTED · {account?.account_id}</p>}<button className="classic-bot__save" onClick={()=>{setSettingsOpen(false);setError('');}}>SAVE SETTINGS</button></section></div>}
