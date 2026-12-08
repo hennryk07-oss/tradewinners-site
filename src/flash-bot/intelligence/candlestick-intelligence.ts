@@ -43,12 +43,20 @@ export function analyzeCandlestickIntelligence(samples: TickSample[]): Candlesti
         const group = prices.slice(i, i + 5);
         candles.push({ open: group[0], high: Math.max(...group), low: Math.min(...group), close: group[group.length - 1] });
     }
-    if (candles.length < 1) return {
-        ready: false, direction: 'NEUTRAL', candle: candles[candles.length - 1] ?? null,
+    if (prices.length < 5) return {
+        ready: false, direction: 'NEUTRAL', candle: null,
         macdHistogram: null, rsi: null, balanceOfPower: null, aligned: false,
-        reason: 'Collecting the first completed five-tick candle.',
+        reason: 'Collecting five fresh ticks for the first candle.',
     };
-    const last = candles[candles.length - 1];
+    // Use a rolling five-tick window for the live entry decision. Fixed batches
+    // can leave the bot evaluating the same completed candle for several ticks.
+    const liveWindow = prices.slice(-5);
+    const last: Candle = {
+        open: liveWindow[0],
+        high: Math.max(...liveWindow),
+        low: Math.min(...liveWindow),
+        close: liveWindow[liveWindow.length - 1],
+    };
     const direction: CandleDirection = last.close > last.open ? 'CALL' : last.close < last.open ? 'PUT' : 'NEUTRAL';
     // Indicators are always computed in the background when enough candles
     // exist, but they never veto the completed candle's Rise/Fall direction.
