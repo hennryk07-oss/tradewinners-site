@@ -18,7 +18,7 @@ export type FlashBotSessionState = {
     wins: number;
     losses: number;
     realizedProfit: number;
-    lastEntryTickEpoch: number | null;
+    lastEntryTickEpoch: number | null;\n    lastSettlementEpoch: number | null;
     lastSignalId: string | null;
     settledContractIds: string[];
     history: FlashBotTradeOutcome[];
