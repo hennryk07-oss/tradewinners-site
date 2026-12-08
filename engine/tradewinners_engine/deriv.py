@@ -212,6 +212,9 @@ async def monitor_deriv_contract(*, access_token: str, account_id: str, app_id: 
                 "payout": contract.get("payout"),
                 "buy_price": contract.get("buy_price"),
                 "sell_price": contract.get("sell_price"),
+                "purchase_time": contract.get("purchase_time"),
+                "sell_time": contract.get("sell_time"),
+                "date_expiry": contract.get("date_expiry"),
                 "currency": contract.get("currency"),
             }
     except DerivConnectionError:
@@ -451,6 +454,7 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
                     "account_id": account_id, "account_type": account_type,
                     "contract_id": str(contract_id), "transaction_id": buy.get("transaction_id"),
                     "buy_price": buy.get("buy_price"), "payout": buy.get("payout"),
+                    "purchase_time": buy.get("purchase_time"),
                     "currency": currency, "proposal": snapshot["proposal"],
                     "message": "Deriv confirmed the BUY. Contract monitoring can now refresh this order.",
                 }
