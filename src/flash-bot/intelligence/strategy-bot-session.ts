@@ -713,6 +713,13 @@ export class StrategyBotSession {
                     return;
                 }
             }
+            if (this.strategyId === 'rise-fall' && this.riseFallNextDirection) {
+                requests = requests.filter(request => request.contract_type === this.riseFallNextDirection);
+                if (requests.length !== 1 || !market.availableContracts.includes(this.riseFallNextDirection) ||
+                    Number(requests[0].duration) !== 1 || requests[0].duration_unit !== 't') {
+                    throw new Error('Flash AI direction lock: the switched CALL/PUT contract must be Deriv-verified and exactly one tick. No order was submitted.');
+                }
+            }
             if (this.strategyId === 'differs9' && this.sniperParity) {
                 requests = requests.filter(request => request.contract_type === 'DIGITDIFF' && Number(request.barrier) === 9);
                 if (requests.length !== 1 || !market.availableContracts.includes('DIGITDIFF')) throw new Error('Diamond firewall: one verified DIGITDIFF barrier 9 quote is required.');
