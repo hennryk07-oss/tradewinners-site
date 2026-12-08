@@ -1,7 +1,8 @@
 import type { TickSample } from '../engine';
 import { isAllowedDigit } from './allowed-digit-policy';
 import { runDigitSelectionEngine, type DigitSelectionSnapshot } from './digit-selection-engine';
-import { evaluateDigitMatchCandidates, type DigitMatchEngineInput, type DigitMatchEvaluation } from './digit-match-engine';\nimport { authorizeFlashBotMatchEntry, type FlashBotSessionState } from './session-controller';
+import { evaluateDigitMatchCandidates, type DigitMatchEngineInput, type DigitMatchEvaluation } from './digit-match-engine';
+import { authorizeFlashBotMatchEntry, type FlashBotSessionState } from './session-controller';
 
 export type IntelligentDigitSelectionSnapshot = {
     status: 'SEARCHING' | 'SIGNAL_READY' | 'REJECTED';
