@@ -661,15 +661,35 @@ export default function FlashBotDashboard() {
     void checkFlashBotReadiness().catch(cause => setError(cause instanceof Error ? cause.message : 'Could not refresh Deriv account readiness.'));
   };
 
-  const clearReconciliationLock = () => {
-    if (!accountRef.current || !portfolioReady || portfolioOpenRef.current) return;
-    const confirmed = window.confirm('Have you checked your Deriv transaction history and confirmed that there is no unconfirmed purchase or unsettled contract? Only clear this lock if you have verified it.');
-    if (!confirmed) return;
-    try { localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain'); localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy'); } catch { setError('Could not clear the saved safety lock.'); return; }
-    setNeedsReconciliation(false);
-    setError('');
-    setStatus('Safety lock cleared after your manual Deriv history check.');
+  const clearReconciliationLock = async () => {
+    if (!accountRef.current || !connected) return;
+    try {
+      if (sessionIdRef.current) {
+        const server = await apiPost('/api/flash-bot/session/status', {
+          session_id: sessionIdRef.current, symbol: marketRef.current, stake: stakeRef.current,
+        });
+        const unresolved = (server.session?.orders || []).some((order: any) => ['PENDING','OPEN','UNKNOWN'].includes(order.status));
+        if (unresolved) {
+          markNeedsReconciliation('The server ledger still contains a pending or unresolved order. Do not clear the lock or retry.');
+          setError('The server still has an unresolved order. Reconcile that contract before continuing.');
+          return;
+        }
+      }
+      const ready = await checkFlashBotReadiness();
+      if (!ready) { setError('Deriv still reports an open contract. The safety lock remains active.'); return; }
+      const confirmed = window.confirm('Have you checked your Deriv transaction history and confirmed there is no unconfirmed purchase or unsettled contract?');
+      if (!confirmed) return;
+      localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain');
+      localStorage.removeItem('seven7-flash-bot:' + accountRef.current.account_id + ':pending-buy');
+      setNeedsReconciliation(false);
+      setError('');
+      setStatus('Server ledger and Deriv portfolio reconciled · safety lock cleared.');
+    } catch (cause) {
+      markNeedsReconciliation('Reconciliation could not be confirmed by the server. The safety lock remains active.');
+      setError(cause instanceof Error ? cause.message : 'Could not reconcile the Flash Bot order ledger.');
+    }
   };
+
 
   const resumeSession = async () => {
     if (!connected || !portfolioReady || !marketAvailable || !digitMatchAvailable || activeContractRef.current || needsReconciliation || multiTabLocked) {
