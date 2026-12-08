@@ -1,13 +1,35 @@
-export type OddDigitSignal = {
-  digit: 1 | 3 | 5 | 7 | 9;
+export type OddDigit = 1 | 3 | 5 | 7 | 9;
+
+export type OddContractTarget = {
+  contractType: 'DIGITODD';
+  target: 'ODD';
   observations: number;
-  hits: number;
-  estimatedRate: number;
+  oddHits: number;
+  oddRate: number;
   lowerBound: number;
   windowsSupported: number;
 };
 
-/** Wilson lower confidence bound for a binomial hit rate. */
+export type OddExecutionSignal = {
+  digit: OddDigit;
+  epoch: number;
+  contractType: 'DIGITODD';
+  target: 'ODD';
+  analysis: OddContractTarget;
+};
+
+/** Live Tick Fetching -> Last Digit Recognition. */
+export function recognizeLastDigit(quote: number, pipSize: number): number | null {
+  if (!Number.isFinite(quote) || !Number.isInteger(pipSize) || pipSize < 0 || pipSize > 10) return null;
+  const digit = Number(quote.toFixed(pipSize).replace('.', '').slice(-1));
+  return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
+}
+
+/** Odd Digit Detection + Odd-Only Restriction. Even digits always fail this gate. */
+export function isOddDigit(digit: number | null | undefined): digit is OddDigit {
+  return digit === 1 || digit === 3 || digit === 5 || digit === 7 || digit === 9;
+}
+
 function wilsonLowerBound(hits: number, observations: number): number {
   if (observations <= 0) return 0;
   const z = 1.96;
@@ -18,79 +40,121 @@ function wilsonLowerBound(hits: number, observations: number): number {
   return Math.max(0, (centre - margin) / (1 + z2 / observations));
 }
 
-const ODD_DIGITS = [1, 3, 5, 7, 9] as const;
 const WINDOWS = [50, 100, 200] as const;
 
 /**
- * On every fresh live tick, compare conditional outcomes in the latest
- * 50/100/200 tick windows. A candidate must be supported in at least two
- * windows, and its confidence test is calculated only from the 200-tick
- * window (not by double-counting overlapping windows).
- *
- * This is a conservative statistical filter, not a guarantee that future
- * Deriv ticks are predictable. Null means stand aside for this tick.
+ * Sniper Analysis + Sniper Target Analysis for Deriv DIGITODD.
+ * This bounded calculation checks rolling 50/100/200-tick parity windows.
+ * It computes available 50/100/200-tick parity summaries without blocking
+ * an otherwise valid live odd digit. The current odd digit is the entry gate;
+ * historical frequency is context, not a prediction or a guaranteed edge.
  */
-export function predictOddDigit(history: number[]): OddDigitSignal | null {
+export function analyzeOddContractTarget(history: number[]): OddContractTarget | null {
   const clean = history
     .filter(value => Number.isInteger(value) && value >= 0 && value <= 9)
     .slice(-2000);
-  if (clean.length < 120) return null;
+  if (clean.length === 0) return null;
 
-  const context = clean[clean.length - 1];
-  const perDigit = new Map<number, { observations: number; hits: number; windows: number }>(
-    ODD_DIGITS.map(digit => [digit, { observations: 0, hits: 0, windows: 0 }])
-  );
-
+  let windowsSupported = 0;
   for (const windowSize of WINDOWS) {
+    if (clean.length < windowSize) continue;
     const window = clean.slice(-windowSize);
-    if (window.length < windowSize) continue;
-    let observations = 0;
-    const hits = new Map<number, number>(ODD_DIGITS.map(digit => [digit, 0]));
-    for (let index = 0; index < window.length - 1; index += 1) {
-      if (window[index] !== context) continue;
-      observations += 1;
-      const next = window[index + 1];
-      if (hits.has(next)) hits.set(next, (hits.get(next) || 0) + 1);
-    }
-    if (observations < 5) continue;
-
-    for (const digit of ODD_DIGITS) {
-      const count = hits.get(digit) || 0;
-      if (count >= 2 && wilsonLowerBound(count, observations) > 0.10) {
-        const totals = perDigit.get(digit)!;
-        totals.windows += 1;
-        // Use only the widest window for confidence to avoid counting the
-        // same overlapping transitions multiple times.
-        if (windowSize === 200) {
-          totals.observations = observations;
-          totals.hits = count;
-        }
-      }
-    }
+    const oddHits = window.reduce((total, digit) => total + (digit % 2 === 1 ? 1 : 0), 0);
+    if (oddHits / window.length > 0.5) windowsSupported += 1;
   }
 
-  const candidates = ODD_DIGITS.map(digit => {
-    const totals = perDigit.get(digit)!;
-    return {
-      digit,
-      observations: totals.observations,
-      hits: totals.hits,
-      windowsSupported: totals.windows,
-      estimatedRate: totals.observations ? totals.hits / totals.observations : 0,
-      lowerBound: wilsonLowerBound(totals.hits, totals.observations),
-    };
-  }).filter(candidate =>
-    candidate.windowsSupported >= 2 &&
-    candidate.observations >= 20 &&
-    candidate.hits >= 4 &&
-    candidate.lowerBound > 0.10
-  );
+  const oddHits = clean.reduce((total, digit) => total + (digit % 2 === 1 ? 1 : 0), 0);
+  const lowerBound = wilsonLowerBound(oddHits, clean.length);
+  return {
+    contractType: 'DIGITODD',
+    target: 'ODD',
+    observations: clean.length,
+    oddHits,
+    oddRate: oddHits / clean.length,
+    lowerBound,
+    windowsSupported,
+  };
+}
 
-  candidates.sort((a, b) =>
-    b.lowerBound - a.lowerBound ||
-    b.windowsSupported - a.windowsSupported ||
-    b.hits - a.hits ||
-    a.digit - b.digit
-  );
-  return candidates[0] || null;
+/** Instant Signal Engine: an odd live digit plus a qualified sniper target. */
+export function createOddExecutionSignal(
+  digit: number,
+  epoch: number,
+  history: number[],
+): OddExecutionSignal | null {
+  if (!isOddDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
+  const analysis = analyzeOddContractTarget(history);
+  if (!analysis) return null;
+  return { digit, epoch, contractType: 'DIGITODD', target: 'ODD', analysis };
+}
+
+/**
+ * Final Odd-Only Restriction + Duplicate Protection immediately before BUY.
+ * A signal is executable only while its original odd tick is still the latest
+ * live tick and that tick has not already triggered a purchase.
+ */
+export function canExecuteOddPurchase(input: {
+  signal: OddExecutionSignal;
+  latestDigit: number | null;
+  latestEpoch: number | null;
+  lastExecutedEpoch: number | null;
+}): boolean {
+  const { signal, latestDigit, latestEpoch, lastExecutedEpoch } = input;
+  return signal.contractType === 'DIGITODD'
+    && signal.target === 'ODD'
+    && isOddDigit(signal.digit)
+    && latestDigit === signal.digit
+    && latestEpoch === signal.epoch
+    && lastExecutedEpoch !== signal.epoch;
+}
+
+/** Validate the Deriv quote response immediately before the buy stage. */
+export function validateOddProposal(input: {
+  proposalId: unknown;
+  target: string | undefined;
+  contractType: string;
+  symbol: string;
+  expectedSymbol: string;
+  signalDigit: number;
+  latestDigit: number | null;
+  latestEpoch: number | null;
+  signalEpoch: number;
+  responseAgeMs: number;
+  ask: number;
+  minStake: number;
+  maxStake: number;
+  payout: number;
+  balance: number | null;
+}): boolean {
+  return !!input.proposalId
+    && input.target === 'ODD'
+    && isOddDigit(input.signalDigit)
+    && input.latestDigit === input.signalDigit
+    && input.contractType === 'DIGITODD'
+    && input.symbol === input.expectedSymbol
+    && Number.isFinite(input.ask)
+    && input.ask >= input.minStake
+    && input.ask <= input.maxStake + 0.000001
+    && Number.isFinite(input.payout)
+    && input.payout > input.ask
+    && input.responseAgeMs >= 0
+    && input.responseAgeMs <= 1500
+    && input.latestEpoch === input.signalEpoch
+    && (input.balance === null || input.ask <= input.balance);
+}
+
+/** Contract Confirmation Engine: accept only a real Deriv DIGITODD buy ID. */
+export function isValidOddBuyConfirmation(input: {
+  contractId: number;
+  target: string | undefined;
+  signalDigit: number;
+  contractType: string | undefined;
+  hasProposal: boolean;
+}): boolean {
+  return Number.isSafeInteger(input.contractId)
+    && input.contractId > 0
+    && input.target === 'ODD'
+    && isOddDigit(input.signalDigit)
+    && input.contractType === 'DIGITODD'
+    && input.hasProposal;
 }
