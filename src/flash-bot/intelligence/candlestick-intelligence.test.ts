@@ -37,6 +37,16 @@ describe('candlestick intelligence', () => {
         expect(result.balanceOfPower).toBeNull();
     });
 
+    it('updates direction from the latest rolling five-tick window instead of waiting for the next fixed batch', () => {
+        const samples: TickSample[] = [100, 101, 102, 103, 104, 99].map((quote, index) => ({
+            quote, epoch: index + 1, digit: index % 10,
+        }));
+        const result = analyzeCandlestickIntelligence(samples);
+        expect(result.ready).toBe(true);
+        expect(result.direction).toBe('PUT');
+        expect(result.candle).toMatchObject({ open: 101, close: 99 });
+    });
+
     it('continues calculating all three indicators in the background', () => {
         const result = analyzeCandlestickIntelligence(trend('up'));
         expect(result.macdHistogram).not.toBeNull();
