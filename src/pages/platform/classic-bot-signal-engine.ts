@@ -1,13 +1,13 @@
-export type OddDigitSignal = {
-  digit: 1 | 3 | 5 | 7 | 9;
+export type OddContractTarget = {
+  contractType: 'DIGITODD';
+  target: 'ODD';
   observations: number;
-  hits: number;
-  estimatedRate: number;
+  oddHits: number;
+  oddRate: number;
   lowerBound: number;
   windowsSupported: number;
 };
 
-/** Wilson lower confidence bound for a binomial hit rate. */
 function wilsonLowerBound(hits: number, observations: number): number {
   if (observations <= 0) return 0;
   const z = 1.96;
@@ -18,79 +18,48 @@ function wilsonLowerBound(hits: number, observations: number): number {
   return Math.max(0, (centre - margin) / (1 + z2 / observations));
 }
 
-const ODD_DIGITS = [1, 3, 5, 7, 9] as const;
 const WINDOWS = [50, 100, 200] as const;
 
 /**
- * On every fresh live tick, compare conditional outcomes in the latest
- * 50/100/200 tick windows. A candidate must be supported in at least two
- * windows, and its confidence test is calculated only from the 200-tick
- * window (not by double-counting overlapping windows).
- *
- * This is a conservative statistical filter, not a guarantee that future
- * Deriv ticks are predictable. Null means stand aside for this tick.
+ * Hidden Sniper Target Analysis for Deriv DIGITODD.
+ * It checks rolling 50/100/200-tick parity windows and stands aside unless
+ * every window has an odd frequency above 50% with a Wilson lower bound
+ * above 50%. This historical filter cannot predict independent future ticks
+ * or guarantee an edge. Null means do not enter.
  */
-export function predictOddDigit(history: number[]): OddDigitSignal | null {
+export function analyzeOddContractTarget(history: number[]): OddContractTarget | null {
   const clean = history
     .filter(value => Number.isInteger(value) && value >= 0 && value <= 9)
     .slice(-2000);
-  if (clean.length < 120) return null;
+  if (clean.length < 200) return null;
 
-  const context = clean[clean.length - 1];
-  const perDigit = new Map<number, { observations: number; hits: number; windows: number }>(
-    ODD_DIGITS.map(digit => [digit, { observations: 0, hits: 0, windows: 0 }])
-  );
+  let widestObservations = 0;
+  let widestOddHits = 0;
+  let windowsSupported = 0;
 
   for (const windowSize of WINDOWS) {
     const window = clean.slice(-windowSize);
-    if (window.length < windowSize) continue;
-    let observations = 0;
-    const hits = new Map<number, number>(ODD_DIGITS.map(digit => [digit, 0]));
-    for (let index = 0; index < window.length - 1; index += 1) {
-      if (window[index] !== context) continue;
-      observations += 1;
-      const next = window[index + 1];
-      if (hits.has(next)) hits.set(next, (hits.get(next) || 0) + 1);
-    }
-    if (observations < 5) continue;
-
-    for (const digit of ODD_DIGITS) {
-      const count = hits.get(digit) || 0;
-      if (count >= 2 && wilsonLowerBound(count, observations) > 0.10) {
-        const totals = perDigit.get(digit)!;
-        totals.windows += 1;
-        // Use only the widest window for confidence to avoid counting the
-        // same overlapping transitions multiple times.
-        if (windowSize === 200) {
-          totals.observations = observations;
-          totals.hits = count;
-        }
-      }
+    if (window.length !== windowSize) continue;
+    const oddHits = window.reduce((total, digit) => total + (digit % 2 === 1 ? 1 : 0), 0);
+    const lowerBound = wilsonLowerBound(oddHits, window.length);
+    if (oddHits / window.length > 0.5 && lowerBound > 0.5) windowsSupported += 1;
+    if (windowSize === 200) {
+      widestObservations = window.length;
+      widestOddHits = oddHits;
     }
   }
 
-  const candidates = ODD_DIGITS.map(digit => {
-    const totals = perDigit.get(digit)!;
-    return {
-      digit,
-      observations: totals.observations,
-      hits: totals.hits,
-      windowsSupported: totals.windows,
-      estimatedRate: totals.observations ? totals.hits / totals.observations : 0,
-      lowerBound: wilsonLowerBound(totals.hits, totals.observations),
-    };
-  }).filter(candidate =>
-    candidate.windowsSupported >= 2 &&
-    candidate.observations >= 20 &&
-    candidate.hits >= 4 &&
-    candidate.lowerBound > 0.10
-  );
+  const lowerBound = wilsonLowerBound(widestOddHits, widestObservations);
+  const oddRate = widestObservations ? widestOddHits / widestObservations : 0;
+  if (windowsSupported !== 3 || widestObservations !== 200 || lowerBound <= 0.5) return null;
 
-  candidates.sort((a, b) =>
-    b.lowerBound - a.lowerBound ||
-    b.windowsSupported - a.windowsSupported ||
-    b.hits - a.hits ||
-    a.digit - b.digit
-  );
-  return candidates[0] || null;
+  return {
+    contractType: 'DIGITODD',
+    target: 'ODD',
+    observations: widestObservations,
+    oddHits: widestOddHits,
+    oddRate,
+    lowerBound,
+    windowsSupported,
+  };
 }
