@@ -29,7 +29,7 @@ export function predictOddDigit(history: number[]): OddDigitSignal | null {
   if (clean.length < 120) return null;
   const context = clean[clean.length - 1];
   let observations = 0;
-  const hits = new Map<number, number>([1, 3, 5, 7, 9].map(digit => [digit, 0]));
+  const hits = new Map<number, number>([1, 3, 5, 7, 9].map(digit => [digit, 0] as [number, number]));
   for (let index = 0; index < clean.length - 1; index += 1) {
     if (clean[index] !== context) continue;
     observations += 1;
