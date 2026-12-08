@@ -22,15 +22,13 @@ const ODD_DIGITS = [1, 3, 5, 7, 9] as const;
 const WINDOWS = [50, 100, 200] as const;
 
 /**
- * Live multi-window conditional digit heuristic.
+ * On every fresh live tick, compare conditional outcomes in the latest
+ * 50/100/200 tick windows. A candidate must be supported in at least two
+ * windows, and its confidence test is calculated only from the 200-tick
+ * window (not by double-counting overlapping windows).
  *
- * On each fresh live tick, it compares the outcomes that followed the current
- * digit in the latest 50, 100 and 200 tick windows. A candidate must be odd,
- * have meaningful evidence in at least two windows, and beat the 10% baseline
- * using a conservative Wilson lower bound in the combined sample.
- *
- * This is a filtering/ranking heuristic, not a claim that Deriv's next tick is
- * predictable. Returning null means stand aside for this tick.
+ * This is a conservative statistical filter, not a guarantee that future
+ * Deriv ticks are predictable. Null means stand aside for this tick.
  */
 export function predictOddDigit(history: number[]): OddDigitSignal | null {
   const clean = history
@@ -55,13 +53,18 @@ export function predictOddDigit(history: number[]): OddDigitSignal | null {
       if (hits.has(next)) hits.set(next, (hits.get(next) || 0) + 1);
     }
     if (observations < 5) continue;
+
     for (const digit of ODD_DIGITS) {
       const count = hits.get(digit) || 0;
       if (count >= 2 && wilsonLowerBound(count, observations) > 0.10) {
         const totals = perDigit.get(digit)!;
-        totals.observations += observations;
-        totals.hits += count;
         totals.windows += 1;
+        // Use only the widest window for confidence to avoid counting the
+        // same overlapping transitions multiple times.
+        if (windowSize === 200) {
+          totals.observations = observations;
+          totals.hits = count;
+        }
       }
     }
   }
