@@ -100,7 +100,7 @@ export default function ClassicBotDashboard() {
   const armScanWindow = () => {
     stopScanTimer();
     scanTimerRef.current = window.setTimeout(() => {
-      if (runningRef.current && stageRef.current === 'scanning') {
+      if (runningRef.current && (stageRef.current === 'scanning' || stageRef.current === 'proposal')) {
         pause('No qualified entry in the 30-second scan window. Session paused safely; press Start to scan again.');
       }
     }, 30000);
@@ -156,8 +156,7 @@ export default function ClassicBotDashboard() {
             stopActionTimer();
             pendingDigitRef.current = null;
             setStageSafe('scanning');
-            setStatus('Deriv rejected the quote. Waiting for a new qualified tick.');
-            armScanWindow();
+            setStatus('Deriv rejected the quote. Waiting for a new qualified tick within the remaining scan window.');
           } else if (meta?.type === 'buy' || stageRef.current === 'buy') {
             uncertainRef.current = true;
             pause('Purchase acknowledgement was ambiguous. Trading locked; check Deriv contract history before restarting.');
@@ -212,14 +211,13 @@ export default function ClassicBotDashboard() {
           lastEpochRef.current = epoch;
           const prediction = selectOddDigitPrediction(digitHistoryRef.current);
           if (prediction === null) return;
-          stopScanTimer();
           pendingDigitRef.current = prediction;
           predictedDigitRef.current = prediction;
           const contractType = 'DIGITMATCH';
           setStatus('Odd-only prediction selected. Requesting Digit Match quote for ' + prediction + '.');
           setStageSafe('proposal');
           const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(prediction), currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
-          const proposalReq = send(proposalPayload, { type: 'proposal', digit, contractType });
+          const proposalReq = send(proposalPayload, { type: 'proposal', digit: prediction, contractType });
           if (proposalReq === null) { pause('Could not request a Digit Match quote. No purchase was sent.'); return; }
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingDigitRef.current = null; pause('Digit Match quote timed out. No purchase was sent; press Start to retry.'); } }, 10000);
@@ -250,11 +248,11 @@ export default function ClassicBotDashboard() {
           if (!valid) {
             pendingDigitRef.current = null;
             setStageSafe('scanning');
-            setStatus('Quote integrity, stake, payout or balance check failed. No purchase sent.');
-            armScanWindow();
+            setStatus('Quote integrity, stake, payout or balance check failed. No purchase sent; remaining scan time is limited.');
             return;
           }
           pendingProposalRef.current = proposal;
+          stopScanTimer();
           setStageSafe('buy');
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.setItem(lockKey + ':pending', '1');
@@ -422,7 +420,7 @@ export default function ClassicBotDashboard() {
 
   return <main className="classic-bot"><section className="classic-bot__screen">
 <header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
-{!activityView ? <section className="classic-bot__welcome"><p>SEVEN 7 · ODD DIGIT MATCH</p><h2>CLASSIC BOT</h2><span>AI-selected odd digits only · 5-trade session</span><strong>Stake: {Number(stake||0).toFixed(2)} {currency}</strong><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'} · {accountMode.toUpperCase()}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
+{!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
 <div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Match</strong></div><div><span>Prediction:</span><strong>{prediction===null?'—':prediction}</strong></div><div><span>Result:</span><strong>{resultLabel}</strong></div><div><span>Profit:</span><strong>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:stage!=='complete'?<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITMATCH')}>START</button>:<><button className="is-secondary" onClick={tradeAgain}>TRADE AGAIN</button><button className="is-secondary" onClick={()=>{setStageSafe('idle');setActivityView(false);setStatus('Session closed.');}}>DONE</button></>}{uncertainRef.current&&<button onClick={reconcile}>RECONCILE</button>}</div>
