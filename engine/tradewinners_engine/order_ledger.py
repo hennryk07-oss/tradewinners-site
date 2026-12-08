@@ -543,7 +543,7 @@ class OrderLedger:
                 raise ValueError("Flash Bot already has a pending or unresolved contract.")
             previous = conn.execute("SELECT * FROM flash_bot_session_orders WHERE order_id=?", (order_id,)).fetchone()
             if previous:
-                if previous["session_id"] != session_id or int(previous["trade_number"]) != trade_number:
+                if previous["session_id"] != session_id or int(previous["trade_number"]) != trade_number or int(previous["digit"]) != digit:
                     conn.rollback()
                     raise IdempotencyConflict("Flash Bot order was already assigned to a different session trade.")
                 conn.commit()
