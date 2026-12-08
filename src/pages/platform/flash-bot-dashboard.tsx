@@ -1,0 +1,496 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
+import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
+import {
+  analyzeDigitMatch, canStartFlashSession, extractLastDigit, isDigitMatchQuoteEligible,
+  FLASH_BOT_MAX_TRADES, FLASH_BOT_MINIMUM_STAKE, type DigitMatchSignal, type FlashDigitSample,
+} from './flash-bot-engine';
+import './flash-bot.scss';
+
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+type RequestMeta = { type: 'balance' | 'portfolio' | 'history' | 'contracts' | 'ticks' | 'proposal' | 'buy' | 'open-contract'; signal?: DigitMatchSignal };
+type SettledTrade = { contractId: string; digit: number; stake: number; profit: number; status: 'won' | 'lost' | 'sold'; openedAt: string; settledAt: string };
+type Stage = 'idle' | 'searching' | 'proposal' | 'buying' | 'contract' | 'complete';
+
+const money = (amount: number, currency: string) => (amount > 0 ? '+' : '') + amount.toFixed(2) + ' ' + currency;
+const createSessionId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : 'flash-' + Date.now() + '-' + Math.random().toString(36).slice(2));
+
+export default function FlashBotDashboard() {
+  const [stakeInput, setStakeInput] = useState('0.35');
+  const [market, setMarket] = useState('1HZ10V');
+  const [account, setAccount] = useState<DerivAccount | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [balance, setBalance] = useState<number | null>(null);
+  const [currency, setCurrency] = useState('USD');
+  const [portfolioReady, setPortfolioReady] = useState(false);
+  const [digitMatchAvailable, setDigitMatchAvailable] = useState(false);
+  const [latestDigit, setLatestDigit] = useState<number | null>(null);
+  const [prediction, setPrediction] = useState<number | null>(null);
+  const [result, setResult] = useState<'WIN' | 'LOSS' | null>(null);
+  const [profit, setProfit] = useState(0);
+  const [sessionProfit, setSessionProfit] = useState(0);
+  const [trades, setTrades] = useState<SettledTrade[]>([]);
+  const [stage, setStage] = useState<Stage>('idle');
+  const [running, setRunning] = useState(false);
+  const [status, setStatus] = useState('Connect your Deriv account to prepare a five-trade session.');
+  const [error, setError] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const socketRef = useRef<WebSocket | null>(null);
+  const accountRef = useRef<DerivAccount | null>(null);
+  const tokenRef = useRef('');
+  const requestIdRef = useRef(1000);
+  const requestMetaRef = useRef(new Map<number, RequestMeta>());
+  const samplesRef = useRef<FlashDigitSample[]>([]);
+  const latestTickRef = useRef<FlashDigitSample | null>(null);
+  const signalRef = useRef<DigitMatchSignal | null>(null);
+  const runningRef = useRef(false);
+  const stageRef = useRef<Stage>('idle');
+  const pendingSignalEpochRef = useRef<number | null>(null);
+  const activeContractRef = useRef<{ id: string; digit: number; stake: number; openedAt: string } | null>(null);
+  const settledIdsRef = useRef(new Set<string>());
+  const sessionIdRef = useRef('');
+  const sessionNetRef = useRef(0);
+  const settledCountRef = useRef(0);
+  const scanStartedAtRef = useRef(0);
+  const portfolioOpenRef = useRef(false);
+  const balanceRef = useRef<number | null>(null);
+  const currencyRef = useRef('USD');
+  const stakeRef = useRef(0);
+  const marketRef = useRef(market);
+  marketRef.current = market;
+
+  const setStageSafe = (next: Stage) => { stageRef.current = next; setStage(next); };
+  const send = useCallback((payload: Record<string, unknown>, meta?: RequestMeta) => {
+    const ws = socketRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return null;
+    const req_id = ++requestIdRef.current;
+    if (meta) requestMetaRef.current.set(req_id, meta);
+    try { ws.send(JSON.stringify({ ...payload, req_id })); return req_id; }
+    catch { requestMetaRef.current.delete(req_id); return null; }
+  }, []);
+
+  const stopNewTrades = useCallback((message: string) => {
+    runningRef.current = false;
+    setRunning(false);
+    if (stageRef.current === 'searching' || stageRef.current === 'proposal') setStageSafe('idle');
+    setStatus(message);
+  }, []);
+
+  const persistSettlement = useCallback((trade: SettledTrade) => {
+    const linked = accountRef.current;
+    const token = tokenRef.current;
+    if (!linked || !token) return;
+    const body = {
+      account_id: linked.account_id,
+      strategy_id: 'flash-bot-digit-match',
+      contract_id: trade.contractId,
+      contract_type: 'DIGITMATCH',
+      symbol: marketRef.current,
+      stake: trade.stake,
+      payout: null,
+      profit: trade.profit,
+      status: trade.status,
+      opened_at: trade.openedAt,
+      settled_at: trade.settledAt,
+    };
+    void fetch('/api/trading/trades', {
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(body), keepalive: true,
+    }).catch(() => undefined);
+  }, []);
+
+  const requestMarketFeed = useCallback((symbol: string) => {
+    samplesRef.current = [];
+    latestTickRef.current = null;
+    setLatestDigit(null);
+    setPrediction(null);
+    setDigitMatchAvailable(false);
+    setPortfolioReady(false);
+    send({ ticks_history: symbol, count: 1000, end: 'latest', style: 'ticks' }, { type: 'history' });
+    send({ ticks: symbol, subscribe: 1 }, { type: 'ticks' });
+    send({ contracts_for: symbol }, { type: 'contracts' });
+  }, [send]);
+
+  const connect = useCallback(async () => {
+    if (connecting || connected) return;
+    setConnecting(true);
+    setError('');
+    try {
+      let auth = getAuthInfo();
+      if (!auth?.access_token) {
+        sessionStorage.setItem('seven7_strategy_return_to', '/flash-bot');
+        await initiateLogin({ clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' });
+        return;
+      }
+      if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
+        if (!auth.refresh_token) throw new Error('Deriv authorization expired. Reconnect your account.');
+        auth = await refreshAccessToken(auth.refresh_token, APP_ID);
+      }
+      tokenRef.current = auth.access_token;
+      const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+      if (!accounts.length) throw new Error('Deriv returned no authorized trading accounts.');
+      const storedId = (() => { try { return localStorage.getItem('active_loginid'); } catch { return null; } })();
+      const selected = accounts.find(item => item.account_id === storedId) || accounts.find(item => item.account_type === 'demo') || accounts[0];
+      const wsUrl = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, selected.account_id);
+      const ws = new WebSocket(wsUrl);
+      socketRef.current = ws;
+      accountRef.current = selected;
+      setAccount(selected);
+      ws.onopen = () => {
+        if (socketRef.current !== ws) return;
+        setConnected(true);
+        setConnecting(false);
+        setStatus('Connected to Deriv · verifying account, open contracts and Digit Match availability.');
+        send({ balance: 1, subscribe: 1 }, { type: 'balance' });
+        send({ portfolio: 1 }, { type: 'portfolio' });
+        requestMarketFeed(marketRef.current);
+      };
+      ws.onmessage = event => {
+        if (socketRef.current !== ws) return;
+        let message: any;
+        try { message = JSON.parse(String(event.data)); } catch { return; }
+        const reqId = Number(message.req_id);
+        const meta = requestMetaRef.current.get(reqId);
+        if (message.error) {
+          requestMetaRef.current.delete(reqId);
+          if (meta?.type === 'proposal') {
+            pendingSignalEpochRef.current = null;
+            setStageSafe('searching');
+            setStatus('Deriv rejected the proposal · waiting for a new eligible signal.');
+            setError(message.error.message || 'Deriv proposal failed.');
+          } else if (meta?.type === 'buy' || stageRef.current === 'buying') {
+            stopNewTrades('BUY response is uncertain · no retry will be sent until Deriv contract history is reconciled.');
+            setError(message.error.message || 'Deriv returned an ambiguous purchase response.');
+          } else {
+            setError(message.error.message || 'Deriv request failed.');
+            if (meta?.type === 'contracts') setDigitMatchAvailable(false);
+            if (meta?.type === 'portfolio') setPortfolioReady(false);
+          }
+          return;
+        }
+
+        if (message.msg_type === 'balance' && message.balance) {
+          const value = Number(message.balance.balance);
+          if (Number.isFinite(value)) { balanceRef.current = value; setBalance(value); }
+          if (message.balance.currency) { currencyRef.current = String(message.balance.currency); setCurrency(currencyRef.current); }
+        }
+        if (message.msg_type === 'portfolio' && meta?.type === 'portfolio') {
+          requestMetaRef.current.delete(reqId);
+          const openContracts = Array.isArray(message.portfolio?.contracts) ? message.portfolio.contracts : [];
+          portfolioOpenRef.current = openContracts.length > 0;
+          setPortfolioReady(openContracts.length === 0);
+          if (openContracts.length) {
+            stopNewTrades('Deriv reports an existing open contract · settle or reconcile it before starting Flash Bot.');
+            setError('An existing contract was found. Flash Bot will not place another order.');
+          } else {
+            setStatus('Account is clear · choose your stake and start a five-trade session.');
+          }
+        }
+        if (message.msg_type === 'contracts_for' && meta?.type === 'contracts') {
+          requestMetaRef.current.delete(reqId);
+          const available = Array.isArray(message.contracts_for?.available) ? message.contracts_for.available : [];
+          setDigitMatchAvailable(available.some((item: any) => item.contract_type === 'DIGITMATCH'));
+        }
+        if (message.msg_type === 'history' && meta?.type === 'history') {
+          requestMetaRef.current.delete(reqId);
+          const prices: (number | string)[] = message.history?.prices || [];
+          const times: number[] = message.history?.times || [];
+          const precision = Number(message.pip_size);
+          if (Number.isInteger(precision) && precision >= 0 && prices.length === times.length) {
+            const restored = prices.map((quote, index) => {
+              const digit = extractLastDigit(quote, precision);
+              return digit === null ? null : { digit, epoch: Number(times[index]), quote: Number(quote) };
+            }).filter((sample): sample is FlashDigitSample => !!sample && Number.isFinite(sample.epoch) && Number.isFinite(sample.quote));
+            samplesRef.current = restored.slice(-1000);
+            const latest = samplesRef.current[samplesRef.current.length - 1];
+            if (latest) { latestTickRef.current = latest; setLatestDigit(latest.digit); }
+            setStatus('Loaded ' + samplesRef.current.length + ' genuine historical ticks · waiting for a fresh live tick.');
+          } else {
+            setError('Deriv history did not include usable price precision. No trade will be placed.');
+          }
+        }
+        if (message.msg_type === 'tick' && message.tick) {
+          const tick = message.tick;
+          const precision = Number(tick.pip_size);
+          const digit = extractLastDigit(tick.quote, precision);
+          const epoch = Number(tick.epoch);
+          const quote = Number(tick.quote);
+          if (digit === null || !Number.isFinite(epoch) || !Number.isFinite(quote)) return;
+          const sample = { digit, epoch, quote };
+          const previous = latestTickRef.current;
+          if (previous && epoch <= previous.epoch) return;
+          latestTickRef.current = sample;
+          samplesRef.current = [...samplesRef.current, sample].slice(-1000);
+          setLatestDigit(digit);
+          if (!runningRef.current || activeContractRef.current || stageRef.current === 'proposal' || stageRef.current === 'buying') return;
+          if (Date.now() - scanStartedAtRef.current > 30000) {
+            stopNewTrades('No eligible Digit Match signal was found within 30 seconds · session paused safely. Start a new session when ready.');
+            return;
+          }
+          const signal = analyzeDigitMatch(samplesRef.current);
+          if (!signal || signal.latestEpoch !== epoch || pendingSignalEpochRef.current === epoch) {
+            setPrediction(null);
+            setStageSafe('searching');
+            setStatus(signal ? 'Searching for a fresh eligible signal…' : 'Searching… collecting enough genuine tick history.');
+            return;
+          }
+          signalRef.current = signal;
+          pendingSignalEpochRef.current = epoch;
+          setPrediction(signal.digit);
+          setStageSafe('proposal');
+          setStatus('Candidate ' + signal.digit + ' found · validating a live one-tick Digit Match quote.');
+          const req = send({
+            proposal: 1, amount: stakeRef.current, basis: 'stake', contract_type: 'DIGITMATCH',
+            currency: currencyRef.current, duration: 1, duration_unit: 't', symbol: marketRef.current, barrier: signal.digit,
+          }, { type: 'proposal', signal });
+          if (req === null) {
+            pendingSignalEpochRef.current = null;
+            setStageSafe('searching');
+            setStatus('Deriv connection is unavailable · no purchase was sent.');
+          }
+        }
+        if (message.msg_type === 'proposal' && meta?.type === 'proposal') {
+          requestMetaRef.current.delete(reqId);
+          const quote = message.proposal;
+          const signal = meta.signal;
+          const latest = latestTickRef.current;
+          if (!quote || !signal || !latest) {
+            pendingSignalEpochRef.current = null;
+            setStageSafe('searching');
+            return;
+          }
+          const eligibility = isDigitMatchQuoteEligible({
+            signal, quoteId: String(quote.id || ''), contractType: String(quote.contract_type || ''),
+            barrier: quote.barrier, askPrice: Number(quote.ask_price), payout: Number(quote.payout),
+            spotEpoch: Number(quote.spot_time), latestTickEpoch: latest.epoch,
+            nowEpoch: Math.floor(Date.now() / 1000), stake: stakeRef.current,
+          });
+          if (!eligibility.eligible || !runningRef.current || settledCountRef.current >= FLASH_BOT_MAX_TRADES || activeContractRef.current) {
+            pendingSignalEpochRef.current = null;
+            setPrediction(null);
+            setStageSafe('searching');
+            setStatus(eligibility.reason || 'Session is no longer eligible to buy.');
+            return;
+          }
+          setStageSafe('buying');
+          setStatus('Quote validated · submitting one Digit Match purchase.');
+          const buyReq = send({ buy: quote.id, price: Number(quote.ask_price) }, { type: 'buy', signal });
+          if (buyReq === null) {
+            stopNewTrades('Deriv connection closed before purchase confirmation · reconcile before retrying.');
+            setError('Purchase confirmation was not received.');
+          }
+        }
+        if (message.msg_type === 'buy' && meta?.type === 'buy') {
+          requestMetaRef.current.delete(reqId);
+          const contractId = String(message.buy?.contract_id || '');
+          const signal = meta.signal;
+          if (!contractId || !signal) {
+            stopNewTrades('Deriv purchase response was incomplete · do not retry until contract history is reconciled.');
+            setError('No confirmed contract ID was returned.');
+            return;
+          }
+          const openedAt = new Date().toISOString();
+          activeContractRef.current = { id: contractId, digit: signal.digit, stake: stakeRef.current, openedAt };
+          setStageSafe('contract');
+          setStatus('Purchase confirmed · monitoring Deriv contract ' + contractId + '.');
+          send({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1 }, { type: 'open-contract' });
+        }
+        if (message.msg_type === 'proposal_open_contract' && message.proposal_open_contract) {
+          const contract = message.proposal_open_contract;
+          const active = activeContractRef.current;
+          if (!active || String(contract.contract_id) !== active.id) return;
+          if (contract.is_sold !== 1 && contract.is_sold !== true) return;
+          if (settledIdsRef.current.has(active.id)) return;
+          settledIdsRef.current.add(active.id);
+          const rawProfit = Number(contract.profit);
+          if (!Number.isFinite(rawProfit)) {
+            stopNewTrades('Deriv marked the contract sold but did not provide a valid profit value. Session is paused for reconciliation.');
+            setError('Settlement profit was missing; no result was fabricated.');
+            return;
+          }
+          const statusValue = String(contract.status || '').toLowerCase();
+          const settledStatus: SettledTrade['status'] = statusValue === 'won' ? 'won' : statusValue === 'lost' ? 'lost' : 'sold';
+          const settledAt = new Date().toISOString();
+          const trade: SettledTrade = {
+            contractId: active.id, digit: active.digit, stake: active.stake, profit: rawProfit,
+            status: settledStatus, openedAt: active.openedAt, settledAt,
+          };
+          activeContractRef.current = null;
+          sessionNetRef.current += rawProfit;
+          settledCountRef.current += 1;
+          setSessionProfit(sessionNetRef.current);
+          setProfit(rawProfit);
+          setResult(settledStatus === 'won' ? 'WIN' : 'LOSS');
+          setTrades(current => [...current, trade]);
+          persistSettlement(trade);
+          setPrediction(null);
+          pendingSignalEpochRef.current = null;
+          if (settledCountRef.current >= FLASH_BOT_MAX_TRADES) {
+            stopNewTrades('Five contracts settled · Flash Bot session complete. No sixth trade will be placed.');
+            setStageSafe('complete');
+          } else if (sessionNetRef.current <= -stakeRef.current * FLASH_BOT_MAX_TRADES) {
+            stopNewTrades('Maximum session loss reached · no further trades will be opened.');
+            setStageSafe('idle');
+          } else if (runningRef.current) {
+            setStageSafe('searching');
+            setStatus('Trade ' + settledCountRef.current + ' of 5 settled · searching for the next fresh eligible signal.');
+          } else {
+            setStageSafe('idle');
+            setStatus('Trade settled · session is stopped. Press Start to resume only if fewer than five trades are complete.');
+          }
+        }
+      };
+      ws.onerror = () => {
+        if (socketRef.current !== ws) return;
+        stopNewTrades('Deriv connection error · all new purchases are stopped.');
+        setError('Connection interrupted. Any confirmed contract remains monitored if the socket is still available.');
+      };
+      ws.onclose = () => {
+        if (socketRef.current !== ws) return;
+        setConnected(false);
+        setConnecting(false);
+        stopNewTrades('Deriv disconnected · new purchases stopped.');
+      };
+    } catch (cause) {
+      setConnecting(false);
+      setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv.');
+    }
+  }, [connected, connecting, persistSettlement, requestMarketFeed, send, stopNewTrades]);
+
+  const startSession = () => {
+    setError('');
+    if (!connected || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
+      setError('Connect your Deriv account first.');
+      return;
+    }
+    if (!portfolioReady || portfolioOpenRef.current) {
+      setError('Wait until Deriv confirms the account has no open contracts.');
+      return;
+    }
+    if (!digitMatchAvailable) {
+      setError('Digit Match is not confirmed as available for the selected market.');
+      return;
+    }
+    if (settledCountRef.current >= FLASH_BOT_MAX_TRADES) {
+      setError('This session already completed five trades. Choose Trade again to start a fresh session.');
+      return;
+    }
+    const stake = Number(stakeInput);
+    const validation = canStartFlashSession(stake, balanceRef.current, currencyRef.current);
+    if (!validation.valid) { setError(validation.reason); return; }
+    stakeRef.current = stake;
+    sessionNetRef.current = 0;
+    settledCountRef.current = 0;
+    settledIdsRef.current = new Set();
+    sessionIdRef.current = createSessionId();
+    scanStartedAtRef.current = Date.now();
+    pendingSignalEpochRef.current = null;
+    setTrades([]);
+    setSessionProfit(0);
+    setProfit(0);
+    setResult(null);
+    setPrediction(null);
+    setRunning(true);
+    runningRef.current = true;
+    setStageSafe('searching');
+    setStatus('Flash Bot is searching live ticks for an eligible Digit Match candidate.');
+  };
+
+  const stopSession = () => {
+    stopNewTrades('Session stopped · no new trades will be placed. Any confirmed contract will still be monitored until settlement.');
+    if (!activeContractRef.current) setStageSafe('idle');
+  };
+
+  const tradeAgain = () => {
+    if (!connected || !portfolioReady || !digitMatchAvailable) {
+      setError('Reconnect and verify the account and market before starting another session.');
+      return;
+    }
+    settledCountRef.current = 0;
+    sessionNetRef.current = 0;
+    settledIdsRef.current = new Set();
+    setTrades([]);
+    setSessionProfit(0);
+    setProfit(0);
+    setResult(null);
+    setPrediction(null);
+    setError('');
+    setStatus('New session ready · no trade has been placed yet.');
+    setStageSafe('idle');
+  };
+
+  const changeMarket = (next: string) => {
+    if (runningRef.current || activeContractRef.current) return;
+    setMarket(next);
+    if (connected) requestMarketFeed(next);
+  };
+
+  useEffect(() => {
+    return () => {
+      runningRef.current = false;
+      const ws = socketRef.current;
+      socketRef.current = null;
+      if (ws) { try { ws.close(); } catch { /* Socket may already be closed. */ } }
+    };
+  }, []);
+
+  const progress = Math.min(100, trades.length / FLASH_BOT_MAX_TRADES * 100);
+  const sessionComplete = stage === 'complete';
+
+  return <main className="flash-bot-page">
+    <header className="flash-bot-header">
+      <Link to="/" className="flash-bot-back">‹ SEVEN 7</Link>
+      <div className="flash-bot-brand"><strong>Flash Bot</strong><span>DERIV · DIGIT MATCH</span></div>
+      <span className={'flash-bot-connection ' + (connected ? 'is-live' : '')}>{connected ? '● CONNECTED' : connecting ? 'CONNECTING' : 'OFFLINE'}</span>
+    </header>
+
+    {!sessionComplete && stage === 'idle' && trades.length === 0 && <section className="flash-bot-start-card">
+      <div className="flash-bot-mark">ϟ</div>
+      <p className="flash-bot-kicker">FIVE-TRADE AUTOMATED SESSION</p>
+      <h1>Start trading with Flash Bot</h1>
+      <p className="flash-bot-muted">Connect Deriv, choose your market and enter a fixed stake. Flash Bot will only buy a fresh, validated Digit Match quote.</p>
+      <button className="flash-bot-connect" onClick={() => void connect()} disabled={connecting || connected}>{connected ? 'DERIV ACCOUNT CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV ACCOUNT'}</button>
+      {account && <p className="flash-bot-account">{account.account_id} · {account.account_type.toUpperCase()} · {balance === null ? 'Balance syncing…' : balance.toFixed(2) + ' ' + currency}</p>}
+      <label className="flash-bot-label" htmlFor="flash-stake">Stake Amount ({currency})</label>
+      <div className="flash-bot-stake-field"><span>{currency}</span><input id="flash-stake" type="number" inputMode="decimal" min={FLASH_BOT_MINIMUM_STAKE} step="0.01" value={stakeInput} onChange={event => setStakeInput(event.target.value)} disabled={running || !!activeContractRef.current}/></div>
+      <label className="flash-bot-label" htmlFor="flash-market">Market</label>
+      <select id="flash-market" value={market} onChange={event => changeMarket(event.target.value)} disabled={running || !!activeContractRef.current}>
+        {DEFAULT_MARKET_REGISTRY.map(item => <option key={item.symbol} value={item.symbol}>{item.label} ({item.symbol})</option>)}
+      </select>
+      <div className="flash-bot-readiness"><span>Account portfolio</span><b>{portfolioReady ? 'READY' : 'WAITING'}</b><span>Digit Match</span><b>{digitMatchAvailable ? 'AVAILABLE' : 'CHECKING'}</b></div>
+      <button className="flash-bot-primary" onClick={startSession} disabled={!connected || connecting || !portfolioReady || !digitMatchAvailable}>START FIVE-TRADE SESSION</button>
+      <p className="flash-bot-small">Minimum stake 0.35 · Fixed stake · One open contract · No martingale</p>
+    </section>}
+
+    {(running || trades.length > 0 || stage === 'contract') && !sessionComplete && <section className="flash-bot-dashboard">
+      <div className="flash-bot-session-top"><div><p className="flash-bot-kicker">ACTIVE SESSION</p><h1>Flash Bot</h1></div><span className="flash-bot-stake-badge">Stake: {stakeRef.current.toFixed(2)} {currency}</span></div>
+      <div className="flash-bot-rows">
+        <div><span>Market</span><strong>{DEFAULT_MARKET_REGISTRY.find(item => item.symbol === market)?.label || market}</strong></div>
+        <div><span>Trade Type</span><strong>Digit Match</strong></div>
+        <div><span>Prediction</span><strong className="flash-bot-prediction">{prediction === null ? (running ? 'Searching…' : '—') : prediction}</strong></div>
+        <div><span>Result</span><strong className={result === 'WIN' ? 'is-win' : result === 'LOSS' ? 'is-loss' : ''}>{result || '--'}</strong></div>
+        <div><span>Profit</span><strong className={profit > 0 ? 'is-win' : profit < 0 ? 'is-loss' : ''}>{money(profit, currency)}</strong></div>
+      </div>
+      <div className="flash-bot-total"><span>Total Profit</span><strong className={sessionProfit > 0 ? 'is-win' : sessionProfit < 0 ? 'is-loss' : ''}>{money(sessionProfit, currency)}</strong></div>
+      <div className="flash-bot-progress"><div className="flash-bot-progress-label"><span>Signal progress</span><strong>{trades.length}/{FLASH_BOT_MAX_TRADES}</strong></div><div className="flash-bot-progress-track"><span style={{ width: progress + '%' }}/></div></div>
+      <div className="flash-bot-live-line"><i className={running ? 'is-live' : ''}/><span>{status}</span></div>
+      {error && <p className="flash-bot-error" role="alert">{error}</p>}
+      <button className="flash-bot-stop" onClick={stopSession} disabled={!running && !activeContractRef.current}>STOP SESSION</button>
+      <div className="flash-bot-history"><h2>Session trades</h2>{trades.map((trade, index) => <div key={trade.contractId}><span>Trade {index + 1} · Digit {trade.digit}</span><b className={trade.profit >= 0 ? 'is-win' : 'is-loss'}>{money(trade.profit, currency)}</b></div>)}</div>
+    </section>}
+
+    {sessionComplete && <section className="flash-bot-complete">
+      <div className="flash-bot-check">✓</div><p className="flash-bot-kicker">SESSION RESULTS</p><h1>Trading Session Complete</h1>
+      <div className="flash-bot-result-grid"><div><span>Total Trades</span><strong>{trades.length}</strong></div><div><span>Success Rate</span><strong>{trades.length ? Math.round(trades.filter(trade => trade.status === 'won').length / trades.length * 100) : 0}%</strong></div><div><span>Total Profit</span><strong className={sessionProfit >= 0 ? 'is-win' : 'is-loss'}>{money(sessionProfit, currency)}</strong></div></div>
+      <p className="flash-bot-muted">Five contracts have settled. The session is closed and no sixth trade can be placed.</p>
+      <div className="flash-bot-complete-actions"><button className="flash-bot-primary" onClick={tradeAgain}>TRADE AGAIN</button><button className="flash-bot-secondary" onClick={() => { setTrades([]); setSessionProfit(0); setProfit(0); setResult(null); setPrediction(null); setError(''); setStageSafe('idle'); setStatus('Ready for a new stake and session.'); }}>DONE</button></div>
+    </section>}
+
+    {error && stage === 'idle' && <p className="flash-bot-error flash-bot-error--outside" role="alert">{error}</p>}
+    <footer className="flash-bot-footer">Flash Bot uses a documented historical-frequency filter, not a guaranteed prediction. Trading can result in loss.</footer>
+  </main>;
+}
