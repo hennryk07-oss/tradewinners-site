@@ -594,7 +594,7 @@ async def execute_flash_bot_digit_match(account_type: str, request: FlashBotExec
                 stake=request.stake, proposal_id=str(proposal["id"]),
             )
             order, _created = order_ledger.prepare(intent)
-            order_ledger.prepare_flash_session_order(request.session_id, request.trade_number, order["order_id"])
+            order_ledger.prepare_flash_session_order(request.session_id, request.trade_number, order["order_id"], request.barrier)
             if order["status"] == "PREPARED" and order_ledger.claim_submission(order["order_id"]):
                 return {"submit": True, "order_id": order["order_id"], "order": order}
             return {"submit": False, "order": order_ledger.get(order["order_id"])}
