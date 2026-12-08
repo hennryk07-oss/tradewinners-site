@@ -406,7 +406,7 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
                                      "payout": quote.get("payout"), "symbol": symbol,
                                      "contract_type": contract_type, "stake": stake,
                                      "duration": duration, "duration_unit": duration_unit,
-                                     "barrier": barrier}}
+                                     "barrier": barrier, "spot_time": quote.get("spot_time")}}
             claim = before_buy(snapshot)
             if not claim.get("submit"):
                 return {"order_submitted": False, "order": claim.get("order"),
