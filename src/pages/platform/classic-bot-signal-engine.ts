@@ -1,3 +1,5 @@
+export type OddDigit = 1 | 3 | 5 | 7 | 9;
+
 export type OddContractTarget = {
   contractType: 'DIGITODD';
   target: 'ODD';
@@ -7,6 +9,26 @@ export type OddContractTarget = {
   lowerBound: number;
   windowsSupported: number;
 };
+
+export type OddExecutionSignal = {
+  digit: OddDigit;
+  epoch: number;
+  contractType: 'DIGITODD';
+  target: 'ODD';
+  analysis: OddContractTarget;
+};
+
+/** Live Tick Fetching -> Last Digit Recognition. */
+export function recognizeLastDigit(quote: number, pipSize: number): number | null {
+  if (!Number.isFinite(quote) || !Number.isInteger(pipSize) || pipSize < 0 || pipSize > 10) return null;
+  const digit = Number(quote.toFixed(pipSize).replace('.', '').slice(-1));
+  return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
+}
+
+/** Odd Digit Detection + Odd-Only Restriction. Even digits always fail this gate. */
+export function isOddDigit(digit: number | null | undefined): digit is OddDigit {
+  return digit === 1 || digit === 3 || digit === 5 || digit === 7 || digit === 9;
+}
 
 function wilsonLowerBound(hits: number, observations: number): number {
   if (observations <= 0) return 0;
@@ -21,11 +43,11 @@ function wilsonLowerBound(hits: number, observations: number): number {
 const WINDOWS = [50, 100, 200] as const;
 
 /**
- * Hidden Sniper Target Analysis for Deriv DIGITODD.
- * It checks rolling 50/100/200-tick parity windows and stands aside unless
- * every window has an odd frequency above 50% and a 200-tick Wilson lower bound
- * above 50%. This historical filter cannot predict independent future ticks
- * or guarantee an edge. Null means do not enter.
+ * Sniper Analysis + Sniper Target Analysis for Deriv DIGITODD.
+ * This bounded calculation checks rolling 50/100/200-tick parity windows.
+ * It stands aside unless all windows show an above-even odd frequency and
+ * the 200-tick Wilson lower confidence bound is above 50%.
+ * Historical frequency is not a guarantee about the next independent tick.
  */
 export function analyzeOddContractTarget(history: number[]): OddContractTarget | null {
   const clean = history
@@ -61,4 +83,36 @@ export function analyzeOddContractTarget(history: number[]): OddContractTarget |
     lowerBound,
     windowsSupported,
   };
+}
+
+/** Instant Signal Engine: an odd live digit plus a qualified sniper target. */
+export function createOddExecutionSignal(
+  digit: number,
+  epoch: number,
+  history: number[],
+): OddExecutionSignal | null {
+  if (!isOddDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
+  const analysis = analyzeOddContractTarget(history);
+  if (!analysis) return null;
+  return { digit, epoch, contractType: 'DIGITODD', target: 'ODD', analysis };
+}
+
+/**
+ * Final Odd-Only Restriction + Duplicate Protection immediately before BUY.
+ * A signal is executable only while its original odd tick is still the latest
+ * live tick and that tick has not already triggered a purchase.
+ */
+export function canExecuteOddPurchase(input: {
+  signal: OddExecutionSignal;
+  latestDigit: number | null;
+  latestEpoch: number | null;
+  lastExecutedEpoch: number | null;
+}): boolean {
+  const { signal, latestDigit, latestEpoch, lastExecutedEpoch } = input;
+  return signal.contractType === 'DIGITODD'
+    && signal.target === 'ODD'
+    && isOddDigit(signal.digit)
+    && latestDigit === signal.digit
+    && latestEpoch === signal.epoch
+    && lastExecutedEpoch !== signal.epoch;
 }
