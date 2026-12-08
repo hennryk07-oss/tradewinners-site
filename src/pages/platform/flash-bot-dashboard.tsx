@@ -127,8 +127,13 @@ export default function FlashBotDashboard() {
     let token = sessionSecretRef.current && sessionSecretSessionIdRef.current === targetSessionId
       ? sessionSecretRef.current : tokenRef.current;
     if (!token) {
-      const auth = getAuthInfo();
+      let auth = getAuthInfo();
+      if (auth?.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
+        if (!auth.refresh_token) throw new Error('Deriv authorization expired. Reconnect your account.');
+        auth = await refreshAccessToken(auth.refresh_token, APP_ID);
+      }
       token = auth?.access_token || '';
+      tokenRef.current = token;
     }
     if (!token) throw new Error('Deriv authorization expired. Reconnect your account.');
     const response = await fetch(path, {
