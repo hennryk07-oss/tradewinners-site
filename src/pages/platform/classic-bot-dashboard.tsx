@@ -7,8 +7,8 @@ import './classic-bot-dashboard.scss';
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'complete';
-type Trade = { id: string; digit: number; contractType: 'DIGITMATCH' | 'DIGITODD'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
-type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio'; digit?: number; contractType?: 'DIGITMATCH' | 'DIGITODD' };
+type Trade = { id: string; digit: number; contractType: 'DIGITMATCH'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
+type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio'; digit?: number; contractType?: 'DIGITMATCH' };
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 const lastDigit = (quote: number, pip: number) => {
@@ -215,7 +215,7 @@ export default function ClassicBotDashboard() {
           if (digit === null || !Number.isInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 5) return;
           setQuote(String(msg.tick.quote));
           setLiveDigit(digit);
-          digitHistoryRef.current = [...digitHistoryRef.current, digit].slice(-50);
+          digitHistoryRef.current = [...digitHistoryRef.current, digit].slice(-2000);
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
           if (lastEpochRef.current === epoch) return;
           lastEpochRef.current = epoch;
@@ -267,7 +267,7 @@ export default function ClassicBotDashboard() {
           setStageSafe('buy');
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.setItem(lockKey + ':pending', '1');
-          const buyReq = send({ buy: proposal.id, price: ask }, { type: 'buy', digit, contractType: meta.contractType || 'DIGITMATCH' });
+          const buyReq = send({ buy: proposal.id, price: ask }, { type: 'buy', digit, contractType: 'DIGITMATCH' });
           if (buyReq === null) {
             localStorage.removeItem(lockKey + ':pending');
             pause('Could not send the BUY request. No automatic retry was attempted.');
@@ -276,7 +276,7 @@ export default function ClassicBotDashboard() {
           pendingBuyRef.current = buyReq;
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (pendingBuyRef.current === buyReq) { uncertainRef.current = true; pause('BUY acknowledgement timed out. Trading locked; verify Deriv contract history before restarting.'); } }, 15000);
-          setStatus('Purchasing ' + (meta.contractType || 'DIGITMATCH') + ' · awaiting Deriv confirmation.');
+          setStatus('Purchasing DIGITMATCH barrier ' + digit + ' · awaiting Deriv confirmation.');
         }
         if (msg.msg_type === 'buy' && meta?.type === 'buy') {
           metaRef.current.delete(req);
@@ -295,7 +295,7 @@ export default function ClassicBotDashboard() {
           localStorage.setItem(lockKey + ':open', String(id));
           setTrades(old => [{ id: String(id), digit, contractType: meta.contractType || 'DIGITMATCH', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN' as const, time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
           setStageSafe('contract');
-          setStatus((meta.contractType || 'DIGITMATCH') + (meta.contractType === 'DIGITODD' ? ' odd-only contract' : ' ' + digit) + ' purchased and confirmed. Monitoring settlement.');
+          setStatus('DIGITMATCH barrier ' + digit + ' purchased and confirmed. Monitoring settlement.');
           send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 });
           actionTimerRef.current = window.setTimeout(() => { if (activeContractRef.current === String(id)) { uncertainRef.current = true; pause('Contract settlement timed out. Check Deriv contract history before continuing.'); } }, 60000);
         }
