@@ -404,6 +404,24 @@ export default function FlashBotDashboard() {
     if (!activeContractRef.current) setStageSafe('idle');
   };
 
+  const resumeSession = () => {
+    if (!connected || !portfolioReady || !digitMatchAvailable || activeContractRef.current) {
+      setError('Reconnect and verify the account, market and any open contract before resuming.');
+      return;
+    }
+    if (settledCountRef.current >= FLASH_BOT_MAX_TRADES || sessionNetRef.current <= -stakeRef.current * FLASH_BOT_MAX_TRADES) {
+      setError('This session has reached its trade or loss limit. Start a new session instead.');
+      return;
+    }
+    scanStartedAtRef.current = Date.now();
+    runningRef.current = true;
+    setRunning(true);
+    setPrediction(null);
+    setError('');
+    setStageSafe('searching');
+    setStatus('Session resumed · waiting for a fresh eligible Digit Match signal.');
+  };
+
   const tradeAgain = () => {
     if (!connected || !portfolioReady || !digitMatchAvailable) {
       setError('Reconnect and verify the account and market before starting another session.');
@@ -454,6 +472,7 @@ export default function FlashBotDashboard() {
       <p className="flash-bot-muted">Connect Deriv, choose your market and enter a fixed stake. Flash Bot will only buy a fresh, validated Digit Match quote.</p>
       <button className="flash-bot-connect" onClick={() => void connect()} disabled={connecting || connected}>{connected ? 'DERIV ACCOUNT CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV ACCOUNT'}</button>
       {account && <p className="flash-bot-account">{account.account_id} · {account.account_type.toUpperCase()} · {balance === null ? 'Balance syncing…' : balance.toFixed(2) + ' ' + currency}</p>}
+      <p className="flash-bot-live-line"><i className={connected ? 'is-live' : ''}/><span>{status}</span></p>
       <label className="flash-bot-label" htmlFor="flash-stake">Stake Amount ({currency})</label>
       <div className="flash-bot-stake-field"><span>{currency}</span><input id="flash-stake" type="number" inputMode="decimal" min={FLASH_BOT_MINIMUM_STAKE} step="0.01" value={stakeInput} onChange={event => setStakeInput(event.target.value)} disabled={running || !!activeContractRef.current}/></div>
       <label className="flash-bot-label" htmlFor="flash-market">Market</label>
@@ -479,6 +498,7 @@ export default function FlashBotDashboard() {
       <div className="flash-bot-live-line"><i className={running ? 'is-live' : ''}/><span>{status}</span></div>
       {error && <p className="flash-bot-error" role="alert">{error}</p>}
       <button className="flash-bot-stop" onClick={stopSession} disabled={!running && !activeContractRef.current}>STOP SESSION</button>
+      {!running && !activeContractRef.current && trades.length > 0 && trades.length < FLASH_BOT_MAX_TRADES && <button className="flash-bot-primary" onClick={resumeSession}>RESUME SESSION</button>
       <div className="flash-bot-history"><h2>Session trades</h2>{trades.map((trade, index) => <div key={trade.contractId}><span>Trade {index + 1} · Digit {trade.digit}</span><b className={trade.profit >= 0 ? 'is-win' : 'is-loss'}>{money(trade.profit, currency)}</b></div>)}</div>
     </section>}
 
