@@ -47,6 +47,8 @@ export type StrategyBotSnapshot = {
     latestDigit?: number | null;
     latestParity?: 'EVEN' | 'ODD' | null;
     selectedContractType?: string | null;
+    /** Next CALL/PUT direction selected by Flash AI after the last confirmed settlement. */
+    nextContractDirection?: 'CALL' | 'PUT' | null;
     eligibleMarkets: number;
     marketScan?: { candidates: number; discovered: number; contractVerified: number; dataReady: number; unavailable: number };
     selectedMarket: string | null;
@@ -132,6 +134,7 @@ function marketHasRequiredContracts(
     parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
     requiredFlashContract?: 'DIGITOVER' | 'DIGITUNDER' | 'PAIRED',
 ): boolean {
+    if (strategyId === 'rise-fall') return ['CALL', 'PUT'].every(type => available.includes(type));
     if (strategyId === 'parity') {
         return parityContract === 'BOTH'
             ? ['DIGITEVEN', 'DIGITODD'].every(type => available.includes(type))
@@ -180,6 +183,7 @@ export class StrategyBotSession {
     private selectedMarket: string | null = null;
     private preferredMarket: string | null = null;
     private selectedContractType: string | null = null;
+    private riseFallNextDirection: 'CALL' | 'PUT' | null = null;
     private marketCursor = 0;
     // Timestamp of the most recently accepted live tick; historical warm-up never sets this.
     private lastLiveTickAt = 0;
@@ -220,6 +224,7 @@ export class StrategyBotSession {
         this.riskNamespace = options.riskNamespace || strategyId;
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
+        this.restoreRiseFallDirection();
         this.restoreCooldown();
         this.send = payload => {
             if (socket.readyState !== 1) return false;
@@ -850,7 +855,7 @@ export class StrategyBotSession {
             {
                 ...this.toEngineConfig(pending.symbol, pending.config),
                 ...(this.strategyId === 'over2' ? { flashMode: pending.config.flashMode, flashDirection: pending.flashDirection, flashBarrier: pending.flashBarrier, diagnosticEvidenceOnly: true } : {}),
-                ...(this.strategyId === 'differs9' && this.sniperParity ? { allowedContracts: ['DIGITDIFF'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : {}),
+                ...(this.strategyId === 'differs9' && this.sniperParity ? { allowedContracts: ['DIGITDIFF'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : this.strategyId === 'rise-fall' && this.riseFallNextDirection ? { allowedContracts: [this.riseFallNextDirection] as const } : {}),
             },
         );
         if (this.strategyId === 'differs9' && this.sniperParity) {
@@ -1027,6 +1032,12 @@ export class StrategyBotSession {
         this.history = [{
             contractId: active.id, contractType: active.contractType, pnl, status, symbol: active.symbol,
         }, ...this.history].slice(0, 50);
+        if (this.strategyId === 'rise-fall' && (active.contractType === 'CALL' || active.contractType === 'PUT')) {
+            this.riseFallNextDirection = pnl < 0
+                ? (active.contractType === 'CALL' ? 'PUT' : 'CALL')
+                : active.contractType;
+            this.persistRiseFallDirection();
+        }
         this.activeContract = null;
         if (this.config?.maxConsecutiveLosses !== undefined && this.consecutiveLosses >= this.config.maxConsecutiveLosses) {
             this.active = false;
@@ -1037,6 +1048,12 @@ export class StrategyBotSession {
         } else if (this.config?.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
             this.active = false;
             this.lastReason = 'Target profit reached. New purchases are blocked.';
+        } else if (this.strategyId === 'rise-fall' && pnl < 0) {
+            this.lastReason = `Loss confirmed. Flash AI switched to ${this.riseFallNextDirection}; waiting for a fresh candle signal to confirm that direction.`;
+        } else if (this.strategyId === 'rise-fall' && pnl > 0) {
+            this.lastReason = `Win confirmed. Flash AI will retain ${this.riseFallNextDirection}; fresh market analysis must still validate the next entry.`;
+        } else if (this.strategyId === 'rise-fall') {
+            this.lastReason = `Flat settlement. Flash AI retains ${this.riseFallNextDirection}; waiting for a fresh confirmed candle signal.`;
         } else if (this.sniperParity && pnl < 0) {
             this.lastReason = 'Loss recorded. Revenge trading blocked for 30 seconds; fixed stake only, then a fresh market-regime and live-tick check.';
         } else if (this.sniperParity && pnl > 0) {
@@ -1061,6 +1078,24 @@ export class StrategyBotSession {
     private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.riskNamespace; }
 
     private cooldownStorageKey(): string { return this.storageKey() + ':cooldown'; }
+
+    private riseFallDirectionStorageKey(): string { return 'seven7-flash-ai-direction:' + this.accountId; }
+
+    private restoreRiseFallDirection(): void {
+        if (this.strategyId !== 'rise-fall') return;
+        try {
+            if (typeof window === 'undefined') return;
+            const saved = window.localStorage.getItem(this.riseFallDirectionStorageKey());
+            this.riseFallNextDirection = saved === 'CALL' || saved === 'PUT' ? saved : null;
+        } catch { /* Direction can be recalculated from fresh market analysis. */ }
+    }
+
+    private persistRiseFallDirection(): void {
+        if (this.strategyId !== 'rise-fall' || !this.riseFallNextDirection) return;
+        try {
+            if (typeof window !== 'undefined') window.localStorage.setItem(this.riseFallDirectionStorageKey(), this.riseFallNextDirection);
+        } catch { /* Direction remains active for the current session. */ }
+    }
 
     private restoreCooldown(): void {
         if (!this.sniperParity) return;
@@ -1231,6 +1266,7 @@ export class StrategyBotSession {
             },
             selectedMarket: this.selectedMarket,
             selectedContractType: this.activeContract?.contractType ?? (this.pairedContracts.size ? 'PAIRED OVER 2 / UNDER 7' : this.selectedContractType),
+            nextContractDirection: this.strategyId === 'rise-fall' ? this.riseFallNextDirection : null,
             openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
             openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
             executionLatencyMs: this.lastExecutionLatencyMs,
@@ -1293,6 +1329,7 @@ export class StrategyBotSession {
                 unavailable: snapshots.filter(item => item.connection === 'UNAVAILABLE').length,
             },
             selectedMarket: this.selectedMarket, selectedContractType: this.activeContract?.contractType ?? (this.pairedContracts.size ? 'PAIRED OVER 2 / UNDER 7' : this.selectedContractType),
+            nextContractDirection: this.strategyId === 'rise-fall' ? this.riseFallNextDirection : null,
             openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
             openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
             executionLatencyMs: this.lastExecutionLatencyMs,
