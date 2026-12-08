@@ -75,6 +75,13 @@ export default function FlashBotDashboard() {
     catch { requestMetaRef.current.delete(req_id); return null; }
   }, []);
 
+  const markNeedsReconciliation = (message: string) => {
+    setNeedsReconciliation(true);
+    setPortfolioReady(false);
+    setError(message);
+    try { if (accountRef.current) localStorage.setItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain', '1'); } catch { /* Keep the in-memory safety lock. */ }
+  };
+
   const stopNewTrades = useCallback((message: string) => {
     runningRef.current = false;
     setRunning(false);
@@ -86,6 +93,7 @@ export default function FlashBotDashboard() {
     const linked = accountRef.current;
     const token = tokenRef.current;
     if (!linked || !token) return;
+    const tradeNumber = settledCountRef.current;
     const body = {
       account_id: linked.account_id,
       strategy_id: 'flash-bot-digit-match',
@@ -102,6 +110,15 @@ export default function FlashBotDashboard() {
     void fetch('/api/trading/trades', {
       method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify(body), keepalive: true,
+    }).catch(() => undefined);
+    void fetch('/api/trading/events', {
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({
+        account_id: linked.account_id,
+        event_id: 'flash-bot-' + sessionIdRef.current + '-trade-' + trade.contractId,
+        event_type: 'contract_settled',
+        details: { strategy_id: 'flash-bot-digit-match', session_id: sessionIdRef.current, trade_number: tradeNumber, contract_id: trade.contractId, digit: trade.digit, market: marketRef.current, stake: trade.stake, actual_profit: trade.profit, outcome: trade.status, settled_at: trade.settledAt },
+      }), keepalive: true,
     }).catch(() => undefined);
   }, []);
 
@@ -166,7 +183,7 @@ export default function FlashBotDashboard() {
             setError(message.error.message || 'Deriv proposal failed.');
           } else if (meta?.type === 'buy' || stageRef.current === 'buying') {
             stopNewTrades('BUY response is uncertain · no retry will be sent until Deriv contract history is reconciled.');
-            setError(message.error.message || 'Deriv returned an ambiguous purchase response.');
+            markNeedsReconciliation(message.error.message || 'Deriv returned an ambiguous purchase response.');
           } else {
             setError(message.error.message || 'Deriv request failed.');
             if (meta?.type === 'contracts') setDigitMatchAvailable(false);
@@ -305,9 +322,7 @@ export default function FlashBotDashboard() {
                 stopNewTrades('BUY acknowledgement timed out · purchase status is uncertain. No retry will be sent.');
                 setStageSafe('idle');
                 setPortfolioReady(false);
-                setNeedsReconciliation(true);
-                setError('Check Deriv transaction history and open contracts before clearing the safety lock.');
-                try { if (accountRef.current) localStorage.setItem('seven7-flash-bot:' + accountRef.current.account_id + ':uncertain', '1'); } catch { /* In-memory lock remains active. */ }
+                markNeedsReconciliation('Check Deriv transaction history and open contracts before clearing the safety lock.');
               }
             }, 5000);
           }
@@ -365,6 +380,7 @@ export default function FlashBotDashboard() {
           if (settledCountRef.current >= FLASH_BOT_MAX_TRADES) {
             stopNewTrades('Five contracts settled · Flash Bot session complete. No sixth trade will be placed.');
             setStageSafe('complete');
+            if (accountRef.current && tokenRef.current) void fetch('/api/trading/events', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenRef.current }, body: JSON.stringify({ account_id: accountRef.current.account_id, event_id: 'flash-bot-' + sessionIdRef.current + '-completed', event_type: 'session_stopped', details: { strategy_id: 'flash-bot-digit-match', session_id: sessionIdRef.current, completed_trades: settledCountRef.current, total_profit: sessionNetRef.current, reason: 'five_settled_trades' } }) }).catch(() => undefined);
           } else if (sessionNetRef.current <= -stakeRef.current * FLASH_BOT_MAX_TRADES) {
             stopNewTrades('Maximum session loss reached · no further trades will be opened.');
             setStageSafe('idle');
@@ -379,11 +395,13 @@ export default function FlashBotDashboard() {
       };
       ws.onerror = () => {
         if (socketRef.current !== ws) return;
+        if (stageRef.current === 'buying' || activeContractRef.current) markNeedsReconciliation('Connection failed while a purchase or contract may be active. Reconcile Deriv history before restarting.');
         stopNewTrades('Deriv connection error · all new purchases are stopped.');
         setError('Connection interrupted. Any confirmed contract remains monitored if the socket is still available.');
       };
       ws.onclose = () => {
         if (socketRef.current !== ws) return;
+        if (stageRef.current === 'buying' || activeContractRef.current) markNeedsReconciliation('Deriv disconnected while a purchase or contract may be active. Reconcile history before restarting.');
         setConnected(false);
         setConnecting(false);
         stopNewTrades('Deriv disconnected · new purchases stopped.');
@@ -424,6 +442,9 @@ export default function FlashBotDashboard() {
     settledCountRef.current = 0;
     settledIdsRef.current = new Set();
     sessionIdRef.current = createSessionId();
+    if (accountRef.current && tokenRef.current) {
+      void fetch('/api/trading/events', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenRef.current }, body: JSON.stringify({ account_id: accountRef.current.account_id, event_id: 'flash-bot-' + sessionIdRef.current + '-started', event_type: 'session_started', details: { strategy_id: 'flash-bot-digit-match', session_id: sessionIdRef.current, market: marketRef.current, contract_type: 'DIGITMATCH', stake, trade_limit: FLASH_BOT_MAX_TRADES, algorithm: 'rolling-digit-frequency-v1' } }) }).catch(() => undefined);
+    }
     scanStartedAtRef.current = Date.now();
     pendingSignalEpochRef.current = null;
     setTrades([]);
@@ -533,7 +554,7 @@ export default function FlashBotDashboard() {
         {DEFAULT_MARKET_REGISTRY.map(item => <option key={item.symbol} value={item.symbol}>{item.label} ({item.symbol})</option>)}
       </select>
       <div className="flash-bot-readiness"><span>Account portfolio</span><b>{portfolioReady ? 'READY' : 'WAITING'}</b><span>Digit Match</span><b>{digitMatchAvailable ? 'AVAILABLE' : 'CHECKING'}</b></div>
-      <button className="flash-bot-primary" onClick={startSession} disabled={!connected || connecting || !portfolioReady || !digitMatchAvailable}>START FIVE-TRADE SESSION</button>
+      <button className="flash-bot-primary" onClick={startSession} disabled={!connected || connecting || !portfolioReady || !digitMatchAvailable || needsReconciliation}>START FIVE-TRADE SESSION</button>
       <p className="flash-bot-small">Minimum stake 0.35 · Fixed stake · One open contract · No martingale</p>
     </section>}
 
