@@ -18,7 +18,8 @@ export type FlashBotSessionState = {
     wins: number;
     losses: number;
     realizedProfit: number;
-    lastEntryTickEpoch: number | null;\n    lastSettlementEpoch: number | null;
+    lastEntryTickEpoch: number | null;
+    lastSettlementEpoch: number | null;
     lastSignalId: string | null;
     settledContractIds: string[];
     history: FlashBotTradeOutcome[];
@@ -27,7 +28,7 @@ export type FlashBotSessionState = {
 export const createFlashBotSessionState = (): FlashBotSessionState => ({
     status: 'IDLE', sessionId: null, tradeLimit: 5, completedTrades: 0,
     wins: 0, losses: 0, realizedProfit: 0, lastEntryTickEpoch: null,
-    lastSignalId: null, settledContractIds: [], history: [],
+    lastSettlementEpoch: null, lastSignalId: null, settledContractIds: [], history: [],
 });
 
 /** Start always creates a clean session; prior settled results remain in history. */
@@ -62,8 +63,10 @@ export function authorizeFlashBotMatchEntry(
     if (!isAllowedDigit(input.digit)) return { allowed: false, reason: 'Blocked: only target digits 2 through 9 are permitted.' };
     if (input.hasOpenContract) return { allowed: false, reason: 'An existing contract is still open.' };
     if (!input.signalId.trim() || input.signalId === state.lastSignalId) return { allowed: false, reason: 'A new independent signal is required; duplicate signals are blocked.' };
-    if (!Number.isFinite(input.tickEpoch) || (state.lastEntryTickEpoch !== null && input.tickEpoch <= state.lastEntryTickEpoch)) {
-        return { allowed: false, reason: 'A fresh tick after the previous entry is required.' };
+    if (!Number.isFinite(input.tickEpoch) ||
+        (state.lastEntryTickEpoch !== null && input.tickEpoch <= state.lastEntryTickEpoch) ||
+        (state.lastSettlementEpoch !== null && input.tickEpoch <= state.lastSettlementEpoch)) {
+        return { allowed: false, reason: 'Wait for a genuinely new tick after the previous contract settles; consecutive execution is blocked.' };
     }
     return { allowed: true, reason: 'Fresh Digit Match signal passed the session gate.', digit: input.digit };
 }
@@ -89,6 +92,7 @@ export function settleFlashBotTrade(
         losses: state.losses + (outcome.result === 'LOSS' ? 1 : 0),
         realizedProfit: Number((state.realizedProfit + outcome.profit).toFixed(2)),
         lastEntryTickEpoch: outcome.entryTickEpoch,
+        lastSettlementEpoch: outcome.settledAt,
         lastSignalId: outcome.signalId,
         settledContractIds: [...state.settledContractIds, outcome.contractId],
         history: [...state.history, outcome],
