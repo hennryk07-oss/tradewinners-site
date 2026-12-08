@@ -8,6 +8,7 @@ import {
     recognizeLastDigit,
 } from './digit-match-engine';
 import type { DigitMatchProposal } from './digit-match-engine';
+import { FLASH_BOT_ALLOWED_DIGITS, isAllowedDigit } from './allowed-digit-policy';
 
 const now = 1_800_000_000;
 const makeProposal = (digit: number): DigitMatchProposal => ({
@@ -49,29 +50,40 @@ describe('Digit Match analysis engine', () => {
         expect(result.repeatedTriples).toBeGreaterThan(0);
     });
 
-    it('calculates all ten digit counts and normalized entropy', () => {
+    it('calculates observed frequencies for all genuine digits without making them executable targets', () => {
         const metrics = analyzeDigitMetrics([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((digit, epoch) => ({ digit, epoch })));
         expect(metrics.counts).toEqual(Array(10).fill(1));
         expect(metrics.entropy).toBeCloseTo(1, 8);
     });
 
-    it('builds ten exact one-tick Digit Match proposals', () => {
+    it('builds exactly eight one-tick Digit Match proposals for allowed digits only', () => {
         const requests = buildDigitMatchProposalRequests({ symbol: 'R_100', stake: 0.35, currency: 'USD' });
-        expect(requests).toHaveLength(10);
+        expect(requests).toHaveLength(8);
         expect(requests.map(x => x.contract_type)).toEqual(Array(10).fill('DIGITMATCH'));
-        expect(requests.map(x => x.barrier)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+        expect(requests.map(x => x.barrier)).toEqual(['2', '3', '4', '5', '6', '7', '8', '9']);
+        expect(requests.every(x => isAllowedDigit(Number(x.barrier)))).toBe(true);
         expect(requests.every(x => x.duration === 1 && x.duration_unit === 't' && x.subscribe === 1)).toBe(true);
     });
 
-    it('selects a digit only when historical training and untouched holdout clear break-even', () => {
+    it('allows exactly 2–9 and rejects 0 and 1 at the central policy', () => {
+        expect(FLASH_BOT_ALLOWED_DIGITS).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+        for (const digit of FLASH_BOT_ALLOWED_DIGITS) expect(isAllowedDigit(digit)).toBe(true);
+        expect(isAllowedDigit(0)).toBe(false);
+        expect(isAllowedDigit(1)).toBe(false);
+        expect(isAllowedDigit(2.5)).toBe(false);
+        expect(isAllowedDigit('2')).toBe(false);
+    });
+
+    it('selects an allowed digit only when historical training and untouched holdout clear break-even', () => {
         const samples = constantSamples(4);
-        const proposals = Object.fromEntries(Array.from({ length: 10 }, (_, digit) => [digit, makeProposal(digit)]));
+        const proposals = Object.fromEntries(FLASH_BOT_ALLOWED_DIGITS.map(digit => [digit, makeProposal(digit)]));
         const result = evaluateDigitMatchCandidates({
             samples, proposals, symbol: 'R_100', stake: 0.35, currency: 'USD',
             availableContracts: ['DIGITMATCH'], connected: true, portfolioReady: true,
             riskAllowed: true, minimumSamples: 200, nowEpoch: now,
         });
         expect(result.candidate?.digit).toBe(4);
+        expect(result.candidates.every(candidate => isAllowedDigit(candidate.digit))).toBe(true);
         expect(result.candidate?.holdoutObservations).toBe(47);
         expect(result.layers).toHaveLength(18);
         expect(result.reason).toMatch(/not a guarantee/);
