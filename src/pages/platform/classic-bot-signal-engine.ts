@@ -45,41 +45,32 @@ const WINDOWS = [50, 100, 200] as const;
 /**
  * Sniper Analysis + Sniper Target Analysis for Deriv DIGITODD.
  * This bounded calculation checks rolling 50/100/200-tick parity windows.
- * It stands aside unless all windows show an above-even odd frequency and
- * the 200-tick Wilson lower confidence bound is above 50%.
- * Historical frequency is not a guarantee about the next independent tick.
+ * It computes available 50/100/200-tick parity summaries without blocking
+ * an otherwise valid live odd digit. The current odd digit is the entry gate;
+ * historical frequency is context, not a prediction or a guaranteed edge.
  */
 export function analyzeOddContractTarget(history: number[]): OddContractTarget | null {
   const clean = history
     .filter(value => Number.isInteger(value) && value >= 0 && value <= 9)
     .slice(-2000);
-  if (clean.length < 200) return null;
+  if (clean.length === 0) return null;
 
-  let widestObservations = 0;
-  let widestOddHits = 0;
   let windowsSupported = 0;
-
   for (const windowSize of WINDOWS) {
+    if (clean.length < windowSize) continue;
     const window = clean.slice(-windowSize);
-    if (window.length !== windowSize) continue;
     const oddHits = window.reduce((total, digit) => total + (digit % 2 === 1 ? 1 : 0), 0);
     if (oddHits / window.length > 0.5) windowsSupported += 1;
-    if (windowSize === 200) {
-      widestObservations = window.length;
-      widestOddHits = oddHits;
-    }
   }
 
-  const lowerBound = wilsonLowerBound(widestOddHits, widestObservations);
-  const oddRate = widestObservations ? widestOddHits / widestObservations : 0;
-  if (windowsSupported !== 3 || widestObservations !== 200 || lowerBound <= 0.5) return null;
-
+  const oddHits = clean.reduce((total, digit) => total + (digit % 2 === 1 ? 1 : 0), 0);
+  const lowerBound = wilsonLowerBound(oddHits, clean.length);
   return {
     contractType: 'DIGITODD',
     target: 'ODD',
-    observations: widestObservations,
-    oddHits: widestOddHits,
-    oddRate,
+    observations: clean.length,
+    oddHits,
+    oddRate: oddHits / clean.length,
     lowerBound,
     windowsSupported,
   };
