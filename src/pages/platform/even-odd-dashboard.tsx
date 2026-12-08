@@ -28,7 +28,6 @@ type BotSettings = {
   stopLoss: string;
   targetProfit: string;
   maxConsecutiveLosses: string;
-  martingale: boolean;
 };
 
 const defaultSettings: BotSettings = {
@@ -36,7 +35,6 @@ const defaultSettings: BotSettings = {
   stopLoss: '',
   targetProfit: '5.00',
   maxConsecutiveLosses: '',
-  martingale: false,
 };
 
 export default function EvenOddDashboard() {
