@@ -139,7 +139,10 @@ export default function ClassicBotDashboard() {
       if (!selected) throw new Error('No authorized ' + accountMode.toUpperCase() + ' Deriv account was found.');
       accountRef.current = selected;
       const lockKey = 'seven7-classic-bot:' + selected.account_id;
-      uncertainRef.current = localStorage.getItem(lockKey + ':pending') === '1' || !!localStorage.getItem(lockKey + ':open');
+      const pendingPurchase = localStorage.getItem(lockKey + ':pending') === '1';
+      const openContractId = localStorage.getItem(lockKey + ':open');
+      uncertainRef.current = pendingPurchase;
+      if (openContractId) activeContractRef.current = openContractId;
       setAccount(selected);
       setCurrency(selected.currency || 'USD');
       currencyRef.current = selected.currency || 'USD';
@@ -152,11 +155,18 @@ export default function ClassicBotDashboard() {
         setConnecting(false);
         if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
-        setStatus(uncertainRef.current ? 'An earlier Classic Bot purchase is unresolved. Check Deriv history before unlocking.' : 'Deriv connected. Checking balance and Digit Odd availability.');
+        setStatus(uncertainRef.current
+          ? 'An earlier Classic Bot purchase is unresolved. Check Deriv history before unlocking.'
+          : activeContractRef.current
+            ? 'Deriv reconnected. Restoring the open contract monitor; trading remains paused until you press START.'
+            : 'Deriv connected. Checking balance and Digit Odd availability.');
         send({ balance: 1, subscribe: 1 }, { type: 'balance' });
         send({ contracts_for: symbolRef.current }, { type: 'contracts' });
         send({ ticks_history: symbolRef.current, count: 500, end: 'latest', style: 'ticks' });
         send({ ticks: symbolRef.current, subscribe: 1 });
+        if (activeContractRef.current) {
+          send({ proposal_open_contract: 1, contract_id: Number(activeContractRef.current), subscribe: 1 });
+        }
       };
       ws.onmessage = event => {
         if (socketRef.current !== ws) return;
