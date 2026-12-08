@@ -225,6 +225,7 @@ class OrderLedger:
                     order_id TEXT PRIMARY KEY REFERENCES orders(order_id),
                     session_id TEXT NOT NULL REFERENCES flash_bot_sessions(session_id),
                     trade_number INTEGER NOT NULL CHECK(trade_number BETWEEN 1 AND 5),
+                    digit INTEGER NOT NULL CHECK(digit BETWEEN 0 AND 9),
                     status TEXT NOT NULL CHECK(status IN ('PENDING','OPEN','UNKNOWN','SETTLED','REJECTED')),
                     profit REAL,
                     outcome TEXT,
@@ -507,7 +508,7 @@ class OrderLedger:
             result = dict(row)
             result["orders"] = [
                 dict(item) for item in conn.execute(
-                    """SELECT so.order_id,so.trade_number,so.status,so.profit,so.outcome,so.created_at,so.settled_at,
+                    """SELECT so.order_id,so.trade_number,so.digit,so.status,so.profit,so.outcome,so.created_at,so.settled_at,
                               o.contract_id,o.symbol,o.contract_type,o.stake
                        FROM flash_bot_session_orders so JOIN orders o ON o.order_id=so.order_id
                        WHERE so.session_id=? ORDER BY so.trade_number,so.created_at""",
@@ -553,8 +554,8 @@ class OrderLedger:
                 conn.rollback()
                 raise ValueError("This Flash Bot trade number has already settled.")
             conn.execute(
-                "INSERT INTO flash_bot_session_orders(order_id,session_id,trade_number,status,created_at) VALUES(?,?,?,'PENDING',?)",
-                (order_id, session_id, trade_number, now),
+                "INSERT INTO flash_bot_session_orders(order_id,session_id,trade_number,digit,status,created_at) VALUES(?,?,?,?,'PENDING',?)",
+                (order_id, session_id, trade_number, digit, now),
             )
             conn.commit()
         return {"order_id": order_id, "session_id": session_id, "trade_number": trade_number, "status": "PENDING"}
