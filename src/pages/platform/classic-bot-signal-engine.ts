@@ -10,9 +10,9 @@ export function isValidLastDigit(digit: number | null | undefined): digit is num
   return typeof digit === 'number' && Number.isInteger(digit) && digit >= 0 && digit <= 9;
 }
 
-/** Over 3 entries are triggered only by a fresh live digit in the range 4–9. */
+/** Classic Bot now uses only a fresh live digit 2 as the entry trigger for Digit Over 3. */
 export function isOver3TriggerDigit(digit: number | null | undefined): digit is number {
-  return isValidLastDigit(digit) && digit > 3;
+  return isValidLastDigit(digit) && digit === 2;
 }
 
 /** Prefer Deriv's authoritative pip_size; fall back only to cached market-history precision. */
@@ -54,7 +54,7 @@ export function canExecuteOver3Purchase(input: {
     && lastExecutedEpoch !== signal.epoch;
 }
 
-/** Validate a fresh Deriv Digit Over quote for the fixed barrier 3 and trigger digit 4–9. */
+/** Validate a fresh Deriv Digit Over quote for the fixed barrier 3 and trigger digit 2. */
 export function validateOver3Proposal(input: {
   proposalId: unknown;
   target: number;
@@ -91,7 +91,7 @@ export function validateOver3Proposal(input: {
     && (input.balance === null || input.ask <= input.balance);
 }
 
-/** Accept only Deriv's confirmed Digit Over purchase for barrier 3 and trigger digit 4–9. */
+/** Accept only Deriv's confirmed Digit Over purchase for barrier 3 and trigger digit 2. */
 export function isValidOver3BuyConfirmation(input: {
   contractId: number;
   target: number;
