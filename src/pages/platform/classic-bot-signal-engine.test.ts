@@ -45,7 +45,7 @@ describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
 
   it('does not create a signal when history is insufficient or eligible transitions are absent', () => {
     expect(predictMatchDigit([7, 5, 2, 7])).toBeNull();
-    const noEligibleTransitions = Array.from({ length: 121 }, (_, index) => index % 3 === 0 ? 7 : index % 3 === 1 ? 0 : 5);
+    const noEligibleTransitions = Array.from({ length: 60 }, () => [7, 0, 2, 3]).flat().concat(7);
     expect(predictMatchDigit(noEligibleTransitions)).toBeNull();
   });
 
