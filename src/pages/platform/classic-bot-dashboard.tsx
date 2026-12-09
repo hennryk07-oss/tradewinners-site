@@ -317,7 +317,7 @@ export default function ClassicBotDashboard() {
           const proposalReq = send(proposalPayload, { type: 'proposal', target: prediction, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit });
           if (proposalReq === null) { pendingSignalRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a Digit Match quote. No purchase was sent.'); return; }
           stopActionTimer();
-          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; waiting for the next fresh eligible live tick.'); } }, 2500);
+          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; waiting for the next fresh live tick.'); } }, 2500);
         }
         if (msg.msg_type === 'proposal' && meta?.type === 'proposal') {
           metaRef.current.delete(req);
@@ -395,7 +395,7 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Final 0–9 target or duplicate-tick check rejected this purchase. Waiting for the next fresh eligible live tick.');
+            setStatus('Final 0–9 target or duplicate-tick check rejected this purchase. Waiting for the next fresh live tick.');
             return;
           }
           pendingProposalRef.current = proposal;
@@ -588,7 +588,7 @@ export default function ClassicBotDashboard() {
     predictedDigitRef.current = null;
     pendingTargetRef.current = null;
     setAiPrediction(null);
-    setStatus('Classic Bot is active · waiting for a fresh eligible 2–9 Match entry tick.');
+    setStatus('Classic Bot is active · waiting for a fresh live tick and a ranked 0–9 Match target.');
   };
 
   const stop = () => pause('Session paused. No new trade will be started; any confirmed contract will still be monitored.');
