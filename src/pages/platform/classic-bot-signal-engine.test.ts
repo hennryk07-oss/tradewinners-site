@@ -5,6 +5,7 @@ import {
   isValidMatchBuyConfirmation,
   predictMatchDigit,
   recognizeLastDigit,
+  resolveTickPipSize,
   validateMatchProposal,
 } from './classic-bot-signal-engine';
 
@@ -13,6 +14,14 @@ for (let index = 0; index < 40; index += 1) qualifyingHistory.push(7, 5, 2);
 qualifyingHistory.push(7);
 
 describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
+  it('uses Deriv tick precision or the cached history precision without guessing', () => {
+    expect(resolveTickPipSize(3, 2)).toBe(3);
+    expect(resolveTickPipSize(undefined, 2)).toBe(2);
+    expect(resolveTickPipSize(null, 0)).toBe(0);
+    expect(resolveTickPipSize(undefined, null)).toBeNull();
+    expect(resolveTickPipSize(11, null)).toBeNull();
+  });
+
   it('recognizes the final quote digit using the market pip size', () => {
     expect(recognizeLastDigit(123.45, 2)).toBe(5);
     expect(recognizeLastDigit(123, 0)).toBe(3);
