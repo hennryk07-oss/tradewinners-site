@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { canExecuteMatchPurchase, createMatchExecutionSignal, isMatchDigit, isValidMatchBuyConfirmation, recognizeLastDigit, validateMatchProposal, type MatchExecutionSignal } from './classic-bot-signal-engine';
+import { canExecuteMatchPurchase, createMatchExecutionSignal, isMatchDigit, isValidMatchBuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateMatchProposal, type MatchExecutionSignal } from './classic-bot-signal-engine';
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
@@ -26,6 +26,7 @@ export default function ClassicBotDashboard() {
   const [currency, setCurrency] = useState('USD');
   const [quote, setQuote] = useState('—');
   const [liveDigit, setLiveDigit] = useState<number | null>(null);
+  const [liveTickEpoch, setLiveTickEpoch] = useState<number | null>(null);
   const [aiPrediction, setAiPrediction] = useState<number | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
   const [running, setRunning] = useState(false);
@@ -45,6 +46,7 @@ export default function ClassicBotDashboard() {
   const symbolRef = useRef(symbol);
   const stakeRef = useRef(stake);
   const digitHistoryRef = useRef<number[]>([]);
+  const marketPipSizeRef = useRef<number | null>(null);
   const sniperTimingRef = useRef(new ClassicBotSniperTimingEngine());
   const pendingSignalRef = useRef<MatchExecutionSignal | null>(null);
   const predictedDigitRef = useRef<number | null>(null);
@@ -257,7 +259,8 @@ export default function ClassicBotDashboard() {
             const raw = String(value);
             return raw.includes('.') ? raw.split('.')[1].length : 0;
           }));
-          const pip = Number(msg.history.pip_size ?? msg.pip_size ?? inferredPip);
+          const pip = resolveTickPipSize(msg.history.pip_size ?? msg.pip_size, inferredPip) ?? inferredPip;
+          marketPipSizeRef.current = pip;
           const seeded = prices.map((value: unknown, index: number) => ({
             digit: recognizeLastDigit(Number(value), pip),
             epoch: Number(times[index]),
@@ -272,13 +275,20 @@ export default function ClassicBotDashboard() {
         }
         if (msg.msg_type === 'tick' && msg.tick?.symbol === symbolRef.current) {
           const price = Number(msg.tick.quote);
-          const digit = recognizeLastDigit(price, Number(msg.tick.pip_size));
+          const pipSize = resolveTickPipSize(msg.tick.pip_size, marketPipSizeRef.current);
+          if (pipSize === null) {
+            setLiveDigit(null);
+            setStatus('Waiting for Deriv market precision. No digit prediction or trade will be generated until tick precision is verified.');
+            return;
+          }
+          const digit = recognizeLastDigit(price, pipSize);
           const epoch = Number(msg.tick.epoch);
           if (digit === null || !Number.isInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 5) return;
           latestTickEpochRef.current = epoch;
           latestTickDigitRef.current = digit;
           setQuote(String(msg.tick.quote));
           setLiveDigit(digit);
+          setLiveTickEpoch(epoch);
           digitHistoryRef.current = [...digitHistoryRef.current, digit].slice(-2000);
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
           if (lastEpochRef.current === epoch) return;
@@ -502,6 +512,14 @@ export default function ClassicBotDashboard() {
             pendingTargetRef.current = null;
             stopScanTimer();
             setStatus('Five settled trades completed. The session limit is reached. Press START to begin a new session.');
+          } else if (result === 'LOST' && runningRef.current) {
+            runningRef.current = false;
+            setRunning(false);
+            setStageSafe('idle');
+            setAiPrediction(null);
+            pendingTargetRef.current = null;
+            stopScanTimer();
+            setStatus('LOSS-PROTECTION PAUSE: the last contract lost. Automatic trading is stopped; review the live Deriv tick and contract barrier before manually restarting.');
           } else if (runningRef.current) {
             setAiPrediction(null);
             pendingTargetRef.current = null;
@@ -595,6 +613,10 @@ export default function ClassicBotDashboard() {
     }
     setAvailableContracts([]);
     digitHistoryRef.current = [];
+    marketPipSizeRef.current = null;
+    setQuote('—');
+    setLiveDigit(null);
+    setLiveTickEpoch(null);
     lastEpochRef.current = null;
     latestTickEpochRef.current = null;
     latestTickDigitRef.current = null;
@@ -636,7 +658,7 @@ export default function ClassicBotDashboard() {
   return <main className="classic-bot"><section className="classic-bot__screen">
 <header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
-<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Matches</strong></div><div><span>AI Prediction:</span><strong>{prediction===null?(running?'Searching...':'—'):'MATCH '+prediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
+<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div className="classic-bot__live-tick"><span>LIVE DERIV TICK · ACTUAL MARKET DIGIT</span><strong>{quote} · LAST DIGIT {liveDigit===null?'—':liveDigit}</strong><small>{liveTickEpoch===null?'Waiting for verified live tick':'Deriv tick time '+new Date(liveTickEpoch*1000).toLocaleTimeString()}</small></div><div><span>Trade Type:</span><strong>Digit Matches</strong></div><div><span>AI Prediction (TARGET, NOT LIVE DIGIT):</span><strong>{prediction===null?(running?'Searching...':'—'):'MATCH '+prediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITMATCH')}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
 {error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
