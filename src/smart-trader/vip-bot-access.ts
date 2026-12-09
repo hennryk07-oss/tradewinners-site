@@ -1,7 +1,8 @@
 type D1Stmt={bind(...v:unknown[]):D1Stmt;first<T>():Promise<T|null>;run():Promise<unknown>};
 type Env={TRADING_DB:{prepare(sql:string):D1Stmt};SMART_TRADER_OWNER_ACCESS_CODE?:string};
 const json=(body:unknown,status=200,headers:Record<string,string>={})=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
-const validBot=(v:unknown):v is string=>typeof v==="string"&&["smart-trader","hybrid-ai","flash-ai"].includes(v);
+const validBot=(v:unknown):v is string=>typeof v==="string"&&["smart-trader","hybrid-ai","flash-ai","speed-bot","classic-bot","spin-bot","ai-bot"].includes(v);
+const legacyCodeBot=(v:string)=>["smart-trader","hybrid-ai","flash-ai"].includes(v);
 const digest=async(v:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v)))).map(x=>x.toString(16).padStart(2,"0")).join("");
 const randomHex=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return Array.from(a).map(x=>x.toString(16).padStart(2,"0")).join("").toUpperCase()};
 const cookie=(r:Request,name:string)=>(r.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1)||"";
@@ -25,6 +26,7 @@ export async function vipBotAccessApi(r:Request,e:Env,u:URL):Promise<Response|nu
  }
  if(r.method!=="POST")return json({error:"Method not allowed."},405);
  if(r.headers.get("Origin")!==u.origin)return json({error:"Invalid request origin."},403);
+ if(!legacyCodeBot(bot))return json({error:"This bot uses individual lifetime checkout, not legacy access codes."},400);
  if(body?.action==="generate"){
   if(!owner(r,e))return json({error:"Administrator access required."},401);
   const code="S7-"+randomHex(16);
