@@ -49,6 +49,7 @@ function wilsonLowerBound(hits: number, observations: number): number {
  * not a guarantee that future ticks are predictable.
  */
 export function predictMatchDigit(history: number[]): MatchDigitPrediction | null {
+  if (!history.length || !isMatchDigit(history[history.length - 1])) return null;
   const clean = history.filter(isMatchDigit).slice(-2000);
   if (clean.length < 120) return null;
   const context = clean[clean.length - 1];
