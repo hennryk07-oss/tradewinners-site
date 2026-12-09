@@ -150,7 +150,7 @@ export default function ClassicBotDashboard() {
     recoveryTimerRef.current = null;
     runningRef.current = false;
     setRunning(false);
-    if (stageRef.current === 'scanning' || stageRef.current === 'proposal') { setStageSafe('idle'); setAiPrediction(null); pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); }
+    if (stageRef.current === 'scanning' || stageRef.current === 'proposal' || stageRef.current === 'recovering') { setStageSafe('idle'); setAiPrediction(null); pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); }
     setStatus(message);
   };
   const connect = useCallback(async () => {
@@ -333,7 +333,7 @@ export default function ClassicBotDashboard() {
           predictedDigitRef.current = prediction;
           setAiPrediction(prediction);
           const contractType = 'DIGITOVER';
-          setStatus('Live last digit 2 qualifies. Requesting a fresh one-tick Digit Over 3 quote. Requesting a fresh one-tick Digit Over 3 quote.');
+          setStatus('Live last digit 2 qualifies. Requesting a fresh one-tick Digit Over 3 quote.');
           setStageSafe('proposal');
           const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(prediction), currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
           const requestedAt = Date.now();
