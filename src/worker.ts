@@ -578,14 +578,14 @@ export default {
    let payload: { code?: unknown; clientId?: unknown; redirectUri?: unknown; codeVerifier?: unknown };
    try { payload = await request.json(); } catch { return json({ error: 'Invalid JSON request body.' }, 400); }
    const expectedRedirect = `${url.origin}/en/logged_inws.html`;
-   if (payload.clientId !== '351cxvdGd2hNjSeFppaO4' || payload.redirectUri !== expectedRedirect ||
+   if (payload.clientId !== '34ZkCrLF2vSsE35nuxJoy' || payload.redirectUri !== expectedRedirect ||
        typeof payload.code !== 'string' || payload.code.length < 8 || payload.code.length > 4096 ||
        typeof payload.codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(payload.codeVerifier)) {
     return json({ error: 'Invalid SmartTrader authorization exchange request.' }, 400);
    }
    const form = new URLSearchParams({
     grant_type: 'authorization_code',
-    client_id: '351cxvdGd2hNjSeFppaO4',
+    client_id: '34ZkCrLF2vSsE35nuxJoy',
     code: payload.code,
     code_verifier: payload.codeVerifier,
     redirect_uri: expectedRedirect,
