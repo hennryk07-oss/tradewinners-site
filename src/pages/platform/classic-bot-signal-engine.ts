@@ -45,7 +45,7 @@ function wilsonLowerBound(hits: number, observations: number): number {
  * It studies which eligible digit followed the current live-digit context in
  * historical ticks. Only 2–9 are included in the model; 0 and 1 are ignored.
  * A candidate must have at least four observations and a 95% Wilson lower
- * bound above the 10% uniform-digit baseline. This is a transparent heuristic,
+ * bound above the 12.5% baseline for eight eligible digits. This is a transparent heuristic,
  * not a guarantee that future ticks are predictable.
  */
 export function predictMatchDigit(history: number[]): MatchDigitPrediction | null {
@@ -74,7 +74,7 @@ export function predictMatchDigit(history: number[]): MatchDigitPrediction | nul
       estimatedRate: count / observations,
       lowerBound: wilsonLowerBound(count, observations),
     };
-  }).filter(candidate => candidate.lowerBound > 0.10 && candidate.hits >= 4);
+  }).filter(candidate => candidate.lowerBound > 0.125 && candidate.hits >= 4);
 
   candidates.sort((a, b) => b.lowerBound - a.lowerBound || b.hits - a.hits || a.digit - b.digit);
   const selected = candidates[0];
