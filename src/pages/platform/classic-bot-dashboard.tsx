@@ -122,7 +122,7 @@ export default function ClassicBotDashboard() {
       if (runningRef.current && (stageRef.current === 'scanning' || stageRef.current === 'proposal')) {
         pause('No qualified entry within the 30-second / 40-live-tick scan limit. Session paused safely; press Start to begin a new bounded scan.');
       }
-    }, 30000);
+    }, CLASSIC_BOT_SCAN_WINDOW_MS);
   };
 
   const connect = useCallback(async () => {
