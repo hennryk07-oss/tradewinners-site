@@ -1,4 +1,4 @@
-export type MatchDigit = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type MatchDigit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 export type MatchDigitPrediction = {
   contractType: 'DIGITMATCH';
@@ -34,9 +34,9 @@ export function recognizeLastDigit(quote: number, pipSize: number): number | nul
   return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
 }
 
-/** Classic Bot Match restriction: only target digits 2 through 9 are eligible. */
+/** Every last digit from 0 through 9 is a valid Digit Match barrier. */
 export function isMatchDigit(digit: number | null | undefined): digit is MatchDigit {
-  return typeof digit === 'number' && Number.isInteger(digit) && digit >= 2 && digit <= 9;
+  return typeof digit === 'number' && Number.isInteger(digit) && digit >= 0 && digit <= 9;
 }
 
 function wilsonLowerBound(hits: number, observations: number): number {
@@ -50,52 +50,40 @@ function wilsonLowerBound(hits: number, observations: number): number {
 }
 
 /**
- * One-step conditional digit model.
- * It studies which eligible digit followed the current live-digit context in
- * historical ticks. Only 2–9 are included in the model; 0 and 1 are ignored.
- * A candidate must have at least four observations and a 95% Wilson lower
- * bound above the 12.5% baseline for eight eligible digits. This is a transparent heuristic,
- * not a guarantee that future ticks are predictable.
+ * Event-driven all-digit ranking model.
+ * For the latest live digit, count the historical next digit after the same
+ * context across the complete 0–9 stream. Once there are enough examples,
+ * select the most frequently observed successor. This is a transparent
+ * historical heuristic, not a claim that random future digits are predictable.
  */
 export function predictMatchDigit(history: number[]): MatchDigitPrediction | null {
-  if (!history.length || !isMatchDigit(history[history.length - 1])) return null;
-  const clean = history.filter(isMatchDigit).slice(-2000);
-  if (clean.length < 120) return null;
-  const context = clean[clean.length - 1];
-  if (!isMatchDigit(context)) return null;
-
+  if (history.length < 60 || !isMatchDigit(history[history.length - 1])) return null;
+  const context = history[history.length - 1];
+  const counts = Array.from({ length: 10 }, () => 0);
   let observations = 0;
-  const hits = new Map<number, number>([2, 3, 4, 5, 6, 7, 8, 9].map(digit => [digit, 0] as [number, number]));
   for (let index = 0; index < history.length - 1; index += 1) {
     if (history[index] !== context || !isMatchDigit(history[index + 1])) continue;
+    counts[history[index + 1]] += 1;
     observations += 1;
-    const next = history[index + 1];
-    hits.set(next, (hits.get(next) || 0) + 1);
   }
-  if (observations < 20) return null;
-
-  const candidates = [2, 3, 4, 5, 6, 7, 8, 9].map(digit => {
-    const count = hits.get(digit) || 0;
-    return {
-      digit: digit as MatchDigit,
-      observations,
-      hits: count,
-      estimatedRate: count / observations,
-      lowerBound: wilsonLowerBound(count, observations),
-    };
-  }).filter(candidate => candidate.lowerBound > 0.125 && candidate.hits >= 4);
-
-  candidates.sort((a, b) => b.lowerBound - a.lowerBound || b.hits - a.hits || a.digit - b.digit);
-  const selected = candidates[0];
-  return selected ? {
+  if (observations < 8) return null;
+  const ranked = counts.map((hits, target) => ({
+    target: target as MatchDigit,
+    hits,
+    estimatedRate: hits / observations,
+    lowerBound: wilsonLowerBound(hits, observations),
+  })).sort((a, b) => b.hits - a.hits || b.lowerBound - a.lowerBound || a.target - b.target);
+  const selected = ranked[0];
+  if (!selected || selected.hits === 0) return null;
+  return {
     contractType: 'DIGITMATCH',
-    target: selected.digit,
+    target: selected.target,
     contextDigit: context,
-    observations: selected.observations,
+    observations,
     hits: selected.hits,
     estimatedRate: selected.estimatedRate,
     lowerBound: selected.lowerBound,
-  } : null;
+  };
 }
 
 /** Create a target-digit signal from a fresh eligible live tick. */
@@ -110,7 +98,7 @@ export function createMatchExecutionSignal(
   return { digit, epoch, contractType: 'DIGITMATCH', target: analysis.target, analysis };
 }
 
-/** Final 2–9 restriction and duplicate-tick protection immediately before BUY. */
+/** Final 0–9 barrier validation and duplicate-tick protection immediately before BUY. */
 export function canExecuteMatchPurchase(input: {
   signal: MatchExecutionSignal;
   latestDigit: number | null;
