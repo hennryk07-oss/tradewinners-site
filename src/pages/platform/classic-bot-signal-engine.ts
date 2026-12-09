@@ -18,6 +18,15 @@ export type MatchExecutionSignal = {
   analysis: MatchDigitPrediction;
 };
 
+/** Prefer Deriv's authoritative pip_size; fall back only to the cached market-history precision. */
+export function resolveTickPipSize(tickPipSize: unknown, historyPipSize: number | null): number | null {
+  const live = Number(tickPipSize);
+  if (tickPipSize !== undefined && tickPipSize !== null && Number.isInteger(live) && live >= 0 && live <= 10) return live;
+  return Number.isInteger(historyPipSize) && historyPipSize !== null && historyPipSize >= 0 && historyPipSize <= 10
+    ? historyPipSize
+    : null;
+}
+
 /** Live Tick Fetching -> Last Digit Recognition. */
 export function recognizeLastDigit(quote: number, pipSize: number): number | null {
   if (!Number.isFinite(quote) || !Number.isInteger(pipSize) || pipSize < 0 || pipSize > 10) return null;
