@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { canExecuteMatchPurchase, createMatchExecutionSignal, isMatchDigit, isValidMatchBuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateMatchProposal, type MatchExecutionSignal } from './classic-bot-signal-engine';
+import { CLASSIC_BOT_MAX_SCAN_TICKS, CLASSIC_BOT_SCAN_WINDOW_MS } from './classic-bot-scan-limits';
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
@@ -66,6 +67,7 @@ export default function ClassicBotDashboard() {
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
   const latestTickDigitRef = useRef<number | null>(null);
+  const scanLiveTickCountRef = useRef(0);
   const lastExecutedTickEpochRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptsRef = useRef(0);
@@ -115,9 +117,10 @@ export default function ClassicBotDashboard() {
   };
   const armScanWindow = () => {
     stopScanTimer();
+    scanLiveTickCountRef.current = 0;
     scanTimerRef.current = window.setTimeout(() => {
       if (runningRef.current && (stageRef.current === 'scanning' || stageRef.current === 'proposal')) {
-        pause('No qualified entry in the 30-second scan window. Session paused safely; press Start to scan again.');
+        pause('No qualified entry within the 30-second / 40-live-tick scan limit. Session paused safely; press Start to begin a new bounded scan.');
       }
     }, 30000);
   };
@@ -291,6 +294,11 @@ export default function ClassicBotDashboard() {
           setLiveTickEpoch(epoch);
           digitHistoryRef.current = [...digitHistoryRef.current, digit].slice(-2000);
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
+          scanLiveTickCountRef.current += 1;
+          if (scanLiveTickCountRef.current > CLASSIC_BOT_MAX_SCAN_TICKS) {
+            pause('Analysis limit reached: 40 verified live ticks processed without an accepted entry. Session paused; press Start to begin a fresh bounded scan.');
+            return;
+          }
           if (lastEpochRef.current === epoch) return;
           lastEpochRef.current = epoch;
           if (!isMatchDigit(digit)) return;
@@ -587,7 +595,7 @@ export default function ClassicBotDashboard() {
     predictedDigitRef.current = null;
     pendingTargetRef.current = null;
     setAiPrediction(null);
-    setStatus('Searching... analysing eligible 2–9 digit transitions for a qualified Match target. Scan pauses after 30 seconds if no signal qualifies.');
+    setStatus('Scanning live Deriv ticks for a qualified 2–9 Match target. This cycle stops after 30 seconds or 40 verified live ticks if no entry qualifies.');
     armScanWindow();
   };
 
