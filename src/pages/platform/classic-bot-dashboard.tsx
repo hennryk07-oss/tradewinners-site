@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { canExecuteMatchPurchase, createMatchExecutionSignal, isMatchDigit, isValidMatchBuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateMatchProposal, type MatchExecutionSignal } from './classic-bot-signal-engine';
-import { CLASSIC_BOT_SCAN_WINDOW_MS, isClassicBotScanLimitReached } from './classic-bot-scan-limits';
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
@@ -58,7 +57,6 @@ export default function ClassicBotDashboard() {
   const pendingBuyRef = useRef<number | null>(null);
   const activeContractRef = useRef<string | null>(null);
   const uncertainRef = useRef(false);
-  const scanTimerRef = useRef<number | null>(null);
   const actionTimerRef = useRef<number | null>(null);
   const settledRef = useRef(0);
   const sessionNetRef = useRef(0);
@@ -67,7 +65,6 @@ export default function ClassicBotDashboard() {
   const balanceRef = useRef<number | null>(null);
   const currencyRef = useRef('USD');
   const latestTickDigitRef = useRef<number | null>(null);
-  const scanLiveTickCountRef = useRef(0);
   const lastExecutedTickEpochRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptsRef = useRef(0);
@@ -104,27 +101,12 @@ export default function ClassicBotDashboard() {
   }, []);
 
   const stopActionTimer = () => { if (actionTimerRef.current !== null) window.clearTimeout(actionTimerRef.current); actionTimerRef.current = null; };
-  const stopScanTimer = () => {
-    if (scanTimerRef.current !== null) window.clearTimeout(scanTimerRef.current);
-    scanTimerRef.current = null;
-  };
   const pause = (message: string) => {
     runningRef.current = false;
     setRunning(false);
-    stopScanTimer();
     if (stageRef.current === 'scanning' || stageRef.current === 'proposal') { setStageSafe('idle'); setAiPrediction(null); pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); }
     setStatus(message);
   };
-  const armScanWindow = () => {
-    stopScanTimer();
-    scanLiveTickCountRef.current = 0;
-    scanTimerRef.current = window.setTimeout(() => {
-      if (runningRef.current && (stageRef.current === 'scanning' || stageRef.current === 'proposal')) {
-        pause('No qualified entry within the 30-second / 40-live-tick scan limit. Session paused safely; press Start to begin a new bounded scan.');
-      }
-    }, CLASSIC_BOT_SCAN_WINDOW_MS);
-  };
-
   const connect = useCallback(async () => {
     if (connecting || connected) return;
     setConnecting(true);
@@ -197,7 +179,7 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Deriv rejected the quote. Waiting for a new qualified tick within the remaining scan window.');
+            setStatus('Deriv rejected the quote. Classic Bot remains armed and will check the next fresh eligible live tick.');
           } else if (meta?.type === 'buy' || stageRef.current === 'buy') {
             uncertainRef.current = true;
             pause('Purchase acknowledgement was ambiguous. Trading locked; check Deriv contract history before restarting.');
@@ -294,11 +276,6 @@ export default function ClassicBotDashboard() {
           setLiveTickEpoch(epoch);
           digitHistoryRef.current = [...digitHistoryRef.current, digit].slice(-2000);
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
-          scanLiveTickCountRef.current += 1;
-          if (isClassicBotScanLimitReached({ elapsedMs: 0, processedTicks: scanLiveTickCountRef.current })) {
-            pause('Analysis limit reached: 40 verified live ticks processed without an accepted entry. Session paused; press Start to begin a fresh bounded scan.');
-            return;
-          }
           if (lastEpochRef.current === epoch) return;
           lastEpochRef.current = epoch;
           if (!isMatchDigit(digit)) return;
@@ -320,7 +297,7 @@ export default function ClassicBotDashboard() {
           const proposalReq = send(proposalPayload, { type: 'proposal', target: prediction, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit });
           if (proposalReq === null) { pendingSignalRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a Digit Match quote. No purchase was sent.'); return; }
           stopActionTimer();
-          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; waiting for the next live tick.'); } }, 2500);
+          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; waiting for the next fresh eligible live tick.'); } }, 2500);
         }
         if (msg.msg_type === 'proposal' && meta?.type === 'proposal') {
           metaRef.current.delete(req);
@@ -382,7 +359,7 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; waiting for a new live tick.');
+            setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; waiting for the next fresh eligible live tick.');
             return;
           }
           const finalSignal = pendingSignalRef.current;
@@ -398,7 +375,7 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Final 2–9 target or duplicate-tick check rejected this purchase. Waiting for a new eligible live tick.');
+            setStatus('Final 2–9 target or duplicate-tick check rejected this purchase. Waiting for the next fresh eligible live tick.');
             return;
           }
           pendingProposalRef.current = proposal;
@@ -532,9 +509,8 @@ export default function ClassicBotDashboard() {
             setAiPrediction(null);
             pendingTargetRef.current = null;
             setStageSafe('scanning');
-            setStatus('Trade ' + settledRef.current + '/5 settled. Waiting for the next qualified 2–9 Match signal.');
-            armScanWindow();
-          } else {
+            setStatus('Trade ' + settledRef.current + '/5 settled. Classic Bot remains armed for the next fresh eligible 2–9 Match signal.');
+                  } else {
             setStageSafe('idle');
             setStatus('Trade settled. Session is paused; press Start to continue.');
           }
@@ -583,7 +559,7 @@ export default function ClassicBotDashboard() {
       pendingTargetRef.current = null;
       predictedDigitRef.current = null;
       setError('');
-      setStatus('Fresh session reset. Searching for the next qualified 2–9 Digit Match signal.');
+      setStatus('Fresh session reset. Classic Bot is armed and waiting for a fresh eligible 2–9 Match entry tick.');
     }
     if (!Number.isFinite(Number(takeProfit)) || Number(takeProfit) <= 0) { setStatus('Enter a take-profit target greater than zero.'); return; }
     lastEpochRef.current = null;
@@ -595,7 +571,7 @@ export default function ClassicBotDashboard() {
     predictedDigitRef.current = null;
     pendingTargetRef.current = null;
     setAiPrediction(null);
-    setStatus('Scanning live Deriv ticks for a qualified 2–9 Match target. This cycle stops after 30 seconds or 40 verified live ticks if no entry qualifies.');
+    setStatus('Classic Bot is active · waiting for a fresh eligible 2–9 Match entry tick.');
     armScanWindow();
   };
 
@@ -666,7 +642,7 @@ export default function ClassicBotDashboard() {
   return <main className="classic-bot"><section className="classic-bot__screen">
 <header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
-<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div className="classic-bot__live-tick"><span>LIVE DERIV TICK · ACTUAL MARKET DIGIT</span><strong>{quote} · LAST DIGIT {liveDigit===null?'—':liveDigit}</strong><small>{liveTickEpoch===null?'Waiting for verified live tick':'Deriv tick time '+new Date(liveTickEpoch*1000).toLocaleTimeString()}</small></div><div><span>Trade Type:</span><strong>Digit Matches</strong></div><div><span>AI Prediction (TARGET, NOT LIVE DIGIT):</span><strong>{prediction===null?(running?'Searching...':'—'):'MATCH '+prediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
+<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div className="classic-bot__live-tick"><span>LIVE DERIV TICK · ACTUAL MARKET DIGIT</span><strong>{quote} · LAST DIGIT {liveDigit===null?'—':liveDigit}</strong><small>{liveTickEpoch===null?'Waiting for verified live tick':'Deriv tick time '+new Date(liveTickEpoch*1000).toLocaleTimeString()}</small></div><div><span>Trade Type:</span><strong>Digit Matches</strong></div><div><span>AI Match Target:</span><strong>{prediction===null?(running?'Waiting for signal':'—'):'MATCH '+prediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITMATCH')}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
 {error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
