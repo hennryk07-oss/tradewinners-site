@@ -11,7 +11,7 @@ const b64=(s:string)=>btoa(s);
 async function darajaToken(e:Env){const base=e.DARAJA_ENV==='production'?'https://api.safaricom.co.ke':'https://sandbox.safaricom.co.ke';const auth=b64((e.DARAJA_CONSUMER_KEY||'')+':'+(e.DARAJA_CONSUMER_SECRET||''));const r=await fetch(base+'/oauth/v1/generate?grant_type=client_credentials',{headers:{Authorization:'Basic '+auth,Accept:'application/json'}});if(!r.ok)throw new Error('Daraja authentication failed');const d=await r.json() as {access_token?:string};if(!d.access_token)throw new Error('Daraja did not return an access token');return {base,token:d.access_token};}
 function darajaConfigured(e:Env){return !!(e.DARAJA_CONSUMER_KEY&&e.DARAJA_CONSUMER_SECRET&&e.DARAJA_SHORTCODE&&e.DARAJA_PASSKEY);}
 async function verifyStk(e:Env,checkoutId:string){const {base,token}=await darajaToken(e);const ts=timestamp(),short=e.DARAJA_SHORTCODE!,password=b64(short+e.DARAJA_PASSKEY!+ts);const r=await fetch(base+'/mpesa/stkpushquery/v1/query',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({BusinessShortCode:short,Password:password,Timestamp:ts,CheckoutRequestID:checkoutId})});if(!r.ok)throw new Error('Daraja STK status query failed');return await r.json() as Record<string,unknown>;}
-async function updateOrderFromCallback(e:Env,body:Record<string,unknown>,origin:string){
+async function updateOrderFromCallback(e:Env,body:Record<string,unknown>){
  const callback=body?.Body&&typeof body.Body==='object'?(body.Body as Record<string,unknown>).stkCallback as Record<string,unknown>|undefined:undefined;
  const checkout=callback?.CheckoutRequestID;if(typeof checkout!=='string'||checkout.length>128)return;
  const order=await e.TRADING_DB.prepare('SELECT order_id,status FROM seven7_bot_orders WHERE checkout_request_id=?').bind(checkout).first<{order_id:string;status:string}>();
@@ -20,7 +20,7 @@ async function updateOrderFromCallback(e:Env,body:Record<string,unknown>,origin:
  const query=await verifyStk(e,checkout);
  const code=String(query.ResultCode??'');
  if(code==='0'){
-  const metadata=callback?.CallbackMetadata&&typeof callback.CallbackMetadata==='object'?(callback.CallbackMetadata as Record<string,unknown>).Item as Array<{Name?:string;Value?:unknown}>: [];
+  const rawItems=callback?.CallbackMetadata&&typeof callback.CallbackMetadata==='object'?(callback.CallbackMetadata as Record<string,unknown>).Item:[];const metadata=Array.isArray(rawItems)?rawItems as Array<{Name?:string;Value?:unknown}>:[];
   const get=(name:string)=>metadata.find(x=>x.Name===name)?.Value;
   const receipt=String(get('MpesaReceiptNumber')||'');
   const amount=Number(get('Amount')||0);
@@ -38,7 +38,7 @@ export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|
  if(!u.pathname.startsWith('/api/bot-store/')&&!['/api/daraja/callback'].includes(u.pathname))return null;
  if(u.pathname==='/api/daraja/callback'){
   if(r.method!=='POST')return json({error:'Method not allowed'},405);
-  try{const body=await r.json() as Record<string,unknown>;await updateOrderFromCallback(e,body,u.origin);}catch{/* Daraja callback must not expose internal errors; order stays pending for reconciliation. */}
+  try{const body=await r.json() as Record<string,unknown>;await updateOrderFromCallback(e,body);}catch{/* Daraja callback must not expose internal errors; order stays pending for reconciliation. */}
   return json({ResultCode:0,ResultDesc:'Accepted'});
  }
  const origin=r.headers.get('Origin');if((origin&&origin!==u.origin)||(r.method!=='GET'&&origin!==u.origin))return json({error:'Invalid request origin.'},403);
@@ -57,7 +57,7 @@ export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|
  if(u.pathname==='/api/bot-store/admin-entitlement'&&r.method==='POST'){
   if(!owner(r,e))return json({error:'Administrator access required.'},401);
   const b=await r.json().catch(()=>null) as {customer_id?:string;bot?:string;action?:string}|null;
-  if(!b||! /^[0-9a-f-]{36}$/i.test(b.customer_id||'')||!Object.hasOwn(PRICES,b.bot||'')||!['grant','revoke'].includes(b.action||''))return json({error:'Valid customer, bot and grant/revoke action are required.'},400);
+  if(!b||! /^[0-9a-f-]{36}$/i.test(b.customer_id||'')||!Object.prototype.hasOwnProperty.call(PRICES,b.bot||'')||!['grant','revoke'].includes(b.action||''))return json({error:'Valid customer, bot and grant/revoke action are required.'},400);
   if(b.action==='grant')await e.TRADING_DB.prepare("INSERT INTO seven7_bot_entitlements(customer_id,bot_key,granted_by,granted_at) VALUES(?,?,'admin',?) ON CONFLICT(customer_id,bot_key) DO UPDATE SET granted_by='admin',granted_at=excluded.granted_at,revoked_at=NULL").bind(b.customer_id,b.bot,new Date().toISOString()).run();
   else await e.TRADING_DB.prepare('UPDATE seven7_bot_entitlements SET revoked_at=? WHERE customer_id=? AND bot_key=?').bind(new Date().toISOString(),b.customer_id,b.bot).run();
   return json({ok:true});
