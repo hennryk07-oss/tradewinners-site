@@ -4,16 +4,16 @@ import './platform.scss';
 import './platform-install.scss';
 import './platform-redesign.scss';
 
-type Bot = { title: string; eyebrow: string; description: string; href: string; accent: string; symbol: string; tier: 'VIP' | 'FREE'; botKey?: string; features: string[] };
+type Bot = { title: string; eyebrow: string; description: string; href: string; accent: string; symbol: string; tier: 'VIP' | 'FREE'; botKey?: string; priceUsd: number | null; features: string[] };
 const bots: Bot[] = [
- { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'A dedicated workspace for Smart Trader tools, live market data and controlled execution.', href:'/smart-trader', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', features:['Dedicated trading dashboard','Live Deriv connection','Session controls'] },
- { title:'Diamond Bot', eyebrow:'ENTRY 9 · DIFFERS 9', description:'Diamond waits for a live digit 9, then trades one-tick Differs 9 against the next digit.', href:'/diamond-even', accent:'violet', symbol:'D', tier:'FREE', features:['Digit 9 entry confirmation','DIGITDIFF barrier 9','Independent account and risk controls'] },
- { title:'Hybrid AI', eyebrow:'UNDER 7 · ENTRY CONFIRMATION', description:'Hybrid AI uses a last digit of 9 as entry confirmation before Under 7 execution.', href:'/smart-trader?bot=hybrid', accent:'orange', symbol:'H', tier:'VIP', botKey:'hybrid-ai', features:['Under 7 strategy','Last digit 9 confirmation','Integrated Smart Trader controls'] },
- { title:'Flash AI', eyebrow:'AI RISE / FALL · CALL / PUT', description:'Flash AI analyses completed candle direction and market regime, then trades one-tick CALL or PUT contracts and switches direction after a confirmed loss.', href:'/even-odd', accent:'blue', symbol:'ϟ', tier:'VIP', botKey:'flash-ai', features:['Automatic CALL / PUT selection','Switches after a confirmed loss','Fixed stake · one open contract'] },
- { title:'SPEED BOT', eyebrow:'AUTO RISE / FALL · ONE TICK', description:'Speed Bot automatically selects Rise or Fall from recent market movement, then switches direction after a loss and keeps direction after a win.', href:'/sniper-digit-match', accent:'mint', symbol:'⚡', tier:'FREE', features:['Automatic Rise / Fall direction','Switches after a loss; holds after a win','MACD · RSI · Balance of Power background analysis'] },
- { title:'CLASSIC BOT', eyebrow:'DIGIT MATCH · TARGETS 2–9', description:'AI-selected Digit Match targets 2–9 only · one-tick contracts · maximum five settled trades · minimum stake 0.35.', href:'/classic-bot', accent:'blue', symbol:'C', tier:'FREE', features:['AI-selected match barriers 2–9 only','Digits 0 and 1 rejected','Five settled trades · stake from 0.35'] },
- { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', accent:'violet', symbol:'◎', tier:'FREE', features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
- { title:'AI BOT', eyebrow:'PAIRED OVER 2 + UNDER 7 EXECUTION', description:'AI BOT automatically executes Over 2 and Under 7 together when a fresh live tick ends in 3, 4, 5 or 6.', href:'/airplane-bot', accent:'blue', symbol:'AI', tier:'FREE', features:['Over 2 + Under 7 in every eligible batch','Live entry digits: 3 · 4 · 5 · 6 only','13 markets · batch stake and risk controls'] },
+ { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'A dedicated workspace for Smart Trader tools, live market data and controlled execution.', href:'/smart-trader', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', priceUsd:30, features:['Dedicated trading dashboard','Live Deriv connection','Session controls'] },
+ { title:'Diamond Bot', eyebrow:'ENTRY 9 · DIFFERS 9', description:'Diamond waits for a live digit 9, then trades one-tick Differs 9 against the next digit.', href:'/diamond-even', accent:'violet', symbol:'D', tier:'FREE', priceUsd:null, features:['Digit 9 entry confirmation','DIGITDIFF barrier 9','Independent account and risk controls'] },
+ { title:'Hybrid AI', eyebrow:'UNDER 7 · ENTRY CONFIRMATION', description:'Hybrid AI uses a last digit of 9 as entry confirmation before Under 7 execution.', href:'/smart-trader?bot=hybrid', accent:'orange', symbol:'H', tier:'VIP', botKey:'hybrid-ai', priceUsd:10, features:['Under 7 strategy','Last digit 9 confirmation','Integrated Smart Trader controls'] },
+ { title:'Flash AI', eyebrow:'AI RISE / FALL · CALL / PUT', description:'Flash AI analyses completed candle direction and market regime, then trades one-tick CALL or PUT contracts and switches direction after a confirmed loss.', href:'/even-odd', accent:'blue', symbol:'ϟ', tier:'VIP', botKey:'flash-ai', priceUsd:10, features:['Automatic CALL / PUT selection','Switches after a confirmed loss','Fixed stake · one open contract'] },
+ { title:'SPEED BOT', eyebrow:'AUTO RISE / FALL · ONE TICK', description:'Speed Bot automatically selects Rise or Fall from recent market movement, then switches direction after a loss and keeps direction after a win.', href:'/sniper-digit-match', accent:'mint', symbol:'⚡', tier:'FREE', priceUsd:18, features:['Automatic Rise / Fall direction','Switches after a loss; holds after a win','MACD · RSI · Balance of Power background analysis'] },
+ { title:'CLASSIC BOT', eyebrow:'DIGIT MATCH · TARGETS 2–9', description:'AI-selected Digit Match targets 2–9 only · one-tick contracts · maximum five settled trades · minimum stake 0.35.', href:'/classic-bot', accent:'blue', symbol:'C', tier:'FREE', priceUsd:25, features:['AI-selected match barriers 2–9 only','Digits 0 and 1 rejected','Five settled trades · stake from 0.35'] },
+ { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', accent:'violet', symbol:'◎', tier:'FREE', priceUsd:15, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
+ { title:'AI BOT', eyebrow:'PAIRED OVER 2 + UNDER 7 EXECUTION', description:'AI BOT automatically executes Over 2 and Under 7 together when a fresh live tick ends in 3, 4, 5 or 6.', href:'/airplane-bot', accent:'blue', symbol:'AI', tier:'FREE', priceUsd:10, features:['Over 2 + Under 7 in every eligible batch','Live entry digits: 3 · 4 · 5 · 6 only','13 markets · batch stake and risk controls'] },
 
 ];
 
@@ -112,11 +112,11 @@ const Platform = () => {
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
    <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
-    <div className="s7-bot-card-top"><span className={'s7-access-tag '+(bot.tier==='FREE'?'is-free':'is-vip')}>{bot.tier==='FREE'?'FREE ACCESS':'VIP WORKSPACE'}</span><span className="s7-card-number">0{index+1}</span></div>
+    <div className="s7-bot-card-top"><span className={'s7-access-tag '+(bot.tier==='FREE'?'is-free':'is-vip')}>{bot.priceUsd===null?'FREE ACCESS':`LIFETIME · ${bot.priceUsd} USD`}</span><span className="s7-card-number">0{index+1}</span></div>
     <BotArtwork bot={bot}/>
     <div className="s7-bot-copy"><p>{bot.eyebrow}</p><h3>{bot.title}</h3><span>{bot.description}</span></div>
     <ul className="s7-feature-list">{bot.features.map(feature=><li key={feature}><i>✓</i>{feature}</li>)}</ul>
-    <button type="button" className="s7-start-button" onClick={()=>void openBot(bot)}><span>Start Bot</span><b>↗</b></button>
+    <button type="button" className="s7-start-button" onClick={()=>void openBot(bot)}><span>{bot.priceUsd===null?'Start Free Bot':`Access · ${bot.priceUsd} USD`}</span><b>↗</b></button>
    </article>)}</div>
   </section>
 
@@ -129,10 +129,10 @@ const Platform = () => {
     <div className="s7-campaign-copy">
      <span className="s7-christmas-label">🎁 THE SEVEN 7 CHRISTMAS SPECIAL</span>
      <h2>Give yourself<br/>a brighter <em>trading season.</em></h2>
-     <p>Celebrate the season with special pricing on eligible SEVEN 7 VIP bot subscriptions. Choose your workspace and contact our team to claim the offer.</p>
-     <div className="s7-campaign-price-row"><div className="s7-price-ticket"><small>REGULAR PRICE</small><s>KSh 4,000</s></div><div className="s7-price-now"><small>FESTIVE OFFER</small><strong>KSh 1,500</strong></div><span className="s7-discount-sticker">63%<small>OFF</small></span></div>
+     <p>Choose lifetime access to each paid SEVEN 7 bot separately. Each purchase is for one workspace only; Diamond Bot remains free.</p>
+     <div className="s7-campaign-price-row"><div className="s7-price-ticket"><small>PAID BOTS</small><s>ONE-TIME PAYMENT</s></div><div className="s7-price-now"><small>ACCESS TYPE</small><strong>LIFETIME</strong></div><span className="s7-discount-sticker">8<small>BOTS</small></span></div>
      <a className="s7-button s7-button--gold s7-christmas-claim" href="https://wa.me/254756135373?text=Hello%20SEVEN%207%2C%20I%20would%20like%20to%20claim%20the%20Christmas%20VIP%20bot%20offer." target="_blank" rel="noopener noreferrer">Claim your Christmas offer <b>↗</b></a>
-     <small className="s7-campaign-footnote">Offer applies to eligible VIP bot subscriptions. Diamond Bot remains free. Trading involves risk; no profit is guaranteed.</small>
+     <small className="s7-campaign-footnote">Paid bots are sold individually. Diamond Bot is free. Trading involves risk; no profit is guaranteed.</small>
     </div>
     <div className="s7-campaign-photo-wrap"><img src="https://images.pexels.com/photos/5727896/pexels-photo-5727896.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="A family enjoying Christmas preparations together at home" loading="lazy"/><span className="s7-photo-sticker">MERRY<br/>CHRISTMAS <b>✦</b></span><div className="s7-photo-caption"><strong>Make room for what matters.</strong><span>Celebrate, connect and share the season.</span></div></div>
    </div>
