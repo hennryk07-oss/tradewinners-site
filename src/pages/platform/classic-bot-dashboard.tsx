@@ -14,26 +14,6 @@ type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio' |
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 
-function playClassicWinSound(context: AudioContext | null): void {
-  if (!context || context.state !== 'running') return;
-  const notes = [784, 988, 1175];
-  const startAt = context.currentTime;
-  notes.forEach((frequency, index) => {
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    const at = startAt + index * 0.13;
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(frequency, at);
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.16, at + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    oscillator.start(at);
-    oscillator.stop(at + 0.23);
-  });
-}
-
 function playClassicLossSound(context: AudioContext | null): void {
   if (!context || context.state !== 'running') return;
   const notes = [440, 349, 262];
@@ -78,6 +58,7 @@ export default function ClassicBotDashboard() {
   const recoveryEnabledRef = useRef(true);
   recoveryEnabledRef.current = recoveryEnabled;
   const audioContextRef = useRef<AudioContext | null>(null);
+  const winAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
   const accountRef = useRef<DerivAccount | null>(null);
@@ -322,6 +303,7 @@ export default function ClassicBotDashboard() {
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
           if (lastEpochRef.current === epoch) return;
           lastEpochRef.current = epoch;
+          setStatus('AI SEARCHING LIVE SIGNAL · latest Deriv digit ' + digit + ' checked against the entry trigger 2. No signal is invented; entry waits for a qualified live tick.');
           if (!isOver3TriggerDigit(digit) || !processedTick?.triggerReady) return;
           const executionSignal = createOver3ExecutionSignal(digit, epoch);
           if (executionSignal === null) return;
@@ -524,8 +506,15 @@ export default function ClassicBotDashboard() {
           setTrades(old => old.map(item => item.id === id ? { ...item, profit, status: result } : item));
           sessionNetRef.current += profit;
           setSessionNet(sessionNetRef.current);
-          if (result === 'WON') playClassicWinSound(audioContextRef.current);
-          else if (result === 'LOST') playClassicLossSound(audioContextRef.current);
+          if (result === 'WON') {
+            try {
+              const audio = winAudioRef.current || new Audio('/sounds/win.mp3');
+              winAudioRef.current = audio;
+              audio.currentTime = 0;
+              audio.volume = 1;
+              void audio.play().catch(() => { /* Browser audio is optional; settlement is already confirmed. */ });
+            } catch { /* Sound must never affect trading or settlement handling. */ }
+          }
           if (sessionNetRef.current >= takeProfitRef.current) {
             runningRef.current = false;
             setRunning(false);
@@ -587,12 +576,22 @@ export default function ClassicBotDashboard() {
   const start = () => {
     setError('');
     try {
+      if (!winAudioRef.current) {
+        winAudioRef.current = new Audio('/sounds/win.mp3');
+        winAudioRef.current.preload = 'auto';
+        winAudioRef.current.volume = 1;
+      }
+      const audio = winAudioRef.current;
+      audio.muted = true;
+      void audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
+    } catch { /* Audio is optional; trading must not depend on sound support. */ }
+    try {
       const AudioContextConstructor = window.AudioContext;
       if (AudioContextConstructor) {
         audioContextRef.current = audioContextRef.current || new AudioContextConstructor();
         if (audioContextRef.current.state === 'suspended') void audioContextRef.current.resume();
       }
-    } catch { /* Audio is optional; trading must not depend on sound support. */ }
+    } catch { /* Loss sound is optional and must never affect trading. */ }
     setActivityView(true);
     setSettingsOpen(false);
     const amount = Number(stake);
@@ -625,7 +624,7 @@ export default function ClassicBotDashboard() {
     predictedDigitRef.current = null;
     pendingTargetRef.current = null;
     setAiPrediction(null);
-    setStatus('Classic Bot is active · waiting for a fresh live tick and a ranked Over 3 entry.');
+    setStatus('AI SEARCHING LIVE SIGNAL · processing incoming Deriv ticks for a qualified digit-2 entry.');
   };
 
   const stop = () => pause('Session paused. No new trade will be started; any confirmed contract will still be monitored.');
@@ -695,7 +694,7 @@ export default function ClassicBotDashboard() {
   return <main className="classic-bot"><section className="classic-bot__screen">
 <header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
-<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Over 3</strong></div><div><span>Over 3 Barrier:</span><strong>{prediction===null?(running?'Waiting for signal':'—'):'OVER 3'}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
+<div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Over 3</strong></div><div><span>Over 3 Barrier:</span><strong>{prediction===null?(running?'SEARCHING...':'—'):'OVER 3'}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITOVER')}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
 {error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
