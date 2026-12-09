@@ -11,9 +11,11 @@ const b64=(s:string)=>btoa(s);
 async function darajaToken(e:Env){const base=e.DARAJA_ENV==='production'?'https://api.safaricom.co.ke':'https://sandbox.safaricom.co.ke';const auth=b64((e.DARAJA_CONSUMER_KEY||'')+':'+(e.DARAJA_CONSUMER_SECRET||''));const r=await fetch(base+'/oauth/v1/generate?grant_type=client_credentials',{headers:{Authorization:'Basic '+auth,Accept:'application/json'}});if(!r.ok)throw new Error('Daraja authentication failed');const d=await r.json() as {access_token?:string};if(!d.access_token)throw new Error('Daraja did not return an access token');return {base,token:d.access_token};}
 function darajaConfigured(e:Env){return !!(e.DARAJA_CONSUMER_KEY&&e.DARAJA_CONSUMER_SECRET&&e.DARAJA_SHORTCODE&&e.DARAJA_PASSKEY);}
 async function verifyStk(e:Env,checkoutId:string){const {base,token}=await darajaToken(e);const ts=timestamp(),short=e.DARAJA_SHORTCODE!,password=b64(short+e.DARAJA_PASSKEY!+ts);const r=await fetch(base+'/mpesa/stkpushquery/v1/query',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({BusinessShortCode:short,Password:password,Timestamp:ts,CheckoutRequestID:checkoutId})});if(!r.ok)throw new Error('Daraja STK status query failed');return await r.json() as Record<string,unknown>;}
-async function reconcilePendingOrder(e:Env,checkout:string,callback?:Record<string,unknown>){
- const order=await e.TRADING_DB.prepare('SELECT order_id,status,amount_kes,bot_key,customer_id FROM seven7_bot_orders WHERE checkout_request_id=?').bind(checkout).first<{order_id:string;status:string;amount_kes:number;bot_key:string;customer_id:string}>();
+async function reconcilePendingOrder(e:Env,checkout:string,callback?:Record<string,unknown>,force=false){
+ const order=await e.TRADING_DB.prepare('SELECT order_id,status,amount_kes,bot_key,customer_id,last_query_at FROM seven7_bot_orders WHERE checkout_request_id=?').bind(checkout).first<{order_id:string;status:string;amount_kes:number;bot_key:string;customer_id:string;last_query_at:string|null}>();
  if(!order||order.status!=='pending')return;
+ if(!force&&order.last_query_at&&Date.now()-Date.parse(order.last_query_at)<15000)return;
+ await e.TRADING_DB.prepare('UPDATE seven7_bot_orders SET last_query_at=? WHERE order_id=? AND status=\'pending\'').bind(new Date().toISOString(),order.order_id).run();
  // A callback only wakes reconciliation. Daraja's STK Push Query response is authoritative.
  const query=await verifyStk(e,checkout);
  const code=String(query.ResultCode??'');
@@ -33,7 +35,7 @@ async function reconcilePendingOrder(e:Env,checkout:string,callback?:Record<stri
 async function updateOrderFromCallback(e:Env,body:Record<string,unknown>){
  const callback=body?.Body&&typeof body.Body==='object'?(body.Body as Record<string,unknown>).stkCallback as Record<string,unknown>|undefined:undefined;
  const checkout=callback?.CheckoutRequestID;if(typeof checkout!=='string'||checkout.length>128)return;
- await reconcilePendingOrder(e,checkout,callback);
+ await reconcilePendingOrder(e,checkout,callback,true);
 }
 export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|null>{
  if(!u.pathname.startsWith('/api/bot-store/')&&!['/api/daraja/callback'].includes(u.pathname))return null;
