@@ -67,7 +67,7 @@ export function predictMatchDigit(history: number[]): MatchDigitPrediction | nul
     observations += 1;
   }
   if (observations < 8) return null;
-  const ranked = counts.map((hits, target) => ({
+  const ranked: Array<{ target: MatchDigit; hits: number; estimatedRate: number; lowerBound: number }> = counts.map((hits, target) => ({
     target: target as MatchDigit,
     hits,
     estimatedRate: hits / observations,
