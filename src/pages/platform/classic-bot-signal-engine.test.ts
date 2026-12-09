@@ -33,7 +33,7 @@ describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
     expect(prediction?.target).toBe(5);
     expect(prediction?.observations).toBe(40);
     expect(prediction?.hits).toBe(40);
-    expect(prediction?.lowerBound).toBeGreaterThan(0.1);
+    expect(prediction?.lowerBound).toBeGreaterThan(0.125);
   });
 
   it('rejects 0 and 1 as live contexts and never selects them as targets', () => {
