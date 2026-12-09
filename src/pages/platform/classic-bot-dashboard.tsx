@@ -315,17 +315,20 @@ export default function ClassicBotDashboard() {
           const requestedAt = Number(meta.requestedAt || 0);
           const responseAgeMs = requestedAt > 0 ? Date.now() - requestedAt : Number.POSITIVE_INFINITY;
           
-          const echoedSymbol = proposal?.underlying_symbol ?? proposal?.contract_details?.underlying ?? echo.underlying_symbol;
-          const echoedType = proposal?.contract_type ?? proposal?.contract_details?.contract_type ?? echo.contract_type;
+          // Only values returned by Deriv's proposal object are authoritative.
+          // echo_req merely repeats our own request and must never validate a quote.
+          const authoritativeBarrier = proposal?.barrier ?? proposal?.contract_details?.barrier;
+          const authoritativeSymbol = proposal?.underlying_symbol ?? proposal?.contract_details?.underlying_symbol ?? proposal?.contract_details?.underlying;
+          const authoritativeType = proposal?.contract_type ?? proposal?.contract_details?.contract_type;
           // Deriv's proposal response does not guarantee a valid_to field for every
           // one-tick contract. Validate freshness from our request/response round trip.
           const signalDigit = Number(meta.signalDigit);
           const proposalValid = validateMatchProposal({
             proposalId: proposal?.id,
             target,
-            barrier: Number(proposal?.barrier ?? echo.barrier),
-            contractType: String(echoedType || ''),
-            symbol: String(echoedSymbol || ''),
+            barrier: authoritativeBarrier === undefined || authoritativeBarrier === null ? Number.NaN : Number(authoritativeBarrier),
+            contractType: String(authoritativeType || ''),
+            symbol: String(authoritativeSymbol || ''),
             expectedSymbol: symbolRef.current,
             signalDigit,
             latestDigit: latestTickDigitRef.current,
@@ -437,7 +440,7 @@ export default function ClassicBotDashboard() {
           localStorage.setItem(lockKey + ':open', String(id));
           setTrades(old => [{ id: String(id), target: Number(meta.target), contractType: meta.contractType || 'DIGITMATCH', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN' as const, time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
           setStageSafe('contract');
-          setStatus('Digit Match barrier ' + Number(meta.target) + ' purchased and confirmed. Monitoring settlement.');
+          setStatus('BUY acknowledged for target ' + Number(meta.target) + '. Verifying Deriv contract barrier before allowing another trade.');
           const monitorReq = send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 }, { type: 'monitor' });
           if (monitorReq === null) {
             uncertainRef.current = true;
@@ -452,8 +455,11 @@ export default function ClassicBotDashboard() {
           if (!activeContractRef.current || String(contract.contract_id) !== activeContractRef.current) return;
           const reportedBarrier = contract.barrier ?? contract.barrier_value;
           const reportedType = contract.contract_type;
-          const contractMismatch = (reportedType !== undefined && reportedType !== 'DIGITMATCH') ||
-            (reportedBarrier !== undefined && String(reportedBarrier) !== String(pendingTargetRef.current));
+          // Missing contract details are not proof of a match. Fail closed and
+          // retain the safety lock until Deriv reports the actual barrier and type.
+          const contractMismatch = reportedType !== 'DIGITMATCH' ||
+            reportedBarrier === undefined || reportedBarrier === null ||
+            String(reportedBarrier) !== String(pendingTargetRef.current);
           if (contractMismatch && !uncertainRef.current) {
             uncertainRef.current = true;
             runningRef.current = false;
