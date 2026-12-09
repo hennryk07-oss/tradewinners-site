@@ -75,6 +75,8 @@ export default function ClassicBotDashboard() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activityView, setActivityView] = useState(false);
   const [recoveryEnabled, setRecoveryEnabled] = useState(true);
+  const recoveryEnabledRef = useRef(true);
+  recoveryEnabledRef.current = recoveryEnabled;
   const audioContextRef = useRef<AudioContext | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
@@ -538,7 +540,7 @@ export default function ClassicBotDashboard() {
             setAiPrediction(null);
             pendingTargetRef.current = null;
             setStatus('Five settled trades completed. The session limit is reached. Press START to begin a new session.');
-          } else if (runningRef.current && result === 'LOST' && recoveryEnabled) {
+          } else if (runningRef.current && result === 'LOST' && recoveryEnabledRef.current) {
             setAiPrediction(null);
             pendingTargetRef.current = null;
             setStageSafe('recovering');
