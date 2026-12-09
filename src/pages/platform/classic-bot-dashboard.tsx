@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { canExecuteMatchPurchase, createMatchExecutionSignal, isMatchDigit, isValidMatchBuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateMatchProposal, type MatchExecutionSignal } from './classic-bot-signal-engine';
-import { CLASSIC_BOT_MAX_SCAN_TICKS, CLASSIC_BOT_SCAN_WINDOW_MS } from './classic-bot-scan-limits';
+import { CLASSIC_BOT_SCAN_WINDOW_MS, isClassicBotScanLimitReached } from './classic-bot-scan-limits';
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
@@ -295,7 +295,7 @@ export default function ClassicBotDashboard() {
           digitHistoryRef.current = [...digitHistoryRef.current, digit].slice(-2000);
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
           scanLiveTickCountRef.current += 1;
-          if (scanLiveTickCountRef.current > CLASSIC_BOT_MAX_SCAN_TICKS) {
+          if (isClassicBotScanLimitReached({ elapsedMs: 0, processedTicks: scanLiveTickCountRef.current })) {
             pause('Analysis limit reached: 40 verified live ticks processed without an accepted entry. Session paused; press Start to begin a fresh bounded scan.');
             return;
           }
