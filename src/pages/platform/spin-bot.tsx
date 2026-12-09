@@ -8,9 +8,9 @@ import './spin-bot.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 type Prediction = '' | 'EVEN' | 'ODD' | 'OVER' | 'UNDER' | 'RISE' | 'FALL';
-type SpinSettings = { market: string; prediction: Prediction; digit: string; stake: string; stopLoss: string; takeProfit: string; accountMode: 'demo' | 'real'; muted: boolean; martingale: boolean };
+type SpinSettings = { market: string; prediction: Prediction; digit: string; entryDigit: string; stake: string; stopLoss: string; takeProfit: string; accountMode: 'demo' | 'real'; muted: boolean; martingale: boolean };
 type Stage = 'idle' | 'search' | 'proposal' | 'buy' | 'contract';
-const defaults: SpinSettings = { market: 'R_10', prediction: '', digit: '5', stake: '1.00', stopLoss: '20.00', takeProfit: '20.00', accountMode: 'demo', muted: false, martingale: false };
+const defaults: SpinSettings = { market: 'R_10', prediction: '', digit: '5', entryDigit: '5', stake: '1.00', stopLoss: '20.00', takeProfit: '20.00', accountMode: 'demo', muted: false, martingale: false };
 
 function readSettings(): SpinSettings {
   try { return { ...defaults, ...JSON.parse(localStorage.getItem('seven7_spin_bot_settings') || '{}') }; }
@@ -169,7 +169,7 @@ export default function SpinBot() {
         if (message.msg_type === 'tick' && stageRef.current === 'search' && autoRunRef.current) {
           const tick = message.tick;
           const actualDigit = lastDigit(tick?.quote, tick?.pip_size);
-          const triggerDigit = Number(settingsRef.current.digit);
+          const triggerDigit = Number(settingsRef.current.entryDigit);
           if (actualDigit !== null && actualDigit === triggerDigit) {
             if (message.subscription?.id) ws.send(JSON.stringify({ forget: message.subscription.id }));
             searchSubscriptionRef.current = null;
@@ -461,7 +461,7 @@ export default function SpinBot() {
     if (sessionStopped || manualReviewRequired) { setError('Resolve the session risk or contract review requirement in Settings before starting.'); setSettingsOpen(true); return; }
     autoRunRef.current = true;
     stageRef.current = 'search';
-    setError(''); setResult(null); setIsSearching(true); setStatus(`SEARCHING… waiting for live Deriv digit ${settingsRef.current.digit}`);
+    setError(''); setResult(null); setIsSearching(true); setStatus(`SEARCHING… waiting for live Deriv digit ${settingsRef.current.entryDigit}`);
     socketRef.current.send(JSON.stringify({ ticks: settingsRef.current.market, subscribe: 1, req_id: ++requestIdRef.current }));
   };
   startSearchRef.current = startSearch;
@@ -494,7 +494,7 @@ export default function SpinBot() {
           <span>{isSearching ? 'SEARCHING…' : isSpinning ? 'SPINNING' : result ? (result.won ? 'WIN 🏆' : 'LOSS') : 'START'}</span>
         </button>
       </div>
-      <p className={`seven-spin__live-status ${isSearching ? 'is-searching' : ''}`} aria-live="polite">{isSearching ? `SEARCHING… waiting for Deriv digit ${settings.digit}` : status}</p>
+      <p className={`seven-spin__live-status ${isSearching ? 'is-searching' : ''}`} aria-live="polite">{isSearching ? `SEARCHING… waiting for Deriv digit ${settings.entryDigit}` : status}</p>
       {result && (
         <section className={`seven-spin__result-dashboard ${result.won ? 'is-win' : 'is-loss'}`} aria-live="polite" aria-atomic="true">
           <div className="seven-spin__result-heading">
@@ -520,7 +520,8 @@ export default function SpinBot() {
             <div className="seven-spin__settings-body">
               <label>Market<select disabled={isSearching || isSpinning} value={settings.market} onChange={event => updateSetting('market', event.target.value)}>{DEFAULT_MARKET_REGISTRY.map(market => <option key={market.symbol} value={market.symbol}>{market.label} ({market.symbol})</option>)}</select></label>
               <label>Prediction / Contract type<select disabled={isSearching || isSpinning} value={settings.prediction} onChange={event => updateSetting('prediction', event.target.value as Prediction)}><option value="">Choose prediction</option><option value="EVEN">Even</option><option value="ODD">Odd</option><option value="OVER">Over</option><option value="UNDER">Under</option><option value="RISE">Rise</option><option value="FALL">Fall</option></select></label>
-              <label>{settings.prediction === 'RISE' || settings.prediction === 'FALL' ? 'Entry trigger digit' : 'Entry trigger digit / contract barrier'}<select disabled={isSearching || isSpinning} value={settings.digit} onChange={event => updateSetting('digit', event.target.value)}>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select></label>
+              <label>Entry trigger digit<select disabled={isSearching || isSpinning} value={settings.entryDigit} onChange={event => updateSetting('entryDigit', event.target.value)}>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select></label>
+              {(settings.prediction === 'OVER' || settings.prediction === 'UNDER') && <label>Contract barrier<select disabled={isSearching || isSpinning} value={settings.digit} onChange={event => updateSetting('digit', event.target.value)}>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select></label>}
               <div className="seven-spin__fields">
                 <label>Stake amount<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} /></label>
                 <label>Stop loss<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} /></label>
@@ -535,7 +536,7 @@ export default function SpinBot() {
               <label className="seven-spin__check"><input type="checkbox" checked={settings.muted} onChange={event => updateSetting('muted', event.target.checked)} /> Mute spin and result sounds</label>
               <div className="seven-spin__account">
                 <strong>{account ? (account.account_id + ' · ' + (balance === null ? 'Balance syncing' : balance.toFixed(2) + ' ' + account.currency)) : status}</strong>
-                <span>{connected && ready ? `Connected · live entry digit ${settings.digit} · Deriv settlement confirms result` : 'Deriv connection required · live tick entry'}</span>
+                <span>{connected && ready ? `Connected · live entry digit ${settings.entryDigit} · Deriv settlement confirms result` : 'Deriv connection required · live tick entry'}</span>
                 <button type="button" onClick={authorize} disabled={connecting}>{connecting ? 'CONNECTING…' : connected ? 'REAUTHORIZE DERIV' : 'CONNECT DERIV'}</button>
               </div>
               <div className="seven-spin__risk"><span>Session P/L: {sessionNet.toFixed(2)} {account?.currency || 'USD'}</span><span>{sessionStopped ? 'Risk limit reached' : 'Stop loss and take profit pause new spins'}</span><button type="button" onClick={resetSession} disabled={manualReviewRequired || isSpinning || isSearching}>Reset session limits</button>{manualReviewRequired && <strong>Manual contract review required before resetting.</strong>}</div>
