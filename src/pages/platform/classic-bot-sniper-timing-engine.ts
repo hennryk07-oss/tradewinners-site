@@ -23,8 +23,8 @@ export class ClassicBotSniperTimingEngine {
 
   arm(signal: ClassicBotSniperSignal): boolean {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
-        !Number.isInteger(signal.target) || signal.target < 2 || signal.target > 9 ||
-        !Number.isInteger(signal.digit) || signal.digit < 2 || signal.digit > 9 ||
+        !Number.isInteger(signal.target) || signal.target < 0 || signal.target > 9 ||
+        !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
       this.signal = null;
