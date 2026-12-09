@@ -76,12 +76,12 @@ export class DigitPickerAlgorithmsEngine {
 
 /** Validates and packages each recognized live tick for the execution pipeline. */
 export class DigitProcessorEngine {
-  process(digit: number, epoch: number, fresh: boolean, pattern: { recentDigitTwoCount: number; currentRunLength: number }): ProcessedDigitTick | null {
+  process(digit: number, epoch: number, fresh: boolean, detected: boolean, pattern: { recentDigitTwoCount: number; currentRunLength: number }): ProcessedDigitTick | null {
     if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch)) return null;
     const picked = new DigitPickerAlgorithmsEngine().pick(digit);
     return {
       digit, epoch, fresh,
-      triggerReady: fresh && picked === 2,
+      triggerReady: fresh && detected && picked === 2,
       recentDigitTwoCount: pattern.recentDigitTwoCount,
       currentRunLength: pattern.currentRunLength,
     };
@@ -117,7 +117,7 @@ export class ClassicBotDigitEngines {
       ? this.patterns.observe(digit)
       : { recentDigitTwoCount: 0, currentRunLength: 0 };
     const detected = this.detection.detect(digit, epoch, fresh);
-    const processed = this.processor.process(digit, epoch, fresh && detected, pattern);
+    const processed = this.processor.process(digit, epoch, fresh, detected, pattern);
     if (!processed) return null;
     const prediction = this.ai.analyze(processed);
     return { ...processed, triggerReady: prediction.eligible };
