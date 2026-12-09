@@ -428,3 +428,10 @@
 .s7-admin-fx>div{display:grid;gap:5px}.s7-admin-fx>div strong{font-size:14px}.s7-admin-fx>div small,.s7-admin-fx form>small{font-size:11px;color:#718096}
 .s7-admin-fx form{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.s7-admin-fx label{font-size:11px;font-weight:700}.s7-admin-fx input{width:110px;padding:9px 10px;border:1px solid #d6e1e9;border-radius:8px}.s7-admin-fx button{padding:10px 14px;border:0;border-radius:8px;background:#087e68;color:#fff;font-size:11px;font-weight:800;cursor:pointer}
 @media(max-width:680px){.s7-admin-fx{align-items:stretch;flex-direction:column}.s7-admin-fx form{align-items:stretch}.s7-admin-fx form button{width:100%}}
+
+
+.s7-admin-entitlement{flex:1 1 100%;display:grid;gap:9px;padding-top:14px;border-top:1px solid #e8edf2}
+.s7-admin-entitlement>strong{font-size:13px}
+.s7-admin-entitlement form{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.s7-admin-entitlement input,.s7-admin-entitlement select{min-width:130px;max-width:100%;padding:9px 10px;border:1px solid #d6e1e9;border-radius:8px;background:#fff;color:#19334b;font-size:11px}
+@media(max-width:680px){.s7-admin-entitlement form{align-items:stretch;flex-direction:column}.s7-admin-entitlement input,.s7-admin-entitlement select{width:100%;max-width:none}}
