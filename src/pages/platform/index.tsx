@@ -39,6 +39,8 @@ const Platform = () => {
  const [isAdmin,setIsAdmin] = useState(false);
  const [pendingBot,setPendingBot] = useState<Bot|null>(null);
  const [kesPerUsd,setKesPerUsd] = useState<number|null>(null);
+ const [fxInput,setFxInput] = useState('');
+ const [fxSaveStatus,setFxSaveStatus] = useState('');
  const [checkoutPhone,setCheckoutPhone] = useState('');
  const [checkoutError,setCheckoutError] = useState('');
  const [checkoutBusy,setCheckoutBusy] = useState(false);
@@ -46,7 +48,7 @@ const Platform = () => {
  const [checkoutStatus,setCheckoutStatus] = useState('');
 
  useEffect(() => {
-  fetch('/api/bot-store/catalog',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.kes_per_usd)setKesPerUsd(Number(data.kes_per_usd));}).catch(()=>{});
+  fetch('/api/bot-store/catalog',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.kes_per_usd){setKesPerUsd(Number(data.kes_per_usd));setFxInput(String(data.kes_per_usd));}}).catch(()=>{});
   let active = true;
   fetch('/api/smart-trader/access',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(active)setIsAdmin(data?.authorized===true)}).catch(()=>{if(active)setIsAdmin(false)});
   void Promise.all(bots.filter(bot=>bot.tier==='VIP'&&bot.botKey).map(async bot=>{
@@ -75,6 +77,11 @@ const Platform = () => {
   }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
 
+ const saveFxRate=async(event:React.FormEvent)=>{
+  event.preventDefault();setFxSaveStatus('Saving…');
+  try{const r=await fetch('/api/bot-store/settings',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({kes_per_usd:Number(fxInput)})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Could not save exchange rate');setKesPerUsd(Number(data.kes_per_usd));setFxSaveStatus('Exchange rate saved.');}
+  catch(error){setFxSaveStatus(error instanceof Error?error.message:'Could not save exchange rate.');}
+ };
  const startCheckout=async(event:React.FormEvent)=>{
   event.preventDefault();if(!pendingBot?.botKey||checkoutBusy)return;
   setCheckoutBusy(true);setCheckoutError('');
@@ -113,6 +120,7 @@ const Platform = () => {
 
   <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Eight dedicated bots</b><small>Each with its own workspace</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
 
+  {isAdmin&&<section className="s7-admin-fx"><div><strong>Store checkout settings</strong><small>Set the KSh amount per US dollar used for all new M-Pesa checkouts.</small></div><form onSubmit={saveFxRate}><label htmlFor="s7-fx-rate">KSh per USD</label><input id="s7-fx-rate" type="number" min="1" max="1000" step="0.01" value={fxInput} onChange={event=>setFxInput(event.target.value)} required/><button type="submit">Save exchange rate</button><small role="status">{fxSaveStatus}</small></form></section>}
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
    <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
@@ -124,7 +132,7 @@ const Platform = () => {
    </article>)}</div>
   </section>
 
-  {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>{setPendingBot(null);setCheckoutOrderId('')}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">LIFETIME ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>One-time payment for this bot only. Other bot workspaces are purchased separately.</p><div className="s7-checkout-price"><strong>${pendingBot.priceUsd} USD</strong>{kesPerUsd? <span>Approximately KSh {Math.ceil((pendingBot.priceUsd||0)*kesPerUsd).toLocaleString('en-KE')}</span>:<span>KSh conversion will appear when the exchange rate is configured.</span>}</div>{checkoutOrderId?<div className="s7-checkout-pending" role="status"><strong>Check your phone for the M-Pesa prompt.</strong><span>Enter your M-Pesa PIN to approve. We are verifying payment securely before unlocking this bot.</span><small>Payment status: {checkoutStatus||'pending'}</small></div>:<form onSubmit={startCheckout}><label htmlFor="s7-mpesa-phone">M-Pesa phone number</label><input id="s7-mpesa-phone" type="tel" inputMode="tel" autoComplete="tel" value={checkoutPhone} onChange={event=>setCheckoutPhone(event.target.value)} placeholder="2547XXXXXXXX" required/><small>Use your Kenyan number beginning with 254.</small><button type="submit" disabled={checkoutBusy||!kesPerUsd}>{checkoutBusy?'SENDING STK PROMPT…':kesPerUsd?'PAY WITH M-PESA':'CHECKOUT NOT READY'}</button></form>}{checkoutError&&<small role="alert" className="s7-access-error">{checkoutError}</small>}<small className="s7-modal-note">Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
+  {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>{setPendingBot(null);setCheckoutOrderId('')}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">LIFETIME ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>One-time payment for this bot only. Other bot workspaces are purchased separately.</p><div className="s7-checkout-price"><strong>${pendingBot.priceUsd} USD</strong>{kesPerUsd? <span>M-Pesa amount KSh {Math.ceil((pendingBot.priceUsd||0)*kesPerUsd).toLocaleString('en-KE')}</span>:<span>KSh amount will appear once the exchange rate is configured.</span>}</div>{checkoutOrderId?<div className="s7-checkout-pending" role="status"><strong>Check your phone for the M-Pesa prompt.</strong><span>Enter your M-Pesa PIN to approve. We are verifying payment securely before unlocking this bot.</span><small>Payment status: {checkoutStatus||'pending'}</small></div>:<form onSubmit={startCheckout}><label htmlFor="s7-mpesa-phone">M-Pesa phone number</label><input id="s7-mpesa-phone" type="tel" inputMode="tel" autoComplete="tel" value={checkoutPhone} onChange={event=>setCheckoutPhone(event.target.value)} placeholder="2547XXXXXXXX" required/><small>Use your Kenyan number beginning with 254.</small><button type="submit" disabled={checkoutBusy||!kesPerUsd}>{checkoutBusy?'SENDING STK PROMPT…':kesPerUsd?'PAY WITH M-PESA':'CHECKOUT NOT READY'}</button></form>}{checkoutError&&<small role="alert" className="s7-access-error">{checkoutError}</small>}<small className="s7-modal-note">Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
 
   
   <section className="s7-christmas s7-christmas-campaign" id="christmas">
