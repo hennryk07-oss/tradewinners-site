@@ -221,7 +221,6 @@ export default function ClassicBotDashboard() {
           setRunning(false);
           setStageSafe('idle');
           stopActionTimer();
-          stopScanTimer();
           setError('');
           setStatus('Contract check complete. Previous pending display cleared. Press START to begin a fresh five-trade scan.');
         }
@@ -379,7 +378,6 @@ export default function ClassicBotDashboard() {
             return;
           }
           pendingProposalRef.current = proposal;
-          stopScanTimer();
           setStageSafe('buy');
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.setItem(lockKey + ':pending', '1');
@@ -487,7 +485,6 @@ export default function ClassicBotDashboard() {
             setStageSafe('complete');
             setAiPrediction(null);
             pendingTargetRef.current = null;
-            stopScanTimer();
             setStatus('TAKE PROFIT REACHED. Session target achieved. Press START to reset and begin a fresh session.');
           } else if (settledRef.current >= 5) {
             runningRef.current = false;
@@ -495,7 +492,6 @@ export default function ClassicBotDashboard() {
             setStageSafe('complete');
             setAiPrediction(null);
             pendingTargetRef.current = null;
-            stopScanTimer();
             setStatus('Five settled trades completed. The session limit is reached. Press START to begin a new session.');
           } else if (result === 'LOST' && runningRef.current) {
             runningRef.current = false;
@@ -503,7 +499,6 @@ export default function ClassicBotDashboard() {
             setStageSafe('idle');
             setAiPrediction(null);
             pendingTargetRef.current = null;
-            stopScanTimer();
             setStatus('LOSS-PROTECTION PAUSE: the last contract lost. Automatic trading is stopped; review the live Deriv tick and contract barrier before manually restarting.');
           } else if (runningRef.current) {
             setAiPrediction(null);
@@ -572,7 +567,6 @@ export default function ClassicBotDashboard() {
     pendingTargetRef.current = null;
     setAiPrediction(null);
     setStatus('Classic Bot is active · waiting for a fresh eligible 2–9 Match entry tick.');
-    armScanWindow();
   };
 
   const stop = () => pause('Session paused. No new trade will be started; any confirmed contract will still be monitored.');
@@ -620,7 +614,6 @@ export default function ClassicBotDashboard() {
       runningRef.current = false;
       pendingSignalRef.current = null;
       sniperTimingRef.current.clear();
-      stopScanTimer();
       stopActionTimer();
       if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
