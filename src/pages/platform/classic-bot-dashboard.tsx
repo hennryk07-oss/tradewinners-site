@@ -32,6 +32,26 @@ function playClassicWinSound(context: AudioContext | null): void {
     oscillator.stop(at + 0.23);
   });
 }
+
+function playClassicLossSound(context: AudioContext | null): void {
+  if (!context || context.state !== 'running') return;
+  const notes = [440, 349, 262];
+  const startAt = context.currentTime;
+  notes.forEach((frequency, index) => {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const at = startAt + index * 0.18;
+    oscillator.type = 'triangle';
+    oscillator.frequency.setValueAtTime(frequency, at);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.12, at + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.24);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(at);
+    oscillator.stop(at + 0.25);
+  });
+}
 export default function ClassicBotDashboard() {
   const [symbol, setSymbol] = useState('1HZ10V');
   const [stake, setStake] = useState('0.35');
@@ -494,6 +514,7 @@ export default function ClassicBotDashboard() {
           sessionNetRef.current += profit;
           setSessionNet(sessionNetRef.current);
           if (result === 'WON') playClassicWinSound(audioContextRef.current);
+          else if (result === 'LOST') playClassicLossSound(audioContextRef.current);
           if (sessionNetRef.current >= takeProfitRef.current) {
             runningRef.current = false;
             setRunning(false);
