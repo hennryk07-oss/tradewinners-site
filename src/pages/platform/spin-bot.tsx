@@ -167,6 +167,7 @@ export default function SpinBot() {
           return;
         }
         if (message.msg_type === 'tick' && stageRef.current === 'search' && autoRunRef.current) {
+          if (message.subscription?.id) searchSubscriptionRef.current = String(message.subscription.id);
           const tick = message.tick;
           const actualDigit = lastDigit(tick?.quote, tick?.pip_size);
           const triggerDigit = Number(settingsRef.current.entryDigit);
