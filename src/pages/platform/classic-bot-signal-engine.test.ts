@@ -50,7 +50,7 @@ describe('Classic Bot Digit Over 3 execution pipeline', () => {
     expect(canExecuteOver3Purchase({ ...valid, lastExecutedEpoch: signal.epoch })).toBe(false);
   });
 
-  it('accepts only a fresh Digit Over quote for barrier 3 and an entry digit 4–9', () => {
+  it('accepts only a fresh Digit Over quote for barrier 3 and an entry digit 2', () => {
     const valid = {
       proposalId: 'proposal-over-3',
       target: 3,
