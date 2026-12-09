@@ -275,7 +275,7 @@ export default function SpinBot() {
             });
           }
           const won = contract.status === 'won' || pnl > 0;
-          const digit = lastDigit(contract.exit_spot, contract.pip_size);
+          const digit = lastDigit(contract.exit_tick_display_value ?? contract.exit_spot_display_value ?? contract.exit_spot, contract.pip_size);
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
           tradeTimeoutRef.current = null;
           const nextNet = sessionNetRef.current + pnl;
@@ -494,6 +494,7 @@ export default function SpinBot() {
           <span>{isSearching ? 'SEARCHING…' : isSpinning ? 'SPINNING' : result ? (result.won ? 'WIN 🏆' : 'LOSS') : 'START'}</span>
         </button>
       </div>
+      <p className={`seven-spin__live-status ${isSearching ? 'is-searching' : ''}`} aria-live="polite">{isSearching ? `SEARCHING… waiting for Deriv digit ${settings.digit}` : status}</p>
       {result && (
         <section className={`seven-spin__result-dashboard ${result.won ? 'is-win' : 'is-loss'}`} aria-live="polite" aria-atomic="true">
           <div className="seven-spin__result-heading">
@@ -517,9 +518,9 @@ export default function SpinBot() {
           <section className="seven-spin__settings" role="dialog" aria-modal="true" aria-labelledby="seven-spin-settings-title">
             <header><h2 id="seven-spin-settings-title">Spin Bot Settings</h2><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></header>
             <div className="seven-spin__settings-body">
-              <label>Market<select value={settings.market} onChange={event => updateSetting('market', event.target.value)}>{DEFAULT_MARKET_REGISTRY.map(market => <option key={market.symbol} value={market.symbol}>{market.label} ({market.symbol})</option>)}</select></label>
-              <label>Prediction / Contract type<select value={settings.prediction} onChange={event => updateSetting('prediction', event.target.value as Prediction)}><option value="">Choose prediction</option><option value="EVEN">Even</option><option value="ODD">Odd</option><option value="OVER">Over</option><option value="UNDER">Under</option><option value="RISE">Rise</option><option value="FALL">Fall</option></select></label>
-              <label>{settings.prediction === 'RISE' || settings.prediction === 'FALL' ? 'Wheel highlight digit' : 'Prediction digit / barrier'}<select value={settings.digit} onChange={event => updateSetting('digit', event.target.value)}>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select></label>
+              <label>Market<select disabled={isSearching || isSpinning} value={settings.market} onChange={event => updateSetting('market', event.target.value)}>{DEFAULT_MARKET_REGISTRY.map(market => <option key={market.symbol} value={market.symbol}>{market.label} ({market.symbol})</option>)}</select></label>
+              <label>Prediction / Contract type<select disabled={isSearching || isSpinning} value={settings.prediction} onChange={event => updateSetting('prediction', event.target.value as Prediction)}><option value="">Choose prediction</option><option value="EVEN">Even</option><option value="ODD">Odd</option><option value="OVER">Over</option><option value="UNDER">Under</option><option value="RISE">Rise</option><option value="FALL">Fall</option></select></label>
+              <label>{settings.prediction === 'RISE' || settings.prediction === 'FALL' ? 'Entry trigger digit' : 'Entry trigger digit / contract barrier'}<select disabled={isSearching || isSpinning} value={settings.digit} onChange={event => updateSetting('digit', event.target.value)}>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select></label>
               <div className="seven-spin__fields">
                 <label>Stake amount<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} /></label>
                 <label>Stop loss<input type="number" min="0.01" step="0.01" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} /></label>
