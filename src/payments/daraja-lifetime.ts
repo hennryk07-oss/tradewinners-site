@@ -46,9 +46,9 @@ export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|
  }
  const origin=r.headers.get('Origin');if((origin&&origin!==u.origin)||(r.method!=='GET'&&origin!==u.origin))return json({error:'Invalid request origin.'},403);
  if(u.pathname==='/api/bot-store/catalog'&&r.method==='GET'){
-  const customerId=customer(r);let settings=await e.TRADING_DB.prepare('SELECT kes_per_usd FROM seven7_payment_settings WHERE id=1').first<{kes_per_usd:number}>();
-  const entitlements=customerId?await e.TRADING_DB.prepare('SELECT bot_key FROM seven7_bot_entitlements WHERE customer_id=? AND revoked_at IS NULL').bind(customerId).all<{bot_key:string}>():{results:[]};
-  return json({prices:PRICES,customer_id:customerId,kes_per_usd:settings?.kes_per_usd??null,entitlements:(entitlements.results||[]).map(x=>x.bot_key),customer_ready:!!customerId,daraja_configured:darajaConfigured(e)},200,customerId?{}:{'set-cookie':'s7_customer_id='+newId()+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000'});
+  const existingCustomerId=customer(r),customerId=existingCustomerId||newId();let settings=await e.TRADING_DB.prepare('SELECT kes_per_usd FROM seven7_payment_settings WHERE id=1').first<{kes_per_usd:number}>();
+  const entitlements=await e.TRADING_DB.prepare('SELECT bot_key FROM seven7_bot_entitlements WHERE customer_id=? AND revoked_at IS NULL').bind(customerId).all<{bot_key:string}>();
+  return json({prices:PRICES,customer_id:customerId,kes_per_usd:settings?.kes_per_usd??null,entitlements:(entitlements.results||[]).map(x=>x.bot_key),customer_ready:true,daraja_configured:darajaConfigured(e)},200,existingCustomerId?{}:{'set-cookie':'s7_customer_id='+customerId+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000'});
  }
  if(u.pathname==='/api/bot-store/settings'&&r.method==='POST'){
   if(!owner(r,e))return json({error:'Administrator access required.'},401);
