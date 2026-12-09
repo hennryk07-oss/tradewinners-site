@@ -505,7 +505,7 @@ export default function ClassicBotDashboard() {
             pendingTargetRef.current = null;
             setStageSafe('scanning');
             setStatus('Trade ' + settledRef.current + '/5 settled. Classic Bot remains armed for the next fresh eligible 2–9 Match signal.');
-                  } else {
+          } else {
             setStageSafe('idle');
             setStatus('Trade settled. Session is paused; press Start to continue.');
           }
