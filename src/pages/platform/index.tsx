@@ -37,7 +37,6 @@ const Platform = () => {
   return ()=>window.clearInterval(timer);
  },[]);
  const [isAdmin,setIsAdmin] = useState(false);
- const [authorizedBots,setAuthorizedBots] = useState<string[]>([]);
  const [pendingBot,setPendingBot] = useState<Bot|null>(null);
  const [kesPerUsd,setKesPerUsd] = useState<number|null>(null);
  const [checkoutPhone,setCheckoutPhone] = useState('');
@@ -51,7 +50,7 @@ const Platform = () => {
   let active = true;
   fetch('/api/smart-trader/access',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(active)setIsAdmin(data?.authorized===true)}).catch(()=>{if(active)setIsAdmin(false)});
   void Promise.all(bots.filter(bot=>bot.tier==='VIP'&&bot.botKey).map(async bot=>{
-   try { const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey||''),{credentials:'same-origin',cache:'no-store'}); const data=r.ok?await r.json():null; if(active&&data?.authorized)setAuthorizedBots(current=>current.includes(bot.title)?current:[...current,bot.title]); } catch { /* Server verification remains authoritative. */ }
+   try { const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey||''),{credentials:'same-origin',cache:'no-store'}); const data=r.ok?await r.json():null; if(active&&data?.authorized){/* Workspace access is verified again on navigation. */} } catch { /* Server verification remains authoritative. */ }
   }));
   return ()=>{active=false};
  },[]);
@@ -61,7 +60,7 @@ const Platform = () => {
   if(!checkoutOrderId)return;
   let active=true;
   const check=async()=>{
-   try{const r=await fetch('/api/bot-store/order?id='+encodeURIComponent(checkoutOrderId),{credentials:'same-origin',cache:'no-store'});const data=await r.json();if(!active)return;setCheckoutStatus(data.status||'pending');if(data.status==='paid'&&pendingBot){const selected=pendingBot;setAuthorizedBots(current=>current.includes(selected.title)?current:[...current,selected.title]);setPendingBot(null);setCheckoutOrderId('');window.location.assign(selected.href);}else if(data.status==='failed'){setCheckoutError('Payment was not completed. You can try again.');setCheckoutOrderId('');}}catch{/* keep polling while the order is pending */}
+   try{const r=await fetch('/api/bot-store/order?id='+encodeURIComponent(checkoutOrderId),{credentials:'same-origin',cache:'no-store'});const data=await r.json();if(!active)return;setCheckoutStatus(data.status||'pending');if(data.status==='paid'&&pendingBot){const selected=pendingBot;setPendingBot(null);setCheckoutOrderId('');window.location.assign(selected.href);}else if(data.status==='failed'){setCheckoutError('Payment was not completed. You can try again.');setCheckoutOrderId('');}}catch{/* keep polling while the order is pending */}
   };
   void check();const timer=window.setInterval(check,4000);return()=>{active=false;window.clearInterval(timer)};
  },[checkoutOrderId,pendingBot]);
@@ -71,7 +70,7 @@ const Platform = () => {
   try{
    const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey),{credentials:'same-origin',cache:'no-store'});
    const data=r.ok?await r.json():null;
-   if(data?.authorized){setAuthorizedBots(current=>current.includes(bot.title)?current:[...current,bot.title]);window.location.assign(bot.href);return;}
+   if(data?.authorized){window.location.assign(bot.href);return;}
    setPendingBot(bot);setCheckoutPhone('');setCheckoutError('');setCheckoutOrderId('');setCheckoutStatus('');
   }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
