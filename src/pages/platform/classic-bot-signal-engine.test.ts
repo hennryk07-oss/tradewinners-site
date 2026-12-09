@@ -13,7 +13,7 @@ const qualifyingHistory: number[] = [];
 for (let index = 0; index < 40; index += 1) qualifyingHistory.push(7, 5, 2);
 qualifyingHistory.push(7);
 
-describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
+describe('Classic Bot 0–9 Digit Match execution pipeline', () => {
   it('uses Deriv tick precision or the cached history precision without guessing', () => {
     expect(resolveTickPipSize(3, 2)).toBe(3);
     expect(resolveTickPipSize(undefined, 2)).toBe(2);
@@ -29,9 +29,9 @@ describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
     expect(recognizeLastDigit(123.45, -1)).toBeNull();
   });
 
-  it('permits only match targets 2 through 9', () => {
-    for (const digit of [2, 3, 4, 5, 6, 7, 8, 9]) expect(isMatchDigit(digit)).toBe(true);
-    for (const digit of [0, 1, 10, -1, null, undefined]) expect(isMatchDigit(digit)).toBe(false);
+  it('permits every match target from 0 through 9', () => {
+    for (const digit of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(isMatchDigit(digit)).toBe(true);
+    for (const digit of [10, -1, null, undefined]) expect(isMatchDigit(digit)).toBe(false);
   });
 
   it('selects the strongest qualified next-digit target from the current live-digit context', () => {
@@ -45,17 +45,19 @@ describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
     expect(prediction?.lowerBound).toBeGreaterThan(0.125);
   });
 
-  it('rejects 0 and 1 as live contexts and never selects them as targets', () => {
-    expect(predictMatchDigit([...qualifyingHistory.slice(0, -1), 0])).toBeNull();
-    expect(predictMatchDigit([...qualifyingHistory.slice(0, -1), 1])).toBeNull();
-    expect(createMatchExecutionSignal(0, 1_700_000_000, qualifyingHistory)).toBeNull();
-    expect(createMatchExecutionSignal(1, 1_700_000_000, qualifyingHistory)).toBeNull();
+  it('accepts 0 and 1 as live contexts and match barriers', () => {
+    const historyForZero = Array.from({ length: 30 }, () => [0, 3, 4]).flat().concat(0);
+    const historyForOne = Array.from({ length: 30 }, () => [1, 6, 2]).flat().concat(1);
+    expect(predictMatchDigit(historyForZero)?.target).toBe(3);
+    expect(predictMatchDigit(historyForOne)?.target).toBe(6);
+    expect(createMatchExecutionSignal(0, 1_700_000_000, historyForZero)).not.toBeNull();
+    expect(createMatchExecutionSignal(1, 1_700_000_000, historyForOne)).not.toBeNull();
   });
 
   it('does not create a signal when history is insufficient or eligible transitions are absent', () => {
     expect(predictMatchDigit([7, 5, 2, 7])).toBeNull();
-    const noEligibleTransitions = Array.from({ length: 60 }, () => [7, 0, 2, 3]).flat().concat(7);
-    expect(predictMatchDigit(noEligibleTransitions)).toBeNull();
+    const insufficientContext = Array.from({ length: 60 }, (_, index) => index % 10);
+    expect(predictMatchDigit(insufficientContext)).toBeNull();
   });
 
   it('creates a fresh Digit Match signal with a specific AI-selected target', () => {
@@ -101,8 +103,9 @@ describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
       balance: 20,
     };
     expect(validateMatchProposal(valid)).toBe(true);
-    expect(validateMatchProposal({ ...valid, target: 1, barrier: 1 })).toBe(false);
-    expect(validateMatchProposal({ ...valid, target: 0, barrier: 0 })).toBe(false);
+    expect(validateMatchProposal({ ...valid, target: 10, barrier: 10 })).toBe(false);
+    expect(validateMatchProposal({ ...valid, target: 0, barrier: 0 })).toBe(true);
+    expect(validateMatchProposal({ ...valid, target: 1, barrier: 1 })).toBe(true);
     expect(validateMatchProposal({ ...valid, barrier: 4 })).toBe(false);
     expect(validateMatchProposal({ ...valid, contractType: 'DIGITODD' })).toBe(false);
     expect(validateMatchProposal({ ...valid, latestDigit: 1 })).toBe(false);
@@ -120,8 +123,9 @@ describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
       hasProposal: true,
     };
     expect(isValidMatchBuyConfirmation(valid)).toBe(true);
-    expect(isValidMatchBuyConfirmation({ ...valid, target: 1 })).toBe(false);
-    expect(isValidMatchBuyConfirmation({ ...valid, signalDigit: 0 })).toBe(false);
+    expect(isValidMatchBuyConfirmation({ ...valid, target: 0 })).toBe(true);
+    expect(isValidMatchBuyConfirmation({ ...valid, signalDigit: 0 })).toBe(true);
+    expect(isValidMatchBuyConfirmation({ ...valid, target: 10 })).toBe(false);
     expect(isValidMatchBuyConfirmation({ ...valid, contractType: 'DIGITODD' })).toBe(false);
     expect(isValidMatchBuyConfirmation({ ...valid, hasProposal: false })).toBe(false);
     expect(isValidMatchBuyConfirmation({ ...valid, contractId: 0 })).toBe(false);
