@@ -24,24 +24,25 @@ describe('Classic Bot Digit Over 3 execution pipeline', () => {
     expect(recognizeLastDigit(123.45, -1)).toBeNull();
   });
 
-  it('qualifies only trigger digits 4 through 9', () => {
-    for (const digit of [4, 5, 6, 7, 8, 9]) expect(isOver3TriggerDigit(digit)).toBe(true);
-    for (const digit of [0, 1, 2, 3, 10, -1, null, undefined]) expect(isOver3TriggerDigit(digit)).toBe(false);
+  it('qualifies only trigger digit 2', () => {
+    expect(isOver3TriggerDigit(2)).toBe(true);
+    for (const digit of [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, -1, null, undefined]) expect(isOver3TriggerDigit(digit)).toBe(false);
   });
 
   it('creates a fixed barrier-3 Digit Over signal from a qualifying fresh tick', () => {
-    for (const digit of [4, 5, 6, 7, 8, 9]) {
+    for (const digit of [2]) {
       expect(createOver3ExecutionSignal(digit, 1_800_000_000)).toEqual({
         digit, epoch: 1_800_000_000, contractType: 'DIGITOVER', target: 3,
       });
     }
     expect(createOver3ExecutionSignal(3, 1_800_000_000)).toBeNull();
+    expect(createOver3ExecutionSignal(7, 1_800_000_000)).toBeNull();
     expect(createOver3ExecutionSignal(9, 0)).toBeNull();
   });
 
   it('rechecks the exact qualifying tick and prevents duplicate epoch purchases', () => {
-    const signal = createOver3ExecutionSignal(7, 1_800_000_000)!;
-    const valid = { signal, latestDigit: 7, latestEpoch: signal.epoch, lastExecutedEpoch: null };
+    const signal = createOver3ExecutionSignal(2, 1_800_000_000)!;
+    const valid = { signal, latestDigit: 2, latestEpoch: signal.epoch, lastExecutedEpoch: null };
     expect(canExecuteOver3Purchase(valid)).toBe(true);
     expect(canExecuteOver3Purchase({ ...valid, latestDigit: 3 })).toBe(false);
     expect(canExecuteOver3Purchase({ ...valid, latestDigit: 8 })).toBe(false);
@@ -49,7 +50,7 @@ describe('Classic Bot Digit Over 3 execution pipeline', () => {
     expect(canExecuteOver3Purchase({ ...valid, lastExecutedEpoch: signal.epoch })).toBe(false);
   });
 
-  it('accepts only a fresh Digit Over quote for barrier 3 and an entry digit 4–9', () => {
+  it('accepts only a fresh Digit Over quote for barrier 3 and an entry digit 2', () => {
     const valid = {
       proposalId: 'proposal-over-3',
       target: 3,
@@ -57,8 +58,8 @@ describe('Classic Bot Digit Over 3 execution pipeline', () => {
       contractType: 'DIGITOVER',
       symbol: '1HZ10V',
       expectedSymbol: '1HZ10V',
-      signalDigit: 7,
-      latestDigit: 7,
+      signalDigit: 2,
+      latestDigit: 2,
       latestEpoch: 1_800_000_000,
       signalEpoch: 1_800_000_000,
       responseAgeMs: 120,
@@ -83,7 +84,7 @@ describe('Classic Bot Digit Over 3 execution pipeline', () => {
     const valid = {
       contractId: 123456,
       target: 3,
-      signalDigit: 7,
+      signalDigit: 2,
       contractType: 'DIGITOVER',
       hasProposal: true,
       barrier: 3,

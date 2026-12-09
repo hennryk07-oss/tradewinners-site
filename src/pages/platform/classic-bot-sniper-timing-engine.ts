@@ -20,7 +20,7 @@ export class ClassicBotSniperTimingEngine {
   arm(signal: ClassicBotSniperSignal): boolean {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
         signal.target !== 3 ||
-        !Number.isInteger(signal.digit) || signal.digit < 4 || signal.digit > 9 ||
+        !Number.isInteger(signal.digit) || signal.digit !== 2 ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
       this.signal = null;
@@ -52,9 +52,9 @@ export class ClassicBotSniperTimingEngine {
         input.digit !== signal.digit || input.epoch !== signal.epoch) {
       return reject('The proposal no longer matches the frozen Over 3 signal.');
     }
-    if (input.latestDigit === null || input.latestDigit !== signal.digit || input.latestDigit < 4 || input.latestDigit > 9 ||
+    if (input.latestDigit === null || input.latestDigit !== signal.digit || input.latestDigit !== 2 ||
         input.latestEpoch !== signal.epoch) {
-      return reject('The qualifying 4–9 live tick is no longer current.');
+      return reject('The qualifying 2 live tick is no longer current.');
     }
     if (!Number.isFinite(proposalLatencyMs) || proposalLatencyMs < 0 ||
         proposalLatencyMs > (input.maxProposalLatencyMs ?? 1500)) {
@@ -78,7 +78,7 @@ export class ClassicBotSniperTimingEngine {
     const signal = this.signal;
     if (!signal || input.symbol !== signal.symbol || input.target !== 3 ||
         input.target !== signal.target || input.digit !== signal.digit ||
-        input.digit < 4 || input.digit > 9 || input.epoch !== signal.epoch ||
+        input.digit !== 2 || input.epoch !== signal.epoch ||
         input.contractType !== 'DIGITOVER') return false;
     if (input.barrier !== undefined && input.barrier !== null && String(input.barrier) !== '3') return false;
     return true;
