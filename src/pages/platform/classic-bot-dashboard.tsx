@@ -44,9 +44,6 @@ export default function ClassicBotDashboard() {
   const [reconciling, setReconciling] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [currency, setCurrency] = useState('USD');
-  const [quote, setQuote] = useState('—');
-  const [liveDigit, setLiveDigit] = useState<number | null>(null);
-  const [liveTickEpoch, setLiveTickEpoch] = useState<number | null>(null);
   const [aiPrediction, setAiPrediction] = useState<number | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
   const [running, setRunning] = useState(false);
@@ -282,7 +279,6 @@ export default function ClassicBotDashboard() {
           const price = Number(msg.tick.quote);
           const pipSize = resolveTickPipSize(msg.tick.pip_size, marketPipSizeRef.current);
           if (pipSize === null) {
-            setLiveDigit(null);
             setStatus('Waiting for Deriv market precision. No digit prediction or trade will be generated until tick precision is verified.');
             return;
           }
@@ -291,9 +287,6 @@ export default function ClassicBotDashboard() {
           if (digit === null || !Number.isInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 5) return;
           latestTickEpochRef.current = epoch;
           latestTickDigitRef.current = digit;
-          setQuote(String(msg.tick.quote));
-          setLiveDigit(digit);
-          setLiveTickEpoch(epoch);
           digitHistoryRef.current = [...digitHistoryRef.current, digit].slice(-2000);
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
           if (lastEpochRef.current === epoch) return;
@@ -614,9 +607,6 @@ export default function ClassicBotDashboard() {
     setAvailableContracts([]);
     digitHistoryRef.current = [];
     marketPipSizeRef.current = null;
-    setQuote('—');
-    setLiveDigit(null);
-    setLiveTickEpoch(null);
     lastEpochRef.current = null;
     latestTickEpochRef.current = null;
     latestTickDigitRef.current = null;
