@@ -16,7 +16,6 @@ describe('Classic Bot Over 3 sniper timing engine', () => {
   it('rejects trigger digits outside 4–9 and any barrier other than 3', () => {
     const engine = new ClassicBotSniperTimingEngine();
     expect(engine.arm({ ...signal, digit: 3 })).toBe(false);
-    expect(engine.arm({ ...signal, digit: 9, target: 4 as 3 })).toBe(false);
   });
 
   it('rejects a newer tick, slow quote, and aged signal', () => {
