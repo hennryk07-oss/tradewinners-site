@@ -37,6 +37,10 @@ const Platform = () => {
   return ()=>window.clearInterval(timer);
  },[]);
  const [isAdmin,setIsAdmin] = useState(false);
+ const [ownerLoginOpen,setOwnerLoginOpen] = useState(false);
+ const [ownerCode,setOwnerCode] = useState('');
+ const [ownerLoginBusy,setOwnerLoginBusy] = useState(false);
+ const [ownerLoginError,setOwnerLoginError] = useState('');
  const [pendingBot,setPendingBot] = useState<Bot|null>(null);
  const [kesPerUsd,setKesPerUsd] = useState<number|null>(null);
  const [darajaReady,setDarajaReady] = useState(false);
@@ -83,6 +87,17 @@ const Platform = () => {
   }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
 
+ const submitOwnerLogin=async(event:React.FormEvent)=>{
+  event.preventDefault();if(ownerLoginBusy)return;
+  setOwnerLoginBusy(true);setOwnerLoginError('');
+  try{
+   const r=await fetch('/api/smart-trader/access',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({code:ownerCode})});
+   const data=await r.json().catch(()=>({}));
+   if(!r.ok||data?.authorized!==true)throw new Error(data.error||'Owner sign-in failed. Check the access code.');
+   setIsAdmin(true);setOwnerLoginOpen(false);setOwnerCode('');setOwnerLoginError('');
+  }catch(error){setOwnerLoginError(error instanceof Error?error.message:'Owner sign-in failed.');}
+  finally{setOwnerLoginBusy(false);}
+ };
  const saveFxRate=async(event:React.FormEvent)=>{
   event.preventDefault();setFxSaveStatus('Saving…');
   try{const r=await fetch('/api/bot-store/settings',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({kes_per_usd:Number(fxInput)})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Could not save exchange rate');setKesPerUsd(Number(data.kes_per_usd));setFxSaveStatus('Exchange rate saved.');}
@@ -118,7 +133,7 @@ const Platform = () => {
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
    <button className="s7-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span aria-hidden="true">🛖</span></button>
-   <nav className={'s7-nav '+(menuOpen?'is-open':'')} aria-label="Main navigation"><a href="#home" onClick={()=>setMenuOpen(false)}>Home</a><a href="#bots" onClick={()=>setMenuOpen(false)}>Trading bots</a><a href="#christmas" onClick={()=>setMenuOpen(false)}>Christmas offers</a><a href="#support" onClick={()=>setMenuOpen(false)}>Support</a><Link to="/funds" onClick={()=>setMenuOpen(false)}>Funds history</Link>{isAdmin&&<Link to="/smart-trader-admin" onClick={()=>setMenuOpen(false)}>Admin centre</Link>}</nav>
+   <nav className={'s7-nav '+(menuOpen?'is-open':'')} aria-label="Main navigation"><a href="#home" onClick={()=>setMenuOpen(false)}>Home</a><a href="#bots" onClick={()=>setMenuOpen(false)}>Trading bots</a><a href="#christmas" onClick={()=>setMenuOpen(false)}>Christmas offers</a><a href="#support" onClick={()=>setMenuOpen(false)}>Support</a><Link to="/funds" onClick={()=>setMenuOpen(false)}>Funds history</Link>{isAdmin?<Link to="/smart-trader-admin" onClick={()=>setMenuOpen(false)}>Admin centre</Link>:<button type="button" className="s7-nav-owner" onClick={()=>{setOwnerLoginError('');setOwnerLoginOpen(true);setMenuOpen(false);}}>Owner sign in</button>}</nav>
    <a className="s7-header-cta" href="#bots">Explore bots <span>↗</span></a>
   </header>
 
@@ -142,6 +157,8 @@ const Platform = () => {
     <button type="button" className="s7-start-button" onClick={()=>void openBot(bot)}><span>{bot.priceUsd===null?'Start Free Bot':`Access · ${bot.priceUsd} USD`}</span><b>↗</b></button>
    </article>)}</div>
   </section>
+
+  {ownerLoginOpen&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-owner-title"><button type="button" className="s7-modal-close" onClick={()=>{setOwnerLoginOpen(false);setOwnerCode('');setOwnerLoginError('');}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">SEVEN 7 · ADMINISTRATOR</p><h2 id="s7-owner-title">Owner sign in</h2><p>Enter the private owner access code to configure M-Pesa checkout and manage customer bot access.</p><form onSubmit={submitOwnerLogin}><label htmlFor="s7-owner-code">Owner access code</label><input id="s7-owner-code" type="password" autoComplete="current-password" value={ownerCode} onChange={event=>setOwnerCode(event.target.value)} required/><button type="submit" disabled={ownerLoginBusy||!ownerCode.trim()}>{ownerLoginBusy?'VERIFYING…':'SIGN IN'}</button></form>{ownerLoginError&&<small role="alert" className="s7-access-error">{ownerLoginError}</small>}<small className="s7-modal-note">Never share this code with customers or send it in chat.</small></section></div>}
 
   {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>{setPendingBot(null);setCheckoutOrderId('')}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">LIFETIME ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>One-time payment for this bot only. Other bot workspaces are purchased separately.</p><div className="s7-checkout-price"><strong>${pendingBot.priceUsd} USD</strong>{kesPerUsd? <span>M-Pesa amount KSh {Math.ceil((pendingBot.priceUsd||0)*kesPerUsd).toLocaleString('en-KE')}</span>:<span>KSh amount will appear once the exchange rate is configured.</span>}</div>{checkoutOrderId?<div className="s7-checkout-pending" role="status"><strong>Check your phone for the M-Pesa prompt.</strong><span>Enter your M-Pesa PIN to approve. We are verifying payment securely before unlocking this bot.</span><small>Payment status: {checkoutStatus||'pending'}</small></div>:<form onSubmit={startCheckout}><label htmlFor="s7-mpesa-phone">M-Pesa phone number</label><input id="s7-mpesa-phone" type="tel" inputMode="tel" autoComplete="tel" value={checkoutPhone} onChange={event=>setCheckoutPhone(event.target.value)} placeholder="2547XXXXXXXX" required/><small>Use your Kenyan number beginning with 254.</small><button type="submit" disabled={checkoutBusy||!kesPerUsd||!darajaReady}>{checkoutBusy?'SENDING STK PROMPT…':!kesPerUsd?'EXCHANGE RATE NOT SET':!darajaReady?'M-PESA SETUP PENDING':'PAY WITH M-PESA'}</button></form>}{checkoutError&&<small role="alert" className="s7-access-error">{checkoutError}</small>}<small className="s7-modal-note">Customer reference: {storeCustomerId||'Loading…'}. Keep this reference for access recovery. Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
 
