@@ -39,13 +39,15 @@ const Platform = () => {
  const [isAdmin,setIsAdmin] = useState(false);
  const [authorizedBots,setAuthorizedBots] = useState<string[]>([]);
  const [pendingBot,setPendingBot] = useState<Bot|null>(null);
- const [accessCode,setAccessCode] = useState('');
- const [accessError,setAccessError] = useState('');
- const [accessBusy,setAccessBusy] = useState(false);
- const [failedAttempts,setFailedAttempts] = useState(0);
- const [accessLocked,setAccessLocked] = useState(false);
+ const [kesPerUsd,setKesPerUsd] = useState<number|null>(null);
+ const [checkoutPhone,setCheckoutPhone] = useState('');
+ const [checkoutError,setCheckoutError] = useState('');
+ const [checkoutBusy,setCheckoutBusy] = useState(false);
+ const [checkoutOrderId,setCheckoutOrderId] = useState('');
+ const [checkoutStatus,setCheckoutStatus] = useState('');
 
  useEffect(() => {
+  fetch('/api/bot-store/catalog',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.kes_per_usd)setKesPerUsd(Number(data.kes_per_usd));}).catch(()=>{});
   let active = true;
   fetch('/api/smart-trader/access',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(active)setIsAdmin(data?.authorized===true)}).catch(()=>{if(active)setIsAdmin(false)});
   void Promise.all(bots.filter(bot=>bot.tier==='VIP'&&bot.botKey).map(async bot=>{
@@ -54,34 +56,37 @@ const Platform = () => {
   return ()=>{active=false};
  },[]);
 
+
  useEffect(()=>{
-  const requested=new URLSearchParams(window.location.search).get('vip');
-  const selected=bots.find(bot=>bot.botKey===requested);
-  if(!selected)return;
-  setPendingBot(selected);
-  fetch('/api/vip-bots/access?bot='+encodeURIComponent(selected.botKey||''),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(data=>{setFailedAttempts(data.attemptsUsed||0);setAccessLocked(data.locked===true)}).catch(()=>{});
- },[]);
+  if(!checkoutOrderId)return;
+  let active=true;
+  const check=async()=>{
+   try{const r=await fetch('/api/bot-store/order?id='+encodeURIComponent(checkoutOrderId),{credentials:'same-origin',cache:'no-store'});const data=await r.json();if(!active)return;setCheckoutStatus(data.status||'pending');if(data.status==='paid'&&pendingBot){const selected=pendingBot;setAuthorizedBots(current=>current.includes(selected.title)?current:[...current,selected.title]);setPendingBot(null);setCheckoutOrderId('');window.location.assign(selected.href);}else if(data.status==='failed'){setCheckoutError('Payment was not completed. You can try again.');setCheckoutOrderId('');}}catch{/* keep polling while the order is pending */}
+  };
+  void check();const timer=window.setInterval(check,4000);return()=>{active=false;window.clearInterval(timer)};
+ },[checkoutOrderId,pendingBot]);
 
  const openBot=async(bot:Bot)=>{
-  if(bot.tier==='FREE'||!bot.botKey){window.location.assign(bot.href);return;}
-  try {
+  if(bot.priceUsd===null||!bot.botKey){window.location.assign(bot.href);return;}
+  try{
    const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey),{credentials:'same-origin',cache:'no-store'});
    const data=r.ok?await r.json():null;
    if(data?.authorized){setAuthorizedBots(current=>current.includes(bot.title)?current:[...current,bot.title]);window.location.assign(bot.href);return;}
-   setPendingBot(bot);setAccessCode('');setAccessError('');setFailedAttempts(data?.attemptsUsed||0);setAccessLocked(data?.locked===true);
-  } catch {setPendingBot(bot);setAccessError('Could not verify VIP access. Please try again.');}
+   setPendingBot(bot);setCheckoutPhone('');setCheckoutError('');setCheckoutOrderId('');setCheckoutStatus('');
+  }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
 
- const redeemBotCode=async(event:React.FormEvent)=>{
-  event.preventDefault();if(!pendingBot?.botKey||accessLocked)return;
-  setAccessBusy(true);setAccessError('');
-  try {
-   const r=await fetch('/api/vip-bots/access',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'redeem',bot:pendingBot.botKey,code:accessCode.trim()})});
+ const startCheckout=async(event:React.FormEvent)=>{
+  event.preventDefault();if(!pendingBot?.botKey||checkoutBusy)return;
+  setCheckoutBusy(true);setCheckoutError('');
+  try{
+   const r=await fetch('/api/bot-store/checkout',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({bot:pendingBot.botKey,phone:checkoutPhone})});
    const data=await r.json().catch(()=>({}));
-   if(!r.ok){setFailedAttempts(data.attemptsUsed||failedAttempts);setAccessLocked(data.locked===true);throw new Error(data.error||'This code could not unlock the selected bot.');}
-   const selected=pendingBot;setAuthorizedBots(current=>current.includes(selected.title)?current:[...current,selected.title]);setPendingBot(null);setAccessCode('');window.location.assign(selected.href);
-  } catch(error){setAccessError(error instanceof Error?error.message:'Code verification failed.');}
-  finally{setAccessBusy(false);}
+   if(!r.ok)throw new Error(data.error||'Could not start M-Pesa checkout.');
+   if(data.authorized){window.location.assign(pendingBot.href);return;}
+   setCheckoutOrderId(data.order_id);setCheckoutStatus('pending');
+  }catch(error){setCheckoutError(error instanceof Error?error.message:'Checkout failed.');}
+  finally{setCheckoutBusy(false);}
  };
 
  return <main className="s7-home" id="home">
@@ -120,7 +125,7 @@ const Platform = () => {
    </article>)}</div>
   </section>
 
-  {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>setPendingBot(null)} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">PRIVATE VIP ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>Enter the unique access code issued for this bot. Codes for other bots will not work here.</p><form onSubmit={redeemBotCode}><label htmlFor="s7-vip-code">Bot access code</label><input id="s7-vip-code" type="password" autoComplete="off" value={accessCode} onChange={event=>setAccessCode(event.target.value)} placeholder="Enter your private code" required minLength={20} disabled={accessLocked}/><small className="s7-attempts">🔒 {Math.max(0,3-failedAttempts)} of 3 attempts remaining</small>{accessError&&<small role="alert" className="s7-access-error">{accessError}</small>}{accessLocked&&<p className="s7-access-error" role="alert">You have exceeded 3 attempts. Please contact Customer Care to restore access.</p>}<button type="submit" disabled={accessBusy||accessLocked}>{accessBusy?'VERIFYING CODE…':accessLocked?'ACCESS LOCKED':'UNLOCK AND START BOT'}</button></form><small className="s7-modal-note">Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
+  {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>{setPendingBot(null);setCheckoutOrderId('')}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">LIFETIME ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>One-time payment for this bot only. Other bot workspaces are purchased separately.</p><div className="s7-checkout-price"><strong>${pendingBot.priceUsd} USD</strong>{kesPerUsd? <span>Approximately KSh {Math.ceil((pendingBot.priceUsd||0)*kesPerUsd).toLocaleString('en-KE')}</span>:<span>KSh conversion will appear when the exchange rate is configured.</span>}</div>{checkoutOrderId?<div className="s7-checkout-pending" role="status"><strong>Check your phone for the M-Pesa prompt.</strong><span>Enter your M-Pesa PIN to approve. We are verifying payment securely before unlocking this bot.</span><small>Payment status: {checkoutStatus||'pending'}</small></div>:<form onSubmit={startCheckout}><label htmlFor="s7-mpesa-phone">M-Pesa phone number</label><input id="s7-mpesa-phone" type="tel" inputMode="tel" autoComplete="tel" value={checkoutPhone} onChange={event=>setCheckoutPhone(event.target.value)} placeholder="2547XXXXXXXX" required/><small>Use your Kenyan number beginning with 254.</small><button type="submit" disabled={checkoutBusy||!kesPerUsd}>{checkoutBusy?'SENDING STK PROMPT…':kesPerUsd?'PAY WITH M-PESA':'CHECKOUT NOT READY'}</button></form>}{checkoutError&&<small role="alert" className="s7-access-error">{checkoutError}</small>}<small className="s7-modal-note">Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
 
   
   <section className="s7-christmas s7-christmas-campaign" id="christmas">
