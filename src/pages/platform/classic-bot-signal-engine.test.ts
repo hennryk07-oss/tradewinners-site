@@ -1,16 +1,18 @@
 import {
-  analyzeOddContractTarget,
-  canExecuteOddPurchase,
-  createOddExecutionSignal,
-  isOddDigit,
-  isValidOddBuyConfirmation,
+  canExecuteMatchPurchase,
+  createMatchExecutionSignal,
+  isMatchDigit,
+  isValidMatchBuyConfirmation,
+  predictMatchDigit,
   recognizeLastDigit,
-  validateOddProposal,
+  validateMatchProposal,
 } from './classic-bot-signal-engine';
 
-const qualifyingHistory = Array.from({ length: 200 }, (_, index) => index % 10 < 6 ? 1 : 2);
+const qualifyingHistory: number[] = [];
+for (let index = 0; index < 40; index += 1) qualifyingHistory.push(7, 5, 2);
+qualifyingHistory.push(7);
 
-describe('Classic Bot background odd-only execution pipeline', () => {
+describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
   it('recognizes the final quote digit using the market pip size', () => {
     expect(recognizeLastDigit(123.45, 2)).toBe(5);
     expect(recognizeLastDigit(123, 0)).toBe(3);
@@ -18,57 +20,64 @@ describe('Classic Bot background odd-only execution pipeline', () => {
     expect(recognizeLastDigit(123.45, -1)).toBeNull();
   });
 
-  it('allows only 1, 3, 5, 7 and 9 through the odd restriction', () => {
-    for (const digit of [1, 3, 5, 7, 9]) expect(isOddDigit(digit)).toBe(true);
-    for (const digit of [0, 2, 4, 6, 8, null, undefined]) expect(isOddDigit(digit)).toBe(false);
+  it('permits only match targets 2 through 9', () => {
+    for (const digit of [2, 3, 4, 5, 6, 7, 8, 9]) expect(isMatchDigit(digit)).toBe(true);
+    for (const digit of [0, 1, 10, -1, null, undefined]) expect(isMatchDigit(digit)).toBe(false);
   });
 
-  it('summarizes available 50/100/200 windows without delaying a live odd signal', () => {
-    const analysis = analyzeOddContractTarget(qualifyingHistory);
-    expect(analysis).not.toBeNull();
-    expect(analysis?.contractType).toBe('DIGITODD');
-    expect(analysis?.target).toBe('ODD');
-    expect(analysis?.windowsSupported).toBe(3);
-    expect(analysis?.observations).toBe(200);
+  it('selects the strongest qualified next-digit target from the current live-digit context', () => {
+    const prediction = predictMatchDigit(qualifyingHistory);
+    expect(prediction).not.toBeNull();
+    expect(prediction?.contractType).toBe('DIGITMATCH');
+    expect(prediction?.contextDigit).toBe(7);
+    expect(prediction?.target).toBe(5);
+    expect(prediction?.observations).toBe(40);
+    expect(prediction?.hits).toBe(40);
+    expect(prediction?.lowerBound).toBeGreaterThan(0.125);
   });
 
-  it('does not create a signal from an even live digit or invalid tick epoch', () => {
-    expect(createOddExecutionSignal(2, 1_700_000_000, qualifyingHistory)).toBeNull();
-    expect(createOddExecutionSignal(9, 0, qualifyingHistory)).toBeNull();
+  it('rejects 0 and 1 as live contexts and never selects them as targets', () => {
+    expect(predictMatchDigit([...qualifyingHistory.slice(0, -1), 0])).toBeNull();
+    expect(predictMatchDigit([...qualifyingHistory.slice(0, -1), 1])).toBeNull();
+    expect(createMatchExecutionSignal(0, 1_700_000_000, qualifyingHistory)).toBeNull();
+    expect(createMatchExecutionSignal(1, 1_700_000_000, qualifyingHistory)).toBeNull();
   });
 
-  it('creates an immediate odd-only execution signal for a qualifying live odd tick', () => {
-    const signal = createOddExecutionSignal(7, 1_700_000_000, qualifyingHistory);
+  it('does not create a signal when history is insufficient or eligible transitions are absent', () => {
+    expect(predictMatchDigit([7, 5, 2, 7])).toBeNull();
+    const noEligibleTransitions = Array.from({ length: 60 }, () => [7, 0, 2, 3]).flat().concat(7);
+    expect(predictMatchDigit(noEligibleTransitions)).toBeNull();
+  });
+
+  it('creates a fresh Digit Match signal with a specific AI-selected target', () => {
+    const signal = createMatchExecutionSignal(7, 1_700_000_000, qualifyingHistory);
     expect(signal).not.toBeNull();
     expect(signal?.digit).toBe(7);
-    expect(signal?.contractType).toBe('DIGITODD');
-    expect(signal?.target).toBe('ODD');
+    expect(signal?.target).toBe(5);
+    expect(signal?.contractType).toBe('DIGITMATCH');
   });
 
-  it('does not wait for 200 historical ticks or block an odd digit on balanced history', () => {
-    expect(analyzeOddContractTarget([])).toBeNull();
-    expect(analyzeOddContractTarget([1])?.observations).toBe(1);
-    expect(createOddExecutionSignal(9, 1_700_000_000, [0, 2, 4, 6, 8])).not.toBeNull();
-  });
-
-  it('rechecks the odd digit and same live tick immediately before purchase', () => {
-    const signal = createOddExecutionSignal(7, 1_700_000_000, qualifyingHistory)!;
+  it('rechecks eligible live digit, exact tick and duplicate protection before purchase', () => {
+    const signal = createMatchExecutionSignal(7, 1_700_000_000, qualifyingHistory)!;
     const valid = {
       signal,
       latestDigit: 7,
       latestEpoch: 1_700_000_000,
       lastExecutedEpoch: null,
     };
-    expect(canExecuteOddPurchase(valid)).toBe(true);
-    expect(canExecuteOddPurchase({ ...valid, latestDigit: 8 })).toBe(false);
-    expect(canExecuteOddPurchase({ ...valid, latestEpoch: 1_700_000_001 })).toBe(false);
-    expect(canExecuteOddPurchase({ ...valid, lastExecutedEpoch: 1_700_000_000 })).toBe(false);
+    expect(canExecuteMatchPurchase(valid)).toBe(true);
+    expect(canExecuteMatchPurchase({ ...valid, latestDigit: 1 })).toBe(false);
+    expect(canExecuteMatchPurchase({ ...valid, latestDigit: 8 })).toBe(false);
+    expect(canExecuteMatchPurchase({ ...valid, latestEpoch: 1_700_000_001 })).toBe(false);
+    expect(canExecuteMatchPurchase({ ...valid, lastExecutedEpoch: 1_700_000_000 })).toBe(false);
   });
-  it('validates a fresh DIGITODD proposal for the same odd tick and selected market', () => {
+
+  it('validates a fresh Digit Match proposal for the exact selected barrier and market', () => {
     const valid = {
-      proposalId: 'proposal-odd-1',
-      target: 'ODD',
-      contractType: 'DIGITODD',
+      proposalId: 'proposal-match-5',
+      target: 5,
+      barrier: 5,
+      contractType: 'DIGITMATCH',
       symbol: '1HZ10V',
       expectedSymbol: '1HZ10V',
       signalDigit: 7,
@@ -82,43 +91,48 @@ describe('Classic Bot background odd-only execution pipeline', () => {
       payout: 0.62,
       balance: 20,
     };
-    expect(validateOddProposal(valid)).toBe(true);
-    expect(validateOddProposal({ ...valid, signalDigit: 8 })).toBe(false);
-    expect(validateOddProposal({ ...valid, contractType: 'DIGITMATCH' })).toBe(false);
-    expect(validateOddProposal({ ...valid, latestEpoch: 1_700_000_001 })).toBe(false);
-    expect(validateOddProposal({ ...valid, responseAgeMs: 1600 })).toBe(false);
-    expect(validateOddProposal({ ...valid, symbol: 'R_100' })).toBe(false);
+    expect(validateMatchProposal(valid)).toBe(true);
+    expect(validateMatchProposal({ ...valid, target: 1, barrier: 1 })).toBe(false);
+    expect(validateMatchProposal({ ...valid, target: 0, barrier: 0 })).toBe(false);
+    expect(validateMatchProposal({ ...valid, barrier: 4 })).toBe(false);
+    expect(validateMatchProposal({ ...valid, contractType: 'DIGITODD' })).toBe(false);
+    expect(validateMatchProposal({ ...valid, latestDigit: 1 })).toBe(false);
+    expect(validateMatchProposal({ ...valid, latestEpoch: 1_700_000_001 })).toBe(false);
+    expect(validateMatchProposal({ ...valid, responseAgeMs: 1600 })).toBe(false);
+    expect(validateMatchProposal({ ...valid, symbol: 'R_100' })).toBe(false);
   });
 
-  it('accepts only a confirmed DIGITODD contract with an odd signal and proposal', () => {
+  it('accepts only a confirmed Deriv Digit Match contract with eligible digits and proposal', () => {
     const valid = {
       contractId: 123456,
-      target: 'ODD',
-      signalDigit: 9,
-      contractType: 'DIGITODD',
+      target: 5,
+      signalDigit: 7,
+      contractType: 'DIGITMATCH',
       hasProposal: true,
     };
-    expect(isValidOddBuyConfirmation(valid)).toBe(true);
-    expect(isValidOddBuyConfirmation({ ...valid, signalDigit: 2 })).toBe(false);
-    expect(isValidOddBuyConfirmation({ ...valid, contractType: 'DIGITMATCH' })).toBe(false);
-    expect(isValidOddBuyConfirmation({ ...valid, hasProposal: false })).toBe(false);
-    expect(isValidOddBuyConfirmation({ ...valid, contractId: 0 })).toBe(false);
+    expect(isValidMatchBuyConfirmation(valid)).toBe(true);
+    expect(isValidMatchBuyConfirmation({ ...valid, target: 1 })).toBe(false);
+    expect(isValidMatchBuyConfirmation({ ...valid, signalDigit: 0 })).toBe(false);
+    expect(isValidMatchBuyConfirmation({ ...valid, contractType: 'DIGITODD' })).toBe(false);
+    expect(isValidMatchBuyConfirmation({ ...valid, hasProposal: false })).toBe(false);
+    expect(isValidMatchBuyConfirmation({ ...valid, contractId: 0 })).toBe(false);
   });
 
-  it('simulates the complete live odd tick → target → Deriv quote → guarded buy confirmation path', () => {
+  it('simulates the live tick → AI target → Deriv quote → guarded purchase confirmation path', () => {
     const liveQuote = 123.47;
     const pipSize = 2;
     const epoch = 1_700_000_001;
     const digit = recognizeLastDigit(liveQuote, pipSize);
     expect(digit).toBe(7);
 
-    const signal = createOddExecutionSignal(digit!, epoch, [...qualifyingHistory, digit!]);
+    const signal = createMatchExecutionSignal(digit!, epoch, [...qualifyingHistory, digit!]);
     expect(signal).not.toBeNull();
 
-    const proposalAccepted = validateOddProposal({
+    const proposalAccepted = validateMatchProposal({
       proposalId: 'mock-deriv-proposal',
       target: signal!.target,
-      contractType: 'DIGITODD',
+      barrier: signal!.target,
+      contractType: 'DIGITMATCH',
       symbol: '1HZ10V',
       expectedSymbol: '1HZ10V',
       signalDigit: digit!,
@@ -134,7 +148,7 @@ describe('Classic Bot background odd-only execution pipeline', () => {
     });
     expect(proposalAccepted).toBe(true);
 
-    const purchaseAllowed = canExecuteOddPurchase({
+    const purchaseAllowed = canExecuteMatchPurchase({
       signal: signal!,
       latestDigit: digit,
       latestEpoch: epoch,
@@ -142,14 +156,13 @@ describe('Classic Bot background odd-only execution pipeline', () => {
     });
     expect(purchaseAllowed).toBe(true);
 
-    const derivBuyConfirmed = isValidOddBuyConfirmation({
+    const derivBuyConfirmed = isValidMatchBuyConfirmation({
       contractId: 987654321,
       target: signal!.target,
       signalDigit: digit!,
-      contractType: 'DIGITODD',
+      contractType: 'DIGITMATCH',
       hasProposal: true,
     });
     expect(derivBuyConfirmed).toBe(true);
   });
-
 });

@@ -1,21 +1,21 @@
-export type OddDigit = 1 | 3 | 5 | 7 | 9;
+export type MatchDigit = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
-export type OddContractTarget = {
-  contractType: 'DIGITODD';
-  target: 'ODD';
+export type MatchDigitPrediction = {
+  contractType: 'DIGITMATCH';
+  target: MatchDigit;
+  contextDigit: MatchDigit;
   observations: number;
-  oddHits: number;
-  oddRate: number;
+  hits: number;
+  estimatedRate: number;
   lowerBound: number;
-  windowsSupported: number;
 };
 
-export type OddExecutionSignal = {
-  digit: OddDigit;
+export type MatchExecutionSignal = {
+  digit: MatchDigit;
   epoch: number;
-  contractType: 'DIGITODD';
-  target: 'ODD';
-  analysis: OddContractTarget;
+  contractType: 'DIGITMATCH';
+  target: MatchDigit;
+  analysis: MatchDigitPrediction;
 };
 
 /** Live Tick Fetching -> Last Digit Recognition. */
@@ -25,9 +25,9 @@ export function recognizeLastDigit(quote: number, pipSize: number): number | nul
   return Number.isInteger(digit) && digit >= 0 && digit <= 9 ? digit : null;
 }
 
-/** Odd Digit Detection + Odd-Only Restriction. Even digits always fail this gate. */
-export function isOddDigit(digit: number | null | undefined): digit is OddDigit {
-  return digit === 1 || digit === 3 || digit === 5 || digit === 7 || digit === 9;
+/** Classic Bot Match restriction: only target digits 2 through 9 are eligible. */
+export function isMatchDigit(digit: number | null | undefined): digit is MatchDigit {
+  return typeof digit === 'number' && Number.isInteger(digit) && digit >= 2 && digit <= 9;
 }
 
 function wilsonLowerBound(hits: number, observations: number): number {
@@ -40,78 +40,88 @@ function wilsonLowerBound(hits: number, observations: number): number {
   return Math.max(0, (centre - margin) / (1 + z2 / observations));
 }
 
-const WINDOWS = [50, 100, 200] as const;
-
 /**
- * Sniper Analysis + Sniper Target Analysis for Deriv DIGITODD.
- * This bounded calculation checks rolling 50/100/200-tick parity windows.
- * It computes available 50/100/200-tick parity summaries without blocking
- * an otherwise valid live odd digit. The current odd digit is the entry gate;
- * historical frequency is context, not a prediction or a guaranteed edge.
+ * One-step conditional digit model.
+ * It studies which eligible digit followed the current live-digit context in
+ * historical ticks. Only 2–9 are included in the model; 0 and 1 are ignored.
+ * A candidate must have at least four observations and a 95% Wilson lower
+ * bound above the 12.5% baseline for eight eligible digits. This is a transparent heuristic,
+ * not a guarantee that future ticks are predictable.
  */
-export function analyzeOddContractTarget(history: number[]): OddContractTarget | null {
-  const clean = history
-    .filter(value => Number.isInteger(value) && value >= 0 && value <= 9)
-    .slice(-2000);
-  if (clean.length === 0) return null;
+export function predictMatchDigit(history: number[]): MatchDigitPrediction | null {
+  if (!history.length || !isMatchDigit(history[history.length - 1])) return null;
+  const clean = history.filter(isMatchDigit).slice(-2000);
+  if (clean.length < 120) return null;
+  const context = clean[clean.length - 1];
+  if (!isMatchDigit(context)) return null;
 
-  let windowsSupported = 0;
-  for (const windowSize of WINDOWS) {
-    if (clean.length < windowSize) continue;
-    const window = clean.slice(-windowSize);
-    const oddHits = window.reduce((total, digit) => total + (digit % 2 === 1 ? 1 : 0), 0);
-    if (oddHits / window.length > 0.5) windowsSupported += 1;
+  let observations = 0;
+  const hits = new Map<number, number>([2, 3, 4, 5, 6, 7, 8, 9].map(digit => [digit, 0] as [number, number]));
+  for (let index = 0; index < history.length - 1; index += 1) {
+    if (history[index] !== context || !isMatchDigit(history[index + 1])) continue;
+    observations += 1;
+    const next = history[index + 1];
+    hits.set(next, (hits.get(next) || 0) + 1);
   }
+  if (observations < 20) return null;
 
-  const oddHits = clean.reduce((total, digit) => total + (digit % 2 === 1 ? 1 : 0), 0);
-  const lowerBound = wilsonLowerBound(oddHits, clean.length);
-  return {
-    contractType: 'DIGITODD',
-    target: 'ODD',
-    observations: clean.length,
-    oddHits,
-    oddRate: oddHits / clean.length,
-    lowerBound,
-    windowsSupported,
-  };
+  const candidates = [2, 3, 4, 5, 6, 7, 8, 9].map(digit => {
+    const count = hits.get(digit) || 0;
+    return {
+      digit: digit as MatchDigit,
+      observations,
+      hits: count,
+      estimatedRate: count / observations,
+      lowerBound: wilsonLowerBound(count, observations),
+    };
+  }).filter(candidate => candidate.lowerBound > 0.125 && candidate.hits >= 4);
+
+  candidates.sort((a, b) => b.lowerBound - a.lowerBound || b.hits - a.hits || a.digit - b.digit);
+  const selected = candidates[0];
+  return selected ? {
+    contractType: 'DIGITMATCH',
+    target: selected.digit,
+    contextDigit: context,
+    observations: selected.observations,
+    hits: selected.hits,
+    estimatedRate: selected.estimatedRate,
+    lowerBound: selected.lowerBound,
+  } : null;
 }
 
-/** Instant Signal Engine: an odd live digit plus a qualified sniper target. */
-export function createOddExecutionSignal(
+/** Create a target-digit signal from a fresh eligible live tick. */
+export function createMatchExecutionSignal(
   digit: number,
   epoch: number,
   history: number[],
-): OddExecutionSignal | null {
-  if (!isOddDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
-  const analysis = analyzeOddContractTarget(history);
-  if (!analysis) return null;
-  return { digit, epoch, contractType: 'DIGITODD', target: 'ODD', analysis };
+): MatchExecutionSignal | null {
+  if (!isMatchDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
+  const analysis = predictMatchDigit(history);
+  if (!analysis || !isMatchDigit(analysis.target)) return null;
+  return { digit, epoch, contractType: 'DIGITMATCH', target: analysis.target, analysis };
 }
 
-/**
- * Final Odd-Only Restriction + Duplicate Protection immediately before BUY.
- * A signal is executable only while its original odd tick is still the latest
- * live tick and that tick has not already triggered a purchase.
- */
-export function canExecuteOddPurchase(input: {
-  signal: OddExecutionSignal;
+/** Final 2–9 restriction and duplicate-tick protection immediately before BUY. */
+export function canExecuteMatchPurchase(input: {
+  signal: MatchExecutionSignal;
   latestDigit: number | null;
   latestEpoch: number | null;
   lastExecutedEpoch: number | null;
 }): boolean {
   const { signal, latestDigit, latestEpoch, lastExecutedEpoch } = input;
-  return signal.contractType === 'DIGITODD'
-    && signal.target === 'ODD'
-    && isOddDigit(signal.digit)
+  return signal.contractType === 'DIGITMATCH'
+    && isMatchDigit(signal.digit)
+    && isMatchDigit(signal.target)
     && latestDigit === signal.digit
     && latestEpoch === signal.epoch
     && lastExecutedEpoch !== signal.epoch;
 }
 
-/** Validate the Deriv quote response immediately before the buy stage. */
-export function validateOddProposal(input: {
+/** Validate the live Digit Match quote for the exact AI-selected barrier. */
+export function validateMatchProposal(input: {
   proposalId: unknown;
-  target: string | undefined;
+  target: number;
+  barrier: number;
   contractType: string;
   symbol: string;
   expectedSymbol: string;
@@ -127,10 +137,11 @@ export function validateOddProposal(input: {
   balance: number | null;
 }): boolean {
   return !!input.proposalId
-    && input.target === 'ODD'
-    && isOddDigit(input.signalDigit)
+    && isMatchDigit(input.target)
+    && input.barrier === input.target
+    && isMatchDigit(input.signalDigit)
     && input.latestDigit === input.signalDigit
-    && input.contractType === 'DIGITODD'
+    && input.contractType === 'DIGITMATCH'
     && input.symbol === input.expectedSymbol
     && Number.isFinite(input.ask)
     && input.ask >= input.minStake
@@ -143,18 +154,18 @@ export function validateOddProposal(input: {
     && (input.balance === null || input.ask <= input.balance);
 }
 
-/** Contract Confirmation Engine: accept only a real Deriv DIGITODD buy ID. */
-export function isValidOddBuyConfirmation(input: {
+/** Accept only a real Deriv Digit Match buy for the exact eligible target. */
+export function isValidMatchBuyConfirmation(input: {
   contractId: number;
-  target: string | undefined;
+  target: number;
   signalDigit: number;
   contractType: string | undefined;
   hasProposal: boolean;
 }): boolean {
   return Number.isSafeInteger(input.contractId)
     && input.contractId > 0
-    && input.target === 'ODD'
-    && isOddDigit(input.signalDigit)
-    && input.contractType === 'DIGITODD'
+    && isMatchDigit(input.target)
+    && isMatchDigit(input.signalDigit)
+    && input.contractType === 'DIGITMATCH'
     && input.hasProposal;
 }
