@@ -61,6 +61,15 @@ describe('Classic Bot sniper timing engine', () => {
     expect(engine.validatePurchase({ ...valid, symbol: 'R_100' })).toBe(false);
   });
 
+  it('accepts zero as a valid target and entry digit', () => {
+    const engine = new ClassicBotSniperTimingEngine();
+    expect(engine.arm({ ...signal, target: 0, digit: 0 })).toBe(true);
+    expect(engine.validatePurchase({
+      symbol: '1HZ10V', target: 0, digit: 0, epoch: signal.epoch,
+      contractType: 'DIGITMATCH', barrier: 0,
+    })).toBe(true);
+  });
+
   it('clears the signal so a late proposal cannot be reused', () => {
     const engine = new ClassicBotSniperTimingEngine();
     engine.arm(signal);
