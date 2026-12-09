@@ -36,6 +36,7 @@ export class DigitFetchingEngine {
   }
 
   snapshot(): number[] { return [...this.history]; }
+  reset(): void { this.latestEpoch = null; this.history = []; }
 }
 
 /** Tracks repetitions and recent digit-2 frequency as context, not as a claimed edge. */
@@ -52,6 +53,7 @@ export class RepetitionPatternsEngine {
   }
 
   seed(history: number[]): void { this.history = history.slice(-2000); }
+  reset(): void { this.history = []; }
 }
 
 /** Detects only fresh digit-2 events and prevents reuse of the same tick. */
@@ -111,7 +113,9 @@ export class ClassicBotDigitEngines {
     const digit = this.recognition.recognize(quote, pipSize);
     if (digit === null) return null;
     const fresh = this.fetching.accept(digit, epoch);
-    const pattern = this.patterns.observe(digit);
+    const pattern = fresh
+      ? this.patterns.observe(digit)
+      : { recentDigitTwoCount: 0, currentRunLength: 0 };
     const detected = this.detection.detect(digit, epoch, fresh);
     const processed = this.processor.process(digit, epoch, fresh && detected, pattern);
     if (!processed) return null;
@@ -119,5 +123,9 @@ export class ClassicBotDigitEngines {
     return { ...processed, triggerReady: prediction.eligible };
   }
 
-  reset(): void { this.detection.reset(); }
+  reset(): void {
+    this.fetching.reset();
+    this.patterns.reset();
+    this.detection.reset();
+  }
 }
