@@ -520,10 +520,6 @@ export default function ClassicBotDashboard() {
             pendingTargetRef.current = null;
             setStageSafe('scanning');
             setStatus('Trade ' + settledRef.current + '/5 settled (' + result + '). Searching for the next fresh 0–9 Digit Match opportunity.');
-            setAiPrediction(null);
-            pendingTargetRef.current = null;
-            setStageSafe('scanning');
-            setStatus('Trade ' + settledRef.current + '/5 settled. Classic Bot remains armed for the next fresh fresh 0–9 Match signal.');
           } else {
             setStageSafe('idle');
             setStatus('Trade settled. Session is paused; press Start to continue.');
