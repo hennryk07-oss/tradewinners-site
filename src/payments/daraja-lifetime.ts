@@ -66,7 +66,7 @@ export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|
   const customerId=customer(r);if(!customerId)return json({error:'Refresh the page and try checkout again.'},409);
   if(!darajaConfigured(e))return json({error:'M-Pesa checkout is not configured yet. Please contact Customer Care.'},503);
   const b=await r.json().catch(()=>null) as {bot?:string;phone?:string}|null;const bot=b?.bot||'',phone=(b?.phone||'').replace(/[\s+()-]/g,'');
-  if(!Object.hasOwn(PRICES,bot)||!/^254[17][0-9]{8}$/.test(phone))return json({error:'Select a paid bot and enter a valid Kenyan M-Pesa number (2547… or 2541…).'},400);
+  if(!Object.prototype.hasOwnProperty.call(PRICES,bot)||!/^254[17][0-9]{8}$/.test(phone))return json({error:'Select a paid bot and enter a valid Kenyan M-Pesa number (2547… or 2541…).'},400);
   const entitlement=await e.TRADING_DB.prepare('SELECT 1 AS ok FROM seven7_bot_entitlements WHERE customer_id=? AND bot_key=? AND revoked_at IS NULL').bind(customerId,bot).first<{ok:number}>();
   if(entitlement)return json({authorized:true,bot});
   const cfg=await e.TRADING_DB.prepare('SELECT kes_per_usd FROM seven7_payment_settings WHERE id=1').first<{kes_per_usd:number}>();
