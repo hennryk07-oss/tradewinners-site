@@ -27,7 +27,7 @@ export function recognizeLastDigit(quote: number, pipSize: number): number | nul
 
 /** Classic Bot Match restriction: only target digits 2 through 9 are eligible. */
 export function isMatchDigit(digit: number | null | undefined): digit is MatchDigit {
-  return Number.isInteger(digit) && Number(digit) >= 2 && Number(digit) <= 9;
+  return typeof digit === 'number' && Number.isInteger(digit) && digit >= 2 && digit <= 9;
 }
 
 function wilsonLowerBound(hits: number, observations: number): number {
