@@ -58,7 +58,7 @@ function wilsonLowerBound(hits: number, observations: number): number {
  */
 export function predictMatchDigit(history: number[]): MatchDigitPrediction | null {
   if (history.length < 60 || !isMatchDigit(history[history.length - 1])) return null;
-  const context = history[history.length - 1];
+  const context = history[history.length - 1] as MatchDigit;
   const counts = Array.from({ length: 10 }, () => 0);
   let observations = 0;
   for (let index = 0; index < history.length - 1; index += 1) {
