@@ -10,10 +10,10 @@ const bots: Bot[] = [
  { title:'Diamond Bot', eyebrow:'ENTRY 9 · DIFFERS 9', description:'Diamond waits for a live digit 9, then trades one-tick Differs 9 against the next digit.', href:'/diamond-even', accent:'violet', symbol:'D', tier:'FREE', priceUsd:null, features:['Digit 9 entry confirmation','DIGITDIFF barrier 9','Independent account and risk controls'] },
  { title:'Hybrid AI', eyebrow:'UNDER 7 · ENTRY CONFIRMATION', description:'Hybrid AI uses a last digit of 9 as entry confirmation before Under 7 execution.', href:'/smart-trader?bot=hybrid', accent:'orange', symbol:'H', tier:'VIP', botKey:'hybrid-ai', priceUsd:10, features:['Under 7 strategy','Last digit 9 confirmation','Integrated Smart Trader controls'] },
  { title:'Flash AI', eyebrow:'AI RISE / FALL · CALL / PUT', description:'Flash AI analyses completed candle direction and market regime, then trades one-tick CALL or PUT contracts and switches direction after a confirmed loss.', href:'/even-odd', accent:'blue', symbol:'ϟ', tier:'VIP', botKey:'flash-ai', priceUsd:10, features:['Automatic CALL / PUT selection','Switches after a confirmed loss','Fixed stake · one open contract'] },
- { title:'SPEED BOT', eyebrow:'AUTO RISE / FALL · ONE TICK', description:'Speed Bot automatically selects Rise or Fall from recent market movement, then switches direction after a loss and keeps direction after a win.', href:'/sniper-digit-match', accent:'mint', symbol:'⚡', tier:'FREE', priceUsd:18, features:['Automatic Rise / Fall direction','Switches after a loss; holds after a win','MACD · RSI · Balance of Power background analysis'] },
- { title:'CLASSIC BOT', eyebrow:'DIGIT MATCH · TARGETS 2–9', description:'AI-selected Digit Match targets 2–9 only · one-tick contracts · maximum five settled trades · minimum stake 0.35.', href:'/classic-bot', accent:'blue', symbol:'C', tier:'FREE', priceUsd:25, features:['AI-selected match barriers 2–9 only','Digits 0 and 1 rejected','Five settled trades · stake from 0.35'] },
- { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', accent:'violet', symbol:'◎', tier:'FREE', priceUsd:15, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
- { title:'AI BOT', eyebrow:'PAIRED OVER 2 + UNDER 7 EXECUTION', description:'AI BOT automatically executes Over 2 and Under 7 together when a fresh live tick ends in 3, 4, 5 or 6.', href:'/airplane-bot', accent:'blue', symbol:'AI', tier:'FREE', priceUsd:10, features:['Over 2 + Under 7 in every eligible batch','Live entry digits: 3 · 4 · 5 · 6 only','13 markets · batch stake and risk controls'] },
+ { title:'SPEED BOT', eyebrow:'AUTO RISE / FALL · ONE TICK', description:'Speed Bot automatically selects Rise or Fall from recent market movement, then switches direction after a loss and keeps direction after a win.', href:'/sniper-digit-match', accent:'mint', symbol:'⚡', tier:'VIP', botKey:'speed-bot', priceUsd:18, features:['Automatic Rise / Fall direction','Switches after a loss; holds after a win','MACD · RSI · Balance of Power background analysis'] },
+ { title:'CLASSIC BOT', eyebrow:'DIGIT MATCH · TARGETS 2–9', description:'AI-selected Digit Match targets 2–9 only · one-tick contracts · maximum five settled trades · minimum stake 0.35.', href:'/classic-bot', accent:'blue', symbol:'C', tier:'VIP', botKey:'classic-bot', priceUsd:25, features:['AI-selected match barriers 2–9 only','Digits 0 and 1 rejected','Five settled trades · stake from 0.35'] },
+ { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', accent:'violet', symbol:'◎', tier:'VIP', botKey:'spin-bot', priceUsd:15, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
+ { title:'AI BOT', eyebrow:'PAIRED OVER 2 + UNDER 7 EXECUTION', description:'AI BOT automatically executes Over 2 and Under 7 together when a fresh live tick ends in 3, 4, 5 or 6.', href:'/airplane-bot', accent:'blue', symbol:'AI', tier:'VIP', botKey:'ai-bot', priceUsd:10, features:['Over 2 + Under 7 in every eligible batch','Live entry digits: 3 · 4 · 5 · 6 only','13 markets · batch stake and risk controls'] },
 
 ];
 
@@ -37,51 +37,73 @@ const Platform = () => {
   return ()=>window.clearInterval(timer);
  },[]);
  const [isAdmin,setIsAdmin] = useState(false);
- const [authorizedBots,setAuthorizedBots] = useState<string[]>([]);
  const [pendingBot,setPendingBot] = useState<Bot|null>(null);
- const [accessCode,setAccessCode] = useState('');
- const [accessError,setAccessError] = useState('');
- const [accessBusy,setAccessBusy] = useState(false);
- const [failedAttempts,setFailedAttempts] = useState(0);
- const [accessLocked,setAccessLocked] = useState(false);
+ const [kesPerUsd,setKesPerUsd] = useState<number|null>(null);
+ const [darajaReady,setDarajaReady] = useState(false);
+ const [storeCustomerId,setStoreCustomerId] = useState('');
+ const [adminCustomerId,setAdminCustomerId] = useState('');
+ const [adminBot,setAdminBot] = useState('smart-trader');
+ const [adminAction,setAdminAction] = useState('grant');
+ const [adminEntitlementStatus,setAdminEntitlementStatus] = useState('');
+ const [fxInput,setFxInput] = useState('');
+ const [fxSaveStatus,setFxSaveStatus] = useState('');
+ const [checkoutPhone,setCheckoutPhone] = useState('');
+ const [checkoutError,setCheckoutError] = useState('');
+ const [checkoutBusy,setCheckoutBusy] = useState(false);
+ const [checkoutOrderId,setCheckoutOrderId] = useState('');
+ const [checkoutStatus,setCheckoutStatus] = useState('');
 
  useEffect(() => {
+  fetch('/api/bot-store/catalog',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.kes_per_usd){setKesPerUsd(Number(data.kes_per_usd));setFxInput(String(data.kes_per_usd));}if(data?.customer_id)setStoreCustomerId(String(data.customer_id));setDarajaReady(data?.daraja_configured===true);}).catch(()=>{});
   let active = true;
   fetch('/api/smart-trader/access',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(active)setIsAdmin(data?.authorized===true)}).catch(()=>{if(active)setIsAdmin(false)});
   void Promise.all(bots.filter(bot=>bot.tier==='VIP'&&bot.botKey).map(async bot=>{
-   try { const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey||''),{credentials:'same-origin',cache:'no-store'}); const data=r.ok?await r.json():null; if(active&&data?.authorized)setAuthorizedBots(current=>current.includes(bot.title)?current:[...current,bot.title]); } catch { /* Server verification remains authoritative. */ }
+   try { const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey||''),{credentials:'same-origin',cache:'no-store'}); const data=r.ok?await r.json():null; if(active&&data?.authorized){/* Workspace access is verified again on navigation. */} } catch { /* Server verification remains authoritative. */ }
   }));
   return ()=>{active=false};
  },[]);
 
+
  useEffect(()=>{
-  const requested=new URLSearchParams(window.location.search).get('vip');
-  const selected=bots.find(bot=>bot.botKey===requested);
-  if(!selected)return;
-  setPendingBot(selected);
-  fetch('/api/vip-bots/access?bot='+encodeURIComponent(selected.botKey||''),{credentials:'same-origin',cache:'no-store'}).then(r=>r.json()).then(data=>{setFailedAttempts(data.attemptsUsed||0);setAccessLocked(data.locked===true)}).catch(()=>{});
- },[]);
+  if(!checkoutOrderId)return;
+  let active=true;
+  const check=async()=>{
+   try{const r=await fetch('/api/bot-store/order?id='+encodeURIComponent(checkoutOrderId),{credentials:'same-origin',cache:'no-store'});const data=await r.json();if(!active)return;setCheckoutStatus(data.status||'pending');if(data.status==='paid'&&pendingBot){const selected=pendingBot;setPendingBot(null);setCheckoutOrderId('');window.location.assign(selected.href);}else if(data.status==='failed'){setCheckoutError('Payment was not completed. You can try again.');setCheckoutOrderId('');}}catch{/* keep polling while the order is pending */}
+  };
+  void check();const timer=window.setInterval(check,4000);return()=>{active=false;window.clearInterval(timer)};
+ },[checkoutOrderId,pendingBot]);
 
  const openBot=async(bot:Bot)=>{
-  if(bot.tier==='FREE'||!bot.botKey){window.location.assign(bot.href);return;}
-  try {
+  if(bot.priceUsd===null||!bot.botKey){window.location.assign(bot.href);return;}
+  try{
    const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey),{credentials:'same-origin',cache:'no-store'});
    const data=r.ok?await r.json():null;
-   if(data?.authorized){setAuthorizedBots(current=>current.includes(bot.title)?current:[...current,bot.title]);window.location.assign(bot.href);return;}
-   setPendingBot(bot);setAccessCode('');setAccessError('');setFailedAttempts(data?.attemptsUsed||0);setAccessLocked(data?.locked===true);
-  } catch {setPendingBot(bot);setAccessError('Could not verify VIP access. Please try again.');}
+   if(data?.authorized){window.location.assign(bot.href);return;}
+   setPendingBot(bot);setCheckoutPhone('');setCheckoutError('');setCheckoutOrderId('');setCheckoutStatus('');
+  }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
 
- const redeemBotCode=async(event:React.FormEvent)=>{
-  event.preventDefault();if(!pendingBot?.botKey||accessLocked)return;
-  setAccessBusy(true);setAccessError('');
-  try {
-   const r=await fetch('/api/vip-bots/access',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'redeem',bot:pendingBot.botKey,code:accessCode.trim()})});
+ const saveFxRate=async(event:React.FormEvent)=>{
+  event.preventDefault();setFxSaveStatus('Saving…');
+  try{const r=await fetch('/api/bot-store/settings',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({kes_per_usd:Number(fxInput)})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Could not save exchange rate');setKesPerUsd(Number(data.kes_per_usd));setFxSaveStatus('Exchange rate saved.');}
+  catch(error){setFxSaveStatus(error instanceof Error?error.message:'Could not save exchange rate.');}
+ };
+ const saveAdminEntitlement=async(event:React.FormEvent)=>{
+  event.preventDefault();setAdminEntitlementStatus('Saving…');
+  try{const r=await fetch('/api/bot-store/admin-entitlement',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({customer_id:adminCustomerId.trim(),bot:adminBot,action:adminAction})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Could not update bot access');setAdminEntitlementStatus('Access '+adminAction+' successful.');}
+  catch(error){setAdminEntitlementStatus(error instanceof Error?error.message:'Could not update access.');}
+ };
+ const startCheckout=async(event:React.FormEvent)=>{
+  event.preventDefault();if(!pendingBot?.botKey||checkoutBusy)return;
+  setCheckoutBusy(true);setCheckoutError('');
+  try{
+   const r=await fetch('/api/bot-store/checkout',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({bot:pendingBot.botKey,phone:checkoutPhone})});
    const data=await r.json().catch(()=>({}));
-   if(!r.ok){setFailedAttempts(data.attemptsUsed||failedAttempts);setAccessLocked(data.locked===true);throw new Error(data.error||'This code could not unlock the selected bot.');}
-   const selected=pendingBot;setAuthorizedBots(current=>current.includes(selected.title)?current:[...current,selected.title]);setPendingBot(null);setAccessCode('');window.location.assign(selected.href);
-  } catch(error){setAccessError(error instanceof Error?error.message:'Code verification failed.');}
-  finally{setAccessBusy(false);}
+   if(!r.ok)throw new Error(data.error||'Could not start M-Pesa checkout.');
+   if(data.authorized){window.location.assign(pendingBot.href);return;}
+   setCheckoutOrderId(data.order_id);setCheckoutStatus('pending');
+  }catch(error){setCheckoutError(error instanceof Error?error.message:'Checkout failed.');}
+  finally{setCheckoutBusy(false);}
  };
 
  return <main className="s7-home" id="home">
@@ -109,6 +131,7 @@ const Platform = () => {
 
   <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Eight dedicated bots</b><small>Each with its own workspace</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
 
+  {isAdmin&&<section className="s7-admin-fx"><div><strong>Store checkout settings</strong><small>Set the KSh amount per US dollar used for all new M-Pesa checkouts.</small></div><form onSubmit={saveFxRate}><label htmlFor="s7-fx-rate">KSh per USD</label><input id="s7-fx-rate" type="number" min="1" max="1000" step="0.01" value={fxInput} onChange={event=>setFxInput(event.target.value)} required/><button type="submit">Save exchange rate</button><small role="status">{fxSaveStatus}</small></form><div className="s7-admin-entitlement"><strong>Manual bot access</strong><form onSubmit={saveAdminEntitlement}><label htmlFor="s7-customer-id">Customer reference</label><input id="s7-customer-id" value={adminCustomerId} onChange={event=>setAdminCustomerId(event.target.value)} placeholder="Customer ID" required/><select value={adminBot} onChange={event=>setAdminBot(event.target.value)}><option value="smart-trader">Smart Trader</option><option value="classic-bot">Classic Bot</option><option value="speed-bot">Speed Bot</option><option value="spin-bot">Spin Bot</option><option value="hybrid-ai">Hybrid AI</option><option value="flash-ai">Flash AI</option><option value="ai-bot">AI Bot</option></select><select value={adminAction} onChange={event=>setAdminAction(event.target.value)}><option value="grant">Grant access</option><option value="revoke">Revoke access</option></select><button type="submit">Apply access</button><small role="status">{adminEntitlementStatus}</small></form></div></section>}
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
    <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
@@ -120,7 +143,7 @@ const Platform = () => {
    </article>)}</div>
   </section>
 
-  {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>setPendingBot(null)} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">PRIVATE VIP ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>Enter the unique access code issued for this bot. Codes for other bots will not work here.</p><form onSubmit={redeemBotCode}><label htmlFor="s7-vip-code">Bot access code</label><input id="s7-vip-code" type="password" autoComplete="off" value={accessCode} onChange={event=>setAccessCode(event.target.value)} placeholder="Enter your private code" required minLength={20} disabled={accessLocked}/><small className="s7-attempts">🔒 {Math.max(0,3-failedAttempts)} of 3 attempts remaining</small>{accessError&&<small role="alert" className="s7-access-error">{accessError}</small>}{accessLocked&&<p className="s7-access-error" role="alert">You have exceeded 3 attempts. Please contact Customer Care to restore access.</p>}<button type="submit" disabled={accessBusy||accessLocked}>{accessBusy?'VERIFYING CODE…':accessLocked?'ACCESS LOCKED':'UNLOCK AND START BOT'}</button></form><small className="s7-modal-note">Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
+  {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>{setPendingBot(null);setCheckoutOrderId('')}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">LIFETIME ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>One-time payment for this bot only. Other bot workspaces are purchased separately.</p><div className="s7-checkout-price"><strong>${pendingBot.priceUsd} USD</strong>{kesPerUsd? <span>M-Pesa amount KSh {Math.ceil((pendingBot.priceUsd||0)*kesPerUsd).toLocaleString('en-KE')}</span>:<span>KSh amount will appear once the exchange rate is configured.</span>}</div>{checkoutOrderId?<div className="s7-checkout-pending" role="status"><strong>Check your phone for the M-Pesa prompt.</strong><span>Enter your M-Pesa PIN to approve. We are verifying payment securely before unlocking this bot.</span><small>Payment status: {checkoutStatus||'pending'}</small></div>:<form onSubmit={startCheckout}><label htmlFor="s7-mpesa-phone">M-Pesa phone number</label><input id="s7-mpesa-phone" type="tel" inputMode="tel" autoComplete="tel" value={checkoutPhone} onChange={event=>setCheckoutPhone(event.target.value)} placeholder="2547XXXXXXXX" required/><small>Use your Kenyan number beginning with 254.</small><button type="submit" disabled={checkoutBusy||!kesPerUsd||!darajaReady}>{checkoutBusy?'SENDING STK PROMPT…':!kesPerUsd?'EXCHANGE RATE NOT SET':!darajaReady?'M-PESA SETUP PENDING':'PAY WITH M-PESA'}</button></form>}{checkoutError&&<small role="alert" className="s7-access-error">{checkoutError}</small>}<small className="s7-modal-note">Customer reference: {storeCustomerId||'Loading…'}. Keep this reference for access recovery. Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
 
   
   <section className="s7-christmas s7-christmas-campaign" id="christmas">
