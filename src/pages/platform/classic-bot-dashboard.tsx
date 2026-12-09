@@ -252,7 +252,7 @@ export default function ClassicBotDashboard() {
           const available = msg.contracts_for?.available || [];
           const contractTypes = available.map((item: any) => String(item.contract_type || '')).filter(Boolean);
           setAvailableContracts(contractTypes);
-          setStatus(contractTypes.includes('DIGITOVER') ? 'Digit Over 3 is available. AI target selection includes all digits 0–9.' : 'Digit Over 3 is not available for this market. No trades will be placed.');
+          setStatus(contractTypes.includes('DIGITOVER') ? 'Digit Over 3 is available. Only live digits 4–9 trigger entries.' : 'Digit Over 3 is not available for this market. No trades will be placed.');
         }
         if (msg.msg_type === 'history' && msg.history && Array.isArray(msg.history.prices) && Array.isArray(msg.history.times)) {
           const prices = msg.history.prices;
@@ -294,7 +294,6 @@ export default function ClassicBotDashboard() {
           if (!isOver3TriggerDigit(digit)) return;
           const executionSignal = createOver3ExecutionSignal(digit, epoch);
           if (executionSignal === null) return;
-          const signal = executionSignal.analysis;
           const prediction = executionSignal.target;
           const signalCreatedAt = Date.now();
           if (!sniperTimingRef.current.arm({ symbol: symbolRef.current, target: prediction, digit, epoch, createdAt: signalCreatedAt })) return;
@@ -431,6 +430,7 @@ export default function ClassicBotDashboard() {
             signalDigit: confirmedDigit,
             contractType: meta.contractType,
             hasProposal: !!pendingProposalRef.current,
+            barrier: msg.buy?.barrier,
           }) || !sniperPurchaseValid) {
             uncertainRef.current = true;
             pause('Deriv confirmation did not match the frozen signal or exact Digit Over 3 target. Trading locked for reconciliation.');
