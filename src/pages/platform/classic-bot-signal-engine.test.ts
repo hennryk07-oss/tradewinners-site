@@ -95,6 +95,8 @@ describe('Classic Bot 2–9 Digit Match execution pipeline', () => {
     expect(validateMatchProposal({ ...valid, target: 1, barrier: 1 })).toBe(false);
     expect(validateMatchProposal({ ...valid, target: 0, barrier: 0 })).toBe(false);
     expect(validateMatchProposal({ ...valid, barrier: 4 })).toBe(false);
+    // Missing authoritative proposal barrier must fail closed; echo_req is not proof.
+    expect(validateMatchProposal({ ...valid, barrier: Number.NaN })).toBe(false);
     expect(validateMatchProposal({ ...valid, contractType: 'DIGITODD' })).toBe(false);
     expect(validateMatchProposal({ ...valid, latestDigit: 1 })).toBe(false);
     expect(validateMatchProposal({ ...valid, latestEpoch: 1_700_000_001 })).toBe(false);
