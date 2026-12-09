@@ -5,6 +5,8 @@
  * signals; they do not predict digits or create an indefinite execution barrier.
  * Purchase claims are one-shot for the lifetime of a bot session.
  */
+import { SharedBackgroundEngines, type BackgroundEngineSnapshot } from './shared-background-engines';
+
 export type IntegrityTick = {
   symbol: string;
   quote: number;
@@ -69,6 +71,7 @@ const median = (values: number[]): number => {
 
 export class TradeIntegrityGuard {
   private readonly ticks = new Map<string, TickState>();
+  private readonly backgroundEngines = new SharedBackgroundEngines();
   // Shared by every bot guard in this browser runtime; expiry bounds memory use.
   private static readonly purchaseClaims = new Map<string, number>();
   private static readonly purchaseClaimTtlMs = 120_000;
@@ -113,6 +116,7 @@ export class TradeIntegrityGuard {
     if (tick.digit !== undefined && repeatedTail >= 5) anomalies.push('REPEATED_DIGIT_RUN');
 
     this.ticks.set(symbol, { epoch, quote, digit: tick.digit, deltas, repeatedTail });
+    if (tick.digit !== undefined) this.backgroundEngines.observe({ symbol, quote, epoch, digit: tick.digit });
     return { accepted: true, reason: null, anomalies };
   }
 
@@ -177,8 +181,13 @@ export class TradeIntegrityGuard {
     return operation !== 'buy' && outcomeKnown && TradeIntegrityGuard.retryDelayMs(attempt) !== null;
   }
 
+  /** Read-only diagnostics from the shared background engines; never a trade signal. */
+  getBackgroundSnapshot(symbol: string): BackgroundEngineSnapshot | null {
+    return this.backgroundEngines.snapshot(symbol);
+  }
+
   reset(): void {
     this.ticks.clear();
-
+    this.backgroundEngines.reset();
   }
 }

@@ -6,6 +6,8 @@ describe('shared SEVEN 7 trade integrity guard', () => {
     const guard = new TradeIntegrityGuard();
     const now = 1_800_000_000_000;
     expect(guard.observeTick({ symbol: 'R_100', quote: 100.12, epoch: 1_800_000_000 }, now).accepted).toBe(true);
+    expect(guard.getBackgroundSnapshot('R_100')?.sampleCount).toBe(1);
+    expect(guard.getBackgroundSnapshot('R_100')?.signalAuthority).toBe('BOT_STRATEGY_ONLY');
     expect(guard.observeTick({ symbol: 'R_100', quote: 100.12, epoch: 1_800_000_000 }, now).reason).toMatch(/Duplicate/);
     expect(guard.observeTick({ symbol: 'R_100', quote: 100.10, epoch: 1_799_999_999 }, now).reason).toMatch(/Out-of-order/);
     expect(guard.observeTick({ symbol: 'R_100', quote: 100.10, epoch: 1_799_999_980 }, now).reason).toMatch(/five-second/);
