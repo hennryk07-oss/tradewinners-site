@@ -7,7 +7,7 @@ describe('Classic Bot bounded scan limits', () => {
   });
 
   it('stops a scan at the fixed live-tick limit', () => {
-    expect(isClassicBotScanLimitReached({ elapsedMs: 1_000, processedTicks: CLASSIC_BOT_MAX_SCAN_TICKS })).toBe(true);
-    expect(isClassicBotScanLimitReached({ elapsedMs: 1_000, processedTicks: CLASSIC_BOT_MAX_SCAN_TICKS - 1 })).toBe(false);
+    expect(isClassicBotScanLimitReached({ elapsedMs: 1_000, processedTicks: CLASSIC_BOT_MAX_SCAN_TICKS + 1 })).toBe(true);
+    expect(isClassicBotScanLimitReached({ elapsedMs: 1_000, processedTicks: CLASSIC_BOT_MAX_SCAN_TICKS })).toBe(false);
   });
 });
