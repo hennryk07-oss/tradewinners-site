@@ -585,6 +585,13 @@ export default function ClassicBotDashboard() {
       audio.muted = true;
       void audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
     } catch { /* Audio is optional; trading must not depend on sound support. */ }
+    try {
+      const AudioContextConstructor = window.AudioContext;
+      if (AudioContextConstructor) {
+        audioContextRef.current = audioContextRef.current || new AudioContextConstructor();
+        if (audioContextRef.current.state === 'suspended') void audioContextRef.current.resume();
+      }
+    } catch { /* Loss sound is optional and must never affect trading. */ }
     setActivityView(true);
     setSettingsOpen(false);
     const amount = Number(stake);
