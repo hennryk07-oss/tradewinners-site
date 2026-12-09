@@ -3,7 +3,7 @@ import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine
 describe('Classic Bot Over 3 sniper timing engine', () => {
   const signal = { symbol: '1HZ10V', target: 3 as const, digit: 2, epoch: 1_800_000_000, createdAt: 10_000 };
 
-  it('freezes a qualifying 4–9 trigger and accepts only the same fresh tick', () => {
+  it('freezes a qualifying digit-2 trigger and accepts only the same fresh tick', () => {
     const engine = new ClassicBotSniperTimingEngine();
     expect(engine.arm(signal)).toBe(true);
     expect(engine.snapshot()?.target).toBe(3);
@@ -21,7 +21,7 @@ describe('Classic Bot Over 3 sniper timing engine', () => {
   it('rejects a newer tick, slow quote, and aged signal', () => {
     const engine = new ClassicBotSniperTimingEngine();
     engine.arm(signal);
-    const base = { symbol: '1HZ10V', target: 3, digit: 7, epoch: signal.epoch, latestDigit: 7, latestEpoch: signal.epoch, requestedAt: 10_050 };
+    const base = { symbol: '1HZ10V', target: 3, digit: 2, epoch: signal.epoch, latestDigit: 2, latestEpoch: signal.epoch, requestedAt: 10_050 };
     expect(engine.validateProposal({ ...base, latestEpoch: signal.epoch + 1, nowMs: 10_180 }).accepted).toBe(false);
     expect(engine.validateProposal({ ...base, nowMs: 11_600 }).accepted).toBe(false);
     expect(engine.validateProposal({ ...base, nowMs: 15_100 }).accepted).toBe(false);
