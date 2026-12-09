@@ -1,0 +1,25 @@
+User-agent: *
+Allow: /
+
+# Private application workspaces and account-specific areas are not public search landing pages.
+Disallow: /api/
+Disallow: /funds
+Disallow: /agent-portal
+Disallow: /smart-trader-admin
+Disallow: /smart-trader
+Disallow: /even-odd
+Disallow: /diamond-even
+Disallow: /classic-bot
+Disallow: /spin-bot
+Disallow: /speed-bot
+Disallow: /airplane-bot
+Disallow: /robot-bot
+Disallow: /only-up-only-down-robot
+Disallow: /sniper-digit-match
+Disallow: /bots/
+Disallow: /bot
+Disallow: /preview
+Disallow: /deriv
+Disallow: /en/logged_inws.html
+
+Sitemap: https://seven7platform.site/sitemap.xml
