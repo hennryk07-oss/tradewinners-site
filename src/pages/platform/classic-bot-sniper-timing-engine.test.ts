@@ -46,8 +46,8 @@ describe('Classic Bot Over 3 sniper timing engine', () => {
     engine.clear();
     expect(engine.snapshot()).toBeNull();
     expect(engine.validateProposal({
-      symbol: '1HZ10V', target: 3, digit: 7, epoch: signal.epoch,
-      latestDigit: 7, latestEpoch: signal.epoch, requestedAt: 10_050, nowMs: 10_180,
+      symbol: '1HZ10V', target: 3, digit: 2, epoch: signal.epoch,
+      latestDigit: 2, latestEpoch: signal.epoch, requestedAt: 10_050, nowMs: 10_180,
     }).accepted).toBe(false);
   });
 });
