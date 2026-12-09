@@ -52,7 +52,7 @@ export class ClassicBotSniperTimingEngine {
         input.digit !== signal.digit || input.epoch !== signal.epoch) {
       return reject('The proposal no longer matches the frozen Over 3 signal.');
     }
-    if (input.latestDigit !== signal.digit || input.latestDigit < 4 || input.latestDigit > 9 ||
+    if (input.latestDigit === null || input.latestDigit !== signal.digit || input.latestDigit < 4 || input.latestDigit > 9 ||
         input.latestEpoch !== signal.epoch) {
       return reject('The qualifying 4–9 live tick is no longer current.');
     }
