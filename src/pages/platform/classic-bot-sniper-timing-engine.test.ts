@@ -1,19 +1,19 @@
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 
 describe('Classic Bot Over 3 sniper timing engine', () => {
-  const signal = { symbol: '1HZ10V', target: 3 as const, digit: 7, epoch: 1_800_000_000, createdAt: 10_000 };
+  const signal = { symbol: '1HZ10V', target: 3 as const, digit: 2, epoch: 1_800_000_000, createdAt: 10_000 };
 
   it('freezes a qualifying 4–9 trigger and accepts only the same fresh tick', () => {
     const engine = new ClassicBotSniperTimingEngine();
     expect(engine.arm(signal)).toBe(true);
     expect(engine.snapshot()?.target).toBe(3);
     expect(engine.validateProposal({
-      symbol: '1HZ10V', target: 3, digit: 7, epoch: signal.epoch,
-      latestDigit: 7, latestEpoch: signal.epoch, requestedAt: 10_050, nowMs: 10_180,
+      symbol: '1HZ10V', target: 3, digit: 2, epoch: signal.epoch,
+      latestDigit: 2, latestEpoch: signal.epoch, requestedAt: 10_050, nowMs: 10_180,
     })).toMatchObject({ accepted: true, proposalLatencyMs: 130, signalAgeMs: 180 });
   });
 
-  it('rejects trigger digits outside 4–9 and any barrier other than 3', () => {
+  it('rejects trigger digits other than 2 and any barrier other than 3', () => {
     const engine = new ClassicBotSniperTimingEngine();
     expect(engine.arm({ ...signal, digit: 3 })).toBe(false);
   });
@@ -30,7 +30,7 @@ describe('Classic Bot Over 3 sniper timing engine', () => {
   it('requires the same market, trigger, barrier 3, epoch and Digit Over contract at purchase', () => {
     const engine = new ClassicBotSniperTimingEngine();
     engine.arm(signal);
-    const valid = { symbol: '1HZ10V', target: 3, digit: 7, epoch: signal.epoch, contractType: 'DIGITOVER' };
+    const valid = { symbol: '1HZ10V', target: 3, digit: 2, epoch: signal.epoch, contractType: 'DIGITOVER' };
     expect(engine.validatePurchase(valid)).toBe(true);
     expect(engine.validatePurchase({ ...valid, barrier: 3 })).toBe(true);
     expect(engine.validatePurchase({ ...valid, barrier: 4 })).toBe(false);
