@@ -76,7 +76,6 @@ export class SharedBackgroundEngines {
   snapshot(symbol: string): BackgroundEngineSnapshot | null {
     const state = this.markets.get(symbol);
     if (!state?.ticks.length) return null;
-    const latest = state.ticks[state.ticks.length - 1];
     // Rebuild a stable snapshot without adding another tick.
     const copy = new SharedBackgroundEngines();
     let result: BackgroundEngineSnapshot | null = null;
