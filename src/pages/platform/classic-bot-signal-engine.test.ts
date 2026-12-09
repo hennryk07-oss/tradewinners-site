@@ -46,10 +46,12 @@ describe('Classic Bot 0–9 Digit Match execution pipeline', () => {
   });
 
   it('accepts 0 and 1 as live contexts and match barriers', () => {
-    expect(predictMatchDigit([...qualifyingHistory.slice(0, -1), 0])).not.toBeNull();
-    expect(predictMatchDigit([...qualifyingHistory.slice(0, -1), 1])).not.toBeNull();
-    expect(createMatchExecutionSignal(0, 1_700_000_000, qualifyingHistory)).not.toBeNull();
-    expect(createMatchExecutionSignal(1, 1_700_000_000, qualifyingHistory)).not.toBeNull();
+    const historyForZero = Array.from({ length: 10 }, () => [0, 3, 4]).flat().concat(0);
+    const historyForOne = Array.from({ length: 10 }, () => [1, 6, 2]).flat().concat(1);
+    expect(predictMatchDigit(historyForZero)?.target).toBe(3);
+    expect(predictMatchDigit(historyForOne)?.target).toBe(6);
+    expect(createMatchExecutionSignal(0, 1_700_000_000, historyForZero)).not.toBeNull();
+    expect(createMatchExecutionSignal(1, 1_700_000_000, historyForOne)).not.toBeNull();
   });
 
   it('does not create a signal when history is insufficient or eligible transitions are absent', () => {
