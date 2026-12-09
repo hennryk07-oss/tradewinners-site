@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { canExecuteMatchPurchase, createMatchExecutionSignal, isMatchDigit, isValidMatchBuyConfirmation, recognizeLastDigit, validateMatchProposal } from './classic-bot-signal-engine';
+import { canExecuteMatchPurchase, createMatchExecutionSignal, isMatchDigit, isValidMatchBuyConfirmation, recognizeLastDigit, validateMatchProposal, type MatchExecutionSignal } from './classic-bot-signal-engine';
+import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './classic-bot-dashboard.scss';
@@ -44,6 +45,8 @@ export default function ClassicBotDashboard() {
   const symbolRef = useRef(symbol);
   const stakeRef = useRef(stake);
   const digitHistoryRef = useRef<number[]>([]);
+  const sniperTimingRef = useRef(new ClassicBotSniperTimingEngine());
+  const pendingSignalRef = useRef<MatchExecutionSignal | null>(null);
   const predictedDigitRef = useRef<number | null>(null);
   const lastEpochRef = useRef<number | null>(null);
   const latestTickEpochRef = useRef<number | null>(null);
@@ -105,7 +108,7 @@ export default function ClassicBotDashboard() {
     runningRef.current = false;
     setRunning(false);
     stopScanTimer();
-    if (stageRef.current === 'scanning' || stageRef.current === 'proposal') { setStageSafe('idle'); setAiPrediction(null); pendingTargetRef.current = null; }
+    if (stageRef.current === 'scanning' || stageRef.current === 'proposal') { setStageSafe('idle'); setAiPrediction(null); pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); }
     setStatus(message);
   };
   const armScanWindow = () => {
@@ -185,6 +188,8 @@ export default function ClassicBotDashboard() {
           if (meta?.type === 'proposal') {
             stopActionTimer();
             pendingTargetRef.current = null;
+            pendingSignalRef.current = null;
+            sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
             setStatus('Deriv rejected the quote. Waiting for a new qualified tick within the remaining scan window.');
@@ -283,6 +288,9 @@ export default function ClassicBotDashboard() {
           if (executionSignal === null) return;
           const signal = executionSignal.analysis;
           const prediction = executionSignal.target;
+          const signalCreatedAt = Date.now();
+          if (!sniperTimingRef.current.arm({ symbol: symbolRef.current, target: prediction, digit, epoch, createdAt: signalCreatedAt })) return;
+          pendingSignalRef.current = executionSignal;
           pendingTargetRef.current = prediction;
           predictedDigitRef.current = prediction;
           setAiPrediction(prediction);
@@ -290,10 +298,11 @@ export default function ClassicBotDashboard() {
           setStatus('Qualified Digit Match target ' + prediction + ' · ' + signal.hits + '/' + signal.observations + ' eligible conditional observations · requesting a fresh one-tick quote.');
           setStageSafe('proposal');
           const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(prediction), currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
-          const proposalReq = send(proposalPayload, { type: 'proposal', target: prediction, contractType, requestedAt: Date.now(), signalEpoch: epoch, signalDigit: digit });
-          if (proposalReq === null) { pause('Could not request a Digit Match quote. No purchase was sent.'); return; }
+          const requestedAt = Date.now();
+          const proposalReq = send(proposalPayload, { type: 'proposal', target: prediction, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit });
+          if (proposalReq === null) { pendingSignalRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a Digit Match quote. No purchase was sent.'); return; }
           stopActionTimer();
-          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; waiting for the next live tick.'); } }, 2500);
+          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; waiting for the next live tick.'); } }, 2500);
         }
         if (msg.msg_type === 'proposal' && meta?.type === 'proposal') {
           metaRef.current.delete(req);
@@ -311,7 +320,7 @@ export default function ClassicBotDashboard() {
           // Deriv's proposal response does not guarantee a valid_to field for every
           // one-tick contract. Validate freshness from our request/response round trip.
           const signalDigit = Number(meta.signalDigit);
-          const valid = validateMatchProposal({
+          const proposalValid = validateMatchProposal({
             proposalId: proposal?.id,
             target,
             barrier: Number(proposal?.barrier ?? echo.barrier),
@@ -329,8 +338,21 @@ export default function ClassicBotDashboard() {
             payout,
             balance: balanceRef.current,
           });
+          const timingDecision = sniperTimingRef.current.validateProposal({
+            symbol: symbolRef.current,
+            target,
+            digit: signalDigit,
+            epoch: Number(meta.signalEpoch),
+            latestDigit: latestTickDigitRef.current,
+            latestEpoch: latestTickEpochRef.current,
+            requestedAt,
+            nowMs: Date.now(),
+          });
+          const valid = proposalValid && timingDecision.accepted;
           if (!runningRef.current || stageRef.current !== 'proposal') {
             pendingTargetRef.current = null;
+            pendingSignalRef.current = null;
+            sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('idle');
             setStatus('Session stopped before quote approval. No purchase sent.');
@@ -338,12 +360,14 @@ export default function ClassicBotDashboard() {
           }
           if (!valid) {
             pendingTargetRef.current = null;
+            pendingSignalRef.current = null;
+            sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Signal or quote became stale before confirmation. No late purchase was sent; waiting for the next live tick.');
+            setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; waiting for a new live tick.');
             return;
           }
-          const finalSignal = createMatchExecutionSignal(signalDigit, Number(meta.signalEpoch), digitHistoryRef.current);
+          const finalSignal = pendingSignalRef.current;
           const finalPurchaseGuard = finalSignal !== null && finalSignal.target === target && canExecuteMatchPurchase({
             signal: finalSignal,
             latestDigit: latestTickDigitRef.current,
@@ -352,6 +376,8 @@ export default function ClassicBotDashboard() {
           });
           if (!finalPurchaseGuard) {
             pendingTargetRef.current = null;
+            pendingSignalRef.current = null;
+            sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
             setStatus('Final 2–9 target or duplicate-tick check rejected this purchase. Waiting for a new eligible live tick.');
@@ -375,24 +401,36 @@ export default function ClassicBotDashboard() {
           pendingBuyRef.current = buyReq;
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (pendingBuyRef.current === buyReq) { uncertainRef.current = true; pause('BUY acknowledgement timed out. Trading locked; verify Deriv contract history before restarting.'); } }, 15000);
-          setStatus('Purchasing Digit Match barrier ' + target + ' · awaiting Deriv confirmation.');
+          setStatus('Fresh signal accepted · proposal returned in ' + Math.round(timingDecision.proposalLatencyMs || 0) + ' ms · purchasing Digit Match ' + target + '.');
         }
         if (msg.msg_type === 'buy' && meta?.type === 'buy') {
           metaRef.current.delete(req);
           stopActionTimer();
           pendingBuyRef.current = null;
           const id = Number(msg.buy?.contract_id);
+          const confirmedTarget = Number(meta.target);
+          const confirmedDigit = Number(meta.signalDigit);
+          const sniperPurchaseValid = sniperTimingRef.current.validatePurchase({
+            symbol: symbolRef.current,
+            target: confirmedTarget,
+            digit: confirmedDigit,
+            epoch: Number(meta.signalEpoch),
+            contractType: meta.contractType,
+            barrier: msg.buy?.barrier,
+          });
           if (!isValidMatchBuyConfirmation({
             contractId: id,
-            target: Number(meta.target),
-            signalDigit: Number(meta.signalDigit),
+            target: confirmedTarget,
+            signalDigit: confirmedDigit,
             contractType: meta.contractType,
             hasProposal: !!pendingProposalRef.current,
-          })) {
+          }) || !sniperPurchaseValid) {
             uncertainRef.current = true;
-            pause('Deriv did not confirm a valid contract ID. Trading locked for reconciliation.');
+            pause('Deriv confirmation did not match the frozen signal or exact Digit Match target. Trading locked for reconciliation.');
             return;
           }
+          pendingSignalRef.current = null;
+          sniperTimingRef.current.clear();
           activeContractRef.current = String(id);
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.removeItem(lockKey + ':pending');
@@ -411,8 +449,22 @@ export default function ClassicBotDashboard() {
         if (msg.msg_type === 'proposal_open_contract' && msg.proposal_open_contract) {
           if (meta?.type === 'monitor') metaRef.current.delete(req);
           const contract = msg.proposal_open_contract;
+          if (!activeContractRef.current || String(contract.contract_id) !== activeContractRef.current) return;
+          const reportedBarrier = contract.barrier ?? contract.barrier_value;
+          const reportedType = contract.contract_type;
+          const contractMismatch = (reportedType !== undefined && reportedType !== 'DIGITMATCH') ||
+            (reportedBarrier !== undefined && String(reportedBarrier) !== String(pendingTargetRef.current));
+          if (contractMismatch && !uncertainRef.current) {
+            uncertainRef.current = true;
+            runningRef.current = false;
+            setRunning(false);
+            const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
+            localStorage.setItem(lockKey + ':pending', '1');
+            setError('Deriv contract details do not match the Classic Bot prediction. Trading is locked; verify this contract in Deriv history.');
+            setStatus('Contract mismatch detected. The open contract will still be monitored, but no further trades will be sent.');
+          }
           const contractIsSold = contract.is_sold === true || Number(contract.is_sold) === 1;
-          if (!activeContractRef.current || String(contract.contract_id) !== activeContractRef.current || !contractIsSold) return;
+          if (!contractIsSold) return;
           stopActionTimer();
           const profit = Number(contract.profit);
           if (!Number.isFinite(profit)) {
@@ -425,6 +477,8 @@ export default function ClassicBotDashboard() {
           const result: Trade['status'] = won ? 'WON' : lost ? 'LOST' : profit >= 0 ? 'WON' : 'LOST';
           const id = activeContractRef.current;
           activeContractRef.current = null;
+          pendingSignalRef.current = null;
+          sniperTimingRef.current.clear();
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.removeItem(lockKey + ':open');
           pendingProposalRef.current = null;
@@ -507,6 +561,8 @@ export default function ClassicBotDashboard() {
     }
     if (!Number.isFinite(Number(takeProfit)) || Number(takeProfit) <= 0) { setStatus('Enter a take-profit target greater than zero.'); return; }
     lastEpochRef.current = null;
+    pendingSignalRef.current = null;
+    sniperTimingRef.current.clear();
     runningRef.current = true;
     setRunning(true);
     setStageSafe('scanning');
@@ -542,6 +598,8 @@ export default function ClassicBotDashboard() {
     lastEpochRef.current = null;
     latestTickEpochRef.current = null;
     latestTickDigitRef.current = null;
+    pendingSignalRef.current = null;
+    sniperTimingRef.current.clear();
     const nextLastExecutedTick = Number(localStorage.getItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':last-tick:' + next));
     lastExecutedTickEpochRef.current = Number.isSafeInteger(nextLastExecutedTick) && nextLastExecutedTick > 0 ? nextLastExecutedTick : null;
     setSymbol(next);
@@ -554,6 +612,8 @@ export default function ClassicBotDashboard() {
     return () => {
       unmountedRef.current = true;
       runningRef.current = false;
+      pendingSignalRef.current = null;
+      sniperTimingRef.current.clear();
       stopScanTimer();
       stopActionTimer();
       if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
