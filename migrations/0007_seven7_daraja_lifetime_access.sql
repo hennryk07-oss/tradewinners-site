@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS seven7_bot_orders (
   checkout_request_id TEXT UNIQUE,
   mpesa_receipt TEXT UNIQUE,
   result_code TEXT,
+  last_query_at TEXT,
   result_description TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
