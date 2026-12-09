@@ -4,5 +4,5 @@ export const CLASSIC_BOT_MAX_SCAN_TICKS = 40;
 
 export function isClassicBotScanLimitReached(input: { elapsedMs: number; processedTicks: number }): boolean {
   return input.elapsedMs >= CLASSIC_BOT_SCAN_WINDOW_MS
-    || input.processedTicks >= CLASSIC_BOT_MAX_SCAN_TICKS;
+    || input.processedTicks > CLASSIC_BOT_MAX_SCAN_TICKS;
 }
