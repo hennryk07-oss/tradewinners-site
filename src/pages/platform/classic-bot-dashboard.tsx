@@ -382,7 +382,6 @@ export default function ClassicBotDashboard() {
           stopActionTimer();
           pendingBuyRef.current = null;
           const id = Number(msg.buy?.contract_id);
-          const target = meta.target;
           if (!isValidMatchBuyConfirmation({
             contractId: id,
             target: Number(meta.target),
