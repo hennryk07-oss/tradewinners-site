@@ -82,7 +82,7 @@ const Platform = () => {
   try{
    const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey),{credentials:'same-origin',cache:'no-store'});
    const data=r.ok?await r.json():null;
-   if(data?.authorized){window.location.assign(bot.href);return;}
+   if(data?.authorized&&data?.owner!==true){window.location.assign(bot.href);return;}
    setPendingBot(bot);setCheckoutPhone('');setCheckoutError('');setCheckoutOrderId('');setCheckoutStatus('');
   }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
@@ -146,7 +146,6 @@ const Platform = () => {
 
   <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Eight dedicated bots</b><small>Each with its own workspace</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
 
-  {isAdmin&&<section className="s7-admin-fx"><div><strong>Store checkout settings</strong><small>Set the KSh amount per US dollar used for all new M-Pesa checkouts.</small></div><form onSubmit={saveFxRate}><label htmlFor="s7-fx-rate">KSh per USD</label><input id="s7-fx-rate" type="number" min="1" max="1000" step="0.01" value={fxInput} onChange={event=>setFxInput(event.target.value)} required/><button type="submit">Save exchange rate</button><small role="status">{fxSaveStatus}</small></form><div className="s7-admin-entitlement"><strong>Manual bot access</strong><form onSubmit={saveAdminEntitlement}><label htmlFor="s7-customer-id">Customer reference</label><input id="s7-customer-id" value={adminCustomerId} onChange={event=>setAdminCustomerId(event.target.value)} placeholder="Customer ID" required/><select value={adminBot} onChange={event=>setAdminBot(event.target.value)}><option value="smart-trader">Smart Trader</option><option value="classic-bot">Classic Bot</option><option value="speed-bot">Speed Bot</option><option value="spin-bot">Spin Bot</option><option value="hybrid-ai">Hybrid AI</option><option value="flash-ai">Flash AI</option><option value="ai-bot">AI Bot</option></select><select value={adminAction} onChange={event=>setAdminAction(event.target.value)}><option value="grant">Grant access</option><option value="revoke">Revoke access</option></select><button type="submit">Apply access</button><small role="status">{adminEntitlementStatus}</small></form></div></section>}
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
    <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
