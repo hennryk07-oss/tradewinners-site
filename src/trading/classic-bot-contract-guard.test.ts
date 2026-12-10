@@ -26,7 +26,7 @@ describe('Classic Bot backend contract guard', () => {
       })),
     },
   });
-  const verify = jest.fn(async (_request: Request, id: string) => ({ account_id: id }));
+  const verify = jest.fn(async (_request: Request, id: string) => ({ account_id: id, account_type: 'demo' as const, currency: 'USD' }));
 
   it('accepts and journals a fresh Digit Over 2 proposal', async () => {
     const env = makeEnv();
