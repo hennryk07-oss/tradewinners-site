@@ -39,13 +39,19 @@ export class ClassicBotMultiMarketScanner {
 
   seed(symbol: string, items: Array<{ digit: number; epoch: number }>, pipSize: number | null): void {
     const state = this.ensure(symbol);
+    if (!items.length) {
+      if (state.pipSize === null) state.pipSize = pipSize;
+      return;
+    }
+    const latest = items.reduce((current, item) => item.epoch > current.epoch ? item : current);
+    if (state.latestEpoch !== null && latest.epoch <= state.latestEpoch) {
+      if (state.pipSize === null) state.pipSize = pipSize;
+      return;
+    }
     state.pipSize = pipSize;
     state.engines.seed(items);
-    if (items.length) {
-      const latest = items.reduce((current, item) => item.epoch > current.epoch ? item : current);
-      state.latestDigit = latest.digit;
-      state.latestEpoch = latest.epoch;
-    }
+    state.latestDigit = latest.digit;
+    state.latestEpoch = latest.epoch;
   }
 
   processTick(symbol: string, quote: number, tickPipSize: unknown, epoch: number): ProcessedDigitTick | null {
