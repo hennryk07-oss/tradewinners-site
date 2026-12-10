@@ -6,6 +6,7 @@ import { hasSmartTraderAccess, smartTraderCustomerAccessApi } from './smart-trad
 import { checkInternalEngine, summarizePlatformHealth, type EngineHealthState } from './trading/platform-health';
 import { vipBotAccessApi, guardVipWorkspace, hasVipBotAccess } from './smart-trader/vip-bot-access';
 import { darajaLifetimeApi } from './payments/daraja-lifetime';
+import { classicBotContractGuardApi } from './trading/classic-bot-contract-guard';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
