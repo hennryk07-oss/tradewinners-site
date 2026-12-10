@@ -12,7 +12,7 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = [...CLASSIC_BOT_MARKETS];
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'recovering' | 'complete';
 type Trade = { id: string; symbol: string; target: number; contractType: 'DIGITOVER'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
-type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio' | 'monitor' | 'history' | 'ticks'; symbol?: string; target?: number; contractType?: 'DIGITOVER'; requestedAt?: number; signalEpoch?: number; signalDigit?: number };
+type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio' | 'monitor' | 'history' | 'ticks'; symbol?: string; target?: number; contractType?: 'DIGITOVER'; requestedAt?: number; signalEpoch?: number; signalDigit?: number; duration?: number };
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 
@@ -340,6 +340,7 @@ export default function ClassicBotDashboard() {
           const executionSignal = createOver2ExecutionSignal(digit, epoch);
           if (executionSignal === null) return;
           const prediction = executionSignal.target;
+          const selectedDuration = timingEngineRef.current.selectDuration({ observedRate: processedTick.over2ObservedProbability, sampleSize: processedTick.sampleSize, currentRunLength: processedTick.currentRunLength });
           if (!barrierEngineRef.current.validate(CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_BARRIER)) return;
           setSymbol(market);
           const signalCreatedAt = Date.now();
@@ -361,12 +362,12 @@ export default function ClassicBotDashboard() {
             setStatus('Backend contract guard rejected the request. No proposal or purchase was sent.');
             return;
           }
-          const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(CLASSIC_BOT_BARRIER), currency: currencyRef.current, duration: 2, duration_unit: 't', underlying_symbol: market };
+          const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(CLASSIC_BOT_BARRIER), currency: currencyRef.current, duration: selectedDuration, duration_unit: 't', underlying_symbol: market };
           const requestedAt = Date.now();
-          const proposalReq = send(proposalPayload, { type: 'proposal', symbol: market, target: CLASSIC_BOT_BARRIER, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit });
-          if (proposalReq === null) { pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a 2-tick contract quote. No purchase was sent.'); return; }
+          const proposalReq = send(proposalPayload, { type: 'proposal', symbol: market, target: CLASSIC_BOT_BARRIER, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit, duration: selectedDuration });
+          if (proposalReq === null) { pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a Digit Over 2 quote. No purchase was sent.'); return; }
           stopActionTimer();
-          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; scanning all indices for another fresh digit 1.'); } }, 2500);
+          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; searching all available indices for another suitable Over 2 signal.'); } }, 2500);
         }
         if (msg.msg_type === 'proposal' && meta?.type === 'proposal') {
           metaRef.current.delete(req);
@@ -385,6 +386,9 @@ export default function ClassicBotDashboard() {
           const signalDigit = Number(meta.signalDigit);
           const signalMarket = String(meta.symbol || '');
           const latestMarketTick = marketScannerRef.current.snapshot(signalMarket);
+          const requestedDuration = Number(meta.duration);
+          const echoedDuration = Number(echo.duration ?? proposal?.duration);
+          const durationValid = [1, 2, 3].includes(requestedDuration) && echoedDuration === requestedDuration;
           const proposalValid = validateOver2Proposal({
             proposalId: proposal?.id,
             target,
@@ -413,7 +417,7 @@ export default function ClassicBotDashboard() {
             requestedAt,
             nowMs: Date.now(),
           });
-          const valid = proposalValid && timingDecision.accepted && payoutEngineRef.current.accepts(ask, payout) && barrierEngineRef.current.validate(echoedType, proposal?.barrier ?? echo.barrier ?? CLASSIC_BOT_BARRIER);
+          const valid = proposalValid && durationValid && timingDecision.accepted && payoutEngineRef.current.accepts(ask, payout) && barrierEngineRef.current.validate(echoedType, proposal?.barrier ?? echo.barrier ?? CLASSIC_BOT_BARRIER);
           if (!runningRef.current || stageRef.current !== 'proposal') {
             pendingTargetRef.current = null;
             pendingSignalRef.current = null;
@@ -431,7 +435,7 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; waiting for the next fresh digit-1 live tick.');
+            setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; searching for the next suitable Over 2 signal.');
             return;
           }
           void validateBackendContract('proposal_received', signalMarket, Number(meta.signalEpoch));
@@ -451,7 +455,7 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Final 0–9 target or duplicate-tick check rejected this purchase. Waiting for the next fresh live tick.');
+            setStatus('Fixed barrier-2 or duplicate-tick check rejected this purchase. Waiting for the next fresh live tick.');
             return;
           }
           const backendBuyAccepted = await validateBackendContract('buy', finalMarket, Number(meta.signalEpoch), String(proposal.id), ask);
@@ -478,7 +482,7 @@ export default function ClassicBotDashboard() {
           pendingBuyRef.current = buyReq;
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (pendingBuyRef.current === buyReq) { uncertainRef.current = true; pause('BUY acknowledgement timed out. Trading locked; verify Deriv contract history before restarting.'); } }, 15000);
-          setStatus('Fresh digit-1 trigger accepted · proposal returned in ' + Math.round(timingDecision.proposalLatencyMs || 0) + ' ms · purchasing digit contract.');
+          setStatus('Fresh Over 2 signal accepted · proposal returned in ' + Math.round(timingDecision.proposalLatencyMs || 0) + ' ms · purchasing digit contract.');
         }
         if (msg.msg_type === 'buy' && meta?.type === 'buy') {
           metaRef.current.delete(req);
