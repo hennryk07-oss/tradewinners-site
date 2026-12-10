@@ -72,7 +72,6 @@ export default function ClassicBotDashboard() {
   const availableMarketsRef = useRef(new Set<string>());
   const pendingMarketRef = useRef<string | null>(null);
   const sniperTimingRef = useRef(new ClassicBotSniperTimingEngine());
-  const digitEnginesRef = useRef(new ClassicBotDigitEngines());
   const recoveryTimerRef = useRef<number | null>(null);
   const pendingSignalRef = useRef<Over3ExecutionSignal | null>(null);
   const predictedDigitRef = useRef<number | null>(null);
@@ -206,6 +205,7 @@ export default function ClassicBotDashboard() {
             stopActionTimer();
             pendingTargetRef.current = null;
             pendingSignalRef.current = null;
+            pendingMarketRef.current = null;
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
