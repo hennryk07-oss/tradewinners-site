@@ -1,0 +1,59 @@
+type VerifiedClassicAccount = { account_id: string };
+type GuardEnv = { TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): { run(): Promise<unknown> } } } };
+
+const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+});
+
+/** Server-side audit gate. Only fixed Digit Over 2 requests for supported markets pass. */
+export async function classicBotContractGuardApi(
+  request: Request,
+  env: GuardEnv,
+  url: URL,
+  verifyAccount: (request: Request, accountId: string) => Promise<VerifiedClassicAccount | null>,
+): Promise<Response | null> {
+  if (url.pathname !== '/api/classic-bot/guard') return null;
+  if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405);
+  if (request.headers.get('Origin') !== url.origin) return jsonResponse({ error: 'Invalid request origin.' }, 403);
+  const authorization = request.headers.get('Authorization') || '';
+  if (!authorization.startsWith('Bearer ') || authorization.length > 8192) return jsonResponse({ error: 'Deriv account authorization is required.' }, 401);
+  let body: Record<string, unknown>;
+  try {
+    const raw = await request.text();
+    if (raw.length > 4096) return jsonResponse({ error: 'Request is too large.' }, 413);
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return jsonResponse({ error: 'Invalid request body.' }, 400);
+    body = parsed as Record<string, unknown>;
+  } catch { return jsonResponse({ error: 'Invalid JSON request body.' }, 400); }
+
+  const markets = new Set(['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V']);
+  const action = body.action;
+  const accountId = body.account_id;
+  const symbol = body.symbol;
+  const epoch = Number(body.signal_epoch);
+  if (!['proposal', 'buy'].includes(String(action)) ||
+      typeof accountId !== 'string' || !/^[A-Z0-9]{3,32}$/.test(accountId) ||
+      typeof symbol !== 'string' || !markets.has(symbol) ||
+      body.contract_type !== 'DIGITOVER' || Number(body.barrier) !== 2 ||
+      !Number.isSafeInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 10 ||
+      (action === 'buy' && (typeof body.proposal_id !== 'string' || body.proposal_id.length < 1 || body.proposal_id.length > 256 ||
+        !Number.isFinite(Number(body.price)) || Number(body.price) <= 0))) {
+    return jsonResponse({ accepted: false, error: 'Only a fresh DIGITOVER contract with barrier 2 is allowed.' }, 400);
+  }
+
+  const verified = await verifyAccount(request, accountId);
+  if (!verified) return jsonResponse({ accepted: false, error: 'Deriv account authorization failed.' }, 401);
+  const eventType = action === 'proposal' ? 'proposal_requested' : 'buy_submitted';
+  const eventId = 'classic-bot-' + crypto.randomUUID();
+  const details = {
+    strategy_id: 'classic-bot-over-2', action, symbol,
+    contract_type: 'DIGITOVER', barrier: 2, signal_epoch: epoch,
+    ...(action === 'buy' ? { proposal_id: body.proposal_id, price: Number(body.price) } : {}),
+  };
+  try {
+    await env.TRADING_DB.prepare(
+      'INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)'
+    ).bind(eventId, verified.account_id, eventType, JSON.stringify(details)).run();
+  } catch { return jsonResponse({ accepted: false, error: 'Audit journal unavailable; request blocked.' }, 503); }
+  return jsonResponse({ accepted: true, contract_type: 'DIGITOVER', barrier: 2, action, event_id: eventId });
+}
