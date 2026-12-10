@@ -68,14 +68,14 @@ export class RepetitionPatternsEngine {
 export class DigitDetectionEngine {
   private lastTriggerEpoch: number | null = null;
   detect(digit: number, epoch: number, fresh: boolean): boolean {
-    if (!fresh || digit !== 1 || epoch === this.lastTriggerEpoch) return false;
+    if (!fresh || !isValidLastDigit(digit) || epoch === this.lastTriggerEpoch) return false;
     this.lastTriggerEpoch = epoch; return true;
   }
   reset(): void { this.lastTriggerEpoch = null; }
 }
 
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 2 | null { return digit === 1 ? CLASSIC_BOT_BARRIER : null; }
+  pick(digit: number): 2 | null { return isValidLastDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
 }
 
 export class DigitProcessorEngine {
@@ -140,7 +140,7 @@ export class RiskProtectionEngine {
 
 export class AiPredictionEngine {
   analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 2; confidence: number | null } {
-    return { eligible: tick.triggerReady && tick.digit === 1, contractBarrier: CLASSIC_BOT_BARRIER, confidence: tick.sampleSize >= 30 ? tick.over2ObservedProbability : null };
+    return { eligible: tick.triggerReady && isValidLastDigit(tick.digit), contractBarrier: CLASSIC_BOT_BARRIER, confidence: tick.sampleSize >= 30 ? tick.over2ObservedProbability : null };
   }
 }
 
