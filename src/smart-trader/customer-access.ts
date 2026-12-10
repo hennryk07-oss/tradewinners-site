@@ -85,8 +85,24 @@ export async function smartTraderCustomerAccessApi(request: Request, env: Access
    return json({ok:true,customer_id:id,code,purpose:'initial',code_expires_at:expires});
   }
   if(body?.action==='renew' && typeof body.customer_id==='string') {
-   const customer=await env.TRADING_DB.prepare('SELECT id,revoked_at,status FROM diamond_customers WHERE id=?').bind(body.customer_id).first<{id:string;revoked_at:string|null;status:string}>();
-   if(!customer || customer.revoked_at || customer.status==='suspended') return json({error:'Customer cannot be renewed.'},404);
+   const customerId=body.customer_id.trim();
+   if(!/^[0-9a-f-]{36}$/i.test(customerId)) return json({error:'Enter a valid customer reference.'},400);
+   let customer=await env.TRADING_DB.prepare('SELECT id,revoked_at,status FROM diamond_customers WHERE id=?').bind(customerId).first<{id:string;revoked_at:string|null;status:string}>();
+   // Checkout/manual-entitlement customers use the shared s7_customer_id
+   // reference. Older renewal records live in diamond_customers, so bridge
+   // a verified store customer into that access ledger before issuing a code.
+   if(!customer) {
+    const linked=await env.TRADING_DB.prepare(`SELECT 1 AS ok
+     WHERE EXISTS (SELECT 1 FROM seven7_bot_entitlements WHERE customer_id=?)
+        OR EXISTS (SELECT 1 FROM seven7_bot_orders WHERE customer_id=?)
+     LIMIT 1`).bind(customerId,customerId).first<{ok:number}>();
+    if(!linked) return json({error:'Customer reference was not found. Check the reference or issue a new customer access record first.'},404);
+    const count=await env.TRADING_DB.prepare("SELECT COUNT(*) AS count FROM diamond_customers WHERE revoked_at IS NULL").first<{count:number}>();
+    if(Number(count?.count||0)>=20) return json({error:'All 20 customer places are currently allocated. Revoke an unused customer record before adding this customer.'},409);
+    await env.TRADING_DB.prepare("INSERT INTO diamond_customers(id,status) VALUES(?,'pending')").bind(customerId).run();
+    customer={id:customerId,revoked_at:null,status:'pending'};
+   }
+   if(customer.revoked_at || customer.status==='suspended' || customer.status==='revoked') return json({error:'This customer is suspended or revoked and cannot be renewed. Restore the customer record first.'},409);
    const code=randomCode(12), expires=new Date(Date.now()+7*24*60*60*1000).toISOString();
    await env.TRADING_DB.prepare("INSERT INTO diamond_invites(id,code_hash,customer_id,purpose,expires_at) VALUES(?,?,?,'renewal',?)").bind(crypto.randomUUID(),await digest(code),customer.id,expires).run();
    return json({ok:true,customer_id:customer.id,code,purpose:'renewal',code_expires_at:expires});
