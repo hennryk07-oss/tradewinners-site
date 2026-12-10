@@ -42,11 +42,12 @@ export default function AiDigitRobot(){
  const selected=markets[market]||emptyMarket();
  const history=selected.history;
  const latest=history[history.length-1];
- const distribution=useMemo(()=>Array.from({length:10},(_,digit)=>history.filter(t=>t.digit===digit).length),[history]);
- const sample=history.length;
+ const analysisHistory=useMemo(()=>history.slice(-Number(sampleSize)),[history,sampleSize]);
+ const distribution=useMemo(()=>Array.from({length:10},(_,digit)=>analysisHistory.filter(t=>t.digit===digit).length),[analysisHistory]);
+ const sample=analysisHistory.length;
  const bars=useMemo(()=>history.slice(-48),[history]);
- const chosen=contract==='AUTO'?chooseBest(history):contract;
- const chosenRate=outcomeRate(history,chosen);
+ const chosen=contract==='AUTO'?chooseBest(analysisHistory):contract;
+ const chosenRate=outcomeRate(analysisHistory,chosen);
  const greenRate=sample?distribution.slice(0,5).reduce((a,b)=>a+b,0)/sample*100:0;
  const redRate=100-greenRate;
  useEffect(()=>{
