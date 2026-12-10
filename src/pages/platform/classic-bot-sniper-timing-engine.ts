@@ -1,6 +1,6 @@
 export type ClassicBotSniperSignal = {
   symbol: string;
-  target: 3;
+  target: 2;
   digit: number;
   epoch: number;
   createdAt: number;
@@ -13,14 +13,14 @@ export type SniperTimingDecision = {
   signalAgeMs: number | null;
 };
 
-/** Freezes one eligible Over 3 trigger and rejects stale or mismatched quotes. */
+/** Freezes one eligible Over 2 trigger and rejects stale or mismatched quotes. */
 export class ClassicBotSniperTimingEngine {
   private signal: ClassicBotSniperSignal | null = null;
 
   arm(signal: ClassicBotSniperSignal): boolean {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
-        signal.target !== 3 ||
-        !Number.isInteger(signal.digit) || signal.digit !== 2 ||
+        signal.target !== 2 ||
+        !Number.isInteger(signal.digit) || signal.digit !== 1 ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
       this.signal = null;
@@ -47,14 +47,14 @@ export class ClassicBotSniperTimingEngine {
     const signalAgeMs = this.signal ? nowMs - this.signal.createdAt : null;
     const reject = (reason: string): SniperTimingDecision => ({ accepted: false, reason, proposalLatencyMs, signalAgeMs });
     const signal = this.signal;
-    if (!signal) return reject('No frozen Over 3 signal is active.');
-    if (input.symbol !== signal.symbol || input.target !== 3 || input.target !== signal.target ||
+    if (!signal) return reject('No frozen Over 2 signal is active.');
+    if (input.symbol !== signal.symbol || input.target !== 2 || input.target !== signal.target ||
         input.digit !== signal.digit || input.epoch !== signal.epoch) {
-      return reject('The proposal no longer matches the frozen Over 3 signal.');
+      return reject('The proposal no longer matches the frozen Over 2 signal.');
     }
-    if (input.latestDigit === null || input.latestDigit !== signal.digit || input.latestDigit !== 2 ||
+    if (input.latestDigit === null || input.latestDigit !== signal.digit || input.latestDigit !== 1 ||
         input.latestEpoch !== signal.epoch) {
-      return reject('The qualifying 2 live tick is no longer current.');
+      return reject('The qualifying 1 live tick is no longer current.');
     }
     if (!Number.isFinite(proposalLatencyMs) || proposalLatencyMs < 0 ||
         proposalLatencyMs > (input.maxProposalLatencyMs ?? 1500)) {
@@ -62,7 +62,7 @@ export class ClassicBotSniperTimingEngine {
     }
     if (signalAgeMs === null || signalAgeMs < 0 ||
         signalAgeMs > (input.maxSignalAgeMs ?? 5000)) {
-      return reject('The original Over 3 signal is no longer fresh.');
+      return reject('The original Over 2 signal is no longer fresh.');
     }
     return { accepted: true, reason: null, proposalLatencyMs, signalAgeMs };
   }
@@ -76,11 +76,11 @@ export class ClassicBotSniperTimingEngine {
     barrier?: unknown;
   }): boolean {
     const signal = this.signal;
-    if (!signal || input.symbol !== signal.symbol || input.target !== 3 ||
+    if (!signal || input.symbol !== signal.symbol || input.target !== 2 ||
         input.target !== signal.target || input.digit !== signal.digit ||
-        input.digit !== 2 || input.epoch !== signal.epoch ||
+        input.digit !== 1 || input.epoch !== signal.epoch ||
         input.contractType !== 'DIGITOVER') return false;
-    if (input.barrier !== undefined && input.barrier !== null && String(input.barrier) !== '3') return false;
+    if (input.barrier !== undefined && input.barrier !== null && String(input.barrier) !== '2') return false;
     return true;
   }
 
