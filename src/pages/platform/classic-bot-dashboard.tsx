@@ -471,7 +471,7 @@ export default function ClassicBotDashboard() {
           localStorage.setItem(lockKey + ':open', String(id));
           setTrades(old => [{ id: String(id), symbol: confirmedMarket, target: Number(meta.target), contractType: meta.contractType || 'DIGITOVER', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN' as const, time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
           setStageSafe('contract');
-          setStatus('Digit Over 2 barrier 3 · 2-tick contract purchased on ' + confirmedMarket + '. Monitoring settlement.');
+          setStatus('Digit contract · 2-tick contract purchased on ' + confirmedMarket + '. Monitoring settlement.');
           const monitorReq = send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 }, { type: 'monitor' });
           if (monitorReq === null) {
             uncertainRef.current = true;
