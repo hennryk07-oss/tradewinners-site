@@ -1,6 +1,6 @@
 import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed, isClassicBotMarket } from './classic-bot-contract-policy';
 
-type VerifiedClassicAccount = { account_id: string };
+type VerifiedClassicAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string };
 type GuardEnv = { TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): { run(): Promise<unknown> } } } };
 
 const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -56,6 +56,9 @@ export async function classicBotContractGuardApi(
     ...(action === 'outcome' ? { result: body.result, profit: Number(body.profit) } : {}),
   };
   try {
+    await env.TRADING_DB.prepare(
+      "INSERT INTO trading_accounts (account_id, account_type, currency) VALUES (?, ?, ?) ON CONFLICT(account_id) DO UPDATE SET account_type=excluded.account_type, currency=excluded.currency, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+    ).bind(verified.account_id, verified.account_type, verified.currency).run();
     await env.TRADING_DB.prepare(
       'INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)'
     ).bind(eventId, verified.account_id, eventType, JSON.stringify(details)).run();
