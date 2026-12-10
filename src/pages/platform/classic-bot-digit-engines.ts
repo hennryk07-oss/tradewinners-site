@@ -134,7 +134,7 @@ export class RiskProtectionEngine {
   readonly maxTradesPerSession = 5;
   readonly maxConsecutiveLosses = 2;
   canStart(stake: number, balance: number | null): boolean {
-    return Number.isFinite(stake) && stake >= 0.35 && (balance === null || stake <= balance);
+    return Number.isFinite(stake) && stake >= 0.01 && (balance === null || stake <= balance);
   }
   canContinue(input: { settledTrades: number; consecutiveLosses: number; sessionNet: number; stake: number }): boolean {
     return input.settledTrades < this.maxTradesPerSession &&
