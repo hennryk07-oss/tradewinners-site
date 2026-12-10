@@ -49,7 +49,7 @@ const SmartTraderAdmin = () => {
 
  const saveFxRate=async(event:React.FormEvent)=>{event.preventDefault();setFxStatus('Saving…');try{const response=await fetch('/api/bot-store/settings',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({kes_per_usd:Number(fxInput)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Could not save exchange rate.');setFxInput(String(data.kes_per_usd));setFxStatus('Exchange rate saved.');}catch(e){setFxStatus(e instanceof Error?e.message:'Could not save exchange rate.');}};
  const saveEntitlement=async(event:React.FormEvent)=>{event.preventDefault();setEntitlementStatus('Saving…');try{const response=await fetch('/api/bot-store/admin-entitlement',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({customer_id:adminCustomerId.trim(),bot:adminBot,action:adminAction})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Could not update bot access.');setEntitlementStatus('Access '+adminAction+' successful.');}catch(e){setEntitlementStatus(e instanceof Error?e.message:'Could not update access.');}};
- const generateVipCode=async(bot:'smart-trader'|'hybrid-ai'|'flash-ai')=>{setVipCode('');setVipBot(bot);setVipMessage('');try{const response=await fetch('/api/vip-bots/access',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'generate',bot})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Could not generate VIP code.');setVipCode(data.code||'');setVipMessage('New '+bot.replace('-',' ')+' code created. Copy it now; it is displayed only once.');}catch(e){setVipMessage(e instanceof Error?e.message:'Code generation failed.');}};
+ const generateVipCode=async(bot:'smart-trader')=>{setVipCode('');setVipBot(bot);setVipMessage('');try{const response=await fetch('/api/vip-bots/access',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({action:'generate',bot})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Could not generate VIP code.');setVipCode(data.code||'');setVipMessage('New '+bot.replace('-',' ')+' code created. Copy it now; it is displayed only once.');}catch(e){setVipMessage(e instanceof Error?e.message:'Code generation failed.');}};
  const action=async(kind:'create'|'renew'|'suspend'|'revoke',customerId?:string)=>{
   if(kind==='renew'&&!window.confirm('Confirm you have manually received and verified KES 2,500 before issuing this renewal code.'))return;
   setMessage('');setIssuedCode('');
@@ -81,7 +81,7 @@ const SmartTraderAdmin = () => {
        <h3 style={{margin:'0 0 10px'}}>Manual bot access</h3>
        <form onSubmit={saveEntitlement} style={{display:'grid',gap:10,maxWidth:520}}>
         <label htmlFor='admin-customer-id'>Customer reference</label><input id='admin-customer-id' value={adminCustomerId} onChange={e=>setAdminCustomerId(e.target.value)} placeholder='Customer ID' required style={{padding:12,border:'1px solid #cbd8ce',borderRadius:9}}/>
-        <select value={adminBot} onChange={e=>setAdminBot(e.target.value)} style={{padding:12,border:'1px solid #cbd8ce',borderRadius:9}}><option value='smart-trader'>Smart Trader</option><option value='classic-bot'>Classic Bot</option><option value='speed-bot'>Speed Bot</option><option value='spin-bot'>Spin Bot</option><option value='hybrid-ai'>Hybrid AI</option><option value='flash-ai'>Flash AI</option><option value='ai-bot'>AI Bot</option></select>
+        <select value={adminBot} onChange={e=>setAdminBot(e.target.value)} style={{padding:12,border:'1px solid #cbd8ce',borderRadius:9}}><option value='smart-trader'>Smart Trader · $30</option><option value='ai-digit-robot'>AI Robot · $30</option></select>
         <select value={adminAction} onChange={e=>setAdminAction(e.target.value)} style={{padding:12,border:'1px solid #cbd8ce',borderRadius:9}}><option value='grant'>Grant access</option><option value='revoke'>Revoke access</option></select>
         <button type='submit' style={{padding:12,border:0,borderRadius:9,background:'#168044',color:'#fff',fontWeight:900}}>Apply access</button>
         {entitlementStatus&&<small role='status'>{entitlementStatus}</small>}
@@ -94,12 +94,11 @@ const SmartTraderAdmin = () => {
      {message&&<p role='status'>{message}</p>}
      <section style={{margin:'26px 0',padding:18,border:'1px solid #e4d6b3',borderRadius:14,background:'#fffcf5'}}>
       <small style={{color:'#9a712d',fontWeight:900,letterSpacing:'.14em'}}>SEVEN 7 · VIP BOT KEYS</small>
-      <h2 style={{margin:'7px 0',color:'#26374b'}}>Generate separate bot master codes</h2>
-      <p style={{color:'#68786d',fontSize:12,lineHeight:1.7}}>Each bot has its own independent code. Generating a replacement immediately invalidates the previous code and existing sessions for that bot. Copy each code and share it only with its intended user.</p>
+      <h2 style={{margin:'7px 0',color:'#26374b'}}>Smart Trader legacy access code</h2>
+      <p style={{color:'#68786d',fontSize:12,lineHeight:1.7}}>Use the lifetime checkout and manual entitlement controls above for Smart Trader and AI Robot. This legacy code remains available only for existing Smart Trader customers.</p>
       <div style={{display:'flex',gap:9,flexWrap:'wrap'}}>
        <button onClick={()=>void generateVipCode('smart-trader')} style={{padding:'11px 14px',border:0,borderRadius:8,background:'#147e70',color:'#fff',fontWeight:800}}>Generate Smart Trader VIP</button>
-       <button onClick={()=>void generateVipCode('hybrid-ai')} style={{padding:'11px 14px',border:0,borderRadius:8,background:'#bd813d',color:'#fff',fontWeight:800}}>Generate Hybrid AI VIP</button>
-       <button onClick={()=>void generateVipCode('flash-ai')} style={{padding:'11px 14px',border:0,borderRadius:8,background:'#397fca',color:'#fff',fontWeight:800}}>Generate Flash AI VIP</button>
+       
       </div>
       {vipMessage&&<p role="status" style={{marginTop:12,color:'#35475e'}}>{vipMessage}</p>}
       {vipCode&&<div style={{marginTop:10,padding:14,borderRadius:9,background:'#fff',border:'1px solid #e4d6b3'}}><b>{vipBot.toUpperCase()} MASTER CODE</b><code style={{display:'block',marginTop:8,fontSize:14,overflowWrap:'anywhere'}}>{vipCode}</code><button onClick={()=>{void navigator.clipboard?.writeText(vipCode);setVipMessage('Code copied. Store it securely; it will not be displayed again.');}} style={{marginTop:10,padding:'9px 12px',border:0,borderRadius:7,background:'#102b43',color:'#fff'}}>Copy code</button></div>}
