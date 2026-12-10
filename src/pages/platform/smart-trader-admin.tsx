@@ -98,8 +98,6 @@ const SmartTraderAdmin = () => {
       <p style={{color:'#68786d',fontSize:12,lineHeight:1.7}}>Each bot has its own independent code. Generating a replacement immediately invalidates the previous code and existing sessions for that bot. Copy each code and share it only with its intended user.</p>
       <div style={{display:'flex',gap:9,flexWrap:'wrap'}}>
        <button onClick={()=>void generateVipCode('smart-trader')} style={{padding:'11px 14px',border:0,borderRadius:8,background:'#147e70',color:'#fff',fontWeight:800}}>Generate Smart Trader VIP</button>
-       <button onClick={()=>void generateVipCode('hybrid-ai')} style={{padding:'11px 14px',border:0,borderRadius:8,background:'#bd813d',color:'#fff',fontWeight:800}}>Generate Hybrid AI VIP</button>
-       <button onClick={()=>void generateVipCode('flash-ai')} style={{padding:'11px 14px',border:0,borderRadius:8,background:'#397fca',color:'#fff',fontWeight:800}}>Generate Flash AI VIP</button>
       </div>
       {vipMessage&&<p role="status" style={{marginTop:12,color:'#35475e'}}>{vipMessage}</p>}
       {vipCode&&<div style={{marginTop:10,padding:14,borderRadius:9,background:'#fff',border:'1px solid #e4d6b3'}}><b>{vipBot.toUpperCase()} MASTER CODE</b><code style={{display:'block',marginTop:8,fontSize:14,overflowWrap:'anywhere'}}>{vipCode}</code><button onClick={()=>{void navigator.clipboard?.writeText(vipCode);setVipMessage('Code copied. Store it securely; it will not be displayed again.');}} style={{marginTop:10,padding:'9px 12px',border:0,borderRadius:7,background:'#102b43',color:'#fff'}}>Copy code</button></div>}
