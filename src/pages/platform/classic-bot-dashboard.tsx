@@ -678,7 +678,6 @@ export default function ClassicBotDashboard() {
   const controlsLocked = running || stage === 'proposal' || stage === 'buy' || !!activeContractRef.current || pendingBuyRef.current !== null;
 
   const lastTrade = trades[0] || null;
-  const prediction = aiPrediction;
   const resultLabel = lastTrade ? (lastTrade.status === 'OPEN' ? 'Pending' : lastTrade.status) : '—';
 
   return <main className="classic-bot"><section className="classic-bot__screen">
