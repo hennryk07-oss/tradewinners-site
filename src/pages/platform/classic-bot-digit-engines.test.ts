@@ -16,6 +16,13 @@ describe('Classic Bot background analysis and protection engines', () => {
     });
   });
 
+  it('accepts only fresh entry digits 3 through 9 for the fixed Over 2 contract', () => {
+    const engines = new ClassicBotDigitEngines();
+    engines.seed(history());
+    expect(engines.processTick(123.42, 2, 1_800_000_041)).toMatchObject({ digit: 2, triggerReady: false, fresh: true });
+    expect(engines.processTick(123.43, 2, 1_800_000_042)).toMatchObject({ digit: 3, triggerReady: true, fresh: true });
+  });
+
   it('does not require a fixed entry-confirmation digit', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
