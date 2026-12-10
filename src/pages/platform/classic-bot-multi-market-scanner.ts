@@ -12,6 +12,7 @@ type MarketState = {
   pipSize: number | null;
   latestDigit: number | null;
   latestEpoch: number | null;
+  quoteHistory: number[];
 };
 
 export type MarketTickSnapshot = {
@@ -31,7 +32,7 @@ export class ClassicBotMultiMarketScanner {
   private ensure(symbol: string): MarketState {
     let state = this.states.get(symbol);
     if (!state) {
-      state = { engines: new ClassicBotDigitEngines(), pipSize: null, latestDigit: null, latestEpoch: null };
+      state = { engines: new ClassicBotDigitEngines(), pipSize: null, latestDigit: null, latestEpoch: null, quoteHistory: [] };
       this.states.set(symbol, state);
     }
     return state;
@@ -63,7 +64,31 @@ export class ClassicBotMultiMarketScanner {
     if (!processed?.fresh) return null;
     state.latestDigit = processed.digit;
     state.latestEpoch = processed.epoch;
+    state.quoteHistory.push(quote);
+    if (state.quoteHistory.length > 64) state.quoteHistory = state.quoteHistory.slice(-64);
     return processed;
+  }
+
+  /** Average absolute tick movement in pip units over the recent live window. */
+  marketStrength(symbol: string): number | null {
+    const state = this.ensure(symbol);
+    if (state.pipSize === null || state.quoteHistory.length < 21) return null;
+    const prices = state.quoteHistory.slice(-21);
+    const pipUnit = Math.pow(10, -state.pipSize);
+    if (!Number.isFinite(pipUnit) || pipUnit <= 0) return null;
+    const moves = prices.slice(1).map((price, index) => Math.abs(price - prices[index]) / pipUnit);
+    const score = moves.reduce((sum, value) => sum + value, 0) / moves.length;
+    return Number.isFinite(score) ? score : null;
+  }
+
+  /** Returns the strongest sufficiently active market; null means keep scanning, never force an entry. */
+  strongestMarket(minStrength = 1): { symbol: string; score: number } | null {
+    let best: { symbol: string; score: number } | null = null;
+    for (const symbol of this.states.keys()) {
+      const score = this.marketStrength(symbol);
+      if (score !== null && score >= minStrength && (!best || score > best.score)) best = { symbol, score };
+    }
+    return best;
   }
 
   snapshot(symbol: string): MarketTickSnapshot {
@@ -77,5 +102,6 @@ export class ClassicBotMultiMarketScanner {
     state.pipSize = null;
     state.latestDigit = null;
     state.latestEpoch = null;
+    state.quoteHistory = [];
   }
 }
