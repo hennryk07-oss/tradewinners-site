@@ -50,7 +50,7 @@ describe('Classic Bot Digit Over 2 execution pipeline', () => {
     expect(canExecuteOver2Purchase({ ...valid, lastExecutedEpoch: signal.epoch })).toBe(false);
   });
 
-  it('accepts only a fresh Digit Over quote for barrier 3 and an entry digit 1', () => {
+  it('accepts only a fresh Digit Over quote for barrier 2 and an entry digit 1', () => {
     const valid = {
       proposalId: 'proposal-over-3',
       target: 2,
@@ -71,7 +71,7 @@ describe('Classic Bot Digit Over 2 execution pipeline', () => {
     };
     expect(validateOver2Proposal(valid)).toBe(true);
     expect(validateOver2Proposal({ ...valid, target: 3, barrier: 3 })).toBe(false);
-    expect(validateOver2Proposal({ ...valid, barrier: 2 })).toBe(false);
+    expect(validateOver2Proposal({ ...valid, barrier: 3 })).toBe(false);
     expect(validateOver2Proposal({ ...valid, signalDigit: 2, latestDigit: 2 })).toBe(false);
     expect(validateOver2Proposal({ ...valid, contractType: 'DIGITMATCH' })).toBe(false);
     expect(validateOver2Proposal({ ...valid, latestDigit: 8 })).toBe(false);
