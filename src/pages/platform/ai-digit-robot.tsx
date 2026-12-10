@@ -441,7 +441,7 @@ export default function AiDigitRobot(){
     <section className="s7-air__controls">
      <div className={'s7-air__ai-card '+(mode==='ai'&&running?'is-scanning':'')}><span>🤖</span><div><b>{stage==='proposal'?'REQUESTING LIVE QUOTE':stage==='buy'?'PURCHASING…':stage==='contract'?'TRADE OPEN':mode==='ai'?'AI MARKET SCANNER':'MANUAL EXECUTION'}</b><small>{status}</small></div></div>
      <div className="s7-air__mode"><b>TRADING MODE</b><div><button className={mode==='ai'?'is-active':''} disabled={running} onClick={()=>{setMode('ai');start('ai');}}>✦ AI Trading</button><button className={mode==='manual'?'is-active':''} disabled={running} onClick={()=>setMode('manual')}>♙ Manual</button></div></div>
-     <button className="s7-air__start" onClick={start} disabled={running||!connected}>▶ START</button><button className="s7-air__stop" onClick={stopButton} disabled={!running}>■ STOP</button>
+     <button className="s7-air__start" onClick={()=>start()} disabled={running||!connected}>▶ START</button><button className="s7-air__stop" onClick={stopButton} disabled={!running}>■ STOP</button>
     </section>
     {error&&<p role="alert" className="s7-air__error">{error}</p>}
     <section className="s7-air__digits">
