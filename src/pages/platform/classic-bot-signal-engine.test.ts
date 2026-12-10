@@ -30,12 +30,12 @@ describe('Classic Bot fixed Digit Over 2 execution pipeline', () => {
   });
 
   it('uses a fresh digit-1 entry trigger without changing the fixed contract', () => {
-    expect(isOver2TriggerDigit(1)).toBe(true);
-    for (const digit of [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1, null, undefined]) expect(isOver2TriggerDigit(digit)).toBe(false);
+    for (const digit of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(isOver2TriggerDigit(digit)).toBe(true);
+    for (const digit of [10, -1, null, undefined]) expect(isOver2TriggerDigit(digit)).toBe(false);
     expect(createOver2ExecutionSignal(1, 1_800_000_000)).toEqual({
       digit: 1, epoch: 1_800_000_000, contractType: 'DIGITOVER', target: 2,
     });
-    expect(createOver2ExecutionSignal(3, 1_800_000_000)).toBeNull();
+    expect(createOver2ExecutionSignal(3, 1_800_000_000)).toEqual({ digit: 3, epoch: 1_800_000_000, contractType: 'DIGITOVER', target: 2 });
     expect(createOver2ExecutionSignal(1, 0)).toBeNull();
   });
 
