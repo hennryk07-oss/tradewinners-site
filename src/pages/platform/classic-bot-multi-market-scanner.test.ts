@@ -15,9 +15,9 @@ describe('Classic Bot multi-market background scanner', () => {
     const r10 = scanner.processTick('R_10', 123.41, undefined, 101);
     const hz10 = scanner.processTick('1HZ10V', 456.41, undefined, 101);
 
-    expect(r10?.digit).toBe(2);
+    expect(r10?.digit).toBe(1);
     expect(r10?.triggerReady).toBe(true);
-    expect(hz10?.digit).toBe(2);
+    expect(hz10?.digit).toBe(1);
     expect(hz10?.triggerReady).toBe(true);
     expect(scanner.snapshot('R_10').epoch).toBe(101);
     expect(scanner.snapshot('1HZ10V').epoch).toBe(101);
@@ -35,7 +35,7 @@ describe('Classic Bot multi-market background scanner', () => {
     const scanner = new ClassicBotMultiMarketScanner();
     expect(scanner.processTick('R_50', 12.41, 2, 300)?.triggerReady).toBe(true);
     scanner.seed('R_50', [{ digit: 7, epoch: 250 }], 2);
-    expect(scanner.snapshot('R_50')).toEqual({ digit: 2, epoch: 300, pipSize: 2 });
+    expect(scanner.snapshot('R_50')).toEqual({ digit: 1, epoch: 300, pipSize: 2 });
     expect(scanner.processTick('R_50', 12.41, undefined, 301)?.triggerReady).toBe(true);
   });
 });
