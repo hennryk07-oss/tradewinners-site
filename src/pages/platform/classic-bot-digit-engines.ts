@@ -71,7 +71,7 @@ export class DigitDetectionEngine {
 
 /** The picker is deliberately constrained to the user's fixed digit-1 trigger. */
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 1 | null { return digit === 1 ? 2 : null; }
+  pick(digit: number): 1 | null { return digit === 1 ? 1 : null; }
 }
 
 /** Validates and packages each recognized live tick for the execution pipeline. */
