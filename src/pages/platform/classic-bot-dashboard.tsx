@@ -131,7 +131,7 @@ export default function ClassicBotDashboard() {
     recoveryTimerRef.current = null;
     runningRef.current = false;
     setRunning(false);
-    if (stageRef.current === 'scanning' || stageRef.current === 'proposal' || stageRef.current === 'recovering') { setStageSafe('idle'); setAiPrediction(null); pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); }
+    if (stageRef.current === 'scanning' || stageRef.current === 'proposal' || stageRef.current === 'recovering') { setStageSafe('idle'); setAiPrediction(null); pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); }
     setStatus(message);
   };
   const connect = useCallback(async () => {
