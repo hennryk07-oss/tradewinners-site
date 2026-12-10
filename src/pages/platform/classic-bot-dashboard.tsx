@@ -547,7 +547,6 @@ export default function ClassicBotDashboard() {
           if (!contractIsSold) return;
           stopActionTimer();
           const profit = Number(contract.profit);
-          void validateBackendContract('outcome', String(contract.underlying || symbolRef.current), Math.floor(Date.now() / 1000), undefined, undefined, { result: String(result), profit });
           if (!Number.isFinite(profit)) {
             uncertainRef.current = true;
             pause('Deriv settlement did not include a valid profit. Check contract history before continuing.');
@@ -556,6 +555,7 @@ export default function ClassicBotDashboard() {
           const won = String(contract.status || '').toLowerCase() === 'won' || profit > 0;
           const lost = String(contract.status || '').toLowerCase() === 'lost' || profit < 0;
           const result: Trade['status'] = won ? 'WON' : lost ? 'LOST' : profit >= 0 ? 'WON' : 'LOST';
+          void validateBackendContract('outcome', String(contract.underlying || symbolRef.current), Math.floor(Date.now() / 1000), undefined, undefined, { result: String(result), profit });
           const id = activeContractRef.current;
           activeContractRef.current = null;
           pendingSignalRef.current = null;
