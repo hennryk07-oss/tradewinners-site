@@ -330,7 +330,7 @@ export default function AiDigitRobot(){
   const interval=window.setInterval(()=>{
    if(!runningRef.current||stageRef.current!=='idle'||activeTradeRef.current||uncertainRef.current)return;
    const current=settingsRef.current,rows=marketsRef.current[current.market]?.history||[];
-   if(rows.length<30)return;
+   if(rows.length<(current.mode==='ai'?30:1))return;
    const last=rows[rows.length-1];if(!last||last.epoch<=lastEntryEpochRef.current)return;
    const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
    const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:chooseBest(windowRows);
