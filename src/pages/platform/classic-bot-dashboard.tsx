@@ -44,6 +44,7 @@ export default function ClassicBotDashboard() {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [availableContracts, setAvailableContracts] = useState<string[]>([]);
+  const [marketTicks, setMarketTicks] = useState<Record<string, { digit: number; epoch: number }>>({});
   const [reconciling, setReconciling] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [currency, setCurrency] = useState('USD');
@@ -330,6 +331,7 @@ export default function ClassicBotDashboard() {
           const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch);
           const digit = processedTick?.digit ?? null;
           if (digit === null) return;
+          setMarketTicks(previous => ({ ...previous, [market]: { digit, epoch } }));
           const snapshot = marketScannerRef.current.snapshot(market);
           latestTickEpochRef.current = snapshot.epoch;
           latestTickDigitRef.current = snapshot.digit;
@@ -768,6 +770,7 @@ export default function ClassicBotDashboard() {
 <header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
 <div className="classic-bot__readout"><div><span>Market:</span><strong>{(lastTrade?.symbol || symbol).replace('R_','Volatility ')+' Index'}</strong></div><div><span>Prediction:</span><strong>{aiPrediction === null ? (running ? 'Searching...' : '—') : 'Digit ' + aiPrediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
+<section className="classic-bot__market-scan" aria-label="Live scan of all 13 volatility indices"><header><strong>13-MARKET LIVE SCAN</strong><span>{MARKETS.filter(market => marketTicks[market]).length}/13 LIVE</span></header><div className="classic-bot__market-grid">{MARKETS.map(market => { const tick = marketTicks[market]; return <div className="classic-bot__market-chip" key={market}><strong>{market}</strong><span>{tick ? `Digit ${tick.digit}` : "Analyzing..."}</span><small>{tick ? "LIVE" : "CONNECTING"}</small></div>; })}</div></section>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
 <section className={'classic-bot__ai-analysis '+(running && stage !== 'buy' && stage !== 'contract' ? 'is-scanning' : '')} aria-live="polite">
