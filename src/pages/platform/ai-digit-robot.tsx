@@ -76,6 +76,7 @@ export default function AiDigitRobot(){
  const publicSocket=useRef<WebSocket|null>(null);
  const publicReconnectTimer=useRef<number|null>(null);
  const publicPingTimer=useRef<number|null>(null);
+ const publicSubscribeTimer=useRef<number|null>(null);
  const publicRetryCount=useRef(0);
  const tradePingTimer=useRef<number|null>(null);
  const tradeSocket=useRef<WebSocket|null>(null);
@@ -127,8 +128,17 @@ export default function AiDigitRobot(){
    ws.onopen=()=>{
     if(disposed||publicSocket.current!==ws)return;
     publicRetryCount.current=0;
-    setFeedStatus('Connected · subscribing to all 13 Deriv volatility indices');
-    MARKETS.forEach(symbol=>ws.send(JSON.stringify({ticks:symbol,subscribe:1})));
+    setFeedStatus('Connected · loading recent tick history for all 13 indices');
+    let index=0;
+    const subscribeNext=()=>{
+     if(disposed||publicSocket.current!==ws||ws.readyState!==WebSocket.OPEN)return;
+     if(index>=MARKETS.length){publicSubscribeTimer.current=null;return;}
+     const symbol=MARKETS[index++];
+     try{ws.send(JSON.stringify({ticks_history:symbol,count:100,end:'latest',style:'ticks',subscribe:1}));}
+     catch{setFeedStatus('Could not request '+symbol+' history · reconnecting');}
+     publicSubscribeTimer.current=window.setTimeout(subscribeNext,300);
+    };
+    subscribeNext();
     if(publicPingTimer.current!==null)window.clearInterval(publicPingTimer.current);
     publicPingTimer.current=window.setInterval(()=>{if(ws.readyState===WebSocket.OPEN){try{ws.send(JSON.stringify({ping:1}));}catch{/* close handler reconnects */}}},25000);
    };
@@ -136,13 +146,39 @@ export default function AiDigitRobot(){
     if(publicSocket.current!==ws)return;
     try{
      const msg=JSON.parse(String(event.data));
+     if(msg.error){
+      const symbol=String(msg.echo_req?.ticks_history||msg.echo_req?.ticks||'market');
+      setFeedStatus('Deriv feed rejected '+symbol+': '+String(msg.error.message||'subscription error'));
+      return;
+     }
+     if(msg.msg_type==='history'&&msg.history){
+      const symbol=String(msg.echo_req?.ticks_history||'');
+      if(!MARKETS.includes(symbol))return;
+      const prices=Array.isArray(msg.history.prices)?msg.history.prices:[];
+      const times=Array.isArray(msg.history.times)?msg.history.times:[];
+      const history:Tick[]=prices.map((raw:any,i:number)=>{
+       const quote=Number(raw),epoch=Number(times[i]),pip=Math.max(0,Math.min(10,(String(raw).split('.')[1]||'').length));
+       return {quote,epoch,pip,digit:digitOf(quote,pip)};
+      }).filter((tick:Tick)=>Number.isFinite(tick.quote)&&Number.isFinite(tick.epoch)).sort((a:Tick,b:Tick)=>a.epoch-b.epoch);
+      if(history.length){
+       const last=history[history.length-1];
+       setMarkets(old=>({...old,[symbol]:{quote:last.quote,pip:last.pip,connected:true,history:history.slice(-1000)}}));
+       setFeedStatus('Tick history loaded · waiting for live updates across 13 indices');
+      }
+      return;
+     }
      if(msg.msg_type!=='tick'||!msg.tick)return;
-     const symbol=String(msg.tick.symbol||'');if(!MARKETS.includes(symbol))return;
+     const symbol=String(msg.tick.symbol||msg.echo_req?.ticks_history||msg.echo_req?.ticks||'');
+     if(!MARKETS.includes(symbol))return;
      const quote=Number(msg.tick.quote),epoch=Number(msg.tick.epoch),reportedPip=Number(msg.tick.pip_size);
      const pip=Number.isInteger(reportedPip)&&reportedPip>=0&&reportedPip<=10?reportedPip:Math.max(0,Math.min(10,(String(msg.tick.quote).split('.')[1]||'').length));
      if(!Number.isFinite(quote)||!Number.isFinite(epoch))return;
      const tick={quote,epoch,pip,digit:digitOf(quote,pip)};
-     setMarkets(old=>({...old,[symbol]:{quote,pip,connected:true,history:[...(old[symbol]?.history||[]),tick].slice(-1000)}}));
+     setMarkets(old=>{
+      const previous=old[symbol]||emptyMarket();
+      if(previous.history.length&&previous.history[previous.history.length-1].epoch===epoch)return old;
+      return {...old,[symbol]:{quote,pip,connected:true,history:[...previous.history,tick].slice(-1000)}};
+     });
      setFeedTickAt(Date.now());setFeedStatus('Live · receiving Deriv ticks across subscribed indices');
     }catch{/* Ignore malformed feed messages without terminating the stream. */}
    };
@@ -151,6 +187,7 @@ export default function AiDigitRobot(){
     if(publicSocket.current!==ws||disposed)return;
     publicSocket.current=null;
     if(publicPingTimer.current!==null){window.clearInterval(publicPingTimer.current);publicPingTimer.current=null;}
+    if(publicSubscribeTimer.current!==null){window.clearTimeout(publicSubscribeTimer.current);publicSubscribeTimer.current=null;}
     setMarkets(old=>Object.fromEntries(Object.entries(old).map(([key,value])=>[key,{...value,connected:false}])));
     publicRetryCount.current+=1;const delay=Math.min(30000,1000*Math.pow(2,Math.min(publicRetryCount.current-1,5)));
     setFeedStatus('Disconnected · retrying in '+Math.ceil(delay/1000)+'s');
