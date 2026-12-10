@@ -48,6 +48,8 @@ export default function ClassicBotDashboard() {
   const [balance, setBalance] = useState<number | null>(null);
   const [currency, setCurrency] = useState('USD');
   const [aiPrediction, setAiPrediction] = useState<number | null>(null);
+  const [aiAnalysis, setAiAnalysis] = useState('Connect Deriv and press START to begin live AI market analysis.');
+  const [aiAnalysisBusy, setAiAnalysisBusy] = useState(false);
   const [stage, setStage] = useState<Stage>('idle');
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState('Connect Deriv to prepare your Classic Bot session.');
@@ -80,6 +82,10 @@ export default function ClassicBotDashboard() {
   const payoutEngineRef = useRef(new PayoutOptimizationEngine());
   const riskEngineRef = useRef(new RiskProtectionEngine());
   const consecutiveLossesRef = useRef(0);
+  const aiTickBufferRef = useRef<Array<{ quote: number; digit: number; epoch: number }>>([]);
+  const aiLastAnalysisAtRef = useRef(0);
+  const aiLastAnalysisCountRef = useRef(0);
+  const aiAnalysisBusyRef = useRef(false);
   const recoveryTimerRef = useRef<number | null>(null);
   const pendingSignalRef = useRef<Over2ExecutionSignal | null>(null);
   const predictedDigitRef = useRef<number | null>(null);
@@ -140,6 +146,29 @@ export default function ClassicBotDashboard() {
       const result = await response.json() as { accepted?: boolean; contract_type?: string; barrier?: number };
       return response.ok && result.accepted === true && result.contract_type === CLASSIC_BOT_CONTRACT_TYPE && result.barrier === CLASSIC_BOT_BARRIER;
     } catch { return false; }
+  };
+
+  const requestAiMarketAnalysis = async (market: string, ticks: Array<{ quote: number; digit: number; epoch: number }>) => {
+    const auth = getAuthInfo();
+    if (!auth?.access_token || !accountRef.current || aiAnalysisBusyRef.current) return;
+    aiAnalysisBusyRef.current = true;
+    setAiAnalysisBusy(true);
+    setAiAnalysis('Cloudflare AI is analyzing recent live Deriv ticks for ' + market + '…');
+    try {
+      const response = await fetch('/api/classic-bot/ai-analysis', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + auth.access_token },
+        body: JSON.stringify({ account_id: accountRef.current.account_id, symbol: market, ticks: ticks.slice(-30) }),
+      });
+      const result = await response.json() as { analysis?: string; error?: string; model?: string };
+      if (!response.ok || !result.analysis) throw new Error(result.error || 'Live AI analysis is temporarily unavailable.');
+      setAiAnalysis(result.analysis);
+    } catch (cause) {
+      setAiAnalysis(cause instanceof Error ? cause.message : 'Live AI analysis is temporarily unavailable.');
+    } finally {
+      aiAnalysisBusyRef.current = false;
+      setAiAnalysisBusy(false);
+    }
   };
 
   const send = useCallback((payload: Record<string, unknown>, meta?: Meta) => {
@@ -329,6 +358,17 @@ export default function ClassicBotDashboard() {
           const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch);
           const digit = processedTick?.digit ?? null;
           if (digit === null) return;
+          if (market === symbolRef.current) {
+            const nextAiTicks = [...aiTickBufferRef.current, { quote: price, digit, epoch }].slice(-30);
+            aiTickBufferRef.current = nextAiTicks;
+            const enoughNewTicks = nextAiTicks.length >= 20 && nextAiTicks.length - aiLastAnalysisCountRef.current >= 15;
+            const cooldownComplete = Date.now() - aiLastAnalysisAtRef.current >= 30000;
+            if (runningRef.current && enoughNewTicks && cooldownComplete && !aiAnalysisBusyRef.current) {
+              aiLastAnalysisAtRef.current = Date.now();
+              aiLastAnalysisCountRef.current = nextAiTicks.length;
+              void requestAiMarketAnalysis(market, nextAiTicks);
+            }
+          }
           const snapshot = marketScannerRef.current.snapshot(market);
           latestTickEpochRef.current = snapshot.epoch;
           latestTickDigitRef.current = snapshot.digit;
@@ -734,7 +774,7 @@ export default function ClassicBotDashboard() {
   const controlsLocked = running || stage === 'proposal' || stage === 'buy' || !!activeContractRef.current || pendingBuyRef.current !== null;
 
   const lastTrade = trades[0] || null;
-  const resultLabel = lastTrade ? (lastTrade.status === 'OPEN' ? 'Pending' : lastTrade.status) : '—';
+  const resultLabel = stage === 'buy' ? 'PURCHASING…' : lastTrade ? (lastTrade.status === 'OPEN' ? 'PURCHASED · MONITORING' : lastTrade.status) : '—';
 
   return <main className="classic-bot"><section className="classic-bot__screen">
 <header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
@@ -742,6 +782,11 @@ export default function ClassicBotDashboard() {
 <div className="classic-bot__readout"><div><span>Market:</span><strong>{(lastTrade?.symbol || symbol).replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>DIGIT OVER 2</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
+<section className="classic-bot__ai-panel" aria-live="polite">
+  <header><strong>LIVE DERIV AI ANALYSIS</strong><span>{aiAnalysisBusy ? 'ANALYZING…' : 'CLOUDFLARE AI'}</span></header>
+  <p>{aiAnalysis}</p>
+  <small>Gemma 4 model · real Deriv tick observations · analysis only, not a guaranteed prediction.</small>
+</section>
 {error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
 </>}
 {settingsOpen&&<div className="classic-bot__settings-backdrop"><section className="classic-bot__settings-dialog"><header><h2>SETTINGS</h2><button onClick={()=>setSettingsOpen(false)}>×</button></header><label>STAKE AMOUNT ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={e=>setStake(e.target.value)}/><small>Minimum stake: 0.35 {currency}</small></label><label>TAKE PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={takeProfit} disabled={controlsLocked} onChange={e=>setTakeProfit(e.target.value)}/><small>Stop the bot when session profit reaches {Number(takeProfit)>0?money(Number(takeProfit),currency):'a valid target'}.</small></label><label>LOSS RECOVERY<select value={recoveryEnabled ? 'on' : 'off'} disabled={controlsLocked} onChange={e=>setRecoveryEnabled(e.target.value === 'on')}><option value="on">ON · wait 1.5 seconds after a loss</option><option value="off">OFF · resume scanning immediately</option></select></label><label>ACCOUNT<select value={accountMode} disabled={running||connecting||connected} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>{!connected?<button className="classic-bot__connect" onClick={()=>{reconnectAttemptsRef.current=0;if(reconnectTimerRef.current!==null)window.clearTimeout(reconnectTimerRef.current);reconnectTimerRef.current=null;void connect();}} disabled={connecting}>{connecting?'CONNECTING…':'CONNECT DERIV'}</button>:<p>● CONNECTED · {account?.account_id}</p>}<button className="classic-bot__save" onClick={()=>{setSettingsOpen(false);setError('');}}>SAVE SETTINGS</button></section></div>}
