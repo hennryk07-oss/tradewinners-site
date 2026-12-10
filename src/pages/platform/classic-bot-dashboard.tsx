@@ -87,6 +87,7 @@ export default function ClassicBotDashboard() {
   const latestTickEpochRef = useRef<number | null>(null);
   const pendingTargetRef = useRef<number | null>(null);
   const pendingProposalRef = useRef<any>(null);
+  const proposalGuardRef = useRef<Promise<boolean> | null>(null);
   const pendingBuyRef = useRef<number | null>(null);
   const activeContractRef = useRef<string | null>(null);
   const uncertainRef = useRef(false);
@@ -355,11 +356,14 @@ export default function ClassicBotDashboard() {
           setStatus('Live Deriv analysis found qualifying digit ' + digit + ' on ' + market + '. Preparing the fixed DIGIT OVER 2 contract.');
           setStageSafe('proposal');
           void validateBackendContract('prediction', market, epoch);
-          const backendAccepted = await validateBackendContract('proposal', market, epoch);
-          if (!backendAccepted || !barrierEngineRef.current.validate(contractType, CLASSIC_BOT_BARRIER)) {
+          // Run the server-side proposal guard in parallel with Deriv's quote request.
+          // A BUY is still blocked until this guard explicitly accepts the frozen signal.
+          proposalGuardRef.current = validateBackendContract('proposal', market, epoch);
+          if (!barrierEngineRef.current.validate(contractType, CLASSIC_BOT_BARRIER)) {
+            proposalGuardRef.current = null;
             pendingSignalRef.current = null; pendingMarketRef.current = null; pendingTargetRef.current = null;
             sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
-            setStatus('Backend contract guard rejected the request. No proposal or purchase was sent.');
+            setStatus('Contract guard rejected the fixed Over 2 contract. No proposal or purchase was sent.');
             return;
           }
           const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(CLASSIC_BOT_BARRIER), currency: currencyRef.current, duration: selectedDuration, duration_unit: 't', underlying_symbol: market };
@@ -456,6 +460,14 @@ export default function ClassicBotDashboard() {
             setAiPrediction(null);
             setStageSafe('scanning');
             setStatus('Fixed barrier-2 or duplicate-tick check rejected this purchase. Waiting for the next fresh live tick.');
+            return;
+          }
+          const backendAccepted = await (proposalGuardRef.current || Promise.resolve(false));
+          proposalGuardRef.current = null;
+          if (!backendAccepted || !barrierEngineRef.current.validate(CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_BARRIER)) {
+            pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null;
+            sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
+            setStatus('Backend proposal guard rejected the signal. No purchase was sent; continuing the scan.');
             return;
           }
           const backendBuyAccepted = await validateBackendContract('buy', finalMarket, Number(meta.signalEpoch), String(proposal.id), ask);
