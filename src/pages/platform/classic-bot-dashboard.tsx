@@ -327,6 +327,7 @@ export default function ClassicBotDashboard() {
           const epoch = Number(msg.tick.epoch);
           if (!timingEngineRef.current.isFresh(epoch)) return;
           const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch);
+          if (runningRef.current && stageRef.current === 'scanning' && symbolRef.current !== market) setSymbol(market);
           const digit = processedTick?.digit ?? null;
           if (digit === null) return;
           const snapshot = marketScannerRef.current.snapshot(market);
