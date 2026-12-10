@@ -1,30 +1,53 @@
-import { ClassicBotDigitEngines } from './classic-bot-digit-engines';
+import {
+  ClassicBotDigitEngines, DigitFrequencyAnalyzer, Over2ProbabilityEngine,
+  PayoutOptimizationEngine, RiskProtectionEngine, SniperBarrierEngine, TimingEngine,
+} from './classic-bot-digit-engines';
 
-describe('Classic Bot background digit engines', () => {
-  it('recognizes and selects only a fresh digit-2 tick', () => {
+const history = (count = 40) => Array.from({ length: count }, (_, index) => ({
+  digit: [3, 4, 5, 6, 7, 8, 9][index % 7], epoch: 1_800_000_000 + index,
+}));
+
+describe('Classic Bot background analysis and protection engines', () => {
+  it('recognizes a fresh digit after enough historical observations', () => {
     const engines = new ClassicBotDigitEngines();
-    expect(engines.processTick(123.42, 2, 1_800_000_001)).toMatchObject({
-      digit: 2, triggerReady: true, fresh: true,
-    });
-    expect(engines.processTick(123.43, 2, 1_800_000_002)).toMatchObject({
-      digit: 3, triggerReady: false, fresh: true,
+    engines.seed(history());
+    expect(engines.processTick(123.41, 2, 1_800_000_041)).toMatchObject({
+      digit: 1, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 100,
     });
   });
 
   it('does not reuse a duplicate tick epoch', () => {
     const engines = new ClassicBotDigitEngines();
-    engines.processTick(123.42, 2, 1_800_000_001);
-    expect(engines.processTick(123.42, 2, 1_800_000_001)).toMatchObject({
-      digit: 2, triggerReady: false, fresh: false,
+    engines.seed(history());
+    engines.processTick(123.41, 2, 1_800_000_041);
+    expect(engines.processTick(123.41, 2, 1_800_000_041)).toMatchObject({
+      digit: 1, triggerReady: false, fresh: false,
     });
   });
 
-  it('resets fetching and detection state when the market changes', () => {
-    const engines = new ClassicBotDigitEngines();
-    engines.processTick(123.42, 2, 1_800_000_001);
-    engines.reset();
-    expect(engines.processTick(123.42, 2, 1_800_000_001)).toMatchObject({
-      digit: 2, triggerReady: true, fresh: true,
-    });
+  it('requires a minimum sample and observed Over-2 frequency before eligibility', () => {
+    const frequency = new DigitFrequencyAnalyzer();
+    const probability = new Over2ProbabilityEngine();
+    expect(probability.evaluate(frequency.analyze(history(12).map(item => item.digit))).eligible).toBe(false);
+    expect(probability.evaluate(frequency.analyze(history(40).map(item => item.digit))).eligible).toBe(true);
+    expect(frequency.analyze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).counts).toEqual([1,1,1,1,1,1,1,1,1,1]);
+  });
+
+  it('keeps the barrier permanently locked to Digit Over 2', () => {
+    const barrier = new SniperBarrierEngine();
+    expect(barrier.validate('DIGITOVER', 2)).toBe(true);
+    expect(barrier.validate('DIGITUNDER', 2)).toBe(false);
+    expect(barrier.validate('DIGITOVER', 3)).toBe(false);
+  });
+
+  it('uses fresh-tick timing, payout, and risk guards', () => {
+    expect(new TimingEngine().isFresh(1_800_000_000, 1_800_000_002)).toBe(true);
+    expect(new TimingEngine().isFresh(1_800_000_000, 1_800_000_010)).toBe(false);
+    expect(new PayoutOptimizationEngine().accepts(0.35, 0.62)).toBe(true);
+    expect(new PayoutOptimizationEngine().accepts(0.35, 0.35)).toBe(false);
+    const risk = new RiskProtectionEngine();
+    expect(risk.canStart(0.35, 10)).toBe(true);
+    expect(risk.canStart(11, 10)).toBe(false);
+    expect(risk.canContinue({ settledTrades: 1, consecutiveLosses: 2, sessionNet: -1, stake: 0.35 })).toBe(false);
   });
 });
