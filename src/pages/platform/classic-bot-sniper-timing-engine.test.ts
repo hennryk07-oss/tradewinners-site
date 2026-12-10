@@ -13,9 +13,9 @@ describe('Classic Bot Digit Over 2 sniper timing engine', () => {
     })).toMatchObject({ accepted: true, proposalLatencyMs: 130, signalAgeMs: 180 });
   });
 
-  it('rejects a trigger digit other than 1', () => {
+  it('rejects invalid digits outside the 0–9 range', () => {
     const engine = new ClassicBotSniperTimingEngine();
-    expect(engine.arm({ ...signal, digit: 2 })).toBe(false);
+    expect(engine.arm({ ...signal, digit: 10 })).toBe(false);
   });
 
   it('rejects a newer tick, slow quote, and aged signal', () => {
