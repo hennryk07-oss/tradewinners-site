@@ -70,6 +70,7 @@ export default function AiDigitRobot(){
  const [wins,setWins]=useState(0);
  const [losses,setLosses]=useState(0);
  const [lastResult,setLastResult]=useState<'WIN'|'LOSS'|null>(null);
+ const lossStreakRef=useRef(0);
  const publicSocket=useRef<WebSocket|null>(null);
  const tradeSocket=useRef<WebSocket|null>(null);
  const accountRef=useRef<DerivAccount|null>(null);
@@ -147,6 +148,14 @@ export default function AiDigitRobot(){
      else setError(msg.error.message||'Deriv request failed.');
      return;
     }
+    if(msg.msg_type==='portfolio'&&msg.portfolio){
+     const openContracts=Array.isArray(msg.portfolio.contracts)?msg.portfolio.contracts:[];
+     if(openContracts.length){setError('Deriv reports '+openContracts.length+' open contract(s). Safety lock remains active until they settle.');}
+     else {
+      const confirmed=window.confirm('Deriv reports no open contracts. Have you also checked transaction history for any recent unconfirmed purchase?');
+      if(confirmed){try{localStorage.removeItem(lockKey+':uncertain');localStorage.removeItem(lockKey+':pending-buy');localStorage.removeItem(lockKey+':open-contract');uncertainRef.current=false;pendingBuyRef.current=null;activeTradeRef.current=null;setError('');setStatus('Portfolio is clear and transaction history was confirmed · ready to start.');}catch{setError('Could not clear the saved safety marker. Reconnect and check browser storage.');}}
+     }
+    }
     if(msg.msg_type==='balance'&&msg.balance){const value=Number(msg.balance.balance);if(Number.isFinite(value)){balanceRef.current=value;setBalance(value);}if(msg.balance.currency){currencyRef.current=String(msg.balance.currency);setCurrency(currencyRef.current);}}
     if(msg.msg_type==='contracts_for'){const available=msg.contracts_for?.available||[];const requested=contractDetails(chosen);const ok=requested&&available.some((item:any)=>item.contract_type===requested.contract_type);if(!ok)setStatus('Selected contract is not available for this market. No trade will be placed.');else setStatus('Deriv contracts checked · '+selectedAccount.account_type.toUpperCase()+' account ready.');}
     if(msg.msg_type==='proposal'&&meta?.type==='proposal'){
@@ -181,10 +190,10 @@ export default function AiDigitRobot(){
      const settledAt=Math.floor(Date.now()/1000),row:HistoryTrade={...open,stake:Number(c.buy_price||open.stake),payout:Number(c.payout||open.payout),profit,status:String(c.status|| (profit>=0?'won':'lost')),settledAt};
      activeTradeRef.current=null;pendingProposalRef.current=null;try{localStorage.removeItem(lockKey+':open-contract');}catch{}
      setHistory(old=>[row,...old].slice(0,50));netRef.current+=profit;setNet(netRef.current);setLastResult(profit>0?'WIN':profit<0?'LOSS':null);
-     if(profit>0)setWins(old=>old+1);else if(profit<0)setLosses(old=>old+1);
+     if(profit>0){setWins(old=>old+1);lossStreakRef.current=0;}else if(profit<0){setLosses(old=>old+1);lossStreakRef.current+=1;}
      const authNow=getAuthInfo(),linked=accountRef.current;
      if(authNow?.access_token&&linked){void recordSettledDerivTrade({accessToken:authNow.access_token,accountId:linked.account_id,accountType:linked.account_type,strategyId:'ai-digit-robot',contractId:open.contractId,contractType:open.contractType,symbol:currentSymbolRef.current,stake:row.stake,payout:row.payout,profit,status:row.status,openedAt:new Date(open.openedAt*1000).toISOString(),settledAt:new Date(settledAt*1000).toISOString()}).catch(()=>undefined);}
-     if(profit<0&&settingsRef.current.martingale)martingaleStakeRef.current=Math.min(Number(settingsRef.current.stake)*Math.pow(1.5,Math.min(losses+1,5)),Number(settingsRef.current.stake)*7.59375);else martingaleStakeRef.current=0;
+     if(profit<0&&settingsRef.current.martingale)martingaleStakeRef.current=Math.min(Number(settingsRef.current.stake)*Math.pow(1.5,Math.min(lossStreakRef.current,5)),Number(settingsRef.current.stake)*7.59375);else martingaleStakeRef.current=0;
      setStageSafe(runningRef.current?'idle':'idle');
      const sl=Number(settingsRef.current.stopLoss),tp=Number(settingsRef.current.takeProfit),limit=Number(settingsRef.current.tradeLimit);
      if(netRef.current<=-sl)stop('Stop-loss reached · no new trades will be opened.');
@@ -222,7 +231,7 @@ export default function AiDigitRobot(){
   const amount=Number(stake),sl=Number(stopLoss),tp=Number(takeProfit),limit=Number(tradeLimit);
   if(!Number.isFinite(amount)||amount<=0||balanceRef.current===null||amount>balanceRef.current||!Number.isFinite(sl)||sl<=0||!Number.isFinite(tp)||tp<=0||!Number.isInteger(limit)||limit<1||limit>500){setError('Enter a valid stake within balance, positive stop-loss/take-profit and a trade limit from 1 to 500.');return;}
   if(!selected.connected||!latest){setError('Selected market has no live tick feed.');return;}
-  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lastEntryEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');
+  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');
   runningRef.current=true;setRunning(true);setStatus(mode==='ai'?'AI mode active · selecting from live tick statistics.':'Manual mode active · executing the selected contract when the fresh signal gate passes.');
  };
  const stopButton=()=>stop('Stopped by user · no new contracts will be opened. Any confirmed open contract remains monitored.');
