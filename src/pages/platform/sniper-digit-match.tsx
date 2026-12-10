@@ -534,7 +534,7 @@ function SpeedBotAutoRiseFallContent() {
   const start = () => {
     if (!connected || !account) { setError('Connect a Deriv ' + accountMode.toUpperCase() + ' account first.'); return; }
     if (account.account_type !== accountMode) { setError('The connected Deriv account does not match the selected account mode. Reconnect before starting.'); return; }
-    if (accountMode === 'real' && !window.confirm('REAL MONEY WARNING\\n\\nSpeed Bot Auto Rise / Fall will submit one-tick CALL or PUT contracts on your real Deriv account. You can lose the full stake. Confirm that you want to continue on Real.')) return;
+    if (accountMode === 'real' && !window.confirm('REAL MONEY WARNING\n\nSpeed Bot Auto Rise / Fall will submit one-tick CALL or PUT contracts on your real Deriv account. You can lose the full stake. Confirm that you want to continue on Real.')) return;
     if (uncertainRef.current) { setError('Trading locked pending contract-history reconciliation.'); return; }
     if (activeTradeRef.current || pendingBuyRef.current !== null || stageRef.current !== 'idle') { setError('A prior trade or order request is still active. Reconcile it before starting again.'); return; }
     if (!contractsReady) { setError('Deriv has not confirmed both Rise and Fall contracts for this market.'); return; }
