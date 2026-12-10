@@ -1,8 +1,10 @@
+import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
+
 export type Over2ExecutionSignal = {
   digit: number;
   epoch: number;
-  contractType: 'DIGITOVER';
-  target: 2;
+  contractType: typeof CLASSIC_BOT_CONTRACT_TYPE;
+  target: typeof CLASSIC_BOT_BARRIER;
 };
 
 /** A valid Deriv last digit is an integer from 0 through 9. */
@@ -10,7 +12,7 @@ export function isValidLastDigit(digit: number | null | undefined): digit is num
   return typeof digit === 'number' && Number.isInteger(digit) && digit >= 0 && digit <= 9;
 }
 
-/** Classic Bot now uses only a fresh live digit 1 as the entry trigger for Digit Over 2. */
+/** Digit 1 remains the fresh entry trigger; it never changes the fixed Over 2 contract. */
 export function isOver2TriggerDigit(digit: number | null | undefined): digit is number {
   return isValidLastDigit(digit) && digit === 1;
 }
@@ -31,10 +33,10 @@ export function recognizeLastDigit(quote: number, pipSize: number): number | nul
   return isValidLastDigit(digit) ? digit : null;
 }
 
-/** Freeze the Over 2 contract after a qualifying live tick; the barrier is always 2. */
+/** Freeze one fresh trigger while the contract remains permanently DIGITOVER / 2. */
 export function createOver2ExecutionSignal(digit: number, epoch: number): Over2ExecutionSignal | null {
   if (!isOver2TriggerDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
-  return { digit, epoch, contractType: 'DIGITOVER', target: 2 };
+  return { digit, epoch, contractType: CLASSIC_BOT_CONTRACT_TYPE, target: CLASSIC_BOT_BARRIER };
 }
 
 /** Recheck the exact qualifying tick and prevent duplicate purchases for its epoch. */
@@ -45,8 +47,7 @@ export function canExecuteOver2Purchase(input: {
   lastExecutedEpoch: number | null;
 }): boolean {
   const { signal, latestDigit, latestEpoch, lastExecutedEpoch } = input;
-  return signal.contractType === 'DIGITOVER'
-    && signal.target === 2
+  return isClassicBotContractAllowed(signal.contractType, signal.target)
     && isOver2TriggerDigit(signal.digit)
     && latestDigit === signal.digit
     && isOver2TriggerDigit(latestDigit)
@@ -54,7 +55,7 @@ export function canExecuteOver2Purchase(input: {
     && lastExecutedEpoch !== signal.epoch;
 }
 
-/** Validate a fresh Deriv Digit Over quote for the fixed barrier 2 and trigger digit 1. */
+/** Validate Deriv's quote, fixed contract, market, payout and signal freshness. */
 export function validateOver2Proposal(input: {
   proposalId: unknown;
   target: number;
@@ -74,11 +75,10 @@ export function validateOver2Proposal(input: {
   balance: number | null;
 }): boolean {
   return !!input.proposalId
-    && input.target === 2
-    && input.barrier === 2
+    && isClassicBotContractAllowed(input.contractType, input.barrier)
+    && input.target === CLASSIC_BOT_BARRIER
     && isOver2TriggerDigit(input.signalDigit)
     && input.latestDigit === input.signalDigit
-    && input.contractType === 'DIGITOVER'
     && input.symbol === input.expectedSymbol
     && Number.isFinite(input.ask)
     && input.ask >= input.minStake
@@ -91,7 +91,7 @@ export function validateOver2Proposal(input: {
     && (input.balance === null || input.ask <= input.balance);
 }
 
-/** Accept only Deriv's confirmed Digit Over purchase for barrier 2 and trigger digit 1. */
+/** Accept only a confirmed DIGITOVER / barrier 2 purchase. */
 export function isValidOver2BuyConfirmation(input: {
   contractId: number;
   target: number;
@@ -102,9 +102,8 @@ export function isValidOver2BuyConfirmation(input: {
 }): boolean {
   return Number.isSafeInteger(input.contractId)
     && input.contractId > 0
-    && input.target === 2
+    && input.target === CLASSIC_BOT_BARRIER
     && isOver2TriggerDigit(input.signalDigit)
-    && input.contractType === 'DIGITOVER'
-    && (input.barrier === undefined || input.barrier === null || String(input.barrier) === '2')
+    && isClassicBotContractAllowed(input.contractType, input.barrier ?? CLASSIC_BOT_BARRIER)
     && input.hasProposal;
 }
