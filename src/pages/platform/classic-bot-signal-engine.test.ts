@@ -26,11 +26,11 @@ describe('Classic Bot Digit Over 2 execution pipeline', () => {
 
   it('qualifies only trigger digit 1', () => {
     expect(isOver2TriggerDigit(1)).toBe(true);
-    for (const digit of [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, -1, null, undefined]) expect(isOver2TriggerDigit(digit)).toBe(false);
+    for (const digit of [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1, null, undefined]) expect(isOver2TriggerDigit(digit)).toBe(false);
   });
 
-  it('creates a fixed barrier-3 Digit Over signal from a qualifying fresh tick', () => {
-    for (const digit of [2]) {
+  it('creates a fixed barrier-2 Digit Over signal from a qualifying fresh tick', () => {
+    for (const digit of [1]) {
       expect(createOver2ExecutionSignal(digit, 1_800_000_000)).toEqual({
         digit, epoch: 1_800_000_000, contractType: 'DIGITOVER', target: 2,
       });
@@ -50,9 +50,9 @@ describe('Classic Bot Digit Over 2 execution pipeline', () => {
     expect(canExecuteOver2Purchase({ ...valid, lastExecutedEpoch: signal.epoch })).toBe(false);
   });
 
-  it('accepts only a fresh Digit Over quote for barrier 3 and an entry digit 1', () => {
+  it('accepts only a fresh Digit Over quote for barrier 2 and an entry digit 1', () => {
     const valid = {
-      proposalId: 'proposal-over-3',
+      proposalId: 'proposal-over-2',
       target: 2,
       barrier: 2,
       contractType: 'DIGITOVER',
