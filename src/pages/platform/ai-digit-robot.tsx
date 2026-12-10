@@ -164,7 +164,7 @@ export default function AiDigitRobot(){
      const details=contractDetails(meta.choice),echo=msg.echo_req||{},ask=Number(q?.ask_price),payout=Number(q?.payout),now=Math.floor(Date.now()/1000);
      const returnedSymbol=String(q?.underlying_symbol||q?.symbol||echo.underlying_symbol||'');
      const returnedType=String(q?.contract_type||echo.contract_type||'');
-     if(!q?.id||!details||returnedSymbol!==current.market||returnedType!==details.contract_type||!Number.isFinite(ask)||ask<=0||ask>Number(current.stake)* (current.martingale?Math.pow(1.5,Math.min(losses,5)):1)+0.000001||ask>(balanceRef.current||0)||!Number.isFinite(payout)||payout<=ask||(q.valid_to&&Number(q.valid_to)<=now)){
+     if(!q?.id||!details||returnedSymbol!==current.market||returnedType!==details.contract_type||!Number.isFinite(ask)||ask<=0||ask>(martingaleStakeRef.current>0?martingaleStakeRef.current:Number(current.stake))+0.000001||ask>(balanceRef.current||0)||!Number.isFinite(payout)||payout<=ask||(q.valid_to&&Number(q.valid_to)<=now)){
       setStageSafe('idle');setStatus('Quote validation failed · no purchase sent.');return;
      }
      const live=marketsRef.current[current.market]?.history||[];
@@ -206,7 +206,7 @@ export default function AiDigitRobot(){
    ws.onerror=()=>{setConnected(false);if(stageRef.current==='buy'||activeTradeRef.current){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('Deriv connection failed during an order or open contract · trading locked.');}else stop('Deriv connection error · trading paused.');setError('Reconnect only after checking Deriv contract history.');};
    ws.onclose=()=>{if(tradeSocket.current!==ws)return;setConnected(false);setConnecting(false);if(stageRef.current==='buy'||activeTradeRef.current){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('Connection closed during an order or open contract · trading locked.');}else stop('Deriv connection closed · trading paused.');};
   }catch(cause){setConnecting(false);setError(cause instanceof Error?cause.message:'Could not connect to Deriv.');}
- },[connected,connecting,send,losses]);
+ },[connected,connecting,send]);
 
  const marketsRef=useRef(markets);marketsRef.current=markets;
  const currentSymbolRef=useRef(market);currentSymbolRef.current=market;
