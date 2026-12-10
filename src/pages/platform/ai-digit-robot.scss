@@ -35,3 +35,25 @@
 .s7-air__digit.is-leading .s7-air__bar i{background:#10ed78}
 .s7-air__digit.is-lowest .s7-air__digit-ring{border-color:#ff405c;box-shadow:0 0 13px #ff304866}
 .s7-air__digit.is-lowest .s7-air__bar i{background:#ff405c}
+
+/* Live Deriv cursor, current digit, and explicit signal/target confirmations */
+.s7-air__live-cursor{pointer-events:none}
+.s7-air__live-cursor line{stroke:#ffe34d;stroke-width:1.5;stroke-dasharray:4 4}
+.s7-air__live-cursor circle{fill:#ffe34d;stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 5px #ffe34d)}
+.s7-air__live-cursor path{fill:#ffe34d}
+.s7-air__live-cursor text{fill:#ffe34d;font-size:11px;font-weight:900}
+.s7-air__digit.is-current .s7-air__digit-ring{outline:2px solid #ffe34d;outline-offset:3px}
+.s7-air__digit.is-current:after{content:'LIVE';display:block;margin-top:4px;color:#ffe34d;font-size:8px;font-weight:1000;letter-spacing:1px}
+.s7-air__modal-backdrop{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:18px;background:#020719d9;backdrop-filter:blur(7px)}
+.s7-air__modal{width:min(480px,100%);padding:25px;border:2px solid #27cfff;border-radius:20px;background:linear-gradient(145deg,#10266e,#07102f);box-shadow:0 0 35px #14bfff66;text-align:center;color:#fff}
+.s7-air__modal-icon{font-size:52px}
+.s7-air__modal h2{margin:8px 0;color:#ffe34d;font-size:clamp(19px,4vw,27px)}
+.s7-air__modal p{color:#dce6ff;font-size:13px;line-height:1.6}
+.s7-air__modal p strong{color:#2cff83}
+.s7-air__modal-warning{padding:10px;border-radius:9px;background:#17295a;color:#ffe6a6!important}
+.s7-air__modal>div:last-child{display:flex;gap:10px;margin-top:18px}
+.s7-air__modal button{flex:1;min-height:48px;border:0;border-radius:10px;background:linear-gradient(110deg,#00a94f,#19ed78);color:#032b19;font-weight:1000;cursor:pointer}
+.s7-air__modal button.secondary{border:1px solid #ff526b;background:#68172c;color:#fff}
+.s7-air__target-modal{border-color:#ffcf42;box-shadow:0 0 38px #ffcf4266}
+.s7-air__target-modal h2{color:#ffdf58}
+@media(max-width:520px){.s7-air__modal{padding:18px}.s7-air__modal>div:last-child{flex-direction:column}.s7-air__modal button{min-height:44px}}
