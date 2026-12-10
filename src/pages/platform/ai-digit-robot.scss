@@ -24,3 +24,14 @@
 .s7-air__layout{display:block}
 
 .s7-air__system-feed{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 10px;padding:10px 14px;border:1px solid #315de0;border-radius:11px;background:linear-gradient(100deg,#07143d,#0b2058);font-size:10px}.s7-air__system-feed>div{display:flex;align-items:center;gap:9px;min-width:0}.s7-air__system-feed i{width:9px;height:9px;flex:none;border-radius:50%;background:#ffb52e;box-shadow:0 0 10px #ffb52e88}.s7-air__system-feed i.is-live{background:#1bff84;box-shadow:0 0 12px #1bff84}.s7-air__system-feed span b,.s7-air__system-feed span small{display:block}.s7-air__system-feed span b{color:#fff;letter-spacing:1px}.s7-air__system-feed span small,.s7-air__system-feed>small{margin-top:3px;color:#9eb5ff}.s7-air__system-feed>strong{color:#2cff83;font-size:10px;white-space:nowrap}@media(max-width:650px){.s7-air__system-feed{align-items:flex-start;gap:7px}.s7-air__system-feed>small{width:100%;margin:0 0 0 18px}}
+/* AI scanner motion and frequency-ranked digit bars */
+.s7-air__ai-card.is-scanning{position:relative;overflow:hidden}
+.s7-air__ai-card.is-scanning:after{content:"";position:absolute;left:9px;top:50%;width:62px;height:62px;margin-top:-31px;border:2px dashed #ffe34d;border-left-color:#20efff;border-right-color:#ff4965;border-radius:50%;pointer-events:none;animation:s7-air-scan 1.1s ease-in-out infinite alternate}
+@keyframes s7-air-scan{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.s7-air__digit-ring{border-color:#4569b8;box-shadow:none}
+.s7-air__bar{background:#172b59}
+.s7-air__bar i{background:linear-gradient(90deg,#3979ff,#75b8ff)}
+.s7-air__digit.is-leading .s7-air__digit-ring{border-color:#10ed78;box-shadow:0 0 13px #0cff6b66}
+.s7-air__digit.is-leading .s7-air__bar i{background:#10ed78}
+.s7-air__digit.is-lowest .s7-air__digit-ring{border-color:#ff405c;box-shadow:0 0 13px #ff304866}
+.s7-air__digit.is-lowest .s7-air__bar i{background:#ff405c}
