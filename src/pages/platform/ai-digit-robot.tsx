@@ -30,6 +30,8 @@ function matches(digit:number,choice:ContractChoice){
 }
 function outcomeRate(history:Tick[],choice:ContractChoice){return history.length?history.filter(t=>matches(t.digit,choice)).length/history.length*100:0;}
 function digitRecognitionEngine(tick:Tick){return digitOf(tick.quote,tick.pip);}
+function digitProcessingEngine(history:Tick[]){return history.slice(-100).map(tick=>({...tick,digit:digitRecognitionEngine(tick)}));}
+function fetchingTicksEngine(socket:WebSocket,symbol:string){if(socket.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify({ticks_history:symbol,count:100,end:'latest',style:'ticks',subscribe:1}));return true;}
 function repetitionPatternsEngine(history:Tick[]){
  const digits=history.slice(-12).map(t=>t.digit);let repeated=1;
  for(let i=digits.length-1;i>0&&digits[i]===digits[i-1];i--)repeated++;
@@ -56,8 +58,8 @@ function digitPickerAlgorithmsEngine(history:Tick[]){
  });
  return scored.sort((a,b)=>b.score-a.score)[0]||{choice:'DIGITEVEN' as ContractChoice,score:0,rate:50};
 }
-function analyzeLiveDigitsEngine(history:Tick[]){
- const rows=history.slice(-100),last=rows[rows.length-1];
+function digitProcessorEngine(history:Tick[]){
+ const rows=digitProcessingEngine(history),last=rows[rows.length-1];
  if(last&&digitRecognitionEngine(last)!==last.digit)return null;
  const distribution=dataProcessorEngine(rows);
  return {prediction:distribution.counts.map((count,digit)=>({digit,count})).sort((a,b)=>b.count-a.count)[0]?.digit??null,
@@ -145,7 +147,7 @@ export default function AiDigitRobot(){
  const chosenRate=outcomeRate(analysisHistory,chosen);
  const highestFrequency=Math.max(0,...distribution);
  const lowestFrequency=sample?Math.min(...distribution):0;
- const liveAnalysis=useMemo(()=>analyzeLiveDigitsEngine(analysisHistory),[analysisHistory]);
+ const liveAnalysis=useMemo(()=>digitProcessorEngine(analysisHistory),[analysisHistory]);
 
  const send=useCallback((payload:Record<string,unknown>,meta?:RequestMeta)=>{
   const ws=tradeSocket.current;if(!ws||ws.readyState!==WebSocket.OPEN)return null;
@@ -174,7 +176,7 @@ export default function AiDigitRobot(){
      if(disposed||publicSocket.current!==ws||ws.readyState!==WebSocket.OPEN)return;
      if(index>=MARKETS.length){publicSubscribeTimer.current=null;return;}
      const symbol=MARKETS[index++];
-     try{ws.send(JSON.stringify({ticks_history:symbol,count:100,end:'latest',style:'ticks',subscribe:1}));}
+     try{if(!fetchingTicksEngine(ws,symbol))throw new Error('socket unavailable');}
      catch{setFeedStatus('Could not request '+symbol+' history · reconnecting');}
      publicSubscribeTimer.current=window.setTimeout(subscribeNext,300);
     };
@@ -374,11 +376,11 @@ export default function AiDigitRobot(){
    if(rows.length<(current.mode==='ai'?30:1))return;
    const last=rows[rows.length-1];if(!last||last.epoch<=lastEntryEpochRef.current)return;
    const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
-   const engine=analyzeLiveDigitsEngine(windowRows);if(!engine)return;
+   const engine=digitProcessorEngine(windowRows);if(!engine)return;
    const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:engine.picker.choice;
    if(current.mode==='manual'&&!matches(last.digit,choice)){setStatus('Manual mode ready · waiting for the selected digit condition on the current live price.');return;}
    if(current.mode==='ai'){
-    lastEntryEpochRef.current=last.epoch;setStageSafe('signal');setSignalPrompt({choice,digit:engine.prediction??last.digit,epoch:last.epoch,rate:engine.picker.rate});setStatus('Live signal detected · confirm before any purchase.');playBell();
+    setStageSafe('signal');setSignalPrompt({choice,digit:engine.prediction??last.digit,epoch:last.epoch,rate:engine.picker.rate});setStatus('Live signal detected · confirm before any purchase.');playBell();
    }else{setStatus('Manual signal ready · requesting a fresh Deriv quote.');requestProposal(choice,last.epoch);}
   },250);
   return()=>window.clearInterval(interval);
@@ -442,7 +444,7 @@ export default function AiDigitRobot(){
     <section className="s7-air__analysis"><div><small>LIVE DIGIT PROCESSING · OBSERVED SAMPLE</small><b>{liveAnalysis?.prediction??'—'} · {labelFor(chosen)}</b><span>{chosenRate.toFixed(1)}% observed contract hit frequency · repeated pattern {liveAnalysis?.repetition.repeatStreak??0} · market {liveAnalysis?.metrics.direction??'—'}</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
     <section className="s7-air__stats"><div><small>TRADES</small><b>{tradeCount}</b></div><div><small>WINS</small><b>{wins}</b></div><div><small>LOSSES</small><b>{losses}</b></div><div><small>SESSION P/L</small><b className={net>=0?'is-win':'is-loss'}>{money(net,currency)}</b></div><div><small>LAST RESULT</small><b>{lastResult||'—'}</b></div></section>
     <section className="s7-air__history"><b>SETTLED TRADES · {history.length}</b>{history.length?history.slice(0,10).map(row=><div key={row.contractId}><span>{row.contractType}{row.barrier!==undefined?' '+row.barrier:''} · {row.status}</span><strong className={row.profit>=0?'is-win':'is-loss'}>{money(row.profit,currency)}</strong></div>):<p>No settled trades yet.</p>}</section>
-    {signalPrompt&&<div className="s7-air__modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s7-air-signal-title"><section className="s7-air__modal"><div className="s7-air__modal-icon">🔔</div><h2 id="s7-air-signal-title">LIVE SIGNAL FOUND</h2><p>Deriv digit <strong>{signalPrompt.digit}</strong> is the current frequency leader. The scanner selected <strong>{labelFor(signalPrompt.choice)}</strong> from {sample} observed ticks ({signalPrompt.rate.toFixed(1)}% historical hit rate).</p><p className="s7-air__modal-warning">No trade has been placed. Confirm to request a fresh Deriv quote and submit one purchase.</p><div><button type="button" onClick={()=>{const signal=signalPrompt;setSignalPrompt(null);setStageSafe('idle');requestProposal(signal.choice,signal.epoch);}}>YES · EXECUTE NOW</button><button type="button" className="secondary" onClick={()=>{setSignalPrompt(null);stop('Signal declined · robot stopped and no further execution will occur.');}}>NO · STOP ROBOT</button></div></section></div>}
+    {signalPrompt&&<div className="s7-air__modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s7-air-signal-title"><section className="s7-air__modal"><div className="s7-air__modal-icon">🔔</div><h2 id="s7-air-signal-title">LIVE SIGNAL FOUND</h2><p>Deriv digit <strong>{signalPrompt.digit}</strong> is the current frequency leader. The scanner selected <strong>{labelFor(signalPrompt.choice)}</strong> from {sample} observed ticks ({signalPrompt.rate.toFixed(1)}% historical hit rate).</p><p className="s7-air__modal-warning">No trade has been placed. Confirm to request a fresh Deriv quote and submit one purchase.</p><div><button type="button" onClick={()=>{const signal=signalPrompt;setSignalPrompt(null);setStageSafe('idle');const rows=marketsRef.current[settingsRef.current.market]?.history||[];const fresh=rows[rows.length-1];if(!fresh||Date.now()/1000-fresh.epoch>10){setStatus('Signal expired before confirmation · no trade was sent.');return;}requestProposal(signal.choice,fresh.epoch);}}>YES · EXECUTE NOW</button><button type="button" className="secondary" onClick={()=>{setSignalPrompt(null);stop('Signal declined · robot stopped and no further execution will occur.');}}>NO · STOP ROBOT</button></div></section></div>}
     {targetCompleteOpen&&<div className="s7-air__modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s7-air-target-title"><section className="s7-air__modal s7-air__target-modal"><div className="s7-air__modal-icon">🏆</div><h2 id="s7-air-target-title">CONGRATS! SESSION COMPLETED 🎊🎉</h2><p>Take-profit target reached. Collect your profit: <strong>{money(net,currency)}</strong></p><div><button type="button" onClick={()=>setTargetCompleteOpen(false)}>OK · STOP ROBOT</button><button type="button" className="secondary" onClick={()=>{setTargetCompleteOpen(false);start();}}>TRADE AGAIN</button></div></section></div>}
     <footer className="s7-air__footer">SEVEN 7 PLATFORM · AI DIGIT ROBOT · DERIV EXECUTION</footer>
    </section>
