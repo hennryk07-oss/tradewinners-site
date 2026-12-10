@@ -1,8 +1,8 @@
 type D1Stmt={bind(...v:unknown[]):D1Stmt;first<T>():Promise<T|null>;run():Promise<unknown>};
 type Env={TRADING_DB:{prepare(sql:string):D1Stmt};SMART_TRADER_OWNER_ACCESS_CODE?:string};
 const json=(body:unknown,status=200,headers:Record<string,string>={})=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
-const validBot=(v:unknown):v is string=>typeof v==="string"&&["smart-trader","hybrid-ai","flash-ai","speed-bot","classic-bot","spin-bot","ai-bot"].includes(v);
-const legacyCodeBot=(v:string)=>["smart-trader","hybrid-ai","flash-ai"].includes(v);
+const validBot=(v:unknown):v is string=>typeof v==="string"&&["smart-trader","ai-digit-robot"].includes(v);
+const legacyCodeBot=(v:string)=>v==="smart-trader";
 const digest=async(v:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v)))).map(x=>x.toString(16).padStart(2,"0")).join("");
 const randomHex=(n=32)=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return Array.from(a).map(x=>x.toString(16).padStart(2,"0")).join("").toUpperCase()};
 const cookie=(r:Request,name:string)=>(r.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(name+"="))?.slice(name.length+1)||"";
@@ -56,12 +56,8 @@ export async function vipBotAccessApi(r:Request,e:Env,u:URL):Promise<Response|nu
 }
 export async function guardVipWorkspace(r:Request,e:Env,u:URL):Promise<Response|null>{
  let bot:string|null=null;
- if(u.pathname==="/smart-trader")bot=u.searchParams.get("bot")==="hybrid"?"hybrid-ai":"smart-trader";
- if(u.pathname==="/even-odd")bot="flash-ai";
- if(u.pathname==="/sniper-digit-match")bot="speed-bot";
- if(u.pathname==="/classic-bot")bot="classic-bot";
- if(u.pathname==="/spin-bot")bot="spin-bot";
- if(u.pathname==="/airplane-bot")bot="ai-bot";
+ if(u.pathname==="/smart-trader"&&u.searchParams.get("bot")!=="hybrid")bot="smart-trader";
+ if(u.pathname==="/ai-digit-robot")bot="ai-digit-robot";
  if(!bot||await hasVipBotAccess(r,e,bot))return null;
  return Response.redirect(u.origin+"/?vip="+encodeURIComponent(bot),302);
 }
