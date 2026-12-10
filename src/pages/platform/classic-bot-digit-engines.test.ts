@@ -38,6 +38,7 @@ describe('Classic Bot background analysis and protection engines', () => {
     expect(barrier.validate('DIGITOVER', 2)).toBe(true);
     expect(barrier.validate('DIGITUNDER', 2)).toBe(false);
     expect(barrier.validate('DIGITOVER', 3)).toBe(false);
+    expect(barrier.validate('DIGITOVER', '2.0')).toBe(false);
   });
 
   it('uses fresh-tick timing, payout, and risk guards', () => {
