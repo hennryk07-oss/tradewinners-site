@@ -30,4 +30,12 @@ describe('Classic Bot multi-market background scanner', () => {
     expect(scanner.processTick('R_25', 1.03, undefined, 199)).toBeNull();
     expect(scanner.processTick('R_25', 1.02, undefined, 201)?.triggerReady).toBe(true);
   });
+
+  it('does not let a delayed history response overwrite a newer live tick', () => {
+    const scanner = new ClassicBotMultiMarketScanner();
+    expect(scanner.processTick('R_50', 12.42, 2, 300)?.triggerReady).toBe(true);
+    scanner.seed('R_50', [{ digit: 7, epoch: 250 }], 2);
+    expect(scanner.snapshot('R_50')).toEqual({ digit: 2, epoch: 300, pipSize: 2 });
+    expect(scanner.processTick('R_50', 12.42, undefined, 301)?.triggerReady).toBe(true);
+  });
 });
