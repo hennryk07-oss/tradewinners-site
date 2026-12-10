@@ -9,21 +9,19 @@ const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V',
 type Tick = { quote:number; epoch:number; digit:number; pip:number };
 type MarketState = { quote:number|null; pip:number; history:Tick[]; connected:boolean };
 type Candle = { open:number; high:number; low:number; close:number; firstEpoch:number };
-type ContractChoice = 'AUTO'|'DIGITEVEN'|'DIGITODD'|'OVER2'|'OVER3'|'OVER4'|'OVER5'|'OVER6'|'OVER7'|'UNDER1'|'UNDER2'|'UNDER3'|'UNDER4'|'UNDER5'|'UNDER6'|'UNDER7'|'UNDER8'|'UNDER9';
-type Stage = 'idle'|'signal'|'proposal'|'buy'|'contract';
+type ContractChoice = 'AUTO'|'OVER2'|'OVER3'|'OVER4'|'OVER5'|'OVER6'|'OVER7'|'OVER8'|'OVER9'|'UNDER0'|'UNDER1'|'UNDER2'|'UNDER3'|'UNDER4'|'UNDER5'|'UNDER6'|'UNDER7'|'UNDER8'|'UNDER9';
+type Stage = 'idle'|'proposal'|'buy'|'contract';
 type Trade = { contractId:string; contractType:string; barrier?:number; stake:number; payout:number; openedAt:number };
 type HistoryTrade = Trade & { profit:number; status:'won'|'lost'|'sold'; settledAt:number };
 type RequestMeta = { type:'proposal'|'buy'; choice:ContractChoice; epoch:number };
 const emptyMarket = ():MarketState => ({quote:null,pip:2,history:[],connected:false});
 const contractOptions:{value:ContractChoice;label:string}[] = [
- {value:'AUTO',label:'AI chooses from live analysis'},{value:'DIGITEVEN',label:'Even'},{value:'DIGITODD',label:'Odd'},
+ {value:'AUTO',label:'AI fixed strategy'},
  ...[2,3,4,5,6,7].map(n=>({value:('OVER'+n) as ContractChoice,label:'Over '+n})),
  ...[1,2,3,4,5,6,7,8,9].map(n=>({value:('UNDER'+n) as ContractChoice,label:'Under '+n}))
 ];
 function digitOf(quote:number,pip:number){const digits=quote.toFixed(pip).replace(/[^0-9]/g,'');return Number(digits.slice(-1));}
 function matches(digit:number,choice:ContractChoice){
- if(choice==='DIGITEVEN')return digit%2===0;
- if(choice==='DIGITODD')return digit%2===1;
  if(choice.startsWith('OVER'))return digit>Number(choice.slice(4));
  if(choice.startsWith('UNDER'))return digit<Number(choice.slice(5));
  return false;
@@ -48,15 +46,15 @@ function metricsEngine(history:Tick[]){
  return {upTicks:up,downTicks:down,direction:up===down?'FLAT':up>down?'UP':'DOWN',momentum:rows.length>1?Math.abs(up-down)/(rows.length-1)*100:0};
 }
 function digitPickerAlgorithmsEngine(history:Tick[]){
- const choices:ContractChoice[]=['DIGITEVEN','DIGITODD','OVER2','OVER3','OVER4','OVER5','OVER6','OVER7','UNDER1','UNDER2','UNDER3','UNDER4','UNDER5','UNDER6','UNDER7','UNDER8'];
+ const choices:ContractChoice[]=['OVER2','OVER3','OVER4','OVER5','OVER6','OVER7','OVER8','OVER9','UNDER0','UNDER1','UNDER2','UNDER3','UNDER4','UNDER5','UNDER6','UNDER7','UNDER8','UNDER9'];
  const recent=history.slice(-30),base=history.slice(-100),repetition=repetitionPatternsEngine(history);
  const scored=choices.map(choice=>{
-  const theoretical=choice==='DIGITEVEN'||choice==='DIGITODD'?50:choice.startsWith('OVER')?(9-Number(choice.slice(4)))*10:Number(choice.slice(5))*10;
+  const theoretical=choice.startsWith('OVER')?(9-Number(choice.slice(4)))*10:Number(choice.slice(5))*10;
   const longEdge=outcomeRate(base,choice)-theoretical,shortEdge=outcomeRate(recent,choice)-theoretical;
   const repeatPenalty=repetition.repeatStreak>=3&&choice==='UNDER'+repetition.lastDigit?2:0;
   return {choice,score:longEdge*.55+shortEdge*.45-repeatPenalty,rate:outcomeRate(base,choice)};
  });
- return scored.sort((a,b)=>b.score-a.score)[0]||{choice:'DIGITEVEN' as ContractChoice,score:0,rate:50};
+ return scored.sort((a,b)=>b.score-a.score)[0]||{choice:'OVER2' as ContractChoice,score:0,rate:70};
 }
 function digitProcessorEngine(history:Tick[]){
  const rows=digitProcessingEngine(history),last=rows[rows.length-1];
@@ -66,8 +64,15 @@ function digitProcessorEngine(history:Tick[]){
   metrics:metricsEngine(rows),repetition:repetitionPatternsEngine(rows),picker:digitPickerAlgorithmsEngine(rows),distribution};
 }
 function chooseBest(history:Tick[]):ContractChoice{return digitPickerAlgorithmsEngine(history).choice;}
+function mapAiSignalToContract(signal:ContractChoice):ContractChoice{
+ if(signal.startsWith('OVER'))return signal==='OVER6'?'OVER3':'OVER2';
+ const barrier=Number(signal.slice(5));
+ if(barrier>=8)return 'UNDER9';
+ if(barrier>=6)return 'UNDER8';
+ if(barrier>=4)return 'UNDER7';
+ return 'UNDER8';
+}
 function contractDetails(choice:ContractChoice){
- if(choice==='DIGITEVEN'||choice==='DIGITODD')return {contract_type:choice};
  if(choice.startsWith('OVER'))return {contract_type:'DIGITOVER',barrier:Number(choice.slice(4))};
  if(choice.startsWith('UNDER'))return {contract_type:'DIGITUNDER',barrier:Number(choice.slice(5))};
  return null;
@@ -105,7 +110,6 @@ export default function AiDigitRobot(){
  const [wins,setWins]=useState(0);
  const [losses,setLosses]=useState(0);
  const [lastResult,setLastResult]=useState<'WIN'|'LOSS'|null>(null);
- const [signalPrompt,setSignalPrompt]=useState<{choice:ContractChoice;digit:number;epoch:number;rate:number}|null>(null);
  const [targetCompleteOpen,setTargetCompleteOpen]=useState(false);
  const lossStreakRef=useRef(0);
  const publicSocket=useRef<WebSocket|null>(null);
@@ -136,7 +140,6 @@ export default function AiDigitRobot(){
  const settlementTimerRef=useRef<number|null>(null);
  const winAudioRef=useRef<HTMLAudioElement|null>(null);
  const lossAudioRef=useRef<HTMLAudioElement|null>(null);
- const bellAudioContextRef=useRef<AudioContext|null>(null);
  const selected=markets[market]||emptyMarket();
  const latest=selected.history[selected.history.length-1];
  const analysisHistory=useMemo(()=>selected.history.slice(-Number(sampleSize)),[selected.history,sampleSize]);
@@ -144,6 +147,7 @@ export default function AiDigitRobot(){
  const sample=analysisHistory.length;
  const candles=useMemo<Candle[]>(()=>{const ticks=selected.history.slice(-240);const grouped:Candle[]=[];for(let i=0;i<ticks.length;i+=5){const chunk=ticks.slice(i,i+5);if(!chunk.length)continue;const values=chunk.map(t=>t.quote);grouped.push({open:values[0],high:Math.max(...values),low:Math.min(...values),close:values[values.length-1],firstEpoch:chunk[0].epoch});}return grouped.slice(-48);},[selected.history]);
  const chosen=contract==='AUTO'?chooseBest(analysisHistory):contract;
+ const chosenExecution=mapAiSignalToContract(chosen);
  const chosenRate=outcomeRate(analysisHistory,chosen);
  const highestFrequency=Math.max(0,...distribution);
  const lowestFrequency=sample?Math.min(...distribution):0;
@@ -155,10 +159,9 @@ export default function AiDigitRobot(){
   try{ws.send(JSON.stringify({...payload,req_id}));return req_id;}catch{requestMetaRef.current.delete(req_id);return null;}
  },[]);
  const setStageSafe=(next:Stage)=>{stageRef.current=next;setStage(next);};
- const stop=(message:string)=>{runningRef.current=false;setRunning(false);setStatus(message);setSignalPrompt(null);if(stageRef.current==='proposal'||stageRef.current==='signal')setStageSafe('idle');};
- const playBell=()=>{try{const Ctx=window.AudioContext;if(!bellAudioContextRef.current)bellAudioContextRef.current=new Ctx();const ctx=bellAudioContextRef.current;if(ctx.state==='suspended')void ctx.resume();const now=ctx.currentTime;[880,1174.66,1567.98].forEach((frequency,index)=>{const oscillator=ctx.createOscillator(),gain=ctx.createGain();oscillator.type='sine';oscillator.frequency.setValueAtTime(frequency,now);oscillator.frequency.exponentialRampToValueAtTime(frequency*.72,now+.72);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.22/(index+1),now+.012);gain.gain.exponentialRampToValueAtTime(.0001,now+.9);oscillator.connect(gain);gain.connect(ctx.destination);oscillator.start(now);oscillator.stop(now+.92);});}catch{/* Optional audio must never affect trading state. */}};
+ const stop=(message:string)=>{runningRef.current=false;setRunning(false);setStatus(message);if(stageRef.current==='proposal')setStageSafe('idle');};
  const playResultSound=(won:boolean)=>{const audio=won?winAudioRef.current:lossAudioRef.current;if(!audio)return;audio.currentTime=0;void audio.play().catch(()=>undefined);};
- useEffect(()=>{winAudioRef.current=new Audio('/sounds/win.mp3');lossAudioRef.current=new Audio('/sounds/loss.mp3');winAudioRef.current.preload='auto';lossAudioRef.current.preload='auto';return()=>{winAudioRef.current?.pause();lossAudioRef.current?.pause();bellAudioContextRef.current?.close();};},[]);
+ useEffect(()=>{winAudioRef.current=new Audio('/sounds/win.mp3');lossAudioRef.current=new Audio('/sounds/loss.mp3');winAudioRef.current.preload='auto';lossAudioRef.current.preload='auto';return()=>{winAudioRef.current?.pause();lossAudioRef.current?.pause();};},[]);
 
  useEffect(()=>{
   let disposed=false;
@@ -355,17 +358,19 @@ export default function AiDigitRobot(){
   setStatus('Signal confirmed · requesting a fresh one-tick '+labelFor(choice)+' quote.');
   window.setTimeout(()=>{if(stageRef.current==='proposal'&&requestMetaRef.current.has(req)){requestMetaRef.current.delete(req);setStageSafe('idle');setStatus('Quote timed out · no purchase sent. Waiting for another fresh tick.');}},10000);
  };
- const start=()=>{
+ const start=(requestedMode?:'ai'|'manual')=>{
+  const activeMode=requestedMode||mode;
   if(!connected||!account){setError('Connect your Deriv account first.');return;}
   if(uncertainRef.current){setError('Trading is locked because a previous order may be unconfirmed. Check Deriv transaction and open-contract history before reconnecting.');return;}
   if(activeTradeRef.current||pendingBuyRef.current!==null||stageRef.current!=='idle'){setError('An order or contract is still active. Wait for settlement before restarting.');return;}
-  if(mode==='ai'&&sample<30){setError('AI scanner needs at least 30 verified live ticks to establish a live frequency baseline. Manual mode can start from the current live tick.');return;}  if(mode==='manual'&&sample<1){setError('Wait for the first live Deriv tick, then start the manual robot.');return;}
+  if(activeMode==='ai'&&sample<30){setError('AI scanner needs 30 verified live Deriv ticks. The live feed is still loading.');return;}  if(activeMode==='manual'&&sample<1){setError('Wait for the first live Deriv tick, then start the manual robot.');return;}
+  settingsRef.current={...settingsRef.current,mode:activeMode};
   const amount=Number(stake),sl=Number(stopLoss),tp=Number(takeProfit),limit=Number(tradeLimit);
   if(!Number.isFinite(amount)||amount<=0||balanceRef.current===null||amount>balanceRef.current||!Number.isFinite(sl)||sl<=0||!Number.isFinite(tp)||tp<=0||!Number.isInteger(limit)||limit<1||limit>500){setError('Enter a valid stake within balance, positive stop-loss/take-profit and a trade limit from 1 to 500.');return;}
   if(!selected.connected||!latest){setError('Selected market has no live tick feed.');return;}
-  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');setSignalPrompt(null);setTargetCompleteOpen(false);
-  try{if(!bellAudioContextRef.current)bellAudioContextRef.current=new AudioContext();if(bellAudioContextRef.current.state==='suspended')void bellAudioContextRef.current.resume();for(const audio of [winAudioRef.current,lossAudioRef.current])if(audio){audio.muted=true;void audio.play().then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});}}catch{/* Browser audio may require another user gesture. */}
-  runningRef.current=true;setRunning(true);setStatus(mode==='ai'?'AI scanner active · evaluating live digit frequencies and price movement.':'Manual mode active · using the selected contract on the next fresh live tick.');
+  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');setTargetCompleteOpen(false);
+  try{for(const audio of [winAudioRef.current,lossAudioRef.current])if(audio){audio.muted=true;void audio.play().then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});}}catch{/* Browser audio may require another user gesture. */}
+  runningRef.current=true;setRunning(true);setStatus(activeMode==='ai'?'AI scanner active · checking live digit signals and fixed execution rules.':'Manual mode active · using the selected contract on the next fresh live tick.');
  };
  const stopButton=()=>stop('Stopped by user · no new contracts will be opened. Any confirmed open contract remains monitored.');
  useEffect(()=>{
@@ -377,10 +382,13 @@ export default function AiDigitRobot(){
    const last=rows[rows.length-1];if(!last||last.epoch<=lastEntryEpochRef.current)return;
    const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
    const engine=digitProcessorEngine(windowRows);if(!engine)return;
-   const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:engine.picker.choice;
+   const rawSignal=engine.picker.choice;
+   const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:mapAiSignalToContract(rawSignal);
    if(current.mode==='manual'&&!matches(last.digit,choice)){setStatus('Manual mode ready · waiting for the selected digit condition on the current live price.');return;}
    if(current.mode==='ai'){
-    setStageSafe('signal');setSignalPrompt({choice,digit:engine.prediction??last.digit,epoch:last.epoch,rate:engine.picker.rate});setStatus('Live signal detected · confirm before any purchase.');playBell();
+    if(rawSignal==='OVER2'&&last.digit!==3&&last.digit!==0){setStatus('AI signal Over 2 ready · waiting for entry digit 3 or 0.');return;}
+    setStatus('AI signal '+labelFor(rawSignal)+' detected · fixed execution '+labelFor(choice)+' · purchasing automatically.');
+    requestProposal(choice,last.epoch);
    }else{setStatus('Manual signal ready · requesting a fresh Deriv quote.');requestProposal(choice,last.epoch);}
   },250);
   return()=>window.clearInterval(interval);
@@ -432,7 +440,7 @@ export default function AiDigitRobot(){
     </div>
     <section className="s7-air__controls">
      <div className={'s7-air__ai-card '+(mode==='ai'&&running?'is-scanning':'')}><span>🤖</span><div><b>{stage==='proposal'?'REQUESTING LIVE QUOTE':stage==='buy'?'PURCHASING…':stage==='contract'?'TRADE OPEN':mode==='ai'?'AI MARKET SCANNER':'MANUAL EXECUTION'}</b><small>{status}</small></div></div>
-     <div className="s7-air__mode"><b>TRADING MODE</b><div><button className={mode==='ai'?'is-active':''} disabled={running} onClick={()=>setMode('ai')}>✦ AI Trading</button><button className={mode==='manual'?'is-active':''} disabled={running} onClick={()=>setMode('manual')}>♙ Manual</button></div></div>
+     <div className="s7-air__mode"><b>TRADING MODE</b><div><button className={mode==='ai'?'is-active':''} disabled={running} onClick={()=>{setMode('ai');start('ai');}}>✦ AI Trading</button><button className={mode==='manual'?'is-active':''} disabled={running} onClick={()=>setMode('manual')}>♙ Manual</button></div></div>
      <button className="s7-air__start" onClick={start} disabled={running||!connected}>▶ START</button><button className="s7-air__stop" onClick={stopButton} disabled={!running}>■ STOP</button>
     </section>
     {error&&<p role="alert" className="s7-air__error">{error}</p>}
@@ -441,10 +449,9 @@ export default function AiDigitRobot(){
      <div className="s7-air__digit-grid">{distribution.map((count,digit)=>{const pct=sample?count/sample*100:0;const leading=sample>0&&count===highestFrequency;const lowest=sample>0&&count===lowestFrequency&&highestFrequency!==lowestFrequency;return <div className={'s7-air__digit '+(leading?'is-leading':lowest?'is-lowest':'')+(latest?.digit===digit?' is-current':'')} key={digit}><div className="s7-air__digit-ring"><b>{digit}</b><strong>{pct.toFixed(1)}%</strong></div><div className="s7-air__bar"><i style={{width:pct+'%'}}/></div></div>})}</div>
      <p className="s7-air__disclaimer">Each percentage is count ÷ observed live Deriv ticks. Green = most frequent; red = least frequent; outlined digit = latest Deriv tick. These are observed frequencies, not guaranteed next-tick probabilities.</p>
     </section>
-    <section className="s7-air__analysis"><div><small>LIVE DIGIT PROCESSING · OBSERVED SAMPLE</small><b>{liveAnalysis?.prediction??'—'} · {labelFor(chosen)}</b><span>{chosenRate.toFixed(1)}% observed contract hit frequency · repeated pattern {liveAnalysis?.repetition.repeatStreak??0} · market {liveAnalysis?.metrics.direction??'—'}</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
+    <section className="s7-air__analysis"><div><small>LIVE DIGIT PROCESSING · OBSERVED SAMPLE</small><b>{liveAnalysis?.prediction??'—'} · {labelFor(chosen)} → {labelFor(chosenExecution)}</b><span>{chosenRate.toFixed(1)}% observed contract hit frequency · repeated pattern {liveAnalysis?.repetition.repeatStreak??0} · market {liveAnalysis?.metrics.direction??'—'}</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
     <section className="s7-air__stats"><div><small>TRADES</small><b>{tradeCount}</b></div><div><small>WINS</small><b>{wins}</b></div><div><small>LOSSES</small><b>{losses}</b></div><div><small>SESSION P/L</small><b className={net>=0?'is-win':'is-loss'}>{money(net,currency)}</b></div><div><small>LAST RESULT</small><b>{lastResult||'—'}</b></div></section>
     <section className="s7-air__history"><b>SETTLED TRADES · {history.length}</b>{history.length?history.slice(0,10).map(row=><div key={row.contractId}><span>{row.contractType}{row.barrier!==undefined?' '+row.barrier:''} · {row.status}</span><strong className={row.profit>=0?'is-win':'is-loss'}>{money(row.profit,currency)}</strong></div>):<p>No settled trades yet.</p>}</section>
-     {signalPrompt&&<section className="s7-air__signal-alert" role="alert" aria-live="assertive"><div><strong>🔔 LIVE SIGNAL FOUND</strong><span>Digit {signalPrompt.digit} · {labelFor(signalPrompt.choice)} · {signalPrompt.rate.toFixed(1)}% observed hit frequency</span><small>AI has detected a live setup on {market}. No trade is placed until you confirm.</small></div><button type="button" onClick={()=>{const signal=signalPrompt;setSignalPrompt(null);setStageSafe('idle');const rows=marketsRef.current[settingsRef.current.market]?.history||[];const fresh=rows[rows.length-1];if(!fresh||Date.now()/1000-fresh.epoch>10){setStatus('Signal expired before confirmation · no trade was sent.');return;}requestProposal(signal.choice,fresh.epoch);}}>YES · EXECUTE NOW</button><button type="button" className="secondary" onClick={()=>{setSignalPrompt(null);stop('Signal declined · robot stopped and no further execution will occur.');}}>NO · STOP ROBOT</button></section>}
     {targetCompleteOpen&&<div className="s7-air__modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s7-air-target-title"><section className="s7-air__modal s7-air__target-modal"><div className="s7-air__modal-icon">🏆</div><h2 id="s7-air-target-title">CONGRATS! SESSION COMPLETED 🎊🎉</h2><p>Take-profit target reached. Collect your profit: <strong>{money(net,currency)}</strong></p><div><button type="button" onClick={()=>setTargetCompleteOpen(false)}>OK · STOP ROBOT</button><button type="button" className="secondary" onClick={()=>{setTargetCompleteOpen(false);start();}}>TRADE AGAIN</button></div></section></div>}
     <footer className="s7-air__footer">SEVEN 7 PLATFORM · AI DIGIT ROBOT · DERIV EXECUTION</footer>
    </section>
