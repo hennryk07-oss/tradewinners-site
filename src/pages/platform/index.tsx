@@ -15,6 +15,7 @@ const bots: Bot[] = [
  { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', accent:'violet', symbol:'◎', tier:'VIP', botKey:'spin-bot', priceUsd:15, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
  { title:'AI BOT', eyebrow:'PAIRED OVER 2 + UNDER 7 EXECUTION', description:'AI BOT automatically executes Over 2 and Under 7 together when a fresh live tick ends in 3, 4, 5 or 6.', href:'/airplane-bot', accent:'blue', symbol:'AI', tier:'VIP', botKey:'ai-bot', priceUsd:10, features:['Over 2 + Under 7 in every eligible batch','Live entry digits: 3 · 4 · 5 · 6 only','13 markets · batch stake and risk controls'] },
 
+ { title:'SEVEN 7 AI Robot', eyebrow:'LIVE DIGIT INTELLIGENCE · AI / MANUAL', description:'A colourful live Deriv workspace with candlesticks, circular digit frequency, 13 volatility indices and configurable risk controls.', href:'/ai-digit-robot', accent:'blue', symbol:'AI', tier:'FREE', priceUsd:null, features:['Live prices across 13 volatility indices','Digit 0–9 frequency and AI analysis','AI and manual workspace modes'] },
 ];
 
 const BotArtwork = ({bot}:{bot:Bot}) => {
