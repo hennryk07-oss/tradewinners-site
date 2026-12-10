@@ -8,12 +8,19 @@ const history = (count = 40) => Array.from({ length: count }, (_, index) => ({
 }));
 
 describe('Classic Bot background analysis and protection engines', () => {
-  it('recognizes a fresh digit after enough historical observations', () => {
+  it('recognizes a fresh qualifying digit without a long historical warm-up', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
-    expect(engines.processTick(123.41, 2, 1_800_000_041)).toMatchObject({
-      digit: 1, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 98,
+    expect(engines.processTick(123.45, 2, 1_800_000_041)).toMatchObject({
+      digit: 5, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 100,
     });
+  });
+
+  it('accepts only fresh entry digits 3 through 9 for the fixed Over 2 contract', () => {
+    const engines = new ClassicBotDigitEngines();
+    engines.seed(history());
+    expect(engines.processTick(123.42, 2, 1_800_000_041)).toMatchObject({ digit: 2, triggerReady: false, fresh: true });
+    expect(engines.processTick(123.43, 2, 1_800_000_042)).toMatchObject({ digit: 3, triggerReady: true, fresh: true });
   });
 
   it('does not require a fixed entry-confirmation digit', () => {
@@ -26,15 +33,16 @@ describe('Classic Bot background analysis and protection engines', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
     engines.processTick(123.41, 2, 1_800_000_041);
-    expect(engines.processTick(123.41, 2, 1_800_000_041)).toMatchObject({
-      digit: 1, triggerReady: false, fresh: false,
+    expect(engines.processTick(123.45, 2, 1_800_000_041)).toMatchObject({
+      digit: 5, triggerReady: false, fresh: false,
     });
   });
 
-  it('requires a minimum sample and observed Over-2 frequency before eligibility', () => {
+  it('does not block eligible ticks behind a historical-frequency threshold', () => {
     const frequency = new DigitFrequencyAnalyzer();
     const probability = new Over2ProbabilityEngine();
-    expect(probability.evaluate(frequency.analyze(history(12).map(item => item.digit))).eligible).toBe(false);
+    expect(probability.evaluate(frequency.analyze(history(12).map(item => item.digit))).eligible).toBe(true);
+    expect(probability.evaluate(frequency.analyze([])).eligible).toBe(false);
     expect(probability.evaluate(frequency.analyze(history(40).map(item => item.digit))).eligible).toBe(true);
     expect(frequency.analyze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).counts).toEqual([1,1,1,1,1,1,1,1,1,1]);
   });
@@ -56,7 +64,8 @@ describe('Classic Bot background analysis and protection engines', () => {
     expect(new PayoutOptimizationEngine().accepts(0.35, 0.62)).toBe(true);
     expect(new PayoutOptimizationEngine().accepts(0.35, 0.35)).toBe(false);
     const risk = new RiskProtectionEngine();
-    expect(risk.canStart(0.35, 10)).toBe(true);
+    expect(risk.canStart(0.01, 10)).toBe(true);
+    expect(risk.canStart(0, 10)).toBe(false);
     expect(risk.canStart(11, 10)).toBe(false);
     expect(risk.canContinue({ settledTrades: 1, consecutiveLosses: 2, sessionNet: -1, stake: 0.35 })).toBe(false);
   });

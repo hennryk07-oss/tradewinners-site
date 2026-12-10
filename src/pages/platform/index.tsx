@@ -4,22 +4,20 @@ import './platform.scss';
 import './platform-install.scss';
 import './platform-redesign.scss';
 
-type Bot = { title: string; eyebrow: string; description: string; href: string; accent: string; symbol: string; tier: 'VIP' | 'FREE'; botKey?: string; priceUsd: number | null; features: string[] };
+type Bot = { title: string; eyebrow: string; description: string; href: string; guidePath: string; accent: string; symbol: string; tier: 'VIP' | 'FREE'; botKey?: string; priceUsd: number | null; features: string[] };
 const bots: Bot[] = [
- { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'A dedicated workspace for Smart Trader tools, live market data and controlled execution.', href:'/smart-trader', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', priceUsd:30, features:['Dedicated trading dashboard','Live Deriv connection','Session controls'] },
- { title:'Diamond Bot', eyebrow:'ENTRY 9 · DIFFERS 9', description:'Diamond waits for a live digit 9, then trades one-tick Differs 9 against the next digit.', href:'/diamond-even', accent:'violet', symbol:'D', tier:'FREE', priceUsd:null, features:['Digit 9 entry confirmation','DIGITDIFF barrier 9','Independent account and risk controls'] },
- { title:'Hybrid AI', eyebrow:'UNDER 7 · ENTRY CONFIRMATION', description:'Hybrid AI uses a last digit of 9 as entry confirmation before Under 7 execution.', href:'/smart-trader?bot=hybrid', accent:'orange', symbol:'H', tier:'VIP', botKey:'hybrid-ai', priceUsd:10, features:['Under 7 strategy','Last digit 9 confirmation','Integrated Smart Trader controls'] },
- { title:'Flash AI', eyebrow:'AI RISE / FALL · CALL / PUT', description:'Flash AI analyses completed candle direction and market regime, then trades one-tick CALL or PUT contracts and switches direction after a confirmed loss.', href:'/even-odd', accent:'blue', symbol:'ϟ', tier:'VIP', botKey:'flash-ai', priceUsd:10, features:['Automatic CALL / PUT selection','Switches after a confirmed loss','Fixed stake · one open contract'] },
- { title:'SPEED BOT', eyebrow:'AUTO RISE / FALL · ONE TICK', description:'Speed Bot automatically selects Rise or Fall from recent market movement, then switches direction after a loss and keeps direction after a win.', href:'/sniper-digit-match', accent:'mint', symbol:'⚡', tier:'VIP', botKey:'speed-bot', priceUsd:18, features:['Automatic Rise / Fall direction','Switches after a loss; holds after a win','MACD · RSI · Balance of Power background analysis'] },
- { title:'CLASSIC BOT', eyebrow:'DIGIT MATCH · TARGETS 2–9', description:'AI-selected Digit Match targets 2–9 only · one-tick contracts · maximum five settled trades · minimum stake 0.35.', href:'/classic-bot', accent:'blue', symbol:'C', tier:'VIP', botKey:'classic-bot', priceUsd:25, features:['AI-selected match barriers 2–9 only','Digits 0 and 1 rejected','Five settled trades · stake from 0.35'] },
- { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', accent:'violet', symbol:'◎', tier:'VIP', botKey:'spin-bot', priceUsd:15, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
- { title:'AI BOT', eyebrow:'PAIRED OVER 2 + UNDER 7 EXECUTION', description:'AI BOT automatically executes Over 2 and Under 7 together when a fresh live tick ends in 3, 4, 5 or 6.', href:'/airplane-bot', accent:'blue', symbol:'AI', tier:'VIP', botKey:'ai-bot', priceUsd:10, features:['Over 2 + Under 7 in every eligible batch','Live entry digits: 3 · 4 · 5 · 6 only','13 markets · batch stake and risk controls'] },
-
- { title:'SEVEN 7 AI Robot', eyebrow:'LIVE DIGIT INTELLIGENCE · AI / MANUAL', description:'A colourful live Deriv workspace with candlesticks, circular digit frequency, 13 volatility indices and configurable risk controls.', href:'/ai-digit-robot', accent:'blue', symbol:'AI', tier:'FREE', priceUsd:null, features:['Live prices across 13 volatility indices','Digit 0–9 frequency and AI analysis','AI and manual workspace modes'] },
+ { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'A dedicated workspace for Smart Trader tools, live market data and controlled execution.', href:'/smart-trader', guidePath:'/learn/smart-trader.html', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', priceUsd:30, features:['Dedicated trading dashboard','Live Deriv connection','Session controls'] },
+ { title:'Hybrid AI', eyebrow:'UNDER 7 · ENTRY CONFIRMATION', description:'Hybrid AI uses a last digit of 9 as entry confirmation before Under 7 execution.', href:'/smart-trader?bot=hybrid', guidePath:'/learn/hybrid-ai.html', accent:'orange', symbol:'H', tier:'FREE', botKey:'hybrid-ai', priceUsd:null, features:['Under 7 strategy','Last digit 9 confirmation','Integrated Smart Trader controls'] },
+ { title:'Flash AI', eyebrow:'AI RISE / FALL · CALL / PUT', description:'Flash AI analyses completed candle direction and market regime, then trades one-tick CALL or PUT contracts and switches direction after a confirmed loss.', href:'/even-odd', guidePath:'/learn/flash-ai.html', accent:'blue', symbol:'ϟ', tier:'FREE', botKey:'flash-ai', priceUsd:null, features:['Automatic CALL / PUT selection','Switches after a confirmed loss','Fixed stake · one open contract'] },
+ { title:'SPEED BOT', eyebrow:'AUTO RISE / FALL · ONE TICK', description:'Speed Bot automatically selects Rise or Fall from recent market movement, then switches direction after a loss and keeps direction after a win.', href:'/sniper-digit-match', guidePath:'/learn/speed-bot.html', accent:'mint', symbol:'⚡', tier:'FREE', botKey:'speed-bot', priceUsd:null, features:['Automatic Rise / Fall direction','Switches after a loss; holds after a win','MACD · RSI · Balance of Power background analysis'] },
+ { title:'CLASSIC BOT', eyebrow:'DIGIT OVER 2 · LIVE SNIPER ENTRY', description:'Classic Bot uses fresh live digits 3–9 as entry triggers and purchases the fixed one-tick Digit Over 2 contract.', href:'/classic-bot', guidePath:'/learn/classic-bot.html', accent:'blue', symbol:'C', tier:'FREE', botKey:'classic-bot', priceUsd:null, features:['Fixed DIGITOVER barrier 2','Fresh live entry digits 3–9','13 volatility indices · risk controls'] },
+ { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', guidePath:'/learn/spin-bot.html', accent:'violet', symbol:'◎', tier:'FREE', botKey:'spin-bot', priceUsd:null, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
+ { title:'AI BOT', eyebrow:'PAIRED OVER 2 + UNDER 7 EXECUTION', description:'AI BOT automatically executes Over 2 and Under 7 together when a fresh live tick ends in 3, 4, 5 or 6.', href:'/airplane-bot', guidePath:'/learn/ai-bot.html', accent:'blue', symbol:'AI', tier:'FREE', botKey:'ai-bot', priceUsd:null, features:['Over 2 + Under 7 in every eligible batch','Live entry digits: 3 · 4 · 5 · 6 only','13 markets · batch stake and risk controls'] },
+ { title:'SEVEN 7 AI Robot', eyebrow:'LIVE DIGIT INTELLIGENCE · AI / MANUAL', description:'A colourful live Deriv workspace with candlesticks, circular digit frequency, 13 volatility indices and configurable risk controls.', href:'/ai-digit-robot', guidePath:'/learn/ai-digit-robot.html', accent:'blue', symbol:'AI', tier:'VIP', botKey:'ai-digit-robot', priceUsd:30, features:['Live prices across 13 volatility indices','Digit 0–9 frequency and AI analysis','AI and manual workspace modes'] },
 ];
 
 const BotArtwork = ({bot}:{bot:Bot}) => {
- const positions:Record<string,string> = {'Smart Trader':'0% 0%','Diamond Bot':'100% 0%','Hybrid AI':'0% 100%','Flash AI':'100% 100%'};
+ const positions:Record<string,string> = {'Smart Trader':'0% 0%','Hybrid AI':'0% 100%','Flash AI':'100% 100%'};
  const photoArt:Record<string,string> = {'SPIN BOT':'https://www.spinningdesigns.com/cdn/shop/files/Retro_24_Table_Stand.png?v=1755955082&width=1445','AI BOT':'https://images.pexels.com/photos/18799044/pexels-photo-18799044/free-photo-of-portrait-of-a-humanoid-robot.jpeg?auto=compress&dpr=1&w=1260'};
  if (positions[bot.title]) return <div className={'s7-art s7-art--'+bot.accent+' s7-art--character'} style={{backgroundImage:"url('/images/bots/bot-characters.webp')",backgroundSize:'200% 200%',backgroundPosition:positions[bot.title],backgroundRepeat:'no-repeat'}} aria-hidden="true"/>;
  if (bot.title==='SPEED BOT') return <div className={'s7-art s7-art--'+bot.accent+' s7-art--rocket'} aria-hidden="true"><span>🚀</span></div>;
@@ -43,6 +41,7 @@ const Platform = () => {
  const [ownerLoginBusy,setOwnerLoginBusy] = useState(false);
  const [ownerLoginError,setOwnerLoginError] = useState('');
  const [pendingBot,setPendingBot] = useState<Bot|null>(null);
+ const [selectedBot,setSelectedBot] = useState<Bot|null>(null);
  const [kesPerUsd,setKesPerUsd] = useState<number|null>(null);
  const [darajaReady,setDarajaReady] = useState(false);
  const [storeCustomerId,setStoreCustomerId] = useState('');
@@ -81,12 +80,23 @@ const Platform = () => {
  const openBot=async(bot:Bot)=>{
   if(bot.priceUsd===null||!bot.botKey){window.location.assign(bot.href);return;}
   try{
-   const r=await fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey),{credentials:'same-origin',cache:'no-store'});
+   const [r,customerResponse]=await Promise.all([
+    fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey),{credentials:'same-origin',cache:'no-store'}),
+    bot.botKey==='smart-trader'?fetch('/api/smart-trader/customer-access/status',{credentials:'same-origin',cache:'no-store'}):Promise.resolve(null)
+   ]);
    const data=r.ok?await r.json():null;
-   if(data?.authorized&&data?.owner!==true){window.location.assign(bot.href);return;}
+   const customerData=customerResponse?.ok?await customerResponse.json():null;
+   if(data?.authorized||customerData?.authorized){window.location.assign(bot.href);return;}
    setPendingBot(bot);setCheckoutPhone('');setCheckoutError('');setCheckoutOrderId('');setCheckoutStatus('');
   }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
+
+ useEffect(()=>{
+  const requestedKey=new URLSearchParams(window.location.search).get('vip');
+  if(!requestedKey)return;
+  const requestedBot=bots.find(bot=>bot.botKey===requestedKey&&bot.priceUsd!==null);
+  if(requestedBot)void openBot(requestedBot);
+ },[]);
 
  const submitOwnerLogin=async(event:React.FormEvent)=>{
   event.preventDefault();if(ownerLoginBusy)return;
@@ -129,7 +139,7 @@ const Platform = () => {
   </div>
   <div className="s7-lightning-rain" aria-hidden="true"><span className="s7-lightning-bolt s7-lightning-bolt--one"/><span className="s7-lightning-bolt s7-lightning-bolt--two"/><span className="s7-lightning-bolt s7-lightning-bolt--three"/></div>
   <div className="s7-market-ticker" aria-label="SEVEN 7 trading workspaces">
-   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>DIAMOND <b>◆ PARITY</b></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>SPEED BOT <b>⚡ AUTO RISE / FALL</b></span><span>CLASSIC BOT <b>◆ DIGIT MATCH · TARGETS 2–9</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span><span>AI BOT <b>✦ SMART EXECUTION</b></span><span>SEVEN DEDICATED WORKSPACES <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>DIAMOND <b>◆ PARITY</b></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>SPEED BOT <b>⚡ DIGIT 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span></div>
+   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>SPEED BOT <b>⚡ AUTO RISE / FALL</b></span><span>CLASSIC BOT <b>◆ DIGIT MATCH · TARGETS 2–9</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span><span>AI BOT <b>✦ SMART EXECUTION</b></span><span>SEVEN DEDICATED WORKSPACES <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span></span><span>HYBRID AI <b>◆ UNDER 7</b></span><span>FLASH AI <b>◆ OVER 2</b></span><span>SPEED BOT <b>⚡ DIGIT 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span></div>
   </div>
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
@@ -140,12 +150,12 @@ const Platform = () => {
 
   <section className="s7-hero">
    <div className="s7-hero-decoration s7-hero-decoration--a">✦</div><div className="s7-hero-decoration s7-hero-decoration--b">✧</div><div className="s7-hero-decoration s7-hero-decoration--c">✦</div>
-   <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Trade Smarter.<br/><em>Move Faster.</em></h1><p className="s7-hero-subheading">Experience Intelligent Trading.</p><p className="s7-hero-description">Discover powerful trading bots, intelligent tools and a smarter trading experience — all in one platform.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a></div><div className="s7-hero-stats"><div><b>09</b><span>DEDICATED WORKSPACES</span></div><div><b>01</b><span>SEVEN 7 PLATFORM</span></div><div><b>24/7</b><span>WORKSPACE ACCESS</span></div></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
+   <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Trade Smarter.<br/><em>Move Faster.</em></h1><p className="s7-hero-subheading">Experience Intelligent Trading.</p><p className="s7-hero-description">Discover powerful trading bots, intelligent tools and a smarter trading experience — all in one platform.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a></div><div className="s7-hero-stats"><div><b>08</b><span>DEDICATED WORKSPACES</span></div><div><b>01</b><span>SEVEN 7 PLATFORM</span></div><div><b>24/7</b><span>WORKSPACE ACCESS</span></div></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
    <div className="s7-hero-visual" aria-hidden="true"><div className="s7-hero-halo"/><div className="s7-hero-ring s7-hero-ring--one"/><div className="s7-hero-ring s7-hero-ring--two"/><div className="s7-hero-logo"><b>7</b><span>SEVEN 7</span></div><div className="s7-float-card s7-float-card--top"><span>✦</span> SMART TOOLS</div><div className="s7-float-card s7-float-card--bottom">SEVEN BOT WORKSPACES <b>↗</b></div><span className="s7-hero-gift">🎁</span></div>
    <div className="s7-hero-footer"><span>SEVEN 7 · TRADEWINNERS</span><span>MADE FOR CLARITY. BUILT FOR CONTROL.</span></div>
   </section>
 
-  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Nine dedicated workspaces</b><small>Each with its own dashboard</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
+  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Eight dedicated workspaces</b><small>Each with its own dashboard</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
 
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
@@ -154,13 +164,13 @@ const Platform = () => {
     <BotArtwork bot={bot}/>
     <div className="s7-bot-copy"><p>{bot.eyebrow}</p><h3>{bot.title}</h3><span>{bot.description}</span></div>
     <ul className="s7-feature-list">{bot.features.map(feature=><li key={feature}><i>✓</i>{feature}</li>)}</ul>
-    <button type="button" className="s7-start-button" onClick={()=>void openBot(bot)}><span>{bot.priceUsd===null?'Start Free Bot':`Access · ${bot.priceUsd} USD`}</span><b>↗</b></button>
+    <button type="button" className="s7-start-button" onClick={()=>setSelectedBot(bot)}><span>Explore Bot</span><b>↗</b></button>
    </article>)}</div>
   </section>
 
   <section className="s7-benefits" aria-label="SEVEN 7 platform capabilities">
    <div className="s7-benefits-heading">
-    <p className="s7-eyebrow">ONE PLATFORM · NINE WORKSPACES</p>
+    <p className="s7-eyebrow">ONE PLATFORM · EIGHT WORKSPACES</p>
     <h2>Everything organised.<br/><em>Every bot has a purpose.</em></h2>
     <p>Explore dedicated trading workspaces from one clear homepage. Each bot keeps its own dashboard, settings and access controls.</p>
    </div>
@@ -174,6 +184,8 @@ const Platform = () => {
 
   {ownerLoginOpen&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-owner-title"><button type="button" className="s7-modal-close" onClick={()=>{setOwnerLoginOpen(false);setOwnerCode('');setOwnerLoginError('');}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">SEVEN 7 · ADMINISTRATOR</p><h2 id="s7-owner-title">Owner sign in</h2><p>Enter the private owner access code to configure M-Pesa checkout and manage customer bot access.</p><form onSubmit={submitOwnerLogin}><label htmlFor="s7-owner-code">Owner access code</label><input id="s7-owner-code" type="password" autoComplete="current-password" value={ownerCode} onChange={event=>setOwnerCode(event.target.value)} required/><button type="submit" disabled={ownerLoginBusy||!ownerCode.trim()}>{ownerLoginBusy?'VERIFYING…':'SIGN IN'}</button></form>{ownerLoginError&&<small role="alert" className="s7-access-error">{ownerLoginError}</small>}<small className="s7-modal-note">Never share this code with customers or send it in chat.</small></section></div>}
 
+  {selectedBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-explore-title"><button type="button" className="s7-modal-close" onClick={()=>setSelectedBot(null)} aria-label="Close">×</button><span className="s7-modal-lock">✦</span><p className="s7-eyebrow">SEVEN 7 · {selectedBot.title.toUpperCase()}</p><h2 id="s7-explore-title">Explore {selectedBot.title}</h2><p>Choose how you want to continue. Visit the live workspace or read the guide first to understand how this bot works.</p><div className="s7-explore-actions"><button type="button" onClick={()=>{const bot=selectedBot;setSelectedBot(null);void openBot(bot);}}>CONTINUE TO WEBSITE ↗</button><button type="button" onClick={()=>{const bot=selectedBot;setSelectedBot(null);window.location.assign(bot.guidePath);}}>BOT GUIDE →</button></div><small className="s7-modal-note">{selectedBot.priceUsd===null?'This bot is free to access.':'Lifetime access: $'+selectedBot.priceUsd+' USD. Existing access and administrator privileges are recognised automatically.'}</small></section></div>}
+
   {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>{setPendingBot(null);setCheckoutOrderId('')}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">LIFETIME ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>One-time payment for this bot only. Other bot workspaces are purchased separately.</p><div className="s7-checkout-price"><strong>${pendingBot.priceUsd} USD</strong>{kesPerUsd? <span>M-Pesa amount KSh {Math.ceil((pendingBot.priceUsd||0)*kesPerUsd).toLocaleString('en-KE')}</span>:<span>KSh amount will appear once the exchange rate is configured.</span>}</div>{checkoutOrderId?<div className="s7-checkout-pending" role="status"><strong>Check your phone for the M-Pesa prompt.</strong><span>Enter your M-Pesa PIN to approve. We are verifying payment securely before unlocking this bot.</span><small>Payment status: {checkoutStatus||'pending'}</small></div>:<form onSubmit={startCheckout}><label htmlFor="s7-mpesa-phone">M-Pesa phone number</label><input id="s7-mpesa-phone" type="tel" inputMode="tel" autoComplete="tel" value={checkoutPhone} onChange={event=>setCheckoutPhone(event.target.value)} placeholder="2547XXXXXXXX" required/><small>Use your Kenyan number beginning with 254.</small><button type="submit" disabled={checkoutBusy||!kesPerUsd||!darajaReady}>{checkoutBusy?'SENDING STK PROMPT…':!kesPerUsd?'EXCHANGE RATE NOT SET':!darajaReady?'M-PESA SETUP PENDING':'PAY WITH M-PESA'}</button></form>}{checkoutError&&<small role="alert" className="s7-access-error">{checkoutError}</small>}<small className="s7-modal-note">Customer reference: {storeCustomerId||'Loading…'}. Keep this reference for access recovery. Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
 
   
@@ -183,10 +195,10 @@ const Platform = () => {
     <div className="s7-campaign-copy">
      <span className="s7-christmas-label">🎁 THE SEVEN 7 CHRISTMAS SPECIAL</span>
      <h2>Give yourself<br/>a brighter <em>trading season.</em></h2>
-     <p>Choose lifetime access to each paid SEVEN 7 bot separately. Each purchase is for one workspace only; Diamond Bot remains free.</p>
+     <p>Smart Trader and SEVEN 7 AI Robot require a one-time lifetime payment of $30 USD each. All other listed bots are free.</p>
      <div className="s7-campaign-price-row"><div className="s7-price-ticket"><small>PAID BOTS</small><s>ONE-TIME PAYMENT</s></div><div className="s7-price-now"><small>ACCESS TYPE</small><strong>LIFETIME</strong></div><span className="s7-discount-sticker">8<small>BOTS</small></span></div>
      <a className="s7-button s7-button--gold s7-christmas-claim" href="https://wa.me/254756135373?text=Hello%20SEVEN%207%2C%20I%20would%20like%20to%20claim%20the%20Christmas%20VIP%20bot%20offer." target="_blank" rel="noopener noreferrer">Claim your Christmas offer <b>↗</b></a>
-     <small className="s7-campaign-footnote">Paid bots are sold individually. Diamond Bot is free. Trading involves risk; no profit is guaranteed.</small>
+     <small className="s7-campaign-footnote">Smart Trader and AI Robot are paid separately. All other listed bots are free. Trading involves risk; no profit is guaranteed.</small>
     </div>
     <div className="s7-campaign-photo-wrap"><img src="https://images.pexels.com/photos/5727896/pexels-photo-5727896.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="A family enjoying Christmas preparations together at home" loading="lazy"/><span className="s7-photo-sticker">MERRY<br/>CHRISTMAS <b>✦</b></span><div className="s7-photo-caption"><strong>Make room for what matters.</strong><span>Celebrate, connect and share the season.</span></div></div>
    </div>

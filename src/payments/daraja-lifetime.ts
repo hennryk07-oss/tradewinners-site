@@ -1,6 +1,6 @@
 type D1Statement={bind(...v:unknown[]):D1Statement;first<T>():Promise<T|null>;run():Promise<unknown>;all<T>():Promise<{results?:T[]}>};
 type Env={TRADING_DB:{prepare(sql:string):D1Statement};SMART_TRADER_OWNER_ACCESS_CODE?:string;DARAJA_ENV?:string;DARAJA_CONSUMER_KEY?:string;DARAJA_CONSUMER_SECRET?:string;DARAJA_SHORTCODE?:string;DARAJA_PASSKEY?:string;DARAJA_TRANSACTION_TYPE?:string};
-const PRICES:Record<string,number>={'smart-trader':30,'classic-bot':25,'speed-bot':18,'spin-bot':15,'hybrid-ai':10,'flash-ai':10,'ai-bot':10};
+const PRICES:Record<string,number>={'smart-trader':30,'ai-digit-robot':30};
 const json=(body:unknown,status=200,headers:Record<string,string>={})=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers}});
 const cookie=(r:Request,name:string)=>(r.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)||'';
 const owner=(r:Request,e:Env)=>{const a=e.SMART_TRADER_OWNER_ACCESS_CODE||'',b=cookie(r,'diamond_owner_access');let d=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)d|=(a.charCodeAt(i%Math.max(1,a.length))||0)^(b.charCodeAt(i%Math.max(1,b.length))||0);return a.length>=32&&d===0};
@@ -66,10 +66,11 @@ export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|
   return json({ok:true});
  }
  if(u.pathname==='/api/bot-store/checkout'&&r.method==='POST'){
-  const customerId=customer(r);if(!customerId)return json({error:'Refresh the page and try checkout again.'},409);
-  if(!darajaConfigured(e))return json({error:'M-Pesa checkout is not configured yet. Please contact Customer Care.'},503);
   const b=await r.json().catch(()=>null) as {bot?:string;phone?:string}|null;const bot=b?.bot||'',phone=(b?.phone||'').replace(/[\s+()-]/g,'');
   if(!Object.prototype.hasOwnProperty.call(PRICES,bot)||!/^254[17][0-9]{8}$/.test(phone))return json({error:'Select a paid bot and enter a valid Kenyan M-Pesa number (2547… or 2541…).'},400);
+  if(owner(r,e))return json({authorized:true,bot});
+  const customerId=customer(r);if(!customerId)return json({error:'Refresh the page and try checkout again.'},409);
+  if(!darajaConfigured(e))return json({error:'M-Pesa checkout is not configured yet. Please contact Customer Care.'},503);
   const entitlement=await e.TRADING_DB.prepare('SELECT 1 AS ok FROM seven7_bot_entitlements WHERE customer_id=? AND bot_key=? AND revoked_at IS NULL').bind(customerId,bot).first<{ok:number}>();
   if(entitlement)return json({authorized:true,bot});
   const cfg=await e.TRADING_DB.prepare('SELECT kes_per_usd FROM seven7_payment_settings WHERE id=1').first<{kes_per_usd:number}>();

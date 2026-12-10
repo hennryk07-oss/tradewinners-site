@@ -17,7 +17,7 @@ export async function hasSmartTraderCustomerAccess(request: Request, env: Access
  return true;
 }
 export async function hasSmartTraderAccess(request: Request, env: AccessEnv, ownerAccess: boolean): Promise<boolean> {
- return ownerAccess || await hasSmartTraderCustomerAccess(request,env) || await hasVipBotAccess(request,env,'smart-trader') || await hasVipBotAccess(request,env,'hybrid-ai');
+ return ownerAccess || await hasSmartTraderCustomerAccess(request,env) || await hasVipBotAccess(request,env,'smart-trader');
 }
 export async function smartTraderCustomerAccessApi(request: Request, env: AccessEnv, url: URL, ownerAccess: boolean): Promise<Response|null> {
  const path=url.pathname;
