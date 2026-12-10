@@ -1,3 +1,5 @@
+import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed, isClassicBotMarket } from './classic-bot-contract-policy';
+
 type VerifiedClassicAccount = { account_id: string };
 type GuardEnv = { TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): { run(): Promise<unknown> } } } };
 
@@ -26,7 +28,6 @@ export async function classicBotContractGuardApi(
     body = parsed as Record<string, unknown>;
   } catch { return jsonResponse({ error: 'Invalid JSON request body.' }, 400); }
 
-  const markets = new Set(['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V']);
   const action = body.action;
   const eventTypes: Record<string, string> = { prediction: 'signal_generated', proposal: 'proposal_requested', proposal_received: 'proposal_received', buy: 'buy_submitted', buy_confirmed: 'buy_confirmed', outcome: 'contract_settled' };
   const accountId = body.account_id;
@@ -34,8 +35,8 @@ export async function classicBotContractGuardApi(
   const epoch = Number(body.signal_epoch);
   if (!Object.prototype.hasOwnProperty.call(eventTypes, String(action)) ||
       typeof accountId !== 'string' || !/^[A-Z0-9]{3,32}$/.test(accountId) ||
-      typeof symbol !== 'string' || !markets.has(symbol) ||
-      body.contract_type !== 'DIGITOVER' || (body.barrier !== 2 && body.barrier !== '2') ||
+      !isClassicBotMarket(symbol) ||
+      !isClassicBotContractAllowed(body.contract_type, body.barrier) ||
       !Number.isSafeInteger(epoch) || (action !== 'outcome' && Math.abs(Date.now() / 1000 - epoch) > 10) ||
       (action === 'buy' && (typeof body.proposal_id !== 'string' || body.proposal_id.length < 1 || body.proposal_id.length > 256 ||
         !Number.isFinite(Number(body.price)) || Number(body.price) <= 0)) ||
@@ -50,7 +51,7 @@ export async function classicBotContractGuardApi(
   const eventId = 'classic-bot-' + nonce;
   const details = {
     strategy_id: 'classic-bot-over-2', action, symbol,
-    contract_type: 'DIGITOVER', barrier: 2, signal_epoch: epoch,
+    contract_type: CLASSIC_BOT_CONTRACT_TYPE, barrier: CLASSIC_BOT_BARRIER, signal_epoch: epoch,
     ...(action === 'buy' ? { proposal_id: body.proposal_id, price: Number(body.price) } : {}),
     ...(action === 'outcome' ? { result: body.result, profit: Number(body.profit) } : {}),
   };
@@ -59,5 +60,5 @@ export async function classicBotContractGuardApi(
       'INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)'
     ).bind(eventId, verified.account_id, eventType, JSON.stringify(details)).run();
   } catch { return jsonResponse({ accepted: false, error: 'Audit journal unavailable; request blocked.' }, 503); }
-  return jsonResponse({ accepted: true, contract_type: 'DIGITOVER', barrier: 2, action, event_id: eventId });
+  return jsonResponse({ accepted: true, contract_type: CLASSIC_BOT_CONTRACT_TYPE, barrier: CLASSIC_BOT_BARRIER, action, event_id: eventId });
 }
