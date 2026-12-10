@@ -57,3 +57,23 @@
 .s7-air__target-modal{border-color:#ffcf42;box-shadow:0 0 38px #ffcf4266}
 .s7-air__target-modal h2{color:#ffdf58}
 @media(max-width:520px){.s7-air__modal{padding:18px}.s7-air__modal>div:last-child{flex-direction:column}.s7-air__modal button{min-height:44px}}
+
+
+/* Visible bidirectional AI scan and in-dashboard signal confirmation */
+.s7-air__ai-card.is-scanning:before,
+.s7-air__ai-card.is-scanning:after{content:"";position:absolute;left:13px;top:50%;width:62px;height:62px;margin-top:-31px;border:2px dashed transparent;border-radius:50%;pointer-events:none}
+.s7-air__ai-card.is-scanning:before{border-top-color:#20efff;border-bottom-color:#ffe34d;animation:s7-air-scan-forward 1.35s linear infinite alternate}
+.s7-air__ai-card.is-scanning:after{left:20px;width:48px;height:48px;margin-top:-24px;border-top-color:#ff4965;border-bottom-color:#a879ff;animation:s7-air-scan-reverse 1s linear infinite alternate}
+@keyframes s7-air-scan-forward{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes s7-air-scan-reverse{from{transform:rotate(360deg)}to{transform:rotate(0deg)}}
+.s7-air__ai-card.is-scanning>span{position:relative;z-index:1;animation:s7-air-robot-pulse 1.2s ease-in-out infinite alternate}
+@keyframes s7-air-robot-pulse{from{transform:scale(.94)}to{transform:scale(1.08)}}
+.s7-air__signal-alert{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;margin:10px 0;padding:14px;border:2px solid #ffe34d;border-radius:13px;background:linear-gradient(100deg,#3b246e,#102d65);box-shadow:0 0 22px #ffe34d55;animation:s7-air-signal-pop .35s ease-out}
+.s7-air__signal-alert>div{display:grid;gap:5px;min-width:0}
+.s7-air__signal-alert strong{color:#ffe34d;font-size:14px;letter-spacing:.6px}
+.s7-air__signal-alert span{color:#fff;font-size:12px;font-weight:900}
+.s7-air__signal-alert small{color:#d8e3ff;font-size:10px}
+.s7-air__signal-alert button{min-height:42px;padding:9px 13px;border:0;border-radius:8px;background:linear-gradient(110deg,#00a94f,#19ed78);color:#032b19;font-size:10px;font-weight:1000;cursor:pointer}
+.s7-air__signal-alert button.secondary{border:1px solid #ff526b;background:#68172c;color:#fff}
+@keyframes s7-air-signal-pop{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:650px){.s7-air__signal-alert{grid-template-columns:1fr 1fr}.s7-air__signal-alert>div{grid-column:1/-1}.s7-air__signal-alert button{font-size:9px;padding:8px 5px}}
