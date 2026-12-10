@@ -124,7 +124,7 @@ export default function ClassicBotDashboard() {
   stakeRef.current = stake;
 
   const setStageSafe = (next: Stage) => { stageRef.current = next; setStage(next); };
-  const validateBackendContract = async (action: 'proposal' | 'buy', market: string, epoch: number, proposalId?: string, price?: number): Promise<boolean> => {
+  const validateBackendContract = async (action: 'prediction' | 'proposal' | 'proposal_received' | 'buy' | 'buy_confirmed' | 'outcome', market: string, epoch: number, proposalId?: string, price?: number, outcome?: { result: string; profit: number }): Promise<boolean> => {
     const auth = getAuthInfo();
     if (!auth?.access_token || !accountRef.current) return false;
     try {
@@ -134,7 +134,7 @@ export default function ClassicBotDashboard() {
         body: JSON.stringify({
           action, account_id: accountRef.current.account_id, symbol: market,
           contract_type: CLASSIC_BOT_CONTRACT_TYPE, barrier: CLASSIC_BOT_BARRIER,
-          signal_epoch: epoch, ...(action === 'buy' ? { proposal_id: proposalId, price } : {}),
+          signal_epoch: epoch, ...(action === 'buy' ? { proposal_id: proposalId, price } : {}), ...(action === 'outcome' ? outcome : {}),
         }),
       });
       const result = await response.json() as { accepted?: boolean; contract_type?: string; barrier?: number };
@@ -352,6 +352,7 @@ export default function ClassicBotDashboard() {
           const contractType = CLASSIC_BOT_CONTRACT_TYPE;
           setStatus('Strong Over 2 conditions found on ' + market + '. Checking the fixed contract guard…');
           setStageSafe('proposal');
+          void validateBackendContract('prediction', market, epoch);
           const backendAccepted = await validateBackendContract('proposal', market, epoch);
           if (!backendAccepted || !barrierEngineRef.current.validate(contractType, CLASSIC_BOT_BARRIER)) {
             pendingSignalRef.current = null; pendingMarketRef.current = null; pendingTargetRef.current = null;
@@ -432,6 +433,7 @@ export default function ClassicBotDashboard() {
             setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; waiting for the next fresh digit-1 live tick.');
             return;
           }
+          void validateBackendContract('proposal_received', signalMarket, Number(meta.signalEpoch));
           const finalSignal = pendingSignalRef.current;
           const finalMarket = String(meta.symbol || '');
           const finalMarketTick = marketScannerRef.current.snapshot(finalMarket);
@@ -505,6 +507,7 @@ export default function ClassicBotDashboard() {
             pause('Deriv confirmation did not match the frozen signal or exact contract target. Trading locked for reconciliation.');
             return;
           }
+          void validateBackendContract('buy_confirmed', confirmedMarket, Number(meta.signalEpoch));
           pendingSignalRef.current = null;
           pendingMarketRef.current = null;
           sniperTimingRef.current.clear();
@@ -544,6 +547,7 @@ export default function ClassicBotDashboard() {
           if (!contractIsSold) return;
           stopActionTimer();
           const profit = Number(contract.profit);
+          void validateBackendContract('outcome', String(contract.underlying || symbolRef.current), Math.floor(Date.now() / 1000), undefined, undefined, { result: String(result), profit });
           if (!Number.isFinite(profit)) {
             uncertainRef.current = true;
             pause('Deriv settlement did not include a valid profit. Check contract history before continuing.');
