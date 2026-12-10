@@ -91,6 +91,13 @@ const Platform = () => {
   }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
 
+ useEffect(()=>{
+  const requestedKey=new URLSearchParams(window.location.search).get('vip');
+  if(!requestedKey)return;
+  const requestedBot=bots.find(bot=>bot.botKey===requestedKey&&bot.priceUsd!==null);
+  if(requestedBot)void openBot(requestedBot);
+ },[]);
+
  const submitOwnerLogin=async(event:React.FormEvent)=>{
   event.preventDefault();if(ownerLoginBusy)return;
   setOwnerLoginBusy(true);setOwnerLoginError('');
