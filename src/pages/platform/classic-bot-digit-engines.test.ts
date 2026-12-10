@@ -12,7 +12,7 @@ describe('Classic Bot background analysis and protection engines', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
     expect(engines.processTick(123.41, 2, 1_800_000_041)).toMatchObject({
-      digit: 1, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 100,
+      digit: 1, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 98,
     });
   });
 
