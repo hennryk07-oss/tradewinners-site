@@ -1,20 +1,24 @@
 import { classicBotContractGuardApi } from './classic-bot-contract-guard';
 
 describe('Classic Bot backend contract guard', () => {
+  const OriginalResponse = globalThis.Response;
+  class TestResponse {
+    status: number;
+    private body: string;
+    constructor(body: string, init: { status?: number } = {}) { this.body = body; this.status = init.status ?? 200; }
+    json() { return Promise.resolve(JSON.parse(this.body)); }
+  }
+  beforeAll(() => Object.defineProperty(globalThis, 'Response', { configurable: true, value: TestResponse }));
+  afterAll(() => Object.defineProperty(globalThis, 'Response', { configurable: true, value: OriginalResponse }));
   const accountId = 'CR123456';
   const now = () => Math.floor(Date.now() / 1000);
-  const makeRequest = (overrides: Record<string, unknown> = {}) => new Request('https://seven7platform.site/api/classic-bot/guard', {
+  const makeRequest = (overrides: Record<string, unknown> = {}) => ({
     method: 'POST',
     headers: {
-      Origin: 'https://seven7platform.site',
-      Authorization: 'Bearer test-deriv-token',
-      'content-type': 'application/json',
+      get: (name: string) => ({ origin: 'https://seven7platform.site', authorization: 'Bearer test-deriv-token' } as Record<string, string>)[name.toLowerCase()] || null,
     },
-    body: JSON.stringify({
-      action: 'proposal', account_id: accountId, symbol: '1HZ10V',
-      contract_type: 'DIGITOVER', barrier: 2, signal_epoch: now(), ...overrides,
-    }),
-  });
+    text: async () => JSON.stringify({ action: 'proposal', account_id: accountId, symbol: '1HZ10V', contract_type: 'DIGITOVER', barrier: 2, signal_epoch: now(), ...overrides }),
+  } as unknown as Request);
   const makeEnv = () => ({
     TRADING_DB: {
       prepare: jest.fn(() => ({
