@@ -42,7 +42,7 @@ export class DigitFrequencyAnalyzer {
 export class Over2ProbabilityEngine {
   evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: 2 } {
     return {
-      eligible: frequency.sampleSize >= 30 && frequency.over2Probability >= 0.75,
+      eligible: frequency.sampleSize >= 30 && frequency.over2Probability >= 0.70,
       observedRate: frequency.over2Probability,
       barrier: CLASSIC_BOT_BARRIER,
     };
@@ -117,7 +117,7 @@ export class TimingEngine {
 /** Selects only a market with sufficient recent observations and an observed Over-2 rate. */
 export class VolatilityIntelligenceEngine {
   score(input: { symbol: string; observedRate: number; sampleSize: number; available: boolean }): number | null {
-    if (!input.available || input.sampleSize < 30 || input.observedRate < 0.75) return null;
+    if (!input.available || input.sampleSize < 30 || input.observedRate < 0.70) return null;
     return Math.round(input.observedRate * 100);
   }
 }
