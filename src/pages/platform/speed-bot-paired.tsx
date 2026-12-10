@@ -252,13 +252,13 @@ export default function SpeedBotPairedDashboard() {
   const start = () => {
     if (connecting) { setError('Deriv ' + accountMode.toUpperCase() + ' is reconnecting. Wait for the account and portfolio check to finish.'); return; }
     if (!account || !sessionRef.current) {
-      setError('The displayed account link was out of sync with the trading session. Reconnecting to Deriv Demo and checking open contracts now.');
-      setStatus('RESTORING DERIV DEMO TRADING SESSION');
+      setError('The displayed account link was out of sync with the trading session. Reconnecting to Deriv ' + accountMode.toUpperCase() + ' and checking open contracts now.');
+      setStatus('RESTORING DERIV ' + accountMode.toUpperCase() + ' TRADING SESSION');
       void connect();
       return;
     }
     if (!account || account.account_type !== accountMode) { setError('The connected account does not match the selected account mode. Reconnect before starting.'); return; }
-    if (accountMode === 'real' && !window.confirm('REAL MONEY WARNING\\n\\nSpeed Bot paired mode submits both Over 2 and Under 7 one-tick contracts on your real Deriv account. Both stakes are real money and may be lost. Confirm that you want to continue on Real.')) return;
+    if (accountMode === 'real' && !window.confirm('REAL MONEY WARNING\n\nSpeed Bot paired mode submits both Over 2 and Under 7 one-tick contracts on your real Deriv account. Both stakes are real money and may be lost. Confirm that you want to continue on Real.')) return;
     const loss = Number(stopLoss);
     const target = Number(takeProfit);
     const limit = Number(maxTrades);
