@@ -1,14 +1,14 @@
 import {
-  canExecuteOver3Purchase,
-  createOver3ExecutionSignal,
-  isOver3TriggerDigit,
-  isValidOver3BuyConfirmation,
+  canExecuteOver2Purchase,
+  createOver2ExecutionSignal,
+  isOver2TriggerDigit,
+  isValidOver2BuyConfirmation,
   recognizeLastDigit,
   resolveTickPipSize,
-  validateOver3Proposal,
+  validateOver2Proposal,
 } from './classic-bot-signal-engine';
 
-describe('Classic Bot Digit Over 3 execution pipeline', () => {
+describe('Classic Bot Digit Over 2 execution pipeline', () => {
   it('uses Deriv tick precision or cached history precision without guessing', () => {
     expect(resolveTickPipSize(3, 2)).toBe(3);
     expect(resolveTickPipSize(undefined, 2)).toBe(2);
@@ -24,37 +24,37 @@ describe('Classic Bot Digit Over 3 execution pipeline', () => {
     expect(recognizeLastDigit(123.45, -1)).toBeNull();
   });
 
-  it('qualifies only trigger digit 2', () => {
-    expect(isOver3TriggerDigit(2)).toBe(true);
-    for (const digit of [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, -1, null, undefined]) expect(isOver3TriggerDigit(digit)).toBe(false);
+  it('qualifies only trigger digit 1', () => {
+    expect(isOver2TriggerDigit(2)).toBe(true);
+    for (const digit of [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, -1, null, undefined]) expect(isOver2TriggerDigit(digit)).toBe(false);
   });
 
   it('creates a fixed barrier-3 Digit Over signal from a qualifying fresh tick', () => {
     for (const digit of [2]) {
-      expect(createOver3ExecutionSignal(digit, 1_800_000_000)).toEqual({
-        digit, epoch: 1_800_000_000, contractType: 'DIGITOVER', target: 3,
+      expect(createOver2ExecutionSignal(digit, 1_800_000_000)).toEqual({
+        digit, epoch: 1_800_000_000, contractType: 'DIGITOVER', target: 2,
       });
     }
-    expect(createOver3ExecutionSignal(3, 1_800_000_000)).toBeNull();
-    expect(createOver3ExecutionSignal(7, 1_800_000_000)).toBeNull();
-    expect(createOver3ExecutionSignal(9, 0)).toBeNull();
+    expect(createOver2ExecutionSignal(3, 1_800_000_000)).toBeNull();
+    expect(createOver2ExecutionSignal(7, 1_800_000_000)).toBeNull();
+    expect(createOver2ExecutionSignal(9, 0)).toBeNull();
   });
 
   it('rechecks the exact qualifying tick and prevents duplicate epoch purchases', () => {
-    const signal = createOver3ExecutionSignal(2, 1_800_000_000)!;
+    const signal = createOver2ExecutionSignal(2, 1_800_000_000)!;
     const valid = { signal, latestDigit: 2, latestEpoch: signal.epoch, lastExecutedEpoch: null };
-    expect(canExecuteOver3Purchase(valid)).toBe(true);
-    expect(canExecuteOver3Purchase({ ...valid, latestDigit: 3 })).toBe(false);
-    expect(canExecuteOver3Purchase({ ...valid, latestDigit: 8 })).toBe(false);
-    expect(canExecuteOver3Purchase({ ...valid, latestEpoch: signal.epoch + 1 })).toBe(false);
-    expect(canExecuteOver3Purchase({ ...valid, lastExecutedEpoch: signal.epoch })).toBe(false);
+    expect(canExecuteOver2Purchase(valid)).toBe(true);
+    expect(canExecuteOver2Purchase({ ...valid, latestDigit: 3 })).toBe(false);
+    expect(canExecuteOver2Purchase({ ...valid, latestDigit: 8 })).toBe(false);
+    expect(canExecuteOver2Purchase({ ...valid, latestEpoch: signal.epoch + 1 })).toBe(false);
+    expect(canExecuteOver2Purchase({ ...valid, lastExecutedEpoch: signal.epoch })).toBe(false);
   });
 
-  it('accepts only a fresh Digit Over quote for barrier 3 and an entry digit 2', () => {
+  it('accepts only a fresh Digit Over quote for barrier 3 and an entry digit 1', () => {
     const valid = {
       proposalId: 'proposal-over-3',
-      target: 3,
-      barrier: 3,
+      target: 2,
+      barrier: 2,
       contractType: 'DIGITOVER',
       symbol: '1HZ10V',
       expectedSymbol: '1HZ10V',
@@ -69,32 +69,32 @@ describe('Classic Bot Digit Over 3 execution pipeline', () => {
       payout: 0.62,
       balance: 20,
     };
-    expect(validateOver3Proposal(valid)).toBe(true);
-    expect(validateOver3Proposal({ ...valid, target: 4, barrier: 4 })).toBe(false);
-    expect(validateOver3Proposal({ ...valid, barrier: 2 })).toBe(false);
-    expect(validateOver3Proposal({ ...valid, signalDigit: 3, latestDigit: 3 })).toBe(false);
-    expect(validateOver3Proposal({ ...valid, contractType: 'DIGITMATCH' })).toBe(false);
-    expect(validateOver3Proposal({ ...valid, latestDigit: 8 })).toBe(false);
-    expect(validateOver3Proposal({ ...valid, latestEpoch: valid.signalEpoch + 1 })).toBe(false);
-    expect(validateOver3Proposal({ ...valid, responseAgeMs: 1600 })).toBe(false);
-    expect(validateOver3Proposal({ ...valid, symbol: 'R_100' })).toBe(false);
+    expect(validateOver2Proposal(valid)).toBe(true);
+    expect(validateOver2Proposal({ ...valid, target: 3, barrier: 3 })).toBe(false);
+    expect(validateOver2Proposal({ ...valid, barrier: 2 })).toBe(false);
+    expect(validateOver2Proposal({ ...valid, signalDigit: 2, latestDigit: 2 })).toBe(false);
+    expect(validateOver2Proposal({ ...valid, contractType: 'DIGITMATCH' })).toBe(false);
+    expect(validateOver2Proposal({ ...valid, latestDigit: 8 })).toBe(false);
+    expect(validateOver2Proposal({ ...valid, latestEpoch: valid.signalEpoch + 1 })).toBe(false);
+    expect(validateOver2Proposal({ ...valid, responseAgeMs: 1600 })).toBe(false);
+    expect(validateOver2Proposal({ ...valid, symbol: 'R_100' })).toBe(false);
   });
 
-  it('accepts only a confirmed Digit Over 3 purchase', () => {
+  it('accepts only a confirmed Digit Over 2 purchase', () => {
     const valid = {
       contractId: 123456,
-      target: 3,
+      target: 2,
       signalDigit: 2,
       contractType: 'DIGITOVER',
       hasProposal: true,
-      barrier: 3,
+      barrier: 2,
     };
-    expect(isValidOver3BuyConfirmation(valid)).toBe(true);
-    expect(isValidOver3BuyConfirmation({ ...valid, target: 4 })).toBe(false);
-    expect(isValidOver3BuyConfirmation({ ...valid, signalDigit: 3 })).toBe(false);
-    expect(isValidOver3BuyConfirmation({ ...valid, contractType: 'DIGITMATCH' })).toBe(false);
-    expect(isValidOver3BuyConfirmation({ ...valid, barrier: 4 })).toBe(false);
-    expect(isValidOver3BuyConfirmation({ ...valid, hasProposal: false })).toBe(false);
-    expect(isValidOver3BuyConfirmation({ ...valid, contractId: 0 })).toBe(false);
+    expect(isValidOver2BuyConfirmation(valid)).toBe(true);
+    expect(isValidOver2BuyConfirmation({ ...valid, target: 4 })).toBe(false);
+    expect(isValidOver2BuyConfirmation({ ...valid, signalDigit: 3 })).toBe(false);
+    expect(isValidOver2BuyConfirmation({ ...valid, contractType: 'DIGITMATCH' })).toBe(false);
+    expect(isValidOver2BuyConfirmation({ ...valid, barrier: 3 })).toBe(false);
+    expect(isValidOver2BuyConfirmation({ ...valid, hasProposal: false })).toBe(false);
+    expect(isValidOver2BuyConfirmation({ ...valid, contractId: 0 })).toBe(false);
   });
 });
