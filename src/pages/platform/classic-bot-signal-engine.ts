@@ -10,7 +10,7 @@ export function isValidLastDigit(digit: number | null | undefined): digit is num
   return typeof digit === 'number' && Number.isInteger(digit) && digit >= 0 && digit <= 9;
 }
 
-/** Classic Bot now uses only a fresh live digit 2 as the entry trigger for Digit Over 2. */
+/** Classic Bot now uses only a fresh live digit 1 as the entry trigger for Digit Over 2. */
 export function isOver2TriggerDigit(digit: number | null | undefined): digit is number {
   return isValidLastDigit(digit) && digit === 1;
 }
@@ -31,10 +31,10 @@ export function recognizeLastDigit(quote: number, pipSize: number): number | nul
   return isValidLastDigit(digit) ? digit : null;
 }
 
-/** Freeze the Over 2 contract after a qualifying live tick; the barrier is always 3. */
+/** Freeze the Over 2 contract after a qualifying live tick; the barrier is always 2. */
 export function createOver2ExecutionSignal(digit: number, epoch: number): Over2ExecutionSignal | null {
   if (!isOver2TriggerDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
-  return { digit, epoch, contractType: 'DIGITOVER', target: 3 };
+  return { digit, epoch, contractType: 'DIGITOVER', target: 2 };
 }
 
 /** Recheck the exact qualifying tick and prevent duplicate purchases for its epoch. */
@@ -54,7 +54,7 @@ export function canExecuteOver2Purchase(input: {
     && lastExecutedEpoch !== signal.epoch;
 }
 
-/** Validate a fresh Deriv Digit Over quote for the fixed barrier 3 and trigger digit 2. */
+/** Validate a fresh Deriv Digit Over quote for the fixed barrier 2 and trigger digit 1. */
 export function validateOver2Proposal(input: {
   proposalId: unknown;
   target: number;
@@ -91,7 +91,7 @@ export function validateOver2Proposal(input: {
     && (input.balance === null || input.ask <= input.balance);
 }
 
-/** Accept only Deriv's confirmed Digit Over purchase for barrier 3 and trigger digit 2. */
+/** Accept only Deriv's confirmed Digit Over purchase for barrier 2 and trigger digit 1. */
 export function isValidOver2BuyConfirmation(input: {
   contractId: number;
   target: number;
