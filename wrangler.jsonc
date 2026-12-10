@@ -3,6 +3,7 @@
   "name": "tradewinners-site",
   "main": "./src/worker.ts",
   "compatibility_date": "2026-11-17",
+  "ai": { "binding": "AI" },
   "previews": {},
   "assets": {
     "directory": "./dist",
