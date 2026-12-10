@@ -15,11 +15,11 @@ describe('Classic Bot multi-market background scanner', () => {
     const scanner = new ClassicBotMultiMarketScanner();
     scanner.seed('R_10', seededHistory(), 2);
     scanner.seed('1HZ10V', seededHistory(), 2);
-    const r10 = scanner.processTick('R_10', 123.41, undefined, 140);
-    const hz10 = scanner.processTick('1HZ10V', 456.41, undefined, 140);
-    expect(r10?.digit).toBe(1);
+    const r10 = scanner.processTick('R_10', 123.45, undefined, 140);
+    const hz10 = scanner.processTick('1HZ10V', 456.45, undefined, 140);
+    expect(r10?.digit).toBe(5);
     expect(r10?.triggerReady).toBe(true);
-    expect(hz10?.digit).toBe(1);
+    expect(hz10?.digit).toBe(5);
     expect(hz10?.triggerReady).toBe(true);
     expect(scanner.snapshot('R_10').epoch).toBe(140);
     expect(scanner.snapshot('1HZ10V').epoch).toBe(140);
@@ -28,9 +28,9 @@ describe('Classic Bot multi-market background scanner', () => {
   it('rejects duplicate or out-of-order ticks for the same market', () => {
     const scanner = new ClassicBotMultiMarketScanner();
     scanner.seed('R_25', seededHistory(), 2);
-    expect(scanner.processTick('R_25', 1.01, undefined, 139)).toBeNull();
-    expect(scanner.processTick('R_25', 1.01, undefined, 138)).toBeNull();
-    expect(scanner.processTick('R_25', 1.01, undefined, 141)?.triggerReady).toBe(true);
+    expect(scanner.processTick('R_25', 1.05, undefined, 139)).toBeNull();
+    expect(scanner.processTick('R_25', 1.05, undefined, 138)).toBeNull();
+    expect(scanner.processTick('R_25', 1.05, undefined, 141)?.triggerReady).toBe(true);
   });
 
   it('does not let a delayed history response overwrite a newer live tick', () => {
