@@ -28,7 +28,7 @@ export class DigitFetchingEngine {
   }
 
   accept(digit: number, epoch: number): boolean {
-    if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0 || epoch === this.latestEpoch) return false;
+    if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0 || epoch <= this.latestEpoch) return false;
     this.latestEpoch = epoch;
     this.history.push(digit);
     if (this.history.length > 2000) this.history = this.history.slice(-2000);
