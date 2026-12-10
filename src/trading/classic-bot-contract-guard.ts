@@ -46,7 +46,8 @@ export async function classicBotContractGuardApi(
   const verified = await verifyAccount(request, accountId);
   if (!verified) return jsonResponse({ accepted: false, error: 'Deriv account authorization failed.' }, 401);
   const eventType = eventTypes[String(action)];
-  const eventId = 'classic-bot-' + crypto.randomUUID();
+  const nonce = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
+  const eventId = 'classic-bot-' + nonce;
   const details = {
     strategy_id: 'classic-bot-over-2', action, symbol,
     contract_type: 'DIGITOVER', barrier: 2, signal_epoch: epoch,
