@@ -334,6 +334,7 @@ export default function AiDigitRobot(){
    const last=rows[rows.length-1];if(!last||last.epoch<=lastEntryEpochRef.current)return;
    const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
    const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:chooseBest(windowRows);
+   if(current.mode==='manual'&&!matches(last.digit,choice)){setStatus('Manual mode ready · waiting for the selected digit condition on the current live price.');return;}
    setStatus(current.mode==='ai'?'AI scanner found a live candidate · requesting an immediate Deriv quote.':'Manual signal ready · requesting an immediate Deriv quote.');
    requestProposal(choice,last.epoch);
   },250);
