@@ -1,5 +1,5 @@
 import { recognizeLastDigit, isValidLastDigit } from './classic-bot-signal-engine';
-import { CLASSIC_BOT_BARRIER } from '@/trading/classic-bot-contract-policy';
+import { CLASSIC_BOT_BARRIER, isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
 
 export type ProcessedDigitTick = {
   digit: number; epoch: number; fresh: boolean; triggerReady: boolean;
@@ -98,7 +98,7 @@ export class SniperBarrierEngine {
   readonly contractType = 'DIGITOVER' as const;
   readonly barrier = CLASSIC_BOT_BARRIER;
   validate(contractType: unknown, barrier: unknown): boolean {
-    return contractType === this.contractType && Number(barrier) === this.barrier;
+    return contractType === this.contractType && isClassicBotContractAllowed(contractType, barrier);
   }
 }
 
