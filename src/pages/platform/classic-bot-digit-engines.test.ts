@@ -16,6 +16,12 @@ describe('Classic Bot background analysis and protection engines', () => {
     });
   });
 
+  it('does not require a fixed entry-confirmation digit', () => {
+    const engines = new ClassicBotDigitEngines();
+    engines.seed(history());
+    expect(engines.processTick(123.45, 2, 1_800_000_041)).toMatchObject({ digit: 5, triggerReady: true, fresh: true });
+  });
+
   it('does not reuse a duplicate tick epoch', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
