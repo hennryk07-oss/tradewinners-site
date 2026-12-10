@@ -1,0 +1,33 @@
+import { ClassicBotMultiMarketScanner, CLASSIC_BOT_MARKETS } from './classic-bot-multi-market-scanner';
+
+describe('Classic Bot multi-market background scanner', () => {
+  it('subscribes the scanner model to all 13 supported volatility indices', () => {
+    expect(CLASSIC_BOT_MARKETS).toHaveLength(13);
+    expect(CLASSIC_BOT_MARKETS).toContain('R_10');
+    expect(CLASSIC_BOT_MARKETS).toContain('1HZ100V');
+  });
+
+  it('keeps precision, history and digit-2 trigger state independent per market', () => {
+    const scanner = new ClassicBotMultiMarketScanner();
+    scanner.seed('R_10', [{ digit: 1, epoch: 100 }], 2);
+    scanner.seed('1HZ10V', [{ digit: 4, epoch: 100 }], 2);
+
+    const r10 = scanner.processTick('R_10', 123.42, undefined, 101);
+    const hz10 = scanner.processTick('1HZ10V', 456.42, undefined, 101);
+
+    expect(r10?.digit).toBe(2);
+    expect(r10?.triggerReady).toBe(true);
+    expect(hz10?.digit).toBe(2);
+    expect(hz10?.triggerReady).toBe(true);
+    expect(scanner.snapshot('R_10').epoch).toBe(101);
+    expect(scanner.snapshot('1HZ10V').epoch).toBe(101);
+  });
+
+  it('rejects duplicate or out-of-order ticks for the same market', () => {
+    const scanner = new ClassicBotMultiMarketScanner();
+    scanner.seed('R_25', [{ digit: 1, epoch: 200 }], 2);
+    expect(scanner.processTick('R_25', 1.02, undefined, 200)).toBeNull();
+    expect(scanner.processTick('R_25', 1.03, undefined, 199)).toBeNull();
+    expect(scanner.processTick('R_25', 1.02, undefined, 201)?.triggerReady).toBe(true);
+  });
+});
