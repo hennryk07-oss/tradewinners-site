@@ -6,6 +6,7 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type Tick = { quote:number; epoch:number; digit:number; pip:number };
 type MarketState = { quote:number|null; pip:number; history:Tick[]; connected:boolean };
+type Candle = { open:number; high:number; low:number; close:number; firstEpoch:number };
 type ContractChoice = 'AUTO'|'DIGITEVEN'|'DIGITODD'|'OVER2'|'OVER3'|'OVER4'|'OVER5'|'OVER6'|'OVER7'|'UNDER1'|'UNDER2'|'UNDER3'|'UNDER4'|'UNDER5'|'UNDER6'|'UNDER7'|'UNDER8'|'UNDER9';
 const emptyMarket = ():MarketState => ({quote:null,pip:2,history:[],connected:false});
 const contractOptions:{value:ContractChoice;label:string}[] = [
@@ -45,7 +46,7 @@ export default function AiDigitRobot(){
  const analysisHistory=useMemo(()=>history.slice(-Number(sampleSize)),[history,sampleSize]);
  const distribution=useMemo(()=>Array.from({length:10},(_,digit)=>analysisHistory.filter(t=>t.digit===digit).length),[analysisHistory]);
  const sample=analysisHistory.length;
- const bars=useMemo(()=>history.slice(-48),[history]);
+ const candles=useMemo<Candle[]>(()=>{const ticks=history.slice(-240);const grouped:Candle[]=[];for(let i=0;i<ticks.length;i+=5){const chunk=ticks.slice(i,i+5);if(!chunk.length)continue;const values=chunk.map(t=>t.quote);grouped.push({open:values[0],high:Math.max(...values),low:Math.min(...values),close:values[values.length-1],firstEpoch:chunk[0].epoch});}return grouped.slice(-48);},[history]);
  const chosen=contract==='AUTO'?chooseBest(analysisHistory):contract;
  const chosenRate=outcomeRate(analysisHistory,chosen);
  const greenRate=sample?distribution.slice(0,5).reduce((a,b)=>a+b,0)/sample*100:0;
@@ -70,10 +71,11 @@ export default function AiDigitRobot(){
   return()=>{setRunning(false);ws.close();socket.current=null;};
  },[]);
  const price=(symbol:string)=>{const state=markets[symbol];return state?.quote===null||state?.quote===undefined?'—':state.quote.toFixed(state.pip);};
- const chartPoints=bars.map((t,i)=>({x:18+i*(864/Math.max(1,bars.length-1)),y:t.quote}));
- const min=chartPoints.length?Math.min(...chartPoints.map(p=>p.y)):0;
- const max=chartPoints.length?Math.max(...chartPoints.map(p=>p.y)):1;
- const points=chartPoints.map(p=>p.x+','+(220-((p.y-min)/(max-min||1))*175)).join(' ');
+ const candleValues=candles.flatMap(c=>[c.high,c.low]);
+ const min=candleValues.length?Math.min(...candleValues):0;
+ const max=candleValues.length?Math.max(...candleValues):1;
+ const candleY=(value:number)=>205-((value-min)/(max-min||1))*170;
+ const candleWidth=Math.max(5,Math.min(14,820/Math.max(1,candles.length)*.58));
  const start=()=>{if(sample<20){setStatus('Collecting more live ticks before analysis. At least 20 observations are required.');return;}setRunning(true);setStatus(mode==='ai'?'AI analysis armed · evaluating live Deriv observations. Trade execution is not enabled in this first build.':'Manual mode selected · live analysis is ready. Trade execution is not enabled in this first build.');};
  const stop=()=>{setRunning(false);setStatus('Stopped · no trades are being submitted.');};
  return <main className="s7-air">
@@ -99,7 +101,7 @@ export default function AiDigitRobot(){
      <section className="s7-air__chart-card">
       <div className="s7-air__chart-head"><label>📈 <select value={market} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m.replace('_',' ')} {m.startsWith('1HZ')?'Volatility Index':'Index'}</option>)}</select></label><strong>Current Price: <em>{price(market)}</em></strong></div>
       <div className="s7-air__chart-legend"><span><i className="green"/> Green digit frequency <b>{greenRate.toFixed(1)}%</b></span><span><i className="red"/> Red digit frequency <b>{redRate.toFixed(1)}%</b></span><small>Observed sample · {sample} ticks</small></div>
-      <div className="s7-air__chart"><div className="s7-air__gridlines"/>{chartPoints.length>1?<svg viewBox="0 0 900 240" preserveAspectRatio="none"><polyline points={points} fill="none" stroke="#16e879" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round"/>{chartPoints.map((p,i)=><circle key={i} cx={p.x} cy={220-((p.y-min)/(max-min||1))*175} r="2.8" fill="#fff" stroke="#16e879" strokeWidth="2"/>)}</svg>:<div className="s7-air__chart-empty">Waiting for live Deriv ticks…</div>}</div>
+      <div className="s7-air__chart"><div className="s7-air__gridlines"/>{candles.length>1?<svg viewBox="0 0 900 240" preserveAspectRatio="none">{candles.map((c,i)=>{const x=22+i*(856/Math.max(1,candles.length));const rising=c.close>=c.open;const top=candleY(Math.max(c.open,c.close));const bottom=candleY(Math.min(c.open,c.close));return <g key={c.firstEpoch}><line x1={x} x2={x} y1={candleY(c.high)} y2={candleY(c.low)} stroke={rising?'#18ed83':'#ff405c'} strokeWidth="2"/><rect x={x-candleWidth/2} y={top} width={candleWidth} height={Math.max(2,bottom-top)} rx="1" fill={rising?'#18ed83':'#ff405c'} stroke={rising?'#18ed83':'#ff405c'}/></g>})}</svg>:<div className="s7-air__chart-empty">Waiting for live Deriv ticks to form candles…</div>}</div>
       <div className="s7-air__chart-foot"><span>Latest tick digit <b>{latest?.digit??'—'}</b></span><span>Market <b>{market}</b></span><span>Live observations <b>{sample}</b></span></div>
      </section>
      <aside className={'s7-air__settings '+(settingsOpen?'is-open':'')}><button className="s7-air__settings-title" onClick={()=>setSettingsOpen(!settingsOpen)}>⚙ SETTINGS <span>{settingsOpen?'−':'+'}</span></button>{settingsOpen&&<div className="s7-air__settings-fields">
