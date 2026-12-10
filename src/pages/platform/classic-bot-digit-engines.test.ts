@@ -8,11 +8,11 @@ const history = (count = 40) => Array.from({ length: count }, (_, index) => ({
 }));
 
 describe('Classic Bot background analysis and protection engines', () => {
-  it('recognizes a fresh digit after enough historical observations', () => {
+  it('recognizes a fresh qualifying digit without a long historical warm-up', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
-    expect(engines.processTick(123.41, 2, 1_800_000_041)).toMatchObject({
-      digit: 1, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 98,
+    expect(engines.processTick(123.45, 2, 1_800_000_041)).toMatchObject({
+      digit: 5, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 100,
     });
   });
 
@@ -26,15 +26,16 @@ describe('Classic Bot background analysis and protection engines', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
     engines.processTick(123.41, 2, 1_800_000_041);
-    expect(engines.processTick(123.41, 2, 1_800_000_041)).toMatchObject({
-      digit: 1, triggerReady: false, fresh: false,
+    expect(engines.processTick(123.45, 2, 1_800_000_041)).toMatchObject({
+      digit: 5, triggerReady: false, fresh: false,
     });
   });
 
-  it('requires a minimum sample and observed Over-2 frequency before eligibility', () => {
+  it('does not block eligible ticks behind a historical-frequency threshold', () => {
     const frequency = new DigitFrequencyAnalyzer();
     const probability = new Over2ProbabilityEngine();
-    expect(probability.evaluate(frequency.analyze(history(12).map(item => item.digit))).eligible).toBe(false);
+    expect(probability.evaluate(frequency.analyze(history(12).map(item => item.digit))).eligible).toBe(true);
+    expect(probability.evaluate(frequency.analyze([])).eligible).toBe(false);
     expect(probability.evaluate(frequency.analyze(history(40).map(item => item.digit))).eligible).toBe(true);
     expect(frequency.analyze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).counts).toEqual([1,1,1,1,1,1,1,1,1,1]);
   });
