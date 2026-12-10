@@ -28,27 +28,30 @@ export async function classicBotContractGuardApi(
 
   const markets = new Set(['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V']);
   const action = body.action;
+  const eventTypes: Record<string, string> = { prediction: 'signal_generated', proposal: 'proposal_requested', proposal_received: 'proposal_received', buy: 'buy_submitted', buy_confirmed: 'buy_confirmed', outcome: 'contract_settled' };
   const accountId = body.account_id;
   const symbol = body.symbol;
   const epoch = Number(body.signal_epoch);
-  if (!['proposal', 'buy'].includes(String(action)) ||
+  if (!Object.prototype.hasOwnProperty.call(eventTypes, String(action)) ||
       typeof accountId !== 'string' || !/^[A-Z0-9]{3,32}$/.test(accountId) ||
       typeof symbol !== 'string' || !markets.has(symbol) ||
-      body.contract_type !== 'DIGITOVER' || Number(body.barrier) !== 2 ||
-      !Number.isSafeInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 10 ||
+      body.contract_type !== 'DIGITOVER' || (body.barrier !== 2 && body.barrier !== '2') ||
+      !Number.isSafeInteger(epoch) || (action !== 'outcome' && Math.abs(Date.now() / 1000 - epoch) > 10) ||
       (action === 'buy' && (typeof body.proposal_id !== 'string' || body.proposal_id.length < 1 || body.proposal_id.length > 256 ||
-        !Number.isFinite(Number(body.price)) || Number(body.price) <= 0))) {
+        !Number.isFinite(Number(body.price)) || Number(body.price) <= 0)) ||
+      (action === 'outcome' && (!['WON','LOST','SOLD'].includes(String(body.result)) || !Number.isFinite(Number(body.profit))))) {
     return jsonResponse({ accepted: false, error: 'Only a fresh DIGITOVER contract with barrier 2 is allowed.' }, 400);
   }
 
   const verified = await verifyAccount(request, accountId);
   if (!verified) return jsonResponse({ accepted: false, error: 'Deriv account authorization failed.' }, 401);
-  const eventType = action === 'proposal' ? 'proposal_requested' : 'buy_submitted';
+  const eventType = eventTypes[String(action)];
   const eventId = 'classic-bot-' + crypto.randomUUID();
   const details = {
     strategy_id: 'classic-bot-over-2', action, symbol,
     contract_type: 'DIGITOVER', barrier: 2, signal_epoch: epoch,
     ...(action === 'buy' ? { proposal_id: body.proposal_id, price: Number(body.price) } : {}),
+    ...(action === 'outcome' ? { result: body.result, profit: Number(body.profit) } : {}),
   };
   try {
     await env.TRADING_DB.prepare(
