@@ -49,7 +49,7 @@ export class RepetitionPatternsEngine {
     const recent = this.history.slice(-20);
     let run = 0;
     for (let i = this.history.length - 1; i >= 0 && this.history[i] === digit; i--) run++;
-    return { recentDigitTwoCount: recent.filter(value => value === 2).length, currentRunLength: run };
+    return { recentDigitTwoCount: recent.filter(value => value === 1).length, currentRunLength: run };
   }
 
   seed(history: number[]): void { this.history = history.slice(-2000); }
@@ -61,7 +61,7 @@ export class DigitDetectionEngine {
   private lastTriggerEpoch: number | null = null;
 
   detect(digit: number, epoch: number, fresh: boolean): boolean {
-    if (!fresh || digit !== 2 || epoch === this.lastTriggerEpoch) return false;
+    if (!fresh || digit !== 1 || epoch === this.lastTriggerEpoch) return false;
     this.lastTriggerEpoch = epoch;
     return true;
   }
