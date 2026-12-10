@@ -21,6 +21,7 @@ const contractType = (direction: Direction) => direction === 'RISE' ? 'CALL' : '
 
 function SpeedBotAutoRiseFallContent() {
   const [account, setAccount] = useState<DerivAccount | null>(null);
+  const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
@@ -128,8 +129,9 @@ function SpeedBotAutoRiseFallContent() {
       }
       tokenRef.current = auth.access_token;
       const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
-      const selected = accounts.find(item => item.account_type === 'demo');
-      if (!selected) throw new Error('No authorized Deriv Demo account was found. This Speed Bot strategy is Demo-only.');
+      const selected = accounts.find(item => item.account_type === accountMode && item.account_id === localStorage.getItem('active_loginid'))
+        || accounts.find(item => item.account_type === accountMode);
+      if (!selected) throw new Error('No authorized Deriv ' + accountMode.toUpperCase() + ' account was found.');
       const url = await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token, selected.account_id);
       const ws = new WebSocket(url);
       socketRef.current = ws;
@@ -144,7 +146,7 @@ function SpeedBotAutoRiseFallContent() {
         if (socketRef.current !== ws) return;
         setConnected(true);
         setConnecting(false);
-        setStatus('Deriv Demo connected · checking balance, market history and Rise/Fall availability.');
+        setStatus('Deriv ' + selected.account_type.toUpperCase() + ' connected · checking balance, market history and Rise/Fall availability.');
         send({ balance: 1, subscribe: 1 });
         send({ ticks_history: settingsRef.current.symbol, count: 500, end: 'latest', style: 'ticks' }, { type: 'history' });
         send({ ticks: settingsRef.current.symbol, subscribe: 1 }, { type: 'ticks' });
@@ -473,7 +475,7 @@ function SpeedBotAutoRiseFallContent() {
       setConnecting(false);
       setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv.');
     }
-  }, [connected, connecting, send]);
+  }, [connected, connecting, send, accountMode]);
 
   const requestProposal = (chosen: Direction) => {
     if (sessionLossHaltRef.current) { stop('Three consecutive losses · Speed Bot remains paused until you deliberately start a new session.'); return; }
@@ -530,8 +532,9 @@ function SpeedBotAutoRiseFallContent() {
   };
 
   const start = () => {
-    if (!connected || !account) { setError('Connect a Deriv Demo account first.'); return; }
-    if (account.account_type !== 'demo') { setError('Speed Bot Auto Rise / Fall is Demo-only.'); return; }
+    if (!connected || !account) { setError('Connect a Deriv ' + accountMode.toUpperCase() + ' account first.'); return; }
+    if (account.account_type !== accountMode) { setError('The connected Deriv account does not match the selected account mode. Reconnect before starting.'); return; }
+    if (accountMode === 'real' && !window.confirm('REAL MONEY WARNING\\n\\nSpeed Bot Auto Rise / Fall will submit one-tick CALL or PUT contracts on your real Deriv account. You can lose the full stake. Confirm that you want to continue on Real.')) return;
     if (uncertainRef.current) { setError('Trading locked pending contract-history reconciliation.'); return; }
     if (activeTradeRef.current || pendingBuyRef.current !== null || stageRef.current !== 'idle') { setError('A prior trade or order request is still active. Reconcile it before starting again.'); return; }
     if (!contractsReady) { setError('Deriv has not confirmed both Rise and Fall contracts for this market.'); return; }
@@ -540,7 +543,7 @@ function SpeedBotAutoRiseFallContent() {
     const sl = Number(stopLoss);
     const tp = Number(takeProfit);
     const max = Number(maxTrades);
-    if (!Number.isFinite(amount) || amount <= 0 || balanceRef.current === null || amount > balanceRef.current) { setError('Enter a valid stake within the available Demo balance.'); return; }
+    if (!Number.isFinite(amount) || amount <= 0 || balanceRef.current === null || amount > balanceRef.current) { setError('Enter a valid stake within the available ' + accountMode.toUpperCase() + ' balance.'); return; }
     if (!Number.isFinite(sl) || sl <= 0 || !Number.isFinite(tp) || tp <= 0 || !Number.isInteger(max) || max < 1 || max > 100) { setError('Set valid positive stop-loss, take-profit and a trade limit from 1 to 100.'); return; }
     directionRef.current = null;
     requiredDirectionRef.current = null;
@@ -618,7 +621,7 @@ function SpeedBotAutoRiseFallContent() {
       </header>
 
       <section className='speed-bot-dashboard__account'>
-        <div><small>DERIV DEMO BALANCE</small><strong>{balance === null ? '—' : balance.toFixed(2) + ' ' + currency}</strong><span>{account ? account.account_id : 'Connect your Demo account'}</span></div>
+        <div><small>DERIV {account?.account_type?.toUpperCase() || accountMode.toUpperCase()} BALANCE</small><strong>{balance === null ? '—' : balance.toFixed(2) + ' ' + currency}</strong><span>{account ? account.account_id : 'Connect your ' + accountMode.toUpperCase() + ' account'}</span></div>
         <button type='button' onClick={() => void connect()} disabled={connected || connecting}>{connected ? 'CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button>
       </section>
 
@@ -628,6 +631,7 @@ function SpeedBotAutoRiseFallContent() {
       </section>}
 
       <section className='speed-bot-dashboard__settings'>
+        <label>DERIV ACCOUNT<select value={accountMode} disabled={connected || connecting || running} onChange={event => setAccountMode(event.target.value as 'demo' | 'real')}><option value='demo'>Demo</option><option value='real'>Real</option></select></label>
         <label>VOLATILITY MARKET<select value={symbol} disabled={running || connected} onChange={event => setSymbol(event.target.value)}>{SNIPER_MARKETS.map(market => <option key={market} value={market}>{market}</option>)}</select></label>
         <label>STAKE ({currency})<input type='number' min='0.01' step='0.01' value={stake} disabled={running} onChange={event => setStake(event.target.value)} /></label>
         <label>TAKE PROFIT ({currency})<input type='number' min='0.01' step='0.01' value={takeProfit} disabled={running} onChange={event => setTakeProfit(event.target.value)} /></label>
