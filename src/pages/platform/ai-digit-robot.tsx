@@ -107,8 +107,8 @@ export default function AiDigitRobot(){
  const candles=useMemo<Candle[]>(()=>{const ticks=selected.history.slice(-240);const grouped:Candle[]=[];for(let i=0;i<ticks.length;i+=5){const chunk=ticks.slice(i,i+5);if(!chunk.length)continue;const values=chunk.map(t=>t.quote);grouped.push({open:values[0],high:Math.max(...values),low:Math.min(...values),close:values[values.length-1],firstEpoch:chunk[0].epoch});}return grouped.slice(-48);},[selected.history]);
  const chosen=contract==='AUTO'?chooseBest(analysisHistory):contract;
  const chosenRate=outcomeRate(analysisHistory,chosen);
- const greenRate=sample?distribution.slice(0,5).reduce((a,b)=>a+b,0)/sample*100:0;
- const redRate=100-greenRate;
+ const highestFrequency=Math.max(0,...distribution);
+ const lowestFrequency=sample?Math.min(...distribution):0;
 
  const send=useCallback((payload:Record<string,unknown>,meta?:RequestMeta)=>{
   const ws=tradeSocket.current;if(!ws||ws.readyState!==WebSocket.OPEN)return null;
@@ -317,12 +317,12 @@ export default function AiDigitRobot(){
   if(!connected||!account){setError('Connect your Deriv account first.');return;}
   if(uncertainRef.current){setError('Trading is locked because a previous order may be unconfirmed. Check Deriv transaction and open-contract history before reconnecting.');return;}
   if(activeTradeRef.current||pendingBuyRef.current!==null||stageRef.current!=='idle'){setError('An order or contract is still active. Wait for settlement before restarting.');return;}
-  if(sample<30){setError('At least 30 verified live ticks are required before starting.');return;}
+  if(mode==='ai'&&sample<30){setError('AI scanner needs at least 30 verified live ticks to establish a live frequency baseline. Manual mode can start from the current live tick.');return;}  if(mode==='manual'&&sample<1){setError('Wait for the first live Deriv tick, then start the manual robot.');return;}
   const amount=Number(stake),sl=Number(stopLoss),tp=Number(takeProfit),limit=Number(tradeLimit);
   if(!Number.isFinite(amount)||amount<=0||balanceRef.current===null||amount>balanceRef.current||!Number.isFinite(sl)||sl<=0||!Number.isFinite(tp)||tp<=0||!Number.isInteger(limit)||limit<1||limit>500){setError('Enter a valid stake within balance, positive stop-loss/take-profit and a trade limit from 1 to 500.');return;}
   if(!selected.connected||!latest){setError('Selected market has no live tick feed.');return;}
   netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');
-  runningRef.current=true;setRunning(true);setStatus(mode==='ai'?'AI mode active · selecting from live tick statistics.':'Manual mode active · executing the selected contract when the fresh signal gate passes.');
+  runningRef.current=true;setRunning(true);setStatus(mode==='ai'?'AI scanner active · evaluating live digit frequencies and price movement.':'Manual mode active · using the selected contract on the next fresh live tick.');
  };
  const stopButton=()=>stop('Stopped by user · no new contracts will be opened. Any confirmed open contract remains monitored.');
  useEffect(()=>{
@@ -334,9 +334,7 @@ export default function AiDigitRobot(){
    const last=rows[rows.length-1];if(!last||last.epoch<=lastEntryEpochRef.current)return;
    const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
    const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:chooseBest(windowRows);
-   const rate=outcomeRate(windowRows,choice);
-   const theoretical=choice==='DIGITEVEN'||choice==='DIGITODD'?50:choice.startsWith('OVER')?(9-Number(choice.slice(4)))*10:Number(choice.slice(5))*10;
-   if(rate<theoretical+3){setStatus('AI is filtering weak historical frequencies · waiting for a stronger fresh setup.');return;}
+   setStatus(current.mode==='ai'?'AI scanner found a live candidate · requesting an immediate Deriv quote.':'Manual signal ready · requesting an immediate Deriv quote.');
    requestProposal(choice,last.epoch);
   },250);
   return()=>window.clearInterval(interval);
@@ -371,7 +369,7 @@ export default function AiDigitRobot(){
     <div className="s7-air__workspace">
      <section className="s7-air__chart-card">
       <div className="s7-air__chart-head"><label>📈 <select value={market} disabled={running||stage!=='idle'} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m.replace('_',' ')} {m.startsWith('1HZ')?'Volatility Index':'Index'}</option>)}</select></label><strong>Current Price: <em>{price(market)}</em></strong></div>
-      <div className="s7-air__chart-legend"><span><i className="green"/> Green digit frequency <b>{greenRate.toFixed(1)}%</b></span><span><i className="red"/> Red digit frequency <b>{redRate.toFixed(1)}%</b></span><small>Observed sample · {sample} ticks</small></div>
+      <div className="s7-air__chart-legend"><span><i className="green"/> Highest-frequency digit</span><span><i className="red"/> Lowest-frequency digit</span><small>Live sample · {sample} ticks</small></div>
       <div className="s7-air__chart"><div className="s7-air__gridlines"/>{candles.length>1?<svg viewBox="0 0 900 240" preserveAspectRatio="none">{candles.map((c,i)=>{const x=22+i*(856/Math.max(1,candles.length)),rising=c.close>=c.open,top=candleY(Math.max(c.open,c.close)),bottom=candleY(Math.min(c.open,c.close));return <g key={c.firstEpoch}><line x1={x} x2={x} y1={candleY(c.high)} y2={candleY(c.low)} stroke={rising?'#18ed83':'#ff405c'} strokeWidth="2"/><rect x={x-candleWidth/2} y={top} width={candleWidth} height={Math.max(2,bottom-top)} rx="1" fill={rising?'#18ed83':'#ff405c'}/></g>})}</svg>:<div className="s7-air__chart-empty">Waiting for live Deriv ticks to form candles…</div>}</div>
       <div className="s7-air__chart-foot"><span>Latest tick digit <b>{latest?.digit??'—'}</b></span><span>Market <b>{market}</b></span><span>Live observations <b>{sample}</b></span></div>
      </section>
@@ -387,14 +385,14 @@ export default function AiDigitRobot(){
      </div>}</aside>
     </div>
     <section className="s7-air__controls">
-     <div className="s7-air__ai-card"><span>🤖</span><div><b>{stage==='proposal'?'ANALYSING & QUOTING':stage==='buy'?'PURCHASING…':stage==='contract'?'TRADE OPEN':'AI DIGIT ROBOT'}</b><small>{status}</small></div></div>
+     <div className={'s7-air__ai-card '+(mode==='ai'&&running?'is-scanning':'')}><span>🤖</span><div><b>{stage==='proposal'?'REQUESTING LIVE QUOTE':stage==='buy'?'PURCHASING…':stage==='contract'?'TRADE OPEN':mode==='ai'?'AI MARKET SCANNER':'MANUAL EXECUTION'}</b><small>{status}</small></div></div>
      <div className="s7-air__mode"><b>TRADING MODE</b><div><button className={mode==='ai'?'is-active':''} disabled={running} onClick={()=>setMode('ai')}>✦ AI Trading</button><button className={mode==='manual'?'is-active':''} disabled={running} onClick={()=>setMode('manual')}>♙ Manual</button></div></div>
      <button className="s7-air__start" onClick={start} disabled={running||!connected}>▶ START</button><button className="s7-air__stop" onClick={stopButton} disabled={!running}>■ STOP</button>
     </section>
     {error&&<p role="alert" className="s7-air__error">{error}</p>}
     <section className="s7-air__digits">
      <div className="s7-air__section-title">✦ LIVE DIGITS <small>Observed Deriv tick frequency</small></div>
-     <div className="s7-air__digit-grid">{distribution.map((count,digit)=>{const pct=sample?count/sample*100:0;return <div className={'s7-air__digit '+(digit<5?'is-green':'is-red')} key={digit}><div className="s7-air__digit-ring"><b>{digit}</b><strong>{pct.toFixed(1)}%</strong></div><div className="s7-air__bar"><i style={{width:pct+'%'}}/></div></div>})}</div>
+     <div className="s7-air__digit-grid">{distribution.map((count,digit)=>{const pct=sample?count/sample*100:0;const leading=sample>0&&count===highestFrequency;const lowest=sample>0&&count===lowestFrequency&&highestFrequency!==lowestFrequency;return <div className={'s7-air__digit '+(leading?'is-leading':lowest?'is-lowest':'')} key={digit}><div className="s7-air__digit-ring"><b>{digit}</b><strong>{pct.toFixed(1)}%</strong></div><div className="s7-air__bar"><i style={{width:pct+'%'}}/></div></div>})}</div>
      <p className="s7-air__disclaimer">Percentages are historical sample frequencies, not guaranteed next-tick probabilities or promises of profit.</p>
     </section>
     <section className="s7-air__analysis"><div><small>AI ANALYSIS · OBSERVED SAMPLE</small><b>{labelFor(chosen)}</b><span>{chosenRate.toFixed(1)}% historical hit frequency across {sample} collected ticks</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
