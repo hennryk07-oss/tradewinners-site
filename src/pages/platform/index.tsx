@@ -133,19 +133,19 @@ const Platform = () => {
   </div>
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
-   <button className="s7-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span aria-hidden="true">🛖</span></button>
+   <button className="s7-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span aria-hidden="true">☰</span></button>
    <nav className={'s7-nav '+(menuOpen?'is-open':'')} aria-label="Main navigation"><a href="#home" onClick={()=>setMenuOpen(false)}>Home</a><a href="#bots" onClick={()=>setMenuOpen(false)}>Trading bots</a><a href="#christmas" onClick={()=>setMenuOpen(false)}>Christmas offers</a><a href="#support" onClick={()=>setMenuOpen(false)}>Support</a><Link to="/funds" onClick={()=>setMenuOpen(false)}>Funds history</Link>{isAdmin?<Link to="/smart-trader-admin" onClick={()=>setMenuOpen(false)}>Admin centre</Link>:<button type="button" className="s7-nav-owner" onClick={()=>{setOwnerLoginError('');setOwnerLoginOpen(true);setMenuOpen(false);}}>Owner sign in</button>}</nav>
    <a className="s7-header-cta" href="#bots">Explore bots <span>↗</span></a>
   </header>
 
   <section className="s7-hero">
    <div className="s7-hero-decoration s7-hero-decoration--a">✦</div><div className="s7-hero-decoration s7-hero-decoration--b">✧</div><div className="s7-hero-decoration s7-hero-decoration--c">✦</div>
-   <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Trade Smarter.<br/><em>Move Faster.</em></h1><p className="s7-hero-subheading">Experience Intelligent Trading.</p><p className="s7-hero-description">Discover powerful trading bots, intelligent tools and a smarter trading experience — all in one platform.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a></div><div className="s7-hero-stats"><div><b>08</b><span>DEDICATED WORKSPACES</span></div><div><b>01</b><span>SEVEN 7 PLATFORM</span></div><div><b>24/7</b><span>WORKSPACE ACCESS</span></div></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
+   <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Trade Smarter.<br/><em>Move Faster.</em></h1><p className="s7-hero-subheading">Experience Intelligent Trading.</p><p className="s7-hero-description">Discover powerful trading bots, intelligent tools and a smarter trading experience — all in one platform.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a></div><div className="s7-hero-stats"><div><b>09</b><span>DEDICATED WORKSPACES</span></div><div><b>01</b><span>SEVEN 7 PLATFORM</span></div><div><b>24/7</b><span>WORKSPACE ACCESS</span></div></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
    <div className="s7-hero-visual" aria-hidden="true"><div className="s7-hero-halo"/><div className="s7-hero-ring s7-hero-ring--one"/><div className="s7-hero-ring s7-hero-ring--two"/><div className="s7-hero-logo"><b>7</b><span>SEVEN 7</span></div><div className="s7-float-card s7-float-card--top"><span>✦</span> SMART TOOLS</div><div className="s7-float-card s7-float-card--bottom">SEVEN BOT WORKSPACES <b>↗</b></div><span className="s7-hero-gift">🎁</span></div>
    <div className="s7-hero-footer"><span>SEVEN 7 · TRADEWINNERS</span><span>MADE FOR CLARITY. BUILT FOR CONTROL.</span></div>
   </section>
 
-  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Eight dedicated bots</b><small>Each with its own workspace</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
+  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Nine dedicated workspaces</b><small>Each with its own dashboard</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
 
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
@@ -156,6 +156,20 @@ const Platform = () => {
     <ul className="s7-feature-list">{bot.features.map(feature=><li key={feature}><i>✓</i>{feature}</li>)}</ul>
     <button type="button" className="s7-start-button" onClick={()=>void openBot(bot)}><span>{bot.priceUsd===null?'Start Free Bot':`Access · ${bot.priceUsd} USD`}</span><b>↗</b></button>
    </article>)}</div>
+  </section>
+
+  <section className="s7-benefits" aria-label="SEVEN 7 platform capabilities">
+   <div className="s7-benefits-heading">
+    <p className="s7-eyebrow">ONE PLATFORM · NINE WORKSPACES</p>
+    <h2>Everything organised.<br/><em>Every bot has a purpose.</em></h2>
+    <p>Explore dedicated trading workspaces from one clear homepage. Each bot keeps its own dashboard, settings and access controls.</p>
+   </div>
+   <div className="s7-benefit-list">
+    <article><span>01</span><div><b>Dedicated bot workspaces</b><p>Open the bot you want without mixing its dashboard with another strategy.</p></div></article>
+    <article><span>02</span><div><b>Clear access and pricing</b><p>See which workspaces are free and which require a separate lifetime purchase.</p></div></article>
+    <article><span>03</span><div><b>Deriv connection inside each workspace</b><p>Connect your account from the relevant bot and review its own controls.</p></div></article>
+    <article><span>04</span><div><b>Customer care when you need help</b><p>Reach SEVEN 7 support for platform access and setup questions.</p></div></article>
+   </div>
   </section>
 
   {ownerLoginOpen&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-owner-title"><button type="button" className="s7-modal-close" onClick={()=>{setOwnerLoginOpen(false);setOwnerCode('');setOwnerLoginError('');}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">SEVEN 7 · ADMINISTRATOR</p><h2 id="s7-owner-title">Owner sign in</h2><p>Enter the private owner access code to configure M-Pesa checkout and manage customer bot access.</p><form onSubmit={submitOwnerLogin}><label htmlFor="s7-owner-code">Owner access code</label><input id="s7-owner-code" type="password" autoComplete="current-password" value={ownerCode} onChange={event=>setOwnerCode(event.target.value)} required/><button type="submit" disabled={ownerLoginBusy||!ownerCode.trim()}>{ownerLoginBusy?'VERIFYING…':'SIGN IN'}</button></form>{ownerLoginError&&<small role="alert" className="s7-access-error">{ownerLoginError}</small>}<small className="s7-modal-note">Never share this code with customers or send it in chat.</small></section></div>}
