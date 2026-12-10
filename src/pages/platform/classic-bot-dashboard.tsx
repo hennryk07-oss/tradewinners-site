@@ -706,7 +706,6 @@ export default function ClassicBotDashboard() {
     setSettingsOpen(false);
     const amount = Number(stake);
     if (!connected || !account) { setStatus('Connect your Deriv account in Settings to start trading.'); return; }
-    if (availableMarketsRef.current.size === 0) { setStatus('Waiting for contract availability checks across all 13 volatility indices. No trade will be sent until a market qualifies.'); return; }
     if (!riskEngineRef.current.canStart(amount, balance)) { setStatus('Risk protection rejected the stake. Set at least 0.35 ' + currency + ' and keep it within your available balance.'); return; }
     if (uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) {
       setStatus('Trading is paused while the previous Deriv contract is checked. Use CHECK CONTRACT STATUS below; no new purchase will be sent.');
