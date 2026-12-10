@@ -74,7 +74,6 @@ export default function AiDigitRobot(){
  const publicSocket=useRef<WebSocket|null>(null);
  const tradeSocket=useRef<WebSocket|null>(null);
  const accountRef=useRef<DerivAccount|null>(null);
- const tokenRef=useRef('');
  const requestIdRef=useRef(0);
  const requestMetaRef=useRef(new Map<number,RequestMeta>());
  const settingsRef=useRef({market,stake,stopLoss,takeProfit,tradeLimit,martingale,contract,mode,accountMode});
@@ -86,7 +85,6 @@ export default function AiDigitRobot(){
  const activeTradeRef=useRef<Trade|null>(null);
  const pendingProposalRef=useRef<any>(null);
  const pendingBuyRef=useRef<number|null>(null);
- const triggerEpochRef=useRef(0);
  const lastEntryEpochRef=useRef(0);
  const tradeCountRef=useRef(0);
  const netRef=useRef(0);
@@ -128,7 +126,6 @@ export default function AiDigitRobot(){
    let auth=getAuthInfo();
    if(!auth?.access_token){sessionStorage.setItem('seven7_strategy_return_to','/ai-digit-robot');await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});return;}
    if(auth.expires_at&&Date.now()>=auth.expires_at*1000-30000){if(!auth.refresh_token)throw new Error('Deriv session expired. Authorize again.');auth=await refreshAccessToken(auth.refresh_token,APP_ID);}
-   tokenRef.current=auth.access_token;
    const accounts=await DerivWSAccountsService.fetchAccountsList(auth.access_token);
    const selectedAccount=accounts.find(item=>item.account_type===settingsRef.current.accountMode);
    if(!selectedAccount)throw new Error('No authorized '+settingsRef.current.accountMode.toUpperCase()+' Deriv account was found.');
@@ -170,7 +167,7 @@ export default function AiDigitRobot(){
      const live=marketsRef.current[current.market]?.history||[];
      const latestTick=live[live.length-1];
      if(!latestTick||Date.now()/1000-latestTick.epoch>10||latestTick.epoch<meta.epoch){setStageSafe('idle');setStatus('Signal became stale while requesting the quote · waiting for a fresh tick.');return;}
-     pendingProposalRef.current=q;triggerEpochRef.current=meta.epoch;setStageSafe('buy');
+     pendingProposalRef.current=q;setStageSafe('buy');
      try{localStorage.setItem(lockKey+':pending-buy','1');}catch{}
      const buyReq=send({buy:q.id,price:ask},{...meta,type:'buy'});
      if(buyReq===null){setStageSafe('idle');stop('BUY request could not be sent · no retry attempted.');return;}
