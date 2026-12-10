@@ -615,6 +615,8 @@ export default {
    if (customerAccessResponse) return customerAccessResponse;
    const ownerAccessResponse = await smartTraderOwnerAccessApi(request, env, url);
   if (ownerAccessResponse) return ownerAccessResponse;
+  const classicBotGuardResponse = await classicBotContractGuardApi(request, env, url, verifyDerivAccount);
+  if (classicBotGuardResponse) return classicBotGuardResponse;
   const speedBotResponse = await speedBotExecutionApi(request, env, url);
   if (speedBotResponse) return speedBotResponse;
   const aiBotPythonResponse = await aiBotPythonBackgroundApi(request, env, url);
