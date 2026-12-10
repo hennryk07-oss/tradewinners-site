@@ -12,7 +12,7 @@ type Candle = { open:number; high:number; low:number; close:number; firstEpoch:n
 type ContractChoice = 'AUTO'|'DIGITEVEN'|'DIGITODD'|'OVER2'|'OVER3'|'OVER4'|'OVER5'|'OVER6'|'OVER7'|'UNDER1'|'UNDER2'|'UNDER3'|'UNDER4'|'UNDER5'|'UNDER6'|'UNDER7'|'UNDER8'|'UNDER9';
 type Stage = 'idle'|'proposal'|'buy'|'contract';
 type Trade = { contractId:string; contractType:string; barrier?:number; stake:number; payout:number; openedAt:number };
-type HistoryTrade = Trade & { profit:number; status:string; settledAt:number };
+type HistoryTrade = Trade & { profit:number; status:'won'|'lost'|'sold'; settledAt:number };
 type RequestMeta = { type:'proposal'|'buy'; choice:ContractChoice; epoch:number };
 const emptyMarket = ():MarketState => ({quote:null,pip:2,history:[],connected:false});
 const contractOptions:{value:ContractChoice;label:string}[] = [
