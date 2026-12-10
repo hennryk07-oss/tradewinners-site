@@ -535,6 +535,46 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
    await env.TRADING_DB.prepare(`INSERT INTO trade_executions (id,account_id,contract_id,contract_type,symbol,stake,payout,profit,currency,status,opened_at,settled_at,source,strategy_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'deriv-client-event',?) ON CONFLICT(account_id,contract_id) DO UPDATE SET payout=COALESCE(excluded.payout,trade_executions.payout), profit=COALESCE(excluded.profit,trade_executions.profit), status=CASE WHEN excluded.status IN ('won','lost','sold') THEN excluded.status ELSE trade_executions.status END, settled_at=COALESCE(excluded.settled_at,trade_executions.settled_at), strategy_id=CASE WHEN excluded.strategy_id!='unknown' THEN excluded.strategy_id ELSE trade_executions.strategy_id END, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`).bind(id,account.account_id,String(contractId),contractType,symbol,stake,payout,profit,account.currency,status,openedAt,settledAt ?? null,strategyId).run();
    return json({ accepted: true, contract_id: String(contractId), source: 'deriv-client-event-awaiting-server-reconciliation' });
   }
+  if (url.pathname === '/api/trading/performance' && request.method === 'GET') {
+   const strategyId = url.searchParams.get('strategy_id');
+   if (strategyId && !/^[a-z0-9-]{1,64}$/.test(strategyId)) return json({ error: 'Invalid strategy filter.' }, 400);
+   const sql = `SELECT
+     COUNT(*) AS settled_trades,
+     SUM(CASE WHEN status IN ('won','lost') THEN 1 ELSE 0 END) AS scored_trades,
+     SUM(CASE WHEN status='won' THEN 1 ELSE 0 END) AS wins,
+     SUM(CASE WHEN status='lost' THEN 1 ELSE 0 END) AS losses,
+     SUM(CASE WHEN status='sold' THEN 1 ELSE 0 END) AS sold_trades,
+     COALESCE(SUM(profit), 0) AS net_profit,
+     MIN(settled_at) AS first_settlement,
+     MAX(settled_at) AS last_settlement
+    FROM trade_executions
+    WHERE account_id=? AND status IN ('won','lost','sold') AND profit IS NOT NULL${strategyId ? ' AND strategy_id=?' : ''}`;
+   const statement = env.TRADING_DB.prepare(sql);
+   const stats = await (strategyId
+    ? statement.bind(account.account_id, strategyId)
+    : statement.bind(account.account_id)).first<{
+     settled_trades:number|null; scored_trades:number|null; wins:number|null; losses:number|null;
+     sold_trades:number|null; net_profit:number|null; first_settlement:string|null; last_settlement:string|null;
+    }>();
+   const settledTrades = Math.max(0, Number(stats?.settled_trades) || 0);
+   const scoredTrades = Math.max(0, Number(stats?.scored_trades) || 0);
+   const wins = Math.max(0, Number(stats?.wins) || 0);
+   const losses = Math.max(0, Number(stats?.losses) || 0);
+   return json({
+    strategy_id: strategyId || 'all',
+    settled_trades: settledTrades,
+    scored_trades: scoredTrades,
+    wins,
+    losses,
+    sold_trades: Math.max(0, Number(stats?.sold_trades) || 0),
+    win_rate: scoredTrades ? wins / scoredTrades : null,
+    net_profit: Number(stats?.net_profit) || 0,
+    first_settlement: stats?.first_settlement || null,
+    last_settlement: stats?.last_settlement || null,
+    sample_basis: 'D1 client-reported Deriv settlements; pending independent broker reconciliation',
+    win_rate_note: 'Win rate uses settled WON and LOST contracts only. SOLD contracts are reported separately.',
+   });
+  }
   if (url.pathname === '/api/trading/trades' && request.method === 'GET') {
    const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') || 50)));
    const strategyId = url.searchParams.get('strategy_id');
