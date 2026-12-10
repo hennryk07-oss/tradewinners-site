@@ -1,4 +1,4 @@
-import { recognizeLastDigit, isValidLastDigit } from './classic-bot-signal-engine';
+import { recognizeLastDigit, isOver2TriggerDigit, isValidLastDigit } from './classic-bot-signal-engine';
 import { CLASSIC_BOT_BARRIER, isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
 
 export type ProcessedDigitTick = {
@@ -75,7 +75,7 @@ export class DigitDetectionEngine {
 }
 
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 2 | null { return isValidLastDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
+  pick(digit: number): 2 | null { return isOver2TriggerDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
 }
 
 export class DigitProcessorEngine {
