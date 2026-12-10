@@ -23,3 +23,21 @@
 
 
 .classic-bot__ai-analysis{margin:0 28px 16px;padding:15px 16px;border:1px solid #dce8f5;border-radius:10px;background:#f7faff}.classic-bot__ai-analysis header{display:flex;align-items:center;justify-content:space-between;gap:10px}.classic-bot__ai-analysis header span{color:#263b66;font-size:10px;font-weight:900;letter-spacing:.8px}.classic-bot__ai-analysis header strong{color:#087b63;font-size:10px;font-weight:900}.classic-bot__ai-analysis p{margin:10px 0 0;color:#68768c;font-size:11px;line-height:1.55}@media(max-width:520px){.classic-bot__ai-analysis{margin:0 15px 15px;padding:13px}}
+
+/* Dual-orbit AI scanner: independent clockwise and counter-clockwise motion. */
+.classic-bot__ai-analysis{margin:0 28px 18px;padding:20px 18px;border:1px solid #e5e9f5;border-radius:14px;background:radial-gradient(circle at 24% 50%,#e9f3ff 0,#f7f9ff 48%,#f1f4ff 100%);display:flex;align-items:center;justify-content:center;gap:18px;min-height:126px;overflow:hidden}
+.classic-bot__scanner{width:88px;height:88px;position:relative;flex:0 0 88px;display:grid;place-items:center}
+.classic-bot__scanner-ring{position:absolute;inset:5px;border:2px solid transparent;border-radius:50%}
+.classic-bot__scanner-ring--clockwise{border-top-color:#0aa67d;border-right-color:#0aa67d;animation:classic-orbit-cw 2.1s linear infinite}
+.classic-bot__scanner-ring--counter{inset:14px;border-bottom-color:#5988f6;border-left-color:#5988f6;border-style:dashed;animation:classic-orbit-ccw 1.6s linear infinite}
+.classic-bot__scanner-core{width:43px;height:43px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#16234f,#314c8f);color:#fff;font-size:24px;font-style:normal;font-weight:900;box-shadow:0 0 20px #4d82df55}
+.classic-bot__scanner-spark{position:absolute;right:0;top:4px;color:#f0a52e;font-size:17px;font-style:normal;animation:classic-spark-pulse 1.2s ease-in-out infinite}
+.classic-bot__scanner-copy{display:flex;flex-direction:column;gap:7px}
+.classic-bot__scanner-copy strong{color:#1c315f;font-size:12px;letter-spacing:1.3px;font-weight:900}
+.classic-bot__scanner-copy span{color:#72809b;font-size:11px;font-weight:700}
+.classic-bot__ai-analysis.is-scanning .classic-bot__scanner-core{box-shadow:0 0 24px #0aa67d66}
+@keyframes classic-orbit-cw{to{transform:rotate(360deg)}}
+@keyframes classic-orbit-ccw{to{transform:rotate(-360deg)}}
+@keyframes classic-spark-pulse{50%{opacity:.35;transform:scale(.7)}}
+@media(prefers-reduced-motion:reduce){.classic-bot__scanner-ring,.classic-bot__scanner-spark{animation:none}}
+@media(max-width:520px){.classic-bot__ai-analysis{margin:0 15px 15px;min-height:112px;padding:14px}.classic-bot__scanner{width:76px;height:76px;flex-basis:76px}}
