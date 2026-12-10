@@ -22,7 +22,7 @@ export class ClassicBotSniperTimingEngine {
   arm(signal: ClassicBotSniperSignal): boolean {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
         signal.target !== CLASSIC_BOT_BARRIER ||
-        !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||
+        !Number.isInteger(signal.digit) || signal.digit < 3 || signal.digit > 9 ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
       this.signal = null;
@@ -54,7 +54,7 @@ export class ClassicBotSniperTimingEngine {
         proposalLatencyMs > (input.maxProposalLatencyMs ?? 1500)) {
       return reject('The Deriv proposal response exceeded the timing window.');
     }
-    if (signalAgeMs === null || signalAgeMs < 0 || signalAgeMs > (input.maxSignalAgeMs ?? 5000)) {
+    if (signalAgeMs === null || signalAgeMs < 0 || signalAgeMs > (input.maxSignalAgeMs ?? 1800)) {
       return reject('The original Over 2 signal is no longer fresh.');
     }
     return { accepted: true, reason: null, proposalLatencyMs, signalAgeMs };
@@ -67,7 +67,7 @@ export class ClassicBotSniperTimingEngine {
     const signal = this.signal;
     return !!signal && input.symbol === signal.symbol &&
       input.target === CLASSIC_BOT_BARRIER && input.target === signal.target &&
-      input.digit === signal.digit && Number.isInteger(input.digit) && input.digit >= 0 && input.digit <= 9 && input.epoch === signal.epoch &&
+      input.digit === signal.digit && Number.isInteger(input.digit) && input.digit >= 3 && input.digit <= 9 && input.epoch === signal.epoch &&
       isClassicBotContractAllowed(input.contractType, input.barrier ?? CLASSIC_BOT_BARRIER) &&
       input.contractType === CLASSIC_BOT_CONTRACT_TYPE;
   }
