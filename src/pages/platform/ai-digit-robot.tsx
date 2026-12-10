@@ -190,7 +190,7 @@ export default function AiDigitRobot(){
     if(msg.msg_type==='proposal_open_contract'&&msg.proposal_open_contract){
      const c=msg.proposal_open_contract,open=activeTradeRef.current;if(!open||String(c.contract_id)!==open.contractId||!c.is_sold)return;
      const profit=Number(c.profit);if(!Number.isFinite(profit)){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('Invalid settlement response · safety lock enabled.');return;}
-     const settledAt=Math.floor(Date.now()/1000),row:HistoryTrade={...open,stake:Number(c.buy_price||open.stake),payout:Number(c.payout||open.payout),profit,status:String(c.status|| (profit>=0?'won':'lost')),settledAt};
+     const settledAt=Math.floor(Date.now()/1000),brokerStatus=String(c.status||''),status:HistoryTrade['status']=brokerStatus==='won'||brokerStatus==='lost'||brokerStatus==='sold'?brokerStatus:(profit>=0?'won':'lost'),row:HistoryTrade={...open,stake:Number(c.buy_price||open.stake),payout:Number(c.payout||open.payout),profit,status,settledAt};
      activeTradeRef.current=null;pendingProposalRef.current=null;if(settlementTimerRef.current!==null)window.clearTimeout(settlementTimerRef.current);settlementTimerRef.current=null;try{localStorage.removeItem(lockKey+':open-contract');}catch{}
      setHistory(old=>[row,...old].slice(0,50));netRef.current+=profit;setNet(netRef.current);setLastResult(profit>0?'WIN':profit<0?'LOSS':null);
      if(profit>0){setWins(old=>old+1);lossStreakRef.current=0;}else if(profit<0){setLosses(old=>old+1);lossStreakRef.current+=1;}
