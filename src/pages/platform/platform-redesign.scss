@@ -496,3 +496,5 @@
 @media(prefers-reduced-motion:reduce){
   .s7-home .s7-customer-care{transition:none}
 }
+
+.s7-explore-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0 4px}.s7-explore-actions button{min-height:48px;padding:10px 12px;border:0;border-radius:10px;background:#102b43;color:#fff;font-size:10px;font-weight:900;letter-spacing:.05em;cursor:pointer}.s7-explore-actions button+button{border:1px solid #cbd8e4;background:#f5f8fb;color:#20364e}@media(max-width:420px){.s7-explore-actions{grid-template-columns:1fr}}
