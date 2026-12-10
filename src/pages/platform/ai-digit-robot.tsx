@@ -123,7 +123,7 @@ export default function AiDigitRobot(){
   const connectPublicFeed=()=>{
    if(disposed)return;
    setFeedStatus(publicRetryCount.current?'Reconnecting to Deriv market feed…':'Connecting to Deriv market feed…');
-   const ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id='+encodeURIComponent(APP_ID));
+   const ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public');
    publicSocket.current=ws;
    ws.onopen=()=>{
     if(disposed||publicSocket.current!==ws)return;
@@ -183,14 +183,15 @@ export default function AiDigitRobot(){
     }catch{/* Ignore malformed feed messages without terminating the stream. */}
    };
    ws.onerror=()=>{if(publicSocket.current===ws)setFeedStatus('Deriv market feed error · reconnecting');};
-   ws.onclose=()=>{
+   ws.onclose=(event)=>{
     if(publicSocket.current!==ws||disposed)return;
     publicSocket.current=null;
     if(publicPingTimer.current!==null){window.clearInterval(publicPingTimer.current);publicPingTimer.current=null;}
     if(publicSubscribeTimer.current!==null){window.clearTimeout(publicSubscribeTimer.current);publicSubscribeTimer.current=null;}
     setMarkets(old=>Object.fromEntries(Object.entries(old).map(([key,value])=>[key,{...value,connected:false}])));
     publicRetryCount.current+=1;const delay=Math.min(30000,1000*Math.pow(2,Math.min(publicRetryCount.current-1,5)));
-    setFeedStatus('Disconnected · retrying in '+Math.ceil(delay/1000)+'s');
+    const closeDetail=event.reason?' · '+event.reason:'';
+    setFeedStatus('Disconnected (code '+event.code+closeDetail+') · retrying in '+Math.ceil(delay/1000)+'s');
     if(runningRef.current)stop('Deriv market feed disconnected · trading paused until live ticks return.');
     publicReconnectTimer.current=window.setTimeout(connectPublicFeed,delay);
    };
