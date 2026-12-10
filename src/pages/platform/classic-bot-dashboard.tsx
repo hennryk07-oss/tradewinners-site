@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { canExecuteOver3Purchase, createOver3ExecutionSignal, isOver3TriggerDigit, isValidOver3BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateOver3Proposal, type Over3ExecutionSignal } from './classic-bot-signal-engine';
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
-import { ClassicBotDigitEngines } from './classic-bot-digit-engines';
+import { ClassicBotMultiMarketScanner, CLASSIC_BOT_MARKETS } from './classic-bot-multi-market-scanner';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './classic-bot-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
-const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
+const MARKETS = [...CLASSIC_BOT_MARKETS];
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'recovering' | 'complete';
-type Trade = { id: string; target: number; contractType: 'DIGITOVER'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
-type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio' | 'monitor'; target?: number; contractType?: 'DIGITOVER'; requestedAt?: number; signalEpoch?: number; signalDigit?: number };
+type Trade = { id: string; symbol: string; target: number; contractType: 'DIGITOVER'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
+type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio' | 'monitor' | 'history' | 'ticks'; symbol?: string; target?: number; contractType?: 'DIGITOVER'; requestedAt?: number; signalEpoch?: number; signalDigit?: number };
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 
@@ -68,8 +68,9 @@ export default function ClassicBotDashboard() {
   const stageRef = useRef<Stage>('idle');
   const symbolRef = useRef(symbol);
   const stakeRef = useRef(stake);
-  const digitHistoryRef = useRef<number[]>([]);
-  const marketPipSizeRef = useRef<number | null>(null);
+  const marketScannerRef = useRef(new ClassicBotMultiMarketScanner());
+  const availableMarketsRef = useRef(new Set<string>());
+  const pendingMarketRef = useRef<string | null>(null);
   const sniperTimingRef = useRef(new ClassicBotSniperTimingEngine());
   const digitEnginesRef = useRef(new ClassicBotDigitEngines());
   const recoveryTimerRef = useRef<number | null>(null);
@@ -180,9 +181,11 @@ export default function ClassicBotDashboard() {
             ? 'Deriv reconnected. Restoring the open contract monitor; new trades remain paused until this contract settles.'
             : 'Deriv connected. Checking balance and Digit Over 3 availability.');
         send({ balance: 1, subscribe: 1 }, { type: 'balance' });
-        send({ contracts_for: symbolRef.current }, { type: 'contracts' });
-        send({ ticks_history: symbolRef.current, count: 500, end: 'latest', style: 'ticks' });
-        send({ ticks: symbolRef.current, subscribe: 1 });
+        for (const market of MARKETS) {
+          send({ contracts_for: market }, { type: 'contracts', symbol: market });
+          send({ ticks_history: market, count: 500, end: 'latest', style: 'ticks' }, { type: 'history', symbol: market });
+          send({ ticks: market, subscribe: 1 }, { type: 'ticks', symbol: market });
+        }
         if (activeContractRef.current) {
           const restoredMonitorReq = send({ proposal_open_contract: 1, contract_id: Number(activeContractRef.current), subscribe: 1 }, { type: 'monitor' });
           if (restoredMonitorReq === null) {
@@ -215,7 +218,10 @@ export default function ClassicBotDashboard() {
             pause('Deriv could not restore contract monitoring. Trading remains locked until contract history is reconciled.');
           } else {
             setError(String(msg.error.message || 'Deriv request failed.'));
-            if (meta?.type === 'contracts') setAvailableContracts([]);
+            if (meta?.type === 'contracts') {
+              if (meta.symbol) availableMarketsRef.current.delete(meta.symbol);
+              if (!meta.symbol || meta.symbol === symbolRef.current) setAvailableContracts([]);
+            }
             if (meta?.type === 'portfolio') setReconciling(false);
           }
           return;
@@ -258,12 +264,18 @@ export default function ClassicBotDashboard() {
         }
         if (msg.msg_type === 'contracts_for' && meta?.type === 'contracts') {
           metaRef.current.delete(req);
+          const market = String(meta.symbol || '');
           const available = msg.contracts_for?.available || [];
           const contractTypes = available.map((item: any) => String(item.contract_type || '')).filter(Boolean);
-          setAvailableContracts(contractTypes);
-          setStatus(contractTypes.includes('DIGITOVER') ? 'Digit Over 3 is available. Only a fresh live digit 2 triggers entries.' : 'Digit Over 3 is not available for this market. No trades will be placed.');
+          if (contractTypes.includes('DIGITOVER')) availableMarketsRef.current.add(market);
+          else availableMarketsRef.current.delete(market);
+          if (market === symbolRef.current) setAvailableContracts(contractTypes);
+          setStatus('Background market scan ready: ' + availableMarketsRef.current.size + '/' + MARKETS.length + ' indices support Digit Over 3.');
         }
-        if (msg.msg_type === 'history' && msg.history && Array.isArray(msg.history.prices) && Array.isArray(msg.history.times)) {
+        if (msg.msg_type === 'history' && msg.history && Array.isArray(msg.history.prices) && Array.isArray(msg.history.times) && meta?.type === 'history') {
+          metaRef.current.delete(req);
+          const market = String(meta.symbol || '');
+          if (!MARKETS.includes(market as typeof MARKETS[number])) return;
           const prices = msg.history.prices;
           const times = msg.history.times;
           const inferredPip = Math.max(0, ...prices.map((value: unknown) => {
@@ -271,7 +283,6 @@ export default function ClassicBotDashboard() {
             return raw.includes('.') ? raw.split('.')[1].length : 0;
           }));
           const pip = resolveTickPipSize(msg.history.pip_size ?? msg.pip_size, inferredPip) ?? inferredPip;
-          marketPipSizeRef.current = pip;
           const seeded = prices.map((value: unknown, index: number) => ({
             digit: recognizeLastDigit(Number(value), pip),
             epoch: Number(times[index]),
@@ -279,50 +290,45 @@ export default function ClassicBotDashboard() {
             item.digit !== null && Number.isInteger(item.epoch)
           );
           if (seeded.length) {
-            digitHistoryRef.current = seeded.slice(-2000).map((item: { digit: number | null }) => Number(item.digit));
-            digitEnginesRef.current.seed(seeded.map((item: { digit: number | null; epoch: number }) => ({ digit: Number(item.digit), epoch: item.epoch })));
-            lastEpochRef.current = Math.max(...seeded.map((item: { epoch: number }) => item.epoch));
-            setStatus('Loaded ' + seeded.length + ' timestamped historical ticks for the Over 3 trigger model. Live ticks are being checked.');
+            marketScannerRef.current.seed(market, seeded.map((item: { digit: number | null; epoch: number }) => ({ digit: Number(item.digit), epoch: item.epoch })), pip);
+            setStatus('Loaded ' + seeded.length + ' historical ticks for ' + market + '. Background scanning all ' + MARKETS.length + ' indices.');
           }
         }
-        if (msg.msg_type === 'tick' && msg.tick?.symbol === symbolRef.current) {
+        if (msg.msg_type === 'tick' && msg.tick?.symbol) {
+          const market = String(msg.tick.symbol);
+          if (!MARKETS.includes(market as typeof MARKETS[number])) return;
           const price = Number(msg.tick.quote);
-          const pipSize = resolveTickPipSize(msg.tick.pip_size, marketPipSizeRef.current);
-          if (pipSize === null) {
-            setStatus('Waiting for Deriv market precision. No digit prediction or trade will be generated until tick precision is verified.');
-            return;
-          }
           const epoch = Number(msg.tick.epoch);
           if (!Number.isInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 5) return;
-          const processedTick = digitEnginesRef.current.processTick(price, pipSize, epoch);
+          const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch);
           const digit = processedTick?.digit ?? null;
           if (digit === null) return;
-          latestTickEpochRef.current = epoch;
-          latestTickDigitRef.current = digit;
-          digitHistoryRef.current = [...digitHistoryRef.current, digit].slice(-2000);
+          const snapshot = marketScannerRef.current.snapshot(market);
+          latestTickEpochRef.current = snapshot.epoch;
+          latestTickDigitRef.current = snapshot.digit;
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
-          if (lastEpochRef.current === epoch) return;
-          lastEpochRef.current = epoch;
-          setStatus('AI SEARCHING LIVE SIGNAL · latest Deriv digit ' + digit + ' checked against the entry trigger 2. No signal is invented; entry waits for a qualified live tick.');
+          if (!availableMarketsRef.current.has(market)) return;
           if (!isOver3TriggerDigit(digit) || !processedTick?.triggerReady) return;
           const executionSignal = createOver3ExecutionSignal(digit, epoch);
           if (executionSignal === null) return;
           const prediction = executionSignal.target;
           const signalCreatedAt = Date.now();
-          if (!sniperTimingRef.current.arm({ symbol: symbolRef.current, target: prediction, digit, epoch, createdAt: signalCreatedAt })) return;
+          if (!sniperTimingRef.current.arm({ symbol: market, target: prediction, digit, epoch, createdAt: signalCreatedAt })) return;
           pendingSignalRef.current = executionSignal;
+          pendingMarketRef.current = market;
           pendingTargetRef.current = prediction;
           predictedDigitRef.current = prediction;
+          lastExecutedTickEpochRef.current = Number(localStorage.getItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':last-tick:' + market)) || null;
           setAiPrediction(prediction);
           const contractType = 'DIGITOVER';
-          setStatus('Live last digit 2 qualifies. Requesting a fresh one-tick Digit Over 3 quote.');
+          setStatus('Fresh digit 2 detected on ' + market + '. Requesting a 2-tick Digit Over 3 quote.');
           setStageSafe('proposal');
-          const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(prediction), currency: currencyRef.current, duration: 1, duration_unit: 't', underlying_symbol: symbolRef.current };
+          const proposalPayload: Record<string, unknown> = { proposal: 1, amount: Number(stakeRef.current), basis: 'stake', contract_type: contractType, barrier: String(prediction), currency: currencyRef.current, duration: 2, duration_unit: 't', underlying_symbol: market };
           const requestedAt = Date.now();
-          const proposalReq = send(proposalPayload, { type: 'proposal', target: prediction, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit });
-          if (proposalReq === null) { pendingSignalRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a Digit Over 3 quote. No purchase was sent.'); return; }
+          const proposalReq = send(proposalPayload, { type: 'proposal', symbol: market, target: prediction, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit });
+          if (proposalReq === null) { pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a 2-tick Digit Over 3 quote. No purchase was sent.'); return; }
           stopActionTimer();
-          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; waiting for the next fresh live tick.'); } }, 2500);
+          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; scanning all indices for another fresh digit 2.'); } }, 2500);
         }
         if (msg.msg_type === 'proposal' && meta?.type === 'proposal') {
           metaRef.current.delete(req);
@@ -340,16 +346,18 @@ export default function ClassicBotDashboard() {
           // Deriv's proposal response does not guarantee a valid_to field for every
           // one-tick contract. Validate freshness from our request/response round trip.
           const signalDigit = Number(meta.signalDigit);
+          const signalMarket = String(meta.symbol || '');
+          const latestMarketTick = marketScannerRef.current.snapshot(signalMarket);
           const proposalValid = validateOver3Proposal({
             proposalId: proposal?.id,
             target,
             barrier: Number(proposal?.barrier ?? echo.barrier),
             contractType: String(echoedType || ''),
             symbol: String(echoedSymbol || ''),
-            expectedSymbol: symbolRef.current,
+            expectedSymbol: signalMarket,
             signalDigit,
-            latestDigit: latestTickDigitRef.current,
-            latestEpoch: latestTickEpochRef.current,
+            latestDigit: latestMarketTick.digit,
+            latestEpoch: latestMarketTick.epoch,
             signalEpoch: Number(meta.signalEpoch),
             responseAgeMs,
             ask,
@@ -359,12 +367,12 @@ export default function ClassicBotDashboard() {
             balance: balanceRef.current,
           });
           const timingDecision = sniperTimingRef.current.validateProposal({
-            symbol: symbolRef.current,
+            symbol: signalMarket,
             target,
             digit: signalDigit,
             epoch: Number(meta.signalEpoch),
-            latestDigit: latestTickDigitRef.current,
-            latestEpoch: latestTickEpochRef.current,
+            latestDigit: latestMarketTick.digit,
+            latestEpoch: latestMarketTick.epoch,
             requestedAt,
             nowMs: Date.now(),
           });
@@ -372,6 +380,7 @@ export default function ClassicBotDashboard() {
           if (!runningRef.current || stageRef.current !== 'proposal') {
             pendingTargetRef.current = null;
             pendingSignalRef.current = null;
+            pendingMarketRef.current = null;
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('idle');
@@ -381,6 +390,7 @@ export default function ClassicBotDashboard() {
           if (!valid) {
             pendingTargetRef.current = null;
             pendingSignalRef.current = null;
+            pendingMarketRef.current = null;
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
@@ -388,15 +398,18 @@ export default function ClassicBotDashboard() {
             return;
           }
           const finalSignal = pendingSignalRef.current;
+          const finalMarket = String(meta.symbol || '');
+          const finalMarketTick = marketScannerRef.current.snapshot(finalMarket);
           const finalPurchaseGuard = finalSignal !== null && finalSignal.target === target && canExecuteOver3Purchase({
             signal: finalSignal,
-            latestDigit: latestTickDigitRef.current,
-            latestEpoch: latestTickEpochRef.current,
+            latestDigit: finalMarketTick.digit,
+            latestEpoch: finalMarketTick.epoch,
             lastExecutedEpoch: lastExecutedTickEpochRef.current,
           });
           if (!finalPurchaseGuard) {
             pendingTargetRef.current = null;
             pendingSignalRef.current = null;
+            pendingMarketRef.current = null;
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
@@ -408,11 +421,11 @@ export default function ClassicBotDashboard() {
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.setItem(lockKey + ':pending', '1');
           lastExecutedTickEpochRef.current = Number(meta.signalEpoch);
-          localStorage.setItem(lockKey + ':last-tick:' + symbolRef.current, String(meta.signalEpoch));
-          const buyReq = send({ buy: proposal.id, price: ask }, { type: 'buy', target, contractType: 'DIGITOVER', signalEpoch: meta.signalEpoch, signalDigit });
+          localStorage.setItem(lockKey + ':last-tick:' + finalMarket, String(meta.signalEpoch));
+          const buyReq = send({ buy: proposal.id, price: ask }, { type: 'buy', symbol: finalMarket, target, contractType: 'DIGITOVER', signalEpoch: meta.signalEpoch, signalDigit });
           if (buyReq === null) {
             lastExecutedTickEpochRef.current = null;
-            localStorage.removeItem(lockKey + ':last-tick:' + symbolRef.current);
+            localStorage.removeItem(lockKey + ':last-tick:' + finalMarket);
             localStorage.removeItem(lockKey + ':pending');
             pause('Could not send the BUY request. No automatic retry was attempted.');
             return;
@@ -429,8 +442,9 @@ export default function ClassicBotDashboard() {
           const id = Number(msg.buy?.contract_id);
           const confirmedTarget = Number(meta.target);
           const confirmedDigit = Number(meta.signalDigit);
+          const confirmedMarket = String(meta.symbol || '');
           const sniperPurchaseValid = sniperTimingRef.current.validatePurchase({
-            symbol: symbolRef.current,
+            symbol: confirmedMarket,
             target: confirmedTarget,
             digit: confirmedDigit,
             epoch: Number(meta.signalEpoch),
@@ -450,14 +464,15 @@ export default function ClassicBotDashboard() {
             return;
           }
           pendingSignalRef.current = null;
+          pendingMarketRef.current = null;
           sniperTimingRef.current.clear();
           activeContractRef.current = String(id);
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.removeItem(lockKey + ':pending');
           localStorage.setItem(lockKey + ':open', String(id));
-          setTrades(old => [{ id: String(id), target: Number(meta.target), contractType: meta.contractType || 'DIGITOVER', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN' as const, time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
+          setTrades(old => [{ id: String(id), symbol: confirmedMarket, target: Number(meta.target), contractType: meta.contractType || 'DIGITOVER', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN' as const, time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
           setStageSafe('contract');
-          setStatus('Digit Over 3 barrier 3 purchased and confirmed. Monitoring settlement.');
+          setStatus('Digit Over 3 barrier 3 · 2-tick contract purchased on ' + confirmedMarket + '. Monitoring settlement.');
           const monitorReq = send({ proposal_open_contract: 1, contract_id: id, subscribe: 1 }, { type: 'monitor' });
           if (monitorReq === null) {
             uncertainRef.current = true;
@@ -498,6 +513,7 @@ export default function ClassicBotDashboard() {
           const id = activeContractRef.current;
           activeContractRef.current = null;
           pendingSignalRef.current = null;
+          pendingMarketRef.current = null;
           sniperTimingRef.current.clear();
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.removeItem(lockKey + ':open');
@@ -596,7 +612,7 @@ export default function ClassicBotDashboard() {
     setSettingsOpen(false);
     const amount = Number(stake);
     if (!connected || !account) { setStatus('Connect your Deriv account in Settings to start trading.'); return; }
-    if (!availableContracts.includes('DIGITOVER')) { setStatus('Digit Over 3 is not currently available for this market. Choose another volatility index in Settings.'); return; }
+    if (availableMarketsRef.current.size === 0) { setStatus('Waiting for Digit Over 3 availability checks across all 13 volatility indices. No trade will be sent until a market qualifies.'); return; }
     if (!Number.isFinite(amount) || amount < 0.35) { setStatus('Set a stake of at least 0.35 ' + currency + ' in Settings.'); return; }
     if (balance !== null && amount > balance) { setStatus('Your selected stake is higher than the available account balance. Adjust it in Settings.'); return; }
     if (uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) {
@@ -624,7 +640,7 @@ export default function ClassicBotDashboard() {
     predictedDigitRef.current = null;
     pendingTargetRef.current = null;
     setAiPrediction(null);
-    setStatus('AI SEARCHING LIVE SIGNAL · processing incoming Deriv ticks for a qualified digit-2 entry.');
+    setStatus('SCANNING ALL 13 VOLATILITY INDICES · waiting for a fresh digit-2 entry to place a 2-tick Digit Over 3 trade.');
   };
 
   const stop = () => pause('Session paused. No new trade will be started; any confirmed contract will still be monitored.');
@@ -640,27 +656,11 @@ export default function ClassicBotDashboard() {
 
   const changeMarket = (next: string) => {
     if (runningRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
-    const ws = socketRef.current;
-    if (ws?.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ forget_all: 'ticks' }));
-      ws.send(JSON.stringify({ ticks: next, subscribe: 1 }));
-      send({ ticks_history: next, count: 500, end: 'latest', style: 'ticks' });
-      send({ contracts_for: next }, { type: 'contracts' });
-    }
-    setAvailableContracts([]);
-    digitHistoryRef.current = [];
-    digitEnginesRef.current.reset();
-    marketPipSizeRef.current = null;
-    lastEpochRef.current = null;
-    latestTickEpochRef.current = null;
-    latestTickDigitRef.current = null;
-    pendingSignalRef.current = null;
-    sniperTimingRef.current.clear();
-    const nextLastExecutedTick = Number(localStorage.getItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':last-tick:' + next));
-    lastExecutedTickEpochRef.current = Number.isSafeInteger(nextLastExecutedTick) && nextLastExecutedTick > 0 ? nextLastExecutedTick : null;
+    if (socketRef.current?.readyState !== WebSocket.OPEN) { setStatus('Connect Deriv before changing the preferred market.'); return; }
     setSymbol(next);
     symbolRef.current = next;
-    setStatus('Market changed. Verifying Digit Over 3 availability.');
+    setAvailableContracts(availableMarketsRef.current.has(next) ? ['DIGITOVER'] : []);
+    setStatus('Preferred market updated. All ' + MARKETS.length + ' volatility indices continue scanning in the background.');
   };
 
   useEffect(() => {
@@ -696,7 +696,7 @@ export default function ClassicBotDashboard() {
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
 <div className="classic-bot__readout"><div><span>Market:</span><strong>{symbol.replace('R_','Volatility ')+' Index'}</strong></div><div><span>Trade Type:</span><strong>Digit Over 3</strong></div><div><span>Over 3 Barrier:</span><strong>{prediction===null?(running?'SEARCHING...':'—'):'OVER 3'}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
-<div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked||!availableContracts.includes('DIGITOVER')}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
+<div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
 {error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
 </>}
 {settingsOpen&&<div className="classic-bot__settings-backdrop"><section className="classic-bot__settings-dialog"><header><h2>SETTINGS</h2><button onClick={()=>setSettingsOpen(false)}>×</button></header><label>MARKET<select value={symbol} disabled={controlsLocked} onChange={e=>changeMarket(e.target.value)}>{MARKETS.map(item=><option key={item} value={item}>{item.replace('R_','Volatility ')+' Index'}</option>)}</select></label><label>STAKE AMOUNT ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={e=>setStake(e.target.value)}/><small>Minimum stake: 0.35 {currency}</small></label><label>TAKE PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={takeProfit} disabled={controlsLocked} onChange={e=>setTakeProfit(e.target.value)}/><small>Stop the bot when session profit reaches {Number(takeProfit)>0?money(Number(takeProfit),currency):'a valid target'}.</small></label><label>LOSS RECOVERY<select value={recoveryEnabled ? 'on' : 'off'} disabled={controlsLocked} onChange={e=>setRecoveryEnabled(e.target.value === 'on')}><option value="on">ON · wait 1.5 seconds after a loss</option><option value="off">OFF · resume scanning immediately</option></select></label><label>ACCOUNT<select value={accountMode} disabled={running||connecting||connected} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>{!connected?<button className="classic-bot__connect" onClick={()=>{reconnectAttemptsRef.current=0;if(reconnectTimerRef.current!==null)window.clearTimeout(reconnectTimerRef.current);reconnectTimerRef.current=null;void connect();}} disabled={connecting}>{connecting?'CONNECTING…':'CONNECT DERIV'}</button>:<p>● CONNECTED · {account?.account_id}</p>}<button className="classic-bot__save" onClick={()=>{setSettingsOpen(false);setError('');}}>SAVE SETTINGS</button></section></div>}
