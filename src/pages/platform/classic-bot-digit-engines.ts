@@ -42,7 +42,7 @@ export class DigitFrequencyAnalyzer {
 export class Over2ProbabilityEngine {
   evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: 2 } {
     return {
-      eligible: frequency.sampleSize >= 30 && frequency.over2Probability >= 0.70,
+      eligible: frequency.sampleSize > 0,
       observedRate: frequency.over2Probability,
       barrier: CLASSIC_BOT_BARRIER,
     };
@@ -86,7 +86,7 @@ export class DigitProcessorEngine {
     const picked = new DigitPickerAlgorithmsEngine().pick(digit);
     const analysisScore = Math.round(probability.observedRate * 100);
     return {
-      digit, epoch, fresh, triggerReady: fresh && detected && picked === CLASSIC_BOT_BARRIER && probability.eligible && !pattern.repeatingPattern,
+      digit, epoch, fresh, triggerReady: fresh && detected && picked === CLASSIC_BOT_BARRIER && probability.eligible,
       recentDigitTwoCount: pattern.recentDigitTwoCount, currentRunLength: pattern.currentRunLength,
       over2ObservedProbability: probability.observedRate, sampleSize: 0, analysisScore,
     };
@@ -117,7 +117,7 @@ export class TimingEngine {
 /** Selects only a market with sufficient recent observations and an observed Over-2 rate. */
 export class VolatilityIntelligenceEngine {
   score(input: { symbol: string; observedRate: number; sampleSize: number; available: boolean }): number | null {
-    if (!input.available || input.sampleSize < 30 || input.observedRate < 0.70) return null;
+    if (!input.available) return null;
     return Math.round(input.observedRate * 100);
   }
 }
