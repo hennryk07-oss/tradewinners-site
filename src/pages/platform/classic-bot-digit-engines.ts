@@ -93,6 +93,51 @@ export class DigitProcessorEngine {
   }
 }
 
+/** Immutable barrier guard used by every background strategy component. */
+export class SniperBarrierEngine {
+  readonly contractType = 'DIGITOVER' as const;
+  readonly barrier = CLASSIC_BOT_BARRIER;
+  validate(contractType: unknown, barrier: unknown): boolean {
+    return contractType === this.contractType && Number(barrier) === this.barrier;
+  }
+}
+
+/** Rejects stale or out-of-order ticks before timing can arm a signal. */
+export class TimingEngine {
+  isFresh(epoch: number, nowSeconds = Date.now() / 1000, maxAgeSeconds = 5): boolean {
+    return Number.isSafeInteger(epoch) && epoch > 0 && Math.abs(nowSeconds - epoch) <= maxAgeSeconds;
+  }
+}
+
+/** Selects only a market with sufficient recent observations and an observed Over-2 rate. */
+export class VolatilityIntelligenceEngine {
+  score(input: { symbol: string; observedRate: number; sampleSize: number; available: boolean }): number | null {
+    if (!input.available || input.sampleSize < 30 || input.observedRate < 0.70) return null;
+    return Math.round(input.observedRate * 100);
+  }
+}
+
+/** Payout gate: a quote is eligible only when its payout exceeds its stake. */
+export class PayoutOptimizationEngine {
+  accepts(ask: number, payout: number): boolean {
+    return Number.isFinite(ask) && ask > 0 && Number.isFinite(payout) && payout > ask;
+  }
+}
+
+/** Conservative session controls; the dashboard's existing five-trade cap remains in force. */
+export class RiskProtectionEngine {
+  readonly maxTradesPerSession = 5;
+  readonly maxConsecutiveLosses = 2;
+  canStart(stake: number, balance: number | null): boolean {
+    return Number.isFinite(stake) && stake >= 0.35 && (balance === null || stake <= balance);
+  }
+  canContinue(input: { settledTrades: number; consecutiveLosses: number; sessionNet: number; stake: number }): boolean {
+    return input.settledTrades < this.maxTradesPerSession &&
+      input.consecutiveLosses < this.maxConsecutiveLosses &&
+      input.sessionNet > -(input.stake * 3);
+  }
+}
+
 export class AiPredictionEngine {
   analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 2; confidence: number | null } {
     return { eligible: tick.triggerReady && tick.digit === 1, contractBarrier: CLASSIC_BOT_BARRIER, confidence: tick.sampleSize >= 30 ? tick.over2ObservedProbability : null };
