@@ -42,7 +42,7 @@ export class ClassicBotMultiMarketScanner {
     state.pipSize = pipSize;
     state.engines.seed(items);
     if (items.length) {
-      const latest = items[items.length - 1];
+      const latest = items.reduce((current, item) => item.epoch > current.epoch ? item : current);
       state.latestDigit = latest.digit;
       state.latestEpoch = latest.epoch;
     }
