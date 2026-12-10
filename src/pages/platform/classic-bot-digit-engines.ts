@@ -39,7 +39,7 @@ export class DigitFetchingEngine {
   reset(): void { this.latestEpoch = null; this.history = []; }
 }
 
-/** Tracks repetitions and recent digit-2 frequency as context, not as a claimed edge. */
+/** Tracks repetitions and recent digit-1 frequency as context, not as a claimed edge. */
 export class RepetitionPatternsEngine {
   private history: number[] = [];
 
@@ -49,19 +49,19 @@ export class RepetitionPatternsEngine {
     const recent = this.history.slice(-20);
     let run = 0;
     for (let i = this.history.length - 1; i >= 0 && this.history[i] === digit; i--) run++;
-    return { recentDigitTwoCount: recent.filter(value => value === 2).length, currentRunLength: run };
+    return { recentDigitTwoCount: recent.filter(value => value === 1).length, currentRunLength: run };
   }
 
   seed(history: number[]): void { this.history = history.slice(-2000); }
   reset(): void { this.history = []; }
 }
 
-/** Detects only fresh digit-2 events and prevents reuse of the same tick. */
+/** Detects only fresh digit-1 events and prevents reuse of the same tick. */
 export class DigitDetectionEngine {
   private lastTriggerEpoch: number | null = null;
 
   detect(digit: number, epoch: number, fresh: boolean): boolean {
-    if (!fresh || digit !== 2 || epoch === this.lastTriggerEpoch) return false;
+    if (!fresh || digit !== 1 || epoch === this.lastTriggerEpoch) return false;
     this.lastTriggerEpoch = epoch;
     return true;
   }
@@ -69,9 +69,9 @@ export class DigitDetectionEngine {
   reset(): void { this.lastTriggerEpoch = null; }
 }
 
-/** The picker is deliberately constrained to the user's fixed digit-2 trigger. */
+/** The picker is deliberately constrained to the user's fixed digit-1 trigger. */
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 2 | null { return digit === 2 ? 2 : null; }
+  pick(digit: number): 2 | null { return digit === 1 ? 2 : null; }
 }
 
 /** Validates and packages each recognized live tick for the execution pipeline. */
@@ -90,8 +90,8 @@ export class DigitProcessorEngine {
 
 /** Reports trigger eligibility only; it does not fabricate a probability for random digits. */
 export class AiPredictionEngine {
-  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 3; confidence: null } {
-    return { eligible: tick.triggerReady && tick.digit === 2, contractBarrier: 3, confidence: null };
+  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 2; confidence: null } {
+    return { eligible: tick.triggerReady && tick.digit === 1, contractBarrier: 2, confidence: null };
   }
 }
 
