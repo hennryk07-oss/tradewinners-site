@@ -12,9 +12,9 @@ export function isValidLastDigit(digit: number | null | undefined): digit is num
   return typeof digit === 'number' && Number.isInteger(digit) && digit >= 0 && digit <= 9;
 }
 
-/** Any fresh recognized last digit may trigger analysis; no fixed entry-confirmation digit is used. */
+/** Classic Bot sniper entry filter: only fresh last digits 3 through 9 qualify. */
 export function isOver2TriggerDigit(digit: number | null | undefined): digit is number {
-  return isValidLastDigit(digit);
+  return isValidLastDigit(digit) && digit >= 3 && digit <= 9;
 }
 
 /** Prefer Deriv's authoritative pip_size; fall back only to cached market-history precision. */
