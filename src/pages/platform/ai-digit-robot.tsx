@@ -49,6 +49,8 @@ export default function AiDigitRobot(){
  const [accountMode,setAccountMode]=useState<'demo'|'real'>('demo');
  const [account,setAccount]=useState<DerivAccount|null>(null);
  const [connected,setConnected]=useState(false);
+ const [feedStatus,setFeedStatus]=useState('Connecting to Deriv market feed…');
+ const [feedTickAt,setFeedTickAt]=useState<number|null>(null);
  const [connecting,setConnecting]=useState(false);
  const [balance,setBalance]=useState<number|null>(null);
  const [currency,setCurrency]=useState('USD');
@@ -72,6 +74,10 @@ export default function AiDigitRobot(){
  const [lastResult,setLastResult]=useState<'WIN'|'LOSS'|null>(null);
  const lossStreakRef=useRef(0);
  const publicSocket=useRef<WebSocket|null>(null);
+ const publicReconnectTimer=useRef<number|null>(null);
+ const publicPingTimer=useRef<number|null>(null);
+ const publicRetryCount=useRef(0);
+ const tradePingTimer=useRef<number|null>(null);
  const tradeSocket=useRef<WebSocket|null>(null);
  const accountRef=useRef<DerivAccount|null>(null);
  const requestIdRef=useRef(0);
@@ -112,13 +118,56 @@ export default function AiDigitRobot(){
  const stop=(message:string)=>{runningRef.current=false;setRunning(false);setStatus(message);if(stageRef.current==='proposal')setStageSafe('idle');};
 
  useEffect(()=>{
-  const ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id='+encodeURIComponent(APP_ID));
-  publicSocket.current=ws;
-  ws.onopen=()=>{MARKETS.forEach(symbol=>ws.send(JSON.stringify({ticks:symbol,subscribe:1})));setStatus('Public Deriv feed connected · all 13 indices streaming. Connect your account to trade.');};
-  ws.onmessage=event=>{try{const msg=JSON.parse(String(event.data));if(msg.msg_type!=='tick'||!msg.tick)return;const symbol=String(msg.tick.symbol||'');if(!MARKETS.includes(symbol))return;const quote=Number(msg.tick.quote),epoch=Number(msg.tick.epoch),pip=Number(msg.tick.pip_size);if(!Number.isFinite(quote)||!Number.isFinite(epoch)||!Number.isInteger(pip)||pip<0||pip>10)return;const tick={quote,epoch,pip,digit:digitOf(quote,pip)};setMarkets(old=>({...old,[symbol]:{quote,pip,connected:true,history:[...(old[symbol]?.history||[]),tick].slice(-1000)}}));}catch{/* Ignore malformed feed messages. */}};
-  ws.onerror=()=>setStatus('Public market feed interrupted · waiting for Deriv.');
-  ws.onclose=()=>{setStatus('Public market feed disconnected. Refresh to reconnect.');stop('Market feed disconnected · trading paused.');};
-  return()=>{runningRef.current=false;if(buyTimerRef.current!==null)window.clearTimeout(buyTimerRef.current);if(settlementTimerRef.current!==null)window.clearTimeout(settlementTimerRef.current);ws.close();publicSocket.current=null;tradeSocket.current?.close();tradeSocket.current=null;};
+  let disposed=false;
+  const connectPublicFeed=()=>{
+   if(disposed)return;
+   setFeedStatus(publicRetryCount.current?'Reconnecting to Deriv market feed…':'Connecting to Deriv market feed…');
+   const ws=new WebSocket('wss://ws.derivws.com/websockets/v3?app_id='+encodeURIComponent(APP_ID));
+   publicSocket.current=ws;
+   ws.onopen=()=>{
+    if(disposed||publicSocket.current!==ws)return;
+    publicRetryCount.current=0;
+    setFeedStatus('Connected · subscribing to all 13 Deriv volatility indices');
+    MARKETS.forEach(symbol=>ws.send(JSON.stringify({ticks:symbol,subscribe:1})));
+    if(publicPingTimer.current!==null)window.clearInterval(publicPingTimer.current);
+    publicPingTimer.current=window.setInterval(()=>{if(ws.readyState===WebSocket.OPEN){try{ws.send(JSON.stringify({ping:1}));}catch{/* close handler reconnects */}}},25000);
+   };
+   ws.onmessage=event=>{
+    if(publicSocket.current!==ws)return;
+    try{
+     const msg=JSON.parse(String(event.data));
+     if(msg.msg_type!=='tick'||!msg.tick)return;
+     const symbol=String(msg.tick.symbol||'');if(!MARKETS.includes(symbol))return;
+     const quote=Number(msg.tick.quote),epoch=Number(msg.tick.epoch),reportedPip=Number(msg.tick.pip_size);
+     const pip=Number.isInteger(reportedPip)&&reportedPip>=0&&reportedPip<=10?reportedPip:Math.max(0,Math.min(10,(String(msg.tick.quote).split('.')[1]||'').length));
+     if(!Number.isFinite(quote)||!Number.isFinite(epoch))return;
+     const tick={quote,epoch,pip,digit:digitOf(quote,pip)};
+     setMarkets(old=>({...old,[symbol]:{quote,pip,connected:true,history:[...(old[symbol]?.history||[]),tick].slice(-1000)}}));
+     setFeedTickAt(Date.now());setFeedStatus('Live · receiving Deriv ticks across subscribed indices');
+    }catch{/* Ignore malformed feed messages without terminating the stream. */}
+   };
+   ws.onerror=()=>{if(publicSocket.current===ws)setFeedStatus('Deriv market feed error · reconnecting');};
+   ws.onclose=()=>{
+    if(publicSocket.current!==ws||disposed)return;
+    publicSocket.current=null;
+    if(publicPingTimer.current!==null){window.clearInterval(publicPingTimer.current);publicPingTimer.current=null;}
+    setMarkets(old=>Object.fromEntries(Object.entries(old).map(([key,value])=>[key,{...value,connected:false}])));
+    publicRetryCount.current+=1;const delay=Math.min(30000,1000*Math.pow(2,Math.min(publicRetryCount.current-1,5)));
+    setFeedStatus('Disconnected · retrying in '+Math.ceil(delay/1000)+'s');
+    if(runningRef.current)stop('Deriv market feed disconnected · trading paused until live ticks return.');
+    publicReconnectTimer.current=window.setTimeout(connectPublicFeed,delay);
+   };
+  };
+  connectPublicFeed();
+  return()=>{
+   disposed=true;
+   if(publicReconnectTimer.current!==null)window.clearTimeout(publicReconnectTimer.current);
+   if(publicPingTimer.current!==null)window.clearInterval(publicPingTimer.current);
+   if(tradePingTimer.current!==null)window.clearInterval(tradePingTimer.current);
+   if(buyTimerRef.current!==null)window.clearTimeout(buyTimerRef.current);
+   if(settlementTimerRef.current!==null)window.clearTimeout(settlementTimerRef.current);
+   publicSocket.current?.close();publicSocket.current=null;tradeSocket.current?.close();tradeSocket.current=null;
+  };
  },[]);
 
  const connect=useCallback(async()=>{
@@ -135,7 +184,7 @@ export default function AiDigitRobot(){
    const ws=new WebSocket(url);tradeSocket.current=ws;accountRef.current=selectedAccount;setAccount(selectedAccount);
    const lockKey='seven7-ai-digit-robot:'+selectedAccount.account_id;
    try{uncertainRef.current=localStorage.getItem(lockKey+':uncertain')==='1'||localStorage.getItem(lockKey+':pending-buy')==='1'||!!localStorage.getItem(lockKey+':open-contract');}catch{uncertainRef.current=false;}
-   ws.onopen=()=>{if(tradeSocket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Authenticated Deriv '+selectedAccount.account_type.toUpperCase()+' account connected · loading balance and market contracts.');send({balance:1,subscribe:1});send({contracts_for:settingsRef.current.market});};
+   ws.onopen=()=>{if(tradeSocket.current!==ws)return;setConnected(true);setConnecting(false);setStatus('Authenticated Deriv '+selectedAccount.account_type.toUpperCase()+' account connected · loading balance and market contracts.');send({balance:1,subscribe:1});send({contracts_for:settingsRef.current.market});if(tradePingTimer.current!==null)window.clearInterval(tradePingTimer.current);tradePingTimer.current=window.setInterval(()=>{if(tradeSocket.current===ws&&ws.readyState===WebSocket.OPEN){try{ws.send(JSON.stringify({ping:1}));}catch{/* close handler reconnects */}}},25000);};
    ws.onmessage=event=>{
     if(tradeSocket.current!==ws)return;
     let msg:any;try{msg=JSON.parse(String(event.data));}catch{return;}
@@ -207,7 +256,7 @@ export default function AiDigitRobot(){
     }
    };
    ws.onerror=()=>{setConnected(false);if(stageRef.current==='buy'||activeTradeRef.current){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('Deriv connection failed during an order or open contract · trading locked.');}else stop('Deriv connection error · trading paused.');setError('Reconnect only after checking Deriv contract history.');};
-   ws.onclose=()=>{if(tradeSocket.current!==ws)return;setConnected(false);setConnecting(false);if(stageRef.current==='buy'||activeTradeRef.current){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('Connection closed during an order or open contract · trading locked.');}else stop('Deriv connection closed · trading paused.');};
+   ws.onclose=()=>{if(tradeSocket.current!==ws)return;if(tradePingTimer.current!==null){window.clearInterval(tradePingTimer.current);tradePingTimer.current=null;}setConnected(false);setConnecting(false);if(stageRef.current==='buy'||activeTradeRef.current){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('Connection closed during an order or open contract · trading locked.');}else stop('Deriv connection closed · trading paused.');};
   }catch(cause){setConnecting(false);setError(cause instanceof Error?cause.message:'Could not connect to Deriv.');}
  },[connected,connecting,send]);
 
@@ -273,8 +322,9 @@ export default function AiDigitRobot(){
   </header>
   <div className="s7-air__layout">
    <section className="s7-air__main">
-    <div className="s7-air__topline"><div><strong>AI DIGIT TRADING ROBOT</strong><span>Independent live trading workspace</span></div><div className="s7-air__status"><i/> {connected?'DERIV ACCOUNT CONNECTED':selected.connected?'MARKET LIVE':'CONNECTING'}</div></div>
-    <section className="s7-air__account">
+    <div className="s7-air__topline"><div><strong>AI DIGIT TRADING ROBOT</strong><span>Independent live trading workspace</span></div><div className="s7-air__status"><i/> {connected?'DERIV ACCOUNT CONNECTED':feedStatus.startsWith('Live')?'MARKET FEED LIVE':feedStatus.startsWith('Disconnected')?'FEED RECONNECTING':'FEED CONNECTING'}</div></div>
+    <section className="s7-air__system-feed" aria-live="polite"><div><i className={feedStatus.startsWith('Live')?'is-live':''}/><span><b>DERIV SYSTEM FEED</b><small>{feedStatus}</small></span></div><strong>{MARKETS.filter(symbol=>markets[symbol]?.connected).length}/13 INDICES LIVE</strong><small>{feedTickAt?'Last tick '+new Date(feedTickAt).toLocaleTimeString():'Waiting for first tick'}</small></section>
+   <section className="s7-air__account">
      <div><small>DERIV {account?.account_type?.toUpperCase()||accountMode.toUpperCase()} BALANCE</small><strong>{balance===null?'—':balance.toFixed(2)+' '+currency}</strong><span>{account?.account_id||'Connect an authorized Deriv account'}</span></div>
      <label>ACCOUNT<select value={accountMode} disabled={connected||connecting} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo</option><option value="real">Real</option></select></label>
      <button type="button" onClick={()=>void connect()} disabled={connected||connecting}>{connected?'CONNECTED':connecting?'CONNECTING…':'CONNECT DERIV'}</button>
