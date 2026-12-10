@@ -23,7 +23,7 @@ describe('Classic Bot Digit Over 2 sniper timing engine', () => {
 
   it('rejects invalid digits outside the 0–9 range', () => {
     const engine = new ClassicBotSniperTimingEngine();
-    expect(engine.arm({ ...signal, digit: 70 })).toBe(false);
+    expect(engine.arm({ ...signal, digit: 10 })).toBe(false);
   });
 
   it('rejects a newer tick, slow quote, and aged signal', () => {
