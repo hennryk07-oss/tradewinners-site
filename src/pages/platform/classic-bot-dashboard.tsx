@@ -50,7 +50,7 @@ export default function ClassicBotDashboard() {
   const [aiPrediction, setAiPrediction] = useState<number | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
   const [running, setRunning] = useState(false);
-  const [status, setStatus] = useState('Connect Deriv to prepare your Classic Bot session.');
+  const [, setStatus] = useState('Connect Deriv to prepare your Classic Bot session.');
   const [error, setError] = useState('');
   const [trades, setTrades] = useState<Trade[]>([]);
   const [sessionNet, setSessionNet] = useState(0);
@@ -349,7 +349,8 @@ export default function ClassicBotDashboard() {
           pendingTargetRef.current = barrier;
           predictedDigitRef.current = digit;
           lastExecutedTickEpochRef.current = Number(localStorage.getItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':last-tick:' + market)) || null;
-          setAiPrediction(digit);
+          // Keep the dashboard on Searching until the exact signal passes the live quote guards.
+          setAiPrediction(null);
           const contractType = CLASSIC_BOT_CONTRACT_TYPE;
           setStatus('Live Deriv analysis found qualifying digit ' + digit + ' on ' + market + '. Preparing the fixed DIGIT OVER 2 contract.');
           setStageSafe('proposal');
@@ -465,6 +466,7 @@ export default function ClassicBotDashboard() {
             return;
           }
           pendingProposalRef.current = proposal;
+          setAiPrediction(signalDigit);
           setStageSafe('buy');
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.setItem(lockKey + ':pending', '1');
@@ -742,8 +744,11 @@ export default function ClassicBotDashboard() {
 <div className="classic-bot__readout"><div><span>Market:</span><strong>{(lastTrade?.symbol || symbol).replace('R_','Volatility ')+' Index'}</strong></div><div><span>Prediction:</span><strong>{aiPrediction === null ? (running ? 'Searching...' : '—') : 'Digit ' + aiPrediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/5</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/5*100)+'%'}}/></div></div>
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
-<section className="classic-bot__ai-analysis" aria-live="polite"><header><span>LIVE DERIV AI ANALYSIS</span><strong>{stage === 'buy' ? 'Purchasing...' : aiPrediction !== null ? 'SIGNAL FOUND' : running ? 'SEARCHING...' : connected ? 'READY' : 'OFFLINE'}</strong></header><p>{aiPrediction !== null ? 'The live-tick analysis identified digit ' + aiPrediction + ' on ' + (lastTrade?.symbol || symbol) + '. The bot will execute only DIGITOVER with barrier 2.' : running ? 'Searching live Deriv volatility-index ticks. Analysing rolling digit frequency, observed Over 2 rate, repetition patterns, volatility and entry timing. No signal is fabricated and no trade is forced.' : connected ? 'Press START to analyse live Deriv market data and wait for a qualifying Over 2 signal.' : 'Connect Deriv to enable live market analysis.'}</p></section>
-{error&&<p className="classic-bot__error">{error}</p>}<p className="classic-bot__status">{status}</p><footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
+<section className={'classic-bot__ai-analysis '+(running && stage !== 'buy' && stage !== 'contract' ? 'is-scanning' : '')} aria-live="polite">
+<div className="classic-bot__scanner" aria-hidden="true"><i className="classic-bot__scanner-ring classic-bot__scanner-ring--clockwise"/><i className="classic-bot__scanner-ring classic-bot__scanner-ring--counter"/><i className="classic-bot__scanner-core">7</i><i className="classic-bot__scanner-spark">✦</i></div>
+<div className="classic-bot__scanner-copy"><strong>{stage === 'buy' || stage === 'contract' ? 'PURCHASING' : running ? 'AI ANALYZING' : connected ? 'AI READY' : 'CONNECT DERIV'}</strong><span>{stage === 'buy' || stage === 'contract' ? 'Signal confirmed · Over 2' : running ? 'Live market scan' : 'Awaiting start'}</span></div>
+</section>
+{error&&<p className="classic-bot__error">{error}</p>}<footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
 </>}
 {settingsOpen&&<div className="classic-bot__settings-backdrop"><section className="classic-bot__settings-dialog"><header><h2>SETTINGS</h2><button onClick={()=>setSettingsOpen(false)}>×</button></header><label>STAKE AMOUNT ({currency})<input type="number" min="0.35" step="0.01" value={stake} disabled={controlsLocked} onChange={e=>setStake(e.target.value)}/><small>Minimum stake: 0.35 {currency}</small></label><label>TAKE PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={takeProfit} disabled={controlsLocked} onChange={e=>setTakeProfit(e.target.value)}/><small>Stop the bot when session profit reaches {Number(takeProfit)>0?money(Number(takeProfit),currency):'a valid target'}.</small></label><label>LOSS RECOVERY<select value={recoveryEnabled ? 'on' : 'off'} disabled={controlsLocked} onChange={e=>setRecoveryEnabled(e.target.value === 'on')}><option value="on">ON · wait 1.5 seconds after a loss</option><option value="off">OFF · resume scanning immediately</option></select></label><label>ACCOUNT<select value={accountMode} disabled={running||connecting||connected} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>{!connected?<button className="classic-bot__connect" onClick={()=>{reconnectAttemptsRef.current=0;if(reconnectTimerRef.current!==null)window.clearTimeout(reconnectTimerRef.current);reconnectTimerRef.current=null;void connect();}} disabled={connecting}>{connecting?'CONNECTING…':'CONNECT DERIV'}</button>:<p>● CONNECTED · {account?.account_id}</p>}<button className="classic-bot__save" onClick={()=>{setSettingsOpen(false);setError('');}}>SAVE SETTINGS</button></section></div>}
 </section></main>;
