@@ -107,6 +107,11 @@ export class TimingEngine {
   isFresh(epoch: number, nowSeconds = Date.now() / 1000, maxAgeSeconds = 5): boolean {
     return Number.isSafeInteger(epoch) && epoch > 0 && Math.abs(nowSeconds - epoch) <= maxAgeSeconds;
   }
+  selectDuration(input: { observedRate: number; sampleSize: number; currentRunLength: number }): 1 | 2 | 3 {
+    if (input.sampleSize >= 80 && input.observedRate >= 0.88 && input.currentRunLength <= 2) return 1;
+    if (input.sampleSize >= 50 && input.observedRate >= 0.82) return 2;
+    return 3;
+  }
 }
 
 /** Selects only a market with sufficient recent observations and an observed Over-2 rate. */
