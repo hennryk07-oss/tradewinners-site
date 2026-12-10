@@ -477,6 +477,20 @@ export default function ClassicBotDashboard() {
             setStatus('Backend purchase guard rejected the request. No BUY was sent; continuing the market scan.');
             return;
           }
+          // Recheck immediately after the awaited backend guard. If the market
+          // advanced while authorization was in flight, discard this quote.
+          const purchaseTick = marketScannerRef.current.snapshot(finalMarket);
+          if (!finalSignal || !canExecuteOver2Purchase({
+            signal: finalSignal,
+            latestDigit: purchaseTick.digit,
+            latestEpoch: purchaseTick.epoch,
+            lastExecutedEpoch: lastExecutedTickEpochRef.current,
+          })) {
+            pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null;
+            sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
+            setStatus('Market changed before purchase confirmation. Stale quote discarded; waiting for a fresh signal.');
+            return;
+          }
           pendingProposalRef.current = proposal;
           setAiPrediction(signalDigit);
           setStageSafe('buy');
