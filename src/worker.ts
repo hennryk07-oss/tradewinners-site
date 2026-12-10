@@ -4,7 +4,7 @@ interface D1Database { prepare(sql: string): D1Statement }
 interface Env { DARAJA_ENV?: string; DARAJA_CONSUMER_KEY?: string; DARAJA_CONSUMER_SECRET?: string; DARAJA_SHORTCODE?: string; DARAJA_PASSKEY?: string; DARAJA_TRANSACTION_TYPE?: string; SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 import { hasSmartTraderAccess, smartTraderCustomerAccessApi } from './smart-trader/customer-access';
 import { checkInternalEngine, summarizePlatformHealth, type EngineHealthState } from './trading/platform-health';
-import { vipBotAccessApi, guardVipWorkspace, hasVipBotAccess } from './smart-trader/vip-bot-access';
+import { vipBotAccessApi, guardVipWorkspace } from './smart-trader/vip-bot-access';
 import { darajaLifetimeApi } from './payments/daraja-lifetime';
 import { classicBotContractGuardApi } from './trading/classic-bot-contract-guard';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
@@ -50,7 +50,6 @@ async function aiBotPythonBackgroundApi(request: Request, env: Env, url: URL): P
  if (url.pathname !== '/api/ai-bot/python-observe') return null;
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
  const body = await readJson(request, 12000);
  if (!body || typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) || !Array.isArray(body.ticks) || body.ticks.length < 1 || body.ticks.length > 30) {
   return json({ error: 'A market and 1–30 bounded live ticks are required.' }, 400);
@@ -79,7 +78,6 @@ async function pythonConnectionHealthApi(request: Request, env: Env, url: URL): 
  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
  const origin = request.headers.get('Origin');
  if (origin && origin !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required. Unlock SmartTrader first.' }, 401);
  const engineApiKey = env.TRADEWINNERS_ENGINE_API_KEY?.trim();
  if (!env.PYTHON_RISK_ENGINE_URL || !engineApiKey) return json({ connected: false, error: 'Python engine URL or API key is not configured.' }, 503);
  let healthUrl: URL;
@@ -122,7 +120,6 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python risk engine connection is not configured yet.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
@@ -193,7 +190,6 @@ async function pythonBrokerReconciliationApi(request: Request, env: Env, url: UR
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required.' }, 401);
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python risk engine connection is not configured yet.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
@@ -260,7 +256,6 @@ async function evenOddPythonAnalysisApi(request: Request, env: Env, url: URL): P
  if (url.pathname === '/api/even-odd/python-self-test') {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
   if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
-  if (!(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Customer or owner access required. Unlock SmartTrader first.' }, 401);
   const now = Math.floor(Date.now() / 1000);
   const ticks = Array.from({ length: 120 }, (_, index) => ({
    quote: 1000 + index * 0.01,
@@ -340,7 +335,6 @@ async function flashPythonShadowApi(request: Request, env: Env, url: URL): Promi
  if (url.pathname !== '/api/flash-ai/python-shadow') return null;
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
- if (!(await hasVipBotAccess(request, env, 'flash-ai')) && !(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env)))) return json({ error: 'Flash AI VIP access required.' }, 401);
  const body = await readJson(request, 80000);
  if (!body || body.strategy_id !== 'flash-ai-under7' ||
      !['demo', 'real'].includes(String(body.account_type)) ||
@@ -465,7 +459,6 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
  const origin = request.headers.get('Origin');
  if (origin && origin !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
  if (!env.TRADING_DB) return json({ error: 'Trading database is not configured.' }, 503);
- if (url.pathname !== '/api/trading/health' && !(await hasSmartTraderAccess(request, env, hasDiamondOwnerAccess(request, env))) && !(await hasVipBotAccess(request, env, 'flash-ai'))) return json({ error: 'Customer or owner access required.' }, 401);
 
   const botAction = url.pathname.match(/^\/api\/trading\/bot\/(start|stop|emergency-stop|status)$/);
   if (botAction) {
