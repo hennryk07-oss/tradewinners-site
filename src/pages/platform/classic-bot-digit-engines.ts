@@ -5,7 +5,7 @@ export type ProcessedDigitTick = {
   epoch: number;
   fresh: boolean;
   triggerReady: boolean;
-  recentDigitTwoCount: number;
+  recentDigitOneCount: number;
   currentRunLength: number;
 };
 
@@ -39,24 +39,24 @@ export class DigitFetchingEngine {
   reset(): void { this.latestEpoch = null; this.history = []; }
 }
 
-/** Tracks repetitions and recent digit-2 frequency as context, not as a claimed edge. */
+/** Tracks repetitions and recent digit-1 frequency as context, not as a claimed edge. */
 export class RepetitionPatternsEngine {
   private history: number[] = [];
 
-  observe(digit: number): { recentDigitTwoCount: number; currentRunLength: number } {
+  observe(digit: number): { recentDigitOneCount: number; currentRunLength: number } {
     this.history.push(digit);
     if (this.history.length > 2000) this.history = this.history.slice(-2000);
     const recent = this.history.slice(-20);
     let run = 0;
     for (let i = this.history.length - 1; i >= 0 && this.history[i] === digit; i--) run++;
-    return { recentDigitTwoCount: recent.filter(value => value === 2).length, currentRunLength: run };
+    return { recentDigitOneCount: recent.filter(value => value === 1).length, currentRunLength: run };
   }
 
   seed(history: number[]): void { this.history = history.slice(-2000); }
   reset(): void { this.history = []; }
 }
 
-/** Detects only fresh digit-2 events and prevents reuse of the same tick. */
+/** Detects only fresh digit-1 events and prevents reuse of the same tick. */
 export class DigitDetectionEngine {
   private lastTriggerEpoch: number | null = null;
 
@@ -69,20 +69,20 @@ export class DigitDetectionEngine {
   reset(): void { this.lastTriggerEpoch = null; }
 }
 
-/** The picker is deliberately constrained to the user's fixed digit-2 trigger. */
+/** The picker is deliberately constrained to the user's fixed digit-1 trigger. */
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 2 | null { return digit === 2 ? 2 : null; }
+  pick(digit: number): 1 | null { return digit === 1 ? 1 : null; }
 }
 
 /** Validates and packages each recognized live tick for the execution pipeline. */
 export class DigitProcessorEngine {
-  process(digit: number, epoch: number, fresh: boolean, detected: boolean, pattern: { recentDigitTwoCount: number; currentRunLength: number }): ProcessedDigitTick | null {
+  process(digit: number, epoch: number, fresh: boolean, detected: boolean, pattern: { recentDigitOneCount: number; currentRunLength: number }): ProcessedDigitTick | null {
     if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch)) return null;
     const picked = new DigitPickerAlgorithmsEngine().pick(digit);
     return {
       digit, epoch, fresh,
-      triggerReady: fresh && detected && picked === 2,
-      recentDigitTwoCount: pattern.recentDigitTwoCount,
+      triggerReady: fresh && detected && picked === 1,
+      recentDigitOneCount: pattern.recentDigitOneCount,
       currentRunLength: pattern.currentRunLength,
     };
   }
@@ -90,8 +90,8 @@ export class DigitProcessorEngine {
 
 /** Reports trigger eligibility only; it does not fabricate a probability for random digits. */
 export class AiPredictionEngine {
-  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 3; confidence: null } {
-    return { eligible: tick.triggerReady && tick.digit === 2, contractBarrier: 3, confidence: null };
+  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 2; confidence: null } {
+    return { eligible: tick.triggerReady && tick.digit === 1, contractBarrier: 2, confidence: null };
   }
 }
 
@@ -115,7 +115,7 @@ export class ClassicBotDigitEngines {
     const fresh = this.fetching.accept(digit, epoch);
     const pattern = fresh
       ? this.patterns.observe(digit)
-      : { recentDigitTwoCount: 0, currentRunLength: 0 };
+      : { recentDigitOneCount: 0, currentRunLength: 0 };
     const detected = this.detection.detect(digit, epoch, fresh);
     const processed = this.processor.process(digit, epoch, fresh, detected, pattern);
     if (!processed) return null;
