@@ -54,7 +54,7 @@ export function canExecuteOver2Purchase(input: {
     && lastExecutedEpoch !== signal.epoch;
 }
 
-/** Validate a fresh Deriv Digit Over quote for the fixed barrier 3 and trigger digit 1. */
+/** Validate a fresh Deriv Digit Over quote for the fixed barrier 2 and trigger digit 1. */
 export function validateOver2Proposal(input: {
   proposalId: unknown;
   target: number;
@@ -91,7 +91,7 @@ export function validateOver2Proposal(input: {
     && (input.balance === null || input.ask <= input.balance);
 }
 
-/** Accept only Deriv's confirmed Digit Over purchase for barrier 3 and trigger digit 1. */
+/** Accept only Deriv's confirmed Digit Over purchase for barrier 2 and trigger digit 1. */
 export function isValidOver2BuyConfirmation(input: {
   contractId: number;
   target: number;
