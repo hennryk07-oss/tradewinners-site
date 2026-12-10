@@ -66,7 +66,7 @@ export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|
   return json({ok:true});
  }
  if(u.pathname==='/api/bot-store/checkout'&&r.method==='POST'){
-  const b=await r.json().catch(()=>null) as {bot?:string;phone?:string}|null;const bot=b?.bot||'',phone=(b?.phone||'').replace(/[\\s+()-]/g,'');
+  const b=await r.json().catch(()=>null) as {bot?:string;phone?:string}|null;const bot=b?.bot||'',phone=(b?.phone||'').replace(/[\s+()-]/g,'');
   if(!Object.prototype.hasOwnProperty.call(PRICES,bot)||!/^254[17][0-9]{8}$/.test(phone))return json({error:'Select a paid bot and enter a valid Kenyan M-Pesa number (2547… or 2541…).'},400);
   if(owner(r,e))return json({authorized:true,bot});
   const customerId=customer(r);if(!customerId)return json({error:'Refresh the page and try checkout again.'},409);
