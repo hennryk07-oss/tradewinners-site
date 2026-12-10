@@ -13,7 +13,7 @@ const initialSnapshot: StrategyBotSnapshot = {
   active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
   phase: 'OFFLINE', sampleCount: 0, eligibleMarkets: 0, selectedMarket: null,
   openContractId: null, openContractIds: [], completedTrades: 0, consecutiveLosses: 0,
-  dailyNet: 0, lastReason: 'Connect a Deriv Demo account to begin.', history: [],
+  dailyNet: 0, lastReason: 'Connect a Deriv account to begin.', history: [],
 };
 
 const money = (value: number, currency: string) =>
@@ -22,6 +22,7 @@ const money = (value: number, currency: string) =>
 export default function SpeedBotPairedDashboard() {
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
   const [account, setAccount] = useState<DerivAccount | null>(null);
+  const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
   const [connecting, setConnecting] = useState(false);
   const [symbol, setSymbol] = useState('R_50');
   const [stake, setStake] = useState('1.00');
@@ -29,7 +30,7 @@ export default function SpeedBotPairedDashboard() {
   const [takeProfit, setTakeProfit] = useState('8.00');
   const [stopLoss, setStopLoss] = useState('89.00');
   const [maxTrades, setMaxTrades] = useState('20');
-  const [status, setStatus] = useState('Connect a Deriv Demo account to begin.');
+  const [status, setStatus] = useState('Connect a Deriv account to begin.');
   const [error, setError] = useState('');
   const [celebrationOpen, setCelebrationOpen] = useState(false);
   const socketRef = useRef<WebSocket | null>(null);
@@ -60,9 +61,9 @@ export default function SpeedBotPairedDashboard() {
     previous?.close();
     setConnecting(true);
     sessionStartedRef.current = false;
-    setSnapshot(current => ({ ...current, connected: false, portfolioReady: false, phase: 'OFFLINE', lastReason: 'Reconnecting the selected Demo market and rechecking open contracts.' }));
+    setSnapshot(current => ({ ...current, connected: false, portfolioReady: false, phase: 'OFFLINE', lastReason: 'Reconnecting the selected ' + selected.account_type.toUpperCase() + ' market and rechecking open contracts.' }));
     setError('');
-    setStatus('GENERATING SECURE DERIV DEMO LINK');
+    setStatus('GENERATING SECURE DERIV ' + selected.account_type.toUpperCase() + ' LINK');
     try {
       const url = await DerivWSAccountsService.fetchOTPWebSocketURL(accessToken, selected.account_id);
       const ws = new WebSocket(url);
@@ -129,7 +130,7 @@ export default function SpeedBotPairedDashboard() {
             }
           },
           selected.account_id,
-          'demo',
+          selected.account_type,
           'BOTH',
           false,
           { marketSymbols: [market], loadHistory: false, riskNamespace: 'sniper-direct' },
@@ -140,7 +141,7 @@ export default function SpeedBotPairedDashboard() {
         session.requestAccountSync();
         setAccount(selected);
         setConnecting(false);
-        setStatus('DERIV DEMO CONNECTED · checking account balance and open positions.');
+        setStatus('DERIV ' + selected.account_type.toUpperCase() + ' CONNECTED · checking account balance and open positions.');
       };
       ws.onmessage = event => {
         if (socketRef.current !== ws) return;
@@ -172,7 +173,7 @@ export default function SpeedBotPairedDashboard() {
     try {
       let auth = getAuthInfo();
       if (!auth?.access_token) {
-        setStatus('AUTHORIZE DERIV DEMO ACCOUNT');
+        setStatus('AUTHORIZE DERIV ' + accountMode.toUpperCase() + ' ACCOUNT');
         return;
       }
       if (auth.expires_at && Date.now() >= auth.expires_at * 1000 - 30000) {
@@ -180,11 +181,11 @@ export default function SpeedBotPairedDashboard() {
         auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
       const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
-      const selected = accounts.find(item => item.account_type === 'demo' && item.account_id === localStorage.getItem('active_loginid'))
-        || accounts.find(item => item.account_type === 'demo');
+      const selected = accounts.find(item => item.account_type === accountMode && item.account_id === localStorage.getItem('active_loginid'))
+        || accounts.find(item => item.account_type === accountMode);
       if (!selected) {
-        setStatus('NO AUTHORIZED DEMO ACCOUNT FOUND');
-        setError('Authorize a Deriv Demo account with trade permission. Speed Bot is Demo-only.');
+        setStatus('NO AUTHORIZED ' + accountMode.toUpperCase() + ' ACCOUNT FOUND');
+        setError('Authorize a Deriv ' + accountMode.toUpperCase() + ' account with trade permission.');
         return;
       }
       await connectAccount(selected, auth.access_token, symbol);
@@ -193,7 +194,7 @@ export default function SpeedBotPairedDashboard() {
     } finally {
       restoringRef.current = false;
     }
-  }, [account, connecting, connectAccount, symbol]);
+  }, [account, connecting, connectAccount, symbol, accountMode]);
 
   // Keep the latest restore callback without tying the socket lifetime to
   // account/connecting/symbol state changes. The previous dependency-based
@@ -233,9 +234,9 @@ export default function SpeedBotPairedDashboard() {
       auth = await refreshAccessToken(auth.refresh_token, APP_ID);
     }
     const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
-    const selected = accounts.find(item => item.account_type === 'demo' && item.account_id === localStorage.getItem('active_loginid'))
-      || accounts.find(item => item.account_type === 'demo');
-    if (!selected) { setError('No authorized Deriv Demo account was found.'); return; }
+    const selected = accounts.find(item => item.account_type === accountMode && item.account_id === localStorage.getItem('active_loginid'))
+      || accounts.find(item => item.account_type === accountMode);
+    if (!selected) { setError('No authorized Deriv ' + accountMode.toUpperCase() + ' account was found.'); return; }
     await connectAccount(selected, auth.access_token, symbol);
     } catch (cause) {
       setConnecting(false);
@@ -249,13 +250,15 @@ export default function SpeedBotPairedDashboard() {
   const underStake = Math.floor(stakeMinorUnits / 2) / 100;
 
   const start = () => {
-    if (connecting) { setError('Deriv Demo is reconnecting. Wait for the account and portfolio check to finish.'); return; }
+    if (connecting) { setError('Deriv ' + accountMode.toUpperCase() + ' is reconnecting. Wait for the account and portfolio check to finish.'); return; }
     if (!account || !sessionRef.current) {
-      setError('The displayed account link was out of sync with the trading session. Reconnecting to Deriv Demo and checking open contracts now.');
-      setStatus('RESTORING DERIV DEMO TRADING SESSION');
+      setError('The displayed account link was out of sync with the trading session. Reconnecting to Deriv ' + accountMode.toUpperCase() + ' and checking open contracts now.');
+      setStatus('RESTORING DERIV ' + accountMode.toUpperCase() + ' TRADING SESSION');
       void connect();
       return;
     }
+    if (!account || account.account_type !== accountMode) { setError('The connected account does not match the selected account mode. Reconnect before starting.'); return; }
+    if (accountMode === 'real' && !window.confirm('REAL MONEY WARNING\n\nSpeed Bot paired mode submits both Over 2 and Under 7 one-tick contracts on your real Deriv account. Both stakes are real money and may be lost. Confirm that you want to continue on Real.')) return;
     const loss = Number(stopLoss);
     const target = Number(takeProfit);
     const limit = Number(maxTrades);
@@ -304,7 +307,7 @@ export default function SpeedBotPairedDashboard() {
       } catch { /* Soft loss tone is optional and must never affect trading. */ }
     }
     setError('');
-    const result = sessionRef.current.start('demo', {
+    const result = sessionRef.current.start(accountMode, {
       stake: stakeAmount,
       currency: snapshot.currency,
       maxDailyLoss: loss,
@@ -367,11 +370,12 @@ export default function SpeedBotPairedDashboard() {
         </header>
 
         <section className='speed-bot-dashboard__account'>
-          <div><small>DERIV DEMO BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2) + ' ' + snapshot.currency}</strong><span>{account?.account_id || 'Connect your Demo account'}</span></div>
+          <div><small>DERIV {account?.account_type?.toUpperCase() || accountMode.toUpperCase()} BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2) + ' ' + snapshot.currency}</strong><span>{account?.account_id || 'Connect your ' + accountMode.toUpperCase() + ' account'}</span></div>
           <button type='button' onClick={() => void connect()} disabled={snapshot.connected || connecting}>{snapshot.connected ? 'CONNECTED' : connecting ? 'CONNECTING…' : 'CONNECT DERIV'}</button>
         </section>
 
         <section className='speed-bot-dashboard__settings'>
+          <label>DERIV ACCOUNT<select value={accountMode} disabled={snapshot.connected || connecting || snapshot.active || buying || open || (snapshot.openContractIds?.length || 0) > 0} onChange={event => setAccountMode(event.target.value as 'demo' | 'real')}><option value='demo'>Demo</option><option value='real'>Real</option></select></label>
           <label>VOLATILITY MARKET<select value={symbol} disabled={buying || open || (snapshot.openContractIds?.length || 0) > 0} onChange={event => changeMarket(event.target.value)}>{SNIPER_MARKETS.map(market => <option key={market} value={market}>{market}</option>)}</select></label>
           <label>TOTAL STAKE PER PAIR ({snapshot.currency})<input type='number' min='1' step='0.01' value={stake} disabled={snapshot.active || buying || open} onChange={event => setStake(event.target.value)} /></label>
           <label>OVER 2 STAKE ({snapshot.currency})<input type='number' value={overStake.toFixed(2)} readOnly disabled /></label>
@@ -435,7 +439,7 @@ export default function SpeedBotPairedDashboard() {
             <span>{item.contractType} · {item.status}</span><strong className={item.pnl >= 0 ? 'is-win-text' : 'is-loss-text'}>{money(item.pnl, snapshot.currency)}</strong>
           </div>) : <p>No settled contracts yet.</p>}
         </section>
-        <footer className='speed-bot-dashboard__footer'>SEVEN 7 · SPEED BOT · DEMO EXECUTION ONLY</footer>
+        <footer className='speed-bot-dashboard__footer'>SEVEN 7 · SPEED BOT · {account?.account_type?.toUpperCase() || accountMode.toUpperCase()} EXECUTION</footer>
       </main>
     </>
   );
