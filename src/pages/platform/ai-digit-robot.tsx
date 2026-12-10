@@ -90,6 +90,8 @@ export default function AiDigitRobot(){
  const netRef=useRef(0);
  const martingaleStakeRef=useRef(0);
  const uncertainRef=useRef(false);
+ const buyTimerRef=useRef<number|null>(null);
+ const settlementTimerRef=useRef<number|null>(null);
  const selected=markets[market]||emptyMarket();
  const latest=selected.history[selected.history.length-1];
  const analysisHistory=useMemo(()=>selected.history.slice(-Number(sampleSize)),[selected.history,sampleSize]);
@@ -116,7 +118,7 @@ export default function AiDigitRobot(){
   ws.onmessage=event=>{try{const msg=JSON.parse(String(event.data));if(msg.msg_type!=='tick'||!msg.tick)return;const symbol=String(msg.tick.symbol||'');if(!MARKETS.includes(symbol))return;const quote=Number(msg.tick.quote),epoch=Number(msg.tick.epoch),pip=Number(msg.tick.pip_size);if(!Number.isFinite(quote)||!Number.isFinite(epoch)||!Number.isInteger(pip)||pip<0||pip>10)return;const tick={quote,epoch,pip,digit:digitOf(quote,pip)};setMarkets(old=>({...old,[symbol]:{quote,pip,connected:true,history:[...(old[symbol]?.history||[]),tick].slice(-1000)}}));}catch{/* Ignore malformed feed messages. */}};
   ws.onerror=()=>setStatus('Public market feed interrupted · waiting for Deriv.');
   ws.onclose=()=>{setStatus('Public market feed disconnected. Refresh to reconnect.');stop('Market feed disconnected · trading paused.');};
-  return()=>{runningRef.current=false;ws.close();publicSocket.current=null;tradeSocket.current?.close();tradeSocket.current=null;};
+  return()=>{runningRef.current=false;if(buyTimerRef.current!==null)window.clearTimeout(buyTimerRef.current);if(settlementTimerRef.current!==null)window.clearTimeout(settlementTimerRef.current);ws.close();publicSocket.current=null;tradeSocket.current?.close();tradeSocket.current=null;};
  },[]);
 
  const connect=useCallback(async()=>{
@@ -172,20 +174,24 @@ export default function AiDigitRobot(){
      const buyReq=send({buy:q.id,price:ask},{...meta,type:'buy'});
      if(buyReq===null){setStageSafe('idle');stop('BUY request could not be sent · no retry attempted.');return;}
      pendingBuyRef.current=buyReq;setStatus('Purchasing… Deriv quote validated; awaiting purchase confirmation.');
+     if(buyTimerRef.current!==null)window.clearTimeout(buyTimerRef.current);
+     buyTimerRef.current=window.setTimeout(()=>{if(pendingBuyRef.current===buyReq){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('BUY acknowledgement timed out · trading locked until Deriv history is checked.');setError('Do not retry until you confirm whether Deriv accepted the order.');}},15000);
     }
     if(msg.msg_type==='buy'&&meta?.type==='buy'){
-     requestMetaRef.current.delete(req);pendingBuyRef.current=null;
+     requestMetaRef.current.delete(req);pendingBuyRef.current=null;if(buyTimerRef.current!==null)window.clearTimeout(buyTimerRef.current);buyTimerRef.current=null;
      const id=Number(msg.buy?.contract_id),q=pendingProposalRef.current,details=contractDetails(meta.choice);
      if(!Number.isSafeInteger(id)||id<=0||!q||!details){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('Deriv purchase confirmation was incomplete · safety lock enabled.');return;}
      const row:Trade={contractId:String(id),contractType:details.contract_type,...('barrier'in details?{barrier:details.barrier}:{}),stake:Number(msg.buy?.buy_price||q.ask_price),payout:Number(q.payout),openedAt:Math.floor(Date.now()/1000)};
      activeTradeRef.current=row;try{localStorage.removeItem(lockKey+':pending-buy');localStorage.setItem(lockKey+':open-contract',row.contractId);}catch{}
      tradeCountRef.current+=1;setTradeCount(tradeCountRef.current);setStageSafe('contract');setStatus('Purchase confirmed · monitoring contract settlement.');send({proposal_open_contract:1,contract_id:id,subscribe:1});
+     if(settlementTimerRef.current!==null)window.clearTimeout(settlementTimerRef.current);
+     settlementTimerRef.current=window.setTimeout(()=>{if(activeTradeRef.current?.contractId===row.contractId){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('Settlement was not confirmed in time · trading locked until Deriv history is checked.');setError('Check Deriv open contracts and transaction history before restarting.');}},90000);
     }
     if(msg.msg_type==='proposal_open_contract'&&msg.proposal_open_contract){
      const c=msg.proposal_open_contract,open=activeTradeRef.current;if(!open||String(c.contract_id)!==open.contractId||!c.is_sold)return;
      const profit=Number(c.profit);if(!Number.isFinite(profit)){uncertainRef.current=true;try{localStorage.setItem(lockKey+':uncertain','1');}catch{}stop('Invalid settlement response · safety lock enabled.');return;}
      const settledAt=Math.floor(Date.now()/1000),row:HistoryTrade={...open,stake:Number(c.buy_price||open.stake),payout:Number(c.payout||open.payout),profit,status:String(c.status|| (profit>=0?'won':'lost')),settledAt};
-     activeTradeRef.current=null;pendingProposalRef.current=null;try{localStorage.removeItem(lockKey+':open-contract');}catch{}
+     activeTradeRef.current=null;pendingProposalRef.current=null;if(settlementTimerRef.current!==null)window.clearTimeout(settlementTimerRef.current);settlementTimerRef.current=null;try{localStorage.removeItem(lockKey+':open-contract');}catch{}
      setHistory(old=>[row,...old].slice(0,50));netRef.current+=profit;setNet(netRef.current);setLastResult(profit>0?'WIN':profit<0?'LOSS':null);
      if(profit>0){setWins(old=>old+1);lossStreakRef.current=0;}else if(profit<0){setLosses(old=>old+1);lossStreakRef.current+=1;}
      const authNow=getAuthInfo(),linked=accountRef.current;
