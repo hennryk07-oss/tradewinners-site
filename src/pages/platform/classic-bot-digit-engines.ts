@@ -39,7 +39,7 @@ export class DigitFetchingEngine {
   reset(): void { this.latestEpoch = null; this.history = []; }
 }
 
-/** Tracks repetitions and recent digit-2 frequency as context, not as a claimed edge. */
+/** Tracks repetitions and recent digit-1 frequency as context, not as a claimed edge. */
 export class RepetitionPatternsEngine {
   private history: number[] = [];
 
@@ -56,7 +56,7 @@ export class RepetitionPatternsEngine {
   reset(): void { this.history = []; }
 }
 
-/** Detects only fresh digit-2 events and prevents reuse of the same tick. */
+/** Detects only fresh digit-1 events and prevents reuse of the same tick. */
 export class DigitDetectionEngine {
   private lastTriggerEpoch: number | null = null;
 
@@ -69,9 +69,9 @@ export class DigitDetectionEngine {
   reset(): void { this.lastTriggerEpoch = null; }
 }
 
-/** The picker is deliberately constrained to the user's fixed digit-2 trigger. */
+/** The picker is deliberately constrained to the user's fixed digit-1 trigger. */
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 2 | null { return digit === 2 ? 2 : null; }
+  pick(digit: number): 2 | null { return digit === 1 ? 2 : null; }
 }
 
 /** Validates and packages each recognized live tick for the execution pipeline. */
@@ -90,8 +90,8 @@ export class DigitProcessorEngine {
 
 /** Reports trigger eligibility only; it does not fabricate a probability for random digits. */
 export class AiPredictionEngine {
-  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 3; confidence: null } {
-    return { eligible: tick.triggerReady && tick.digit === 2, contractBarrier: 3, confidence: null };
+  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 2; confidence: null } {
+    return { eligible: tick.triggerReady && tick.digit === 1, contractBarrier: 2, confidence: null };
   }
 }
 
