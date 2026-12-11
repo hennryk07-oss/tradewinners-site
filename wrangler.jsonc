@@ -10,7 +10,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": [
       "/api/*",
-      "/telegram-setup",\n      "/en/logged_inws.html",
+      "/telegram-setup",
+      "/en/logged_inws.html",
       "/smart-trader",
       "/even-odd",
       "/sniper-digit-match",
