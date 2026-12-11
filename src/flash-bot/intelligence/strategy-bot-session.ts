@@ -966,10 +966,10 @@ export class StrategyBotSession {
             const quoteSpotTime = Number(flashQuote?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
-            const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined && latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2);
+            const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined && latestSample.epoch === pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2);
             const predictionStillMatches = pending.config.flashMode === 'AUTO'
                 ? candidate.contractType === 'DIGITOVER' && candidate.digitBarrier === 2 && (pending.signalDigit === 1 || pending.signalDigit === 0)
-                : candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier && (pending.flashDirection !== 'UNDER' || pending.flashBarrier !== 8 || pending.signalDigit === 9);
+                : candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier && (pending.config.entryTriggerDigits?.length ? pending.config.entryTriggerDigits.includes(pending.signalDigit ?? -1) : pending.flashDirection !== 'UNDER' || pending.flashBarrier !== 8 || pending.signalDigit === 9);
             if (!latestSample || !signalStillFresh || !predictionStillMatches || latestAgeSeconds < -2 || latestAgeSeconds > 2 || !Number.isFinite(quoteSpotTime) || pending.signalEpoch === undefined || Math.abs(quoteSpotTime - pending.signalEpoch) > 2 || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
                 this.lastReason = 'Flash final check failed: entry confirmation, selected contract or tick-aligned Deriv quote is stale or mismatched. No purchase was sent.';
                 this.forgetProposalSubscriptions(pending);
