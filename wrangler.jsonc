@@ -26,7 +26,8 @@
         "class_name": "BotController"
       },
       {
-        "name": "ODD_MASTER_WORKERS"
+        "name": "ODD_MASTER_WORKERS",
+        "class_name": "OddMasterBackgroundWorker"
       }
     ]
   },
