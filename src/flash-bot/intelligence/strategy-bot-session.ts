@@ -775,8 +775,13 @@ export class StrategyBotSession {
             requests = this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? (['DIGITOVER','DIGITUNDER'] as const).flatMap(type => buildStrategyProposalRequests('over2', { ...engineConfig, stake: pairLegStakes.get(type)!, flashMode: 'PAIRED' }).filter(request => request.contract_type === type)) : this.strategyId === 'over2' ? buildStrategyProposalRequests('over2', { ...engineConfig, flashMode: this.config.flashMode, ...(flashPrediction ? { flashDirection: flashPrediction.direction, flashBarrier: flashPrediction.barrier } : {}) })
                 : buildStrategyProposalRequests(this.strategyId, engineConfig);
             if (this.strategyId === 'over2') {
+                // Flash AI AUTO is the fixed Over 2 bot: only its one-tick barrier-2 leg
+                // may be quoted after the fresh 1-or-0 entry confirmation.
+                if (this.config.flashMode === 'AUTO') {
+                    requests = requests.filter(request => request.contract_type === 'DIGITOVER' && Number(request.barrier) === 2 && Number(request.duration) === 1 && request.duration_unit === 't');
+                }
                 // Only request contract types Deriv verified for this exact market.
-                // AUTO still compares every supported leg; MANUAL requires its chosen leg.
+                // PAIRED is reserved for Speed Bot; MANUAL requires its chosen leg.
                 requests = requests.filter(request => market.availableContracts.includes(String(request.contract_type)));
                 if (!requests.length) {
                     this.phase = 'SCANNING';
