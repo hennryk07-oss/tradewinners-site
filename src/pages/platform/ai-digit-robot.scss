@@ -77,3 +77,8 @@
 .s7-air__signal-alert button.secondary{border:1px solid #ff526b;background:#68172c;color:#fff}
 @keyframes s7-air-signal-pop{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:650px){.s7-air__signal-alert{grid-template-columns:1fr 1fr}.s7-air__signal-alert>div{grid-column:1/-1}.s7-air__signal-alert button{font-size:9px;padding:8px 5px}}
+
+.s7-air__timeframe{display:flex;align-items:center;gap:7px;color:#a9bcf5;font-size:9px;font-weight:900;letter-spacing:.7px}
+.s7-air__timeframe select{max-width:125px;padding:8px;border:1px solid #4266cf;border-radius:8px;background:#07133b;color:#fff}
+.s7-air__analysis>div:first-child>span:last-child{color:#8fa8e8;font-size:9px;line-height:1.5}
+@media(max-width:650px){.s7-air__timeframe{width:100%;justify-content:space-between}.s7-air__timeframe select{max-width:none;flex:1}}
