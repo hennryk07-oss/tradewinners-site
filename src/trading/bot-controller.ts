@@ -127,6 +127,11 @@ export class BotController {
   async alarm(): Promise<void> {
     const current = await this.readState();
     if (!current || current.mode !== 'scheduled') return;
+    if (!this.socket || !this.session || this.socket.readyState !== 1) {
+      await this.storage.put('bot-state', { ...current, mode: 'stopped', updatedAt: new Date().toISOString(), nextRunAt: null, note: 'Deriv session is no longer connected. Strategy stopped; restart only after checking account status.' });
+      await this.storage.deleteAlarm();
+      return;
+    }
     const now = new Date().toISOString();
     await this.storage.put('bot-state', { ...current, updatedAt: now, lastHeartbeatAt: now, nextRunAt: new Date(Date.now() + HEARTBEAT_MS).toISOString(), heartbeatCount: current.heartbeatCount + 1 });
     await this.storage.setAlarm(Date.now() + HEARTBEAT_MS);
@@ -144,7 +149,7 @@ export class BotController {
       const upstream = await fetch(otp.data.url, { headers: { Upgrade: 'websocket' } });
       const ws = (upstream as Response & { webSocket?: WebSocket }).webSocket;
       if (!ws) return { ok:false, error:'Deriv trading WebSocket could not be opened.' };
-      ws.accept();
+      (ws as unknown as { accept: () => void }).accept();
       this.socket = ws;
       const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.persistRiskSnapshot(snapshot); void this.notifySnapshot(chatId, state.selectedBot!, snapshot); };
       if (state.selectedBot === 'hybrid-ai') {
@@ -218,6 +223,7 @@ export class BotController {
       dailyNet: this.riskCarryNet + snapshot.dailyNet,
       consecutiveLosses: snapshot.consecutiveLosses > 0 ? this.riskCarryLosses + snapshot.consecutiveLosses : 0,
       completedTrades: this.riskCarryTrades + snapshot.completedTrades,
+      ...(snapshot.phase === 'STOPPED' && !snapshot.active ? { mode: 'stopped' as const, nextRunAt: null, note: snapshot.lastReason } : {}),
       updatedAt: new Date().toISOString(),
     });
   }
