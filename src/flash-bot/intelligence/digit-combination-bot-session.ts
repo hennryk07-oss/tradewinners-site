@@ -443,7 +443,7 @@ export class DigitComboBotSession {
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: this.strategyId === 'over2-under7' ? 1200 : 100,
             includeSniperEngines: true,
-            ...(this.strategyId === 'over2-under7' ? { armingDigit: 9, conditionalEdgeReady: Boolean(this.pending?.candidate && this.pending.candidate.conservativeExpectedNet > 0) } : {}),
+            ...(this.strategyId === 'over2-under7' ? { armingDigit: 9, conditionalEdgeReady: Boolean(this.pending?.candidate && this.pending.candidate.conservativeExpectedNet > 0), contractBarriers: { DIGITUNDER: 7 } } : {}),
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
