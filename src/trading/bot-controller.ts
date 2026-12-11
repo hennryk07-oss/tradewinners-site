@@ -51,6 +51,9 @@ export class BotController {
   private pendingStart = false;
   private lastNotified = '';
   private latestSnapshot: StrategyBotSnapshot | null = null;
+  private riskCarryNet = 0;
+  private riskCarryLosses = 0;
+  private riskCarryTrades = 0;
 
   constructor(state: DurableState, env: ControllerEnv) {
     this.storage = state.storage;
@@ -162,6 +165,9 @@ export class BotController {
             const today = new Date().toISOString().slice(0, 10);
             const carryNet = state.riskDate === today ? state.dailyNet : 0;
             const carryLosses = state.riskDate === today ? state.consecutiveLosses : 0;
+            this.riskCarryNet = carryNet;
+            this.riskCarryLosses = carryLosses;
+            this.riskCarryTrades = state.riskDate === today ? state.completedTrades : 0;
             const result = carryNet <= -Math.abs(state.maxDailyLoss)
               ? { started:false, reason:'Persisted daily loss limit has already been reached. No restart is allowed today.' }
               : carryLosses >= state.maxConsecutiveLosses
@@ -198,16 +204,16 @@ export class BotController {
   private currentSnapshot(): StrategyBotSnapshot | null { return this.latestSnapshot; }
 
   private async persistRiskSnapshot(snapshot: StrategyBotSnapshot): Promise<void> {
+    if (!snapshot.active && snapshot.completedTrades === 0 && snapshot.dailyNet === 0) return;
     const current = await this.readState();
     if (!current) return;
     const today = new Date().toISOString().slice(0, 10);
-    const sameDay = current.riskDate === today;
     await this.storage.put('bot-state', {
       ...current,
       riskDate: today,
-      dailyNet: sameDay ? snapshot.dailyNet : snapshot.dailyNet,
-      consecutiveLosses: snapshot.consecutiveLosses,
-      completedTrades: sameDay ? Math.max(current.completedTrades, snapshot.completedTrades) : snapshot.completedTrades,
+      dailyNet: this.riskCarryNet + snapshot.dailyNet,
+      consecutiveLosses: snapshot.consecutiveLosses > 0 ? this.riskCarryLosses + snapshot.consecutiveLosses : 0,
+      completedTrades: this.riskCarryTrades + snapshot.completedTrades,
       updatedAt: new Date().toISOString(),
     });
   }
