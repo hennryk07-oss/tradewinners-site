@@ -28,7 +28,9 @@ async function reconcilePendingOrder(e:Env,checkout:string,callback?:Record<stri
   const now=new Date().toISOString();
   await e.TRADING_DB.prepare("UPDATE seven7_bot_orders SET status='paid',mpesa_receipt=?,result_code=?,result_description=?,updated_at=? WHERE order_id=? AND status='pending'").bind(receipt?String(receipt):null,code,String(query.ResultDesc||''),now,order.order_id).run();
   await e.TRADING_DB.prepare("INSERT INTO seven7_bot_entitlements(customer_id,bot_key,source_order_id,granted_by,granted_at) VALUES(?,?,?,'payment',?) ON CONFLICT(customer_id,bot_key) DO UPDATE SET source_order_id=excluded.source_order_id,granted_by='payment',granted_at=excluded.granted_at,revoked_at=NULL").bind(order.customer_id,order.bot_key,order.order_id,now).run();
- }else if(code&&code!=='undefined'){
+ }else if(['1','1032','1037'].includes(code)){
+  // Only definitive customer/payment failures close an order. Daraja's 4999
+  // means the STK request is still processing and must remain pending.
   await e.TRADING_DB.prepare("UPDATE seven7_bot_orders SET status='failed',result_code=?,result_description=?,updated_at=? WHERE order_id=? AND status='pending'").bind(code,String(query.ResultDesc||''),new Date().toISOString(),order.order_id).run();
  }
 }
