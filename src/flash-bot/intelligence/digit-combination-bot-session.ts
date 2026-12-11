@@ -243,7 +243,7 @@ export class DigitComboBotSession {
         this.stopScanWatchdog();
         this.scanWatchdog = setInterval(() => {
             if (!this.active) { this.stopScanWatchdog(); return; }
-            if (this.phase !== 'SCANNING') { this.unqualifiedScanElapsedMs = 0; return; }
+            if (this.phase !== 'SCANNING' && this.phase !== 'REQUESTING_QUOTES') return;
             this.unqualifiedScanElapsedMs += SCAN_WATCHDOG_PULSE_MS;
             if (this.unqualifiedScanElapsedMs < MAX_UNQUALIFIED_SCAN_MS) return;
             this.active = false;
@@ -411,6 +411,7 @@ export class DigitComboBotSession {
         this.dailyNet += pnl; this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0; this.completedTrades++;
         this.history = [{ contractId: this.contract.id, contractType: this.contract.contractType, pnl, status: String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')), symbol: this.contract.symbol }, ...this.history].slice(0, 50);
         this.contract = null;
+        this.unqualifiedScanElapsedMs = 0;
         if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Consecutive-loss limit reached. New purchases are blocked.'; }
         else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Maximum daily loss reached. New purchases are blocked.'; }
         else this.reason = this.selectedAccountType.toUpperCase() + ' contract settled. Waiting for the next live cursor signal.';
