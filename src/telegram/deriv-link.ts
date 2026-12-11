@@ -86,7 +86,7 @@ export async function handleTelegramDerivCallback(request: Request, env: Env): P
       signal: AbortSignal.timeout(12000),
     });
     const tokenPayload = await tokenResponse.json() as { access_token?: string; expires_in?: number; error?: string };
-    if (!tokenResponse.ok || typeof tokenPayload.access_token !== "string" || !Number.isFinite(tokenPayload.expires_in)) throw new Error("Deriv authorization failed.");
+    if (!tokenResponse.ok || typeof tokenPayload.access_token !== "string" || typeof tokenPayload.expires_in !== "number" || !Number.isFinite(tokenPayload.expires_in)) throw new Error("Deriv authorization failed.");
     const accountResponse = await fetch("https://api.derivws.com/trading/v1/options/accounts", {
       headers: { authorization: `Bearer ${tokenPayload.access_token}`, accept: "application/json" },
       signal: AbortSignal.timeout(12000),
