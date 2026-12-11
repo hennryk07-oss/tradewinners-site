@@ -92,7 +92,7 @@ export function selectTimingQuote(quotes:Record<number,any>,stake:number):{durat
 }
 
 
-/** Flash AI requires the exact live cursor digit 8 as entry confirmation. */
+/** Flash AI requires a fresh live cursor digit 1 or 0 as entry confirmation. */
 export function isFlashOver2TriggerDigit(digit: number): boolean {
-  return Number.isInteger(digit) && digit === 8;
+  return Number.isInteger(digit) && (digit === 1 || digit === 0);
 }

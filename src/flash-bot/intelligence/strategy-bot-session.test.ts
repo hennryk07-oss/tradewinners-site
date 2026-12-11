@@ -40,11 +40,11 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('accepts only digit 8 as Flash AI entry confirmation', () => {
-        expect(isFlashOver2TriggerDigit(8)).toBe(true);
+    it.each([1, 0])('accepts Flash AI entry confirmation digit %i', digit => {
+        expect(isFlashOver2TriggerDigit(digit)).toBe(true);
     });
 
-    it.each([0, 1, 2, 3, 4, 5, 6, 7, 9])('rejects Flash AI entry confirmation digit %i', digit => {
+    it.each([2, 3, 4, 5, 6, 7, 8, 9])('rejects Flash AI entry confirmation digit %i', digit => {
         expect(isFlashOver2TriggerDigit(digit)).toBe(false);
     });
     it('scans only Volatility 10 (1s) and requests the four fixed Flash AI contracts', () => {
@@ -781,6 +781,30 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(proposals).toHaveLength(1);
         expect(proposals[0]).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '8', duration: 1, duration_unit: 't' });
         session.stop();
+    });
+
+
+    it('pauses an unqualified shared-strategy scan after three minutes', () => {
+        jest.useFakeTimers();
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('rise-fall', socket, () => undefined, 'CR-DEMO-BOUNDED-SCAN');
+        try {
+            session.setConnected(true);
+            session.requestAccountSync();
+            session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+            session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+            // Keep the scanner healthy so this specifically exercises the elapsed scan deadline.
+            (session as any).scanner.watchdog = jest.fn();
+            expect(session.start('demo', config).started).toBe(true);
+            jest.advanceTimersByTime(180_000);
+            expect(session.getSnapshot().active).toBe(false);
+            expect(session.getSnapshot().phase).toBe('STOPPED');
+            expect(session.getSnapshot().lastReason).toMatch(/3-minute scan window/i);
+            expect(sent.some(item => item.buy)).toBe(false);
+        } finally {
+            session.stop();
+            jest.useRealTimers();
+        }
     });
 
 });

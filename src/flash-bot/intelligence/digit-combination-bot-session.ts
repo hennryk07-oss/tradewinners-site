@@ -23,6 +23,8 @@ type Pending = {
 };
 type Active = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 const PROPOSAL_TIMEOUT_MS = 5000;
+const MAX_UNQUALIFIED_SCAN_MS = 180_000;
+const SCAN_WATCHDOG_PULSE_MS = 1000;
 
 /**
  * Account-scoped execution lifecycle for the five digit-combination strategies.
@@ -47,6 +49,8 @@ export class DigitComboBotSession {
     private sequence = 92000;
     private pending: Pending | null = null;
     private proposalTimeout: ReturnType<typeof setTimeout> | null = null;
+    private scanWatchdog: ReturnType<typeof setInterval> | null = null;
+    private unqualifiedScanElapsedMs = 0;
     private contract: Active | null = null;
     private config: StrategyBotConfig | null = null;
     private risk = new CapitalEfficiencyGuardian();
@@ -118,13 +122,16 @@ export class DigitComboBotSession {
         this.reason = this.strategyId === 'over2-under7'
             ? 'Waiting for a fresh live cursor digit 9 on a Deriv-verified market; the Under 7 proposal and account risk will be checked before purchase.'
             : 'Background analysis is checking Deriv-verified markets and fresh strategy-specific proposals.';
+        this.unqualifiedScanElapsedMs = 0;
         this.scanner.start(this.send);
+        this.startScanWatchdog();
         this.publish();
         return { started: true, reason: this.reason };
     }
 
     stop(reason = 'Bot stopped. Any accepted contract will continue to settle normally.'): void {
         this.active = false;
+        this.stopScanWatchdog();
         this.scanner.stop(this.send);
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
@@ -230,6 +237,27 @@ export class DigitComboBotSession {
             if (data.proposal_open_contract.is_sold) this.settle(data.proposal_open_contract);
         }
         this.publish();
+    }
+
+    private startScanWatchdog(): void {
+        this.stopScanWatchdog();
+        this.scanWatchdog = setInterval(() => {
+            if (!this.active) { this.stopScanWatchdog(); return; }
+            if (this.phase !== 'SCANNING') { this.unqualifiedScanElapsedMs = 0; return; }
+            this.unqualifiedScanElapsedMs += SCAN_WATCHDOG_PULSE_MS;
+            if (this.unqualifiedScanElapsedMs < MAX_UNQUALIFIED_SCAN_MS) return;
+            this.active = false;
+            this.scanner.stop(this.send);
+            this.phase = this.contract ? 'OPEN_CONTRACT' : 'STOPPED';
+            this.reason = 'No qualified, executable signal appeared within the 3-minute scan window. Bot paused safely; no trade was forced. Review the market or restart to begin a fresh bounded scan.';
+            this.stopScanWatchdog();
+            this.publish();
+        }, SCAN_WATCHDOG_PULSE_MS);
+    }
+
+    private stopScanWatchdog(): void {
+        if (this.scanWatchdog) clearInterval(this.scanWatchdog);
+        this.scanWatchdog = null;
     }
 
     private tryProposals(liveSymbol: string): void {
