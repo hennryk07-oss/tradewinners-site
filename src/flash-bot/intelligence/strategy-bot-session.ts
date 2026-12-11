@@ -197,8 +197,8 @@ export class StrategyBotSession {
     /** Prevent repeated quote requests against the same live Flash CALL/PUT tick. */
     private lastRiseFallSignalKey: string | null = null;
     /** Flash AI Under 8 requires two distinct consecutive live ticks ending in digit 9. */
-    private flashUnder8FirstNineEpoch: number | null = null;
-    private flashUnder8LastProcessedEpoch: number | null = null;
+    private flashUnder8FirstNineKey: string | null = null;
+    private flashUnder8LastProcessedKey: string | null = null;
     private nextEntryAllowedAt = 0;
     /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
     private diamondScanElapsedMs = 0;
@@ -328,8 +328,8 @@ export class StrategyBotSession {
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
-        this.flashUnder8FirstNineEpoch = null;
-        this.flashUnder8LastProcessedEpoch = null;
+        this.flashUnder8FirstNineKey = null;
+        this.flashUnder8LastProcessedKey = null;
         this.selectedMarket = this.preferredMarket;
         this.diamondScanElapsedMs = 0;
         this.active = true;
@@ -695,19 +695,20 @@ export class StrategyBotSession {
                 let confirmed = false;
                 if (flashUnder8TwoNine) {
                     // The scheduler may inspect the same tick repeatedly. Count each live epoch once only.
-                    if (latest.epoch !== this.flashUnder8LastProcessedEpoch) {
-                        this.flashUnder8LastProcessedEpoch = latest.epoch;
+                    const liveTickKey = String(latest.epoch) + ':' + String(latest.quote);
+                    if (liveTickKey !== this.flashUnder8LastProcessedKey) {
+                        this.flashUnder8LastProcessedKey = liveTickKey;
                         if (latest.digit === 9) {
-                            confirmed = this.flashUnder8FirstNineEpoch !== null && latest.epoch > this.flashUnder8FirstNineEpoch;
-                            if (confirmed) this.flashUnder8FirstNineEpoch = null;
-                            else this.flashUnder8FirstNineEpoch = latest.epoch;
+                            confirmed = this.flashUnder8FirstNineKey !== null && liveTickKey !== this.flashUnder8FirstNineKey;
+                            if (confirmed) this.flashUnder8FirstNineKey = null;
+                            else this.flashUnder8FirstNineKey = liveTickKey;
                         } else {
-                            this.flashUnder8FirstNineEpoch = null;
+                            this.flashUnder8FirstNineKey = null;
                         }
                     }
                     if (!confirmed) {
                         this.phase = 'SCANNING';
-                        this.lastReason = this.flashUnder8FirstNineEpoch !== null
+                        this.lastReason = this.flashUnder8FirstNineKey !== null
                             ? 'First live 9 confirmed. Waiting for the next consecutive live 9 before requesting Under 8.'
                             : 'Waiting for the first fresh live digit 9. A different digit resets confirmation.';
                         return;
