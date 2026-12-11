@@ -10,9 +10,16 @@ type TelegramUpdate = {
  message?: { chat?: { id?: number; type?: string }; text?: string };
  callback_query?: { id?: string; data?: string; message?: { chat?: { id?: number; type?: string } } };
 };
+const WORKSPACE_ORIGIN = "https://seven7platform.site";
 const bots = [
- ["Smart Trader","smart-trader"],["Diamond","diamond"],["Hybrid AI","hybrid-ai"],["Flash AI","flash-ai"],
- ["Classic Bot","classic-bot"],["Spin Bot","spin-bot"],["Speed Bot","speed-bot"],["AI Bot","ai-bot"],
+ ["Smart Trader","smart-trader","/smart-trader"],
+ ["Diamond Bot","diamond","/diamond-even"],
+ ["Hybrid AI","hybrid-ai","/smart-trader?bot=hybrid"],
+ ["Flash AI","flash-ai","/even-odd"],
+ ["Classic Bot","classic-bot","/classic-bot"],
+ ["Spin Bot","spin-bot","/spin-bot"],
+ ["Speed Bot","speed-bot","/sniper-digit-match"],
+ ["SEVEN 7 AI Robot","ai-digit-robot","/ai-digit-robot"],
 ] as const;
 const keyboard = { inline_keyboard: [
  ...bots.map((item) => [{ text: item[0], callback_data: `bot:${item[1]}` }]),
@@ -147,10 +154,11 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
     const bot = bots.find((item) => item[1] === data.slice(4));
     if (bot) await telegramCall(token, "sendMessage", {
      chat_id: chatId,
-     text: `${bot[0]} selected. Link your Deriv account with /account before using account features. No trade has been placed.`,
+     text: `${bot[0]} workspace is ready. Open it to connect your Deriv account, choose your stake (minimum 0.35), and start the existing SEVEN 7 strategy. Trade execution uses the established website strategy engine; selecting this Telegram button alone does not place a trade. IMPORTANT: these workspace links do not enforce a DEMO-only account lock. Select DEMO in the workspace and do not use a REAL account from this Telegram launch.`,
+     reply_markup: { inline_keyboard: [[{ text: `Open ${bot[0]} workspace`, url: WORKSPACE_ORIGIN + bot[2] }]] },
     });
    } else if (data === "help") {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to link Deriv, /startbot and /stopbot for controller monitoring, /status to check it, and /emergency to latch the stop. Controller monitoring does not execute trades." });
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Choose a bot to open its existing trading workspace. The workspace uses the same strategy engine as seven7platform.site. Connect Deriv there, set your stake (minimum 0.35), then press START. /startbot, /stopbot and /emergency control the separate Telegram monitor; they do not start or stop website trading. Telegram-side order execution is not enabled yet." });
    } else if (data === "settings") {
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be added separately. Account linking alone does not enable trading." });
    }

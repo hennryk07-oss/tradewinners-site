@@ -23,6 +23,7 @@ type Pending = {
 };
 type Active = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 const PROPOSAL_TIMEOUT_MS = 5000;
+const MAX_NO_SIGNAL_SCAN_MS = 10 * 60_000;
 
 /**
  * Account-scoped execution lifecycle for the five digit-combination strategies.
@@ -47,6 +48,7 @@ export class DigitComboBotSession {
     private sequence = 92000;
     private pending: Pending | null = null;
     private proposalTimeout: ReturnType<typeof setTimeout> | null = null;
+    private noSignalTimeout: ReturnType<typeof setTimeout> | null = null;
     private contract: Active | null = null;
     private config: StrategyBotConfig | null = null;
     private risk = new CapitalEfficiencyGuardian();
@@ -119,12 +121,15 @@ export class DigitComboBotSession {
             ? 'Waiting for a fresh live cursor digit 9 on a Deriv-verified market; the Under 7 proposal and account risk will be checked before purchase.'
             : 'Background analysis is checking Deriv-verified markets and fresh strategy-specific proposals.';
         this.scanner.start(this.send);
+        this.armNoSignalTimeout();
         this.publish();
         return { started: true, reason: this.reason };
     }
 
     stop(reason = 'Bot stopped. Any accepted contract will continue to settle normally.'): void {
         this.active = false;
+        if (this.noSignalTimeout) clearTimeout(this.noSignalTimeout);
+        this.noSignalTimeout = null;
         this.scanner.stop(this.send);
         if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
         if (this.pending?.buyRequestId) this.phase = 'BUYING';
@@ -381,12 +386,31 @@ export class DigitComboBotSession {
         if (this.contract.subscriptionId) this.send({ forget: this.contract.subscriptionId });
         this.risk.settled(pnl); this.dailyResults.push(pnl); this.persistRisk();
         this.dailyNet += pnl; this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0; this.completedTrades++;
+        if (this.noSignalTimeout) clearTimeout(this.noSignalTimeout);
+        this.noSignalTimeout = null;
         this.history = [{ contractId: this.contract.id, contractType: this.contract.contractType, pnl, status: String(contract.status || (pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat')), symbol: this.contract.symbol }, ...this.history].slice(0, 50);
         this.contract = null;
         if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Consecutive-loss limit reached. New purchases are blocked.'; }
         else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Maximum daily loss reached. New purchases are blocked.'; }
-        else this.reason = this.selectedAccountType.toUpperCase() + ' contract settled. Waiting for the next live cursor signal.';
+        else {
+            this.reason = this.selectedAccountType.toUpperCase() + ' contract settled. Waiting for the next live cursor signal.';
+            this.armNoSignalTimeout();
+        }
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
+    }
+
+    private armNoSignalTimeout(): void {
+        if (this.noSignalTimeout) clearTimeout(this.noSignalTimeout);
+        if (!this.active) { this.noSignalTimeout = null; return; }
+        this.noSignalTimeout = setTimeout(() => {
+            this.noSignalTimeout = null;
+            if (!this.active) return;
+            if (this.contract || this.pending?.buyRequestId) {
+                this.armNoSignalTimeout();
+                return;
+            }
+            this.stop('Strategy stopped after 10 minutes without a qualified live entry. No trade was forced. Check the market feed and restart when ready.');
+        }, MAX_NO_SIGNAL_SCAN_MS);
     }
 
     private reject(reason: string): { started: false; reason: string } { this.reason = reason; this.publish(); return { started: false, reason }; }

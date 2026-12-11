@@ -48,6 +48,24 @@ describe('SEVEN 7 digit-combination demo session', () => {
         }));
     };
 
+    it('stops digit-combination scanning after ten minutes without a qualified entry', () => {
+        jest.useFakeTimers();
+        try {
+            const { session } = setup(true, 'over2-under7');
+            session.setConnected(true);
+            session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+            session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+            expect(session.start('demo', config).started).toBe(true);
+            jest.advanceTimersByTime(10 * 60_000);
+            expect(session.getSnapshot().active).toBe(false);
+            expect(session.getSnapshot().phase).toBe('STOPPED');
+            expect(session.getSnapshot().lastReason).toMatch(/stopped after 10 minutes/i);
+            session.stop();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('allows a real account to start only after balance and empty-portfolio reconciliation', () => {
         const { session, sent } = setup();
         session.setConnected(true);

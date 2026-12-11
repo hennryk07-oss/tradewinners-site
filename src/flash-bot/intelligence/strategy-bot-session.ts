@@ -120,6 +120,8 @@ const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 500;
 const EXECUTION_PULSE_MS = 250;
 const DIAMOND_MAX_SCAN_MS = 45_000;
+const DIAMOND_MAX_NO_SIGNAL_MS = 3 * 60_000;
+const STRATEGY_MAX_NO_SIGNAL_MS = 10 * 60_000;
 // Diamond uses its fresh live cursor as the signal; it must not wait for the
 // generic 100-tick historical warm-up before requesting executable quotes.
 const DIAMOND_MINIMUM_SAMPLES = 1;
@@ -199,6 +201,7 @@ export class StrategyBotSession {
     private nextEntryAllowedAt = 0;
     /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
     private diamondScanElapsedMs = 0;
+    private noSignalScanElapsedMs = 0;
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
     /** Persisted independently so an acknowledged streak reset never erases daily PnL. */
@@ -327,6 +330,7 @@ export class StrategyBotSession {
         this.lastProposalAt = 0;
         this.selectedMarket = this.preferredMarket;
         this.diamondScanElapsedMs = 0;
+        this.noSignalScanElapsedMs = 0;
         this.active = true;
         this.phase = 'SCANNING';
         this.lastReason = this.sniperParity
@@ -564,17 +568,29 @@ export class StrategyBotSession {
                 this.publish();
                 return;
             }
-            // Proposal requests are triggered by newly accepted live ticks in handleMessage().
-            // Do not poll the same scanner snapshot on every 250ms pulse: that can overwrite
-            // the 45-second checkpoint with repetitive discovery text and cannot create a
-            // fresh signal. The timer is reserved for elapsed-time checkpoints only.
+            // Do not leave a bot scanning forever when the selected market never
+            // produces a valid signal. A qualified trade resets this clock at settlement.
+            if (this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
+                this.noSignalScanElapsedMs += EXECUTION_PULSE_MS;
+                const limit = this.sniperParity ? DIAMOND_MAX_NO_SIGNAL_MS : STRATEGY_MAX_NO_SIGNAL_MS;
+                if (this.noSignalScanElapsedMs >= limit) {
+                    this.active = false;
+                    this.scanner.stop(this.send);
+                    this.stopExecutionClock();
+                    this.phase = 'STOPPED';
+                    this.lastReason = this.sniperParity
+                        ? 'Diamond stopped after 3 minutes without a fresh, quote-aligned entry. No trade was forced. Check the selected market and restart when ready.'
+                        : 'Strategy stopped after 10 minutes without a qualified live entry. No trade was forced. Check market availability and restart when ready.';
+                    this.publish();
+                    return;
+                }
+            }
+            // Diamond still reports short observation checkpoints while its bounded
+            // three-minute opportunity window remains open.
             if (this.sniperParity && (this.diamondScanElapsedMs += EXECUTION_PULSE_MS) >= DIAMOND_MAX_SCAN_MS &&
                 this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
-                // A scan window is a diagnostic checkpoint, not a session stop.
-                // Keep the live feed subscribed and continue waiting for a fresh,
-                // quote-aligned opportunity; never force a purchase to end a scan.
                 this.diamondScanElapsedMs = 0;
-                this.lastReason = 'Diamond completed a 45-second observation window without a qualified entry. Live scanning continues automatically; no trade was forced.';
+                this.lastReason = 'Diamond completed a 45-second observation window. It will stop at 3 minutes if no fresh qualified entry appears; no trade is forced.';
                 this.publish();
             }
         }, EXECUTION_PULSE_MS);
@@ -1065,7 +1081,7 @@ export class StrategyBotSession {
         const ids=new Map<number,StrategyContractType>();const buys:Record<string,unknown>[]=[];for(const type of types){const req_id=++this.requestSequence;ids.set(req_id,type);buys.push(buildStrategyBuyRequest(candidates.get(type)!,req_id));}pending.buyRequestIds=ids;pending.buyResponses=new Set();pending.pairCandidates=candidates;pending.pairFailed=false;pending.candidate=candidates.get('DIGITOVER');this.lastExecutionLatencyMs=Math.max(0,Date.now()-pending.createdAt);this.phase='BUYING';this.lastReason='SIGNAL FOUND. Both quotes validated; submitting Over 2 + Under 7 concurrently. Signal-to-buy request: '+this.lastExecutionLatencyMs+' ms.';for(let i=0;i<buys.length;i++)if(!this.send(buys[i])){pending.pairFailed=true;this.active=false;for(let j=i;j<buys.length;j++)pending.buyResponses.add(Number(buys[j].req_id));this.lastReason='A paired buy request could not be sent. Any sent leg will be reconciled; no retry will be attempted.';break;}if(pending.pairFailed&&pending.buyResponses.size===pending.buyRequestIds.size)this.finishPairedBuyResponses();this.publish(); }
     private discardPairedProposal(reason:string):void{if(this.pending)this.forgetProposalSubscriptions(this.pending);this.pending=null;this.phase=this.active?'SCANNING':'STOPPED';this.lastReason=reason;this.publish();}
     private finishPairedBuyResponses():void{const pending=this.pending;if(!pending?.buyRequestIds||!pending.buyResponses||[...pending.buyRequestIds.keys()].some(id=>!pending.buyResponses!.has(id)))return;this.forgetProposalSubscriptions(pending);this.pending=null;const accepted=[...this.pairedContracts.keys()];const early=pending.earlySettlements;this.pairedRound={remaining:new Set(accepted),net:0,failed:Boolean(pending.pairFailed)||accepted.length!==2};if(accepted.length!==2){this.active=false;this.scanner.stop(this.send);this.portfolioReady=false;this.send({portfolio:1,req_id:++this.requestSequence});this.lastReason=accepted.length?'Only one leg of the paired signal was accepted. It will settle normally; new trading is locked until reconciliation.':'Neither paired purchase was confirmed. Portfolio reconciliation is required before restarting.';}else this.lastReason='Both one-tick contracts were accepted from the single combined stake. Waiting for both settlements.';this.phase=accepted.length?'OPEN_CONTRACT':'WAITING_FOR_PORTFOLIO';early?.forEach(x=>this.settlePaired(x));}
-    private settlePaired(contract:any):void{const id=String(contract.contract_id);const active=this.pairedContracts.get(id);if(!active||!this.pairedRound)return;const pnl=Number(contract.profit);if(!Number.isFinite(pnl)){this.active=false;this.phase='STOPPED';this.lastReason='Paired contract settlement omitted valid profit. Trading halted for reconciliation.';return;}const status=String(contract.status||(pnl>0?'won':pnl<0?'lost':'flat')).toLowerCase();this.risk.settled(pnl);this.pairedRound.net+=pnl;this.pairedRound.remaining.delete(id);this.dailyResults.push(pnl);this.dailyNet+=pnl;this.persistDailyResults();this.completedTrades++;this.history=[{contractId:id,contractType:active.contractType,pnl,status,symbol:active.symbol},...this.history].slice(0,50);if(active.subscriptionId)this.send({forget:active.subscriptionId});this.pairedContracts.delete(id);if(this.pairedRound.remaining.size){this.lastReason='One contract settled. Waiting for the other leg so the combined signal result can be reconciled.';return;}const net=this.pairedRound.net;const failed=this.pairedRound.failed;this.pairedRound=null;this.consecutiveLosses=net<0?this.consecutiveLosses+1:0;this.risk.restoreConsecutiveLosses(this.consecutiveLosses);this.persistedLossStreak=this.consecutiveLosses;this.persistDailyResults();if(failed||(this.config?.maxConsecutiveLosses!==undefined&&this.consecutiveLosses>=this.config.maxConsecutiveLosses)||(this.config?.maxDailyLoss!==undefined&&this.dailyNet<=-Math.abs(this.config.maxDailyLoss))||(this.config?.maxDailyProfit!==undefined&&this.dailyNet>=this.config.maxDailyProfit)){this.active=false;this.scanner.stop(this.send);this.lastReason=failed?'Partial paired execution reconciled. Trading remains stopped.':'Paired signal settled; configured account risk limit reached. Trading stopped.';}else this.lastReason='Both contracts settled. Combined signal result: '+(net>=0?'+':'-')+this.currency+' '+Math.abs(net).toFixed(2)+'. Waiting for a new independent signal.';this.phase=this.active?'SCANNING':'STOPPED';this.publish();}
+    private settlePaired(contract:any):void{const id=String(contract.contract_id);const active=this.pairedContracts.get(id);if(!active||!this.pairedRound)return;const pnl=Number(contract.profit);if(!Number.isFinite(pnl)){this.active=false;this.phase='STOPPED';this.lastReason='Paired contract settlement omitted valid profit. Trading halted for reconciliation.';return;}const status=String(contract.status||(pnl>0?'won':pnl<0?'lost':'flat')).toLowerCase();this.risk.settled(pnl);this.pairedRound.net+=pnl;this.pairedRound.remaining.delete(id);this.dailyResults.push(pnl);this.dailyNet+=pnl;this.persistDailyResults();this.completedTrades++;this.noSignalScanElapsedMs=0;this.history=[{contractId:id,contractType:active.contractType,pnl,status,symbol:active.symbol},...this.history].slice(0,50);if(active.subscriptionId)this.send({forget:active.subscriptionId});this.pairedContracts.delete(id);if(this.pairedRound.remaining.size){this.lastReason='One contract settled. Waiting for the other leg so the combined signal result can be reconciled.';return;}const net=this.pairedRound.net;const failed=this.pairedRound.failed;this.pairedRound=null;this.consecutiveLosses=net<0?this.consecutiveLosses+1:0;this.risk.restoreConsecutiveLosses(this.consecutiveLosses);this.persistedLossStreak=this.consecutiveLosses;this.persistDailyResults();if(failed||(this.config?.maxConsecutiveLosses!==undefined&&this.consecutiveLosses>=this.config.maxConsecutiveLosses)||(this.config?.maxDailyLoss!==undefined&&this.dailyNet<=-Math.abs(this.config.maxDailyLoss))||(this.config?.maxDailyProfit!==undefined&&this.dailyNet>=this.config.maxDailyProfit)){this.active=false;this.scanner.stop(this.send);this.lastReason=failed?'Partial paired execution reconciled. Trading remains stopped.':'Paired signal settled; configured account risk limit reached. Trading stopped.';}else this.lastReason='Both contracts settled. Combined signal result: '+(net>=0?'+':'-')+this.currency+' '+Math.abs(net).toFixed(2)+'. Waiting for a new independent signal.';this.phase=this.active?'SCANNING':'STOPPED';this.publish();}
     private forgetProposalSubscriptions(pending: PendingProposal): void {
         pending.subscriptionIds.forEach(id => this.send({ forget: id }));
         pending.subscriptionIds.clear();
@@ -1096,6 +1112,7 @@ export class StrategyBotSession {
         this.persistedLossStreak = this.consecutiveLosses;
         this.persistDailyResults();
         this.completedTrades += 1;
+        this.noSignalScanElapsedMs = 0;
         this.history = [{
             contractId: active.id, contractType: active.contractType, pnl, status, symbol: active.symbol,
         }, ...this.history].slice(0, 50);
