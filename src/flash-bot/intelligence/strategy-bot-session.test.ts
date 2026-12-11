@@ -325,6 +325,8 @@ describe('StrategyBotSession account-mode execution guard', () => {
 
         const proposals = sent.filter(item => item.proposal === 1);
         expect(proposals.map(item => item.contract_type)).toEqual(['CALL']);
+        expect(proposals.every(item => item.contract_type === 'CALL' || item.contract_type === 'PUT')).toBe(true);
+        expect(proposals.some(item => ['DIGITOVER', 'DIGITUNDER', 'DIGITEVEN', 'DIGITODD'].includes(String(item.contract_type)))).toBe(false);
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'rise-fall-proposal-' + index },
             proposal: { id: 'rise-fall-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
