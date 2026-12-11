@@ -73,4 +73,17 @@ describe('shared SEVEN 7 trade integrity guard', () => {
     expect(TradeIntegrityGuard.mayRetry('buy', 1, true)).toBe(false);
     expect(TradeIntegrityGuard.mayRetry('buy', 1, false)).toBe(false);
   });
+  it('bounds per-session market state when unexpected symbols appear', () => {
+    const guard = new TradeIntegrityGuard();
+    const now = 1_800_000_000_000;
+    for (let index = 0; index < 33; index += 1) {
+      const symbol = 'R_' + (100 + index);
+      expect(guard.observeTick({
+        symbol, quote: 100 + index, epoch: 1_800_000_000, digit: index % 10,
+      }, now).accepted).toBe(true);
+    }
+    expect(guard.getBackgroundSnapshot('R_100')).toBeNull();
+    expect(guard.getBackgroundSnapshot('R_132')?.latestDigit).toBe(2);
+  });
+
 });
