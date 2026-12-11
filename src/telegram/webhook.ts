@@ -69,17 +69,24 @@ async function controlBot(token: string, env: TelegramEnv, chatId: number, actio
   headers: { "content-type": "application/json" },
   body: action === "status" ? undefined : JSON.stringify({ account_id: account.account_id }),
  }));
- const payload = await response.json().catch(() => null) as { state?: { mode?: string; heartbeatCount?: number; note?: string } } | null;
- if (!response.ok || !payload?.state) {
+ const payload = await response.json().catch(() => null) as { state?: { mode?: string; heartbeatCount?: number; note?: string }; mode?: string; heartbeatCount?: number } | null;
+ // The Durable Object returns a bare state for GET /status, but wraps POST
+ // responses as { state }. Accept both shapes so /status works consistently.
+ const state = payload?.state ?? (payload && typeof payload.mode === "string" ? payload : null);
+ if (!response.ok || (!state && action !== "status")) {
   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "The bot controller could not complete that request. No trade was placed." });
   return;
  }
- const mode = payload.state.mode || "unknown";
+ if (!state) {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: `No controller has been started yet.\nAccount: ${account.account_id} (DEMO, ${account.currency})\nStatus: STOPPED\nHeartbeat checks: 0\n\nUse /startbot to start status monitoring. This controller does NOT execute trades.` });
+  return;
+ }
+ const mode = state.mode || "unknown";
  const label = mode === "scheduled" ? "MONITORING ACTIVE" : mode === "emergency_stopped" ? "EMERGENCY STOPPED" : "STOPPED";
  const actionText = action === "start"
   ? "The account monitoring controller is active."
   : action === "status" ? "Current controller status:" : action === "emergency-stop" ? "Emergency stop has been applied." : "The controller has been stopped.";
- await telegramCall(token, "sendMessage", { chat_id: chatId, text: `${actionText}\nAccount: ${account.account_id} (DEMO, ${account.currency})\nStatus: ${label}\nHeartbeat checks: ${payload.state.heartbeatCount ?? 0}\n\nIMPORTANT: This controller currently monitors status only. It does NOT execute trades or start an automated strategy.` });
+ await telegramCall(token, "sendMessage", { chat_id: chatId, text: `${actionText}\nAccount: ${account.account_id} (DEMO, ${account.currency})\nStatus: ${label}\nHeartbeat checks: ${state.heartbeatCount ?? 0}\n\nIMPORTANT: This controller currently monitors status only. It does NOT execute trades or start an automated strategy.` });
 }
 
 export async function telegramWebhook(request: Request, env: TelegramEnv): Promise<Response | null> {
