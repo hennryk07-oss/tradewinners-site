@@ -755,4 +755,36 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+    it('Flash AI requests Under 8 only after two consecutive fresh live 9 ticks', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-DOUBLE-9');
+        const now = Math.floor(Date.now() / 1000);
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, flashMode: 'MANUAL', flashDirection: 'UNDER', flashBarrier: 8 }).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+            { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+        ] } });
+        const history = sent.find(item => item.ticks_history === '1HZ10V');
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.18], times: [now - 1] } });
+
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-double-nine-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
+        expect(sent.some(item => item.proposal === 1)).toBe(false);
+
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-double-nine-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.29, epoch: now + 1, pip_size: 2 } });
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals).toHaveLength(1);
+        expect(proposals[0]).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '8', duration: 1, duration_unit: 't' });
+        session.stop();
+    });
+
 });
