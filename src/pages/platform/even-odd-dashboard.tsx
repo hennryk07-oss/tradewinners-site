@@ -446,7 +446,7 @@ export default function EvenOddDashboard() {
 
   return (
     <>
-      <TargetProfitCelebration open={targetProfitCelebrationOpen} botName="Flash AI" onClose={() => setTargetProfitCelebrationOpen(false)} />
+      <TargetProfitCelebration open={targetProfitCelebrationOpen} botName="Flash AI" buttonLabel="OK" onClose={() => setTargetProfitCelebrationOpen(false)} />
     <main className="seven-even-odd">
       <header className="seven-even-odd__topbar"><Link to="/" className="seven-even-odd__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>FLASH AI WORKSPACE</small></span></Link><nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav></header>
       <div className="seven-even-odd__content">
