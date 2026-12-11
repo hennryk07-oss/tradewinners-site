@@ -50,6 +50,7 @@ export class BotController {
   private session: ExecutableSession | null = null;
   private pendingStart = false;
   private executionStarted = false;
+  private reconciliationTimer: ReturnType<typeof setTimeout> | null = null;
   private lastNotified = '';
   private latestSnapshot: StrategyBotSnapshot | null = null;
   private riskCarryNet = 0;
@@ -72,6 +73,7 @@ export class BotController {
     const previous = await this.readState();
     const now = new Date().toISOString();
     if (action === 'select') {
+      if (previous?.mode === 'scheduled') return jsonResponse({ error: 'Stop the currently selected strategy before switching bots.' }, 409);
       if (typeof body.bot_id !== 'string' || !BOT_IDS.has(body.bot_id)) return jsonResponse({ error: 'Unknown bot selection.' }, 400);
       const state = this.makeState(previous, body.account_id, Number(body.chat_id), {
         selectedBot: body.bot_id,
@@ -112,6 +114,8 @@ export class BotController {
     if (action === 'stop' || action === 'emergency-stop') {
       this.pendingStart = false;
       this.executionStarted = false;
+      if (this.reconciliationTimer) clearTimeout(this.reconciliationTimer);
+      this.reconciliationTimer = null;
       this.session?.stop(action === 'emergency-stop' ? 'Telegram emergency stop latched. No new purchases will be submitted.' : 'Stopped from Telegram. Any accepted contract will continue to settle.');
       if (action === 'emergency-stop') this.session = null;
       const state = this.makeState(previous, body.account_id, Number(body.chat_id ?? previous?.chatId), {
@@ -171,6 +175,8 @@ export class BotController {
           attachedSession.handleMessage(data);
           if (data.msg_type === 'portfolio' && this.pendingStart) {
             this.pendingStart = false;
+            if (this.reconciliationTimer) clearTimeout(this.reconciliationTimer);
+            this.reconciliationTimer = null;
             const today = new Date().toISOString().slice(0, 10);
             const carryNet = state.riskDate === today ? state.dailyNet : 0;
             const carryLosses = state.riskDate === today ? state.consecutiveLosses : 0;
@@ -195,6 +201,8 @@ export class BotController {
         this.socket = null;
         this.pendingStart = false;
         this.executionStarted = false;
+        if (this.reconciliationTimer) clearTimeout(this.reconciliationTimer);
+        this.reconciliationTimer = null;
         void this.sendTelegram(chatId, 'Deriv connection closed. Strategy stopped safely; no reconnect or duplicate buy was attempted.');
       });
       ws.addEventListener('error', () => {
@@ -203,6 +211,13 @@ export class BotController {
         void this.sendTelegram(chatId, 'Deriv connection error. New purchases are blocked until you restart after checking /status.');
       });
       this.pendingStart = true;
+      this.reconciliationTimer = setTimeout(() => {
+        if (!this.pendingStart) return;
+        this.pendingStart = false;
+        attachedSession.stop('Deriv did not return a portfolio reconciliation within 15 seconds. Strategy paused safely; no purchase was submitted.');
+        void this.markStrategyStopped('Portfolio reconciliation timed out after 15 seconds. Restart only after checking the Deriv account connection.');
+        void this.sendTelegram(chatId, 'Portfolio reconciliation timed out after 15 seconds. The bot paused; no trade was placed. Check /status and reconnect before restarting.');
+      }, 15000);
       attachedSession.setConnected(true);
       attachedSession.requestAccountSync();
       return { ok:true };
