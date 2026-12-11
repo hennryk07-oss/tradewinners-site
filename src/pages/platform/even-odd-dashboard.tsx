@@ -25,6 +25,7 @@ const emptyFlashRunStats = (): FlashRunStats => ({ completedTrades: 0, net: 0, h
 
 type BotSettings = {
   stake: string;
+  martingale: boolean;
   stopLoss: string;
   targetProfit: string;
   maxConsecutiveLosses: string;
@@ -32,6 +33,7 @@ type BotSettings = {
 
 const defaultSettings: BotSettings = {
   stake: '0.35',
+  martingale: false,
   stopLoss: '',
   targetProfit: '5.00',
   maxConsecutiveLosses: '',
@@ -359,7 +361,7 @@ export default function EvenOddDashboard() {
     const config = {
       stake: Number(settings.stake),
       currency: snapshot.currency,
-      martingale: false,
+      martingale: settings.martingale,
       ...(settings.stopLoss.trim() ? { maxDailyLoss: Number(settings.stopLoss) } : {}),
       maxDailyProfit: Number(settings.targetProfit),
       flashMode: 'MANUAL' as const,
@@ -451,6 +453,7 @@ export default function EvenOddDashboard() {
               <label>SESSION STOP-LOSS ({currency}) · OPTIONAL<input type="number" min="0.01" step="0.01" placeholder="Leave blank for no limit" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES · OPTIONAL<input type="number" min="1" max="1000" step="1" placeholder="Leave blank for no limit" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label className="seven-even-odd__martingale-toggle">MARTINGALE 1.5× <input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/> <small>{settings.martingale ? 'ON · increases stake 1.5× after a loss' : 'OFF · fixed stake'}</small></label>
             </div>
           </section>
           <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
