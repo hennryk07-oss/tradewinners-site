@@ -77,3 +77,8 @@
 .s7-air__signal-alert button.secondary{border:1px solid #ff526b;background:#68172c;color:#fff}
 @keyframes s7-air-signal-pop{from{opacity:0;transform:translateY(-7px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:650px){.s7-air__signal-alert{grid-template-columns:1fr 1fr}.s7-air__signal-alert>div{grid-column:1/-1}.s7-air__signal-alert button{font-size:9px;padding:8px 5px}}
+
+.s7-air__chart-head .s7-air__timeframe{display:grid;gap:4px;color:#9eb5ff;font-size:8px;font-weight:900;letter-spacing:1px}
+.s7-air__chart-head .s7-air__timeframe select{max-width:145px;min-width:112px}
+.s7-air__engine-summary{display:block;margin-top:7px;padding-top:7px;border-top:1px solid #29417b;color:#83d7ff!important;font-size:9px!important;line-height:1.5}
+@media(max-width:650px){.s7-air__chart-head .s7-air__timeframe{width:100%}.s7-air__chart-head .s7-air__timeframe select{max-width:none;width:100%}}
