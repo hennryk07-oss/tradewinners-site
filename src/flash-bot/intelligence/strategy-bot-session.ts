@@ -196,9 +196,6 @@ export class StrategyBotSession {
     private lastSniperSignalKey: string | null = null;
     /** Prevent repeated quote requests against the same live Flash CALL/PUT tick. */
     private lastRiseFallSignalKey: string | null = null;
-    /** Flash AI Under 8 requires two distinct consecutive live ticks ending in digit 9. */
-    private flashUnder8FirstNineEpoch: number | null = null;
-    private flashUnder8LastProcessedEpoch: number | null = null;
     private nextEntryAllowedAt = 0;
     /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
     private diamondScanElapsedMs = 0;
@@ -328,8 +325,6 @@ export class StrategyBotSession {
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
-        this.flashUnder8FirstNineEpoch = null;
-        this.flashUnder8LastProcessedEpoch = null;
         this.selectedMarket = this.preferredMarket;
         this.diamondScanElapsedMs = 0;
         this.active = true;
@@ -694,15 +689,19 @@ export class StrategyBotSession {
                 flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! };
                 const flashImmediateNineUnder8 = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 8;
                 const under7Digit9Only = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 7;
-                const confirmed = flashImmediateNineUnder8 || (under7Digit9Only
+                const confirmed = flashImmediateNineUnder8
                     ? latest.digit === 9
-                    : flashPrediction.direction === 'UNDER'
-                        ? latest.digit > flashPrediction.barrier!
-                        : latest.digit === 0);
+                    : under7Digit9Only
+                        ? latest.digit === 9
+                        : flashPrediction.direction === 'UNDER'
+                            ? latest.digit > flashPrediction.barrier!
+                            : latest.digit === 0;
                 if (!confirmed) {
                     this.phase = 'SCANNING';
-                    this.lastReason = under7Digit9Only
-                        ? 'Flash AI Under 7 is waiting for the exact live entry digit 9.'
+                    this.lastReason = flashImmediateNineUnder8
+                        ? 'Flash AI Under 8 is waiting for the exact live entry digit 9.'
+                        : under7Digit9Only
+                            ? 'Flash AI Under 7 is waiting for the exact live entry digit 9.'
                         : flashPrediction.direction === 'UNDER'
                             ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.'
                             : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.';
@@ -1359,7 +1358,8 @@ export class StrategyBotSession {
 
     getSnapshot(): StrategyBotSnapshot {
         const snapshots = this.scanner.snapshot();
-        const minimum = this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const flashImmediateUnder8 = this.strategyId === 'over2' && this.config?.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
+        const minimum = flashImmediateUnder8 ? 1 : this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
         const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
