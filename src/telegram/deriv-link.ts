@@ -45,7 +45,7 @@ export async function createTelegramDerivAuthorization(env: Env, chatId: number,
   auth.search = new URLSearchParams({
     response_type: "code", client_id: APP_ID, redirect_uri: redirectUri,
     state, code_challenge: challenge, code_challenge_method: "S256",
-    scope: "trade account_manage application_read payment",
+    scope: "trade account_manage",
   }).toString();
   return auth.toString();
 }
