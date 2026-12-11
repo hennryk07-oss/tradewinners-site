@@ -73,4 +73,22 @@ describe('shared SEVEN 7 trade integrity guard', () => {
     expect(TradeIntegrityGuard.mayRetry('buy', 1, true)).toBe(false);
     expect(TradeIntegrityGuard.mayRetry('buy', 1, false)).toBe(false);
   });
+  it('fails closed at the market-state limit without evicting active integrity history', () => {
+    const guard = new TradeIntegrityGuard();
+    const now = 1_800_000_000_000;
+    for (let index = 0; index < 32; index += 1) {
+      const symbol = 'R_' + (100 + index);
+      expect(guard.observeTick({
+        symbol, quote: 100 + index, epoch: 1_800_000_000, digit: index % 10,
+      }, now).accepted).toBe(true);
+    }
+    const overflow = guard.observeTick({
+      symbol: 'R_132', quote: 132, epoch: 1_800_000_000, digit: 2,
+    }, now);
+    expect(overflow.accepted).toBe(false);
+    expect(overflow.reason).toMatch(/capacity/);
+    expect(guard.getBackgroundSnapshot('R_100')?.latestDigit).toBe(0);
+    expect(guard.getBackgroundSnapshot('R_132')).toBeNull();
+  });
+
 });

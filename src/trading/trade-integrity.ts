@@ -75,6 +75,8 @@ export class TradeIntegrityGuard {
   // Shared by every bot guard in this browser runtime; expiry bounds memory use.
   private static readonly purchaseClaims = new Map<string, number>();
   private static readonly purchaseClaimTtlMs = 120_000;
+  private static readonly maxPurchaseClaims = 4096;
+  private static readonly maxTrackedSymbols = 32;
 
   observeTick(tick: IntegrityTick, nowMs = Date.now()): TickIntegrityResult {
     const symbol = typeof tick.symbol === 'string' ? tick.symbol : '';
@@ -90,6 +92,9 @@ export class TradeIntegrityGuard {
     if (nowEpoch - epoch > 5) return { accepted: false, reason: 'Tick is older than the five-second freshness window.', anomalies: [] };
 
     const previous = this.ticks.get(symbol);
+    if (!previous && this.ticks.size >= TradeIntegrityGuard.maxTrackedSymbols) {
+      return { accepted: false, reason: 'Integrity market capacity reached; existing market state is retained.', anomalies: [] };
+    }
     if (previous && epoch <= previous.epoch) {
       return {
         accepted: false,
@@ -115,6 +120,7 @@ export class TradeIntegrityGuard {
     }
     if (tick.digit !== undefined && repeatedTail >= 5) anomalies.push('REPEATED_DIGIT_RUN');
 
+    this.ticks.delete(symbol);
     this.ticks.set(symbol, { epoch, quote, digit: tick.digit, deltas, repeatedTail });
     if (tick.digit !== undefined) this.backgroundEngines.observe({ symbol, quote, epoch, digit: tick.digit });
     return { accepted: true, reason: null, anomalies };
@@ -167,6 +173,9 @@ export class TradeIntegrityGuard {
       if (now - claimedAt > TradeIntegrityGuard.purchaseClaimTtlMs) TradeIntegrityGuard.purchaseClaims.delete(key);
     }
     if (keys.some(key => TradeIntegrityGuard.purchaseClaims.has(key)) || new Set(keys).size !== keys.length) return false;
+    // Never evict an unexpired purchase claim: at capacity, fail closed rather
+    // than weakening duplicate-BUY protection.
+    if (TradeIntegrityGuard.purchaseClaims.size + keys.length > TradeIntegrityGuard.maxPurchaseClaims) return false;
     keys.forEach(key => TradeIntegrityGuard.purchaseClaims.set(key, now));
     return true;
   }

@@ -8,6 +8,7 @@ import { analyzeAiBotSniperTarget, createAiBotOver2ExecutionPlan, lockAiBotSnipe
 import { evaluateAiBotContractRisk } from '@/ai-bot/contract-risk';
 import { AI_BOT_RECOVERY_WINDOW, selectAiBotRecoverySide, coordinateAiBotLossRecovery, calculateAiBotRecoveryStake, evaluateAiBotRecoveryStop, recordAiBotRecoveryPerformance, createAiBotRecoveryPerformance } from '@/ai-bot/recovery-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
+import { BackgroundTaskSupervisor } from '@/trading/background-task-supervisor';
 import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import TargetProfitCelebration from './target-profit-celebration';
 import './airplane-bot.scss';
@@ -58,7 +59,7 @@ export default function AirplaneBot() {
  const [liveDigits,setLiveDigits]=useState<LiveDigitRecord[]>([]);
  const [digitStats,setDigitStats]=useState<Record<string,ReturnType<typeof summarizeAiBotDigits>>>({});
  const pythonTickSamplesRef=useRef<Map<string,{quote:number;digit:number;epoch:number}[]>>(new Map());
- const pythonObserveBusyRef=useRef(false);
+ const pythonObserverRef=useRef(new BackgroundTaskSupervisor(1));
  const [martingaleLosses,setMartingaleLosses]=useState<number[]>(Array(8).fill(0));
  const [turbo,setTurbo]=useState(0);
  const [manualReview,setManualReview]=useState(false);
@@ -205,7 +206,7 @@ export default function AirplaneBot() {
     const processed=runAiBotBackgroundEngines({quote:Number(tick.quote),pipSize:pip,epoch,previousSamples:digitSamplesRef.current.get(market)||[]});if(!processed)return;
     const {digit,samples,summary}=processed;digitSamplesRef.current.set(market,samples);setDigitStats(old=>({...old,[market]:summary}));
     const pythonSamples=[...(pythonTickSamplesRef.current.get(market)||[]),{quote:tickQuote,digit,epoch}].slice(-30);pythonTickSamplesRef.current.set(market,pythonSamples);
-    if(!pythonObserveBusyRef.current){pythonObserveBusyRef.current=true;void fetch('/api/ai-bot/python-observe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol:market,ticks:pythonSamples})}).catch(()=>undefined).finally(()=>{pythonObserveBusyRef.current=false;});}
+    void pythonObserverRef.current.run('ai-bot-python-observe',1500,async signal=>{const response=await fetch('/api/ai-bot/python-observe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({symbol:market,ticks:pythonSamples}),signal});if(!response.ok)throw new Error('Optional Python observer unavailable.');return response.status;});
     const pendingRecovery=recoveryRef.current;
     if(pendingRecovery&&pendingRecovery.market===market&&phaseRef.current==='waiting-tick'){
      pendingRecovery.samples=[...pendingRecovery.samples,{digit,epoch}].slice(-AI_BOT_RECOVERY_WINDOW);
