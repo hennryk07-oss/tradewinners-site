@@ -755,9 +755,9 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('Flash AI requests Under 8 only after two consecutive fresh live 9 ticks', () => {
+    it('Flash AI requests Under 8 immediately on the first fresh live 9 tick', () => {
         const { socket, sent } = createSocket();
-        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-DOUBLE-9');
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-INSTANT-9');
         const now = Math.floor(Date.now() / 1000);
         session.selectMarket('1HZ10V');
         session.setConnected(true);
@@ -775,12 +775,8 @@ describe('StrategyBotSession account-mode execution guard', () => {
         const history = sent.find(item => item.ticks_history === '1HZ10V');
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.18], times: [now - 1] } });
 
-        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-double-nine-ticks' },
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-instant-nine-ticks' },
             tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
-        expect(sent.some(item => item.proposal === 1)).toBe(false);
-
-        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-double-nine-ticks' },
-            tick: { symbol: '1HZ10V', quote: 100.29, epoch: now + 1, pip_size: 2 } });
         const proposals = sent.filter(item => item.proposal === 1);
         expect(proposals).toHaveLength(1);
         expect(proposals[0]).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '8', duration: 1, duration_unit: 't' });

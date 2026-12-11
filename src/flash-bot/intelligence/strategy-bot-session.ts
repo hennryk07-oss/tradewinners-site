@@ -626,7 +626,8 @@ export class StrategyBotSession {
         if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
-        const minimumSamples = this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const flashImmediateUnder8 = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
+        const minimumSamples = flashImmediateUnder8 ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') : this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 'PAIRED' : undefined;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
@@ -691,35 +692,21 @@ export class StrategyBotSession {
             }
             else if (this.config.flashMode === 'MANUAL') {
                 flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! };
-                const flashUnder8TwoNine = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 8;
-                let confirmed = false;
-                if (flashUnder8TwoNine) {
-                    // The scheduler may inspect the same tick repeatedly. Count each live epoch once only.
-                    if (latest.epoch !== this.flashUnder8LastProcessedEpoch) {
-                        this.flashUnder8LastProcessedEpoch = latest.epoch;
-                        if (latest.digit === 9) {
-                            confirmed = this.flashUnder8FirstNineEpoch !== null && latest.epoch > this.flashUnder8FirstNineEpoch;
-                            if (confirmed) this.flashUnder8FirstNineEpoch = null;
-                            else this.flashUnder8FirstNineEpoch = latest.epoch;
-                        } else {
-                            this.flashUnder8FirstNineEpoch = null;
-                        }
-                    }
-                    if (!confirmed) {
-                        this.phase = 'SCANNING';
-                        this.lastReason = this.flashUnder8FirstNineEpoch !== null
-                            ? 'First live 9 confirmed. Waiting for the next consecutive live 9 before requesting Under 8.'
-                            : 'Waiting for the first fresh live digit 9. A different digit resets confirmation.';
-                        return;
-                    }
-                } else {
-                    const under7Digit9Only = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 7;
-                    confirmed = under7Digit9Only ? latest.digit === 9 : flashPrediction.direction === 'UNDER' ? latest.digit > flashPrediction.barrier! : latest.digit === 0;
-                    if (!confirmed) {
-                        this.phase = 'SCANNING';
-                        this.lastReason = under7Digit9Only ? 'Flash AI Under 7 is waiting for the exact live entry digit 9.' : flashPrediction.direction === 'UNDER' ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.' : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.';
-                        return;
-                    }
+                const flashImmediateNineUnder8 = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 8;
+                const under7Digit9Only = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 7;
+                const confirmed = flashImmediateNineUnder8 || (under7Digit9Only
+                    ? latest.digit === 9
+                    : flashPrediction.direction === 'UNDER'
+                        ? latest.digit > flashPrediction.barrier!
+                        : latest.digit === 0);
+                if (!confirmed) {
+                    this.phase = 'SCANNING';
+                    this.lastReason = under7Digit9Only
+                        ? 'Flash AI Under 7 is waiting for the exact live entry digit 9.'
+                        : flashPrediction.direction === 'UNDER'
+                            ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.'
+                            : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.';
+                    return;
                 }
             }
             else if (!isFlashOver2TriggerDigit(latest.digit)) { this.phase = 'SCANNING'; this.lastReason = 'Flash AI is waiting for the exact fresh live entry digit 8.'; return; }
