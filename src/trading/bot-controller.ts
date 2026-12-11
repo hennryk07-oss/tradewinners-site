@@ -56,6 +56,7 @@ export class BotController {
   private riskCarryNet = 0;
   private riskCarryLosses = 0;
   private riskCarryTrades = 0;
+  private riskLastLocalTrades = 0;
 
   constructor(state: DurableState, env: ControllerEnv) {
     this.storage = state.storage;
@@ -183,6 +184,7 @@ export class BotController {
             this.riskCarryNet = carryNet;
             this.riskCarryLosses = carryLosses;
             this.riskCarryTrades = state.riskDate === today ? state.completedTrades : 0;
+            this.riskLastLocalTrades = 0;
             const result = carryNet <= -Math.abs(state.maxDailyLoss)
               ? { started:false, reason:'Persisted daily loss limit has already been reached. No restart is allowed today.' }
               : carryLosses >= state.maxConsecutiveLosses
@@ -245,11 +247,18 @@ export class BotController {
     const current = await this.readState();
     if (!current) return;
     const today = new Date().toISOString().slice(0, 10);
+    if (snapshot.completedTrades > this.riskLastLocalTrades) {
+      if (snapshot.consecutiveLosses === 0) this.riskCarryLosses = 0;
+      this.riskLastLocalTrades = snapshot.completedTrades;
+    }
+    const totalConsecutiveLosses = snapshot.consecutiveLosses > 0
+      ? this.riskCarryLosses + snapshot.consecutiveLosses
+      : this.riskCarryLosses;
     await this.storage.put('bot-state', {
       ...current,
       riskDate: today,
       dailyNet: this.riskCarryNet + snapshot.dailyNet,
-      consecutiveLosses: snapshot.consecutiveLosses > 0 ? this.riskCarryLosses + snapshot.consecutiveLosses : 0,
+      consecutiveLosses: totalConsecutiveLosses,
       completedTrades: this.riskCarryTrades + snapshot.completedTrades,
       ...(snapshot.phase === 'STOPPED' && !snapshot.active ? { mode: current.mode === 'emergency_stopped' ? 'emergency_stopped' as const : 'stopped' as const, nextRunAt: null, note: snapshot.lastReason } : {}),
       updatedAt: new Date().toISOString(),
