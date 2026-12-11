@@ -94,7 +94,6 @@ export default function ClassicBotDashboard() {
   const latestTickEpochRef = useRef<number | null>(null);
   const pendingTargetRef = useRef<number | null>(null);
   const pendingProposalRef = useRef<any>(null);
-  const proposalGuardRef = useRef<Promise<boolean> | null>(null);
   const pendingBuyRef = useRef<number | null>(null);
   const activeContractRef = useRef<string | null>(null);
   const uncertainRef = useRef(false);
@@ -183,6 +182,9 @@ export default function ClassicBotDashboard() {
         if (!auth.refresh_token) throw new Error('Deriv session expired. Reconnect and authorize again.');
         auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
+      // A previous bot/page may have left an in-flight account-list promise tied to an older OAuth token.
+      // Force this Classic Bot connection attempt to use the currently authorized Deriv session.
+      DerivWSAccountsService.clearCache();
       const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
       const preferredId = localStorage.getItem('active_loginid');
       const selected = accounts.find(item => item.account_type === accountMode && item.account_id === preferredId)
@@ -363,10 +365,9 @@ export default function ClassicBotDashboard() {
           const contractType = CLASSIC_BOT_CONTRACT_TYPE;
           setStatus('Live Deriv analysis found qualifying digit ' + digit + ' on ' + market + '. Preparing the fixed DIGIT OVER 2 contract.');
           setStageSafe('proposal');
-          void validateBackendContract('prediction', market, epoch);
-          // Run the server-side proposal guard in parallel with Deriv's quote request.
-          // A BUY is still blocked until this guard explicitly accepts the frozen signal.
-          proposalGuardRef.current = validateBackendContract('proposal', market, epoch);
+          // Keep the hot path local while the live quote is fresh. The server verifies
+          // the selected Deriv account once, immediately before the BUY; non-execution
+          // prediction/proposal audit calls must not delay a one-tick contract.
           if (!barrierEngineRef.current.validate(contractType, CLASSIC_BOT_BARRIER)) {
             proposalGuardRef.current = null;
             pendingSignalRef.current = null; pendingMarketRef.current = null; pendingTargetRef.current = null;
@@ -452,7 +453,6 @@ export default function ClassicBotDashboard() {
             setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; searching for the next suitable Over 2 signal.');
             return;
           }
-          void validateBackendContract('proposal_received', signalMarket, Number(meta.signalEpoch));
           const finalSignal = pendingSignalRef.current;
           const finalMarket = String(meta.symbol || '');
           const finalMarketTick = marketScannerRef.current.snapshot(finalMarket);
@@ -472,12 +472,10 @@ export default function ClassicBotDashboard() {
             setStatus('Fixed barrier-2 or duplicate-tick check rejected this purchase. Waiting for the next fresh live tick.');
             return;
           }
-          const backendAccepted = await (proposalGuardRef.current || Promise.resolve(false));
-          proposalGuardRef.current = null;
-          if (!backendAccepted || !barrierEngineRef.current.validate(CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_BARRIER)) {
+          if (!barrierEngineRef.current.validate(CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_BARRIER)) {
             pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null;
             sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
-            setStatus('Backend proposal guard rejected the signal. No purchase was sent; continuing the scan.');
+            setStatus('Fixed Over 2 contract guard rejected the signal. No purchase was sent; continuing the scan.');
             return;
           }
           const backendBuyAccepted = await validateBackendContract('buy', finalMarket, Number(meta.signalEpoch), String(proposal.id), ask);
@@ -677,7 +675,10 @@ export default function ClassicBotDashboard() {
       };
     } catch (cause) {
       setConnecting(false);
-      setError(cause instanceof Error ? cause.message : 'Could not connect to Deriv.');
+      const message = cause instanceof Error ? cause.message : String(cause || 'Unknown connection error');
+      setError(message === 'Failed to fetch'
+        ? 'Could not reach Deriv account services. Check your connection, then reconnect; no trade was sent.'
+        : message || 'Could not connect to Deriv.');
       if (reconnectAttemptsRef.current > 0) scheduleReconnect();
     }
   }, [accountMode, connected, connecting, send]);
