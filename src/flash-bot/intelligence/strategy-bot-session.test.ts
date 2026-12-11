@@ -47,7 +47,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
     it.each([2, 3, 4, 5, 6, 7, 8, 9])('rejects Flash AI entry confirmation digit %i', digit => {
         expect(isFlashOver2TriggerDigit(digit)).toBe(false);
     });
-    it('scans only Volatility 10 (1s) and requests the four fixed Flash AI contracts', () => {
+    it('scans only Volatility 10 (1s) and requests the four fixed Flash Combo contracts', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('flash-combo', socket, () => undefined, 'CR-DEMO-FLASH');
         const now = Math.floor(Date.now() / 1000);
@@ -80,14 +80,15 @@ describe('StrategyBotSession account-mode execution guard', () => {
             prices.push(price);
         }
         prices[prices.length - 1] = Number((Math.floor(prices[prices.length - 2] * 10) / 10 + 0.01).toFixed(2));
-        const liveTriggerQuote = Number((Math.floor(prices[prices.length - 1] * 10) / 10 + 0.01).toFixed(2));
+        const liveTriggerQuote = Number((Math.floor(prices[prices.length - 1] * 10) / 10 + 0.02).toFixed(2));
         const history = sent.find(item => item.ticks_history);
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices, times: prices.map((_, i) => now - prices.length + i) } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-ticks' }, tick: { symbol: '1HZ10V', quote: liveTriggerQuote, epoch: now, pip_size: 2 } });
         const proposals = sent.filter(item => item.proposal === 1);
-        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER']);
-        expect(proposals[0]?.barrier).toBe('2');
-        expect(proposals.every(item => item.underlying_symbol === '1HZ10V' && item.duration === 1 && item.duration_unit === 't')).toBe(true);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT']);
+        expect(proposals.find(item => item.contract_type === 'DIGITOVER')?.barrier).toBe('2');
+        expect(proposals.find(item => item.contract_type === 'DIGITUNDER')?.barrier).toBe('8');
+        expect(proposals.every(item => item.underlying_symbol === '1HZ10V' && item.duration === 1)).toBe(true);
         expect(sent.some(item => 'buy' in item)).toBe(false);
         session.stop();
     });
