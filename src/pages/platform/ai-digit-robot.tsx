@@ -8,7 +8,6 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type Tick = { quote:number; epoch:number; digit:number; pip:number };
 type MarketState = { quote:number|null; pip:number; history:Tick[]; connected:boolean };
-type Candle = { open:number; high:number; low:number; close:number; firstEpoch:number };
 type DerivCandle = { epoch:number; open:number; high:number; low:number; close:number };
 type ContractChoice = 'AUTO'|'OVER2'|'OVER3'|'OVER4'|'OVER5'|'OVER6'|'OVER7'|'OVER8'|'OVER9'|'UNDER0'|'UNDER1'|'UNDER2'|'UNDER3'|'UNDER4'|'UNDER5'|'UNDER6'|'UNDER7'|'UNDER8'|'UNDER9';
 type Stage = 'idle'|'proposal'|'buy'|'contract';
@@ -147,8 +146,7 @@ export default function AiDigitRobot(){
  const chartRequestIdRef=useRef(700000);
  const chartSubscriptionIdRef=useRef<string|null>(null);
  const chartMarketRef=useRef(market);
- const chartGranularityRef=useRef(chartGranularity);
- chartMarketRef.current=market;chartGranularityRef.current=chartGranularity;
+ chartMarketRef.current=market;
  const [history,setHistory]=useState<HistoryTrade[]>([]);
  const [net,setNet]=useState(0);
  const [tradeCount,setTradeCount]=useState(0);
@@ -446,7 +444,7 @@ export default function AiDigitRobot(){
   const amount=Number(stake),sl=Number(stopLoss),tp=Number(takeProfit),limit=Number(tradeLimit);
   if(!Number.isFinite(amount)||amount<=0||balanceRef.current===null||amount>balanceRef.current||!Number.isFinite(sl)||sl<=0||!Number.isFinite(tp)||tp<=0||!Number.isInteger(limit)||limit<1||limit>500){setError('Enter a valid stake within balance, positive stop-loss/take-profit and a trade limit from 1 to 500.');return;}
   if(!selected.connected||!latest){setError('Selected market has no live tick feed.');return;}
-  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');setTargetCompleteOpen(false);
+  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;lastAnalyzedEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');setTargetCompleteOpen(false);
   try{for(const audio of [winAudioRef.current,lossAudioRef.current])if(audio){audio.muted=true;void audio.play().then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});}}catch{/* Browser audio may require another user gesture. */}
   runningRef.current=true;setRunning(true);setStatus(activeMode==='ai'?'AI scanner active · checking live digit signals and fixed execution rules.':'Manual mode active · using the selected contract on the next fresh live tick.');
  };
