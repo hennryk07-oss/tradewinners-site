@@ -10,6 +10,7 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": [
       "/api/*",
+      "/telegram-setup",
       "/smart-trader",
       "/even-odd",
       "/sniper-digit-match",
@@ -25,8 +26,7 @@
         "class_name": "BotController"
       },
       {
-        "name": "ODD_MASTER_WORKERS",
-        "class_name": "OddMasterBackgroundWorker"
+        "name": "ODD_MASTER_WORKERS"
       }
     ]
   },
