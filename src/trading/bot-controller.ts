@@ -200,7 +200,9 @@ export class BotController {
               ? { started:false, reason:'Persisted daily loss limit has already been reached. No restart is allowed today.' }
               : carryLosses >= state.maxConsecutiveLosses
                 ? { started:false, reason:'Persisted consecutive-loss limit has already been reached. No restart is allowed until the next risk day.' }
-                : attachedSession.start('demo', { stake: state.stake, currency: state.currency, maxDailyLoss: Math.max(0.01, state.maxDailyLoss + carryNet), maxConsecutiveLosses: Math.max(1, state.maxConsecutiveLosses - carryLosses), martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : state.selectedBot === 'speed-bot' ? { maxDailyProfit: 5 } : {}) });
+                : state.selectedBot === 'speed-bot' && carryNet >= 5
+                  ? { started:false, reason:'Speed Bot daily profit target has already been reached. No restart is allowed until the next risk day.' }
+                  : attachedSession.start('demo', { stake: state.stake, currency: state.currency, maxDailyLoss: Math.max(0.01, state.maxDailyLoss + carryNet), maxConsecutiveLosses: Math.max(1, state.maxConsecutiveLosses - carryLosses), martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : state.selectedBot === 'speed-bot' ? { maxDailyProfit: Math.max(0.01, 5 - carryNet) } : {}) });
             this.executionStarted = result.started;
             if (!result.started) void this.markStrategyStopped(result.reason);
             void this.sendTelegram(chatId, result.started ? `${state.selectedBot} strategy is running on DEMO. Fixed stake: ${state.stake.toFixed(2)}. Risk limits active.` : `Bot start blocked: ${result.reason}`);
