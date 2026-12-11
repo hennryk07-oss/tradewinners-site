@@ -284,7 +284,7 @@ export class StrategyBotSession {
             return this.reject('Waiting for a fresh Deriv portfolio response. Start again after it confirms zero open contracts.');
         }
         if (this.activeContract || this.pairedContracts.size || this.pending) return this.reject('An order or open contract is already being processed.');
-        if (!Number.isFinite(config.stake) || config.stake <= 0) return this.reject('Fixed stake must be greater than zero in the account currency.');
+        if (!Number.isFinite(config.stake) || config.stake < 0.35) return this.reject('Fixed stake must be at least 0.35 in the account currency.');
         if (this.strategyId === 'over2' && config.flashMode === 'PAIRED' && (config.stake < 0.02 || Math.abs(config.stake - Math.round(config.stake * 100) / 100) > 0.000001)) return this.reject('Paired Flash requires a total stake of at least 0.02 with no more than two decimal places so both contract legs receive a valid amount.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) return this.reject('Daily loss limit must be a positive amount or left blank.');
@@ -346,7 +346,7 @@ export class StrategyBotSession {
         if (accountType !== this.accountType) return { reset: false, reason: 'Selected account type does not match this Deriv session.' };
         if (!this.connected || !this.portfolioReady) return { reset: false, reason: 'Reconnect and reconcile the Deriv portfolio before resetting the loss lock.' };
         if (this.active || this.pending || this.activeContract || this.pairedContracts.size) return { reset: false, reason: 'Stop is unavailable while an order or contract is being processed.' };
-        if (!Number.isFinite(config.stake) || config.stake <= 0 || this.balance === null || this.balance < config.stake) return { reset: false, reason: 'Configured stake or available balance is invalid.' };
+        if (!Number.isFinite(config.stake) || config.stake < 0.35 || this.balance === null || this.balance < config.stake) return { reset: false, reason: 'Configured stake must be at least 0.35 and within the available balance.' };
         if ((config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) || (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) || (config.maxConsecutiveLosses !== undefined && (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000))) return { reset: false, reason: 'Risk settings are invalid.' };
         this.rollRiskDay();
         this.config = { ...config };
