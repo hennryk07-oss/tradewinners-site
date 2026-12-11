@@ -80,13 +80,15 @@ const Platform = () => {
  const openBot=async(bot:Bot)=>{
   if(bot.priceUsd===null||!bot.botKey){window.location.assign(bot.href);return;}
   try{
-   const [r,customerResponse]=await Promise.all([
+   const [r,customerResponse,ownerResponse]=await Promise.all([
     fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey),{credentials:'same-origin',cache:'no-store'}),
-    bot.botKey==='smart-trader'?fetch('/api/smart-trader/customer-access/status',{credentials:'same-origin',cache:'no-store'}):Promise.resolve(null)
+    bot.botKey==='smart-trader'?fetch('/api/smart-trader/customer-access/status',{credentials:'same-origin',cache:'no-store'}):Promise.resolve(null),
+    fetch('/api/smart-trader/access',{credentials:'same-origin',cache:'no-store'})
    ]);
    const data=r.ok?await r.json():null;
    const customerData=customerResponse?.ok?await customerResponse.json():null;
-   if(data?.authorized||customerData?.authorized){window.location.assign(bot.href);return;}
+   const ownerData=ownerResponse.ok?await ownerResponse.json():null;
+   if(data?.authorized||customerData?.authorized||ownerData?.authorized===true){window.location.assign(bot.href);return;}
    setPendingBot(bot);setCheckoutPhone('');setCheckoutError('');setCheckoutOrderId('');setCheckoutStatus('');
   }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
