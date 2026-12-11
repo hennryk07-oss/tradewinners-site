@@ -213,7 +213,7 @@ export class BotController {
   private currentSnapshot(): StrategyBotSnapshot | null { return this.latestSnapshot; }
 
   private async persistRiskSnapshot(snapshot: StrategyBotSnapshot): Promise<void> {
-    if (!snapshot.active && snapshot.completedTrades === 0 && snapshot.dailyNet === 0) return;
+    if (!snapshot.active && snapshot.phase !== 'STOPPED' && snapshot.completedTrades === 0 && snapshot.dailyNet === 0) return;
     const current = await this.readState();
     if (!current) return;
     const today = new Date().toISOString().slice(0, 10);
