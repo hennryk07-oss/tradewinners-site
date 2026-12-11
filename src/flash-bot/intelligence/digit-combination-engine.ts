@@ -143,7 +143,7 @@ export function evaluateDigitComboStrategy(
         const latest = clean[clean.length - 1];
         const age = latest ? now - latest.epoch : Infinity;
         if (!latest || latest.digit !== 9 || !Number.isFinite(age) || age < -2 || age > 2) {
-            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live digit 9 is required to arm Hybrid Under 7; it is not a buy signal.' }], reason: 'No current digit-9 setup; stand aside.' };
+            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live digit 9 is required to arm Hybrid Under 7; it is not a buy signal.' }], reason: 'No current digit 9 setup; stand aside.' };
         }
     }
     const split = Math.floor(clean.length * 0.8);
@@ -184,7 +184,7 @@ export function evaluateDigitComboStrategy(
         const minimumEvidence = 20;
         if (count < minimumEvidence || lower <= breakEven || expectedNet <= 0) {
             rejected.push({ leg: leg.label, reason: cursorTriggered
-                ? 'Digit-9-conditioned holdout has fewer than 20 outcomes or fails the conservative payout break-even edge. Stand aside.'
+                ? 'Digit-9 conditional holdout has fewer than 20 outcomes or fails the conservative payout break-even edge. Stand aside.'
                 : 'Untouched holdout does not clear proposal break-even with a conservative confidence bound.' });
             continue;
         }
