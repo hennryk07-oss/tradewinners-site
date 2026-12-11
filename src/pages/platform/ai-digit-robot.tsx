@@ -30,6 +30,7 @@ function outcomeRate(history:Tick[],choice:ContractChoice){return history.length
 function digitRecognitionEngine(tick:Tick){return digitOf(tick.quote,tick.pip);}
 function digitProcessingEngine(history:Tick[]){return history.slice(-100).map(tick=>({...tick,digit:digitRecognitionEngine(tick)}));}
 function fetchingTicksEngine(socket:WebSocket,symbol:string){if(socket.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify({ticks_history:symbol,count:100,end:'latest',style:'ticks',subscribe:1}));return true;}
+function fetchingCandlesEngine(socket:WebSocket,symbol:string,granularity:number,reqId:number){if(socket.readyState!==WebSocket.OPEN)return false;socket.send(JSON.stringify({ticks_history:symbol,count:80,end:'latest',style:'candles',granularity,subscribe:1,req_id:reqId}));return true;}
 function repetitionPatternsEngine(history:Tick[]){
  const digits=history.slice(-12).map(t=>t.digit);let repeated=1;
  for(let i=digits.length-1;i>0&&digits[i]===digits[i-1];i--)repeated++;
@@ -104,6 +105,9 @@ export default function AiDigitRobot(){
  const [error,setError]=useState('');
  const [settingsOpen,setSettingsOpen]=useState(true);
  const [sampleSize,setSampleSize]=useState('200');
+ const [candleGranularity,setCandleGranularity]=useState(60);
+ const [candleStatus,setCandleStatus]=useState('Waiting for Deriv OHLC data');
+ const [candles,setCandles]=useState<Candle[]>([]);
  const [history,setHistory]=useState<HistoryTrade[]>([]);
  const [net,setNet]=useState(0);
  const [tradeCount,setTradeCount]=useState(0);
@@ -117,6 +121,14 @@ export default function AiDigitRobot(){
  const publicPingTimer=useRef<number|null>(null);
  const publicSubscribeTimer=useRef<number|null>(null);
  const publicRetryCount=useRef(0);
+ const candleSubscriptionIdRef=useRef<string|null>(null);
+ const candleRequestIdRef=useRef<number|null>(null);
+ const candleRequestSequenceRef=useRef(740000);
+ const chartMarketRef=useRef(market);
+ const candleGranularityRef=useRef(candleGranularity);
+ const lastAnalyzedEpochRef=useRef(0);
+ chartMarketRef.current=market;
+ candleGranularityRef.current=candleGranularity;
  const tradePingTimer=useRef<number|null>(null);
  const tradeSocket=useRef<WebSocket|null>(null);
  const accountRef=useRef<DerivAccount|null>(null);
@@ -145,7 +157,7 @@ export default function AiDigitRobot(){
  const analysisHistory=useMemo(()=>selected.history.slice(-Number(sampleSize)),[selected.history,sampleSize]);
  const distribution=useMemo(()=>Array.from({length:10},(_,digit)=>analysisHistory.filter(t=>t.digit===digit).length),[analysisHistory]);
  const sample=analysisHistory.length;
- const candles=useMemo<Candle[]>(()=>{const ticks=selected.history.slice(-240);const grouped:Candle[]=[];for(let i=0;i<ticks.length;i+=5){const chunk=ticks.slice(i,i+5);if(!chunk.length)continue;const values=chunk.map(t=>t.quote);grouped.push({open:values[0],high:Math.max(...values),low:Math.min(...values),close:values[values.length-1],firstEpoch:chunk[0].epoch});}return grouped.slice(-48);},[selected.history]);
+
  const chosen=contract==='AUTO'?chooseBest(analysisHistory):contract;
  const chosenExecution=mapAiSignalToContract(chosen);
  const chosenRate=outcomeRate(analysisHistory,chosen);
@@ -174,6 +186,10 @@ export default function AiDigitRobot(){
     if(disposed||publicSocket.current!==ws)return;
     publicRetryCount.current=0;
     setFeedStatus('Connected · loading recent tick history for all 13 indices');
+    const candleReq=++candleRequestSequenceRef.current;
+    candleRequestIdRef.current=candleReq;
+    setCandleStatus('Requesting real Deriv OHLC candles…');
+    fetchingCandlesEngine(ws,chartMarketRef.current,candleGranularityRef.current,candleReq);
     let index=0;
     const subscribeNext=()=>{
      if(disposed||publicSocket.current!==ws||ws.readyState!==WebSocket.OPEN)return;
@@ -194,6 +210,28 @@ export default function AiDigitRobot(){
      if(msg.error){
       const symbol=String(msg.echo_req?.ticks_history||msg.echo_req?.ticks||'market');
       setFeedStatus('Deriv feed rejected '+symbol+': '+String(msg.error.message||'subscription error'));
+      return;
+     }
+     if(Number(msg.req_id)===candleRequestIdRef.current&&Array.isArray(msg.candles)){
+      const rows:Candle[]=msg.candles.map((item:any)=>({open:Number(item.open),high:Number(item.high),low:Number(item.low),close:Number(item.close),firstEpoch:Number(item.epoch)}))
+       .filter((item:Candle)=>[item.open,item.high,item.low,item.close,item.firstEpoch].every(Number.isFinite));
+      setCandles(rows.slice(-80));
+      if(msg.subscription?.id)candleSubscriptionIdRef.current=String(msg.subscription.id);
+      setCandleStatus(rows.length?'Live Deriv OHLC · '+rows.length+' candles':'Deriv returned no candle history');
+      return;
+     }
+     if(msg.msg_type==='ohlc'&&msg.ohlc){
+      const item=msg.ohlc;
+      const candle:Candle={open:Number(item.open),high:Number(item.high),low:Number(item.low),close:Number(item.close),firstEpoch:Number(item.epoch)};
+      if([candle.open,candle.high,candle.low,candle.close,candle.firstEpoch].every(Number.isFinite)){
+       setCandles(previous=>{
+        const index=previous.findIndex(row=>row.firstEpoch===candle.firstEpoch);
+        const next=index>=0?previous.map((row,i)=>i===index?candle:row):[...previous,candle];
+        return next.sort((a,b)=>a.firstEpoch-b.firstEpoch).slice(-80);
+       });
+       setCandleStatus('Live Deriv OHLC · streaming '+chartMarketRef.current);
+      }
+      if(msg.subscription?.id)candleSubscriptionIdRef.current=String(msg.subscription.id);
       return;
      }
      if(msg.msg_type==='history'&&msg.history){
@@ -233,6 +271,8 @@ export default function AiDigitRobot(){
     publicSocket.current=null;
     if(publicPingTimer.current!==null){window.clearInterval(publicPingTimer.current);publicPingTimer.current=null;}
     if(publicSubscribeTimer.current!==null){window.clearTimeout(publicSubscribeTimer.current);publicSubscribeTimer.current=null;}
+    candleSubscriptionIdRef.current=null;
+    setCandleStatus('Deriv feed disconnected · candles paused');
     setMarkets(old=>Object.fromEntries(Object.entries(old).map(([key,value])=>[key,{...value,connected:false}])));
     publicRetryCount.current+=1;const delay=Math.min(30000,1000*Math.pow(2,Math.min(publicRetryCount.current-1,5)));
     const closeDetail=event.reason?' · '+event.reason:'';
@@ -247,11 +287,29 @@ export default function AiDigitRobot(){
    if(publicReconnectTimer.current!==null)window.clearTimeout(publicReconnectTimer.current);
    if(publicPingTimer.current!==null)window.clearInterval(publicPingTimer.current);
    if(tradePingTimer.current!==null)window.clearInterval(tradePingTimer.current);
+   candleSubscriptionIdRef.current=null;
    if(buyTimerRef.current!==null)window.clearTimeout(buyTimerRef.current);
    if(settlementTimerRef.current!==null)window.clearTimeout(settlementTimerRef.current);
    publicSocket.current?.close();publicSocket.current=null;tradeSocket.current?.close();tradeSocket.current=null;
   };
  },[]);
+
+ useEffect(()=>{
+  const ws=publicSocket.current;
+  if(!ws||ws.readyState!==WebSocket.OPEN)return;
+  if(candleSubscriptionIdRef.current){try{ws.send(JSON.stringify({forget:candleSubscriptionIdRef.current}));}catch{/* reconnect handles the stream */}}
+  candleSubscriptionIdRef.current=null;
+  setCandles([]);
+  const req=++candleRequestSequenceRef.current;
+  candleRequestIdRef.current=req;
+  setCandleStatus('Loading Deriv '+market+' OHLC candles…');
+  if(!fetchingCandlesEngine(ws,market,candleGranularity,req))setCandleStatus('Deriv candle request unavailable');
+  return()=>{
+   const active=publicSocket.current;
+   if(candleSubscriptionIdRef.current&&active?.readyState===WebSocket.OPEN){try{active.send(JSON.stringify({forget:candleSubscriptionIdRef.current}));}catch{/* socket is closing */}}
+   candleSubscriptionIdRef.current=null;
+  };
+ },[market,candleGranularity]);
 
  const connect=useCallback(async()=>{
   if(connecting||connected)return;
@@ -368,7 +426,7 @@ export default function AiDigitRobot(){
   const amount=Number(stake),sl=Number(stopLoss),tp=Number(takeProfit),limit=Number(tradeLimit);
   if(!Number.isFinite(amount)||amount<=0||balanceRef.current===null||amount>balanceRef.current||!Number.isFinite(sl)||sl<=0||!Number.isFinite(tp)||tp<=0||!Number.isInteger(limit)||limit<1||limit>500){setError('Enter a valid stake within balance, positive stop-loss/take-profit and a trade limit from 1 to 500.');return;}
   if(!selected.connected||!latest){setError('Selected market has no live tick feed.');return;}
-  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');setTargetCompleteOpen(false);
+  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;lastAnalyzedEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');setTargetCompleteOpen(false);
   try{for(const audio of [winAudioRef.current,lossAudioRef.current])if(audio){audio.muted=true;void audio.play().then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});}}catch{/* Browser audio may require another user gesture. */}
   runningRef.current=true;setRunning(true);setStatus(activeMode==='ai'?'AI scanner active · checking live digit signals and fixed execution rules.':'Manual mode active · using the selected contract on the next fresh live tick.');
  };
@@ -379,7 +437,9 @@ export default function AiDigitRobot(){
    if(!runningRef.current||stageRef.current!=='idle'||activeTradeRef.current||uncertainRef.current)return;
    const current=settingsRef.current,rows=marketsRef.current[current.market]?.history||[];
    if(rows.length<(current.mode==='ai'?30:1))return;
-   const last=rows[rows.length-1];if(!last||last.epoch<=lastEntryEpochRef.current)return;
+   const last=rows[rows.length-1];if(!last||last.epoch<=lastEntryEpochRef.current||last.epoch<=lastAnalyzedEpochRef.current)return;
+   // Process each fresh market tick once. No repeated polling analysis on an unchanged quote.
+   lastAnalyzedEpochRef.current=last.epoch;
    const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
    const engine=digitProcessorEngine(windowRows);if(!engine)return;
    const rawSignal=engine.picker.choice;
