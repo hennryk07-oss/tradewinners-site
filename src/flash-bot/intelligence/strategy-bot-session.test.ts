@@ -158,6 +158,34 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+    it('Classic Bot requests only one-tick Over 2 after a fresh entry digit from 3 through 9', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-CLASSIC-OVER2');
+        const now = Math.floor(Date.now() / 1000);
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, flashMode: 'MANUAL', flashDirection: 'OVER', flashBarrier: 2, entryTriggerDigits: [3,4,5,6,7,8,9] }).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+            { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+        ] } });
+        const history = sent.find(item => item.ticks_history === '1HZ10V');
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.02], times: [now - 1] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'classic-over2-ticks' }, tick: { symbol: '1HZ10V', quote: 100.02, epoch: now, pip_size: 2 } });
+        expect(sent.some(item => item.proposal === 1)).toBe(false);
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'classic-over2-ticks' }, tick: { symbol: '1HZ10V', quote: 100.03, epoch: now + 1, pip_size: 2 } });
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER']);
+        expect(proposals[0]?.barrier).toBe('2');
+        expect(proposals[0]?.duration).toBe(1);
+        session.stop();
+    });
+
     it.each(['demo', 'real'] as const)('manual Flash can execute its selected Under 7 one-tick contract on %s', accountType => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-' + accountType.toUpperCase() + '-FLASH-MANUAL-UNDER7', accountType);
