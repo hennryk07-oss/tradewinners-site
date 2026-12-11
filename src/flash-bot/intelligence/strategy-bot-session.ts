@@ -120,6 +120,8 @@ const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 500;
 const EXECUTION_PULSE_MS = 250;
 const DIAMOND_MAX_SCAN_MS = 45_000;
+const DIAMOND_MAX_NO_SIGNAL_MS = 3 * 60_000;
+const STRATEGY_MAX_NO_SIGNAL_MS = 10 * 60_000;
 // Diamond uses its fresh live cursor as the signal; it must not wait for the
 // generic 100-tick historical warm-up before requesting executable quotes.
 const DIAMOND_MINIMUM_SAMPLES = 1;
@@ -199,6 +201,7 @@ export class StrategyBotSession {
     private nextEntryAllowedAt = 0;
     /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
     private diamondScanElapsedMs = 0;
+    private noSignalScanElapsedMs = 0;
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
     /** Persisted independently so an acknowledged streak reset never erases daily PnL. */
@@ -327,6 +330,7 @@ export class StrategyBotSession {
         this.lastProposalAt = 0;
         this.selectedMarket = this.preferredMarket;
         this.diamondScanElapsedMs = 0;
+        this.noSignalScanElapsedMs = 0;
         this.active = true;
         this.phase = 'SCANNING';
         this.lastReason = this.sniperParity
@@ -564,17 +568,29 @@ export class StrategyBotSession {
                 this.publish();
                 return;
             }
-            // Proposal requests are triggered by newly accepted live ticks in handleMessage().
-            // Do not poll the same scanner snapshot on every 250ms pulse: that can overwrite
-            // the 45-second checkpoint with repetitive discovery text and cannot create a
-            // fresh signal. The timer is reserved for elapsed-time checkpoints only.
+            // Do not leave a bot scanning forever when the selected market never
+            // produces a valid signal. A qualified trade resets this clock at settlement.
+            if (this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
+                this.noSignalScanElapsedMs += EXECUTION_PULSE_MS;
+                const limit = this.sniperParity ? DIAMOND_MAX_NO_SIGNAL_MS : STRATEGY_MAX_NO_SIGNAL_MS;
+                if (this.noSignalScanElapsedMs >= limit) {
+                    this.active = false;
+                    this.scanner.stop(this.send);
+                    this.stopExecutionClock();
+                    this.phase = 'STOPPED';
+                    this.lastReason = this.sniperParity
+                        ? 'Diamond stopped after 3 minutes without a fresh, quote-aligned entry. No trade was forced. Check the selected market and restart when ready.'
+                        : 'Strategy stopped after 10 minutes without a qualified live entry. No trade was forced. Check market availability and restart when ready.';
+                    this.publish();
+                    return;
+                }
+            }
+            // Diamond still reports short observation checkpoints while its bounded
+            // three-minute opportunity window remains open.
             if (this.sniperParity && (this.diamondScanElapsedMs += EXECUTION_PULSE_MS) >= DIAMOND_MAX_SCAN_MS &&
                 this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
-                // A scan window is a diagnostic checkpoint, not a session stop.
-                // Keep the live feed subscribed and continue waiting for a fresh,
-                // quote-aligned opportunity; never force a purchase to end a scan.
                 this.diamondScanElapsedMs = 0;
-                this.lastReason = 'Diamond completed a 45-second observation window without a qualified entry. Live scanning continues automatically; no trade was forced.';
+                this.lastReason = 'Diamond completed a 45-second observation window. It will stop at 3 minutes if no fresh qualified entry appears; no trade is forced.';
                 this.publish();
             }
         }, EXECUTION_PULSE_MS);
