@@ -18,14 +18,8 @@ const config = {
 };
 
 const makeStableRiseFallPrices = (): number[] => {
-    let seed = 4;
     const prices = [100];
-    const moves = [-3, -2, -1, 1, 2, 3];
-    for (let i = 0; i < 994; i++) {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        prices.push(Number((prices[prices.length - 1] + moves[seed % moves.length] * 0.01).toFixed(2)));
-    }
-    [1, 2, 1, 2, 1].forEach(move => prices.push(Number((prices[prices.length - 1] + move * 0.01).toFixed(2))));
+    for (let i = 0; i < 999; i++) prices.push(Number((prices[prices.length - 1] + 0.01).toFixed(2)));
     return prices;
 };
 
@@ -47,7 +41,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
     it.each([2, 3, 4, 5, 6, 7, 8, 9])('rejects Flash AI entry confirmation digit %i', digit => {
         expect(isFlashOver2TriggerDigit(digit)).toBe(false);
     });
-    it('scans only Volatility 10 (1s) and requests the four fixed Flash AI contracts', () => {
+    it('scans only Volatility 10 (1s) and requests the four fixed Flash Combo contracts', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('flash-combo', socket, () => undefined, 'CR-DEMO-FLASH');
         const now = Math.floor(Date.now() / 1000);
@@ -118,26 +112,26 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
             history: { prices: [100.10], times: [now - 1] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-partial-ticks' },
-            tick: { symbol: '1HZ10V', quote: 100.18, epoch: now, pip_size: 2 } });
+            tick: { symbol: '1HZ10V', quote: 100.11, epoch: now, pip_size: 2 } });
 
         const proposals = sent.filter(item => item.proposal === 1);
-        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITEVEN']);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER']);
         expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
-        expect(proposals.some(item => item.contract_type === 'DIGITUNDER' || item.contract_type === 'DIGITODD')).toBe(false);
+        expect(proposals.some(item => item.contract_type !== 'DIGITOVER')).toBe(false);
         expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
         session.stop();
     });
 
-    it('AUTO can execute a valid Under 8 quote using the Under 8 barrier', () => {
+    it('AUTO executes only Over 2 after a fresh entry digit 1 or 0', () => {
         const { socket, sent } = createSocket();
-        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-UNDER8');
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-OVER2');
         const now = Math.floor(Date.now() / 1000);
         session.selectMarket('1HZ10V');
         session.setConnected(true);
         session.requestAccountSync();
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
         session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
-        expect(session.start('demo', { ...config, flashMode: 'AUTO', flashBarrier: 2 }).started).toBe(true);
+        expect(session.start('demo', { ...config, flashMode: 'AUTO' }).started).toBe(true);
 
         const discovery = sent.find(item => item.active_symbols === 'full');
         session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
@@ -145,22 +139,50 @@ describe('StrategyBotSession account-mode execution guard', () => {
         const availability = sent.find(item => item.contracts_for === '1HZ10V');
         session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
             contracts_for: { available: [
-                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } });
         const history = sent.find(item => item.ticks_history === '1HZ10V');
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
-            history: { prices: [100.18], times: [now - 1] } });
-        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-under8-ticks' },
-            tick: { symbol: '1HZ10V', quote: 100.18, epoch: now, pip_size: 2 } });
+            history: { prices: [100.10], times: [now - 1] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-over2-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.10, epoch: now, pip_size: 2 } });
 
         const proposals = sent.filter(item => item.proposal === 1);
-        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITUNDER']);
-        expect(proposals[0]?.barrier).toBe('8');
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER']);
+        expect(proposals[0]?.barrier).toBe('2');
         session.handleMessage({ msg_type: 'proposal', req_id: proposals[0].req_id,
-            subscription: { id: 'flash-under8-proposal' },
-            proposal: { id: 'flash-under8-id', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: '1HZ10V', barrier: '8' } });
-        expect(sent.find(item => item.buy)?.buy).toBe('flash-under8-id');
+            subscription: { id: 'flash-over2-proposal' },
+            proposal: { id: 'flash-over2-id', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: 'DIGITOVER', underlying_symbol: '1HZ10V', barrier: '2', duration: 1, duration_unit: 't' } });
+        expect(sent.find(item => item.buy)?.buy).toBe('flash-over2-id');
+        session.stop();
+    });
+
+    it('Classic Bot requests only one-tick Over 2 after a fresh entry digit from 3 through 9', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-CLASSIC-OVER2');
+        const now = Math.floor(Date.now() / 1000);
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, flashMode: 'MANUAL', flashDirection: 'OVER', flashBarrier: 2, entryTriggerDigits: [3,4,5,6,7,8,9] }).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+            { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+        ] } });
+        const history = sent.find(item => item.ticks_history === '1HZ10V');
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.02], times: [now - 1] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'classic-over2-ticks' }, tick: { symbol: '1HZ10V', quote: 100.02, epoch: now, pip_size: 2 } });
+        expect(sent.some(item => item.proposal === 1)).toBe(false);
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'classic-over2-ticks' }, tick: { symbol: '1HZ10V', quote: 100.03, epoch: now + 1, pip_size: 2 } });
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER']);
+        expect(proposals[0]?.barrier).toBe('2');
+        expect(proposals[0]?.duration).toBe(1);
         session.stop();
     });
 
@@ -296,7 +318,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it.each(['demo', 'real'] as const)('runs the Rise/Fall candle signal through fresh proposals, %s buy and settlement', accountType => {
+    it.each(['demo', 'real'] as const)('runs the Speed Bot multi-factor Rise signal through fresh proposals, %s buy and settlement', accountType => {
         const { socket, sent } = createSocket();
         const updates: any[] = [];
         const session = new StrategyBotSession('rise-fall', socket, snapshot => updates.push(snapshot), 'CR-' + accountType.toUpperCase() + '-RF-FLOW', accountType);
@@ -345,7 +367,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
     });
 
-    it('switches Flash AI from CALL to PUT after a confirmed loss and persists the next direction', () => {
+    it('switches Speed Bot from CALL to PUT after a confirmed loss and persists the next direction', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('rise-fall', socket, () => undefined, 'CR-DEMO-FLASH-LOSS-SWITCH');
         const now = Math.floor(Date.now() / 1000);
