@@ -49,6 +49,7 @@ export class BotController {
   private socket: WebSocket | null = null;
   private session: ExecutableSession | null = null;
   private pendingStart = false;
+  private executionStarted = false;
   private lastNotified = '';
   private latestSnapshot: StrategyBotSnapshot | null = null;
   private riskCarryNet = 0;
@@ -110,6 +111,7 @@ export class BotController {
     }
     if (action === 'stop' || action === 'emergency-stop') {
       this.pendingStart = false;
+      this.executionStarted = false;
       this.session?.stop(action === 'emergency-stop' ? 'Telegram emergency stop latched. No new purchases will be submitted.' : 'Stopped from Telegram. Any accepted contract will continue to settle.');
       if (action === 'emergency-stop') this.session = null;
       const state = this.makeState(previous, body.account_id, Number(body.chat_id ?? previous?.chatId), {
@@ -139,6 +141,7 @@ export class BotController {
 
   private async connectStrategy(state: BotState, chatId: number, accessToken: string): Promise<{ok:boolean;error?:string}> {
     try {
+      this.executionStarted = false;
       this.socket?.close();
       const otpResponse = await fetch(`${DERIV_API}/trading/v1/options/accounts/${encodeURIComponent(state.accountId)}/otp`, {
         method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10000),
@@ -152,14 +155,15 @@ export class BotController {
       (ws as unknown as { accept: () => void }).accept();
       this.socket = ws;
       const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.persistRiskSnapshot(snapshot); void this.notifySnapshot(chatId, state.selectedBot!, snapshot); };
+      let attachedSession: ExecutableSession;
       if (state.selectedBot === 'hybrid-ai') {
-        this.session = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
+        attachedSession = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
       } else if (state.selectedBot === 'diamond') {
-        this.session = new StrategyBotSession('differs9', ws, onUpdate, state.accountId, 'demo', 'BOTH', true);
+        attachedSession = new StrategyBotSession('differs9', ws, onUpdate, state.accountId, 'demo', 'BOTH', true);
       } else {
-        this.session = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo');
+        attachedSession = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo');
       }
-      const attachedSession = this.session;
+      this.session = attachedSession;
       ws.addEventListener('message', event => {
         if (this.socket !== ws || this.session !== attachedSession) return;
         try {
@@ -190,6 +194,7 @@ export class BotController {
         this.session = null;
         this.socket = null;
         this.pendingStart = false;
+        this.executionStarted = false;
         void this.sendTelegram(chatId, 'Deriv connection closed. Strategy stopped safely; no reconnect or duplicate buy was attempted.');
       });
       ws.addEventListener('error', () => {
@@ -212,7 +217,15 @@ export class BotController {
 
   private currentSnapshot(): StrategyBotSnapshot | null { return this.latestSnapshot; }
 
+  private async markStrategyStopped(reason: string): Promise<void> {
+    const current = await this.readState();
+    if (!current) return;
+    await this.storage.put('bot-state', { ...current, mode: 'stopped', nextRunAt: null, updatedAt: new Date().toISOString(), note: reason });
+    await this.storage.deleteAlarm();
+  }
+
   private async persistRiskSnapshot(snapshot: StrategyBotSnapshot): Promise<void> {
+    if (!this.executionStarted) return;
     if (!snapshot.active && snapshot.phase !== 'STOPPED' && snapshot.completedTrades === 0 && snapshot.dailyNet === 0) return;
     const current = await this.readState();
     if (!current) return;
