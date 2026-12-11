@@ -112,10 +112,9 @@ export function buildDigitComboProposalRequests(
 
 /**
  * By default, compares strategy legs using a chronological, untouched final
- * 20% holdout and the streamed proposal payout. The Hybrid Under 7 path may
- * instead supply its explicit live cursor-triggered leg; that path validates
- * the quote but does not claim a historical edge or predict the next digit.
- * This evaluator never sends a proposal or buys.
+ * 20% holdout and the streamed proposal payout. Hybrid's fresh digit-9 setup
+ * is evaluated against historical digit-9-to-next-tick transitions; it cannot
+ * bypass the evidence or payout-adjusted edge gate. This evaluator never buys.
  */
 export function evaluateDigitComboStrategy(
     strategyId: DigitComboStrategyId,
@@ -182,7 +181,7 @@ export function evaluateDigitComboStrategy(
         const lower = wilsonLowerBound(wins, count);
         const breakEven = cost / payout;
         const expectedNet = lower * payout - cost;
-        const minimumEvidence = cursorTriggered ? 20 : 20;
+        const minimumEvidence = 20;
         if (count < minimumEvidence || lower <= breakEven || expectedNet <= 0) {
             rejected.push({ leg: leg.label, reason: cursorTriggered
                 ? 'Digit-9-conditioned holdout has fewer than 20 outcomes or fails the conservative payout break-even edge. Stand aside.'
