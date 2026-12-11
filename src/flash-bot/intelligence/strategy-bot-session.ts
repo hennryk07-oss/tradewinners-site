@@ -221,7 +221,7 @@ export class StrategyBotSession {
         accountType: 'demo' | 'real' = 'demo',
         parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
         sniperParity = false,
-        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string } = {},
+        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string; initialRiseFallDirection?: 'CALL' | 'PUT' } = {},
     ) {
         this.strategyId = strategyId;
         this.accountId = accountId;
@@ -232,6 +232,7 @@ export class StrategyBotSession {
         this.onUpdate = onUpdate;
         this.restoreDailyResults();
         this.restoreRiseFallDirection();
+        if (options.initialRiseFallDirection) this.riseFallNextDirection = options.initialRiseFallDirection;
         this.restoreCooldown();
         this.send = payload => {
             if (socket.readyState !== 1) return false;
