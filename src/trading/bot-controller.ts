@@ -1,6 +1,15 @@
+import { telegramDerivExecutionCredentials } from '../telegram/deriv-link';
+import { StrategyBotSession, type StrategyBotSnapshot } from '../flash-bot/intelligence/strategy-bot-session';
+import { DigitComboBotSession } from '../flash-bot/intelligence/digit-combination-bot-session';
+
 interface BotState {
   accountId: string;
+  chatId: number;
   mode: 'stopped' | 'scheduled' | 'emergency_stopped';
+  selectedBot: string | null;
+  stake: number;
+  maxDailyLoss: number;
+  maxConsecutiveLosses: number;
   createdAt: string;
   updatedAt: string;
   lastHeartbeatAt: string | null;
@@ -8,84 +17,100 @@ interface BotState {
   heartbeatCount: number;
   note: string;
 }
-
 interface DurableStorage {
   get<T>(key: string): Promise<T | undefined>;
   put<T>(key: string, value: T): Promise<void>;
   deleteAlarm(): Promise<void>;
   setAlarm(scheduledTime: number): Promise<void>;
 }
-
-interface DurableState {
-  storage: DurableStorage;
+interface DurableState { storage: DurableStorage; }
+interface ControllerEnv {
+  TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): any; first<T = Record<string, unknown>>(): Promise<T | null> } };
+  SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string;
+  TELEGRAM_BOT_TOKEN?: string;
 }
-
-const jsonResponse = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  });
-
+type ExecutableSession = StrategyBotSession | DigitComboBotSession;
+const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+});
 const HEARTBEAT_MS = 60_000;
+const DERIV_API = 'https://api.derivws.com';
+const BOT_IDS = new Set(['smart-trader','diamond','hybrid-ai','flash-ai','classic-bot','spin-bot','speed-bot','ai-bot']);
+const supportedBot = (id: string | null): boolean => id === 'diamond' || id === 'hybrid-ai' || id === 'flash-ai';
 
-/**
- * Per-account durable controller. This first layer only maintains a safe,
- * bounded heartbeat and stop state. It deliberately does not request quotes,
- * submit proposals, or buy contracts.
- */
 export class BotController {
   private readonly storage: DurableStorage;
+  private readonly env: ControllerEnv;
+  private socket: WebSocket | null = null;
+  private session: ExecutableSession | null = null;
+  private pendingStart = false;
+  private lastNotified = '';
 
-  constructor(state: DurableState) {
+  constructor(state: DurableState, env: ControllerEnv) {
     this.storage = state.storage;
+    this.env = env;
   }
 
   async fetch(request: Request): Promise<Response> {
-    const action = new URL(request.url).pathname.replace(/^\//, '');
-    if (request.method === 'GET' && action === 'status') return jsonResponse(await this.readState());
+    const action = new URL(request.url).pathname.replace(/^\\//, '');
+    if (request.method === 'GET' && action === 'status') return jsonResponse(await this.status());
     if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405);
-
-    const body = await request.json().catch(() => null) as { account_id?: unknown } | null;
+    const body = await request.json().catch(() => null) as { account_id?: unknown; chat_id?: unknown; bot_id?: unknown; stake?: unknown } | null;
     if (!body || typeof body.account_id !== 'string' || !/^[A-Z0-9]{3,32}$/.test(body.account_id)) {
       return jsonResponse({ error: 'Invalid account identifier.' }, 400);
     }
-
-    const now = new Date().toISOString();
     const previous = await this.readState();
+    const now = new Date().toISOString();
+    if (action === 'select') {
+      if (typeof body.bot_id !== 'string' || !BOT_IDS.has(body.bot_id)) return jsonResponse({ error: 'Unknown bot selection.' }, 400);
+      const state = this.makeState(previous, body.account_id, Number(body.chat_id), {
+        selectedBot: body.bot_id, mode: previous?.mode === 'emergency_stopped' ? 'emergency_stopped' : 'stopped',
+        updatedAt: now, note: supportedBot(body.bot_id)
+          ? 'Selected. This bot uses a server-side DEMO Deriv strategy session.'
+          : 'Selected, but its dedicated website execution engine has not yet been adapted for Telegram. It cannot start trades yet.',
+      });
+      await this.storage.put('bot-state', state);
+      return jsonResponse({ accepted: true, state, executable: supportedBot(body.bot_id) });
+    }
+    if (action === 'configure') {
+      const stake = Number(body.stake);
+      if (!Number.isFinite(stake) || stake < 0.35 || stake > 10000) return jsonResponse({ error: 'Stake must be between 0.35 and 10000 in the linked account currency.' }, 400);
+      if (!previous) return jsonResponse({ error: 'Select a bot first.' }, 409);
+      const state = { ...previous, stake, updatedAt: now, note: 'Fixed stake saved. Automatic stake increases are disabled.' };
+      await this.storage.put('bot-state', state);
+      return jsonResponse({ accepted: true, state });
+    }
     if (action === 'start') {
-      const state: BotState = {
-        accountId: body.account_id,
-        mode: 'scheduled',
-        createdAt: previous?.createdAt ?? now,
-        updatedAt: now,
-        lastHeartbeatAt: previous?.lastHeartbeatAt ?? null,
-        nextRunAt: new Date(Date.now() + HEARTBEAT_MS).toISOString(),
-        heartbeatCount: previous?.heartbeatCount ?? 0,
-        note: 'Controller heartbeat only; automated trading is not enabled.',
-      };
+      if (!previous?.selectedBot) return jsonResponse({ error: 'Select a bot first with /bots.' }, 409);
+      if (previous.mode === 'emergency_stopped') return jsonResponse({ error: 'Emergency stop is latched. Contact support to clear it after reviewing the account.' }, 423);
+      if (!supportedBot(previous.selectedBot)) return jsonResponse({ error: 'This bot’s dedicated website execution engine is not yet integrated into Telegram. It has not been started and no trade was placed.' }, 501);
+      if (this.session && previous.mode === 'scheduled') return jsonResponse({ accepted: true, state: previous, snapshot: this.currentSnapshot(), message: 'Strategy session is already running.' });
+      const chatId = Number(body.chat_id ?? previous.chatId);
+      if (!Number.isSafeInteger(chatId)) return jsonResponse({ error: 'Missing Telegram chat binding.' }, 400);
+      const credentials = await telegramDerivExecutionCredentials(this.env as any, chatId);
+      if (!credentials || credentials.account_id !== body.account_id || credentials.account_type !== 'demo') {
+        return jsonResponse({ error: 'A valid linked DEMO account is required. Reconnect with /account. No trade was placed.' }, 403);
+      }
+      const connected = await this.connectStrategy(previous, chatId, credentials.access_token);
+      if (!connected.ok) return jsonResponse({ error: connected.error }, 502);
+      const state = { ...previous, chatId, mode: 'scheduled' as const, updatedAt: now, nextRunAt: new Date(Date.now() + HEARTBEAT_MS).toISOString(), note: 'Connecting and reconciling the DEMO portfolio. Strategy starts only after Deriv confirms zero open contracts.' };
       await this.storage.put('bot-state', state);
       await this.storage.setAlarm(Date.now() + HEARTBEAT_MS);
-      return jsonResponse({ accepted: true, state });
+      return jsonResponse({ accepted: true, state, snapshot: this.currentSnapshot(), message: 'DEMO Deriv connection established. Waiting for balance and portfolio reconciliation before strategy start.' }, 202);
     }
-
     if (action === 'stop' || action === 'emergency-stop') {
-      const state: BotState = {
-        accountId: body.account_id,
-        mode: action === 'emergency-stop' ? 'emergency_stopped' : 'stopped',
-        createdAt: previous?.createdAt ?? now,
-        updatedAt: now,
-        lastHeartbeatAt: previous?.lastHeartbeatAt ?? null,
-        nextRunAt: null,
-        heartbeatCount: previous?.heartbeatCount ?? 0,
-        note: action === 'emergency-stop'
-          ? 'Emergency stop latched. No automated orders are submitted by this controller.'
-          : 'Stopped by account owner.',
-      };
+      this.pendingStart = false;
+      this.session?.stop(action === 'emergency-stop' ? 'Telegram emergency stop latched. No new purchases will be submitted.' : 'Stopped from Telegram. Any accepted contract will continue to settle.');
+      if (action === 'emergency-stop') this.session = null;
+      const state = this.makeState(previous, body.account_id, Number(body.chat_id ?? previous?.chatId), {
+        mode: action === 'emergency-stop' ? 'emergency_stopped' : 'stopped', updatedAt: now, nextRunAt: null,
+        note: action === 'emergency-stop' ? 'Emergency stop latched; new purchases blocked.' : 'Stopped by Telegram account owner.',
+      });
       await this.storage.put('bot-state', state);
       await this.storage.deleteAlarm();
-      return jsonResponse({ accepted: true, state });
+      if (action === 'emergency-stop') { this.socket?.close(1000, 'Emergency stop'); this.socket = null; }
+      return jsonResponse({ accepted: true, state, snapshot: this.currentSnapshot() });
     }
-
     return jsonResponse({ error: 'Unknown controller action.' }, 404);
   }
 
@@ -93,18 +118,105 @@ export class BotController {
     const current = await this.readState();
     if (!current || current.mode !== 'scheduled') return;
     const now = new Date().toISOString();
-    const next: BotState = {
-      ...current,
-      updatedAt: now,
-      lastHeartbeatAt: now,
-      nextRunAt: new Date(Date.now() + HEARTBEAT_MS).toISOString(),
-      heartbeatCount: current.heartbeatCount + 1,
-    };
-    await this.storage.put('bot-state', next);
+    await this.storage.put('bot-state', { ...current, updatedAt: now, lastHeartbeatAt: now, nextRunAt: new Date(Date.now() + HEARTBEAT_MS).toISOString(), heartbeatCount: current.heartbeatCount + 1 });
     await this.storage.setAlarm(Date.now() + HEARTBEAT_MS);
   }
 
-  private async readState(): Promise<BotState | null> {
-    return (await this.storage.get<BotState>('bot-state')) ?? null;
+  private async connectStrategy(state: BotState, chatId: number, accessToken: string): Promise<{ok:boolean;error?:string}> {
+    try {
+      this.socket?.close();
+      const otpResponse = await fetch(`${DERIV_API}/trading/v1/options/accounts/${encodeURIComponent(state.accountId)}/otp`, {
+        method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10000),
+      });
+      if (!otpResponse.ok) return { ok:false, error:'Deriv rejected the secure WebSocket authorization request. Reconnect /account and try again.' };
+      const otp = await otpResponse.json() as { data?: { url?: string } };
+      if (!otp.data?.url || !otp.data.url.startsWith('wss://')) return { ok:false, error:'Deriv did not return a valid secure trading connection.' };
+      const upstream = await fetch(otp.data.url, { headers: { Upgrade: 'websocket' } });
+      const ws = (upstream as Response & { webSocket?: WebSocket }).webSocket;
+      if (!ws) return { ok:false, error:'Deriv trading WebSocket could not be opened.' };
+      ws.accept();
+      this.socket = ws;
+      const onUpdate = (snapshot: StrategyBotSnapshot) => { void this.notifySnapshot(chatId, state.selectedBot!, snapshot); };
+      if (state.selectedBot === 'hybrid-ai') {
+        this.session = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
+      } else if (state.selectedBot === 'diamond') {
+        this.session = new StrategyBotSession('differs9', ws, onUpdate, state.accountId, 'demo', 'BOTH', true);
+      } else {
+        this.session = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo');
+      }
+      this.session.setConnected(true);
+      this.session.requestAccountSync();
+      ws.addEventListener('message', event => {
+        try {
+          const data = JSON.parse(String(event.data));
+          this.session?.handleMessage(data);
+          if (data.msg_type === 'portfolio' && this.pendingStart) {
+            this.pendingStart = false;
+            const config = { stake: state.stake, currency: 'USD', maxDailyLoss: state.maxDailyLoss, maxConsecutiveLosses: state.maxConsecutiveLosses, martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : {}) };
+            const result = this.session && 'start' in this.session ? this.session.start('demo', config) : { started:false, reason:'Session unavailable.' };
+            void this.sendTelegram(chatId, result.started ? `${state.selectedBot} strategy is running on DEMO. Fixed stake: ${state.stake.toFixed(2)}. Risk limits active.` : `Bot start blocked: ${result.reason}`);
+          }
+        } catch { /* Ignore malformed upstream messages; no order is inferred. */ }
+      });
+      ws.addEventListener('close', () => {
+        this.session?.setConnected(false);
+        this.session = null;
+        this.socket = null;
+        this.pendingStart = false;
+        void this.sendTelegram(chatId, 'Deriv connection closed. Strategy stopped safely; no reconnect or duplicate buy was attempted.');
+      });
+      ws.addEventListener('error', () => {
+        this.session?.setConnected(false);
+        void this.sendTelegram(chatId, 'Deriv connection error. New purchases are blocked until you restart after checking /status.');
+      });
+      this.pendingStart = true;
+      return { ok:true };
+    } catch {
+      this.session?.stop('Secure Deriv session setup failed.');
+      this.session = null;
+      this.socket?.close();
+      this.socket = null;
+      return { ok:false, error:'Could not establish a secure Deriv trading session. No purchase was submitted.' };
+    }
   }
+
+  private currentSnapshot(): StrategyBotSnapshot | null { return null; }
+
+  private async notifySnapshot(chatId: number, botId: string, snapshot: StrategyBotSnapshot): Promise<void> {
+    const signature = [botId, snapshot.phase, snapshot.completedTrades, snapshot.openContractId, snapshot.lastReason].join('|');
+    if (signature === this.lastNotified) return;
+    this.lastNotified = signature;
+    if (snapshot.phase === 'OPEN_CONTRACT' || snapshot.phase === 'STOPPED' || snapshot.completedTrades > 0) {
+      await this.sendTelegram(chatId, `${botId} · ${snapshot.phase}\nTrades settled: ${snapshot.completedTrades}\nSession P/L: ${snapshot.dailyNet.toFixed(2)} ${snapshot.currency}\n${snapshot.lastReason}`);
+    }
+  }
+
+  private async sendTelegram(chatId: number, text: string): Promise<void> {
+    if (!this.env.TELEGRAM_BOT_TOKEN) return;
+    await fetch(`https://api.telegram.org/bot${this.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({chat_id:chatId,text}),
+      signal:AbortSignal.timeout(8000),
+    }).catch(() => undefined);
+  }
+
+  private makeState(previous: BotState | null, accountId: string, chatId: number, patch: Partial<BotState>): BotState {
+    const now = new Date().toISOString();
+    return {
+      accountId, chatId: Number.isSafeInteger(chatId) ? chatId : (previous?.chatId ?? 0),
+      mode: previous?.mode ?? 'stopped', selectedBot: previous?.selectedBot ?? null,
+      stake: previous?.stake ?? 0.35, maxDailyLoss: previous?.maxDailyLoss ?? 5,
+      maxConsecutiveLosses: previous?.maxConsecutiveLosses ?? 3,
+      createdAt: previous?.createdAt ?? now, updatedAt: now,
+      lastHeartbeatAt: previous?.lastHeartbeatAt ?? null, nextRunAt: previous?.nextRunAt ?? null,
+      heartbeatCount: previous?.heartbeatCount ?? 0, note: previous?.note ?? 'Not started.',
+      ...patch,
+    };
+  }
+
+  private async status(): Promise<unknown> {
+    const state = await this.readState();
+    return state ? { ...state, snapshot: this.currentSnapshot(), sessionConnected: Boolean(this.socket && this.socket.readyState === 1) } : null;
+  }
+
+  private async readState(): Promise<BotState | null> { return (await this.storage.get<BotState>('bot-state')) ?? null; }
 }
