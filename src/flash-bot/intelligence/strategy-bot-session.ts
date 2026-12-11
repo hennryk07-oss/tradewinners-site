@@ -23,6 +23,7 @@ import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from '
 import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
+import { analyzeSniperMarket } from '@/sniper-digit-match/rise-fall-auto-switcher';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -116,7 +117,7 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'in-out': ['EXPIRYRANGE', 'EXPIRYMISS'],
 };
 const MINIMUM_SAMPLES = 100;
-const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
+const RISE_FALL_MINIMUM_TICKS = 60;
 const COOLDOWN_MS = 500;
 const EXECUTION_PULSE_MS = 250;
 const DIAMOND_MAX_SCAN_MS = 45_000;
@@ -637,7 +638,7 @@ export class StrategyBotSession {
         const allMarkets = this.scanner.snapshot();
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
         const flashImmediateUnder8 = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
-        const minimumSamples = flashImmediateUnder8 ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const minimumSamples = flashImmediateUnder8 ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_MINIMUM_TICKS : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const requiredFlashContract = this.strategyId === 'over2' && this.config.flashMode === 'AUTO' ? 'DIGITOVER' : this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') : this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 'PAIRED' : undefined;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
@@ -666,23 +667,24 @@ export class StrategyBotSession {
                 this.lastReason = market.symbol + ': waiting for a fresh live tick before evaluating CALL/PUT.';
                 return;
             }
-            const candle = analyzeCandlestickIntelligence(samples);
-            if (!candle.ready || candle.direction === 'NEUTRAL') {
+            const sniperSignal = analyzeSniperMarket(samples.map(sample => sample.quote));
+            if (!sniperSignal) {
                 this.phase = 'SCANNING';
-                this.lastReason = 'Flash AI is waiting for the next fresh five-tick candle with a clear direction.';
+                this.lastReason = 'Speed Bot is waiting for at least 60 Deriv ticks and clear multi-factor agreement across trend, momentum, RSI and price pressure. No direction is guessed.';
                 return;
             }
-            const direction = this.riseFallNextDirection ?? candle.direction;
-            if (candle.direction !== direction) {
+            const signalDirection: StrategyContractType = sniperSignal.direction === 'RISE' ? 'CALL' : 'PUT';
+            const direction = this.riseFallNextDirection ?? signalDirection;
+            if (signalDirection !== direction) {
                 this.phase = 'SCANNING';
-                this.lastReason = 'Flash AI has switched to ' + direction + ' after the last loss and is waiting for a fresh candle in that direction.';
+                this.lastReason = 'Speed Bot switched to ' + direction + ' after the last loss and is waiting for fresh multi-factor confirmation in that direction.';
                 return;
             }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + direction;
             if (signalKey === this.lastRiseFallSignalKey) return;
             this.lastRiseFallSignalKey = signalKey;
             this.selectedContractType = direction;
-            this.lastReason = 'Fresh five-tick ' + direction + ' signal confirmed. Requesting its one-tick Deriv quote.';
+            this.lastReason = 'Fresh multi-factor ' + direction + ' signal confirmed. Requesting its one-tick Deriv quote.';
         }
         let flashPrediction: FlashLivePrediction | undefined;
         if (this.strategyId === 'over2') {
@@ -1137,11 +1139,11 @@ export class StrategyBotSession {
             this.active = false;
             this.lastReason = 'Target profit reached. New purchases are blocked.';
         } else if (this.strategyId === 'rise-fall' && pnl < 0) {
-            this.lastReason = `Loss confirmed. Flash AI switched to ${this.riseFallNextDirection}; waiting for a fresh candle signal to confirm that direction.`;
+            this.lastReason = `Loss confirmed. Speed Bot switched to ${this.riseFallNextDirection}; waiting for fresh multi-factor confirmation in that direction.`;
         } else if (this.strategyId === 'rise-fall' && pnl > 0) {
-            this.lastReason = `Win confirmed. Flash AI will retain ${this.riseFallNextDirection}; fresh market analysis must still validate the next entry.`;
+            this.lastReason = `Win confirmed. Speed Bot will retain ${this.riseFallNextDirection}; fresh multi-factor analysis must still validate the next entry.`;
         } else if (this.strategyId === 'rise-fall') {
-            this.lastReason = `Flat settlement. Flash AI retains ${this.riseFallNextDirection}; waiting for a fresh confirmed candle signal.`;
+            this.lastReason = `Flat settlement. Speed Bot retains ${this.riseFallNextDirection}; waiting for fresh multi-factor confirmation.`;
         } else if (this.sniperParity && pnl < 0) {
             this.lastReason = 'Loss recorded. Revenge trading blocked for 30 seconds; fixed stake only, then a fresh market-regime and live-tick check.';
         } else if (this.sniperParity && pnl > 0) {
