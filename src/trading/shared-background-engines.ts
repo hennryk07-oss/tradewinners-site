@@ -28,19 +28,27 @@ type SymbolState = { ticks: BackgroundTick[]; repeatedTail: number };
 export class SharedBackgroundEngines {
   static readonly WINDOW_SIZE = 120;
   static readonly READY_SAMPLE_COUNT = 30;
+  static readonly MAX_TRACKED_SYMBOLS = 32;
   private readonly markets = new Map<string, SymbolState>();
 
   observe(tick: BackgroundTick): BackgroundEngineSnapshot | null {
     if (!/^[A-Z0-9_]{2,30}$/.test(tick.symbol) ||
         !Number.isInteger(tick.digit) || tick.digit < 0 || tick.digit > 9 ||
-        !Number.isInteger(tick.epoch) || tick.epoch <= 0 ||
-        !Number.isFinite(tick.quote)) return null;
+        !Number.isSafeInteger(tick.epoch) || tick.epoch <= 0 ||
+        !Number.isFinite(tick.quote) || tick.quote <= 0) return null;
 
     const previous = this.markets.get(tick.symbol);
     if (previous?.ticks.length && tick.epoch <= previous.ticks[previous.ticks.length - 1].epoch) return null;
     const repeatedTail = previous?.ticks.length && previous.ticks[previous.ticks.length - 1].digit === tick.digit
       ? previous.repeatedTail + 1 : 1;
     const ticks = [...(previous?.ticks ?? []), tick].slice(-SharedBackgroundEngines.WINDOW_SIZE);
+    // Keep a bounded LRU-style market registry so unexpected symbols cannot
+    // grow background memory without limit. Existing markets move to the end.
+    if (!previous && this.markets.size >= SharedBackgroundEngines.MAX_TRACKED_SYMBOLS) {
+      const oldestSymbol = this.markets.keys().next().value;
+      if (oldestSymbol) this.markets.delete(oldestSymbol);
+    }
+    this.markets.delete(tick.symbol);
     this.markets.set(tick.symbol, { ticks, repeatedTail });
 
     const counts = Array.from({ length: 10 }, (_, digit) => ({
@@ -71,6 +79,10 @@ export class SharedBackgroundEngines {
       analysisWindow: SharedBackgroundEngines.WINDOW_SIZE,
       signalAuthority: 'BOT_STRATEGY_ONLY',
     };
+  }
+
+  get trackedSymbolCount(): number {
+    return this.markets.size;
   }
 
   snapshot(symbol: string): BackgroundEngineSnapshot | null {
