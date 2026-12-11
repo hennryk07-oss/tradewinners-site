@@ -216,11 +216,14 @@ export class BotController {
         this.executionStarted = false;
         if (this.reconciliationTimer) clearTimeout(this.reconciliationTimer);
         this.reconciliationTimer = null;
+        void this.markStrategyStopped('Deriv connection closed. Strategy stopped safely; reconnect and reconcile the account before restarting.');
         void this.sendTelegram(chatId, 'Deriv connection closed. Strategy stopped safely; no reconnect or duplicate buy was attempted.');
       });
       ws.addEventListener('error', () => {
         if (this.socket !== ws) return;
         attachedSession.setConnected(false);
+        this.executionStarted = false;
+        void this.markStrategyStopped('Deriv WebSocket error. Strategy stopped; reconnect and reconcile the account before restarting.');
         void this.sendTelegram(chatId, 'Deriv connection error. New purchases are blocked until you restart after checking /status.');
       });
       this.pendingStart = true;
