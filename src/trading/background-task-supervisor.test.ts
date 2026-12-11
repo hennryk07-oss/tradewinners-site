@@ -50,7 +50,8 @@ describe('bounded background task supervisor', () => {
     const pending = supervisor.run('dispose-me', 1000, signal => {
       receivedSignal = signal;
       return new Promise<void>((_resolve, reject) => {
-        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        if (signal.aborted) reject(new Error('aborted'));
+        else signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
       });
     });
     supervisor.abortAll();
