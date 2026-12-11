@@ -33,7 +33,7 @@ async function telegramSend(env: Env, chatId: string, text: string) {
 export async function createTelegramDerivAuthorization(env: Env, chatId: number, origin: string): Promise<string> {
   const secret = env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?.trim();
   if (!env.TRADING_DB || !secret || secret.length < 32) throw new Error("Deriv account linking is not configured.");
-  const state = random(32);
+  const state = `tg_${random(32)}`;
   const verifier = random(48);
   const challenge = b64(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
   const encryptedVerifier = await encrypt(verifier, secret);
@@ -61,7 +61,7 @@ export async function telegramDerivAccountStatus(env: Env, chatId: number): Prom
 }
 export async function handleTelegramDerivCallback(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
-  if (url.pathname !== CALLBACK_PATH || !url.searchParams.has("state")) return null;
+  if (url.pathname !== CALLBACK_PATH || !url.searchParams.get("state")?.startsWith("tg_")) return null;
   if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
   const secret = env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?.trim();
   const state = url.searchParams.get("state") || "";
