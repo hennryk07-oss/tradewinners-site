@@ -8,6 +8,7 @@ interface BotState {
   mode: 'stopped' | 'scheduled' | 'emergency_stopped';
   selectedBot: string | null;
   currency: string;
+  market: string;
   stake: number;
   maxDailyLoss: number;
   maxConsecutiveLosses: number;
@@ -41,7 +42,8 @@ const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringif
 const HEARTBEAT_MS = 60_000;
 const DERIV_API = 'https://api.derivws.com';
 const BOT_IDS = new Set(['smart-trader','diamond','hybrid-ai','flash-ai','classic-bot','spin-bot','speed-bot','ai-bot']);
-const supportedBot = (id: string | null): boolean => id === 'diamond' || id === 'hybrid-ai' || id === 'flash-ai';
+const TELEGRAM_MARKETS = new Set(['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V']);
+const supportedBot = (id: string | null): boolean => id === 'diamond' || id === 'hybrid-ai' || id === 'flash-ai' || id === 'speed-bot';
 
 export class BotController {
   private readonly storage: DurableStorage;
@@ -78,13 +80,20 @@ export class BotController {
       if (typeof body.bot_id !== 'string' || !BOT_IDS.has(body.bot_id)) return jsonResponse({ error: 'Unknown bot selection.' }, 400);
       const state = this.makeState(previous, body.account_id, Number(body.chat_id), {
         selectedBot: body.bot_id,
-        currency: typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency) ? body.currency : (previous?.currency ?? 'USD'), mode: previous?.mode === 'emergency_stopped' ? 'emergency_stopped' : 'stopped',
+        currency: typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency) ? body.currency : (previous?.currency ?? 'USD'), market: previous?.market ?? 'R_50', mode: previous?.mode === 'emergency_stopped' ? 'emergency_stopped' : 'stopped',
         updatedAt: now, note: supportedBot(body.bot_id)
           ? 'Selected. This bot uses a server-side DEMO Deriv strategy session.'
           : 'Selected, but its dedicated website execution engine has not yet been adapted for Telegram. It cannot start trades yet.',
       });
       await this.storage.put('bot-state', state);
       return jsonResponse({ accepted: true, state, executable: supportedBot(body.bot_id) });
+    }
+    if (action === 'market') {
+      if (!previous) return jsonResponse({ error: 'Select a bot first.' }, 409);
+      if (typeof body.market !== 'string' || !TELEGRAM_MARKETS.has(body.market)) return jsonResponse({ error: 'Choose a supported volatility market.' }, 400);
+      const state = { ...previous, market: body.market, updatedAt: now, note: 'Trading market set to ' + body.market + '.' };
+      await this.storage.put('bot-state', state);
+      return jsonResponse({ accepted: true, state });
     }
     if (action === 'configure') {
       const stake = Number(body.stake);
@@ -165,6 +174,8 @@ export class BotController {
         attachedSession = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
       } else if (state.selectedBot === 'diamond') {
         attachedSession = new StrategyBotSession('differs9', ws, onUpdate, state.accountId, 'demo', 'BOTH', true);
+      } else if (state.selectedBot === 'speed-bot') {
+        attachedSession = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo', 'BOTH', false, { marketSymbols: [state.market], loadHistory: false, riskNamespace: 'sniper-direct' });
       } else {
         attachedSession = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo');
       }
@@ -189,7 +200,7 @@ export class BotController {
               ? { started:false, reason:'Persisted daily loss limit has already been reached. No restart is allowed today.' }
               : carryLosses >= state.maxConsecutiveLosses
                 ? { started:false, reason:'Persisted consecutive-loss limit has already been reached. No restart is allowed until the next risk day.' }
-                : attachedSession.start('demo', { stake: state.stake, currency: state.currency, maxDailyLoss: Math.max(0.01, state.maxDailyLoss + carryNet), maxConsecutiveLosses: Math.max(1, state.maxConsecutiveLosses - carryLosses), martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : {}) });
+                : attachedSession.start('demo', { stake: state.stake, currency: state.currency, maxDailyLoss: Math.max(0.01, state.maxDailyLoss + carryNet), maxConsecutiveLosses: Math.max(1, state.maxConsecutiveLosses - carryLosses), martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : state.selectedBot === 'speed-bot' ? { flashMode: 'PAIRED' as const } : {}) });
             this.executionStarted = result.started;
             if (!result.started) void this.markStrategyStopped(result.reason);
             void this.sendTelegram(chatId, result.started ? `${state.selectedBot} strategy is running on DEMO. Fixed stake: ${state.stake.toFixed(2)}. Risk limits active.` : `Bot start blocked: ${result.reason}`);
@@ -287,7 +298,7 @@ export class BotController {
     return {
       accountId, chatId: Number.isSafeInteger(chatId) ? chatId : (previous?.chatId ?? 0),
       mode: previous?.mode ?? 'stopped', selectedBot: previous?.selectedBot ?? null,
-      currency: previous?.currency ?? 'USD',
+      currency: previous?.currency ?? 'USD', market: previous?.market ?? 'R_50',
       stake: previous?.stake ?? 0.35, maxDailyLoss: previous?.maxDailyLoss ?? 5,
       maxConsecutiveLosses: previous?.maxConsecutiveLosses ?? 3,
       dailyNet: previous?.dailyNet ?? 0, consecutiveLosses: previous?.consecutiveLosses ?? 0,
