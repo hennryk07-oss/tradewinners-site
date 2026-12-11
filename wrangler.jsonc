@@ -12,6 +12,7 @@
       "/api/*",
       "/telegram-setup",
       "/en/logged_inws.html",
+      "/callback",
       "/smart-trader",
       "/even-odd",
       "/sniper-digit-match",
