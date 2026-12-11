@@ -43,7 +43,7 @@ const HEARTBEAT_MS = 60_000;
 const DERIV_API = 'https://api.derivws.com';
 const BOT_IDS = new Set(['smart-trader','diamond','hybrid-ai','flash-ai','classic-bot','spin-bot','speed-bot','ai-bot']);
 const TELEGRAM_MARKETS = new Set(['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V']);
-const supportedBot = (id: string | null): boolean => id === 'diamond' || id === 'hybrid-ai' || id === 'flash-ai' || id === 'speed-bot';
+const supportedBot = (id: string | null): boolean => id === 'diamond' || id === 'hybrid-ai' || id === 'flash-ai' || id === 'speed-bot' || id === 'classic-bot';
 
 export class BotController {
   private readonly storage: DurableStorage;
@@ -176,6 +176,8 @@ export class BotController {
         attachedSession = new StrategyBotSession('parity', ws, onUpdate, state.accountId, 'demo', 'BOTH', false);
       } else if (state.selectedBot === 'speed-bot') {
         attachedSession = new StrategyBotSession('rise-fall', ws, onUpdate, state.accountId, 'demo', 'BOTH', false, { marketSymbols: [state.market], loadHistory: true, riskNamespace: 'speed-bot' });
+      } else if (state.selectedBot === 'classic-bot') {
+        attachedSession = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo', 'BOTH', false, { marketSymbols: [state.market], loadHistory: true, riskNamespace: 'classic-bot' });
       } else {
         attachedSession = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo');
       }
@@ -202,7 +204,7 @@ export class BotController {
                 ? { started:false, reason:'Persisted consecutive-loss limit has already been reached. No restart is allowed until the next risk day.' }
                 : state.selectedBot === 'speed-bot' && carryNet >= 5
                   ? { started:false, reason:'Speed Bot daily profit target has already been reached. No restart is allowed until the next risk day.' }
-                  : attachedSession.start('demo', { stake: state.stake, currency: state.currency, maxDailyLoss: Math.max(0.01, state.maxDailyLoss + carryNet), maxConsecutiveLosses: Math.max(1, state.maxConsecutiveLosses - carryLosses), martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : state.selectedBot === 'speed-bot' ? { maxDailyProfit: Math.max(0.01, 5 - carryNet) } : {}) });
+                  : attachedSession.start('demo', { stake: state.stake, currency: state.currency, maxDailyLoss: Math.max(0.01, state.maxDailyLoss + carryNet), maxConsecutiveLosses: Math.max(1, state.maxConsecutiveLosses - carryLosses), martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : state.selectedBot === 'speed-bot' ? { maxDailyProfit: Math.max(0.01, 5 - carryNet) } : state.selectedBot === 'classic-bot' ? { flashMode: 'MANUAL' as const, flashDirection: 'OVER' as const, flashBarrier: 2, entryTriggerDigits: [3,4,5,6,7,8,9] } : {}) });
             this.executionStarted = result.started;
             if (!result.started) void this.markStrategyStopped(result.reason);
             void this.sendTelegram(chatId, result.started ? `${state.selectedBot} strategy is running on DEMO. Fixed stake: ${state.stake.toFixed(2)}. Risk limits active.` : `Bot start blocked: ${result.reason}`);
