@@ -452,25 +452,26 @@ export default function AiDigitRobot(){
  };
  const stopButton=()=>stop('Stopped by user · no new contracts will be opened. Any confirmed open contract remains monitored.');
  useEffect(()=>{
-  if(!running)return;
-  const interval=window.setInterval(()=>{
-   if(!runningRef.current||stageRef.current!=='idle'||activeTradeRef.current||uncertainRef.current)return;
-   const current=settingsRef.current,rows=marketsRef.current[current.market]?.history||[];
-   if(rows.length<(current.mode==='ai'?30:1))return;
-   const last=rows[rows.length-1];if(!last||last.epoch<=lastEntryEpochRef.current)return;
-   const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
-   const engine=digitProcessorEngine(windowRows);if(!engine)return;
-   const rawSignal=engine.picker.choice;
-   const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:mapAiSignalToContract(rawSignal);
-   if(current.mode==='manual'&&!matches(last.digit,choice)){setStatus('Manual mode ready · waiting for the selected digit condition on the current live price.');return;}
-   if(current.mode==='ai'){
-    if(rawSignal==='OVER2'&&last.digit!==3&&last.digit!==0){setStatus('AI signal Over 2 ready · waiting for entry digit 3 or 0.');return;}
-    setStatus('AI signal '+labelFor(rawSignal)+' detected · fixed execution '+labelFor(choice)+' · purchasing automatically.');
-    requestProposal(choice,last.epoch);
-   }else{setStatus('Manual signal ready · requesting a fresh Deriv quote.');requestProposal(choice,last.epoch);}
-  },250);
-  return()=>window.clearInterval(interval);
- },[running,sampleSize]);
+  if(!running||!latest)return;
+  if(!runningRef.current||stageRef.current!=='idle'||activeTradeRef.current||uncertainRef.current)return;
+  const current=settingsRef.current,rows=marketsRef.current[current.market]?.history||[];
+  if(rows.length<(current.mode==='ai'?30:1))return;
+  const last=rows[rows.length-1];
+  if(!last||last.epoch<=lastEntryEpochRef.current||last.epoch<=lastAnalyzedEpochRef.current)return;
+  // Process each new Deriv tick once. This removes the idle 250ms polling loop;
+  // the strategy's existing signal, contract mapping and order flow are unchanged.
+  lastAnalyzedEpochRef.current=last.epoch;
+  const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
+  const engine=digitProcessorEngine(windowRows);if(!engine)return;
+  const rawSignal=engine.picker.choice;
+  const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:mapAiSignalToContract(rawSignal);
+  if(current.mode==='manual'&&!matches(last.digit,choice)){setStatus('Manual mode ready · waiting for the selected digit condition on the current live price.');return;}
+  if(current.mode==='ai'){
+   if(rawSignal==='OVER2'&&last.digit!==3&&last.digit!==0){setStatus('AI signal Over 2 ready · waiting for entry digit 3 or 0.');return;}
+   setStatus('AI signal '+labelFor(rawSignal)+' detected · fixed execution '+labelFor(choice)+' · purchasing automatically.');
+   requestProposal(choice,last.epoch);
+  }else{setStatus('Manual signal ready · requesting a fresh Deriv quote.');requestProposal(choice,last.epoch);}
+ },[running,sampleSize,latest?.epoch]);
  const reconcile=()=>{
   if(!connected||!uncertainRef.current)return;
   const req=send({portfolio:1});if(req===null){setError('Could not check Deriv portfolio. Reconnect and inspect history manually.');return;}
@@ -527,7 +528,7 @@ export default function AiDigitRobot(){
      <div className="s7-air__digit-grid">{distribution.map((count,digit)=>{const pct=sample?count/sample*100:0;const leading=sample>0&&count===highestFrequency;const lowest=sample>0&&count===lowestFrequency&&highestFrequency!==lowestFrequency;return <div className={'s7-air__digit '+(leading?'is-leading':lowest?'is-lowest':'')+(latest?.digit===digit?' is-current':'')} key={digit}><div className="s7-air__digit-ring"><b>{digit}</b><strong>{pct.toFixed(1)}%</strong></div><div className="s7-air__bar"><i style={{width:pct+'%'}}/></div></div>})}</div>
      <p className="s7-air__disclaimer">Each percentage is count ÷ observed live Deriv ticks. Green = most frequent; red = least frequent; outlined digit = latest Deriv tick. These are observed frequencies, not guaranteed next-tick probabilities.</p>
     </section>
-    <section className="s7-air__analysis"><div><small>LIVE DIGIT PROCESSING · OBSERVED SAMPLE</small><b>{liveAnalysis?.prediction??'—'} · {labelFor(chosen)} → {labelFor(chosenExecution)}</b><span>{chosenRate.toFixed(1)}% observed contract hit frequency · repeated pattern {liveAnalysis?.repetition.repeatStreak??0} · market {liveAnalysis?.metrics.direction??'—'}</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
+    <section className="s7-air__analysis"><div><small>BACKGROUND ENGINE PIPELINE · BOUNDED LIVE SAMPLE</small><b>{liveAnalysis?.prediction??'—'} · {labelFor(chosen)} → {labelFor(chosenExecution)}</b><span>{chosenRate.toFixed(1)}% observed contract hit frequency · repeated pattern {liveAnalysis?.repetition.repeatStreak??0} · market {liveAnalysis?.metrics.direction??'—'}</span><span className="s7-air__engine-summary">{backgroundDiagnostics.processedCount} verified ticks processed · timing {backgroundDiagnostics.timing.fresh?'fresh':'waiting'} · target {labelFor(backgroundDiagnostics.target.choice)} · next-digit guessing disabled · frequency edge is descriptive only</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
     <section className="s7-air__stats"><div><small>TRADES</small><b>{tradeCount}</b></div><div><small>WINS</small><b>{wins}</b></div><div><small>LOSSES</small><b>{losses}</b></div><div><small>SESSION P/L</small><b className={net>=0?'is-win':'is-loss'}>{money(net,currency)}</b></div><div><small>LAST RESULT</small><b>{lastResult||'—'}</b></div></section>
     <section className="s7-air__history"><b>SETTLED TRADES · {history.length}</b>{history.length?history.slice(0,10).map(row=><div key={row.contractId}><span>{row.contractType}{row.barrier!==undefined?' '+row.barrier:''} · {row.status}</span><strong className={row.profit>=0?'is-win':'is-loss'}>{money(row.profit,currency)}</strong></div>):<p>No settled trades yet.</p>}</section>
     {targetCompleteOpen&&<div className="s7-air__modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s7-air-target-title"><section className="s7-air__modal s7-air__target-modal"><div className="s7-air__modal-icon">🏆</div><h2 id="s7-air-target-title">CONGRATS! SESSION COMPLETED 🎊🎉</h2><p>Take-profit target reached. Collect your profit: <strong>{money(net,currency)}</strong></p><div><button type="button" onClick={()=>setTargetCompleteOpen(false)}>OK · STOP ROBOT</button><button type="button" className="secondary" onClick={()=>{setTargetCompleteOpen(false);start();}}>TRADE AGAIN</button></div></section></div>}
