@@ -54,6 +54,8 @@ describe('bounded background task supervisor', () => {
         else signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
       });
     });
+    // The supervisor starts task callbacks on the next microtask.
+    await Promise.resolve();
     supervisor.abortAll();
     expect(receivedSignal?.aborted).toBe(true);
     expect(supervisor.activeCount).toBe(0);
