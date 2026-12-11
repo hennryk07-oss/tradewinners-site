@@ -518,7 +518,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         }
     });
 
-    it('continues Diamond live scanning after each 45-second observation window', () => {
+    it('stops Diamond after a bounded three-minute window without a qualified signal', () => {
         jest.useFakeTimers();
         try {
             const { socket, sent } = createSocket();
@@ -543,10 +543,11 @@ describe('StrategyBotSession account-mode execution guard', () => {
             jest.advanceTimersByTime(45_250);
             expect(session.getSnapshot().active).toBe(true);
             expect(session.getSnapshot().phase).toBe('SCANNING');
-            expect(session.getSnapshot().lastReason).toMatch(/45-second.*scanning continues automatically/i);
-            jest.advanceTimersByTime(45_250);
-            expect(session.getSnapshot().active).toBe(true);
-            expect(session.getSnapshot().phase).toBe('SCANNING');
+            expect(session.getSnapshot().lastReason).toMatch(/45-second observation window/i);
+            jest.advanceTimersByTime(135_500);
+            expect(session.getSnapshot().active).toBe(false);
+            expect(session.getSnapshot().phase).toBe('STOPPED');
+            expect(session.getSnapshot().lastReason).toMatch(/stopped after 3 minutes/i);
             expect(sent.some(item => 'buy' in item)).toBe(false);
             session.stop();
         } finally {
