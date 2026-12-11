@@ -63,7 +63,7 @@ export class BotController {
   }
 
   async fetch(request: Request): Promise<Response> {
-    const action = new URL(request.url).pathname.replace(/^\\//, '');
+    const action = new URL(request.url).pathname.replace(/^\//, '');
     if (request.method === 'GET' && action === 'status') return jsonResponse(await this.status());
     if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405);
     const body = await request.json().catch(() => null) as { account_id?: unknown; chat_id?: unknown; bot_id?: unknown; stake?: unknown } | null;
