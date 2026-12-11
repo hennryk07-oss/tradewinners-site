@@ -142,6 +142,13 @@ export default function AiDigitRobot(){
  const [error,setError]=useState('');
  const [settingsOpen,setSettingsOpen]=useState(true);
  const [sampleSize,setSampleSize]=useState('200');
+ const [chartGranularity,setChartGranularity]=useState(60);
+ const [derivCandles,setDerivCandles]=useState<DerivCandle[]>([]);
+ const chartRequestIdRef=useRef(700000);
+ const chartSubscriptionIdRef=useRef<string|null>(null);
+ const chartMarketRef=useRef(market);
+ const chartGranularityRef=useRef(chartGranularity);
+ chartMarketRef.current=market;chartGranularityRef.current=chartGranularity;
  const [history,setHistory]=useState<HistoryTrade[]>([]);
  const [net,setNet]=useState(0);
  const [tradeCount,setTradeCount]=useState(0);
@@ -170,6 +177,7 @@ export default function AiDigitRobot(){
  const pendingProposalRef=useRef<any>(null);
  const pendingBuyRef=useRef<number|null>(null);
  const lastEntryEpochRef=useRef(0);
+ const lastAnalyzedEpochRef=useRef(0);
  const tradeCountRef=useRef(0);
  const netRef=useRef(0);
  const martingaleStakeRef=useRef(0);
@@ -190,6 +198,7 @@ export default function AiDigitRobot(){
  const highestFrequency=Math.max(0,...distribution);
  const lowestFrequency=sample?Math.min(...distribution):0;
  const liveAnalysis=useMemo(()=>digitProcessorEngine(analysisHistory),[analysisHistory]);
+ const backgroundDiagnostics=useMemo(()=>backgroundEnginePipeline(analysisHistory,chosen),[analysisHistory,chosen]);
 
  const send=useCallback((payload:Record<string,unknown>,meta?:RequestMeta)=>{
   const ws=tradeSocket.current;if(!ws||ws.readyState!==WebSocket.OPEN)return null;
@@ -229,6 +238,23 @@ export default function AiDigitRobot(){
     if(publicSocket.current!==ws)return;
     try{
      const msg=JSON.parse(String(event.data));
+     if(Number(msg.req_id)===chartRequestIdRef.current&&Array.isArray(msg.candles)){
+      const parsed:DerivCandle[]=msg.candles.map((item:any)=>({epoch:Number(item.epoch),open:Number(item.open),high:Number(item.high),low:Number(item.low),close:Number(item.close)}))
+       .filter((item:DerivCandle)=>[item.epoch,item.open,item.high,item.low,item.close].every(Number.isFinite));
+      setDerivCandles(parsed.slice(-80));
+      if(msg.subscription?.id)chartSubscriptionIdRef.current=String(msg.subscription.id);
+     }
+     if(msg.msg_type==='ohlc'&&msg.ohlc){
+      const item=msg.ohlc,symbol=String(item.symbol||'');
+      const subscription=String(msg.subscription?.id||'');
+      if((symbol&&symbol===chartMarketRef.current)||(!symbol&&subscription&&subscription===chartSubscriptionIdRef.current)){
+       const next:DerivCandle={epoch:Number(item.epoch),open:Number(item.open),high:Number(item.high),low:Number(item.low),close:Number(item.close)};
+       if([next.epoch,next.open,next.high,next.low,next.close].every(Number.isFinite)){
+        setDerivCandles(previous=>{const index=previous.findIndex(row=>row.epoch===next.epoch);const updated=index>=0?previous.map((row,i)=>i===index?next:row):[...previous,next];return updated.sort((a,b)=>a.epoch-b.epoch).slice(-80);});
+       }
+       if(msg.subscription?.id)chartSubscriptionIdRef.current=String(msg.subscription.id);
+      }
+     }
      if(msg.error){
       const symbol=String(msg.echo_req?.ticks_history||msg.echo_req?.ticks||'market');
       setFeedStatus('Deriv feed rejected '+symbol+': '+String(msg.error.message||'subscription error'));
@@ -290,6 +316,20 @@ export default function AiDigitRobot(){
    publicSocket.current?.close();publicSocket.current=null;tradeSocket.current?.close();tradeSocket.current=null;
   };
  },[]);
+
+ useEffect(()=>{
+  const ws=publicSocket.current;
+  if(!markets[market]?.connected||!ws||ws.readyState!==WebSocket.OPEN)return;
+  if(chartSubscriptionIdRef.current)ws.send(JSON.stringify({forget:chartSubscriptionIdRef.current}));
+  chartSubscriptionIdRef.current=null;setDerivCandles([]);
+  const req_id=++chartRequestIdRef.current;
+  ws.send(JSON.stringify({ticks_history:market,count:80,end:'latest',style:'candles',granularity:chartGranularity,subscribe:1,req_id}));
+  return()=>{
+   const active=publicSocket.current;
+   if(chartSubscriptionIdRef.current&&active?.readyState===WebSocket.OPEN)active.send(JSON.stringify({forget:chartSubscriptionIdRef.current}));
+   chartSubscriptionIdRef.current=null;
+  };
+ },[market,chartGranularity,markets[market]?.connected]);
 
  const connect=useCallback(async()=>{
   if(connecting||connected)return;
