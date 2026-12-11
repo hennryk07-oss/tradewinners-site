@@ -278,7 +278,7 @@ export default function DiamondEvenDashboard() {
       return;
     }
     if (accountMode === 'real' && !window.confirm(
-      'REAL ACCOUNT WARNING\n\nThe Diamond Bot can submit real one-tick DIGITDIFF barrier 9 contracts on your real Deriv account and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
+      'REAL ACCOUNT WARNING\n\nThe Diamond Bot can submit real one-tick Even or Odd contracts on your real Deriv account and lose real money. It will use the selected account and your configured risk limits. Do you explicitly want to start live execution?'
     )) return;
     setError('');
     // Prime SmartTrader's existing win sound during the user's Start gesture.
