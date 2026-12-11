@@ -477,25 +477,31 @@ export default function ClassicBotDashboard() {
             setStatus('Fixed Over 2 contract guard rejected the signal. No purchase was sent; continuing the scan.');
             return;
           }
-          const backendBuyAccepted = await validateBackendContract('buy', finalMarket, Number(meta.signalEpoch), String(proposal.id), ask);
-          if (!backendBuyAccepted || !barrierEngineRef.current.validate(CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_BARRIER)) {
-            pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null;
-            sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
-            setStatus('Backend purchase guard rejected the request. No BUY was sent; continuing the market scan.');
-            return;
-          }
-          // Recheck immediately after the awaited backend guard. If the market
-          // advanced while authorization was in flight, discard this quote.
+          // Do not wait on a second HTTP account-verification round trip after
+          // Deriv has already returned a fresh, matching proposal. The authenticated
+          // Deriv WebSocket remains the execution authority; the server event is
+          // recorded asynchronously after BUY is sent so it cannot turn a live
+          // one-tick signal into a late purchase.
           const purchaseTick = marketScannerRef.current.snapshot(finalMarket);
-          if (!finalSignal || !canExecuteOver2Purchase({
+          const purchaseTiming = sniperTimingRef.current.validateProposal({
+            symbol: finalMarket,
+            target,
+            digit: signalDigit,
+            epoch: Number(meta.signalEpoch),
+            latestDigit: purchaseTick.digit,
+            latestEpoch: purchaseTick.epoch,
+            requestedAt,
+            nowMs: Date.now(),
+          });
+          if (!purchaseTiming.accepted || !finalSignal || !canExecuteOver2Purchase({
             signal: finalSignal,
             latestDigit: purchaseTick.digit,
             latestEpoch: purchaseTick.epoch,
             lastExecutedEpoch: lastExecutedTickEpochRef.current,
-          })) {
+          }) || !barrierEngineRef.current.validate(CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_BARRIER)) {
             pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null;
             sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
-            setStatus('Market changed before purchase confirmation. Stale quote discarded; waiting for a fresh signal.');
+            setStatus('Signal expired or changed before BUY. Stale Over 2 quote discarded; waiting for the next fresh qualifying digit.');
             return;
           }
           pendingProposalRef.current = proposal;
@@ -514,6 +520,9 @@ export default function ClassicBotDashboard() {
             return;
           }
           pendingBuyRef.current = buyReq;
+          // Audit asynchronously: never hold an otherwise-valid live BUY behind
+          // a slow Worker-to-Deriv account lookup or D1 journal write.
+          void validateBackendContract('buy', finalMarket, Number(meta.signalEpoch), String(proposal.id), ask);
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (pendingBuyRef.current === buyReq) { uncertainRef.current = true; pause('BUY acknowledgement timed out. Trading locked; verify Deriv contract history before restarting.'); } }, 15000);
           setStatus('Fresh Over 2 signal accepted · proposal returned in ' + Math.round(timingDecision.proposalLatencyMs || 0) + ' ms · purchasing digit contract.');
