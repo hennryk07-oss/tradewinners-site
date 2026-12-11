@@ -120,6 +120,7 @@ const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 500;
 const EXECUTION_PULSE_MS = 250;
 const DIAMOND_MAX_SCAN_MS = 45_000;
+const MAX_UNQUALIFIED_SCAN_MS = 180_000;
 // Diamond uses its fresh live cursor as the signal; it must not wait for the
 // generic 100-tick historical warm-up before requesting executable quotes.
 const DIAMOND_MINIMUM_SAMPLES = 1;
@@ -199,6 +200,7 @@ export class StrategyBotSession {
     private nextEntryAllowedAt = 0;
     /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
     private diamondScanElapsedMs = 0;
+    private unqualifiedScanElapsedMs = 0;
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
     /** Persisted independently so an acknowledged streak reset never erases daily PnL. */
@@ -327,6 +329,7 @@ export class StrategyBotSession {
         this.lastProposalAt = 0;
         this.selectedMarket = this.preferredMarket;
         this.diamondScanElapsedMs = 0;
+        this.unqualifiedScanElapsedMs = 0;
         this.active = true;
         this.phase = 'SCANNING';
         this.lastReason = this.sniperParity
@@ -563,6 +566,20 @@ export class StrategyBotSession {
                 this.lastReason = failedMarket?.reason || 'Deriv market discovery stopped after bounded retries. Reconnect and restart; no order was sent.';
                 this.publish();
                 return;
+            }
+            if (this.phase === 'SCANNING') {
+                this.unqualifiedScanElapsedMs += EXECUTION_PULSE_MS;
+                if (this.unqualifiedScanElapsedMs >= MAX_UNQUALIFIED_SCAN_MS) {
+                    this.active = false;
+                    this.scanner.stop(this.send);
+                    this.stopExecutionClock();
+                    this.phase = this.activeContract || this.pairedContracts.size ? 'OPEN_CONTRACT' : 'STOPPED';
+                    this.lastReason = 'No qualified, executable signal appeared within the 3-minute scan window. Bot paused safely; no trade was forced. Review the market or restart to begin a fresh bounded scan.';
+                    this.publish();
+                    return;
+                }
+            } else {
+                this.unqualifiedScanElapsedMs = 0;
             }
             // Proposal requests are triggered by newly accepted live ticks in handleMessage().
             // Do not poll the same scanner snapshot on every 250ms pulse: that can overwrite
