@@ -28,7 +28,7 @@ const PROPOSAL_TIMEOUT_MS = 5000;
  * Account-scoped execution lifecycle for the five digit-combination strategies.
  * All entries require Deriv market/contract verification, fresh streamed
  * proposals, account reconciliation and risk gates. Evidence-based strategies
- * retain their holdout gate; Hybrid Under 7 uses its explicit live digit-9 trigger.
+ * retain their holdout gate; Hybrid Under 7 treats digit 9 as an arming signal and still requires conditional payout-adjusted edge evidence.
  */
 export class DigitComboBotSession {
     private readonly strategyId: DigitComboStrategyId;
@@ -443,6 +443,7 @@ export class DigitComboBotSession {
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: this.strategyId === 'over2-under7' ? 1200 : 100,
             includeSniperEngines: true,
+            ...(this.strategyId === 'over2-under7' ? { armingDigit: 9, conditionalEdgeReady: Boolean(this.pending?.candidate && this.pending.candidate.conservativeExpectedNet > 0) } : {}),
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
