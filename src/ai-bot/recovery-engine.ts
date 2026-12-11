@@ -71,12 +71,14 @@ export function createAiBotRecoveryPerformance():AiBotRecoveryPerformance {
   return {attempts:0,recoveredLosses:0,failedAttempts:0,grossRecoveryPnl:0,priorLosses:0,netRecoveryResult:0};
 }
 export function recordAiBotRecoveryPerformance(performance:AiBotRecoveryPerformance,input:{priorLoss:number;recoveryPnl:number}) {
+  const roundFinancialValue=(value:number)=>Math.round((value+Number.EPSILON)*1e8)/1e8;
   const priorLoss=Number.isFinite(input.priorLoss)?Math.max(0,input.priorLoss):0;
   const recoveryPnl=Number.isFinite(input.recoveryPnl)?input.recoveryPnl:0;
-  const netAfterRecovery=recoveryPnl-priorLoss;
+  const netAfterRecovery=roundFinancialValue(recoveryPnl-priorLoss);
   return {performance:{
     attempts:performance.attempts+1,recoveredLosses:performance.recoveredLosses+(netAfterRecovery>=0?1:0),
     failedAttempts:performance.failedAttempts+(netAfterRecovery<0?1:0),
-    grossRecoveryPnl:performance.grossRecoveryPnl+recoveryPnl,priorLosses:performance.priorLosses+priorLoss,
-    netRecoveryResult:performance.netRecoveryResult+netAfterRecovery},netAfterRecovery};
+    grossRecoveryPnl:roundFinancialValue(performance.grossRecoveryPnl+recoveryPnl),
+    priorLosses:roundFinancialValue(performance.priorLosses+priorLoss),
+    netRecoveryResult:roundFinancialValue(performance.netRecoveryResult+netAfterRecovery)},netAfterRecovery};
 }
