@@ -168,7 +168,7 @@ export class BotController {
       if (!ws) return { ok:false, error:'Deriv trading WebSocket could not be opened.' };
       (ws as unknown as { accept: () => void }).accept();
       this.socket = ws;
-      const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.persistRiskSnapshot(snapshot); void this.notifySnapshot(chatId, state.selectedBot!, snapshot); };
+      const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.persistRiskSnapshot(snapshot); void this.notifySnapshot(chatId, state.selectedBot!, snapshot); if (state.selectedBot === 'speed-bot' && snapshot.active && snapshot.completedTrades >= 20) { this.session?.stop('Speed Bot reached its 20-trade run limit. No further contracts will be opened.'); this.executionStarted = false; void this.markStrategyStopped('Speed Bot reached its configured 20-trade run limit.'); } };
       let attachedSession: ExecutableSession;
       if (state.selectedBot === 'hybrid-ai') {
         attachedSession = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
