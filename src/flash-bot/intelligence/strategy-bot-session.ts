@@ -35,6 +35,8 @@ export type StrategyBotConfig = {
     flashMode?: 'AUTO' | 'MANUAL' | 'PAIRED';
     flashDirection?: 'OVER' | 'UNDER';
     flashBarrier?: number;
+    /** Optional exact live-entry digit set for strategy-specific Over/Under snipers. */
+    entryTriggerDigits?: number[];
 };
 
 export type StrategyBotSnapshot = {
@@ -705,22 +707,27 @@ export class StrategyBotSession {
                 flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! };
                 const flashImmediateNineUnder8 = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 8;
                 const under7Digit9Only = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 7;
+                const customEntryDigits = this.config.entryTriggerDigits?.filter(digit => Number.isInteger(digit) && digit >= 0 && digit <= 9) ?? [];
                 const confirmed = flashImmediateNineUnder8
                     ? latest.digit === 9
                     : under7Digit9Only
                         ? latest.digit === 9
-                        : flashPrediction.direction === 'UNDER'
-                            ? latest.digit > flashPrediction.barrier!
-                            : latest.digit === 0;
+                        : customEntryDigits.length
+                            ? customEntryDigits.includes(latest.digit)
+                            : flashPrediction.direction === 'UNDER'
+                                ? latest.digit > flashPrediction.barrier!
+                                : latest.digit === 0;
                 if (!confirmed) {
                     this.phase = 'SCANNING';
                     this.lastReason = flashImmediateNineUnder8
                         ? 'Flash AI Under 8 is waiting for the exact live entry digit 9.'
                         : under7Digit9Only
                             ? 'Flash AI Under 7 is waiting for the exact live entry digit 9.'
-                        : flashPrediction.direction === 'UNDER'
-                            ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.'
-                            : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.';
+                        : customEntryDigits.length
+                            ? 'Waiting for a fresh live entry digit ' + customEntryDigits.join(', ') + '.'
+                            : flashPrediction.direction === 'UNDER'
+                                ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.'
+                                : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.';
                     return;
                 }
             }
