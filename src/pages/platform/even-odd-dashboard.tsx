@@ -462,8 +462,8 @@ export default function EvenOddDashboard() {
           <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
           <div className="seven-even-odd__signal-readout">
             <small>{snapshot.phase === 'BUYING' ? 'EXECUTING ' + (snapshot.selectedContractType || 'DIGITUNDER 8') : snapshot.phase === 'REQUESTING_QUOTES' ? 'DOUBLE 9 CONFIRMATION FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? (snapshot.selectedContractType || 'DIGITUNDER 8') + ' CONTRACT OPEN' : snapshot.active ? 'LIVE MARKET SIGNAL' : 'SIGNAL MONITOR'}</small>
-            <strong className="seven-even-odd__signal-digit">{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI'}</strong>
-            <span>{snapshot.phase === 'BUYING' ? 'Submitting one validated ' + (snapshot.selectedContractType || 'DIGITUNDER 8') + ' contract' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Checking the fresh one-tick Under 8 quote after two consecutive 9s' : snapshot.phase === 'OPEN_CONTRACT' ? 'Waiting for Deriv settlement before another entry' : snapshot.active ? (snapshot.nextContractDirection ? 'Waiting for two consecutive live 9 digits before Under 8' : 'First live 9 arms the signal; the next consecutive 9 triggers Under 8') : 'Start the bot to monitor fresh live market signals'}</span>
+            <strong className="seven-even-odd__signal-digit">{snapshot.selectedContractType || 'WAITING FOR 9'}</strong>
+            <span>{snapshot.lastReason}</span>
           </div>
         </section>
         <section className="seven-even-odd__white-panel">
