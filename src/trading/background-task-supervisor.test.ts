@@ -49,12 +49,13 @@ describe('bounded background task supervisor', () => {
     let receivedSignal: AbortSignal | null = null;
     const pending = supervisor.run('dispose-me', 1000, signal => {
       receivedSignal = signal;
-      return new Promise<void>(() => undefined);
+      return new Promise<void>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
     });
     supervisor.abortAll();
     expect(receivedSignal?.aborted).toBe(true);
     expect(supervisor.activeCount).toBe(0);
-    // The task's abort-aware caller is expected to settle; this promise races the deadline.
-    await expect(pending).resolves.toMatchObject({ status: 'timed_out' });
+    await expect(pending).resolves.toMatchObject({ status: 'failed' });
   });
 });
