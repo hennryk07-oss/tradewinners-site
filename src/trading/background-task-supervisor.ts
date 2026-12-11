@@ -45,11 +45,11 @@ export class BackgroundTaskSupervisor {
     this.active.set(key, controller);
     let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const work = Promise.resolve()
+    const work: Promise<BackgroundTaskResult<T>> = Promise.resolve()
       .then(() => task(controller.signal))
-      .then<BackgroundTaskResult<T>>(
-        value => ({ status: 'completed', value, elapsedMs: Date.now() - startedAt }),
-        () => ({ status: 'failed', elapsedMs: Date.now() - startedAt }),
+      .then(
+        value => ({ status: 'completed' as const, value, elapsedMs: Date.now() - startedAt }),
+        () => ({ status: 'failed' as const, elapsedMs: Date.now() - startedAt }),
       );
     const deadline = new Promise<BackgroundTaskResult<T>>(resolve => {
       timer = setTimeout(() => {
