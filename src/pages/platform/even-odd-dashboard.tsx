@@ -403,6 +403,12 @@ export default function EvenOddDashboard() {
   const canStart = !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId;
   const modeAccounts = accounts.filter(item => item.account_type === accountMode);
   const currency = snapshot.currency || account?.currency || 'USD';
+  const executionStatus = tradeOutcome
+    ? (tradeOutcome.kind === 'win' ? 'WIN 🏆' : 'LOSS')
+    : snapshot.phase === 'BUYING' ? 'PURCHASING…'
+      : snapshot.phase === 'REQUESTING_QUOTES' || snapshot.active ? 'LOADING…'
+        : snapshot.phase === 'OPEN_CONTRACT' ? 'TRADE OPEN · SETTLING'
+          : snapshot.connected ? 'READY' : 'CONNECT DERIV';
 
   useEffect(() => {
     if (snapshot.phase === 'STOPPED' || snapshot.phase === 'OFFLINE') setStopRequested(false);
@@ -464,9 +470,9 @@ export default function EvenOddDashboard() {
         <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
           <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
           <div className="seven-even-odd__signal-readout">
-            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING ' + (snapshot.selectedContractType || 'DIGITUNDER 8') : snapshot.phase === 'REQUESTING_QUOTES' ? 'DOUBLE 9 CONFIRMATION FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? (snapshot.selectedContractType || 'DIGITUNDER 8') + ' CONTRACT OPEN' : snapshot.active ? 'LIVE MARKET SIGNAL' : 'SIGNAL MONITOR'}</small>
+            <small>{snapshot.phase === 'BUYING' ? 'PURCHASING ' + (snapshot.selectedContractType || 'DIGITUNDER 8') : snapshot.phase === 'REQUESTING_QUOTES' ? 'UNDER 8 SIGNAL CONFIRMED' : snapshot.phase === 'OPEN_CONTRACT' ? (snapshot.selectedContractType || 'DIGITUNDER 8') + ' CONTRACT OPEN' : snapshot.active ? 'LIVE MARKET LOADING' : 'SIGNAL MONITOR'}</small>
             <strong className="seven-even-odd__signal-digit">{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI'}</strong>
-            <span>{snapshot.phase === 'BUYING' ? 'Submitting one validated ' + (snapshot.selectedContractType || 'DIGITUNDER 8') + ' contract' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Checking the fresh one-tick Under 8 quote after two consecutive 9s' : snapshot.phase === 'OPEN_CONTRACT' ? 'Waiting for Deriv settlement before another entry' : snapshot.active ? (snapshot.nextContractDirection ? 'Waiting for two consecutive live 9 digits before Under 8' : 'First live 9 arms the signal; the next consecutive 9 triggers Under 8') : 'Start the bot to monitor fresh live market signals'}</span>
+            <span>{tradeOutcome ? (tradeOutcome.kind === 'win' ? '🏆 WIN confirmed by Deriv settlement' : 'LOSS confirmed by Deriv settlement') : snapshot.phase === 'BUYING' ? 'Purchasing… Deriv buy request submitted; awaiting acknowledgement' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Loading… validating the fresh one-tick Under 8 quote' : snapshot.phase === 'OPEN_CONTRACT' ? 'Contract open; waiting for Deriv settlement before another entry' : snapshot.active ? 'Loading… monitoring live ticks. A live final digit 9 triggers Under 8.' : 'Start the bot to monitor live Deriv market signals'}</span>
           </div>
         </section>
         <section className="seven-even-odd__white-panel">
@@ -476,7 +482,7 @@ export default function EvenOddDashboard() {
             <div className="seven-even-odd__primary-stat"><small>CURRENT STAKE</small><strong>{'$' + Number(settings.stake || 0).toFixed(2)}</strong></div>
             <div className="seven-even-odd__primary-stat"><small>TOTAL PROFIT</small><strong className={runStats.net >= 0 ? 'positive' : 'negative'}>{(runStats.net >= 0 ? '+' : '-') + '$' + Math.abs(runStats.net).toFixed(2)}</strong></div>
             <div className="seven-even-odd__detail-grid">
-              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>EXECUTION STATUS</small><strong>{snapshot.openContractId ? 'Contract running' : snapshot.phase === 'BUYING' ? 'Submitting buy' : 'Waiting for a fresh live quote'}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={runStats.net >= 0 ? 'positive' : 'negative'}>{runStats.net === 0 ? '—' : (runStats.net > 0 ? '+' : '-') + '$' + Math.abs(runStats.net).toFixed(2)}</strong></article>
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>EXECUTION STATUS</small><strong>{executionStatus}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={runStats.net >= 0 ? 'positive' : 'negative'}>{runStats.net === 0 ? '—' : (runStats.net > 0 ? '+' : '-') + '$' + Math.abs(runStats.net).toFixed(2)}</strong></article>
             </div>
             <section className="seven-even-odd__market-prices">
               <div className="seven-even-odd__market-prices-head"><div><small>LIVE VOLATILITY INDEX PRICES</small><span>SELECT A MARKET TO TRADE</span></div><b>{snapshot.marketPrices?.filter(item => item.latestQuote !== null).length || 0} / 13 LIVE</b></div>
