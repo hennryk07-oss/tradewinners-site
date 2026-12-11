@@ -65,7 +65,7 @@ async function controlBot(token: string, env: TelegramEnv, chatId: number, actio
  if (action === "configure") { await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Fixed stake saved: " + Number(stake).toFixed(2) + " " + account.currency + ". Automatic stake increases are disabled." }); return; }
  if (!state) { await telegramCall(token, "sendMessage", { chat_id: chatId, text: "No bot has been selected. Send /bots and choose one first.\nAccount: " + account.account_id + " (DEMO, " + account.currency + ")" }); return; }
  const snapshot = payload?.snapshot;
- const label = state.mode === "scheduled" ? (snapshot?.phase === "SCANNING" ? "STRATEGY RUNNING" : "CONNECTING / RECONCILING") : state.mode === "emergency_stopped" ? "EMERGENCY STOPPED" : "STOPPED";
+ const label = state.mode === "scheduled" ? (snapshot?.active ? "STRATEGY RUNNING" : snapshot?.phase === "STOPPED" ? "STRATEGY PAUSED" : "CONNECTING / RECONCILING") : state.mode === "emergency_stopped" ? "EMERGENCY STOPPED" : "STOPPED";
  const actionText = action === "start" ? (payload?.message || "Strategy start request accepted.") : action === "status" ? "Current Telegram bot status:" : action === "emergency-stop" ? "Emergency stop applied." : "Strategy stopped."; 
  const text = actionText + "\nAccount: " + account.account_id + " (DEMO, " + account.currency + ")" + "\nBot: " + (state.selectedBot || "Not selected") + "\nStatus: " + label + "\nFixed stake: " + (state.stake ?? 0.35) + " " + account.currency + "\nTrades settled: " + (snapshot?.completedTrades ?? 0) + "\nSession P/L: " + Number(snapshot?.dailyNet ?? 0).toFixed(2) + " " + (snapshot?.currency || account.currency) + "\nDetails: " + (snapshot?.lastReason || state.note || "No strategy snapshot yet.");
  await telegramCall(token, "sendMessage", { chat_id: chatId, text });
@@ -139,9 +139,9 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
      }
     }
    } else if (data === "help") {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to link Deriv, /startbot and /stopbot for controller monitoring, /status to check it, and /emergency to latch the stop. Controller monitoring does not execute trades." });
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Commands: /bots, /account, /stake 0.35, /startbot, /stopbot, /status, /emergency. Telegram trading is DEMO-only; the selected strategy starts after account reconciliation." });
    } else if (data === "settings") {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be added separately. Account linking alone does not enable trading." });
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Fixed stake: /stake 0.35. Daily loss limit: 5.00. Consecutive-loss stop: 3. Automatic stake increases are disabled." });
    }
    return new Response("OK");
   }
