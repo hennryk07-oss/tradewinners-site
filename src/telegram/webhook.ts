@@ -154,7 +154,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
     const bot = bots.find((item) => item[1] === data.slice(4));
     if (bot) await telegramCall(token, "sendMessage", {
      chat_id: chatId,
-     text: `${bot[0]} workspace is ready. Open it to connect your Deriv account, choose your stake (minimum 0.35), and start the existing SEVEN 7 strategy. Trade execution uses the established website strategy engine; selecting this Telegram button alone does not place a trade. Telegram automation remains DEMO-only.`,
+     text: `${bot[0]} workspace is ready. Open it to connect your Deriv account, choose your stake (minimum 0.35), and start the existing SEVEN 7 strategy. Trade execution uses the established website strategy engine; selecting this Telegram button alone does not place a trade. IMPORTANT: these workspace links do not enforce a DEMO-only account lock. Select DEMO in the workspace and do not use a REAL account from this Telegram launch.`,
      reply_markup: { inline_keyboard: [[{ text: `Open ${bot[0]} workspace`, url: WORKSPACE_ORIGIN + bot[2] }]] },
     });
    } else if (data === "help") {
