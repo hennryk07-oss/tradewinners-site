@@ -25,6 +25,7 @@ export type BackgroundLayerInput = {
     /** A setup digit may arm analysis without being a winning contract digit. */
     armingDigit?: number;
     conditionalEdgeReady?: boolean;
+    contractBarriers?: Record<string, number>;
     /** Diamond-only paired-quote execution diagnostics. */
     diamondParity?: boolean;
     parityQuoteCount?: number;
@@ -80,7 +81,7 @@ export function evaluateBackgroundLayers(input: BackgroundLayerInput): Backgroun
     const fresh = latest ? Math.max(0, now - latest.epoch) <= 30 : false;
     const digitAllowed = (digit: number) => input.requiredContracts.some(contract =>
         contract === 'DIGITOVER' ? digit > 2 :
-        contract === 'DIGITUNDER' ? digit < 8 :
+        contract === 'DIGITUNDER' ? digit < (input.contractBarriers?.DIGITUNDER ?? 8) :
         contract === 'DIGITEVEN' ? digit % 2 === 0 :
         contract === 'DIGITODD' ? digit % 2 === 1 : true);
     const latestEligible = Boolean(latest && (digitAllowed(latest.digit) || input.armingDigit === latest.digit));
