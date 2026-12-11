@@ -75,6 +75,8 @@ export class TradeIntegrityGuard {
   // Shared by every bot guard in this browser runtime; expiry bounds memory use.
   private static readonly purchaseClaims = new Map<string, number>();
   private static readonly purchaseClaimTtlMs = 120_000;
+  private static readonly maxPurchaseClaims = 4096;
+  private static readonly maxTrackedSymbols = 32;
 
   observeTick(tick: IntegrityTick, nowMs = Date.now()): TickIntegrityResult {
     const symbol = typeof tick.symbol === 'string' ? tick.symbol : '';
@@ -115,6 +117,11 @@ export class TradeIntegrityGuard {
     }
     if (tick.digit !== undefined && repeatedTail >= 5) anomalies.push('REPEATED_DIGIT_RUN');
 
+    if (!previous && this.ticks.size >= TradeIntegrityGuard.maxTrackedSymbols) {
+      const oldestSymbol = this.ticks.keys().next().value;
+      if (oldestSymbol) this.ticks.delete(oldestSymbol);
+    }
+    this.ticks.delete(symbol);
     this.ticks.set(symbol, { epoch, quote, digit: tick.digit, deltas, repeatedTail });
     if (tick.digit !== undefined) this.backgroundEngines.observe({ symbol, quote, epoch, digit: tick.digit });
     return { accepted: true, reason: null, anomalies };
@@ -168,6 +175,11 @@ export class TradeIntegrityGuard {
     }
     if (keys.some(key => TradeIntegrityGuard.purchaseClaims.has(key)) || new Set(keys).size !== keys.length) return false;
     keys.forEach(key => TradeIntegrityGuard.purchaseClaims.set(key, now));
+    while (TradeIntegrityGuard.purchaseClaims.size > TradeIntegrityGuard.maxPurchaseClaims) {
+      const oldestKey = TradeIntegrityGuard.purchaseClaims.keys().next().value;
+      if (!oldestKey) break;
+      TradeIntegrityGuard.purchaseClaims.delete(oldestKey);
+    }
     return true;
   }
 
