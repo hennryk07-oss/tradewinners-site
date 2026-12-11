@@ -22,7 +22,6 @@ import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hyb
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
-import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 import { analyzeSniperMarket } from '@/sniper-digit-match/rise-fall-auto-switcher';
 
 export type StrategyBotConfig = {
