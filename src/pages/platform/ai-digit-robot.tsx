@@ -191,7 +191,7 @@ export default function AiDigitRobot(){
  const analysisHistory=useMemo(()=>selected.history.slice(-Number(sampleSize)),[selected.history,sampleSize]);
  const distribution=useMemo(()=>Array.from({length:10},(_,digit)=>analysisHistory.filter(t=>t.digit===digit).length),[analysisHistory]);
  const sample=analysisHistory.length;
- const candles=useMemo<Candle[]>(()=>{const ticks=selected.history.slice(-240);const grouped:Candle[]=[];for(let i=0;i<ticks.length;i+=5){const chunk=ticks.slice(i,i+5);if(!chunk.length)continue;const values=chunk.map(t=>t.quote);grouped.push({open:values[0],high:Math.max(...values),low:Math.min(...values),close:values[values.length-1],firstEpoch:chunk[0].epoch});}return grouped.slice(-48);},[selected.history]);
+
  const chosen=contract==='AUTO'?chooseBest(analysisHistory):contract;
  const chosenExecution=mapAiSignalToContract(chosen);
  const chosenRate=outcomeRate(analysisHistory,chosen);
@@ -477,9 +477,9 @@ export default function AiDigitRobot(){
   setStatus('Checking Deriv open contracts. Also verify recent transactions in your Deriv account before restarting.');
  };
  const price=(symbol:string)=>{const state=markets[symbol];return state?.quote===null||state?.quote===undefined?'—':state.quote.toFixed(state.pip);};
- const candleValues=candles.flatMap(c=>[c.high,c.low]),min=candleValues.length?Math.min(...candleValues):0,max=candleValues.length?Math.max(...candleValues):1;
+ const candleValues=derivCandles.flatMap(c=>[c.high,c.low]),min=candleValues.length?Math.min(...candleValues):0,max=candleValues.length?Math.max(...candleValues):1;
  const candleY=(value:number)=>205-((value-min)/(max-min||1))*170;
- const candleWidth=Math.max(5,Math.min(14,820/Math.max(1,candles.length)*.58));
+ const candleWidth=Math.max(5,Math.min(14,820/Math.max(1,derivCandles.length)*.58));
 
  return <main className="s7-air">
   <header className="s7-air__hero">
@@ -500,10 +500,10 @@ export default function AiDigitRobot(){
     {uncertainRef.current&&<section className="s7-air__notice" role="alert">Safety lock: a previous order may be unresolved. Check Deriv portfolio and transaction history before trading again. <button type="button" onClick={reconcile}>CHECK OPEN CONTRACTS</button></section>}
     <div className="s7-air__workspace">
      <section className="s7-air__chart-card">
-      <div className="s7-air__chart-head"><label>📈 <select value={market} disabled={running||stage!=='idle'} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m.replace('_',' ')} {m.startsWith('1HZ')?'Volatility Index':'Index'}</option>)}</select></label><strong>Current Price: <em>{price(market)}</em></strong></div>
+      <div className="s7-air__chart-head"><label>📈 <select value={market} disabled={running||stage!=='idle'} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m.replace('_',' ')} {m.startsWith('1HZ')?'Volatility Index':'Index'}</option>)}</select></label><label className="s7-air__timeframe">TIMEFRAME <select value={String(chartGranularity)} onChange={e=>setChartGranularity(Number(e.target.value))} disabled={!selected.connected}><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option><option value="86400">1 day</option></select></label><strong>Current Price: <em>{price(market)}</em></strong></div>
       <div className="s7-air__chart-legend"><span><i className="green"/> Highest-frequency digit</span><span><i className="red"/> Lowest-frequency digit</span><small>Live sample · {sample} ticks</small></div>
-      <div className="s7-air__chart"><div className="s7-air__gridlines"/>{candles.length>1?<svg viewBox="0 0 900 240" preserveAspectRatio="none">{candles.map((c,i)=>{const x=22+i*(856/Math.max(1,candles.length)),rising=c.close>=c.open,top=candleY(Math.max(c.open,c.close)),bottom=candleY(Math.min(c.open,c.close));return <g key={c.firstEpoch}><line x1={x} x2={x} y1={candleY(c.high)} y2={candleY(c.low)} stroke={rising?'#18ed83':'#ff405c'} strokeWidth="2"/><rect x={x-candleWidth/2} y={top} width={candleWidth} height={Math.max(2,bottom-top)} rx="1" fill={rising?'#18ed83':'#ff405c'}/></g>})}{latest&&<g className="s7-air__live-cursor"><line x1="880" x2="880" y1="8" y2="232"/><circle cx="880" cy={candleY(latest.quote)} r="5"/><path d={latest.quote>=(selected.history[selected.history.length-2]?.quote??latest.quote)?'M 866 18 L 874 10 L 882 18':'M 866 10 L 874 18 L 882 10'}/><text x="850" y="28" textAnchor="end">{latest.digit} · {metricsEngine(selected.history).direction}</text></g>}</svg>:<div className="s7-air__chart-empty">Waiting for live Deriv ticks to form candles…</div>}</div>
-      <div className="s7-air__chart-foot"><span>Latest tick digit <b>{latest?.digit??'—'}</b></span><span>Market <b>{market}</b></span><span>Live observations <b>{sample}</b></span></div>
+      <div className="s7-air__chart"><div className="s7-air__gridlines"/>{derivCandles.length>1?<svg viewBox="0 0 900 240" preserveAspectRatio="none">{derivCandles.map((c,i)=>{const x=22+i*(856/Math.max(1,derivCandles.length)),rising=c.close>=c.open,top=candleY(Math.max(c.open,c.close)),bottom=candleY(Math.min(c.open,c.close));return <g key={c.epoch}><line x1={x} x2={x} y1={candleY(c.high)} y2={candleY(c.low)} stroke={rising?'#18ed83':'#ff405c'} strokeWidth="2"/><rect x={x-candleWidth/2} y={top} width={candleWidth} height={Math.max(2,bottom-top)} rx="1" fill={rising?'#18ed83':'#ff405c'}/></g>})}{latest&&<g className="s7-air__live-cursor"><line x1="880" x2="880" y1="8" y2="232"/><circle cx="880" cy={candleY(latest.quote)} r="5"/><path d={latest.quote>=(selected.history[selected.history.length-2]?.quote??latest.quote)?'M 866 18 L 874 10 L 882 18':'M 866 10 L 874 18 L 882 10'}/><text x="850" y="28" textAnchor="end">{latest.digit} · {metricsEngine(selected.history).direction}</text></g>}</svg>:<div className="s7-air__chart-empty">Waiting for real Deriv OHLC candle history…</div>}</div>
+      <div className="s7-air__chart-foot"><span>Latest tick digit <b>{latest?.digit??'—'}</b></span><span>Market <b>{market}</b></span><span>Deriv OHLC candles <b>{derivCandles.length}</b></span></div>
      </section>
      <aside className={'s7-air__settings '+(settingsOpen?'is-open':'')}><button className="s7-air__settings-title" onClick={()=>setSettingsOpen(!settingsOpen)}>⚙ SETTINGS <span>{settingsOpen?'−':'+'}</span></button>{settingsOpen&&<div className="s7-air__settings-fields">
       <label>Volatility Index<select value={market} disabled={running||stage!=='idle'} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m}>{m}</option>)}</select></label>
