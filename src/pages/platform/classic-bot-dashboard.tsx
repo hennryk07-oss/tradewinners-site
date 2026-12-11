@@ -6,6 +6,7 @@ import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE } from '@/trading/classi
 import { PayoutOptimizationEngine, RiskProtectionEngine, SniperBarrierEngine, TimingEngine, VolatilityIntelligenceEngine } from './classic-bot-digit-engines';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
+import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import './classic-bot-dashboard.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
@@ -78,6 +79,8 @@ export default function ClassicBotDashboard() {
   const symbolRef = useRef(symbol);
   const stakeRef = useRef(stake);
   const marketScannerRef = useRef(new ClassicBotMultiMarketScanner());
+  // Shared intelligence is observational only; Classic Bot's own strategy engine remains authoritative.
+  const sharedIntelligenceRef = useRef(new TradeIntegrityGuard());
   const availableMarketsRef = useRef(new Set<string>());
   const pendingMarketRef = useRef<string | null>(null);
   const sniperTimingRef = useRef(new ClassicBotSniperTimingEngine());
@@ -337,6 +340,11 @@ export default function ClassicBotDashboard() {
           const epoch = Number(msg.tick.epoch);
           if (!timingEngineRef.current.isFresh(epoch)) return;
           const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch);
+          if (processedTick) {
+            // Feed the central background intelligence without adding a gate to
+            // Classic Bot's existing Over 2 signal or proposal-to-BUY path.
+            sharedIntelligenceRef.current.observeTick({ symbol: market, quote: price, epoch, digit: processedTick.digit });
+          }
           const digit = processedTick?.digit ?? null;
           if (digit === null) return;
           setMarketTicks(previous => ({ ...previous, [market]: { digit, epoch } }));
