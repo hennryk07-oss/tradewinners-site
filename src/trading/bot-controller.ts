@@ -173,7 +173,7 @@ export class BotController {
       if (state.selectedBot === 'hybrid-ai') {
         attachedSession = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
       } else if (state.selectedBot === 'diamond') {
-        attachedSession = new StrategyBotSession('differs9', ws, onUpdate, state.accountId, 'demo', 'BOTH', true);
+        attachedSession = new StrategyBotSession('parity', ws, onUpdate, state.accountId, 'demo', 'BOTH', false);
       } else if (state.selectedBot === 'speed-bot') {
         attachedSession = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo', 'BOTH', false, { marketSymbols: [state.market], loadHistory: false, riskNamespace: 'sniper-direct' });
       } else {
