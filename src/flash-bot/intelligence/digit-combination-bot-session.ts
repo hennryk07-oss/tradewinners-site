@@ -28,7 +28,7 @@ const PROPOSAL_TIMEOUT_MS = 5000;
  * Account-scoped execution lifecycle for the five digit-combination strategies.
  * All entries require Deriv market/contract verification, fresh streamed
  * proposals, account reconciliation and risk gates. Evidence-based strategies
- * retain their holdout gate; Hybrid Under 7 treats digit 9 as an arming signal and still requires conditional payout-adjusted edge evidence.
+ * retain their holdout gate; Hybrid Under 7 uses its explicit live digit-9 trigger.
  */
 export class DigitComboBotSession {
     private readonly strategyId: DigitComboStrategyId;
@@ -73,7 +73,7 @@ export class DigitComboBotSession {
             return true;
         };
         const symbols = DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
-        this.scanner = new StrategyMarketScanner(strategyId, symbols, 1, { historyCount: strategyId === 'over2-under7' ? 1200 : 120 });
+        this.scanner = new StrategyMarketScanner(strategyId, symbols, 1);
         this.restoreRisk();
     }
 
@@ -241,7 +241,7 @@ export class DigitComboBotSession {
         const allMarkets = this.scanner.snapshot();
         const markets = allMarkets.filter(m =>
             m.connection === 'SUBSCRIBED' &&
-            (cursorUnder7 ? m.symbol === liveSymbol && m.sampleCount >= 1200 : m.sampleCount >= 100) &&
+            (cursorUnder7 ? m.symbol === liveSymbol && m.sampleCount >= 1 : m.sampleCount >= 100) &&
             requiredLegs.every(leg => m.availableContracts.includes(leg.contractType))
         ).sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets[0];
@@ -252,7 +252,7 @@ export class DigitComboBotSession {
             this.phase = 'SCANNING';
             if (!checked) this.reason = 'Discovering active Deriv volatility markets and checking this bot’s exact contract legs.';
             else if (!verified.length) this.reason = 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
-            else if (cursorUnder7) this.reason = 'Hybrid is using a fixed 1,200-tick history window. It will stand aside until a digit-9 setup has enough conditional evidence and a positive payout-adjusted edge.';
+            else if (cursorUnder7) this.reason = 'Under 7 is waiting for a fresh live digit 9 on a market where Deriv has verified the Under 7 contract.';
             else this.reason = `Both contract legs are verified on ${verified.length} market(s). Building the minimum 100-tick evidence window in the background; strongest current sample: ${bestSamples}.`;
             return;
         }
@@ -271,7 +271,7 @@ export class DigitComboBotSession {
         }
         const signalKey = cursorUnder7 && latest ? market.symbol + ':' + latest.epoch + ':' + latest.digit : null;
         if (signalKey && signalKey === this.lastCursorSignalKey) return;
-        const duration: 1 | 2 = 1;
+        const duration: 1 | 2 = triggeredContractType ? 2 : 1;
         const requests = buildDigitComboProposalRequests(this.strategyId, { symbol: market.symbol, stake: this.config.stake, currency: this.currency, duration })
             .filter(request => !triggeredContractType || request.contract_type === triggeredContractType);
         if (triggeredContractType && (requests.length !== 1 || requests[0].contract_type !== 'DIGITUNDER' || String(requests[0].barrier) !== '7')) {
@@ -294,7 +294,7 @@ export class DigitComboBotSession {
         if (signalKey) this.lastCursorSignalKey = signalKey;
         this.selectedMarket = market.symbol; this.lastProposalAt = Date.now(); this.phase = 'REQUESTING_QUOTES';
         this.reason = triggeredContractType
-            ? 'Digit 9 armed Hybrid; requesting a fresh one-tick Under 7 quote while the conditional edge gate remains mandatory.'
+            ? 'Hybrid AI confirmed live digit 9; requesting a fresh two-tick Digit Under 7 quote.'
             : 'Requesting streamed quotes for both exact digit-combination contract legs.';
         if (!sent.every(request => this.send(request))) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
@@ -342,7 +342,7 @@ export class DigitComboBotSession {
                 this.reason = 'Hybrid Under 7 final check failed: digit 9 or its exact tick-matched Deriv quote is no longer current. No purchase was sent.';
                 this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; return;
             }
-            this.reason = 'Digit 9 armed the setup; conditional holdout and payout-adjusted edge passed, and the one-tick Under 7 quote matches the exact live tick. Checking account risk.';
+            this.reason = 'Hybrid AI digit 9 confirmation and tick-matched two-tick Under 7 proposal validated; checking account risk.';
         }
         if (!this.active || !this.portfolioReady || this.contract) {
             this.reason = 'Execution state changed before purchase; no contract was bought.';
@@ -426,7 +426,7 @@ export class DigitComboBotSession {
     private snapshot(): StrategyBotSnapshot {
         const markets = this.scanner.snapshot();
         const readyMarkets = markets.filter(m => m.connection === 'SUBSCRIBED' &&
-            (this.strategyId === 'over2-under7' ? m.sampleCount >= 1200 : m.sampleCount >= 100) &&
+            (this.strategyId === 'over2-under7' ? m.sampleCount >= 1 : m.sampleCount >= 100) &&
             (this.strategyId === 'over2-under7'
                 ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITUNDER')
                 : DIGIT_COMBO_LEGS[this.strategyId]).every(leg => m.availableContracts.includes(leg.contractType)));
@@ -441,9 +441,7 @@ export class DigitComboBotSession {
                 ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITUNDER')
                 : DIGIT_COMBO_LEGS[this.strategyId]).map(leg => leg.contractType),
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
-            samples: diagnosticSamples, minimumSamples: this.strategyId === 'over2-under7' ? 1200 : 100,
-            includeSniperEngines: true,
-            ...(this.strategyId === 'over2-under7' ? { armingDigit: 9, conditionalEdgeReady: Boolean(this.pending?.candidate && this.pending.candidate.conservativeExpectedNet > 0), contractBarriers: { DIGITUNDER: 7 } } : {}),
+            samples: diagnosticSamples, minimumSamples: this.strategyId === 'over2-under7' ? 1 : 100,
             proposalFresh: Boolean(this.pending && Object.keys(this.pending.quotes).length),
             proposalEdgeCleared: Boolean(this.pending?.candidate),
             riskAllowed: Boolean(this.config && this.balance !== null && this.risk.canOpen(this.config.stake, this.balance).allowed),
