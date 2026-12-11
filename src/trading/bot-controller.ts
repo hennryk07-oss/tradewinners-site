@@ -16,6 +16,7 @@ interface BotState {
   consecutiveLosses: number;
   completedTrades: number;
   riskDate: string;
+  riseFallDirection: 'CALL' | 'PUT' | null;
   createdAt: string;
   updatedAt: string;
   lastHeartbeatAt: string | null;
@@ -168,14 +169,14 @@ export class BotController {
       if (!ws) return { ok:false, error:'Deriv trading WebSocket could not be opened.' };
       (ws as unknown as { accept: () => void }).accept();
       this.socket = ws;
-      const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.persistRiskSnapshot(snapshot); void this.notifySnapshot(chatId, state.selectedBot!, snapshot); if (state.selectedBot === 'speed-bot' && snapshot.active && snapshot.completedTrades >= 20) { this.session?.stop('Speed Bot reached its 20-trade run limit. No further contracts will be opened.'); this.executionStarted = false; void this.markStrategyStopped('Speed Bot reached its configured 20-trade run limit.'); } };
+      const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.persistRiskSnapshot(snapshot); if (state.selectedBot === 'speed-bot' && snapshot.nextContractDirection) void this.persistRiseFallDirection(snapshot.nextContractDirection); void this.notifySnapshot(chatId, state.selectedBot!, snapshot); if (state.selectedBot === 'speed-bot' && snapshot.active && snapshot.completedTrades >= 20) { this.session?.stop('Speed Bot reached its 20-trade run limit. No further contracts will be opened.'); this.executionStarted = false; void this.markStrategyStopped('Speed Bot reached its configured 20-trade run limit.'); } };
       let attachedSession: ExecutableSession;
       if (state.selectedBot === 'hybrid-ai') {
         attachedSession = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
       } else if (state.selectedBot === 'diamond') {
         attachedSession = new StrategyBotSession('parity', ws, onUpdate, state.accountId, 'demo', 'BOTH', false);
       } else if (state.selectedBot === 'speed-bot') {
-        attachedSession = new StrategyBotSession('rise-fall', ws, onUpdate, state.accountId, 'demo', 'BOTH', false, { marketSymbols: [state.market], loadHistory: true, riskNamespace: 'speed-bot' });
+        attachedSession = new StrategyBotSession('rise-fall', ws, onUpdate, state.accountId, 'demo', 'BOTH', false, { marketSymbols: [state.market], loadHistory: true, riskNamespace: 'speed-bot', initialRiseFallDirection: state.riseFallDirection ?? undefined });
       } else if (state.selectedBot === 'classic-bot') {
         attachedSession = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo', 'BOTH', false, { marketSymbols: [state.market], loadHistory: true, riskNamespace: 'classic-bot' });
       } else {
@@ -252,6 +253,12 @@ export class BotController {
 
   private currentSnapshot(): StrategyBotSnapshot | null { return this.latestSnapshot; }
 
+  private async persistRiseFallDirection(direction: 'CALL' | 'PUT'): Promise<void> {
+    const current = await this.readState();
+    if (!current || current.selectedBot !== 'speed-bot' || current.riseFallDirection === direction) return;
+    await this.storage.put('bot-state', { ...current, riseFallDirection: direction, updatedAt: new Date().toISOString() });
+  }
+
   private async markStrategyStopped(reason: string): Promise<void> {
     const current = await this.readState();
     if (!current) return;
@@ -310,6 +317,7 @@ export class BotController {
       maxConsecutiveLosses: previous?.maxConsecutiveLosses ?? 3,
       dailyNet: previous?.dailyNet ?? 0, consecutiveLosses: previous?.consecutiveLosses ?? 0,
       completedTrades: previous?.completedTrades ?? 0, riskDate: previous?.riskDate ?? new Date().toISOString().slice(0, 10),
+      riseFallDirection: previous?.riseFallDirection ?? null,
       createdAt: previous?.createdAt ?? now, updatedAt: now,
       lastHeartbeatAt: previous?.lastHeartbeatAt ?? null, nextRunAt: previous?.nextRunAt ?? null,
       heartbeatCount: previous?.heartbeatCount ?? 0, note: previous?.note ?? 'Not started.',
