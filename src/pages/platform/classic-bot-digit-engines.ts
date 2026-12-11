@@ -15,13 +15,13 @@ export class DigitFetchingEngine {
   private latestEpoch: number | null = null;
   private history: number[] = [];
   seed(items: Array<{ digit: number; epoch: number }>): void {
-    this.history = items.filter(item => isValidLastDigit(item.digit) && Number.isSafeInteger(item.epoch)).slice(-2000).map(item => item.digit);
+    this.history = items.filter(item => isValidLastDigit(item.digit) && Number.isSafeInteger(item.epoch)).slice(-1000).map(item => item.digit);
     this.latestEpoch = items.length ? Math.max(...items.map(item => item.epoch)) : null;
   }
   accept(digit: number, epoch: number): boolean {
     if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0 || epoch <= this.latestEpoch) return false;
     this.latestEpoch = epoch; this.history.push(digit);
-    if (this.history.length > 2000) this.history = this.history.slice(-2000);
+    if (this.history.length > 1000) this.history = this.history.slice(-1000);
     return true;
   }
   snapshot(): number[] { return [...this.history]; }
@@ -53,7 +53,7 @@ export class RepetitionPatternsEngine {
   private history: number[] = [];
   observe(digit: number): { recentDigitTwoCount: number; currentRunLength: number; repeatingPattern: boolean } {
     this.history.push(digit);
-    if (this.history.length > 2000) this.history = this.history.slice(-2000);
+    if (this.history.length > 1000) this.history = this.history.slice(-1000);
     const recent = this.history.slice(-20);
     let run = 0;
     for (let i = this.history.length - 1; i >= 0 && this.history[i] === digit; i--) run++;
@@ -61,7 +61,7 @@ export class RepetitionPatternsEngine {
     const repeatingPattern = tail.length === 6 && tail[0] === tail[2] && tail[2] === tail[4] && tail[1] === tail[3] && tail[3] === tail[5];
     return { recentDigitTwoCount: recent.filter(value => value === 1).length, currentRunLength: run, repeatingPattern };
   }
-  seed(history: number[]): void { this.history = history.slice(-2000); }
+  seed(history: number[]): void { this.history = history.slice(-1000); }
   reset(): void { this.history = []; }
 }
 
