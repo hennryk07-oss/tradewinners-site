@@ -1,7 +1,7 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-interface Env { TELEGRAM_BOT_TOKEN?: string; TELEGRAM_WEBHOOK_SECRET?: string; DARAJA_ENV?: string; DARAJA_CONSUMER_KEY?: string; DARAJA_CONSUMER_SECRET?: string; DARAJA_SHORTCODE?: string; DARAJA_PASSKEY?: string; DARAJA_TRANSACTION_TYPE?: string; SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+interface Env { TELEGRAM_BOT_TOKEN?: string; SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string; TELEGRAM_WEBHOOK_SECRET?: string; DARAJA_ENV?: string; DARAJA_CONSUMER_KEY?: string; DARAJA_CONSUMER_SECRET?: string; DARAJA_SHORTCODE?: string; DARAJA_PASSKEY?: string; DARAJA_TRANSACTION_TYPE?: string; SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 import { hasSmartTraderAccess, smartTraderCustomerAccessApi } from './smart-trader/customer-access';
 import { checkInternalEngine, summarizePlatformHealth, type EngineHealthState } from './trading/platform-health';
 import { vipBotAccessApi, guardVipWorkspace } from './smart-trader/vip-bot-access';
@@ -618,14 +618,14 @@ export default {
    let payload: { code?: unknown; clientId?: unknown; redirectUri?: unknown; codeVerifier?: unknown };
    try { payload = await request.json(); } catch { return json({ error: 'Invalid JSON request body.' }, 400); }
    const expectedRedirect = `${url.origin}/en/logged_inws.html`;
-   if (payload.clientId !== '34ZkCrLF2vSsE35nuxJoy' || payload.redirectUri !== expectedRedirect ||
+   if (payload.clientId !== '351cxvdGd2hNjSeFppaO4' || payload.redirectUri !== expectedRedirect ||
        typeof payload.code !== 'string' || payload.code.length < 8 || payload.code.length > 4096 ||
        typeof payload.codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(payload.codeVerifier)) {
     return json({ error: 'Invalid SmartTrader authorization exchange request.' }, 400);
    }
    const form = new URLSearchParams({
     grant_type: 'authorization_code',
-    client_id: '34ZkCrLF2vSsE35nuxJoy',
+    client_id: '351cxvdGd2hNjSeFppaO4',
     code: payload.code,
     code_verifier: payload.codeVerifier,
     redirect_uri: expectedRedirect,
