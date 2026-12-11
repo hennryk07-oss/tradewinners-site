@@ -31,7 +31,7 @@ async function telegramSend(env: Env, chatId: string, text: string) {
     signal: AbortSignal.timeout(8000),
   });
 }
-export async function createTelegramDerivAuthorization(env: Env, chatId: number, origin: string): Promise<string> {
+export async function createTelegramDerivAuthorization(env: Env, chatId: number, _origin: string): Promise<string> {
   const secret = env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?.trim();
   if (!env.TRADING_DB || !secret || secret.length < 32) throw new Error("Deriv account linking is not configured.");
   const state = `tg_${random(32)}`;
