@@ -61,8 +61,25 @@ function digitProcessorEngine(history:Tick[]){
  const rows=digitProcessingEngine(history),last=rows[rows.length-1];
  if(last&&digitRecognitionEngine(last)!==last.digit)return null;
  const distribution=dataProcessorEngine(rows);
- return {prediction:distribution.counts.map((count,digit)=>({digit,count})).sort((a,b)=>b.count-a.count)[0]?.digit??null,
-  metrics:metricsEngine(rows),repetition:repetitionPatternsEngine(rows),picker:digitPickerAlgorithmsEngine(rows),distribution};
+ const picker=digitPickerAlgorithmsEngine(rows);
+ const latest=rows[rows.length-1];
+ const theoretical=picker.choice.startsWith('OVER')?(9-Number(picker.choice.slice(4)))*10:Number(picker.choice.slice(5))*10;
+ const validRows=rows.filter(tick=>Number.isFinite(tick.quote)&&Number.isFinite(tick.epoch)&&Number.isInteger(tick.digit)&&tick.digit>=0&&tick.digit<=9);
+ return {
+  prediction:distribution.counts.map((count,digit)=>({digit,count})).sort((a,b)=>b.count-a.count)[0]?.digit??null,
+  metrics:metricsEngine(rows),
+  repetition:repetitionPatternsEngine(rows),
+  picker,
+  distribution,
+  background:{
+   processedTicks:validRows.length,
+   windowSize:rows.length,
+   latestEpoch:latest?.epoch??null,
+   tickFresh:!!latest&&Date.now()/1000-latest.epoch<=10,
+   frequencyDeviation:picker.rate-theoretical,
+   target:picker.choice,
+  },
+ };
 }
 function chooseBest(history:Tick[]):ContractChoice{return digitPickerAlgorithmsEngine(history).choice;}
 function mapAiSignalToContract(signal:ContractChoice):ContractChoice{
@@ -210,6 +227,7 @@ export default function AiDigitRobot(){
      if(msg.error){
       const symbol=String(msg.echo_req?.ticks_history||msg.echo_req?.ticks||'market');
       setFeedStatus('Deriv feed rejected '+symbol+': '+String(msg.error.message||'subscription error'));
+      if(Number(msg.req_id)===candleRequestIdRef.current)setCandleStatus('Deriv rejected the OHLC request');
       return;
      }
      if(Number(msg.req_id)===candleRequestIdRef.current&&Array.isArray(msg.candles)){
@@ -482,7 +500,7 @@ export default function AiDigitRobot(){
     {uncertainRef.current&&<section className="s7-air__notice" role="alert">Safety lock: a previous order may be unresolved. Check Deriv portfolio and transaction history before trading again. <button type="button" onClick={reconcile}>CHECK OPEN CONTRACTS</button></section>}
     <div className="s7-air__workspace">
      <section className="s7-air__chart-card">
-      <div className="s7-air__chart-head"><label>📈 <select value={market} disabled={running||stage!=='idle'} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m.replace('_',' ')} {m.startsWith('1HZ')?'Volatility Index':'Index'}</option>)}</select></label><label className="s7-air__timeframe">TIMEFRAME <select value={candleGranularity} disabled={running||stage!=='idle'} onChange={e=>setCandleGranularity(Number(e.target.value))}><option value={60}>1 minute</option><option value={300}>5 minutes</option><option value={900}>15 minutes</option><option value={3600}>1 hour</option><option value={86400}>1 day</option></select></label><strong>Current Price: <em>{price(market)}</em></strong></div>
+      <div className="s7-air__chart-head"><label>📈 <select value={market} disabled={running||stage!=='idle'} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m.replace('_',' ')} {m.startsWith('1HZ')?'Volatility Index':'Index'}</option>)}</select></label><label className="s7-air__timeframe">TIMEFRAME <select value={candleGranularity} onChange={e=>setCandleGranularity(Number(e.target.value))}><option value={60}>1 minute</option><option value={300}>5 minutes</option><option value={900}>15 minutes</option><option value={3600}>1 hour</option><option value={86400}>1 day</option></select></label><strong>Current Price: <em>{price(market)}</em></strong></div>
       <div className="s7-air__chart-legend"><span><i className="green"/> Highest-frequency digit</span><span><i className="red"/> Lowest-frequency digit</span><small>{candleStatus} · {sample} ticks in bounded analysis window</small></div>
       <div className="s7-air__chart"><div className="s7-air__gridlines"/>{candles.length>1?<svg viewBox="0 0 900 240" preserveAspectRatio="none">{candles.map((c,i)=>{const x=22+i*(856/Math.max(1,candles.length)),rising=c.close>=c.open,top=candleY(Math.max(c.open,c.close)),bottom=candleY(Math.min(c.open,c.close));return <g key={c.firstEpoch}><line x1={x} x2={x} y1={candleY(c.high)} y2={candleY(c.low)} stroke={rising?'#18ed83':'#ff405c'} strokeWidth="2"/><rect x={x-candleWidth/2} y={top} width={candleWidth} height={Math.max(2,bottom-top)} rx="1" fill={rising?'#18ed83':'#ff405c'}/></g>})}{latest&&<g className="s7-air__live-cursor"><line x1="880" x2="880" y1="8" y2="232"/><circle cx="880" cy={candleY(latest.quote)} r="5"/><path d={latest.quote>=(selected.history[selected.history.length-2]?.quote??latest.quote)?'M 866 18 L 874 10 L 882 18':'M 866 10 L 874 18 L 882 10'}/><text x="850" y="28" textAnchor="end">{latest.digit} · {metricsEngine(selected.history).direction}</text></g>}</svg>:<div className="s7-air__chart-empty">Waiting for live Deriv ticks to form candles…</div>}</div>
       <div className="s7-air__chart-foot"><span>Latest tick digit <b>{latest?.digit??'—'}</b></span><span>Market <b>{market}</b></span><span>Deriv OHLC <b>{candles.length} candles</b></span></div>
@@ -509,7 +527,7 @@ export default function AiDigitRobot(){
      <div className="s7-air__digit-grid">{distribution.map((count,digit)=>{const pct=sample?count/sample*100:0;const leading=sample>0&&count===highestFrequency;const lowest=sample>0&&count===lowestFrequency&&highestFrequency!==lowestFrequency;return <div className={'s7-air__digit '+(leading?'is-leading':lowest?'is-lowest':'')+(latest?.digit===digit?' is-current':'')} key={digit}><div className="s7-air__digit-ring"><b>{digit}</b><strong>{pct.toFixed(1)}%</strong></div><div className="s7-air__bar"><i style={{width:pct+'%'}}/></div></div>})}</div>
      <p className="s7-air__disclaimer">Each percentage is count ÷ observed live Deriv ticks. Green = most frequent; red = least frequent; outlined digit = latest Deriv tick. These are observed frequencies, not guaranteed next-tick probabilities.</p>
     </section>
-    <section className="s7-air__analysis"><div><small>BACKGROUND INTELLIGENCE · EVENT-DRIVEN</small><b>{liveAnalysis?.prediction??'—'} · {labelFor(chosen)} → {labelFor(chosenExecution)}</b><span>{chosenRate.toFixed(1)}% observed frequency · repeat streak {liveAnalysis?.repetition.repeatStreak??0} · {liveAnalysis?.metrics.direction??'—'} · {sample} recent ticks</span><span>Digit recognition · processing · data analysis · repetition · picker · edge diagnostics · sniper timing · target analysis</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
+    <section className="s7-air__analysis"><div><small>BACKGROUND INTELLIGENCE · EVENT-DRIVEN</small><b>{liveAnalysis?.prediction??'—'} · {labelFor(chosen)} → {labelFor(chosenExecution)}</b><span>{chosenRate.toFixed(1)}% observed frequency · repeat streak {liveAnalysis?.repetition.repeatStreak??0} · {liveAnalysis?.metrics.direction??'—'} · {liveAnalysis?.background.processedTicks??0} valid ticks · {liveAnalysis?.background.tickFresh?'fresh feed':'waiting for fresh tick'}</span><span>Digit recognition · processing · data analysis · repetition · picker · frequency-deviation edge diagnostics · AI frequency estimate · sniper timing · target analysis</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
     <section className="s7-air__stats"><div><small>TRADES</small><b>{tradeCount}</b></div><div><small>WINS</small><b>{wins}</b></div><div><small>LOSSES</small><b>{losses}</b></div><div><small>SESSION P/L</small><b className={net>=0?'is-win':'is-loss'}>{money(net,currency)}</b></div><div><small>LAST RESULT</small><b>{lastResult||'—'}</b></div></section>
     <section className="s7-air__history"><b>SETTLED TRADES · {history.length}</b>{history.length?history.slice(0,10).map(row=><div key={row.contractId}><span>{row.contractType}{row.barrier!==undefined?' '+row.barrier:''} · {row.status}</span><strong className={row.profit>=0?'is-win':'is-loss'}>{money(row.profit,currency)}</strong></div>):<p>No settled trades yet.</p>}</section>
     {targetCompleteOpen&&<div className="s7-air__modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s7-air-target-title"><section className="s7-air__modal s7-air__target-modal"><div className="s7-air__modal-icon">🏆</div><h2 id="s7-air-target-title">CONGRATS! SESSION COMPLETED 🎊🎉</h2><p>Take-profit target reached. Collect your profit: <strong>{money(net,currency)}</strong></p><div><button type="button" onClick={()=>setTargetCompleteOpen(false)}>OK · STOP ROBOT</button><button type="button" className="secondary" onClick={()=>{setTargetCompleteOpen(false);start();}}>TRADE AGAIN</button></div></section></div>}
