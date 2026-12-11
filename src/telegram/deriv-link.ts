@@ -66,12 +66,36 @@ export async function handleTelegramDerivCallback(request: Request, env: Env): P
   const secret = env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?.trim();
   const state = url.searchParams.get("state") || "";
   const code = url.searchParams.get("code") || "";
-  if (!secret || secret.length < 32 || !/^[A-Za-z0-9_-]{32,128}$/.test(state) || code.length < 8 || code.length > 4096) {
+  const oauthError = url.searchParams.get("error") || "";
+  const errorDescription = url.searchParams.get("error_description") || "";
+  if (!secret || secret.length < 32 || !/^[A-Za-z0-9_-]{32,128}$/.test(state)) {
     return new Response("Invalid or expired Telegram account-link request. Return to Telegram and try again.", { status: 400, headers: { "cache-control": "no-store" } });
   }
   const stateHash = await sha256(state);
   const pending = await env.TRADING_DB.prepare("SELECT state_hash, chat_id, verifier_ciphertext, verifier_iv, expires_at FROM telegram_deriv_link_pending WHERE state_hash=?")
     .bind(stateHash).first<{state_hash:string;chat_id:string;verifier_ciphertext:string;verifier_iv:string;expires_at:string}>();
+  if (oauthError) {
+    if (!pending || Date.parse(pending.expires_at) < Date.now()) {
+      if (pending) await env.TRADING_DB.prepare("DELETE FROM telegram_deriv_link_pending WHERE state_hash=?").bind(stateHash).run();
+      return new Response("This Telegram account-link request has expired. Return to Telegram and use /account to try again.", { status: 410, headers: { "cache-control": "no-store" } });
+    }
+    await env.TRADING_DB.prepare("DELETE FROM telegram_deriv_link_pending WHERE state_hash=?").bind(stateHash).run();
+    const messages: Record<string, string> = {
+      access_denied: "You cancelled or denied the Deriv authorization. Return to Telegram and use /account to try again.",
+      invalid_scope: "Deriv rejected the requested permissions. Check that trade and account_manage are enabled for this OAuth app.",
+      invalid_client: "Deriv did not recognize this OAuth app. Check the App ID in the Deriv dashboard.",
+      unauthorized_client: "This Deriv OAuth app is not authorized for this login flow. Check its app settings.",
+      invalid_request: "Deriv rejected the login request. Check that the exact callback URL is registered for this app.",
+    };
+    const safeError = oauthError.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 80) || "authorization_error";
+    const safeDescription = errorDescription.replace(/[<>\r\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
+    const message = messages[safeError] || `Deriv returned an authorization error (${safeError}). ${safeDescription}`.trim();
+    await telegramSend(env, pending.chat_id, `Deriv account linking was not completed. ${message}`);
+    return new Response(message, { status: 400, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+  }
+  if (code.length < 8 || code.length > 4096) {
+    return new Response("Deriv returned no valid authorization code. Return to Telegram and use /account to start a fresh connection.", { status: 400, headers: { "cache-control": "no-store" } });
+  }
   if (!pending || Date.parse(pending.expires_at) < Date.now()) {
     if (pending) await env.TRADING_DB.prepare("DELETE FROM telegram_deriv_link_pending WHERE state_hash=?").bind(stateHash).run();
     return new Response("This Telegram account-link request has expired. Return to Telegram and use /account to try again.", { status: 410, headers: { "cache-control": "no-store" } });
