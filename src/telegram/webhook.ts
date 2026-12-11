@@ -56,7 +56,7 @@ async function sendAccount(token: string, env: TelegramEnv, chatId: number, orig
 async function controlBot(token: string, env: TelegramEnv, chatId: number, action: "start" | "stop" | "emergency-stop" | "status" | "configure" | "market", stake?: number, market?: string): Promise<void> {
  const account = await telegramDerivControlAccount(env, chatId);
  if (!account) { await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Your Deriv authorization is missing or expired. Send /account to reconnect." }); return; }
- if (account.account_type !== "demo") { await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram trading is restricted to DEMO accounts. No trade was placed." }); return; }
+ if (account.account_type !== "demo" && action !== "stop" && action !== "emergency-stop" && action !== "status") { await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram trading is restricted to DEMO accounts. No trade was placed." }); return; }
  const controller = env.BOT_CONTROLLERS.get(env.BOT_CONTROLLERS.idFromName(account.account_id));
  const response = await controller.fetch(new Request("https://bot-controller/" + action, { method: action === "status" ? "GET" : "POST", headers: { "content-type": "application/json" }, body: action === "status" ? undefined : JSON.stringify({ account_id: account.account_id, chat_id: chatId, ...(stake !== undefined ? { stake } : {}), ...(market !== undefined ? { market } : {}) }) }));
  const payload = await response.json().catch(() => null) as any;
