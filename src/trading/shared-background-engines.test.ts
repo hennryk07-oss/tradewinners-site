@@ -33,4 +33,25 @@ describe('shared background engines', () => {
     expect(engines.snapshot('R_10')).toBeNull();
     expect(engines.snapshot('R_25')?.latestDigit).toBe(2);
   });
+  it('caps tracked markets and evicts the least recently observed symbol', () => {
+    const engines = new SharedBackgroundEngines();
+    for (let index = 0; index < SharedBackgroundEngines.MAX_TRACKED_SYMBOLS + 1; index += 1) {
+      engines.observe({
+        symbol: 'R_' + (100 + index),
+        quote: 100 + index,
+        epoch: 1_800_000_000,
+        digit: index % 10,
+      });
+    }
+    expect(engines.trackedSymbolCount).toBe(SharedBackgroundEngines.MAX_TRACKED_SYMBOLS);
+    expect(engines.snapshot('R_100')).toBeNull();
+    expect(engines.snapshot('R_132')?.latestDigit).toBe(2);
+  });
+
+  it('rejects non-positive quotes before adding them to analysis', () => {
+    const engines = new SharedBackgroundEngines();
+    expect(engines.observe({ symbol: 'R_100', quote: 0, epoch: 1_800_000_000, digit: 1 })).toBeNull();
+    expect(engines.trackedSymbolCount).toBe(0);
+  });
+
 });
