@@ -142,7 +142,7 @@ export async function telegramDerivExecutionCredentials(env: Env, chatId: number
   if (!row || Date.parse(row.expires_at) <= Date.now() || row.account_type !== "demo") return null;
   try {
     const accessToken = await decrypt(row.token_ciphertext, row.token_iv, secret);
-    if (accessToken.length < 8 || /\\s/.test(accessToken)) return null;
+    if (accessToken.length < 8 || /\s/.test(accessToken)) return null;
     return { account_id: row.account_id, account_type: row.account_type, currency: row.currency, access_token: accessToken };
   } catch { return null; }
 }
