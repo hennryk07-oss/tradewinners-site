@@ -113,18 +113,18 @@ export class BotController {
     }
     if (action === 'stop' || action === 'emergency-stop') {
       this.pendingStart = false;
-      this.executionStarted = false;
       if (this.reconciliationTimer) clearTimeout(this.reconciliationTimer);
       this.reconciliationTimer = null;
-      this.session?.stop(action === 'emergency-stop' ? 'Telegram emergency stop latched. No new purchases will be submitted.' : 'Stopped from Telegram. Any accepted contract will continue to settle.');
-      if (action === 'emergency-stop') this.session = null;
+      const hasUnsettledContract = Boolean(this.latestSnapshot?.openContractId) || this.latestSnapshot?.phase === 'OPEN_CONTRACT' || this.latestSnapshot?.phase === 'BUYING';
+      this.session?.stop(action === 'emergency-stop' ? 'Telegram emergency stop latched. No new purchases will be submitted; any accepted contract remains monitored until settlement.' : 'Stopped from Telegram. Any accepted contract will continue to settle.');
+      this.executionStarted = hasUnsettledContract;
       const state = this.makeState(previous, body.account_id, Number(body.chat_id ?? previous?.chatId), {
         mode: action === 'emergency-stop' ? 'emergency_stopped' : 'stopped', updatedAt: now, nextRunAt: null,
         note: action === 'emergency-stop' ? 'Emergency stop latched; new purchases blocked.' : 'Stopped by Telegram account owner.',
       });
       await this.storage.put('bot-state', state);
       await this.storage.deleteAlarm();
-      if (action === 'emergency-stop') { this.socket?.close(1000, 'Emergency stop'); this.socket = null; }
+      if (action === 'emergency-stop' && !hasUnsettledContract) { this.socket?.close(1000, 'Emergency stop'); this.socket = null; this.session = null; }
       return jsonResponse({ accepted: true, state, snapshot: this.currentSnapshot() });
     }
     return jsonResponse({ error: 'Unknown controller action.' }, 404);
@@ -251,7 +251,7 @@ export class BotController {
       dailyNet: this.riskCarryNet + snapshot.dailyNet,
       consecutiveLosses: snapshot.consecutiveLosses > 0 ? this.riskCarryLosses + snapshot.consecutiveLosses : 0,
       completedTrades: this.riskCarryTrades + snapshot.completedTrades,
-      ...(snapshot.phase === 'STOPPED' && !snapshot.active ? { mode: 'stopped' as const, nextRunAt: null, note: snapshot.lastReason } : {}),
+      ...(snapshot.phase === 'STOPPED' && !snapshot.active ? { mode: current.mode === 'emergency_stopped' ? 'emergency_stopped' as const : 'stopped' as const, nextRunAt: null, note: snapshot.lastReason } : {}),
       updatedAt: new Date().toISOString(),
     });
   }
