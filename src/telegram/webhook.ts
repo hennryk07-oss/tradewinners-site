@@ -98,8 +98,9 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   if (raw.length > 64000) return new Response("Payload too large", { status: 413 });
   update = JSON.parse(raw) as TelegramUpdate;
  } catch { return new Response("Invalid JSON", { status: 400 }); }
- const chatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
- if (!Number.isSafeInteger(chatId)) return new Response("OK");
+ const chat = update.message?.chat ?? update.callback_query?.message?.chat;
+ const chatId = chat?.id;
+ if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return new Response("OK");
  try {
   if (update.callback_query?.id) {
    await telegramCall(token, "answerCallbackQuery", { callback_query_id: update.callback_query.id });
