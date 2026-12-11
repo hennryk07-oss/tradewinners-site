@@ -11,6 +11,10 @@ interface BotState {
   stake: number;
   maxDailyLoss: number;
   maxConsecutiveLosses: number;
+  dailyNet: number;
+  consecutiveLosses: number;
+  completedTrades: number;
+  riskDate: string;
   createdAt: string;
   updatedAt: string;
   lastHeartbeatAt: string | null;
@@ -139,7 +143,7 @@ export class BotController {
       if (!ws) return { ok:false, error:'Deriv trading WebSocket could not be opened.' };
       ws.accept();
       this.socket = ws;
-      const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.notifySnapshot(chatId, state.selectedBot!, snapshot); };
+      const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.persistRiskSnapshot(snapshot); void this.notifySnapshot(chatId, state.selectedBot!, snapshot); };
       if (state.selectedBot === 'hybrid-ai') {
         this.session = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
       } else if (state.selectedBot === 'diamond') {
@@ -155,8 +159,16 @@ export class BotController {
           this.session?.handleMessage(data);
           if (data.msg_type === 'portfolio' && this.pendingStart) {
             this.pendingStart = false;
-            const config = { stake: state.stake, currency: state.currency, maxDailyLoss: state.maxDailyLoss, maxConsecutiveLosses: state.maxConsecutiveLosses, martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : {}) };
-            const result = this.session && 'start' in this.session ? this.session.start('demo', config) : { started:false, reason:'Session unavailable.' };
+            const today = new Date().toISOString().slice(0, 10);
+            const carryNet = state.riskDate === today ? state.dailyNet : 0;
+            const carryLosses = state.riskDate === today ? state.consecutiveLosses : 0;
+            const result = carryNet <= -Math.abs(state.maxDailyLoss)
+              ? { started:false, reason:'Persisted daily loss limit has already been reached. No restart is allowed today.' }
+              : carryLosses >= state.maxConsecutiveLosses
+                ? { started:false, reason:'Persisted consecutive-loss limit has already been reached. No restart is allowed until the next risk day.' }
+                : this.session
+                  ? this.session.start('demo', { stake: state.stake, currency: state.currency, maxDailyLoss: Math.max(0.01, state.maxDailyLoss + carryNet), maxConsecutiveLosses: Math.max(1, state.maxConsecutiveLosses - carryLosses), martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : {}) })
+                  : { started:false, reason:'Session unavailable.' };
             void this.sendTelegram(chatId, result.started ? `${state.selectedBot} strategy is running on DEMO. Fixed stake: ${state.stake.toFixed(2)}. Risk limits active.` : `Bot start blocked: ${result.reason}`);
           }
         } catch { /* Ignore malformed upstream messages; no order is inferred. */ }
@@ -185,6 +197,21 @@ export class BotController {
 
   private currentSnapshot(): StrategyBotSnapshot | null { return this.latestSnapshot; }
 
+  private async persistRiskSnapshot(snapshot: StrategyBotSnapshot): Promise<void> {
+    const current = await this.readState();
+    if (!current) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const sameDay = current.riskDate === today;
+    await this.storage.put('bot-state', {
+      ...current,
+      riskDate: today,
+      dailyNet: sameDay ? snapshot.dailyNet : snapshot.dailyNet,
+      consecutiveLosses: snapshot.consecutiveLosses,
+      completedTrades: sameDay ? Math.max(current.completedTrades, snapshot.completedTrades) : snapshot.completedTrades,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   private async notifySnapshot(chatId: number, botId: string, snapshot: StrategyBotSnapshot): Promise<void> {
     const signature = [botId, snapshot.phase, snapshot.completedTrades, snapshot.openContractId, snapshot.lastReason].join('|');
     if (signature === this.lastNotified) return;
@@ -210,6 +237,8 @@ export class BotController {
       currency: previous?.currency ?? 'USD',
       stake: previous?.stake ?? 0.35, maxDailyLoss: previous?.maxDailyLoss ?? 5,
       maxConsecutiveLosses: previous?.maxConsecutiveLosses ?? 3,
+      dailyNet: previous?.dailyNet ?? 0, consecutiveLosses: previous?.consecutiveLosses ?? 0,
+      completedTrades: previous?.completedTrades ?? 0, riskDate: previous?.riskDate ?? new Date().toISOString().slice(0, 10),
       createdAt: previous?.createdAt ?? now, updatedAt: now,
       lastHeartbeatAt: previous?.lastHeartbeatAt ?? null, nextRunAt: previous?.nextRunAt ?? null,
       heartbeatCount: previous?.heartbeatCount ?? 0, note: previous?.note ?? 'Not started.',
