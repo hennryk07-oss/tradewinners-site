@@ -70,10 +70,8 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
  }
  if (url.pathname !== "/api/telegram/webhook") return null;
  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
- const token = env.TELEGRAM_BOT_TOKEN?.trim();
- const secret = env.TELEGRAM_WEBHOOK_SECRET?.trim();
- if (!token || !secret) return Response.json({ error: "Telegram webhook is not configured." }, { status: 503 });
  const supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+ if (!token || !secret) return Response.json({ error: "Telegram webhook is not configured." }, { status: 503 });
  if (!safeEqual(supplied, secret)) return new Response("Unauthorized", { status: 401 });
  let update: TelegramUpdate;
  try {
@@ -100,7 +98,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
    }
    return new Response("OK");
   }
-  const command = (update.message?.text || "").trim().split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+  const command = (update.message?.text || "").trim().split(/\\s+/, 1)[0].split("@")[0].toLowerCase();
   if (command === "/start" || command === "/bots") await sendMenu(token, chatId as number);
   else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /bots to list bots, /account for account linking, and /settings for preferences." });
   else if (command === "/account") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Secure Deriv account linking is not enabled in Telegram yet. Do not send your Deriv password or API token in chat." });
