@@ -137,7 +137,8 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
       const message = selected.ok ? bot[0] + " selected. " + (result?.state?.note || "") + "\n\nSet a fixed stake with /stake 0.35, then use /startbot. Selection does not place a trade." : (result?.error || "Bot selection failed.");
       await telegramCall(token, "sendMessage", { chat_id: chatId, text: message });
      }
-    }   } else if (data === "help") {
+    }
+   } else if (data === "help") {
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to link Deriv, /startbot and /stopbot for controller monitoring, /status to check it, and /emergency to latch the stop. Controller monitoring does not execute trades." });
    } else if (data === "settings") {
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be added separately. Account linking alone does not enable trading." });
@@ -149,7 +150,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Commands: /bots, /account, /stake 0.35, /startbot, /stopbot, /status, /emergency. Telegram trading is DEMO-only. Never send your Deriv password or API token in chat." });
   else if (command === "/account") await sendAccount(token, env, chatId as number, url.origin);
   else if (command === "/startbot") await controlBot(token, env, chatId as number, "start");
-  else if (command === "/stake") { const stake = Number((update.message?.text || "").trim().split(/\\s+/)[1]); if (!Number.isFinite(stake) || stake < 0.35 || stake > 10000) await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /stake followed by an amount from 0.35 to 10000 in your account currency." }); else await controlBot(token, env, chatId as number, "configure", stake); }
+  else if (command === "/stake") { const stake = Number((update.message?.text || "").trim().split(/\s+/)[1]); if (!Number.isFinite(stake) || stake < 0.35 || stake > 10000) await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /stake followed by an amount from 0.35 to 10000 in your account currency." }); else await controlBot(token, env, chatId as number, "configure", stake); }
   else if (command === "/stopbot") await controlBot(token, env, chatId as number, "stop");
   else if (command === "/emergency") await controlBot(token, env, chatId as number, "emergency-stop");
   else if (command === "/status") await controlBot(token, env, chatId as number, "status");
