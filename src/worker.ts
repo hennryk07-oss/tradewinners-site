@@ -66,6 +66,8 @@ async function aiBotPythonBackgroundApi(request: Request, env: Env, url: URL): P
    method: 'POST',
    headers: { 'content-type': 'application/json', accept: 'application/json' },
    body: JSON.stringify({ symbol: body.symbol, ticks: body.ticks }),
+   // Optional analysis must have a finite server-side deadline as well.
+   signal: AbortSignal.timeout(1500),
   }));
   const raw = await upstream.text();
   if (raw.length > 16000) return json({ error: 'Python AI BOT response exceeded the allowed size.' }, 502);
