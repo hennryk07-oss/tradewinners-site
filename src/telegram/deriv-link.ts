@@ -1,5 +1,6 @@
 const APP_ID = "351cxvdGd2hNjSeFppaO4";
-const CALLBACK_PATH = "/en/logged_inws.html";
+const CALLBACK_ORIGIN = "https://seven7platform.site";
+const CALLBACK_PATH = "/callback";
 type D1Stmt = { bind(...values: unknown[]): D1Stmt; first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> };
 type Env = { TRADING_DB: { prepare(sql: string): D1Stmt }; SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string; TELEGRAM_BOT_TOKEN?: string };
 type Account = { account_id: string; account_type: "demo" | "real"; currency: string; balance?: number };
@@ -30,7 +31,7 @@ async function telegramSend(env: Env, chatId: string, text: string) {
     signal: AbortSignal.timeout(8000),
   });
 }
-export async function createTelegramDerivAuthorization(env: Env, chatId: number, origin: string): Promise<string> {
+export async function createTelegramDerivAuthorization(env: Env, chatId: number, _origin: string): Promise<string> {
   const secret = env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?.trim();
   if (!env.TRADING_DB || !secret || secret.length < 32) throw new Error("Deriv account linking is not configured.");
   const state = `tg_${random(32)}`;
@@ -40,7 +41,7 @@ export async function createTelegramDerivAuthorization(env: Env, chatId: number,
   const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   await env.TRADING_DB.prepare("INSERT INTO telegram_deriv_link_pending (state_hash, chat_id, verifier_ciphertext, verifier_iv, expires_at) VALUES (?,?,?,?,?)")
     .bind(await sha256(state), String(chatId), encryptedVerifier.ciphertext, encryptedVerifier.iv, expires).run();
-  const redirectUri = `${origin}${CALLBACK_PATH}`;
+  const redirectUri = `${CALLBACK_ORIGIN}${CALLBACK_PATH}`;
   const auth = new URL("https://auth.deriv.com/oauth2/auth");
   auth.search = new URLSearchParams({
     response_type: "code", client_id: APP_ID, redirect_uri: redirectUri,
