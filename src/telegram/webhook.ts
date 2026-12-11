@@ -1,10 +1,13 @@
+import { createTelegramDerivAuthorization, handleTelegramDerivCallback, telegramDerivAccountStatus } from "./deriv-link";
 export interface TelegramEnv {
  TELEGRAM_BOT_TOKEN?: string;
  TELEGRAM_WEBHOOK_SECRET?: string;
+ SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string;
+ TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): any; first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> } };
 }
 type TelegramUpdate = {
- message?: { chat?: { id?: number }; text?: string };
- callback_query?: { id?: string; data?: string; message?: { chat?: { id?: number } } };
+ message?: { chat?: { id?: number; type?: string }; text?: string };
+ callback_query?: { id?: string; data?: string; message?: { chat?: { id?: number; type?: string } } };
 };
 const bots = [
  ["Smart Trader","smart-trader"],["Diamond","diamond"],["Hybrid AI","hybrid-ai"],["Flash AI","flash-ai"],
@@ -30,12 +33,28 @@ async function telegramCall(token: string, method: string, payload: Record<strin
 async function sendMenu(token: string, chatId: number): Promise<void> {
  await telegramCall(token, "sendMessage", {
   chat_id: chatId,
-  text: "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nThis Telegram menu is being connected to the platform. Trading is not started or controlled from these buttons yet.",
+  text: "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.",
   reply_markup: keyboard,
  });
 }
+async function sendAccount(token: string, env: TelegramEnv, chatId: number, origin: string): Promise<void> {
+ const status = await telegramDerivAccountStatus(env, chatId);
+ let replyMarkup: Record<string, unknown> | undefined;
+ if (status.startsWith("No Deriv account") || status.includes("authorization has expired")) {
+  try {
+   const connectUrl = await createTelegramDerivAuthorization(env, chatId, origin);
+   replyMarkup = { inline_keyboard: [[{ text: "Connect Deriv securely", url: connectUrl }]] };
+  } catch {
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Secure Deriv linking is not configured yet. Please contact SEVEN 7 support. Never send your password or API token in Telegram." });
+   return;
+  }
+ }
+ await telegramCall(token, "sendMessage", { chat_id: chatId, text: status, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) });
+}
 export async function telegramWebhook(request: Request, env: TelegramEnv): Promise<Response | null> {
  const url = new URL(request.url);
+ const derivCallback = await handleTelegramDerivCallback(request, env);
+ if (derivCallback) return derivCallback;
  const token = env.TELEGRAM_BOT_TOKEN?.trim();
  const secret = env.TELEGRAM_WEBHOOK_SECRET?.trim();
 
@@ -79,8 +98,9 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   if (raw.length > 64000) return new Response("Payload too large", { status: 413 });
   update = JSON.parse(raw) as TelegramUpdate;
  } catch { return new Response("Invalid JSON", { status: 400 }); }
- const chatId = update.message?.chat?.id ?? update.callback_query?.message?.chat?.id;
- if (!Number.isSafeInteger(chatId)) return new Response("OK");
+ const chat = update.message?.chat ?? update.callback_query?.message?.chat;
+ const chatId = chat?.id;
+ if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return new Response("OK");
  try {
   if (update.callback_query?.id) {
    await telegramCall(token, "answerCallbackQuery", { callback_query_id: update.callback_query.id });
@@ -89,20 +109,20 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
     const bot = bots.find((item) => item[1] === data.slice(4));
     if (bot) await telegramCall(token, "sendMessage", {
      chat_id: chatId,
-     text: `${bot[0]} selected. Account linking and verified trading controls are not available in Telegram yet. No trade has been placed.`,
+     text: `${bot[0]} selected. Link your Deriv account with /account before using account features. No trade has been placed.`,
     });
    } else if (data === "help") {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view the SEVEN 7 bot menu. Use /account for account-linking information." });
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to securely link Deriv, and /settings for preferences." });
    } else if (data === "settings") {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be available after secure account linking is implemented." });
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be added separately. Account linking alone does not enable trading." });
    }
    return new Response("OK");
   }
   const command = (update.message?.text || "").trim().split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (command === "/start" || command === "/bots") await sendMenu(token, chatId as number);
-  else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /bots to list bots, /account for account linking, and /settings for preferences." });
-  else if (command === "/account") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Secure Deriv account linking is not enabled in Telegram yet. Do not send your Deriv password or API token in chat." });
-  else if (command === "/settings") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Settings will be available after secure account linking is implemented. Trading is not enabled from Telegram yet." });
+  else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /account to securely link your Deriv account, and /settings for preferences. Never send your Deriv password or API token in chat." });
+  else if (command === "/account") await sendAccount(token, env, chatId as number, url.origin);
+  else if (command === "/settings") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be available in a later update. No trades are placed by this command." });
   else await sendMenu(token, chatId as number);
   return new Response("OK");
  } catch {
