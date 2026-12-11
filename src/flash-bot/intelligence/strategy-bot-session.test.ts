@@ -18,14 +18,8 @@ const config = {
 };
 
 const makeStableRiseFallPrices = (): number[] => {
-    let seed = 4;
     const prices = [100];
-    const moves = [-3, -2, -1, 1, 2, 3];
-    for (let i = 0; i < 994; i++) {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        prices.push(Number((prices[prices.length - 1] + moves[seed % moves.length] * 0.01).toFixed(2)));
-    }
-    [1, 2, 1, 2, 1].forEach(move => prices.push(Number((prices[prices.length - 1] + move * 0.01).toFixed(2))));
+    for (let i = 0; i < 999; i++) prices.push(Number((prices[prices.length - 1] + 0.01).toFixed(2)));
     return prices;
 };
 
@@ -296,7 +290,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it.each(['demo', 'real'] as const)('runs the Rise/Fall candle signal through fresh proposals, %s buy and settlement', accountType => {
+    it.each(['demo', 'real'] as const)('runs the Speed Bot multi-factor Rise signal through fresh proposals, %s buy and settlement', accountType => {
         const { socket, sent } = createSocket();
         const updates: any[] = [];
         const session = new StrategyBotSession('rise-fall', socket, snapshot => updates.push(snapshot), 'CR-' + accountType.toUpperCase() + '-RF-FLOW', accountType);
@@ -345,7 +339,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
     });
 
-    it('switches Flash AI from CALL to PUT after a confirmed loss and persists the next direction', () => {
+    it('switches Speed Bot from CALL to PUT after a confirmed loss and persists the next direction', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('rise-fall', socket, () => undefined, 'CR-DEMO-FLASH-LOSS-SWITCH');
         const now = Math.floor(Date.now() / 1000);
