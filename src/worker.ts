@@ -617,7 +617,7 @@ export default {
    if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
    let payload: { code?: unknown; clientId?: unknown; redirectUri?: unknown; codeVerifier?: unknown };
    try { payload = await request.json(); } catch { return json({ error: 'Invalid JSON request body.' }, 400); }
-   const expectedRedirect = `${url.origin}/en/logged_inws.html`;
+   const expectedRedirect = "https://tradewinners-site.analyzetool708.workers.dev/en/logged_inws.html";
    if (payload.clientId !== '351cxvdGd2hNjSeFppaO4' || payload.redirectUri !== expectedRedirect ||
        typeof payload.code !== 'string' || payload.code.length < 8 || payload.code.length > 4096 ||
        typeof payload.codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(payload.codeVerifier)) {
