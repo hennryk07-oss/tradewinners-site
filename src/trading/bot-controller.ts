@@ -69,7 +69,7 @@ export class BotController {
     const action = new URL(request.url).pathname.replace(/^\//, '');
     if (request.method === 'GET' && action === 'status') return jsonResponse(await this.status());
     if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405);
-    const body = await request.json().catch(() => null) as { account_id?: unknown; chat_id?: unknown; bot_id?: unknown; stake?: unknown } | null;
+    const body = await request.json().catch(() => null) as { account_id?: unknown; chat_id?: unknown; bot_id?: unknown; stake?: unknown; currency?: unknown; market?: unknown } | null;
     if (!body || typeof body.account_id !== 'string' || !/^[A-Z0-9]{3,32}$/.test(body.account_id)) {
       return jsonResponse({ error: 'Invalid account identifier.' }, 400);
     }
