@@ -369,7 +369,6 @@ export default function ClassicBotDashboard() {
           // the selected Deriv account once, immediately before the BUY; non-execution
           // prediction/proposal audit calls must not delay a one-tick contract.
           if (!barrierEngineRef.current.validate(contractType, CLASSIC_BOT_BARRIER)) {
-            proposalGuardRef.current = null;
             pendingSignalRef.current = null; pendingMarketRef.current = null; pendingTargetRef.current = null;
             sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
             setStatus('Contract guard rejected the fixed Over 2 contract. No proposal or purchase was sent.');
