@@ -49,7 +49,6 @@ const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/s
 const SpinBot = lazyWithChunkRecovery(() => import('../pages/platform/spin-bot'));
 const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/robot-bot-dashboard'));
-const AirplaneBot = lazyWithChunkRecovery(() => import('../pages/platform/airplane-bot'));
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
 const ClassicBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/classic-bot-dashboard'));
 const AiDigitRobot = lazyWithChunkRecovery(() => import('../pages/platform/ai-digit-robot'));
@@ -103,7 +102,7 @@ const router = createBrowserRouter(
             <Route path='spin-bot' element={<SpinBot />} />
             <Route path='only-up-only-down-robot' element={<OnlyUpOnlyDownRobot />} />
             <Route path='robot-bot' element={<RobotBotDashboard />} />
-            <Route path='airplane-bot' element={<AirplaneBot />} />
+            <Route path='airplane-bot' element={<Navigate to='/' replace />} />
             <Route path='sniper-digit-match' element={<SniperDigitMatch />} />
             <Route path='classic-bot' element={<ClassicBotDashboard />} />
             <Route path='ai-digit-robot' element={<AiDigitRobot />} />
