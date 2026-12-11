@@ -99,7 +99,7 @@ export class DigitComboBotSession {
         if (!this.connected) return this.reject(`Connect a Deriv ${accountType} account first.`);
         if (!this.portfolioReady) { this.requestAccountSync(); return this.reject('Waiting for a fresh portfolio response confirming zero open contracts.'); }
         if (this.pending || this.contract) return this.reject('An order or open contract is already being processed.');
-        if (!Number.isFinite(config.stake) || config.stake < 0.01 || this.balance === null || this.balance < config.stake) return this.reject('Fixed stake is invalid or the selected account balance is insufficient.');
+        if (!Number.isFinite(config.stake) || config.stake < 0.35 || this.balance === null || this.balance < config.stake) return this.reject('Fixed stake must be at least 0.35 in the account currency and within the available balance.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) return this.reject('Consecutive-loss limit must be between one and three.');
         this.selectedAccountType = accountType;
