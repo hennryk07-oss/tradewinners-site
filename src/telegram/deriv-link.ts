@@ -152,7 +152,7 @@ export async function telegramDerivControlAccount(env: Env, chatId: number): Pro
   if (!secret || secret.length < 32 || !env.TRADING_DB) return null;
   const row = await env.TRADING_DB.prepare("SELECT account_id, account_type, currency, token_ciphertext, token_iv, expires_at FROM telegram_deriv_links WHERE chat_id=?")
     .bind(String(chatId)).first<{account_id:string;account_type:string;currency:string;token_ciphertext:string;token_iv:string;expires_at:string}>();
-  if (!row || Date.parse(row.expires_at) <= Date.now()) return null;
+  if (!row) return null;
   try {
     const accessToken = await decrypt(row.token_ciphertext, row.token_iv, secret);
     if (accessToken.length < 8) return null;
