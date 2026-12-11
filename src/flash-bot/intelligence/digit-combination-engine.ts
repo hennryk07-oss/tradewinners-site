@@ -112,10 +112,9 @@ export function buildDigitComboProposalRequests(
 
 /**
  * By default, compares strategy legs using a chronological, untouched final
- * 20% holdout and the streamed proposal payout. The Hybrid Under 7 path may
- * instead supply its explicit live cursor-triggered leg; that path validates
- * the quote but does not claim a historical edge or predict the next digit.
- * This evaluator never sends a proposal or buys.
+ * 20% holdout and the streamed proposal payout. Hybrid's fresh digit-9 setup
+ * is evaluated against historical digit-9-to-next-tick transitions; it cannot
+ * bypass the evidence or payout-adjusted edge gate. This evaluator never buys.
  */
 export function evaluateDigitComboStrategy(
     strategyId: DigitComboStrategyId,
@@ -127,16 +126,14 @@ export function evaluateDigitComboStrategy(
     const rejected: DigitComboEvaluation['rejected'] = [];
     const candidates: DigitComboCandidate[] = [];
     const cursorTriggered = input.triggeredContractType !== undefined;
-    if (!cursorTriggered && samples.length < 100) {
-        return { strategyId, requests, candidate: null, rejected: DIGIT_COMBO_LEGS[strategyId].map(leg => ({
-            leg: leg.label, reason: 'At least 100 expiry-aligned historical ticks are required.',
-        })), reason: 'Insufficient history; stand aside.' };
-    }
     const clean = samples.filter(item => Number.isInteger(item.digit) && item.digit >= 0 && item.digit <= 9)
         .sort((a, b) => a.epoch - b.epoch);
-    if (!cursorTriggered && clean.length < 100) return { strategyId, requests, candidate: null, rejected: [{ leg: 'all', reason: 'Insufficient valid digit observations.' }], reason: 'Insufficient valid history; stand aside.' };
+    // Every automated entry, including Hybrid's digit-9 setup, must clear the
+    // same bounded chronological evidence gate. A trigger arms evaluation; it
+    // never bypasses proof of a payout-adjusted edge.
+    if (clean.length < 100) return { strategyId, requests, candidate: null, rejected: [{ leg: 'all', reason: 'At least 100 valid chronological ticks are required.' }], reason: 'Insufficient bounded history; stand aside.' };
     if (cursorTriggered && (strategyId !== 'over2-under7' || input.triggeredContractType !== 'DIGITUNDER')) {
-        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Only the Hybrid Over 2 / Under 7 strategy may use its Under 7 cursor trigger.' }], reason: 'Cursor trigger is not enabled for this strategy.' };
+        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Only Hybrid Under 7 may use the digit-9 arming signal.' }], reason: 'Cursor trigger is not enabled for this strategy.' };
     }
     if (cursorTriggered && !DIGIT_COMBO_LEGS[strategyId].some(leg => leg.contractType === input.triggeredContractType)) {
         return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Cursor trigger does not map to an allowed contract leg.' }], reason: 'Invalid cursor-triggered contract; stand aside.' };
@@ -146,11 +143,11 @@ export function evaluateDigitComboStrategy(
         const latest = clean[clean.length - 1];
         const age = latest ? now - latest.epoch : Infinity;
         if (!latest || latest.digit !== 9 || !Number.isFinite(age) || age < -2 || age > 2) {
-            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live digit 9 is required for the Hybrid Under 7 cursor trigger.' }], reason: 'No current digit 9 trigger; stand aside.' };
+            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live digit 9 is required to arm Hybrid Under 7; it is not a buy signal.' }], reason: 'No current digit-9 setup; stand aside.' };
         }
     }
     const split = Math.floor(clean.length * 0.8);
-    const holdout = cursorTriggered ? [] : clean.slice(split);
+    const holdout = clean.slice(split);
     for (const leg of DIGIT_COMBO_LEGS[strategyId].filter(item => !cursorTriggered || item.contractType === input.triggeredContractType)) {
         const proposal = proposals[leg.contractType];
         if (!proposal) { rejected.push({ leg: leg.label, reason: 'Waiting for its fresh Deriv proposal.' }); continue; }
@@ -172,13 +169,23 @@ export function evaluateDigitComboStrategy(
             rejected.push({ leg: leg.label, reason: 'Unexpected barrier on a parity contract.' });
             continue;
         }
-        const wins = cursorTriggered ? 0 : holdout.filter(sample => isWinningDigit(leg, sample.digit)).length;
-        const count = holdout.length;
-        const lower = cursorTriggered ? 0 : wilsonLowerBound(wins, count);
+        // Hybrid's edge is measured only on historical transitions where a
+        // digit 9 was followed by the one-tick expiry digit. This prevents the
+        // trigger itself from being mistaken for a prediction.
+        const evidence = cursorTriggered
+            ? holdout.slice(0, -1).flatMap((sample, index) =>
+                sample.digit === 9 ? [{ digit: holdout[index + 1].digit }] : [])
+            : holdout;
+        const wins = evidence.filter(sample => isWinningDigit(leg, sample.digit)).length;
+        const count = evidence.length;
+        const lower = wilsonLowerBound(wins, count);
         const breakEven = cost / payout;
-        const expectedNet = cursorTriggered ? 0 : lower * payout - cost;
-        if (!cursorTriggered && (count < 20 || lower <= breakEven || expectedNet <= 0)) {
-            rejected.push({ leg: leg.label, reason: 'Untouched holdout does not clear proposal break-even with a conservative confidence bound.' });
+        const expectedNet = lower * payout - cost;
+        const minimumEvidence = 20;
+        if (count < minimumEvidence || lower <= breakEven || expectedNet <= 0) {
+            rejected.push({ leg: leg.label, reason: cursorTriggered
+                ? 'Digit-9-conditioned holdout has fewer than 20 outcomes or fails the conservative payout break-even edge. Stand aside.'
+                : 'Untouched holdout does not clear proposal break-even with a conservative confidence bound.' });
             continue;
         }
         candidates.push({
@@ -193,7 +200,7 @@ export function evaluateDigitComboStrategy(
         strategyId, requests, candidate, rejected,
         reason: candidate
             ? cursorTriggered
-                ? 'A live cursor trigger selected one exact strategy leg; its fresh streamed Deriv proposal is validated. This is trigger execution, not a prediction or evidence of profitability.'
+                ? 'Digit 9 armed the setup; its conditional holdout, conservative payout edge and fresh streamed Deriv proposal all passed. This is not a guarantee of the next result.'
                 : 'One strategy leg cleared the historical holdout and fresh proposal checks. Account risk controls and contract-availability checks are still mandatory.'
             : 'Neither leg passed all independent evidence and proposal checks; stand aside.',
     };

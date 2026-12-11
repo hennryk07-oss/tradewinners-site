@@ -14,7 +14,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         return { session, sent, updates };
     };
 
-    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 9, strategyId: DigitComboStrategyId = 'over2-under7', accountType: 'demo' | 'real' = 'demo') => {
+    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 9, strategyId: DigitComboStrategyId = 'over2-under7', accountType: 'demo' | 'real' = 'demo', historyMode: 'edge' | 'no-edge' = 'edge') => {
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
@@ -29,8 +29,11 @@ describe('SEVEN 7 digit-combination demo session', () => {
                 contract_type: leg.contractType, min_contract_duration: '1t', max_contract_duration: '10t',
             })) } });
         const history = sent.find(item => item.ticks_history);
+        const historyDigits = strategyId === 'over2-under7'
+            ? Array.from({ length: 1200 }, (_, i) => historyMode === 'no-edge' ? 9 : (i % 2 === 0 ? 9 : 0))
+            : Array(1200).fill(strategyId === 'even-under7' ? 8 : digit);
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id,
-            history: { prices: Array(120).fill(Number((100 + digit / 100).toFixed(2))), times: Array.from({ length: 120 }, (_, i) => now - 120 + i) } });
+            history: { prices: historyDigits.map(value => Number((100 + value / 100).toFixed(2))), times: Array.from({ length: 1200 }, (_, i) => now - 1200 + i) } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
             tick: { symbol: 'R_10', quote: Number((100 + digit / 100).toFixed(2)), epoch: now, pip_size: 2 } });
         return { now, proposals: sent.filter(item => item.proposal === 1) };
@@ -60,7 +63,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.stop();
     });
 
-    it('requests only Under 7 on a fresh live digit 9 without waiting for the 100-tick holdout', () => {
+    it('requests one-tick Under 7 only after a bounded conditional history is loaded', () => {
         const { session, sent } = setup(true, 'over2-under7');
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
@@ -76,12 +79,16 @@ describe('SEVEN 7 digit-combination demo session', () => {
                 { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
                 { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } });
+        const history = sent.find(item => item.ticks_history);
+        const historyDigits = Array.from({ length: 1200 }, (_, i) => i % 2 === 0 ? 9 : 0);
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id,
+            history: { prices: historyDigits.map(value => Number((100 + value / 100).toFixed(2))), times: Array.from({ length: 1200 }, (_, i) => now - 1200 + i) } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
             tick: { symbol: 'R_10', quote: 100.09, epoch: now, pip_size: 2 } });
         const requests = sent.filter(item => item.proposal === 1);
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({
-            contract_type: 'DIGITUNDER', barrier: '7', duration: 2, duration_unit: 't',
+            contract_type: 'DIGITUNDER', barrier: '7', duration: 1, duration_unit: 't',
         });
         expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
         session.handleMessage({
@@ -113,6 +120,15 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [{ contract_id: 123 }] } });
         expect(session.start('demo', config).started).toBe(false);
         expect(sent.some(item => item.active_symbols || item.proposal || item.buy)).toBe(false);
+    });
+
+    it('does not buy after a fresh 9 when the conditional Under 7 evidence is negative', () => {
+        const { session, sent } = setup(true, 'over2-under7', 'VRTC-NO-EDGE');
+        const { now, proposals } = prepareProposalRequests(session, sent, 9, 'over2-under7', 'demo', 'no-edge');
+        sendWinningProposals(session, now, proposals, 'over2-under7');
+        expect(sent.some(item => item.buy)).toBe(false);
+        expect(session.getSnapshot().lastReason).toMatch(/conditional holdout|break-even|edge/i);
+        session.stop();
     });
 
     it('keeps purchases locked by default until external execution validation is completed', () => {

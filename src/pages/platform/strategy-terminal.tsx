@@ -7,6 +7,7 @@ import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-cor
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
 type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct';
+type DerivCandle = { epoch: number; open: number; high: number; low: number; close: number };
 import './strategy-terminal.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
@@ -16,7 +17,7 @@ const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitl
 };
 
 const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    'over2-under7': { number: '02', name: 'Hybrid AI Under 7 Sniper', subtitle: 'Digit 9 live cursor confirmation', contracts: 'DIGITUNDER 7', duration: '1 tick', detail: 'A fresh live cursor digit 9 confirms the one-tick Digit Under 7 leg. The bot validates the exact streamed quote and account risk before purchase.' },
+    'over2-under7': { number: '02', name: 'Hybrid AI Under 7 Sniper', subtitle: 'Digit 9 setup · conditional edge required', contracts: 'DIGITUNDER 7', duration: '1 tick', detail: 'A fresh digit 9 only arms the setup. A bounded 1,200-tick conditional holdout, conservative payout-adjusted edge, exact live quote and account risk must all pass before one-tick Under 7 execution.' },
     'over5-under5': { number: '03', name: 'Over 5 / Under 5 Automated Pro', subtitle: 'Balanced digit barrier strategy', contracts: 'DIGITOVER 5 · DIGITUNDER 5', duration: '1 tick', detail: 'Evaluates Over 5 and Under 5 independently; equality with barrier 5 is not a win for either contract.' },
     'over3-under8': { number: '04', name: 'Over 3 / Under 8 Automated Scalper', subtitle: 'One-tick digit strategy', contracts: 'DIGITOVER 3 · DIGITUNDER 8', duration: '1 tick', detail: 'Requires Deriv contract availability, fresh quotes and conservative holdout evidence before a demo entry.' },
     'even-under7': { number: '06', name: 'Even / Under 7 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITEVEN · DIGITUNDER 7', duration: '1 tick', detail: 'Compares parity and digit-under legs separately and selects only a leg that clears the proposal break-even gate.' },
@@ -56,6 +57,16 @@ export default function StrategyTerminal() {
     const [maxLosses, setMaxLosses] = useState('3');
     const [maxDailyProfit, setMaxDailyProfit] = useState('');
     const [selectedMarket, setSelectedMarket] = useState('R_100');
+    const [chartMarket, setChartMarket] = useState('R_100');
+    const [chartGranularity, setChartGranularity] = useState(60);
+    const [candles, setCandles] = useState<DerivCandle[]>([]);
+    const chartRequestIdRef = useRef<number | null>(null);
+    const chartSubscriptionIdRef = useRef<string | null>(null);
+    const chartRequestSequenceRef = useRef(610000);
+    const chartMarketRef = useRef(chartMarket);
+    const chartGranularityRef = useRef(chartGranularity);
+    chartMarketRef.current = chartMarket;
+    chartGranularityRef.current = chartGranularity;
 
     const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string, market = selectedMarket) => {
         if (!validId) return;
@@ -104,7 +115,33 @@ export default function StrategyTerminal() {
             };
             ws.onmessage = event => {
                 if (socketRef.current !== ws) return;
-                try { const message = JSON.parse(String(event.data)); sessionRef.current?.handleMessage(message); digitComboSessionRef.current?.handleMessage(message); } catch { /* Ignore malformed socket frames. */ }
+                try {
+                    const message = JSON.parse(String(event.data));
+                    if (Number(message.req_id) === chartRequestIdRef.current && Array.isArray(message.candles)) {
+                        const parsed = message.candles.map((item: any) => ({
+                            epoch: Number(item.epoch), open: Number(item.open), high: Number(item.high),
+                            low: Number(item.low), close: Number(item.close),
+                        })).filter((item: DerivCandle) => [item.epoch, item.open, item.high, item.low, item.close].every(Number.isFinite));
+                        setCandles(parsed.slice(-80));
+                        if (message.subscription?.id) chartSubscriptionIdRef.current = String(message.subscription.id);
+                    }
+                    if (message.msg_type === 'ohlc' && message.ohlc) {
+                        const item = message.ohlc;
+                        if (!item.symbol || String(item.symbol) === chartMarketRef.current) {
+                            const next: DerivCandle = { epoch: Number(item.epoch), open: Number(item.open), high: Number(item.high), low: Number(item.low), close: Number(item.close) };
+                            if ([next.epoch, next.open, next.high, next.low, next.close].every(Number.isFinite)) {
+                                setCandles(previous => {
+                                    const index = previous.findIndex(candle => candle.epoch === next.epoch);
+                                    const updated = index >= 0 ? previous.map((candle, i) => i === index ? next : candle) : [...previous, next];
+                                    return updated.sort((a, b) => a.epoch - b.epoch).slice(-80);
+                                });
+                            }
+                            if (message.subscription?.id) chartSubscriptionIdRef.current = String(message.subscription.id);
+                        }
+                    }
+                    sessionRef.current?.handleMessage(message);
+                    digitComboSessionRef.current?.handleMessage(message);
+                } catch { /* Ignore malformed socket frames. */ }
             };
             ws.onerror = () => {
                 if (socketRef.current !== ws) return;
@@ -181,6 +218,32 @@ export default function StrategyTerminal() {
         };
     }, [restoreSession]);
 
+    useEffect(() => {
+        const ws = socketRef.current;
+        if (!snapshot.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
+        if (chartSubscriptionIdRef.current) ws.send(JSON.stringify({ forget: chartSubscriptionIdRef.current }));
+        chartSubscriptionIdRef.current = null;
+        setCandles([]);
+        const requestId = ++chartRequestSequenceRef.current;
+        chartRequestIdRef.current = requestId;
+        ws.send(JSON.stringify({
+            ticks_history: chartMarket,
+            count: 80,
+            end: 'latest',
+            style: 'candles',
+            granularity: chartGranularity,
+            subscribe: 1,
+            req_id: requestId,
+        }));
+        return () => {
+            const activeSocket = socketRef.current;
+            if (chartSubscriptionIdRef.current && activeSocket?.readyState === WebSocket.OPEN) {
+                activeSocket.send(JSON.stringify({ forget: chartSubscriptionIdRef.current }));
+            }
+            chartSubscriptionIdRef.current = null;
+        };
+    }, [snapshot.connected, chartMarket, chartGranularity]);
+
     const changeAccountMode = (mode: 'demo' | 'real') => {
         if (mode === accountMode || snapshot.active || snapshot.openContractId || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
         setAccount(null);
@@ -241,6 +304,12 @@ export default function StrategyTerminal() {
         '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
     };
     const phaseLabel = validId === 'sniper-direct' && snapshot.phase === 'SCANNING' ? 'WAITING FOR LIVE TICK' : snapshot.phase.replace(/_/g, ' ');
+    const visibleCandles = candles.slice(-80);
+    const chartLow = visibleCandles.length ? Math.min(...visibleCandles.map(item => item.low)) : 0;
+    const chartHigh = visibleCandles.length ? Math.max(...visibleCandles.map(item => item.high)) : 1;
+    const chartRange = Math.max(chartHigh - chartLow, Math.abs(chartHigh) * 0.000001, 0.000001);
+    const chartY = (price: number) => 220 - ((price - chartLow) / chartRange) * 190;
+
     if (!engine || !validId) {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
     }
@@ -314,6 +383,37 @@ export default function StrategyTerminal() {
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
                     <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
+                </section>
+
+                <section className="seven-bot-workspace__chart-panel">
+                    <div className="seven-bot-workspace__chart-heading">
+                        <div><span>LIVE MARKET DATA</span><h2>Deriv candlestick chart</h2><small>Authenticated Deriv OHLC feed · {chartMarket}</small></div>
+                        <div className="seven-bot-workspace__chart-controls">
+                            <label>MARKET<select value={chartMarket} onChange={event => setChartMarket(event.target.value)} disabled={!snapshot.connected}>
+                                {Object.entries(marketLabels).map(([symbol, label]) => <option key={symbol} value={symbol}>{label} · {symbol}</option>)}
+                            </select></label>
+                            <label>TIMEFRAME<select value={String(chartGranularity)} onChange={event => setChartGranularity(Number(event.target.value))} disabled={!snapshot.connected}>
+                                <option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option><option value="86400">1 day</option>
+                            </select></label>
+                        </div>
+                    </div>
+                    <div className="seven-bot-workspace__candles">
+                        {visibleCandles.length ? <svg viewBox="0 0 900 250" role="img" aria-label={`Real Deriv ${chartMarket} candlesticks, ${chartGranularity}-second timeframe`} preserveAspectRatio="none">
+                            {[35, 82, 129, 176, 220].map(y => <line key={y} x1="0" x2="900" y1={y} y2={y} stroke="#e8edf4" strokeWidth="1" />)}
+                            {visibleCandles.map((candle, index) => {
+                                const x = 18 + index * (864 / Math.max(visibleCandles.length, 1));
+                                const rising = candle.close >= candle.open;
+                                const color = rising ? '#0b9b70' : '#e34f67';
+                                const openY = chartY(candle.open), closeY = chartY(candle.close);
+                                const bodyY = Math.min(openY, closeY), bodyHeight = Math.max(2, Math.abs(closeY - openY));
+                                return <g key={candle.epoch}>
+                                    <line x1={x + 4} x2={x + 4} y1={chartY(candle.high)} y2={chartY(candle.low)} stroke={color} strokeWidth="1.5" />
+                                    <rect x={x} y={bodyY} width="8" height={bodyHeight} rx="1" fill={color} />
+                                </g>;
+                            })}
+                        </svg> : <div className="seven-bot-workspace__chart-empty">{snapshot.connected ? 'Loading real Deriv candle history…' : 'Connect Deriv to load live market candlesticks.'}</div>}
+                    </div>
+                    <div className="seven-bot-workspace__chart-foot"><span><i /> LIVE DERIV FEED</span><span>{visibleCandles.length} candles · {visibleCandles.length ? new Date(visibleCandles[visibleCandles.length - 1].epoch * 1000).toLocaleTimeString() : 'Waiting for data'}</span></div>
                 </section>
 
                 <section className="seven-bot-workspace__white">
