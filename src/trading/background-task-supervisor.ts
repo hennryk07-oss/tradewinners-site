@@ -45,12 +45,18 @@ export class BackgroundTaskSupervisor {
     this.active.set(key, controller);
     let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const work: Promise<BackgroundTaskResult<T>> = Promise.resolve()
-      .then(() => task(controller.signal))
-      .then(
-        value => ({ status: 'completed' as const, value, elapsedMs: Date.now() - startedAt }),
-        () => ({ status: 'failed' as const, elapsedMs: Date.now() - startedAt }),
-      );
+    // Start the task synchronously so callers can immediately abort/dispose it
+    // after run() returns. The signal must already be delivered to the task.
+    let taskPromise: Promise<T>;
+    try {
+      taskPromise = Promise.resolve(task(controller.signal));
+    } catch (error) {
+      taskPromise = Promise.reject(error);
+    }
+    const work: Promise<BackgroundTaskResult<T>> = taskPromise.then(
+      value => ({ status: 'completed' as const, value, elapsedMs: Date.now() - startedAt }),
+      () => ({ status: 'failed' as const, elapsedMs: Date.now() - startedAt }),
+    );
     const deadline = new Promise<BackgroundTaskResult<T>>(resolve => {
       timer = setTimeout(() => {
         controller.abort();
