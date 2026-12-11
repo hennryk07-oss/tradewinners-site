@@ -170,7 +170,7 @@ export default function EvenOddDashboard() {
         reconnectAttemptsRef.current = 0;
         if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
         setError('');
-        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type);
+        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: 'flash-ai-under8' });
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
@@ -461,9 +461,9 @@ export default function EvenOddDashboard() {
         <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
           <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
           <div className="seven-even-odd__signal-readout">
-            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING ' + (snapshot.selectedContractType || 'DIGITUNDER 8') : snapshot.phase === 'REQUESTING_QUOTES' ? 'DOUBLE 9 CONFIRMATION FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? (snapshot.selectedContractType || 'CALL / PUT') + ' CONTRACT OPEN' : snapshot.active ? 'LIVE MARKET SIGNAL' : 'SIGNAL MONITOR'}</small>
+            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING ' + (snapshot.selectedContractType || 'DIGITUNDER 8') : snapshot.phase === 'REQUESTING_QUOTES' ? 'DOUBLE 9 CONFIRMATION FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? (snapshot.selectedContractType || 'DIGITUNDER 8') + ' CONTRACT OPEN' : snapshot.active ? 'LIVE MARKET SIGNAL' : 'SIGNAL MONITOR'}</small>
             <strong className="seven-even-odd__signal-digit">{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI'}</strong>
-            <span>{snapshot.phase === 'BUYING' ? 'Submitting one validated ' + (snapshot.selectedContractType || 'CALL / PUT') + ' contract' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Checking the fresh one-tick Under 8 quote after two consecutive 9s' : snapshot.phase === 'OPEN_CONTRACT' ? 'Waiting for Deriv settlement before another entry' : snapshot.active ? (snapshot.nextContractDirection ? 'Waiting for two consecutive live 9 digits before Under 8' : 'First live 9 arms the signal; the next consecutive 9 triggers Under 8') : 'Start the bot to monitor fresh live market signals'}</span>
+            <span>{snapshot.phase === 'BUYING' ? 'Submitting one validated ' + (snapshot.selectedContractType || 'DIGITUNDER 8') + ' contract' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Checking the fresh one-tick Under 8 quote after two consecutive 9s' : snapshot.phase === 'OPEN_CONTRACT' ? 'Waiting for Deriv settlement before another entry' : snapshot.active ? (snapshot.nextContractDirection ? 'Waiting for two consecutive live 9 digits before Under 8' : 'First live 9 arms the signal; the next consecutive 9 triggers Under 8') : 'Start the bot to monitor fresh live market signals'}</span>
           </div>
         </section>
         <section className="seven-even-odd__white-panel">
