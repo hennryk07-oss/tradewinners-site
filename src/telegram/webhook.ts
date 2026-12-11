@@ -36,6 +36,38 @@ async function sendMenu(token: string, chatId: number): Promise<void> {
 }
 export async function telegramWebhook(request: Request, env: TelegramEnv): Promise<Response | null> {
  const url = new URL(request.url);
+ const token = env.TELEGRAM_BOT_TOKEN?.trim();
+ const secret = env.TELEGRAM_WEBHOOK_SECRET?.trim();
+
+ // Owner-only setup page. Credentials are submitted in the POST body, never a URL.
+ if (url.pathname === "/telegram-setup") {
+  if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
+  return new Response(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>SEVEN 7 Telegram Setup</title><body style="font:16px system-ui;max-width:520px;margin:48px auto;padding:0 20px"><h2>Connect SEVEN 7 Telegram bot</h2><p>Enter the <b>TELEGRAM_WEBHOOK_SECRET</b> saved in Cloudflare Production. It is sent only in the request body.</p><form method="post" action="/api/telegram/setup"><label for="secret">Webhook secret</label><br><input id="secret" name="secret" type="password" minlength="32" required autocomplete="off" style="box-sizing:border-box;width:100%;padding:12px;margin:10px 0"><button style="padding:12px 18px">Register Telegram webhook</button></form><p>Do not enter your Telegram bot token here.</p></body></html>`, {
+   headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" },
+  });
+ }
+ if (url.pathname === "/api/telegram/setup") {
+  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  if (!token || !secret) return Response.json({ error: "Telegram webhook is not configured." }, { status: 503, headers: { "cache-control": "no-store" } });
+  let supplied = "";
+  try {
+   const raw = await request.text();
+   if (raw.length > 2048) return new Response("Payload too large", { status: 413 });
+   supplied = new URLSearchParams(raw).get("secret") || "";
+  } catch { return new Response("Invalid form submission", { status: 400 }); }
+  if (!safeEqual(supplied, secret)) return new Response("Unauthorized", { status: 401, headers: { "cache-control": "no-store" } });
+  try {
+   await telegramCall(token, "setWebhook", {
+    url: `${url.origin}/api/telegram/webhook`,
+    secret_token: secret,
+    allowed_updates: ["message", "callback_query"],
+    drop_pending_updates: true,
+   });
+   return Response.json({ ok: true, message: "Telegram webhook registered. Open @SEVEN7_OfficialBot and send /start." }, { headers: { "cache-control": "no-store" } });
+  } catch {
+   return Response.json({ ok: false, error: "Telegram rejected webhook registration. Check the Worker deployment and try again." }, { status: 502, headers: { "cache-control": "no-store" } });
+  }
+ }
  if (url.pathname !== "/api/telegram/webhook") return null;
  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
  const token = env.TELEGRAM_BOT_TOKEN?.trim();
