@@ -7,6 +7,7 @@ interface BotState {
   chatId: number;
   mode: 'stopped' | 'scheduled' | 'emergency_stopped';
   selectedBot: string | null;
+  currency: string;
   stake: number;
   maxDailyLoss: number;
   maxConsecutiveLosses: number;
@@ -45,6 +46,7 @@ export class BotController {
   private session: ExecutableSession | null = null;
   private pendingStart = false;
   private lastNotified = '';
+  private latestSnapshot: StrategyBotSnapshot | null = null;
 
   constructor(state: DurableState, env: ControllerEnv) {
     this.storage = state.storage;
@@ -64,7 +66,8 @@ export class BotController {
     if (action === 'select') {
       if (typeof body.bot_id !== 'string' || !BOT_IDS.has(body.bot_id)) return jsonResponse({ error: 'Unknown bot selection.' }, 400);
       const state = this.makeState(previous, body.account_id, Number(body.chat_id), {
-        selectedBot: body.bot_id, mode: previous?.mode === 'emergency_stopped' ? 'emergency_stopped' : 'stopped',
+        selectedBot: body.bot_id,
+        currency: typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency) ? body.currency : (previous?.currency ?? 'USD'), mode: previous?.mode === 'emergency_stopped' ? 'emergency_stopped' : 'stopped',
         updatedAt: now, note: supportedBot(body.bot_id)
           ? 'Selected. This bot uses a server-side DEMO Deriv strategy session.'
           : 'Selected, but its dedicated website execution engine has not yet been adapted for Telegram. It cannot start trades yet.',
@@ -136,7 +139,7 @@ export class BotController {
       if (!ws) return { ok:false, error:'Deriv trading WebSocket could not be opened.' };
       ws.accept();
       this.socket = ws;
-      const onUpdate = (snapshot: StrategyBotSnapshot) => { void this.notifySnapshot(chatId, state.selectedBot!, snapshot); };
+      const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.notifySnapshot(chatId, state.selectedBot!, snapshot); };
       if (state.selectedBot === 'hybrid-ai') {
         this.session = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
       } else if (state.selectedBot === 'diamond') {
@@ -152,7 +155,7 @@ export class BotController {
           this.session?.handleMessage(data);
           if (data.msg_type === 'portfolio' && this.pendingStart) {
             this.pendingStart = false;
-            const config = { stake: state.stake, currency: 'USD', maxDailyLoss: state.maxDailyLoss, maxConsecutiveLosses: state.maxConsecutiveLosses, martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : {}) };
+            const config = { stake: state.stake, currency: state.currency, maxDailyLoss: state.maxDailyLoss, maxConsecutiveLosses: state.maxConsecutiveLosses, martingale: false, ...(state.selectedBot === 'flash-ai' ? { flashMode: 'AUTO' as const } : {}) };
             const result = this.session && 'start' in this.session ? this.session.start('demo', config) : { started:false, reason:'Session unavailable.' };
             void this.sendTelegram(chatId, result.started ? `${state.selectedBot} strategy is running on DEMO. Fixed stake: ${state.stake.toFixed(2)}. Risk limits active.` : `Bot start blocked: ${result.reason}`);
           }
@@ -180,7 +183,7 @@ export class BotController {
     }
   }
 
-  private currentSnapshot(): StrategyBotSnapshot | null { return null; }
+  private currentSnapshot(): StrategyBotSnapshot | null { return this.latestSnapshot; }
 
   private async notifySnapshot(chatId: number, botId: string, snapshot: StrategyBotSnapshot): Promise<void> {
     const signature = [botId, snapshot.phase, snapshot.completedTrades, snapshot.openContractId, snapshot.lastReason].join('|');
@@ -204,6 +207,7 @@ export class BotController {
     return {
       accountId, chatId: Number.isSafeInteger(chatId) ? chatId : (previous?.chatId ?? 0),
       mode: previous?.mode ?? 'stopped', selectedBot: previous?.selectedBot ?? null,
+      currency: previous?.currency ?? 'USD',
       stake: previous?.stake ?? 0.35, maxDailyLoss: previous?.maxDailyLoss ?? 5,
       maxConsecutiveLosses: previous?.maxConsecutiveLosses ?? 3,
       createdAt: previous?.createdAt ?? now, updatedAt: now,
