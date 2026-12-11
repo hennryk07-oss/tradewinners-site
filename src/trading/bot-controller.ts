@@ -154,12 +154,12 @@ export class BotController {
       } else {
         this.session = new StrategyBotSession('over2', ws, onUpdate, state.accountId, 'demo');
       }
-      this.session.setConnected(true);
-      this.session.requestAccountSync();
+      const attachedSession = this.session;
       ws.addEventListener('message', event => {
+        if (this.socket !== ws || this.session !== attachedSession) return;
         try {
           const data = JSON.parse(String(event.data));
-          this.session?.handleMessage(data);
+          attachedSession.handleMessage(data);
           if (data.msg_type === 'portfolio' && this.pendingStart) {
             this.pendingStart = false;
             const today = new Date().toISOString().slice(0, 10);
@@ -180,17 +180,21 @@ export class BotController {
         } catch { /* Ignore malformed upstream messages; no order is inferred. */ }
       });
       ws.addEventListener('close', () => {
-        this.session?.setConnected(false);
+        if (this.socket !== ws) return;
+        attachedSession.setConnected(false);
         this.session = null;
         this.socket = null;
         this.pendingStart = false;
         void this.sendTelegram(chatId, 'Deriv connection closed. Strategy stopped safely; no reconnect or duplicate buy was attempted.');
       });
       ws.addEventListener('error', () => {
-        this.session?.setConnected(false);
+        if (this.socket !== ws) return;
+        attachedSession.setConnected(false);
         void this.sendTelegram(chatId, 'Deriv connection error. New purchases are blocked until you restart after checking /status.');
       });
       this.pendingStart = true;
+      attachedSession.setConnected(true);
+      attachedSession.requestAccountSync();
       return { ok:true };
     } catch {
       this.session?.stop('Secure Deriv session setup failed.');
