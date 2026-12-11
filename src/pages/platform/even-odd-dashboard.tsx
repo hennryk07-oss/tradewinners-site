@@ -446,9 +446,9 @@ export default function EvenOddDashboard() {
               <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES · OPTIONAL<input type="number" min="1" max="1000" step="1" placeholder="Leave blank for no limit" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
             </div>
             <div className="seven-even-odd__control-row">
-              <div className="seven-even-odd__martingale-card"><div><b>AI CALL / PUT SWITCHER</b><small>After a confirmed loss, switches to the opposite direction. Fixed stake only; no martingale.</small></div><strong>{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI SELECTING'}</strong></div>
+              <div className="seven-even-odd__martingale-card"><div><b>AI CALL / PUT SWITCHER</b><small>Live price-action AI selects CALL or PUT. A confirmed loss flips the next direction. Fixed stake only.</small></div><strong>{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI SELECTING'}</strong></div>
             </div>
-            <small className="seven-even-odd__stake-note">One CALL or PUT contract per entry, one tick at a time. After a confirmed loss the next eligible direction switches; a fresh completed candle must confirm the switched direction. Fixed stake only. {currency}.</small>
+            <small className="seven-even-odd__stake-note">CALL / PUT only · one verified one-tick contract per signal. After a confirmed loss, the switcher selects the opposite direction and waits for fresh live confirmation. No digit Over/Under contracts. {currency}.</small>
           </section>
           <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
@@ -458,7 +458,7 @@ export default function EvenOddDashboard() {
         <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
           <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
           <div className="seven-even-odd__signal-readout">
-            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING ' + (snapshot.selectedContractType || 'CALL / PUT') : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE DIRECTION SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? (snapshot.selectedContractType || 'CALL / PUT') + ' CONTRACT OPEN' : snapshot.active ? 'LIVE CANDLE & MOMENTUM ANALYSIS' : 'FLASH AI DIRECTION ENGINE'}</small>
+            <small>{snapshot.phase === 'BUYING' ? 'EXECUTING ' + (snapshot.selectedContractType || 'CALL / PUT') : snapshot.phase === 'REQUESTING_QUOTES' ? 'LIVE DIRECTION SIGNAL FOUND' : snapshot.phase === 'OPEN_CONTRACT' ? (snapshot.selectedContractType || 'CALL / PUT') + ' CONTRACT OPEN' : snapshot.active ? 'LIVE CALL / PUT AI ANALYSIS' : 'AI CALL / PUT SWITCHER'}</small>
             <strong className="seven-even-odd__signal-digit">{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI'}</strong>
             <span>{snapshot.phase === 'BUYING' ? 'Submitting one validated ' + (snapshot.selectedContractType || 'CALL / PUT') + ' contract' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Checking fresh CALL and PUT quotes against the market signal' : snapshot.phase === 'OPEN_CONTRACT' ? 'Waiting for Deriv settlement before another entry' : snapshot.active ? (snapshot.nextContractDirection ? 'Next direction: ' + snapshot.nextContractDirection + ' · waiting for confirming candle signal' : 'AI selects CALL or PUT from fresh market analysis') : 'CALL / PUT · switches direction after a confirmed loss'}</span>
           </div>
