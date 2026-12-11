@@ -70,10 +70,8 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
  }
  if (url.pathname !== "/api/telegram/webhook") return null;
  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
- const token = env.TELEGRAM_BOT_TOKEN?.trim();
- const secret = env.TELEGRAM_WEBHOOK_SECRET?.trim();
- if (!token || !secret) return Response.json({ error: "Telegram webhook is not configured." }, { status: 503 });
  const supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+ if (!token || !secret) return Response.json({ error: "Telegram webhook is not configured." }, { status: 503 });
  if (!safeEqual(supplied, secret)) return new Response("Unauthorized", { status: 401 });
  let update: TelegramUpdate;
  try {
