@@ -1,9 +1,10 @@
-import { createTelegramDerivAuthorization, handleTelegramDerivCallback, telegramDerivAccountStatus } from "./deriv-link";
+import { createTelegramDerivAuthorization, handleTelegramDerivCallback, telegramDerivAccountStatus, telegramDerivControlAccount } from "./deriv-link";
 export interface TelegramEnv {
  TELEGRAM_BOT_TOKEN?: string;
  TELEGRAM_WEBHOOK_SECRET?: string;
  SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string;
  TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): any; first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> } };
+ BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
 }
 type TelegramUpdate = {
  message?: { chat?: { id?: number; type?: string }; text?: string };
@@ -51,6 +52,36 @@ async function sendAccount(token: string, env: TelegramEnv, chatId: number, orig
  }
  await telegramCall(token, "sendMessage", { chat_id: chatId, text: status, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) });
 }
+
+async function controlBot(token: string, env: TelegramEnv, chatId: number, action: "start" | "stop" | "emergency-stop" | "status"): Promise<void> {
+ const account = await telegramDerivControlAccount(env, chatId);
+ if (!account) {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Your Deriv authorization is missing or expired. Send /account to reconnect." });
+  return;
+ }
+ if (account.account_type !== "demo") {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram bot controls are currently restricted to DEMO accounts. No trade was placed." });
+  return;
+ }
+ const controller = env.BOT_CONTROLLERS.get(env.BOT_CONTROLLERS.idFromName(account.account_id));
+ const response = await controller.fetch(new Request(`https://bot-controller/${action}`, {
+  method: action === "status" ? "GET" : "POST",
+  headers: { "content-type": "application/json" },
+  body: action === "status" ? undefined : JSON.stringify({ account_id: account.account_id }),
+ }));
+ const payload = await response.json().catch(() => null) as { state?: { mode?: string; heartbeatCount?: number; note?: string } } | null;
+ if (!response.ok || !payload?.state) {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "The bot controller could not complete that request. No trade was placed." });
+  return;
+ }
+ const mode = payload.state.mode || "unknown";
+ const label = mode === "scheduled" ? "MONITORING ACTIVE" : mode === "emergency_stopped" ? "EMERGENCY STOPPED" : "STOPPED";
+ const actionText = action === "start"
+  ? "The account monitoring controller is active."
+  : action === "status" ? "Current controller status:" : action === "emergency-stop" ? "Emergency stop has been applied." : "The controller has been stopped.";
+ await telegramCall(token, "sendMessage", { chat_id: chatId, text: `${actionText}\nAccount: ${account.account_id} (DEMO, ${account.currency})\nStatus: ${label}\nHeartbeat checks: ${payload.state.heartbeatCount ?? 0}\n\nIMPORTANT: This controller currently monitors status only. It does NOT execute trades or start an automated strategy.` });
+}
+
 export async function telegramWebhook(request: Request, env: TelegramEnv): Promise<Response | null> {
  const url = new URL(request.url);
  const derivCallback = await handleTelegramDerivCallback(request, env);
@@ -112,7 +143,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
      text: `${bot[0]} selected. Link your Deriv account with /account before using account features. No trade has been placed.`,
     });
    } else if (data === "help") {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to securely link Deriv, and /settings for preferences." });
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to link Deriv, /startbot and /stopbot for controller monitoring, /status to check it, and /emergency to latch the stop. Controller monitoring does not execute trades." });
    } else if (data === "settings") {
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be added separately. Account linking alone does not enable trading." });
    }
@@ -122,6 +153,10 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   if (command === "/start" || command === "/bots") await sendMenu(token, chatId as number);
   else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /account to securely link your Deriv account, and /settings for preferences. Never send your Deriv password or API token in chat." });
   else if (command === "/account") await sendAccount(token, env, chatId as number, url.origin);
+  else if (command === "/startbot") await controlBot(token, env, chatId as number, "start");
+  else if (command === "/stopbot") await controlBot(token, env, chatId as number, "stop");
+  else if (command === "/emergency") await controlBot(token, env, chatId as number, "emergency-stop");
+  else if (command === "/status") await controlBot(token, env, chatId as number, "status");
   else if (command === "/settings") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be available in a later update. No trades are placed by this command." });
   else await sendMenu(token, chatId as number);
   return new Response("OK");

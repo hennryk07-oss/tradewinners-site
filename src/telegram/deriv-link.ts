@@ -133,3 +133,16 @@ export async function handleTelegramDerivCallback(request: Request, env: Env): P
     return new Response("Deriv account linking could not be completed. Return to Telegram and try again.", { status: 502, headers: { "cache-control": "no-store" } });
   }
 }
+
+export async function telegramDerivControlAccount(env: Env, chatId: number): Promise<{ account_id: string; account_type: string; currency: string } | null> {
+  const secret = env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?.trim();
+  if (!secret || secret.length < 32 || !env.TRADING_DB) return null;
+  const row = await env.TRADING_DB.prepare("SELECT account_id, account_type, currency, token_ciphertext, token_iv, expires_at FROM telegram_deriv_links WHERE chat_id=?")
+    .bind(String(chatId)).first<{account_id:string;account_type:string;currency:string;token_ciphertext:string;token_iv:string;expires_at:string}>();
+  if (!row || Date.parse(row.expires_at) <= Date.now()) return null;
+  try {
+    const accessToken = await decrypt(row.token_ciphertext, row.token_iv, secret);
+    if (accessToken.length < 8) return null;
+    return { account_id: row.account_id, account_type: row.account_type, currency: row.currency };
+  } catch { return null; }
+}
