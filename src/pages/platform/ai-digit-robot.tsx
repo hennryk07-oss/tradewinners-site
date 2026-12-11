@@ -9,6 +9,7 @@ const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V',
 type Tick = { quote:number; epoch:number; digit:number; pip:number };
 type MarketState = { quote:number|null; pip:number; history:Tick[]; connected:boolean };
 type Candle = { open:number; high:number; low:number; close:number; firstEpoch:number };
+type DerivCandle = { epoch:number; open:number; high:number; low:number; close:number };
 type ContractChoice = 'AUTO'|'OVER2'|'OVER3'|'OVER4'|'OVER5'|'OVER6'|'OVER7'|'OVER8'|'OVER9'|'UNDER0'|'UNDER1'|'UNDER2'|'UNDER3'|'UNDER4'|'UNDER5'|'UNDER6'|'UNDER7'|'UNDER8'|'UNDER9';
 type Stage = 'idle'|'proposal'|'buy'|'contract';
 type Trade = { contractId:string; contractType:string; barrier?:number; stake:number; payout:number; openedAt:number };
@@ -62,6 +63,43 @@ function digitProcessorEngine(history:Tick[]){
  const distribution=dataProcessorEngine(rows);
  return {prediction:distribution.counts.map((count,digit)=>({digit,count})).sort((a,b)=>b.count-a.count)[0]?.digit??null,
   metrics:metricsEngine(rows),repetition:repetitionPatternsEngine(rows),picker:digitPickerAlgorithmsEngine(rows),distribution};
+}
+// Background-only diagnostics. These functions describe the bounded live sample;
+// they never select or alter the contract used by the existing execution path.
+function processingSystemEngine(history:Tick[]){
+ const valid=history.filter(t=>Number.isFinite(t.quote)&&Number.isFinite(t.epoch)&&Number.isInteger(t.digit)&&t.digit>=0&&t.digit<=9)
+  .sort((a,b)=>a.epoch-b.epoch);
+ const unique=valid.filter((tick,index)=>index===0||tick.epoch!==valid[index-1].epoch);
+ return unique.slice(-1000);
+}
+function sniperTimingEngine(history:Tick[],now=Math.floor(Date.now()/1000)){
+ const last=history[history.length-1],age=last?now-last.epoch:Infinity;
+ return {fresh:Boolean(last&&age>=-2&&age<=5),ageSeconds:Number.isFinite(age)?age:null};
+}
+function sniperTargetAnalysisEngine(history:Tick[],existingChoice:ContractChoice){
+ const last=history[history.length-1];
+ return {choice:existingChoice,lastDigit:last?.digit??null,observedRate:outcomeRate(history,existingChoice)};
+}
+function aiPredictionEngine(history:Tick[]){
+ const distribution=dataProcessorEngine(history);
+ return {mode:'DESCRIPTIVE_ONLY' as const,observations:distribution.total,frequencies:distribution.percentages,
+  nextDigitPrediction:null as number|null,reason:'No next-digit guess is produced; only observed Deriv data is summarized.'};
+}
+function edgeAnalysisEngine(history:Tick[],existingChoice:ContractChoice){
+ const observed=outcomeRate(history,existingChoice);
+ const theoretical=existingChoice.startsWith('OVER')?(9-Number(existingChoice.slice(4)))*10:Number(existingChoice.slice(5))*10;
+ return {observedRate:observed,theoreticalFrequency:theoretical,sampleDifference:observed-theoretical,
+  verifiedPayoutEdge:false,reason:'Frequency deviation is descriptive only; no payout-adjusted profitability is inferred.'};
+}
+function backgroundEnginePipeline(history:Tick[],existingChoice:ContractChoice){
+ const processed=processingSystemEngine(history);
+ const recognition=processed.every(tick=>digitRecognitionEngine(tick)===tick.digit);
+ const digits=digitProcessingEngine(processed);
+ return {processedCount:processed.length,recognition,valid:processed.length>0&&recognition,
+  timing:sniperTimingEngine(processed),target:sniperTargetAnalysisEngine(processed,existingChoice),
+  prediction:aiPredictionEngine(processed),edge:edgeAnalysisEngine(processed,existingChoice),
+  repetition:repetitionPatternsEngine(processed),metrics:metricsEngine(processed),picker:digitPickerAlgorithmsEngine(processed),
+  processing:digits.length===processed.length?'READY':'CHECK'};
 }
 function chooseBest(history:Tick[]):ContractChoice{return digitPickerAlgorithmsEngine(history).choice;}
 function mapAiSignalToContract(signal:ContractChoice):ContractChoice{
