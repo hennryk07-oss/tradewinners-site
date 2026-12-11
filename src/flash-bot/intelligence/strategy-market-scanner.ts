@@ -86,14 +86,12 @@ export class StrategyMarketScanner {
     private readonly contractAttempts = new Map<string, number>();
     private active = false;
     private readonly loadHistory: boolean;
-    private readonly historyCount: number;
 
-    constructor(strategyId: StrategyId, symbols: string[], durationTicks = STRATEGY_REGISTRY[strategyId].defaultDurationTicks, options: { loadHistory?: boolean; historyCount?: number } = {}) {
+    constructor(strategyId: StrategyId, symbols: string[], durationTicks = STRATEGY_REGISTRY[strategyId].defaultDurationTicks, options: { loadHistory?: boolean } = {}) {
         if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Strategy duration must be a positive whole number of ticks.');
         this.strategyId = strategyId;
         this.durationTicks = durationTicks;
         this.loadHistory = options.loadHistory !== false;
-        this.historyCount = Number.isInteger(options.historyCount) ? Math.max(60, Math.min(MAX_SAMPLES, Number(options.historyCount))) : HISTORY_COUNT;
         this.symbols = [...new Set(symbols.map(symbol => symbol.trim()).filter(symbol => /^[A-Z0-9_]+$/.test(symbol)))].slice(0, 13);
         this.symbols.forEach(symbol => this.markets.set(symbol, {
             symbol, connection: 'OFFLINE', samples: [], latestQuote: null, latestEpoch: null, pipSize: null,
@@ -316,7 +314,7 @@ export class StrategyMarketScanner {
                         this.historyRequests.set(historyId, symbol);
                         market.historyStatus = 'PENDING';
                         market.historyRequestedAt = now;
-                        if (!send({ ticks_history: symbol, count: this.strategyId === 'rise-fall' ? this.historyCount : FLASH_HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
+                        if (!send({ ticks_history: symbol, count: this.strategyId === 'rise-fall' ? HISTORY_COUNT : FLASH_HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
                             this.historyRequests.delete(historyId);
                             market.historyStatus = 'FAILED';
                             market.reason = 'Historical tick request failed; live price collection continues.';
@@ -361,7 +359,7 @@ export class StrategyMarketScanner {
                 this.historyRequests.set(historyId, contractSymbol);
                 market.historyStatus = 'PENDING';
                 market.historyRequestedAt = now;
-                if (!send({ ticks_history: contractSymbol, count: this.historyCount, end: 'latest', style: 'ticks', req_id: historyId })) {
+                if (!send({ ticks_history: contractSymbol, count: HISTORY_COUNT, end: 'latest', style: 'ticks', req_id: historyId })) {
                     this.historyRequests.delete(historyId);
                     market.historyStatus = 'FAILED';
                     market.reason = 'Historical request could not be sent; live ticks can still build evidence.';

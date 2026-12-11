@@ -8,7 +8,7 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type Tick = { quote:number; epoch:number; digit:number; pip:number };
 type MarketState = { quote:number|null; pip:number; history:Tick[]; connected:boolean };
-type Candle = { open:number; high:number; low:number; close:number; firstEpoch:number };
+type DerivCandle = { epoch:number; open:number; high:number; low:number; close:number };
 type ContractChoice = 'AUTO'|'OVER2'|'OVER3'|'OVER4'|'OVER5'|'OVER6'|'OVER7'|'OVER8'|'OVER9'|'UNDER0'|'UNDER1'|'UNDER2'|'UNDER3'|'UNDER4'|'UNDER5'|'UNDER6'|'UNDER7'|'UNDER8'|'UNDER9';
 type Stage = 'idle'|'proposal'|'buy'|'contract';
 type Trade = { contractId:string; contractType:string; barrier?:number; stake:number; payout:number; openedAt:number };
@@ -63,6 +63,43 @@ function digitProcessorEngine(history:Tick[]){
  return {prediction:distribution.counts.map((count,digit)=>({digit,count})).sort((a,b)=>b.count-a.count)[0]?.digit??null,
   metrics:metricsEngine(rows),repetition:repetitionPatternsEngine(rows),picker:digitPickerAlgorithmsEngine(rows),distribution};
 }
+// Background-only diagnostics. These functions describe the bounded live sample;
+// they never select or alter the contract used by the existing execution path.
+function processingSystemEngine(history:Tick[]){
+ const valid=history.filter(t=>Number.isFinite(t.quote)&&Number.isFinite(t.epoch)&&Number.isInteger(t.digit)&&t.digit>=0&&t.digit<=9)
+  .sort((a,b)=>a.epoch-b.epoch);
+ const unique=valid.filter((tick,index)=>index===0||tick.epoch!==valid[index-1].epoch);
+ return unique.slice(-1000);
+}
+function sniperTimingEngine(history:Tick[],now=Math.floor(Date.now()/1000)){
+ const last=history[history.length-1],age=last?now-last.epoch:Infinity;
+ return {fresh:Boolean(last&&age>=-2&&age<=5),ageSeconds:Number.isFinite(age)?age:null};
+}
+function sniperTargetAnalysisEngine(history:Tick[],existingChoice:ContractChoice){
+ const last=history[history.length-1];
+ return {choice:existingChoice,lastDigit:last?.digit??null,observedRate:outcomeRate(history,existingChoice)};
+}
+function aiPredictionEngine(history:Tick[]){
+ const distribution=dataProcessorEngine(history);
+ return {mode:'DESCRIPTIVE_ONLY' as const,observations:distribution.total,frequencies:distribution.percentages,
+  nextDigitPrediction:null as number|null,reason:'No next-digit guess is produced; only observed Deriv data is summarized.'};
+}
+function edgeAnalysisEngine(history:Tick[],existingChoice:ContractChoice){
+ const observed=outcomeRate(history,existingChoice);
+ const theoretical=existingChoice.startsWith('OVER')?(9-Number(existingChoice.slice(4)))*10:Number(existingChoice.slice(5))*10;
+ return {observedRate:observed,theoreticalFrequency:theoretical,sampleDifference:observed-theoretical,
+  verifiedPayoutEdge:false,reason:'Frequency deviation is descriptive only; no payout-adjusted profitability is inferred.'};
+}
+function backgroundEnginePipeline(history:Tick[],existingChoice:ContractChoice){
+ const processed=processingSystemEngine(history);
+ const recognition=processed.every(tick=>digitRecognitionEngine(tick)===tick.digit);
+ const digits=digitProcessingEngine(processed);
+ return {processedCount:processed.length,recognition,valid:processed.length>0&&recognition,
+  timing:sniperTimingEngine(processed),target:sniperTargetAnalysisEngine(processed,existingChoice),
+  prediction:aiPredictionEngine(processed),edge:edgeAnalysisEngine(processed,existingChoice),
+  repetition:repetitionPatternsEngine(processed),metrics:metricsEngine(processed),picker:digitPickerAlgorithmsEngine(processed),
+  processing:digits.length===processed.length?'READY':'CHECK'};
+}
 function chooseBest(history:Tick[]):ContractChoice{return digitPickerAlgorithmsEngine(history).choice;}
 function mapAiSignalToContract(signal:ContractChoice):ContractChoice{
  if(signal.startsWith('OVER'))return signal==='OVER6'?'OVER3':'OVER2';
@@ -104,6 +141,12 @@ export default function AiDigitRobot(){
  const [error,setError]=useState('');
  const [settingsOpen,setSettingsOpen]=useState(true);
  const [sampleSize,setSampleSize]=useState('200');
+ const [chartGranularity,setChartGranularity]=useState(60);
+ const [derivCandles,setDerivCandles]=useState<DerivCandle[]>([]);
+ const chartRequestIdRef=useRef(700000);
+ const chartSubscriptionIdRef=useRef<string|null>(null);
+ const chartMarketRef=useRef(market);
+ chartMarketRef.current=market;
  const [history,setHistory]=useState<HistoryTrade[]>([]);
  const [net,setNet]=useState(0);
  const [tradeCount,setTradeCount]=useState(0);
@@ -132,6 +175,7 @@ export default function AiDigitRobot(){
  const pendingProposalRef=useRef<any>(null);
  const pendingBuyRef=useRef<number|null>(null);
  const lastEntryEpochRef=useRef(0);
+ const lastAnalyzedEpochRef=useRef(0);
  const tradeCountRef=useRef(0);
  const netRef=useRef(0);
  const martingaleStakeRef=useRef(0);
@@ -145,13 +189,14 @@ export default function AiDigitRobot(){
  const analysisHistory=useMemo(()=>selected.history.slice(-Number(sampleSize)),[selected.history,sampleSize]);
  const distribution=useMemo(()=>Array.from({length:10},(_,digit)=>analysisHistory.filter(t=>t.digit===digit).length),[analysisHistory]);
  const sample=analysisHistory.length;
- const candles=useMemo<Candle[]>(()=>{const ticks=selected.history.slice(-240);const grouped:Candle[]=[];for(let i=0;i<ticks.length;i+=5){const chunk=ticks.slice(i,i+5);if(!chunk.length)continue;const values=chunk.map(t=>t.quote);grouped.push({open:values[0],high:Math.max(...values),low:Math.min(...values),close:values[values.length-1],firstEpoch:chunk[0].epoch});}return grouped.slice(-48);},[selected.history]);
+
  const chosen=contract==='AUTO'?chooseBest(analysisHistory):contract;
  const chosenExecution=mapAiSignalToContract(chosen);
  const chosenRate=outcomeRate(analysisHistory,chosen);
  const highestFrequency=Math.max(0,...distribution);
  const lowestFrequency=sample?Math.min(...distribution):0;
  const liveAnalysis=useMemo(()=>digitProcessorEngine(analysisHistory),[analysisHistory]);
+ const backgroundDiagnostics=useMemo(()=>backgroundEnginePipeline(analysisHistory,chosen),[analysisHistory,chosen]);
 
  const send=useCallback((payload:Record<string,unknown>,meta?:RequestMeta)=>{
   const ws=tradeSocket.current;if(!ws||ws.readyState!==WebSocket.OPEN)return null;
@@ -191,6 +236,23 @@ export default function AiDigitRobot(){
     if(publicSocket.current!==ws)return;
     try{
      const msg=JSON.parse(String(event.data));
+     if(Number(msg.req_id)===chartRequestIdRef.current&&Array.isArray(msg.candles)){
+      const parsed:DerivCandle[]=msg.candles.map((item:any)=>({epoch:Number(item.epoch),open:Number(item.open),high:Number(item.high),low:Number(item.low),close:Number(item.close)}))
+       .filter((item:DerivCandle)=>[item.epoch,item.open,item.high,item.low,item.close].every(Number.isFinite));
+      setDerivCandles(parsed.slice(-80));
+      if(msg.subscription?.id)chartSubscriptionIdRef.current=String(msg.subscription.id);
+     }
+     if(msg.msg_type==='ohlc'&&msg.ohlc){
+      const item=msg.ohlc,symbol=String(item.symbol||'');
+      const subscription=String(msg.subscription?.id||'');
+      if((symbol&&symbol===chartMarketRef.current)||(!symbol&&subscription&&subscription===chartSubscriptionIdRef.current)){
+       const next:DerivCandle={epoch:Number(item.epoch),open:Number(item.open),high:Number(item.high),low:Number(item.low),close:Number(item.close)};
+       if([next.epoch,next.open,next.high,next.low,next.close].every(Number.isFinite)){
+        setDerivCandles(previous=>{const index=previous.findIndex(row=>row.epoch===next.epoch);const updated=index>=0?previous.map((row,i)=>i===index?next:row):[...previous,next];return updated.sort((a,b)=>a.epoch-b.epoch).slice(-80);});
+       }
+       if(msg.subscription?.id)chartSubscriptionIdRef.current=String(msg.subscription.id);
+      }
+     }
      if(msg.error){
       const symbol=String(msg.echo_req?.ticks_history||msg.echo_req?.ticks||'market');
       setFeedStatus('Deriv feed rejected '+symbol+': '+String(msg.error.message||'subscription error'));
@@ -252,6 +314,20 @@ export default function AiDigitRobot(){
    publicSocket.current?.close();publicSocket.current=null;tradeSocket.current?.close();tradeSocket.current=null;
   };
  },[]);
+
+ useEffect(()=>{
+  const ws=publicSocket.current;
+  if(!markets[market]?.connected||!ws||ws.readyState!==WebSocket.OPEN)return;
+  if(chartSubscriptionIdRef.current)ws.send(JSON.stringify({forget:chartSubscriptionIdRef.current}));
+  chartSubscriptionIdRef.current=null;setDerivCandles([]);
+  const req_id=++chartRequestIdRef.current;
+  ws.send(JSON.stringify({ticks_history:market,count:80,end:'latest',style:'candles',granularity:chartGranularity,subscribe:1,req_id}));
+  return()=>{
+   const active=publicSocket.current;
+   if(chartSubscriptionIdRef.current&&active?.readyState===WebSocket.OPEN)active.send(JSON.stringify({forget:chartSubscriptionIdRef.current}));
+   chartSubscriptionIdRef.current=null;
+  };
+ },[market,chartGranularity,markets[market]?.connected]);
 
  const connect=useCallback(async()=>{
   if(connecting||connected)return;
@@ -368,40 +444,41 @@ export default function AiDigitRobot(){
   const amount=Number(stake),sl=Number(stopLoss),tp=Number(takeProfit),limit=Number(tradeLimit);
   if(!Number.isFinite(amount)||amount<=0||balanceRef.current===null||amount>balanceRef.current||!Number.isFinite(sl)||sl<=0||!Number.isFinite(tp)||tp<=0||!Number.isInteger(limit)||limit<1||limit>500){setError('Enter a valid stake within balance, positive stop-loss/take-profit and a trade limit from 1 to 500.');return;}
   if(!selected.connected||!latest){setError('Selected market has no live tick feed.');return;}
-  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');setTargetCompleteOpen(false);
+  netRef.current=0;tradeCountRef.current=0;martingaleStakeRef.current=0;lossStreakRef.current=0;lastEntryEpochRef.current=0;lastAnalyzedEpochRef.current=0;setNet(0);setTradeCount(0);setWins(0);setLosses(0);setHistory([]);setLastResult(null);setError('');setTargetCompleteOpen(false);
   try{for(const audio of [winAudioRef.current,lossAudioRef.current])if(audio){audio.muted=true;void audio.play().then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});}}catch{/* Browser audio may require another user gesture. */}
   runningRef.current=true;setRunning(true);setStatus(activeMode==='ai'?'AI scanner active · checking live digit signals and fixed execution rules.':'Manual mode active · using the selected contract on the next fresh live tick.');
  };
  const stopButton=()=>stop('Stopped by user · no new contracts will be opened. Any confirmed open contract remains monitored.');
  useEffect(()=>{
-  if(!running)return;
-  const interval=window.setInterval(()=>{
-   if(!runningRef.current||stageRef.current!=='idle'||activeTradeRef.current||uncertainRef.current)return;
-   const current=settingsRef.current,rows=marketsRef.current[current.market]?.history||[];
-   if(rows.length<(current.mode==='ai'?30:1))return;
-   const last=rows[rows.length-1];if(!last||last.epoch<=lastEntryEpochRef.current)return;
-   const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
-   const engine=digitProcessorEngine(windowRows);if(!engine)return;
-   const rawSignal=engine.picker.choice;
-   const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:mapAiSignalToContract(rawSignal);
-   if(current.mode==='manual'&&!matches(last.digit,choice)){setStatus('Manual mode ready · waiting for the selected digit condition on the current live price.');return;}
-   if(current.mode==='ai'){
-    if(rawSignal==='OVER2'&&last.digit!==3&&last.digit!==0){setStatus('AI signal Over 2 ready · waiting for entry digit 3 or 0.');return;}
-    setStatus('AI signal '+labelFor(rawSignal)+' detected · fixed execution '+labelFor(choice)+' · purchasing automatically.');
-    requestProposal(choice,last.epoch);
-   }else{setStatus('Manual signal ready · requesting a fresh Deriv quote.');requestProposal(choice,last.epoch);}
-  },250);
-  return()=>window.clearInterval(interval);
- },[running,sampleSize]);
+  if(!running||!latest)return;
+  if(!runningRef.current||stageRef.current!=='idle'||activeTradeRef.current||uncertainRef.current)return;
+  const current=settingsRef.current,rows=marketsRef.current[current.market]?.history||[];
+  if(rows.length<(current.mode==='ai'?30:1))return;
+  const last=rows[rows.length-1];
+  if(!last||last.epoch<=lastEntryEpochRef.current||last.epoch<=lastAnalyzedEpochRef.current)return;
+  // Process each new Deriv tick once. This removes the idle 250ms polling loop;
+  // the strategy's existing signal, contract mapping and order flow are unchanged.
+  lastAnalyzedEpochRef.current=last.epoch;
+  const windowRows=rows.slice(-Math.min(100,Number(sampleSize)));
+  const engine=digitProcessorEngine(windowRows);if(!engine)return;
+  const rawSignal=engine.picker.choice;
+  const choice=current.mode==='manual'&&current.contract!=='AUTO'?current.contract:mapAiSignalToContract(rawSignal);
+  if(current.mode==='manual'&&!matches(last.digit,choice)){setStatus('Manual mode ready · waiting for the selected digit condition on the current live price.');return;}
+  if(current.mode==='ai'){
+   if(rawSignal==='OVER2'&&last.digit!==3&&last.digit!==0){setStatus('AI signal Over 2 ready · waiting for entry digit 3 or 0.');return;}
+   setStatus('AI signal '+labelFor(rawSignal)+' detected · fixed execution '+labelFor(choice)+' · purchasing automatically.');
+   requestProposal(choice,last.epoch);
+  }else{setStatus('Manual signal ready · requesting a fresh Deriv quote.');requestProposal(choice,last.epoch);}
+ },[running,sampleSize,latest?.epoch]);
  const reconcile=()=>{
   if(!connected||!uncertainRef.current)return;
   const req=send({portfolio:1});if(req===null){setError('Could not check Deriv portfolio. Reconnect and inspect history manually.');return;}
   setStatus('Checking Deriv open contracts. Also verify recent transactions in your Deriv account before restarting.');
  };
  const price=(symbol:string)=>{const state=markets[symbol];return state?.quote===null||state?.quote===undefined?'—':state.quote.toFixed(state.pip);};
- const candleValues=candles.flatMap(c=>[c.high,c.low]),min=candleValues.length?Math.min(...candleValues):0,max=candleValues.length?Math.max(...candleValues):1;
+ const candleValues=derivCandles.flatMap(c=>[c.high,c.low]),min=candleValues.length?Math.min(...candleValues):0,max=candleValues.length?Math.max(...candleValues):1;
  const candleY=(value:number)=>205-((value-min)/(max-min||1))*170;
- const candleWidth=Math.max(5,Math.min(14,820/Math.max(1,candles.length)*.58));
+ const candleWidth=Math.max(5,Math.min(14,820/Math.max(1,derivCandles.length)*.58));
 
  return <main className="s7-air">
   <header className="s7-air__hero">
@@ -422,10 +499,10 @@ export default function AiDigitRobot(){
     {uncertainRef.current&&<section className="s7-air__notice" role="alert">Safety lock: a previous order may be unresolved. Check Deriv portfolio and transaction history before trading again. <button type="button" onClick={reconcile}>CHECK OPEN CONTRACTS</button></section>}
     <div className="s7-air__workspace">
      <section className="s7-air__chart-card">
-      <div className="s7-air__chart-head"><label>📈 <select value={market} disabled={running||stage!=='idle'} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m.replace('_',' ')} {m.startsWith('1HZ')?'Volatility Index':'Index'}</option>)}</select></label><strong>Current Price: <em>{price(market)}</em></strong></div>
+      <div className="s7-air__chart-head"><label>📈 <select value={market} disabled={running||stage!=='idle'} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m} value={m}>{m.replace('_',' ')} {m.startsWith('1HZ')?'Volatility Index':'Index'}</option>)}</select></label><label className="s7-air__timeframe">TIMEFRAME <select value={String(chartGranularity)} onChange={e=>setChartGranularity(Number(e.target.value))} disabled={!selected.connected}><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option><option value="86400">1 day</option></select></label><strong>Current Price: <em>{price(market)}</em></strong></div>
       <div className="s7-air__chart-legend"><span><i className="green"/> Highest-frequency digit</span><span><i className="red"/> Lowest-frequency digit</span><small>Live sample · {sample} ticks</small></div>
-      <div className="s7-air__chart"><div className="s7-air__gridlines"/>{candles.length>1?<svg viewBox="0 0 900 240" preserveAspectRatio="none">{candles.map((c,i)=>{const x=22+i*(856/Math.max(1,candles.length)),rising=c.close>=c.open,top=candleY(Math.max(c.open,c.close)),bottom=candleY(Math.min(c.open,c.close));return <g key={c.firstEpoch}><line x1={x} x2={x} y1={candleY(c.high)} y2={candleY(c.low)} stroke={rising?'#18ed83':'#ff405c'} strokeWidth="2"/><rect x={x-candleWidth/2} y={top} width={candleWidth} height={Math.max(2,bottom-top)} rx="1" fill={rising?'#18ed83':'#ff405c'}/></g>})}{latest&&<g className="s7-air__live-cursor"><line x1="880" x2="880" y1="8" y2="232"/><circle cx="880" cy={candleY(latest.quote)} r="5"/><path d={latest.quote>=(selected.history[selected.history.length-2]?.quote??latest.quote)?'M 866 18 L 874 10 L 882 18':'M 866 10 L 874 18 L 882 10'}/><text x="850" y="28" textAnchor="end">{latest.digit} · {metricsEngine(selected.history).direction}</text></g>}</svg>:<div className="s7-air__chart-empty">Waiting for live Deriv ticks to form candles…</div>}</div>
-      <div className="s7-air__chart-foot"><span>Latest tick digit <b>{latest?.digit??'—'}</b></span><span>Market <b>{market}</b></span><span>Live observations <b>{sample}</b></span></div>
+      <div className="s7-air__chart"><div className="s7-air__gridlines"/>{derivCandles.length>1?<svg viewBox="0 0 900 240" preserveAspectRatio="none">{derivCandles.map((c,i)=>{const x=22+i*(856/Math.max(1,derivCandles.length)),rising=c.close>=c.open,top=candleY(Math.max(c.open,c.close)),bottom=candleY(Math.min(c.open,c.close));return <g key={c.epoch}><line x1={x} x2={x} y1={candleY(c.high)} y2={candleY(c.low)} stroke={rising?'#18ed83':'#ff405c'} strokeWidth="2"/><rect x={x-candleWidth/2} y={top} width={candleWidth} height={Math.max(2,bottom-top)} rx="1" fill={rising?'#18ed83':'#ff405c'}/></g>})}{latest&&<g className="s7-air__live-cursor"><line x1="880" x2="880" y1="8" y2="232"/><circle cx="880" cy={candleY(latest.quote)} r="5"/><path d={latest.quote>=(selected.history[selected.history.length-2]?.quote??latest.quote)?'M 866 18 L 874 10 L 882 18':'M 866 10 L 874 18 L 882 10'}/><text x="850" y="28" textAnchor="end">{latest.digit} · {metricsEngine(selected.history).direction}</text></g>}</svg>:<div className="s7-air__chart-empty">Waiting for real Deriv OHLC candle history…</div>}</div>
+      <div className="s7-air__chart-foot"><span>Latest tick digit <b>{latest?.digit??'—'}</b></span><span>Market <b>{market}</b></span><span>Deriv OHLC candles <b>{derivCandles.length}</b></span></div>
      </section>
      <aside className={'s7-air__settings '+(settingsOpen?'is-open':'')}><button className="s7-air__settings-title" onClick={()=>setSettingsOpen(!settingsOpen)}>⚙ SETTINGS <span>{settingsOpen?'−':'+'}</span></button>{settingsOpen&&<div className="s7-air__settings-fields">
       <label>Volatility Index<select value={market} disabled={running||stage!=='idle'} onChange={e=>setMarket(e.target.value)}>{MARKETS.map(m=><option key={m}>{m}</option>)}</select></label>
@@ -449,7 +526,7 @@ export default function AiDigitRobot(){
      <div className="s7-air__digit-grid">{distribution.map((count,digit)=>{const pct=sample?count/sample*100:0;const leading=sample>0&&count===highestFrequency;const lowest=sample>0&&count===lowestFrequency&&highestFrequency!==lowestFrequency;return <div className={'s7-air__digit '+(leading?'is-leading':lowest?'is-lowest':'')+(latest?.digit===digit?' is-current':'')} key={digit}><div className="s7-air__digit-ring"><b>{digit}</b><strong>{pct.toFixed(1)}%</strong></div><div className="s7-air__bar"><i style={{width:pct+'%'}}/></div></div>})}</div>
      <p className="s7-air__disclaimer">Each percentage is count ÷ observed live Deriv ticks. Green = most frequent; red = least frequent; outlined digit = latest Deriv tick. These are observed frequencies, not guaranteed next-tick probabilities.</p>
     </section>
-    <section className="s7-air__analysis"><div><small>LIVE DIGIT PROCESSING · OBSERVED SAMPLE</small><b>{liveAnalysis?.prediction??'—'} · {labelFor(chosen)} → {labelFor(chosenExecution)}</b><span>{chosenRate.toFixed(1)}% observed contract hit frequency · repeated pattern {liveAnalysis?.repetition.repeatStreak??0} · market {liveAnalysis?.metrics.direction??'—'}</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
+    <section className="s7-air__analysis"><div><small>BACKGROUND ENGINE PIPELINE · BOUNDED LIVE SAMPLE</small><b>Top observed digit {liveAnalysis?.prediction??'—'} · {labelFor(chosen)} → {labelFor(chosenExecution)}</b><span>{chosenRate.toFixed(1)}% observed contract hit frequency · repeated pattern {liveAnalysis?.repetition.repeatStreak??0} · market {liveAnalysis?.metrics.direction??'—'}</span><span className="s7-air__engine-summary">{backgroundDiagnostics.processedCount} verified ticks processed · timing {backgroundDiagnostics.timing.fresh?'fresh':'waiting'} · target {labelFor(backgroundDiagnostics.target.choice)} · next-digit guessing disabled · frequency edge is descriptive only</span></div><div className="s7-air__market-strip">{MARKETS.map(m=><div key={m}><small>{m}</small><b>{price(m)}</b></div>)}</div></section>
     <section className="s7-air__stats"><div><small>TRADES</small><b>{tradeCount}</b></div><div><small>WINS</small><b>{wins}</b></div><div><small>LOSSES</small><b>{losses}</b></div><div><small>SESSION P/L</small><b className={net>=0?'is-win':'is-loss'}>{money(net,currency)}</b></div><div><small>LAST RESULT</small><b>{lastResult||'—'}</b></div></section>
     <section className="s7-air__history"><b>SETTLED TRADES · {history.length}</b>{history.length?history.slice(0,10).map(row=><div key={row.contractId}><span>{row.contractType}{row.barrier!==undefined?' '+row.barrier:''} · {row.status}</span><strong className={row.profit>=0?'is-win':'is-loss'}>{money(row.profit,currency)}</strong></div>):<p>No settled trades yet.</p>}</section>
     {targetCompleteOpen&&<div className="s7-air__modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s7-air-target-title"><section className="s7-air__modal s7-air__target-modal"><div className="s7-air__modal-icon">🏆</div><h2 id="s7-air-target-title">CONGRATS! SESSION COMPLETED 🎊🎉</h2><p>Take-profit target reached. Collect your profit: <strong>{money(net,currency)}</strong></p><div><button type="button" onClick={()=>setTargetCompleteOpen(false)}>OK · STOP ROBOT</button><button type="button" className="secondary" onClick={()=>{setTargetCompleteOpen(false);start();}}>TRADE AGAIN</button></div></section></div>}
