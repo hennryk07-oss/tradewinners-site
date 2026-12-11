@@ -11,12 +11,7 @@ const bots = [
  ["Classic Bot","classic-bot"],["Spin Bot","spin-bot"],["Speed Bot","speed-bot"],["AI Bot","ai-bot"],
 ] as const;
 const keyboard = { inline_keyboard: [
- ...bots.reduce<string[][][]>((rows, item, index) => {
-  const rowIndex = Math.floor(index / 2);
-  rows[rowIndex] ||= [];
-  rows[rowIndex].push([{ text: item[0], callback_data: `bot:${item[1]}` }]);
-  return rows;
- }, []),
+ ...bots.map((item) => [{ text: item[0], callback_data: `bot:${item[1]}` }]),
  [{ text: "Help", callback_data: "help" }, { text: "Settings", callback_data: "settings" }],
 ] };
 function safeEqual(a: string, b: string): boolean {
