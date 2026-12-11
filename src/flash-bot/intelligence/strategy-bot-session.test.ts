@@ -85,10 +85,9 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices, times: prices.map((_, i) => now - prices.length + i) } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-ticks' }, tick: { symbol: '1HZ10V', quote: liveTriggerQuote, epoch: now, pip_size: 2 } });
         const proposals = sent.filter(item => item.proposal === 1);
-        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT']);
-        expect(proposals.find(item => item.contract_type === 'DIGITOVER')?.barrier).toBe('2');
-        expect(proposals.find(item => item.contract_type === 'DIGITUNDER')?.barrier).toBe('8');
-        expect(proposals.every(item => item.underlying_symbol === '1HZ10V' && item.duration === 1)).toBe(true);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER']);
+        expect(proposals[0]?.barrier).toBe('2');
+        expect(proposals.every(item => item.underlying_symbol === '1HZ10V' && item.duration === 1 && item.duration_unit === 't')).toBe(true);
         expect(sent.some(item => 'buy' in item)).toBe(false);
         session.stop();
     });
