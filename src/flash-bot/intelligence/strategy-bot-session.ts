@@ -614,7 +614,10 @@ export class StrategyBotSession {
             this.lastReason = 'Diamond risk cooldown active after settlement. Waiting before a new independent live signal.';
             return;
         }
-        if (!this.sniperParity && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
+        // Flash AI is tick-driven and already deduplicates each confirmed candle signal;
+        // pending/open-contract guards prevent overlap. Do not add an artificial 500ms
+        // post-proposal delay to its next eligible live signal.
+        if (!this.sniperParity && this.strategyId !== 'rise-fall' && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
         const minimumSamples = this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
