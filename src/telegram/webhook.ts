@@ -6,8 +6,8 @@ export interface TelegramEnv {
  TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): any; first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> } };
 }
 type TelegramUpdate = {
- message?: { chat?: { id?: number }; text?: string };
- callback_query?: { id?: string; data?: string; message?: { chat?: { id?: number } } };
+ message?: { chat?: { id?: number; type?: string }; text?: string };
+ callback_query?: { id?: string; data?: string; message?: { chat?: { id?: number; type?: string } } };
 };
 const bots = [
  ["Smart Trader","smart-trader"],["Diamond","diamond"],["Hybrid AI","hybrid-ai"],["Flash AI","flash-ai"],
