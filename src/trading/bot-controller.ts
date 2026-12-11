@@ -54,6 +54,7 @@ export class BotController {
   private pendingStart = false;
   private executionStarted = false;
   private reconciliationTimer: ReturnType<typeof setTimeout> | null = null;
+  private buyResponseTimer: ReturnType<typeof setTimeout> | null = null;
   private lastNotified = '';
   private latestSnapshot: StrategyBotSnapshot | null = null;
   private riskCarryNet = 0;
@@ -126,6 +127,8 @@ export class BotController {
       this.pendingStart = false;
       if (this.reconciliationTimer) clearTimeout(this.reconciliationTimer);
       this.reconciliationTimer = null;
+      if (this.buyResponseTimer) clearTimeout(this.buyResponseTimer);
+      this.buyResponseTimer = null;
       const hasUnsettledContract = Boolean(this.latestSnapshot?.openContractId) || this.latestSnapshot?.phase === 'OPEN_CONTRACT' || this.latestSnapshot?.phase === 'BUYING';
       this.session?.stop(action === 'emergency-stop' ? 'Telegram emergency stop latched. No new purchases will be submitted; any accepted contract remains monitored until settlement.' : 'Stopped from Telegram. Any accepted contract will continue to settle.');
       this.executionStarted = hasUnsettledContract;
@@ -169,7 +172,7 @@ export class BotController {
       if (!ws) return { ok:false, error:'Deriv trading WebSocket could not be opened.' };
       (ws as unknown as { accept: () => void }).accept();
       this.socket = ws;
-      const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.persistRiskSnapshot(snapshot); if (state.selectedBot === 'speed-bot' && snapshot.nextContractDirection) void this.persistRiseFallDirection(snapshot.nextContractDirection); void this.notifySnapshot(chatId, state.selectedBot!, snapshot); if (state.selectedBot === 'speed-bot' && snapshot.active && snapshot.completedTrades >= 20) { this.session?.stop('Speed Bot reached its 20-trade run limit. No further contracts will be opened.'); this.executionStarted = false; void this.markStrategyStopped('Speed Bot reached its configured 20-trade run limit.'); } };
+      const onUpdate = (snapshot: StrategyBotSnapshot) => { this.latestSnapshot = snapshot; void this.persistRiskSnapshot(snapshot); if (snapshot.phase === 'BUYING') this.armBuyResponseTimeout(chatId); else if (this.buyResponseTimer) { clearTimeout(this.buyResponseTimer); this.buyResponseTimer = null; } if (state.selectedBot === 'speed-bot' && snapshot.nextContractDirection) void this.persistRiseFallDirection(snapshot.nextContractDirection); void this.notifySnapshot(chatId, state.selectedBot!, snapshot); if (state.selectedBot === 'speed-bot' && snapshot.active && snapshot.completedTrades >= 20) { this.session?.stop('Speed Bot reached its 20-trade run limit. No further contracts will be opened.'); this.executionStarted = false; void this.markStrategyStopped('Speed Bot reached its configured 20-trade run limit.'); } };
       let attachedSession: ExecutableSession;
       if (state.selectedBot === 'hybrid-ai') {
         attachedSession = new DigitComboBotSession('over2-under7', ws, onUpdate, state.accountId, true);
@@ -252,6 +255,24 @@ export class BotController {
   }
 
   private currentSnapshot(): StrategyBotSnapshot | null { return this.latestSnapshot; }
+
+  private armBuyResponseTimeout(chatId: number): void {
+    if (this.buyResponseTimer) return;
+    this.buyResponseTimer = setTimeout(() => {
+      this.buyResponseTimer = null;
+      if (this.latestSnapshot?.phase !== 'BUYING') return;
+      const reason = 'Deriv did not confirm the buy request within 15 seconds. The session is paused without retry because the contract may have been accepted; reconnect and reconcile the portfolio before restarting.';
+      this.pendingStart = false;
+      this.executionStarted = false;
+      this.session?.stop(reason);
+      const socket = this.socket;
+      this.session = null;
+      this.socket = null;
+      void this.markStrategyStopped(reason);
+      socket?.close(1011, 'Buy confirmation timeout');
+      void this.sendTelegram(chatId, reason + ' No duplicate purchase will be attempted.');
+    }, 15000);
+  }
 
   private async persistRiseFallDirection(direction: 'CALL' | 'PUT'): Promise<void> {
     const current = await this.readState();
