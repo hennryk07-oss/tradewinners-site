@@ -23,6 +23,9 @@ describe('Classic Bot fixed Digit Differs 9 execution pipeline', () => {
   it('locks only DIGITDIFF with barrier 9; rejects DIGITUNDER and every other barrier', () => {
     expect(isClassicBotContractAllowed('DIGITDIFF', 9)).toBe(true);
     expect(isClassicBotContractAllowed('DIGITUNDER', 2)).toBe(false);
+    expect(isClassicBotContractAllowed('DIGITUNDER', 5)).toBe(true);
+    expect(isClassicBotContractAllowed('DIGITOVER', 5)).toBe(true);
+    expect(isClassicBotContractAllowed('DIGITOVER', 6)).toBe(false);
     for (const barrier of [0, 1, 2, 3, 4, 5, 6, 7, 8, '3', '09', '9.0', 9.01, null, undefined]) {
       expect(isClassicBotContractAllowed('DIGITDIFF', barrier)).toBe(false);
     }

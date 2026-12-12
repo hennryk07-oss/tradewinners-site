@@ -25,6 +25,7 @@ export class DigitFetchingEngine {
     return true;
   }
   snapshot(): number[] { return [...this.history]; }
+  recentDigits(count = 80): number[] { return this.history.slice(-Math.max(1, Math.min(1000, Math.floor(count)))); }
   reset(): void { this.latestEpoch = null; this.history = []; }
 }
 
@@ -93,12 +94,12 @@ export class DigitProcessorEngine {
   }
 }
 
-/** Immutable barrier guard used by every background strategy component. */
+/** Allows only the base Differs 9 contract or the guarded Under/Over 5 recovery contracts. */
 export class SniperBarrierEngine {
   readonly contractType = 'DIGITDIFF' as const;
   readonly barrier = CLASSIC_BOT_BARRIER;
   validate(contractType: unknown, barrier: unknown): boolean {
-    return contractType === this.contractType && isClassicBotContractAllowed(contractType, barrier);
+    return isClassicBotContractAllowed(contractType, barrier);
   }
 }
 
@@ -162,6 +163,8 @@ export class ClassicBotDigitEngines {
   seed(items: Array<{ digit: number; epoch: number }>): void {
     this.fetching.seed(items); this.patterns.seed(this.fetching.snapshot());
   }
+
+  recentDigits(count = 80): number[] { return this.fetching.recentDigits(count); }
 
   processTick(quote: number, pipSize: number, epoch: number): ProcessedDigitTick | null {
     const digit = this.recognition.recognize(quote, pipSize);
