@@ -37,7 +37,7 @@ async function sendSettings(token: string, env: TelegramEnv, chatId: number): Pr
  const stake = typeof settings.stake === "number" && Number.isFinite(settings.stake) ? settings.stake : 0.35;
    const market = ((update.message?.text || "").trim().split(/\s+/)[1] || "").toUpperCase();
  await telegramCall(token, "sendMessage", { chat_id: chatId,
-  text: `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] ?? "Not selected"}\nStake: $\${stake.toFixed(2)} USD\nMarket: ${market}\n\nChange stake: /stake 1.00\nChange market: /market R_100\n\nAvailable markets: ${telegramMarkets.join(", ")}\n\nThese preferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
+  text: `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] ?? "Not selected"}\nStake: $${stake.toFixed(2)} USD\nMarket: ${market}\n\nChange stake: /stake 1.00\nChange market: /market R_100\n\nAvailable markets: ${telegramMarkets.join(", ")}\n\nThese preferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
  });
 }
 const keyboard = { inline_keyboard: [
