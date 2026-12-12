@@ -221,8 +221,13 @@ async function controlBot(token: string, env: TelegramEnv, chatId: number, actio
 
 export async function telegramWebhook(request: Request, env: TelegramEnv): Promise<Response | null> {
  const url = new URL(request.url);
- const derivCallback = await handleTelegramDerivCallback(request, env);
- if (derivCallback) return derivCallback;
+ // Keep unrelated requests out of the Telegram/OAuth handler. The main Worker
+ // dispatches every request here, so only enter OAuth handling for its callback.
+ if (url.pathname === "/callback") {
+  const derivCallback = await handleTelegramDerivCallback(request, env);
+  if (derivCallback) return derivCallback;
+ }
+ if (url.pathname !== "/api/telegram/webhook" && url.pathname !== "/telegram-setup" && url.pathname !== "/api/telegram/setup") return null;
  const token = env.TELEGRAM_BOT_TOKEN?.trim();
  const secret = env.TELEGRAM_WEBHOOK_SECRET?.trim();
 
@@ -271,12 +276,12 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
  if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return new Response("OK");
  // Reply to the common menu command through Telegram's webhook response feature.
  // This avoids a second outbound Telegram API request on the hot /start path.
- const incomingCommand = (update.message?.text || "").trim().split(/\\s+/, 1)[0].split("@")[0].toLowerCase();
+ const incomingCommand = (update.message?.text || "").trim().split(/\s+/, 1)[0].split("@")[0].toLowerCase();
  if (incomingCommand === "/start" || incomingCommand === "/bots") {
   return Response.json({
    method: "sendMessage",
    chat_id: chatId,
-   text: "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\\n\\nYour Deriv account can be linked securely. Bot selection does not start a trade.",
+   text: "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.",
    reply_markup: keyboard,
   });
  }
