@@ -201,10 +201,16 @@ export default function ClassicBotDashboard() {
       const lockKey = 'seven7-classic-bot:' + selected.account_id;
       const pendingPurchase = localStorage.getItem(lockKey + ':pending') === '1';
       const openContractId = localStorage.getItem(lockKey + ':open');
+      const restoredContractType = localStorage.getItem(lockKey + ':contract-type');
+      const restoredBarrier = Number(localStorage.getItem(lockKey + ':barrier'));
       const lastExecutedTick = Number(localStorage.getItem(lockKey + ':last-tick:' + symbolRef.current));
       uncertainRef.current = pendingPurchase;
       lastExecutedTickEpochRef.current = Number.isSafeInteger(lastExecutedTick) && lastExecutedTick > 0 ? lastExecutedTick : null;
-      if (openContractId) activeContractRef.current = openContractId;
+      if (openContractId) {
+        activeContractRef.current = openContractId;
+        activeContractTypeRef.current = restoredContractType === 'DIGITUNDER' || restoredContractType === 'DIGITOVER' ? restoredContractType : CLASSIC_BOT_CONTRACT_TYPE;
+        pendingTargetRef.current = restoredBarrier === 5 && activeContractTypeRef.current !== CLASSIC_BOT_CONTRACT_TYPE ? 5 : CLASSIC_BOT_BARRIER;
+      }
       setAccount(selected);
       setCurrency(selected.currency || 'USD');
       currencyRef.current = selected.currency || 'USD';
@@ -282,8 +288,11 @@ export default function ClassicBotDashboard() {
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.removeItem(lockKey + ':pending');
           localStorage.removeItem(lockKey + ':open');
+          localStorage.removeItem(lockKey + ':contract-type');
+          localStorage.removeItem(lockKey + ':barrier');
           uncertainRef.current = false;
           activeContractRef.current = null;
+          activeContractTypeRef.current = CLASSIC_BOT_CONTRACT_TYPE;
           pendingBuyRef.current = null;
           pendingTargetRef.current = null;
           predictedDigitRef.current = null;
@@ -584,6 +593,8 @@ export default function ClassicBotDashboard() {
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.removeItem(lockKey + ':pending');
           localStorage.setItem(lockKey + ':open', String(id));
+          localStorage.setItem(lockKey + ':contract-type', activeContractTypeRef.current);
+          localStorage.setItem(lockKey + ':barrier', String(confirmedTarget));
           setTrades(old => [{ id: String(id), symbol: confirmedMarket, target: Number(meta.target), contractType: meta.contractType || 'DIGITDIFF', stake: Number(msg.buy?.buy_price || pendingProposalRef.current.ask_price), profit: null, status: 'OPEN' as const, time: new Date().toLocaleTimeString() }, ...old].slice(0, 5));
           setStageSafe('contract');
           setStatus((meta.contractType === 'DIGITUNDER' ? 'DIGIT UNDER 5' : meta.contractType === 'DIGITOVER' ? 'DIGIT OVER 5' : 'DIGIT DIFF 9') + ' purchased on ' + confirmedMarket + '. Monitoring settlement.');
@@ -633,6 +644,8 @@ export default function ClassicBotDashboard() {
           sniperTimingRef.current.clear();
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.removeItem(lockKey + ':open');
+          localStorage.removeItem(lockKey + ':contract-type');
+          localStorage.removeItem(lockKey + ':barrier');
           pendingProposalRef.current = null;
           settledRef.current += 1;
           setTrades(old => old.map(item => item.id === id ? { ...item, profit, status: result } : item));
