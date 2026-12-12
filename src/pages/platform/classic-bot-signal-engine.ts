@@ -13,9 +13,25 @@ export function isValidLastDigit(digit: number | null | undefined): digit is num
   return typeof digit === 'number' && Number.isInteger(digit) && digit >= 0 && digit <= 9;
 }
 
-/** Classic Bot sniper entry filter: only a fresh last digit 9 qualifies. */
+/** Classic Bot entry candidates rotate through digits 1, 4 and 7. */
 export function isOver2TriggerDigit(digit: number | null | undefined): digit is number {
-  return isValidLastDigit(digit) && digit === 9;
+  return isValidLastDigit(digit) && (digit === 1 || digit === 4 || digit === 7);
+}
+
+/** Advances the entry point after each pair of confirmed wins; losses do not advance it. */
+export class ClassicBotEntryRotation {
+  private readonly entries = [1, 4, 7] as const;
+  private index = 0;
+  private winsAtEntry = 0;
+  get currentEntryDigit(): number { return this.entries[this.index]; }
+  accepts(digit: number | null | undefined): boolean { return isOver2TriggerDigit(digit) && digit === this.currentEntryDigit; }
+  recordOutcome(won: boolean): number {
+    if (!won) return this.currentEntryDigit;
+    this.winsAtEntry += 1;
+    if (this.winsAtEntry >= 2) { this.winsAtEntry = 0; this.index = (this.index + 1) % this.entries.length; }
+    return this.currentEntryDigit;
+  }
+  reset(): void { this.index = 0; this.winsAtEntry = 0; }
 }
 
 /** Prefer Deriv's authoritative pip_size; fall back only to cached market-history precision. */
@@ -33,7 +49,7 @@ export function recognizeLastDigit(quote: number, pipSize: number): number | nul
   return isValidLastDigit(digit) ? digit : null;
 }
 
-/** Freeze one fresh trigger while the contract remains permanently DIGITDIFF / barrier 9. */
+/** Freeze one fresh rotating entry digit for the Over 2 contract. */
 export function createOver2ExecutionSignal(digit: number, epoch: number): Over2ExecutionSignal | null {
   if (!isOver2TriggerDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
   return { digit, epoch, contractType: CLASSIC_BOT_CONTRACT_TYPE, target: CLASSIC_BOT_BARRIER };
@@ -91,7 +107,7 @@ export function validateOver2Proposal(input: {
     && (input.balance === null || input.ask <= input.balance);
 }
 
-/** Accept only a confirmed DIGITDIFF / barrier 9 purchase. */
+/** Accept only a confirmed Over 2 purchase. */
 export function isValidOver2BuyConfirmation(input: {
   contractId: number;
   target: number;
