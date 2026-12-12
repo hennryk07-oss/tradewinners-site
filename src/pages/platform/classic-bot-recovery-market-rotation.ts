@@ -1,0 +1,57 @@
+import { CLASSIC_BOT_MARKETS } from './classic-bot-multi-market-scanner';
+
+/**
+ * Bounds how long recovery analysis can stay focused on one volatility index.
+ * This is a market-rotation policy, not a signal or a prediction.
+ */
+export class ClassicBotRecoveryMarketRotation {
+  private index = 0;
+  private ticksOnMarket = 0;
+  private startedAt = 0;
+
+  constructor(
+    private readonly markets: readonly string[] = CLASSIC_BOT_MARKETS,
+    private readonly maxDwellMs = 12_000,
+    private readonly maxTicksPerMarket = 20,
+  ) {
+    if (markets.length === 0) throw new Error('Recovery market rotation requires at least one market.');
+    if (!Number.isFinite(maxDwellMs) || maxDwellMs <= 0) throw new Error('Recovery dwell time must be positive.');
+    if (!Number.isSafeInteger(maxTicksPerMarket) || maxTicksPerMarket <= 0) throw new Error('Recovery tick limit must be positive.');
+  }
+
+  start(preferredMarket?: string, now = Date.now()): string {
+    const preferredIndex = preferredMarket ? this.markets.indexOf(preferredMarket) : -1;
+    this.index = preferredIndex >= 0 ? preferredIndex : 0;
+    this.ticksOnMarket = 0;
+    this.startedAt = now;
+    return this.currentMarket;
+  }
+
+  get currentMarket(): string {
+    return this.markets[this.index];
+  }
+
+  /** Move on after either the time budget or fresh-tick budget is exhausted. */
+  advanceIfExpired(now = Date.now()): boolean {
+    if (this.startedAt === 0) {
+      this.start(undefined, now);
+      return false;
+    }
+    if (now - this.startedAt < this.maxDwellMs && this.ticksOnMarket < this.maxTicksPerMarket) return false;
+    this.advance(now);
+    return true;
+  }
+
+  /** Count only fresh ticks from the currently selected market. */
+  recordFreshTick(symbol: string, now = Date.now()): boolean {
+    if (symbol !== this.currentMarket) return false;
+    this.ticksOnMarket += 1;
+    return this.advanceIfExpired(now);
+  }
+
+  private advance(now: number): void {
+    this.index = (this.index + 1) % this.markets.length;
+    this.ticksOnMarket = 0;
+    this.startedAt = now;
+  }
+}
