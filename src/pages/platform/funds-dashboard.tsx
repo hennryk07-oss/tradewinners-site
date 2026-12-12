@@ -46,6 +46,10 @@ const errorMessage = (payload: any) =>
 
 const FundsDashboard = () => {
     const [connected, setConnected] = useState(Boolean(getPaymentToken()));
+    const [tradingAccount, setTradingAccount] = useState(() => ({
+        loginId: localStorage.getItem('active_loginid') || '',
+        type: localStorage.getItem('account_type') || '',
+    }));
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
@@ -97,6 +101,20 @@ const FundsDashboard = () => {
     }, []);
 
     useEffect(() => {
+        const syncTradingAccount = () => setTradingAccount({
+            loginId: localStorage.getItem('active_loginid') || '',
+            type: localStorage.getItem('account_type') || '',
+        });
+        syncTradingAccount();
+        window.addEventListener('seven7-deriv-authorized', syncTradingAccount);
+        window.addEventListener('storage', syncTradingAccount);
+        return () => {
+            window.removeEventListener('seven7-deriv-authorized', syncTradingAccount);
+            window.removeEventListener('storage', syncTradingAccount);
+        };
+    }, []);
+
+    useEffect(() => {
         void loadHistory();
         const onAuthorized = () => {
             setConnected(true);
@@ -122,19 +140,24 @@ const FundsDashboard = () => {
         <main className='seven-funds'>
             <header className='seven-funds__nav'>
                 <Link to='/' className='seven-funds__brand'><img src='/seven7-logo.svg' alt='SEVEN 7' /></Link>
-                <nav><Link to='/'>Home</Link><a href='#history'>Transaction history</a><Link to='/bot'>Trading bot</Link></nav>
+                <nav><Link to='/'>Home</Link><a href='https://app.deriv.com/cashier/deposit' target='_blank' rel='noopener noreferrer'>Deposit</a><a href='https://app.deriv.com/cashier/withdrawal' target='_blank' rel='noopener noreferrer'>Withdraw</a><a href='#history'>History</a><Link to='/bot'>Trading bot</Link></nav>
                 <span className='seven-funds__secure'>SEVEN 7 · FUNDS HISTORY</span>
             </header>
 
             <section className='seven-funds__intro'>
                 <div>
                     <div className='seven-funds__eyebrow'>YOUR SEVEN 7 FUNDS CENTRE</div>
-                    <h1>Funds activity.</h1>
-                    <p>Deposit and withdrawal services are being prepared. Once you connect your Deriv account, this page can display the deposit and withdrawal transactions returned by Deriv.</p>
+                    <h1>Your funds centre.</h1>
+                    <p>Deposit or withdraw securely through Deriv's official cashier. Your money stays in your own Deriv account; SEVEN 7 does not receive, hold, or transfer your trading funds.</p>
                 </div>
                 <button onClick={connected ? () => void loadHistory() : connect} disabled={loading}>
                     {loading ? 'Refreshing…' : connected ? 'Refresh history' : 'Connect Deriv for history'}
                 </button>
+            </section>
+
+            <section className='seven-funds__account-strip' aria-label='Connected Deriv trading account'>
+                <div><span>TRADING ACCOUNT</span><strong>{tradingAccount.loginId || 'Not connected yet'}</strong><small>{tradingAccount.loginId ? `${tradingAccount.type === 'demo' ? 'DEMO ACCOUNT' : 'REAL ACCOUNT'} · Selected in your SEVEN 7 trading session` : 'Connect Deriv from a trading bot to identify your selected account.'}</small></div>
+                <Link to='/bot'>Connect trading account</Link>
             </section>
 
             {error && <div className='seven-funds__alert seven-funds__alert--error' role='alert'>{error}</div>}
@@ -149,16 +172,18 @@ const FundsDashboard = () => {
 
             <section className='seven-funds__actions' aria-label='Funds services'>
                 <article className='seven-funds__action-card seven-funds__action-card--deposit'>
-                    <span className='seven-funds__card-label'>DEPOSITS</span>
-                    <h2>Deposit service</h2>
-                    <span className='seven-funds__coming-soon'>COMING SOON</span>
-                    <p>Deposit options are temporarily unavailable while this service is being prepared. You can still review completed deposits in your Deriv transaction history below.</p>
+                    <span className='seven-funds__card-label'>ADD MONEY TO YOUR DERIV ACCOUNT</span>
+                    <h2>Deposit funds</h2>
+                    <p>Choose a deposit method supported by Deriv for your account and country. Deriv will show the available methods, fees, limits and processing times.</p>
+                    <a className='seven-funds__cashier-link' href='https://app.deriv.com/cashier/deposit' target='_blank' rel='noopener noreferrer'>Open official Deriv deposit cashier ↗</a>
+                    <p className='seven-funds__fineprint'>You will complete the deposit on Deriv. SEVEN 7 never asks for your card, bank or mobile-money PIN.</p>
                 </article>
                 <article className='seven-funds__action-card seven-funds__action-card--withdraw'>
-                    <span className='seven-funds__card-label'>WITHDRAWALS</span>
-                    <h2>Withdrawal service</h2>
-                    <span className='seven-funds__coming-soon'>COMING SOON</span>
-                    <p>Withdrawal requests are temporarily unavailable on SEVEN 7. Withdrawals made through Deriv may appear in the transaction history below when Deriv provides the records.</p>
+                    <span className='seven-funds__card-label'>WITHDRAW FROM YOUR DERIV ACCOUNT</span>
+                    <h2>Withdraw funds</h2>
+                    <p>Request a withdrawal using a payment method available to your Deriv account. Deriv handles eligibility checks, verification, limits and payout processing.</p>
+                    <a className='seven-funds__cashier-link' href='https://app.deriv.com/cashier/withdrawal' target='_blank' rel='noopener noreferrer'>Open official Deriv withdrawal cashier ↗</a>
+                    <p className='seven-funds__fineprint'>Withdrawals are processed by Deriv to your eligible payment method, not by SEVEN 7.</p>
                 </article>
             </section>
 
@@ -196,7 +221,7 @@ const FundsDashboard = () => {
 
             <footer className='seven-funds__footer'>
                 <img src='/seven7-logo.svg' alt='SEVEN 7' />
-                <p>SEVEN 7 displays transaction information returned by Deriv. Deposit and withdrawal services are coming soon; SEVEN 7 does not currently receive or hold customer funds.</p>
+                <p>Deposits and withdrawals are completed directly with Deriv. SEVEN 7 does not receive or hold customer trading funds. Your Deriv account remains under your control.</p>
                 <Link to='/bot'>Open trading bot ↗</Link>
             </footer>
         </main>
