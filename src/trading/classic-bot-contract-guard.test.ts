@@ -17,7 +17,7 @@ describe('Classic Bot backend contract guard', () => {
     headers: {
       get: (name: string) => ({ origin: 'https://seven7platform.site', authorization: 'Bearer test-deriv-token' } as Record<string, string>)[name.toLowerCase()] || null,
     },
-    text: async () => JSON.stringify({ action: 'proposal', account_id: accountId, symbol: '1HZ10V', contract_type: 'DIGITOVER', barrier: 2, signal_epoch: now(), ...overrides }),
+    text: async () => JSON.stringify({ action: 'proposal', account_id: accountId, symbol: '1HZ10V', contract_type: 'DIGITDIFF', barrier: 9, signal_epoch: now(), ...overrides }),
   } as unknown as Request);
   const makeEnv = () => ({
     TRADING_DB: {
@@ -28,12 +28,12 @@ describe('Classic Bot backend contract guard', () => {
   });
   const verify = jest.fn(async (_request: Request, id: string) => ({ account_id: id, account_type: 'demo' as const, currency: 'USD' }));
 
-  it('accepts and journals a fresh Digit Over 2 proposal', async () => {
+  it('accepts and journals a fresh Digit Differs 9 proposal', async () => {
     const env = makeEnv();
     const url = new URL('https://seven7platform.site/api/classic-bot/guard');
     const response = await classicBotContractGuardApi(makeRequest(), env, url, verify);
     expect(response?.status).toBe(200);
-    await expect(response?.json()).resolves.toMatchObject({ accepted: true, contract_type: 'DIGITOVER', barrier: 2 });
+    await expect(response?.json()).resolves.toMatchObject({ accepted: true, contract_type: 'DIGITDIFF', barrier: 9 });
     expect(env.TRADING_DB.prepare).toHaveBeenCalled();
     expect(verify).toHaveBeenCalled();
   });
@@ -41,11 +41,11 @@ describe('Classic Bot backend contract guard', () => {
   it('rejects DIGITUNDER, every other barrier, and every other contract type', async () => {
     const url = new URL('https://seven7platform.site/api/classic-bot/guard');
     for (const overrides of [
-      { contract_type: 'DIGITUNDER', barrier: 2 },
-      { contract_type: 'DIGITOVER', barrier: 1 },
-      { contract_type: 'DIGITOVER', barrier: 3 },
-      { contract_type: 'DIGITMATCH', barrier: 2 },
-      { contract_type: 'CALL', barrier: 2 },
+      { contract_type: 'DIGITUNDER', barrier: 9 },
+      { contract_type: 'DIGITDIFF', barrier: 8 },
+      { contract_type: 'DIGITDIFF', barrier: 10 },
+      { contract_type: 'DIGITMATCH', barrier: 9 },
+      { contract_type: 'CALL', barrier: 9 },
     ]) {
       const env = makeEnv();
       const response = await classicBotContractGuardApi(makeRequest(overrides), env, url, verify);
