@@ -1,4 +1,4 @@
-import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed, isClassicBotMarket } from './classic-bot-contract-policy';
+import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_RECOVERY_BARRIER, isClassicBotContractAllowed, isClassicBotMarket, type ClassicBotContractType } from './classic-bot-contract-policy';
 
 type VerifiedClassicAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string };
 type GuardEnv = { TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): { run(): Promise<unknown> } } } };
@@ -7,7 +7,7 @@ const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringif
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 });
 
-/** Server-side audit gate. Only fixed Digit Over 2 requests for supported markets pass. */
+/** Server-side audit gate for the base Differs 9 strategy and post-loss Under/Over 5 recovery. */
 export async function classicBotContractGuardApi(
   request: Request,
   env: GuardEnv,
@@ -41,7 +41,7 @@ export async function classicBotContractGuardApi(
       (action === 'buy' && (typeof body.proposal_id !== 'string' || body.proposal_id.length < 1 || body.proposal_id.length > 256 ||
         !Number.isFinite(Number(body.price)) || Number(body.price) <= 0)) ||
       (action === 'outcome' && (!['WON','LOST','SOLD'].includes(String(body.result)) || !Number.isFinite(Number(body.profit))))) {
-    return jsonResponse({ accepted: false, error: 'Only a fresh DIGITDIFF contract with barrier 9 is allowed.' }, 400);
+    return jsonResponse({ accepted: false, error: 'Only fresh Differs 9 or Under/Over 5 recovery contracts are allowed.' }, 400);
   }
 
   const verified = await verifyAccount(request, accountId);
@@ -49,9 +49,11 @@ export async function classicBotContractGuardApi(
   const eventType = eventTypes[String(action)];
   const nonce = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
   const eventId = 'classic-bot-' + nonce;
+  const contractType = body.contract_type as ClassicBotContractType;
+  const barrier = Number(body.barrier);
   const details = {
-    strategy_id: 'classic-bot-differs-9', action, symbol,
-    contract_type: CLASSIC_BOT_CONTRACT_TYPE, barrier: CLASSIC_BOT_BARRIER, signal_epoch: epoch,
+    strategy_id: contractType === CLASSIC_BOT_CONTRACT_TYPE ? 'classic-bot-differs-9' : 'classic-bot-under-over-5-recovery', action, symbol,
+    contract_type: contractType, barrier, signal_epoch: epoch,
     ...(action === 'buy' ? { proposal_id: body.proposal_id, price: Number(body.price) } : {}),
     ...(action === 'outcome' ? { result: body.result, profit: Number(body.profit) } : {}),
   };
@@ -63,5 +65,5 @@ export async function classicBotContractGuardApi(
       'INSERT OR IGNORE INTO trading_engine_events (event_id, account_id, event_type, details_json) VALUES (?, ?, ?, ?)'
     ).bind(eventId, verified.account_id, eventType, JSON.stringify(details)).run();
   } catch { return jsonResponse({ accepted: false, error: 'Audit journal unavailable; request blocked.' }, 503); }
-  return jsonResponse({ accepted: true, contract_type: CLASSIC_BOT_CONTRACT_TYPE, barrier: CLASSIC_BOT_BARRIER, action, event_id: eventId });
+  return jsonResponse({ accepted: true, contract_type: contractType, barrier, action, event_id: eventId });
 }
