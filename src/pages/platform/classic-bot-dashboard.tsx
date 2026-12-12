@@ -377,33 +377,7 @@ export default function ClassicBotDashboard() {
           latestTickEpochRef.current = snapshot.epoch;
           latestTickDigitRef.current = snapshot.digit;
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
-          if (recoveryModeRef.current) {
-            const rotation = recoveryMarketRotationRef.current;
-            if (rotation.advanceIfExpired(Date.now())) {
-              if (rotation.cycleComplete) {
-                runningRef.current = false;
-                setRunning(false);
-                setStageSafe('idle');
-                setAiPrediction(null);
-                setStatus('Recovery scan completed one full pass across all volatility indices without a qualified setup. Trading paused; press START to begin a fresh scan. No trade was forced.');
-                return;
-              }
-              setStatus('Recovery scan moved to ' + rotation.currentMarket + '. Decision engine is checking this index.');
-            }
-            if (market !== rotation.currentMarket) return;
-            if (rotation.recordFreshTick(market, Date.now())) {
-              if (rotation.cycleComplete) {
-                runningRef.current = false;
-                setRunning(false);
-                setStageSafe('idle');
-                setAiPrediction(null);
-                setStatus('Recovery scan completed one full pass across all volatility indices without a qualified setup. Trading paused; press START to begin a fresh scan. No trade was forced.');
-                return;
-              }
-              setStatus('Recovery scan time/tick limit reached. Moving to ' + rotation.currentMarket + '.');
-              return;
-            }
-          }
+          // Recovery uses the current market immediately; it never loops through indices.
           if (!availableMarketsRef.current.has(market)) return;
           const recoveryDecision = recoveryModeRef.current
             ? decisionExecutionEngineRef.current.evaluate(marketScannerRef.current.recentDigits(market, 80))
@@ -722,24 +696,13 @@ export default function ClassicBotDashboard() {
             pendingTargetRef.current = null;
             setStatus('Ten settled trades completed. The session limit is reached. Press START to begin a new session.');
           } else if (runningRef.current && result === 'LOST' && recoveryEnabledRef.current) {
-            const preferredRecoveryMarket = marketSelectionEngineRef.current.selectBestMarket(MARKETS.map(candidate => ({
-              symbol: candidate,
-              digits: marketScannerRef.current.recentDigits(candidate, 80),
-              available: availableMarketsRef.current.has(candidate),
-            })), symbolRef.current);
-            if (preferredRecoveryMarket) recoveryMarketRotationRef.current.start(preferredRecoveryMarket, Date.now());
-            else recoveryMarketRotationRef.current.startNext(symbolRef.current, Date.now());
+            // Arm recovery immediately on the same subscribed market. The next fresh
+            // tick is evaluated once; no delayed timer or multi-market recovery loop.
+            recoveryMarketRotationRef.current.start(symbolRef.current, Date.now());
             setAiPrediction(null);
             pendingTargetRef.current = null;
-            setStageSafe('recovering');
-            setStatus('Loss settled. Recovery pause is ON; selecting Over 2 or Under 8 from recent live tick history.');
-            if (recoveryTimerRef.current !== null) window.clearTimeout(recoveryTimerRef.current);
-            recoveryTimerRef.current = window.setTimeout(() => {
-              recoveryTimerRef.current = null;
-              if (!runningRef.current || unmountedRef.current) return;
-              setStageSafe('scanning');
-              setStatus('Recovery pause complete. Waiting for a fresh Over 2 or Under 8 recovery signal.');
-            }, 0);
+            setStageSafe('scanning');
+            setStatus('Loss settled. Immediate recovery armed on ' + symbolRef.current + '; waiting for the next fresh tick.');
           } else if (runningRef.current) {
             setAiPrediction(null);
             pendingTargetRef.current = null;
