@@ -1,6 +1,7 @@
 import type { TickSample } from '../engine';
 import { STRATEGY_REGISTRY, type StrategyId } from './strategy-registry';
 import { checkStrategyContractAvailability } from './strategy-market-availability';
+import { CentralTickDataStore, extractFinalDigit, type TickQuality } from '@/trading/central-tick-intelligence';
 
 export type StrategyMarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
 export type StrategyMarketSnapshot = {
@@ -49,9 +50,7 @@ const MAX_SAMPLES = 1200;
 // while tick/history pip_size is the decimal-place count (for example 2).
 /** Extract the last displayed decimal digit using Deriv's quote precision. */
 export function extractLastDecimalDigit(quote: number, decimalPlaces: number): number | null {
-    if (!Number.isFinite(quote) || !Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 10) return null;
-    const digits = quote.toFixed(decimalPlaces).replace(/\D/g, '');
-    return digits.length ? Number(digits[digits.length - 1]) : null;
+    return extractFinalDigit(quote, decimalPlaces);
 }
 
 function decimalPlacesFromStep(step: unknown): number | null {
@@ -76,6 +75,7 @@ export class StrategyMarketScanner {
     private readonly durationTicks: number;
     private readonly symbols: string[];
     private readonly markets = new Map<string, MarketState>();
+    private readonly tickData = new CentralTickDataStore(MAX_SAMPLES);
     private readonly contractRequests = new Map<number, string>();
     private readonly historyRequests = new Map<number, string>();
     private requestSequence = 70000;
@@ -107,6 +107,7 @@ export class StrategyMarketScanner {
         this.markets.forEach(market => {
             market.connection = 'DISCOVERING';
             market.samples = [];
+            this.tickData.clear(market.symbol);
             market.latestQuote = null;
             market.latestEpoch = null;
             market.availableContracts = [];
@@ -225,11 +226,15 @@ export class StrategyMarketScanner {
         });
     }
 
-    private ingest(market: MarketState, incoming: TickSample[]): void {
-        const unique = new Map<string, TickSample>();
-        market.samples.forEach(sample => unique.set(`${sample.epoch}:${sample.quote}`, sample));
-        incoming.forEach(sample => unique.set(`${sample.epoch}:${sample.quote}`, sample));
-        market.samples = [...unique.values()].sort((a, b) => a.epoch - b.epoch).slice(-MAX_SAMPLES);
+    private ingest(market: MarketState, incoming: TickSample[], source: 'history' | 'live' = 'history'): TickQuality {
+        let quality: TickQuality = { accepted: false, reason: 'invalid', latestEpoch: null, sampleCount: 0 };
+        if (source === 'live') {
+            incoming.forEach(sample => { quality = this.tickData.ingestLive(market.symbol, sample); });
+        } else {
+            quality = this.tickData.ingestHistory(market.symbol, incoming);
+        }
+        market.samples = this.tickData.history(market.symbol);
+        return quality;
     }
 
     handleMessage(data: any, send: Send, now = Date.now()): StrategyMarketSnapshot[] | null {
@@ -419,19 +424,25 @@ export class StrategyMarketScanner {
             const pipSize = Number.isInteger(Number(data.tick.pip_size)) && data.tick.pip_size !== undefined
                 ? Number(data.tick.pip_size) : market.pipSize;
             if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return null;
+            if (pipSize === null) return this.snapshot();
+            const digit = extractLastDecimalDigit(quote, pipSize);
+            if (digit === null) return this.snapshot();
+            const quality = this.ingest(market, [{ quote, epoch, digit }], 'live');
+            if (!quality.accepted) return this.snapshot();
             market.latestQuote = quote;
             market.latestEpoch = epoch;
             market.connection = 'SUBSCRIBED';
-            if (pipSize === null) return this.snapshot();
-            const digit = extractLastDecimalDigit(quote, pipSize);
-            if (digit !== null) this.ingest(market, [{ quote, epoch, digit }]);
             return this.snapshot();
         }
         return null;
     }
 
     getSamples(symbol: string): TickSample[] {
-        return (this.markets.get(symbol)?.samples ?? []).map(sample => ({ ...sample }));
+        return this.tickData.history(symbol);
+    }
+
+    getDataDiagnostics(symbol: string): ReturnType<CentralTickDataStore['diagnostics']> {
+        return this.tickData.diagnostics(symbol);
     }
 
     snapshot(): StrategyMarketSnapshot[] {

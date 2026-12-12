@@ -1,3 +1,4 @@
+import { extractFinalDigit } from '@/trading/central-tick-intelligence';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -55,10 +56,7 @@ const CONTRACTS = ([
     ['VANILLALONGCALL','Vanilla Call'],['VANILLALONGPUT','Vanilla Put'],['TURBOSLONG','Turbos Long'],['TURBOSSHORT','Turbos Short'],
 ] as const).map(([value, label]) => ({ value, label }));
 
-const digitFromQuote = (quote: number, pipSize: number) => {
-    const fixed = quote.toFixed(Math.max(0, Math.min(10, pipSize)));
-    return Number(fixed.replace('.', '').slice(-1));
-};
+const digitFromQuote = (quote: number, pipSize: number) => extractFinalDigit(quote, pipSize) ?? -1;
 
 const isWinningDigitForContract = (contractType: string, digit: number, barrier: number | string) => {
     const barrierValue = typeof barrier === 'string' && barrier.trim() === '' ? NaN : Number(barrier);

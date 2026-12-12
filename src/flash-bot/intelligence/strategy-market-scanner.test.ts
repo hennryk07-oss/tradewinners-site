@@ -222,4 +222,23 @@ describe('SEVEN 7 digit-combination market availability', () => {
         expect(sent.some(item => item.ticks === 'R_10')).toBe(true);
         expect(scanner.snapshot()[0].availableContracts).toEqual(['DIGITOVER']);
     });
+
+    it('uses the shared central store to reject duplicate and out-of-order live ticks', () => {
+        const scanner = new StrategyMarketScanner('rise-fall', ['R_10'], 1);
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip: 0.01 }] }, send);
+        const tick = (epoch: number, quote: number) => scanner.handleMessage({
+            msg_type: 'tick', subscription: { id: 'central-r10' },
+            tick: { symbol: 'R_10', quote, epoch, pip_size: 2 },
+        }, send);
+        tick(100, 100.21);
+        tick(100, 100.21);
+        tick(99, 100.19);
+        expect(scanner.getSamples('R_10').map(item => item.epoch)).toEqual([100]);
+        expect(scanner.getDataDiagnostics('R_10')).toMatchObject({ sampleCount: 1, duplicateCount: 1, outOfOrderCount: 1 });
+    });
 });

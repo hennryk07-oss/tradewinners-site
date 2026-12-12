@@ -1,3 +1,4 @@
+import { extractFinalDigit } from '@/trading/central-tick-intelligence';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
@@ -18,14 +19,8 @@ function readSettings(): SpinSettings {
 }
 function lastDigit(value: unknown, pipSize?: unknown): number | null {
   if (value === null || value === undefined) return null;
-  const numeric = Number(value);
   const precision = Number(pipSize);
-  const displayed = Number.isFinite(numeric) && Number.isInteger(precision) && precision >= 0 && precision <= 10
-    ? numeric.toFixed(precision)
-    : String(value);
-  const decimalPart = displayed.split('.')[1];
-  const digits = (decimalPart && decimalPart.length ? decimalPart : displayed).replace(/[^0-9]/g, '');
-  return digits.length ? Number(digits.slice(-1)) : null;
+  return extractFinalDigit(Number(value), precision);
 }
 function contractFor(settings: SpinSettings): { contract_type: string; barrier?: string } {
   switch (settings.prediction) {
