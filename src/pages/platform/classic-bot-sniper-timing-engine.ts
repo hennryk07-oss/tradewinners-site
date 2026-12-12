@@ -1,4 +1,4 @@
-import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_RECOVERY_BARRIER, isClassicBotContractAllowed, type ClassicBotContractType } from '@/trading/classic-bot-contract-policy';
+import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed, type ClassicBotContractType } from '@/trading/classic-bot-contract-policy';
 
 export type ClassicBotSniperSignal = {
   symbol: string;
@@ -23,7 +23,7 @@ export class ClassicBotSniperTimingEngine {
   arm(signal: ClassicBotSniperSignal): boolean {
     const contractType = signal.contractType ?? CLASSIC_BOT_CONTRACT_TYPE;
     const validTarget = contractType === CLASSIC_BOT_CONTRACT_TYPE
-      ? signal.target === CLASSIC_BOT_BARRIER && [1, 4, 7].includes(signal.digit)
+      ? signal.target === CLASSIC_BOT_BARRIER && Number.isInteger(signal.digit) && signal.digit >= 0 && signal.digit <= 9
       : (contractType === 'DIGITUNDER' || contractType === 'DIGITOVER') && signal.target === (contractType === 'DIGITUNDER' ? 8 : 2);
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
         !validTarget ||
