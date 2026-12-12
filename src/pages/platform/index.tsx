@@ -143,7 +143,7 @@ const Platform = () => {
   </div>
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
-   <button className="s7-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span aria-hidden="true">☰</span></button>
+   <button className="s7-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span aria-hidden="true">🛖</span></button>
    <nav className={'s7-nav '+(menuOpen?'is-open':'')} aria-label="Main navigation"><a href="#home" onClick={()=>setMenuOpen(false)}>Home</a><a href="#bots" onClick={()=>setMenuOpen(false)}>Trading bots</a><a href="#christmas" onClick={()=>setMenuOpen(false)}>Christmas offers</a><a href="#support" onClick={()=>setMenuOpen(false)}>Support</a><Link to="/funds" onClick={()=>setMenuOpen(false)}>Funds history</Link>{isAdmin?<Link to="/smart-trader-admin" onClick={()=>setMenuOpen(false)}>Admin centre</Link>:<button type="button" className="s7-nav-owner" onClick={()=>{setOwnerLoginError('');setOwnerLoginOpen(true);setMenuOpen(false);}}>Owner sign in</button>}</nav>
    <a className="s7-header-cta" href="#bots">Explore bots <span>↗</span></a>
   </header>
