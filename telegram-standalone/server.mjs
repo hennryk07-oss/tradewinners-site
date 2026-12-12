@@ -209,7 +209,7 @@ async function handleUpdate(update) {
   const chatId = chat?.id;
   if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return;
   const incomingText = (update.message?.text || "").trim();
-  const incomingCommand = incomingText.split(/\\s+/, 1)[0].split("@")[0].toLowerCase();
+  const incomingCommand = incomingText.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (["/preflight", "/startbot", "/stopbot", "/emergency", "/status"].includes(incomingCommand)) {
     try {
       const forwarded = await forwardControlCommand(update);
