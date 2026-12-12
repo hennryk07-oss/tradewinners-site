@@ -35,7 +35,7 @@ async function sendSettings(token: string, env: TelegramEnv, chatId: number): Pr
  const { strategyId, settings } = await readTelegramPreferences(env, chatId);
  const bot = bots.find((item) => item[1] === strategyId);
  const stake = typeof settings.stake === "number" && Number.isFinite(settings.stake) ? settings.stake : 0.35;
- const market = telegramMarkets.includes(settings.market as typeof telegramMarkets[number]) ? settings.market : "R_100";
+   const market = ((update.message?.text || "").trim().split(/\s+/)[1] || "").toUpperCase();
  await telegramCall(token, "sendMessage", { chat_id: chatId,
   text: `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] ?? "Not selected"}\nStake: $\${stake.toFixed(2)} USD\nMarket: ${market}\n\nChange stake: /stake 1.00\nChange market: /market R_100\n\nAvailable markets: ${telegramMarkets.join(", ")}\n\nThese preferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
  });
@@ -215,18 +215,18 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   }
   else if (command === "/settings") await sendSettings(token, env, chatId as number);
   else if (command === "/stake") {
-   const amountText = (update.message?.text || "").trim().split(/\\s+/)[1] || "";
+   const amountText = (update.message?.text || "").trim().split(/\s+/)[1] || "";
    const amount = Number(amountText);
    if (!amountText || !Number.isFinite(amount) || amount < 0.35 || amount > 1000000) {
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Invalid stake. Enter a USD amount of at least 0.35, for example: /stake 1.00. No trade was placed." });
    } else if (!await updateTelegramPreference(env, chatId as number, "stake", Math.round(amount * 100) / 100)) {
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Choose one of the eight bots from /bots before saving preferences. No trade was placed." });
    } else {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: `Stake preference saved: $\${(Math.round(amount * 100) / 100).toFixed(2)} USD. This does not start trading.` });
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: `Stake preference saved: $${(Math.round(amount * 100) / 100).toFixed(2)} USD. This does not start trading.` });
    }
   }
   else if (command === "/market") {
-   const market = ((update.message?.text || "").trim().split(/\\s+/)[1] || "").toUpperCase();
+   const market = ((update.message?.text || "").trim().split(/\s+/)[1] || "").toUpperCase();
    if (!telegramMarkets.includes(market as typeof telegramMarkets[number])) {
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: `Invalid market. Choose one of: ${telegramMarkets.join(", ")}. No trade was placed.` });
    } else if (!await updateTelegramPreference(env, chatId as number, "market", market)) {
