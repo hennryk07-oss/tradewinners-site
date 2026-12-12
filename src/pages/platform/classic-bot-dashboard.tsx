@@ -358,7 +358,7 @@ export default function ClassicBotDashboard() {
           const executionSignal = createDiffers9ExecutionSignal(digit, epoch);
           if (executionSignal === null) return;
           const barrier = executionSignal.target;
-          const selectedDuration = timingEngineRef.current.selectDuration({ observedRate: processedTick.differs9ObservedProbability, sampleSize: processedTick.sampleSize, currentRunLength: processedTick.currentRunLength });
+          const selectedDuration = 1;
           if (!barrierEngineRef.current.validate(CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_BARRIER)) return;
           setSymbol(market);
           const signalCreatedAt = Date.now();
