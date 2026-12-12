@@ -3,7 +3,7 @@ import { canExecuteDiffers9Purchase, createDiffers9ExecutionSignal, isDiffers9Tr
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 import { ClassicBotMultiMarketScanner, CLASSIC_BOT_MARKETS } from './classic-bot-multi-market-scanner';
 import { ClassicBotRecoveryMarketRotation } from './classic-bot-recovery-market-rotation';
-import { ClassicBotDecisionExecutionEngine, ClassicBotMarketSelectionEngine } from './classic-bot-decision-engine';
+import { ClassicBotDecisionExecutionEngine, ClassicBotMarketSelectionEngine, nextClassicBotEntryDigit } from './classic-bot-decision-engine';
 import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_ENTRY_DIGITS } from '@/trading/classic-bot-contract-policy';
 import { PayoutOptimizationEngine, RiskProtectionEngine, SniperBarrierEngine, TimingEngine, VolatilityIntelligenceEngine } from './classic-bot-digit-engines';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
@@ -365,7 +365,7 @@ export default function ClassicBotDashboard() {
           const price = Number(msg.tick.quote);
           const epoch = Number(msg.tick.epoch);
           if (!timingEngineRef.current.isFresh(epoch)) return;
-          const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch);
+          const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch, entryDigitRef.current);
           if (processedTick) {
             // Feed the central background intelligence without adding a gate to
             // Classic Bot's existing Differs 9 signal or proposal-to-BUY path.
@@ -701,7 +701,7 @@ export default function ClassicBotDashboard() {
               void audio.play().catch(() => { /* Browser audio is optional; settlement is already confirmed. */ });
             } catch { /* Sound must never affect trading or settlement handling. */ }
           }
-          if (result === 'LOST') { consecutiveLossesRef.current += 1; winsTowardEntryRotationRef.current = 0; recoveryModeRef.current = recoveryEnabledRef.current; if (recoveryModeRef.current) localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode', '1'); else localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; winsTowardEntryRotationRef.current += 1; if (winsTowardEntryRotationRef.current >= 2) { const currentIndex = CLASSIC_BOT_ENTRY_DIGITS.indexOf(entryDigitRef.current as 1 | 4 | 7); entryDigitRef.current = CLASSIC_BOT_ENTRY_DIGITS[(currentIndex + 1) % CLASSIC_BOT_ENTRY_DIGITS.length]; winsTowardEntryRotationRef.current = 0; } recoveryModeRef.current = false; localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); martingaleStepRef.current = 0; }
+          if (result === 'LOST') { consecutiveLossesRef.current += 1; winsTowardEntryRotationRef.current = 0; recoveryModeRef.current = recoveryEnabledRef.current; if (recoveryModeRef.current) localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode', '1'); else localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; winsTowardEntryRotationRef.current += 1; if (winsTowardEntryRotationRef.current >= 2) { const currentIndex = CLASSIC_BOT_ENTRY_DIGITS.indexOf(entryDigitRef.current as 1 | 4 | 7); entryDigitRef.current = nextClassicBotEntryDigit(entryDigitRef.current, winsTowardEntryRotationRef.current); winsTowardEntryRotationRef.current = 0; } recoveryModeRef.current = false; localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); martingaleStepRef.current = 0; }
           const riskAllowsNextTrade = riskEngineRef.current.canContinue({ settledTrades: settledRef.current, consecutiveLosses: consecutiveLossesRef.current, sessionNet: sessionNetRef.current, stake: Number(stakeRef.current) });
           if (sessionNetRef.current >= takeProfitRef.current) {
             runningRef.current = false;
@@ -732,7 +732,7 @@ export default function ClassicBotDashboard() {
             setAiPrediction(null);
             pendingTargetRef.current = null;
             setStageSafe('recovering');
-            setStatus('Loss settled. Recovery pause is ON; then selecting Over 2 or Under 8 from recent live tick history.');
+            setStatus('Loss settled. Recovery scan is starting immediately; choosing Over 2 or Under 8 from recent live ticks.');
             if (recoveryTimerRef.current !== null) window.clearTimeout(recoveryTimerRef.current);
             recoveryTimerRef.current = window.setTimeout(() => {
               recoveryTimerRef.current = null;
