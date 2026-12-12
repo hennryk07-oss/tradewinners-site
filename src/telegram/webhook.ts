@@ -75,7 +75,7 @@ async function controlBot(token: string, env: TelegramEnv, chatId: number, actio
   headers: { "content-type": "application/json" },
   body: action === "status" ? undefined : JSON.stringify({ account_id: account.account_id, account_type: account.account_type, ...(selectedStrategy ? { strategy_id: selectedStrategy } : {}) }),
  }));
- const payload = await response.json().catch(() => null) as { state?: { mode?: string; heartbeatCount?: number; note?: string }; mode?: string; heartbeatCount?: number } | null;
+ const payload = await response.json().catch(() => null) as { state?: { mode?: string; heartbeatCount?: number; note?: string; strategyId?: string }; mode?: string; heartbeatCount?: number; strategyId?: string } | null;
  // The Durable Object returns a bare state for GET /status, but wraps POST
  // responses as { state }. Accept both shapes so /status works consistently.
  const state = payload?.state ?? (payload && typeof payload.mode === "string" ? payload : null);
@@ -92,7 +92,7 @@ async function controlBot(token: string, env: TelegramEnv, chatId: number, actio
  const actionText = action === "start"
   ? "The account monitoring controller is active."
   : action === "status" ? "Current controller status:" : action === "emergency-stop" ? "Emergency stop has been applied." : "The controller has been stopped.";
- await telegramCall(token, "sendMessage", { chat_id: chatId, text: `${actionText}\nAccount: ${account.account_id} (DEMO, ${account.currency})\nStatus: ${label}\nHeartbeat checks: ${state.heartbeatCount ?? 0}\n\nIMPORTANT: This controller currently monitors status only. It does NOT execute trades or start an automated strategy.` });
+ await telegramCall(token, "sendMessage", { chat_id: chatId, text: `${actionText}\nAccount: ${account.account_id} (${account.account_type.toUpperCase()}, ${account.currency})\nStrategy: ${state.strategyId || selectedStrategy || 'not selected'}\nStatus: ${label}\nHeartbeat checks: ${state.heartbeatCount ?? 0}\n\nIMPORTANT: This controller currently monitors status only. It does NOT execute trades.` });
 }
 
 export async function telegramWebhook(request: Request, env: TelegramEnv): Promise<Response | null> {
