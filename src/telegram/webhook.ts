@@ -269,6 +269,17 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
  const chat = update.message?.chat ?? update.callback_query?.message?.chat;
  const chatId = chat?.id;
  if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return new Response("OK");
+ // Reply to the common menu command through Telegram's webhook response feature.
+ // This avoids a second outbound Telegram API request on the hot /start path.
+ const incomingCommand = (update.message?.text || "").trim().split(/\\s+/, 1)[0].split("@")[0].toLowerCase();
+ if (incomingCommand === "/start" || incomingCommand === "/bots") {
+  return Response.json({
+   method: "sendMessage",
+   chat_id: chatId,
+   text: "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\\n\\nYour Deriv account can be linked securely. Bot selection does not start a trade.",
+   reply_markup: keyboard,
+  });
+ }
  try {
   if (update.callback_query?.id) {
    await telegramCall(token, "answerCallbackQuery", { callback_query_id: update.callback_query.id });
