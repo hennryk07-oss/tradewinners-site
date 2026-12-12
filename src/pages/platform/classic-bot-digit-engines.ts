@@ -164,6 +164,8 @@ export class ClassicBotDigitEngines {
     this.fetching.seed(items); this.patterns.seed(this.fetching.snapshot());
   }
 
+  recentDigits(count = 80): number[] { return this.fetching.recentDigits(count); }
+
   processTick(quote: number, pipSize: number, epoch: number): ProcessedDigitTick | null {
     const digit = this.recognition.recognize(quote, pipSize);
     if (digit === null) return null;
