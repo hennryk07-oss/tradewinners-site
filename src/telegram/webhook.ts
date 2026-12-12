@@ -221,8 +221,13 @@ async function controlBot(token: string, env: TelegramEnv, chatId: number, actio
 
 export async function telegramWebhook(request: Request, env: TelegramEnv): Promise<Response | null> {
  const url = new URL(request.url);
- const derivCallback = await handleTelegramDerivCallback(request, env);
- if (derivCallback) return derivCallback;
+ // Keep unrelated requests out of the Telegram/OAuth handler. The main Worker
+ // dispatches every request here, so only enter OAuth handling for its callback.
+ if (url.pathname === "/callback") {
+  const derivCallback = await handleTelegramDerivCallback(request, env);
+  if (derivCallback) return derivCallback;
+ }
+ if (url.pathname !== "/api/telegram/webhook" && url.pathname !== "/telegram-setup" && url.pathname !== "/api/telegram/setup") return null;
  const token = env.TELEGRAM_BOT_TOKEN?.trim();
  const secret = env.TELEGRAM_WEBHOOK_SECRET?.trim();
 
