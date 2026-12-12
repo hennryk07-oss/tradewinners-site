@@ -101,6 +101,7 @@ export default function ClassicBotDashboard() {
   const recoveryTimerRef = useRef<number | null>(null);
   const pendingSignalRef = useRef<Differs9ExecutionSignal | ClassicBotRecoverySignal | null>(null);
   const recoveryModeRef = useRef(false);
+  const recoveryContractRef = useRef(false);
   const activeContractTypeRef = useRef<ClassicBotContractType>(CLASSIC_BOT_CONTRACT_TYPE);
   const predictedDigitRef = useRef<number | null>(null);
   const lastEpochRef = useRef<number | null>(null);
@@ -603,6 +604,7 @@ export default function ClassicBotDashboard() {
           pendingMarketRef.current = null;
           sniperTimingRef.current.clear();
           activeContractRef.current = String(id);
+          recoveryContractRef.current = meta.isRecovery === true;
           activeContractTypeRef.current = meta.contractType || CLASSIC_BOT_CONTRACT_TYPE;
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.removeItem(lockKey + ':pending');
@@ -651,6 +653,8 @@ export default function ClassicBotDashboard() {
           const result: Trade['status'] = won ? 'WON' : lost ? 'LOST' : profit >= 0 ? 'WON' : 'LOST';
           void validateBackendContract('outcome', String(contract.underlying || symbolRef.current), Math.floor(Date.now() / 1000), undefined, undefined, { result: String(result), profit }, activeContractTypeRef.current, Number(reportedBarrier ?? pendingTargetRef.current ?? CLASSIC_BOT_BARRIER));
           const id = activeContractRef.current;
+          const wasRecoveryContract = recoveryContractRef.current;
+          recoveryContractRef.current = false;
           activeContractRef.current = null;
           activeContractTypeRef.current = CLASSIC_BOT_CONTRACT_TYPE;
           pendingSignalRef.current = null;
@@ -675,7 +679,7 @@ export default function ClassicBotDashboard() {
               void audio.play().catch(() => { /* Browser audio is optional; settlement is already confirmed. */ });
             } catch { /* Sound must never affect trading or settlement handling. */ }
           }
-          if (result === 'LOST') { consecutiveLossesRef.current += 1; recoveryModeRef.current = recoveryEnabledRef.current; if (recoveryModeRef.current) localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode', '1'); else localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; recoveryModeRef.current = false; localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); martingaleStepRef.current = 0; }
+          if (result === 'LOST') { consecutiveLossesRef.current += 1; recoveryModeRef.current = recoveryEnabledRef.current && !wasRecoveryContract; if (recoveryModeRef.current) localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode', '1'); else localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; recoveryModeRef.current = false; localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); martingaleStepRef.current = 0; }
           const riskAllowsNextTrade = riskEngineRef.current.canContinue({ settledTrades: settledRef.current, consecutiveLosses: consecutiveLossesRef.current, sessionNet: sessionNetRef.current, stake: Number(stakeRef.current) });
           if (sessionNetRef.current >= takeProfitRef.current) {
             runningRef.current = false;
@@ -695,7 +699,7 @@ export default function ClassicBotDashboard() {
             setAiPrediction(null);
             pendingTargetRef.current = null;
             setStatus('Ten settled trades completed. The session limit is reached. Press START to begin a new session.');
-          } else if (runningRef.current && result === 'LOST' && recoveryEnabledRef.current) {
+          } else if (runningRef.current && result === 'LOST' && recoveryEnabledRef.current && !wasRecoveryContract) {
             // Arm recovery immediately on the same subscribed market. The next fresh
             // tick is evaluated once; no delayed timer or multi-market recovery loop.
             recoveryMarketRotationRef.current.start(symbolRef.current, Date.now());
@@ -703,6 +707,13 @@ export default function ClassicBotDashboard() {
             pendingTargetRef.current = null;
             setStageSafe('scanning');
             setStatus('Loss settled. Immediate recovery armed on ' + symbolRef.current + '; waiting for the next fresh tick.');
+          } else if (runningRef.current && wasRecoveryContract && result === 'LOST') {
+            runningRef.current = false;
+            setRunning(false);
+            setAiPrediction(null);
+            pendingTargetRef.current = null;
+            setStageSafe('complete');
+            setStatus('The single immediate recovery trade also lost. Automatic recovery has stopped; review the session before pressing START.');
           } else if (runningRef.current) {
             setAiPrediction(null);
             pendingTargetRef.current = null;
