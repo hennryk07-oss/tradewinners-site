@@ -15,7 +15,7 @@ export function isValidLastDigit(digit: number | null | undefined): digit is num
 
 /** Classic Bot sniper entry filter: only fresh last digits 3 through 9 qualify. */
 export function isOver2TriggerDigit(digit: number | null | undefined): digit is number {
-  return isValidLastDigit(digit) && digit >= 3 && digit <= 9;
+  return isValidLastDigit(digit) && digit === 9;
 }
 
 /** Prefer Deriv's authoritative pip_size; fall back only to cached market-history precision. */
@@ -33,7 +33,7 @@ export function recognizeLastDigit(quote: number, pipSize: number): number | nul
   return isValidLastDigit(digit) ? digit : null;
 }
 
-/** Freeze one fresh trigger while the contract remains permanently DIGITOVER / 2. */
+/** Freeze one fresh trigger while the contract remains permanently DIGITDIFF / 2. */
 export function createOver2ExecutionSignal(digit: number, epoch: number): Over2ExecutionSignal | null {
   if (!isOver2TriggerDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
   return { digit, epoch, contractType: CLASSIC_BOT_CONTRACT_TYPE, target: CLASSIC_BOT_BARRIER };
@@ -91,7 +91,7 @@ export function validateOver2Proposal(input: {
     && (input.balance === null || input.ask <= input.balance);
 }
 
-/** Accept only a confirmed DIGITOVER / barrier 2 purchase. */
+/** Accept only a confirmed DIGITDIFF / barrier 2 purchase. */
 export function isValidOver2BuyConfirmation(input: {
   contractId: number;
   target: number;
