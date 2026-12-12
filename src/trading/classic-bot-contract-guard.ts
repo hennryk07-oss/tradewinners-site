@@ -1,4 +1,4 @@
-import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_RECOVERY_BARRIER, isClassicBotContractAllowed, isClassicBotMarket, type ClassicBotContractType } from './classic-bot-contract-policy';
+import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed, isClassicBotMarket, type ClassicBotContractType } from './classic-bot-contract-policy';
 
 type VerifiedClassicAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string };
 type GuardEnv = { TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): { run(): Promise<unknown> } } } };
