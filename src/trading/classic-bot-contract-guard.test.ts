@@ -38,10 +38,21 @@ describe('Classic Bot backend contract guard', () => {
     expect(verify).toHaveBeenCalled();
   });
 
+  it('accepts only Under 5 and Over 5 as recovery contracts', async () => {
+    const url = new URL('https://seven7platform.site/api/classic-bot/guard');
+    for (const contract_type of ['DIGITUNDER', 'DIGITOVER']) {
+      const response = await classicBotContractGuardApi(makeRequest({ contract_type, barrier: 5 }), makeEnv(), url, verify);
+      expect(response?.status).toBe(200);
+      await expect(response?.json()).resolves.toMatchObject({ accepted: true, contract_type, barrier: 5 });
+    }
+  });
+
   it('rejects DIGITUNDER, every other barrier, and every other contract type', async () => {
     const url = new URL('https://seven7platform.site/api/classic-bot/guard');
     for (const overrides of [
       { contract_type: 'DIGITUNDER', barrier: 9 },
+      { contract_type: 'DIGITUNDER', barrier: 4 },
+      { contract_type: 'DIGITOVER', barrier: 6 },
       { contract_type: 'DIGITDIFF', barrier: 8 },
       { contract_type: 'DIGITDIFF', barrier: 10 },
       { contract_type: 'DIGITMATCH', barrier: 9 },
