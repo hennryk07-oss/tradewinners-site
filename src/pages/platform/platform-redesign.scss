@@ -776,3 +776,54 @@
     text-shadow:none!important;
   }
 }
+
+
+/* Mobile hut menu: give the opened navigation panel a visible purple/indigo
+   surface and high-contrast activity links instead of the inherited white panel. */
+@media (max-width:760px){
+  .s7-home .s7-header .s7-nav.is-open{
+    display:flex!important;
+    padding:12px!important;
+    gap:6px!important;
+    border:1px solid #a78bfa!important;
+    border-radius:16px!important;
+    background:linear-gradient(155deg,#211044 0%,#30206d 48%,#17265f 100%)!important;
+    box-shadow:0 20px 44px #050817b8, inset 0 1px 0 #ffffff26!important;
+    z-index:100!important;
+  }
+  .s7-home .s7-header .s7-nav.is-open a,
+  .s7-home .s7-header .s7-nav.is-open button,
+  .s7-home .s7-header .s7-nav.is-open a:visited{
+    display:flex!important;
+    align-items:center!important;
+    width:100%!important;
+    min-height:48px!important;
+    padding:13px 14px!important;
+    border:1px solid #ffffff20!important;
+    border-radius:10px!important;
+    background:linear-gradient(100deg,#ffffff16,#ffffff0a)!important;
+    color:#fff!important;
+    font-size:14px!important;
+    font-weight:800!important;
+    line-height:1.35!important;
+    text-align:left!important;
+    text-decoration:none!important;
+    opacity:1!important;
+    box-shadow:inset 0 1px 0 #ffffff12!important;
+  }
+  .s7-home .s7-header .s7-nav.is-open a:hover,
+  .s7-home .s7-header .s7-nav.is-open button:hover,
+  .s7-home .s7-header .s7-nav.is-open a:focus-visible,
+  .s7-home .s7-header .s7-nav.is-open button:focus-visible{
+    background:linear-gradient(100deg,#8b5cf6,#4f46e5)!important;
+    border-color:#c4b5fd!important;
+    color:#fff!important;
+    outline:2px solid #c4b5fd!important;
+    outline-offset:1px!important;
+  }
+  .s7-home .s7-header .s7-nav.is-open a:last-child{border-bottom:1px solid #ffffff20!important}
+  .s7-home .s7-header .s7-nav.is-open .s7-nav-owner{
+    cursor:pointer!important;
+    font-family:inherit!important;
+  }
+}
