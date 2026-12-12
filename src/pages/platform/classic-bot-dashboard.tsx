@@ -695,7 +695,7 @@ export default function ClassicBotDashboard() {
             pendingTargetRef.current = null;
             setStatus('Five settled trades completed. The session limit is reached. Press START to begin a new session.');
           } else if (runningRef.current && result === 'LOST' && recoveryEnabledRef.current) {
-            recoveryMarketRotationRef.current.start(symbolRef.current, Date.now());
+            recoveryMarketRotationRef.current.startNext(symbolRef.current, Date.now());
             setAiPrediction(null);
             pendingTargetRef.current = null;
             setStageSafe('recovering');
@@ -790,7 +790,7 @@ export default function ClassicBotDashboard() {
     lastEpochRef.current = null;
     pendingSignalRef.current = null;
     sniperTimingRef.current.clear();
-    if (recoveryModeRef.current) recoveryMarketRotationRef.current.start(symbolRef.current, Date.now());
+    if (recoveryModeRef.current) recoveryMarketRotationRef.current.startNext(symbolRef.current, Date.now());
     runningRef.current = true;
     setRunning(true);
     setStageSafe('scanning');
