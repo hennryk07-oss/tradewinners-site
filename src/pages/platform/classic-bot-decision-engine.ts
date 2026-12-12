@@ -18,8 +18,8 @@ export class ClassicBotDecisionExecutionEngine {
   evaluate(digits: number[], windowSize = 80): RecoveryDecision {
     const safeWindow = Math.max(40, Math.min(200, Math.floor(windowSize)));
     const sample = digits.slice(-safeWindow).filter(isValidLastDigit);
-    const underCount = sample.filter(digit => digit <= 4).length;
-    const overCount = sample.filter(digit => digit >= 6).length;
+    const underCount = sample.filter(digit => digit <= 7).length;
+    const overCount = sample.filter(digit => digit >= 3).length;
     const margin = Math.abs(underCount - overCount);
     if (sample.length < 40) {
       return { contractType: null, sampleSize: sample.length, underCount, overCount, margin, observedShare: null, reason: 'Insufficient fresh observations' };
