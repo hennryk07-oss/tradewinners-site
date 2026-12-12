@@ -130,9 +130,9 @@ export class PayoutOptimizationEngine {
   }
 }
 
-/** Conservative session controls; the dashboard's existing five-trade cap remains in force. */
+/** Conservative session controls; the Classic Bot session is capped at ten settled trades. */
 export class RiskProtectionEngine {
-  readonly maxTradesPerSession = 5;
+  readonly maxTradesPerSession = 10;
   readonly maxConsecutiveLosses = 2;
   canStart(stake: number, balance: number | null): boolean {
     return Number.isFinite(stake) && stake >= 0.01 && (balance === null || stake <= balance);
