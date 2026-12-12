@@ -171,7 +171,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   else if (command === "/status") await controlBot(token, env, chatId as number, "status");
   else if (command === "/selected") {
    const saved = await env.TRADING_DB.prepare("SELECT strategy_id, updated_at FROM telegram_bot_preferences WHERE chat_id = ?")
-    .bind(String(chatId)).first<{strategy_id:string;updated_at:string}>();
+    .bind(String(chatId)).first() as { strategy_id: string; updated_at: string } | null;
    const bot = bots.find((item) => item[1] === saved?.strategy_id);
    await telegramCall(token, "sendMessage", { chat_id: chatId, text: bot
     ? `Saved strategy: ${bot[0]}\\nUpdated: ${saved?.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled yet.`
