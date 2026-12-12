@@ -8,7 +8,7 @@ export function selectClassicBotRecoveryContract(digits: number[]): 'DIGITUNDER'
   const under8Count = sample.filter(digit => digit <= 7).length;
   const over2Count = sample.filter(digit => digit >= 3).length;
   if (under8Count === over2Count) return null;
-  return under8Count < over2Count ? 'DIGITUNDER' : 'DIGITOVER';
+  return under8Count > over2Count ? 'DIGITUNDER' : 'DIGITOVER';
 }
 export function createClassicBotRecoverySignal(digit: number, epoch: number, contractType: 'DIGITUNDER' | 'DIGITOVER'): ClassicBotRecoverySignal | null {
   if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
