@@ -263,6 +263,7 @@ export default function ClassicBotDashboard() {
           metaRef.current.delete(req);
           if (meta?.type === 'proposal') {
             stopActionTimer();
+            if (meta.isRecovery) { pause('Immediate recovery quote was rejected. Recovery stopped safely; no repeated recovery scan.'); return; }
             pendingTargetRef.current = null;
             pendingSignalRef.current = null;
             pendingMarketRef.current = null;
@@ -420,7 +421,7 @@ export default function ClassicBotDashboard() {
           const proposalReq = send(proposalPayload, { type: 'proposal', symbol: market, target: barrier, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit, duration: selectedDuration, isRecovery: recoveryModeRef.current });
           if (proposalReq === null) { pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a two-tick Over 2 / Under 8 quote. No purchase was sent.'); return; }
           stopActionTimer();
-          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; searching all available indices for another suitable signal.'); } }, 2500);
+          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { if (recoveryModeRef.current) { pause('Immediate recovery quote timed out. Recovery stopped safely; no repeated recovery scan.'); return; } pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; searching all available indices for another suitable signal.'); } }, 2500);
         }
         if (msg.msg_type === 'proposal' && meta?.type === 'proposal') {
           metaRef.current.delete(req);
@@ -490,6 +491,7 @@ export default function ClassicBotDashboard() {
             return;
           }
           if (!valid) {
+            if (meta.isRecovery) { pause('Immediate recovery quote failed validation. Recovery stopped safely; no repeated recovery scan.'); return; }
             pendingTargetRef.current = null;
             pendingSignalRef.current = null;
             pendingMarketRef.current = null;
