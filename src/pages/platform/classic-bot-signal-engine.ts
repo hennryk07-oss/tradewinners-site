@@ -1,5 +1,5 @@
 import { extractFinalDigit } from '@/trading/central-tick-intelligence';
-import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
+import { CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
 
 export type Over2ExecutionSignal = {
   digit: number;
