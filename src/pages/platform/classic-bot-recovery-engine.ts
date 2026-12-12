@@ -4,11 +4,10 @@ export type ClassicBotRecoverySignal = { digit: number; epoch: number; contractT
 /** Bounded descriptive selection between Over 2 and Under 8; it is not a prediction. */
 export function selectClassicBotRecoveryContract(digits: number[]): 'DIGITUNDER' | 'DIGITOVER' | null {
   const sample = digits.slice(-80).filter(isValidLastDigit);
-  if (sample.length < 40) return null;
   const under8Count = sample.filter(digit => digit <= 7).length;
   const over2Count = sample.filter(digit => digit >= 3).length;
-  if (under8Count === over2Count) return null;
-  return under8Count > over2Count ? 'DIGITUNDER' : 'DIGITOVER';
+  if (sample.length === 0) return null;
+  return under8Count >= over2Count ? 'DIGITUNDER' : 'DIGITOVER';
 }
 export function createClassicBotRecoverySignal(digit: number, epoch: number, contractType: 'DIGITUNDER' | 'DIGITOVER'): ClassicBotRecoverySignal | null {
   if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
