@@ -206,6 +206,10 @@ export default function ClassicBotDashboard() {
       if (!selected) throw new Error('No authorized ' + accountMode.toUpperCase() + ' Deriv account was found.');
       accountRef.current = selected;
       const lockKey = 'seven7-classic-bot:' + selected.account_id;
+      const savedEntryDigit = Number(localStorage.getItem(lockKey + ':entry-digit'));
+      entryDigitRef.current = CLASSIC_BOT_ENTRY_DIGITS.includes(savedEntryDigit as 1 | 4 | 7) ? savedEntryDigit : 1;
+      const savedEntryWins = Number(localStorage.getItem(lockKey + ':entry-wins'));
+      winsTowardEntryRotationRef.current = Number.isInteger(savedEntryWins) && savedEntryWins >= 0 && savedEntryWins < 2 ? savedEntryWins : 0;
       const pendingPurchase = localStorage.getItem(lockKey + ':pending') === '1';
       const openContractId = localStorage.getItem(lockKey + ':open');
       // Recovery strategy is session state, not a permanent account preference.
@@ -220,7 +224,7 @@ export default function ClassicBotDashboard() {
       if (openContractId) {
         activeContractRef.current = openContractId;
         activeContractTypeRef.current = restoredContractType === 'DIGITUNDER' || restoredContractType === 'DIGITOVER' ? restoredContractType : CLASSIC_BOT_CONTRACT_TYPE;
-        pendingTargetRef.current = restoredBarrier === 5 && activeContractTypeRef.current !== CLASSIC_BOT_CONTRACT_TYPE ? 5 : CLASSIC_BOT_BARRIER;
+        pendingTargetRef.current = activeContractTypeRef.current === 'DIGITUNDER' ? 8 : activeContractTypeRef.current === 'DIGITOVER' ? 2 : [1, 4, 7].includes(restoredBarrier) ? restoredBarrier : CLASSIC_BOT_BARRIER;
       }
       setAccount(selected);
       setCurrency(selected.currency || 'USD');
@@ -701,7 +705,7 @@ export default function ClassicBotDashboard() {
               void audio.play().catch(() => { /* Browser audio is optional; settlement is already confirmed. */ });
             } catch { /* Sound must never affect trading or settlement handling. */ }
           }
-          if (result === 'LOST') { consecutiveLossesRef.current += 1; winsTowardEntryRotationRef.current = 0; recoveryModeRef.current = recoveryEnabledRef.current; if (recoveryModeRef.current) localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode', '1'); else localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; winsTowardEntryRotationRef.current += 1; if (winsTowardEntryRotationRef.current >= 2) { const currentIndex = CLASSIC_BOT_ENTRY_DIGITS.indexOf(entryDigitRef.current as 1 | 4 | 7); entryDigitRef.current = nextClassicBotEntryDigit(entryDigitRef.current, winsTowardEntryRotationRef.current); winsTowardEntryRotationRef.current = 0; } recoveryModeRef.current = false; localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); martingaleStepRef.current = 0; }
+          if (result === 'LOST') { consecutiveLossesRef.current += 1; winsTowardEntryRotationRef.current = 0; localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-wins', '0'); recoveryModeRef.current = recoveryEnabledRef.current; if (recoveryModeRef.current) localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode', '1'); else localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; winsTowardEntryRotationRef.current += 1; if (winsTowardEntryRotationRef.current >= 2) { const currentIndex = CLASSIC_BOT_ENTRY_DIGITS.indexOf(entryDigitRef.current as 1 | 4 | 7); entryDigitRef.current = nextClassicBotEntryDigit(entryDigitRef.current, winsTowardEntryRotationRef.current); winsTowardEntryRotationRef.current = 0; } localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-digit', String(entryDigitRef.current)); localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-wins', String(winsTowardEntryRotationRef.current)); recoveryModeRef.current = false; localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); martingaleStepRef.current = 0; }
           const riskAllowsNextTrade = riskEngineRef.current.canContinue({ settledTrades: settledRef.current, consecutiveLosses: consecutiveLossesRef.current, sessionNet: sessionNetRef.current, stake: Number(stakeRef.current) });
           if (sessionNetRef.current >= takeProfitRef.current) {
             runningRef.current = false;
@@ -820,6 +824,8 @@ export default function ClassicBotDashboard() {
       recoveryModeRef.current = false;
       localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode');
       entryDigitRef.current = 1; winsTowardEntryRotationRef.current = 0;
+      localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-digit', '1');
+      localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-wins', '0');
       recoveryMarketRotationRef.current.start(symbolRef.current, Date.now());
       setStatus('Fresh ten-trade session reset. Entry digit 1 armed; it rotates 1 → 4 → 7 after every two wins. Contracts use 2 ticks.');
     }
