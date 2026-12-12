@@ -1,3 +1,4 @@
+import { extractFinalDigit } from '@/trading/central-tick-intelligence';
 export type SniperDigit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export const SNIPER_MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'] as const;
 export type SniperTick = { digit: SniperDigit; epoch: number; quote: number };
@@ -21,15 +22,10 @@ export type SniperAnalysis = {
 const DIGITS: SniperDigit[] = [0,1,2,3,4,5,6,7,8,9];
 
 export function recognizeLastDigit(quote: number, decimalPlaces: number): SniperDigit {
-  if (!Number.isFinite(quote) || !Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 10) {
-    throw new Error('A valid quote and Deriv decimal precision are required.');
-  }
-  const fixed = quote.toFixed(decimalPlaces);
-  const digit = Number(fixed.replace('.', '').slice(-1));
-  if (!Number.isInteger(digit) || digit < 0 || digit > 9) throw new Error('Could not read the final quote digit.');
+  const digit = extractFinalDigit(quote, decimalPlaces);
+  if (digit === null) throw new Error('A valid quote and Deriv decimal precision are required.');
   return digit as SniperDigit;
 }
-
 export function normalizeSniperTicks(ticks: Array<{digit:number;epoch:number;quote:number}>, maximum = 1200): SniperTick[] {
   if (!Number.isInteger(maximum) || maximum < 1) throw new Error('A positive rolling window is required.');
   // The Python engine requires strictly increasing integer-second epochs.
