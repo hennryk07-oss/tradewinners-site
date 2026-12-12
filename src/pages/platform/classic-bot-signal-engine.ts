@@ -101,8 +101,8 @@ export function isValidOver2BuyConfirmation(input: {
 }): boolean {
   return Number.isSafeInteger(input.contractId)
     && input.contractId > 0
-    && input.target === input.barrier && isOver2TriggerDigit(input.signalDigit, input.target)
-    && isClassicBotContractAllowed(input.contractType, input.barrier ?? CLASSIC_BOT_BARRIER)
+    && input.target === Number(input.barrier ?? input.target) && isOver2TriggerDigit(input.signalDigit, input.target)
+    && isClassicBotContractAllowed(input.contractType, input.barrier ?? input.target)
     && input.hasProposal;
 }
 
