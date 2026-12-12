@@ -1,0 +1,32 @@
+import { ClassicBotRecoveryMarketRotation } from './classic-bot-recovery-market-rotation';
+
+describe('Classic Bot recovery market rotation', () => {
+  it('starts from the last active market and rotates after its time budget', () => {
+    const rotation = new ClassicBotRecoveryMarketRotation(['R_10', 'R_25', 'R_50'], 12_000, 20);
+    expect(rotation.start('R_25', 100_000)).toBe('R_25');
+    expect(rotation.advanceIfExpired(111_999)).toBe(false);
+    expect(rotation.currentMarket).toBe('R_25');
+    expect(rotation.advanceIfExpired(112_000)).toBe(true);
+    expect(rotation.currentMarket).toBe('R_50');
+  });
+
+  it('rotates after the fresh-tick budget even if the time budget has not elapsed', () => {
+    const rotation = new ClassicBotRecoveryMarketRotation(['R_10', 'R_25'], 12_000, 3);
+    rotation.start('R_10', 100_000);
+    expect(rotation.recordFreshTick('R_25', 101_000)).toBe(false);
+    expect(rotation.recordFreshTick('R_10', 101_000)).toBe(false);
+    expect(rotation.recordFreshTick('R_10', 102_000)).toBe(false);
+    expect(rotation.recordFreshTick('R_10', 103_000)).toBe(true);
+    expect(rotation.currentMarket).toBe('R_25');
+  });
+
+  it('cycles across markets and never selects a non-active market tick', () => {
+    const rotation = new ClassicBotRecoveryMarketRotation(['R_10', 'R_25'], 12_000, 1);
+    rotation.start('R_10', 100_000);
+    expect(rotation.recordFreshTick('R_25', 101_000)).toBe(false);
+    expect(rotation.recordFreshTick('R_10', 101_000)).toBe(true);
+    expect(rotation.currentMarket).toBe('R_25');
+    expect(rotation.advanceIfExpired(113_000)).toBe(true);
+    expect(rotation.currentMarket).toBe('R_10');
+  });
+});
