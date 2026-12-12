@@ -59,11 +59,21 @@ async function controlBot(token: string, env: TelegramEnv, chatId: number, actio
   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Your Deriv authorization is missing or expired. Send /account to reconnect." });
   return;
  }
+ let selectedStrategy: string | null = null;
+ if (action === "start") {
+  const saved = await env.TRADING_DB.prepare("SELECT strategy_id FROM telegram_bot_preferences WHERE chat_id = ?")
+   .bind(String(chatId)).first() as { strategy_id: string } | null;
+  selectedStrategy = saved?.strategy_id ?? null;
+  if (!selectedStrategy || !bots.some((item) => item[1] === selectedStrategy)) {
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Choose a bot first with /bots, then use /startbot. No trade has been placed." });
+   return;
+  }
+ }
  const controller = env.BOT_CONTROLLERS.get(env.BOT_CONTROLLERS.idFromName(account.account_id));
  const response = await controller.fetch(new Request(`https://bot-controller/${action}`, {
   method: action === "status" ? "GET" : "POST",
   headers: { "content-type": "application/json" },
-  body: action === "status" ? undefined : JSON.stringify({ account_id: account.account_id }),
+  body: action === "status" ? undefined : JSON.stringify({ account_id: account.account_id, account_type: account.account_type, ...(selectedStrategy ? { strategy_id: selectedStrategy } : {}) }),
  }));
  const payload = await response.json().catch(() => null) as { state?: { mode?: string; heartbeatCount?: number; note?: string }; mode?: string; heartbeatCount?: number } | null;
  // The Durable Object returns a bare state for GET /status, but wraps POST
