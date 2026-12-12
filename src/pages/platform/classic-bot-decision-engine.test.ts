@@ -3,7 +3,7 @@ import { ClassicBotDecisionExecutionEngine, ClassicBotMarketSelectionEngine } fr
 describe('Classic Bot decision and market selection engines', () => {
   const decisions = new ClassicBotDecisionExecutionEngine();
 
-  it('selects Under 5 only when the recent sample is sufficient and separated', () => {
+  it('selects Under 8 immediately from the recent sample', () => {
     const result = decisions.evaluate([...Array(45).fill(2), ...Array(35).fill(8)]);
     expect(result.contractType).toBe('DIGITUNDER');
     expect(result.sampleSize).toBe(80);
@@ -15,9 +15,9 @@ describe('Classic Bot decision and market selection engines', () => {
     expect(result.contractType).toBe('DIGITOVER');
   });
 
-  it('rejects insufficient or nearly balanced samples instead of forcing a trade', () => {
-    expect(decisions.evaluate([1, 2, 3, 4]).contractType).toBeNull();
-    expect(decisions.evaluate([...Array(40).fill(2), ...Array(40).fill(8)]).contractType).toBeNull();
+  it('uses Under 8 as the deterministic tie-break and accepts a short available sample', () => {
+    expect(decisions.evaluate([1, 2, 3, 4]).contractType).toBe('DIGITUNDER');
+    expect(decisions.evaluate([...Array(40).fill(2), ...Array(40).fill(8)]).contractType).toBe('DIGITUNDER');
   });
 
   it('chooses the strongest eligible available market and excludes the losing market', () => {
@@ -30,10 +30,10 @@ describe('Classic Bot decision and market selection engines', () => {
     expect(selected).toBe('R_10');
   });
 
-  it('returns null when no market has a qualified decision', () => {
+  it('selects an available market without waiting for a qualification threshold', () => {
     const selector = new ClassicBotMarketSelectionEngine();
     expect(selector.selectBestMarket([
       { symbol: 'R_10', available: true, digits: [...Array(40).fill(2), ...Array(40).fill(8)] },
-    ])).toBeNull();
+    ])).toBe('R_10');
   });
 });

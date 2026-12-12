@@ -21,13 +21,10 @@ export class ClassicBotDecisionExecutionEngine {
     const underCount = sample.filter(digit => digit <= 7).length;
     const overCount = sample.filter(digit => digit >= 3).length;
     const margin = Math.abs(underCount - overCount);
-    if (sample.length < 40) {
+    if (sample.length < 1) {
       return { contractType: null, sampleSize: sample.length, underCount, overCount, margin, observedShare: null, reason: 'Insufficient fresh observations' };
     }
-    if (margin < 3) {
-      return { contractType: null, sampleSize: sample.length, underCount, overCount, margin, observedShare: null, reason: 'No clear frequency separation' };
-    }
-    const contractType = underCount > overCount ? 'DIGITUNDER' : 'DIGITOVER';
+    const contractType = underCount >= overCount ? 'DIGITUNDER' : 'DIGITOVER';
     return {
       contractType,
       sampleSize: sample.length,
@@ -35,7 +32,7 @@ export class ClassicBotDecisionExecutionEngine {
       overCount,
       margin,
       observedShare: Math.max(underCount, overCount) / sample.length,
-      reason: 'Selected from recent observed frequency',
+      reason: 'Selected immediately from the latest available observed frequency; not a prediction',
     };
   }
 }
