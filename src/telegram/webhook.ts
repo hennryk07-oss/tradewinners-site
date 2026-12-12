@@ -3,6 +3,8 @@ export interface TelegramEnv {
  TELEGRAM_BOT_TOKEN?: string;
  TELEGRAM_WEBHOOK_SECRET?: string;
  SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string;
+ TRADEWINNERS_ENGINE_API_KEY?: string;
+ PYTHON_ENGINE?: { fetch(request: Request): Promise<Response> };
  TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): any; first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> } };
  BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
 }
