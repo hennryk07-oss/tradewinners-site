@@ -736,3 +736,32 @@
   outline:none;
 }
 .s7-home .s7-menu-toggle:active{transform:scale(.96)}
+
+
+/* Final mobile menu contrast override: purple/indigo surface, white three-line glyph. */
+@media (max-width:760px){
+  .s7-home .s7-header .s7-menu-toggle{
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    border:1px solid #a78bfa!important;
+    border-radius:10px!important;
+    background:linear-gradient(135deg,#9333ea 0%,#6d28d9 45%,#3730a3 100%)!important;
+    color:#fff!important;
+    box-shadow:0 7px 20px #4c1d9555,inset 0 1px 0 #ffffff55!important;
+  }
+  .s7-home .s7-header .s7-menu-toggle span{
+    display:block!important;
+    width:auto!important;
+    height:auto!important;
+    background:transparent!important;
+    color:#fff!important;
+    font:900 25px/1 Arial,sans-serif!important;
+    text-shadow:0 1px 5px #1e1b4b88!important;
+  }
+  .s7-home .s7-header .s7-menu-toggle:focus-visible{
+    outline:3px solid #c4b5fd!important;
+    outline-offset:3px!important;
+  }
+  .s7-home .s7-header .s7-menu-toggle:active{transform:scale(.96)}
+}
