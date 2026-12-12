@@ -7,7 +7,7 @@ import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registr
 import './even-odd-dashboard.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
-const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 const initialSnapshot: StrategyBotSnapshot = {
   active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD', selectedContractType: null,
   phase: 'OFFLINE', sampleCount: 0, latestDigit: null, latestParity: null, eligibleMarkets: 0, selectedMarket: null, openContractId: null,
