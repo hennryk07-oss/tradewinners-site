@@ -30,10 +30,6 @@
       {
         "name": "ODD_MASTER_WORKERS",
         "class_name": "OddMasterBackgroundWorker"
-      },
-      {
-        "name": "RAISE_FALL_TICK_ENGINE",
-        "class_name": "RaiseFallLiveTickEngine"
       }
     ]
   },
@@ -48,12 +44,6 @@
       "tag": "v2-odd-master-background-worker",
       "new_sqlite_classes": [
         "OddMasterBackgroundWorker"
-      ]
-    },
-    {
-      "tag": "v3-raise-fall-live-tick-engine",
-      "new_sqlite_classes": [
-        "RaiseFallLiveTickEngine"
       ]
     }
   ],
