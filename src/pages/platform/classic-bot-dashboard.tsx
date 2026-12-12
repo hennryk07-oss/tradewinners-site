@@ -200,6 +200,7 @@ export default function ClassicBotDashboard() {
       accountRef.current = selected;
       const lockKey = 'seven7-classic-bot:' + selected.account_id;
       const pendingPurchase = localStorage.getItem(lockKey + ':pending') === '1';
+      recoveryModeRef.current = localStorage.getItem(lockKey + ':recovery-mode') === '1';
       const openContractId = localStorage.getItem(lockKey + ':open');
       const restoredContractType = localStorage.getItem(lockKey + ':contract-type');
       const restoredBarrier = Number(localStorage.getItem(lockKey + ':barrier'));
@@ -660,7 +661,7 @@ export default function ClassicBotDashboard() {
               void audio.play().catch(() => { /* Browser audio is optional; settlement is already confirmed. */ });
             } catch { /* Sound must never affect trading or settlement handling. */ }
           }
-          if (result === 'LOST') { consecutiveLossesRef.current += 1; recoveryModeRef.current = recoveryEnabledRef.current; if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; recoveryModeRef.current = false; martingaleStepRef.current = 0; }
+          if (result === 'LOST') { consecutiveLossesRef.current += 1; recoveryModeRef.current = recoveryEnabledRef.current; if (recoveryModeRef.current) localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode', '1'); else localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; recoveryModeRef.current = false; localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); martingaleStepRef.current = 0; }
           const riskAllowsNextTrade = riskEngineRef.current.canContinue({ settledTrades: settledRef.current, consecutiveLosses: consecutiveLossesRef.current, sessionNet: sessionNetRef.current, stake: Number(stakeRef.current) });
           if (sessionNetRef.current >= takeProfitRef.current) {
             runningRef.current = false;
@@ -768,6 +769,7 @@ export default function ClassicBotDashboard() {
       setError('');
       consecutiveLossesRef.current = 0;
       recoveryModeRef.current = false;
+      localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode');
       setStatus('Fresh session reset. Classic Bot is armed and searching for a strong Digit Differs 9 opportunity.');
     }
     if (!Number.isFinite(Number(takeProfit)) || Number(takeProfit) <= 0) { setStatus('Enter a take-profit target greater than zero.'); return; }
