@@ -174,7 +174,7 @@ async function finishDerivCallback(url) {
     const expires = new Date(Date.now() + Math.max(60, Math.min(tokenPayload.expires_in, 86400)) * 1000).toISOString();
     await d1("DELETE FROM telegram_deriv_accounts WHERE chat_id = ?", [pending.chat_id]);
     for (const account of accounts) {
-      await d1("INSERT INTO telegram_deriv_accounts (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at) VALUES (?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      await d1("INSERT INTO telegram_deriv_accounts (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at) VALUES (?,?,?,?,NULLIF(?, ''),?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
         [pending.chat_id, account.account_id, account.account_type, account.currency, typeof account.balance === "number" ? account.balance : null, encryptedToken.ciphertext, encryptedToken.iv, expires]);
     }
     const rows = accounts.map(a => [{ text: `${a.account_type.toUpperCase()} · ${a.account_id} · ${a.currency}`, callback_data: `account:${a.account_id}` }]);
@@ -206,7 +206,7 @@ async function handleUpdate(update) {
         await reply(chatId, "That account choice is invalid or expired. Send /account to reconnect.");
         return;
       }
-      await d1("INSERT INTO telegram_deriv_links (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at) VALUES (?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(chat_id) DO UPDATE SET account_id=excluded.account_id,account_type=excluded.account_type,currency=excluded.currency,balance=excluded.balance,token_ciphertext=excluded.token_ciphertext,token_iv=excluded.token_iv,expires_at=excluded.expires_at,updated_at=excluded.updated_at",
+      await d1("INSERT INTO telegram_deriv_links (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at) VALUES (?,?,?,?,NULLIF(?, ''),?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(chat_id) DO UPDATE SET account_id=excluded.account_id,account_type=excluded.account_type,currency=excluded.currency,balance=excluded.balance,token_ciphertext=excluded.token_ciphertext,token_iv=excluded.token_iv,expires_at=excluded.expires_at,updated_at=excluded.updated_at",
         [String(chatId), row.account_id, row.account_type, row.currency, row.balance, row.token_ciphertext, row.token_iv, row.expires_at]);
       await reply(chatId, `Selected Deriv account: ${row.account_id} (${String(row.account_type).toUpperCase()}, ${row.currency}).\n\nThis selection does not start a bot or place trades.`);
     } else if (data === "settings") await settings(chatId);
