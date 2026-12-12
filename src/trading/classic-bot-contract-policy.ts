@@ -3,7 +3,7 @@ export const CLASSIC_BOT_BARRIER = 1 as const;
 export const CLASSIC_BOT_ENTRY_DIGITS = [1, 4, 7] as const;
 export const CLASSIC_BOT_WINNING_DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 export const CLASSIC_BOT_LOSING_DIGITS = [9] as const;
-export const CLASSIC_BOT_RECOVERY_BARRIER = 5 as const;
+export const CLASSIC_BOT_RECOVERY_BARRIER = 8 as const;
 export type ClassicBotContractType = 'DIGITDIFF' | 'DIGITUNDER' | 'DIGITOVER';
 export const CLASSIC_BOT_MARKETS = [
   'R_10', 'R_25', 'R_50', 'R_75', 'R_100',
