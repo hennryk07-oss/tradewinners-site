@@ -1,4 +1,4 @@
-import { createTelegramDerivAuthorization, handleTelegramDerivCallback, telegramDerivAccountStatus, telegramDerivControlAccount, telegramDerivSelectAccount } from "./deriv-link";
+import { createTelegramDerivAuthorization, handleTelegramDerivCallback, telegramDerivAccountStatus, telegramDerivControlAccount, telegramDerivExecutionCredentials, telegramDerivSelectAccount } from "./deriv-link";
 export interface TelegramEnv {
  TELEGRAM_BOT_TOKEN?: string;
  TELEGRAM_WEBHOOK_SECRET?: string;
@@ -77,6 +77,67 @@ async function sendAccount(token: string, env: TelegramEnv, chatId: number, orig
   }
  }
  await telegramCall(token, "sendMessage", { chat_id: chatId, text: status, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) });
+}
+
+async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: number): Promise<void> {
+ const saved = await readTelegramPreferences(env, chatId);
+ const bot = bots.find((item) => item[1] === saved.strategyId);
+ if (!bot) {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Choose a bot first with /bots. No trade was placed." });
+  return;
+ }
+ const credentials = await telegramDerivExecutionCredentials(env, chatId);
+ if (!credentials) {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Deriv authorization is missing or expired. Send /account to reconnect. No trade was placed." });
+  return;
+ }
+ if (credentials.account_type !== "demo") {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "The first Telegram execution-connection test is DEMO-only. Select a DEMO account with /account before continuing. No trade was placed." });
+  return;
+ }
+ if (bot[1] !== "hybrid-ai") {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: `${bot[0]} is selected. Its website strategy still needs to be mapped and validated before preflight is enabled. No trade was placed.` });
+  return;
+ }
+ const stake = typeof saved.settings.stake === "number" ? saved.settings.stake : 0.35;
+ const market = typeof saved.settings.market === "string" ? saved.settings.market : "R_100";
+ if (!Number.isFinite(stake) || stake < 0.35 || stake > 1000 || !telegramMarkets.includes(market as typeof telegramMarkets[number])) {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Saved stake or market is outside the current Python engine preflight limits. Set a valid stake (0.35–1000 USD) and supported market. No trade was placed." });
+  return;
+ }
+ if (!env.PYTHON_ENGINE || !env.TRADEWINNERS_ENGINE_API_KEY?.trim()) {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "The Python execution service or its API key is not configured. No trade was placed." });
+  return;
+ }
+ try {
+  const response = await env.PYTHON_ENGINE.fetch(new Request("https://python-engine.internal/v1/deriv/preflight/demo", {
+   method: "POST",
+   headers: { "content-type": "application/json", "authorization": `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY.trim()}` },
+   body: JSON.stringify({
+    access_token: credentials.access_token, account_id: credentials.account_id,
+    symbol: market, contract_type: "DIGITUNDER", stake,
+    duration: 1, duration_unit: "t", barrier: 7,
+   }),
+   signal: AbortSignal.timeout(22000),
+  }));
+  const raw = await response.text();
+  if (raw.length > 20000) throw new Error("The Python engine returned an oversized response.");
+  let result: Record<string, unknown>;
+  try { result = JSON.parse(raw) as Record<string, unknown>; }
+  catch { throw new Error("The Python engine returned an invalid response."); }
+  if (!response.ok) {
+   const detail = typeof result.detail === "string" ? result.detail : "The account or proposal check failed.";
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: `DEMO preflight failed: ${detail} No trade was placed.` });
+   return;
+  }
+  const proposal = result.proposal && typeof result.proposal === "object" ? result.proposal as Record<string, unknown> : {};
+  const risk = result.risk && typeof result.risk === "object" ? result.risk as Record<string, unknown> : {};
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text:
+   `DEMO connection preflight passed.\nBot: Hybrid AI\nStrategy check: Under 7 (barrier 7); entry-confirmation digit 9 still needs live-tick runner integration.\nAccount: ${credentials.account_id} (DEMO, ${credentials.currency})\nMarket: ${market}\nStake: ${stake.toFixed(2)} USD\nProposal price: ${typeof proposal.ask_price === "number" ? proposal.ask_price : "not returned"}\nRisk decision: ${typeof risk.decision === "string" ? risk.decision : "not returned"}\n\nThis is a connection and risk preflight only. It does NOT buy a contract or start automated trading.`
+  });
+ } catch {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "DEMO preflight could not reach the Python trading engine. No trade was placed; retry after the engine connection is restored." });
+ }
 }
 
 async function controlBot(token: string, env: TelegramEnv, chatId: number, action: "start" | "stop" | "emergency-stop" | "status"): Promise<void> {
@@ -191,7 +252,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
      });
     }
    } else if (data === "help") {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to link Deriv, /startbot and /stopbot for controller monitoring, /status to check it, and /emergency to latch the stop. Controller monitoring does not execute trades." });
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to link Deriv, /preflight to check the DEMO engine connection without buying, /startbot and /stopbot for controller monitoring, /status to check it, and /emergency to latch the stop. Preflight and controller monitoring do not execute trades." });
    } else if (data === "settings") {
     await sendSettings(token, env, chatId as number);
    }
@@ -199,8 +260,9 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   }
   const command = (update.message?.text || "").trim().split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (command === "/start" || command === "/bots") await sendMenu(token, chatId as number);
-  else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /account to securely link your Deriv account, and /settings for preferences. Never send your Deriv password or API token in chat." });
+  else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /account to securely link your Deriv account, /settings for preferences, and /preflight to check the DEMO engine connection without buying. Never send your Deriv password or API token in chat." });
   else if (command === "/account") await sendAccount(token, env, chatId as number, url.origin);
+  else if (command === "/preflight") await preflightSelectedBot(token, env, chatId as number);
   else if (command === "/startbot") await controlBot(token, env, chatId as number, "start");
   else if (command === "/stopbot") await controlBot(token, env, chatId as number, "stop");
   else if (command === "/emergency") await controlBot(token, env, chatId as number, "emergency-stop");
