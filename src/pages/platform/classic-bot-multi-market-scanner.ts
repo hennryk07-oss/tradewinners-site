@@ -54,12 +54,12 @@ export class ClassicBotMultiMarketScanner {
     state.latestEpoch = latest.epoch;
   }
 
-  processTick(symbol: string, quote: number, tickPipSize: unknown, epoch: number): ProcessedDigitTick | null {
+  processTick(symbol: string, quote: number, tickPipSize: unknown, epoch: number, entryDigit = 1): ProcessedDigitTick | null {
     const state = this.ensure(symbol);
     const pip = resolveTickPipSize(tickPipSize, state.pipSize);
     if (pip === null) return null;
     state.pipSize = pip;
-    const processed = state.engines.processTick(quote, pip, epoch);
+    const processed = state.engines.processTick(quote, pip, epoch, entryDigit);
     if (!processed?.fresh) return null;
     state.latestDigit = processed.digit;
     state.latestEpoch = processed.epoch;
