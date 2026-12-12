@@ -6,7 +6,7 @@ export interface TelegramEnv {
  TRADEWINNERS_ENGINE_API_KEY?: string;
  PYTHON_RISK_ENGINE_URL?: string;
  PYTHON_ENGINE?: { fetch(request: Request): Promise<Response> };
- TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): any; first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> } };
+ TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): { first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> } } };
  BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
 }
 type TelegramUpdate = {
