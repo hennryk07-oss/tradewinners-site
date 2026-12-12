@@ -27,6 +27,15 @@ export class ClassicBotRecoveryMarketRotation {
     return this.currentMarket;
   }
 
+  /** Begin with the next index after the one that just produced a loss. */
+  startNext(previousMarket?: string, now = Date.now()): string {
+    const previousIndex = previousMarket ? this.markets.indexOf(previousMarket) : -1;
+    this.index = previousIndex >= 0 ? (previousIndex + 1) % this.markets.length : 0;
+    this.ticksOnMarket = 0;
+    this.startedAt = now;
+    return this.currentMarket;
+  }
+
   get currentMarket(): string {
     return this.markets[this.index];
   }
