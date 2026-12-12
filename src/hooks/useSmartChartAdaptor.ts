@@ -121,9 +121,10 @@ export const useSmartChartAdaptor = (): UseSmartChartAdaptorReturn => {
             if (adapterInitialized) return;
 
             try {
-                if (!chart_api.api) {
-                    await chart_api.init();
-                }
+                // Always wait for the shared chart socket handshake. The main
+                // dashboard may have created chart_api already while its WebSocket
+                // is still CONNECTING (or has since closed).
+                await ensureChartSocketReady();
 
                 if (cancelled || !isMountedRef.current || !chart_api.api) return;
 
