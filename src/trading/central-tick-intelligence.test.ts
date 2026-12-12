@@ -1,4 +1,4 @@
-import { CentralTickDataStore } from './central-tick-intelligence';
+import { CentralTickDataStore, extractFinalDigit } from './central-tick-intelligence';
 
 const tick = (epoch: number, quote: number, digit: number) => ({ epoch, quote, digit });
 
@@ -44,5 +44,21 @@ describe('CentralTickDataStore', () => {
         expect(store.latest('R_10')?.digit).toBe(1);
         store.clear('R_10');
         expect(store.history('R_10')).toEqual([]);
+    });
+});
+
+
+describe('central Deriv final-digit extraction', () => {
+    it('preserves zero padding and uses the supplied decimal precision', () => {
+        expect(extractFinalDigit(9712.4, 2)).toBe(0);
+        expect(extractFinalDigit(9712.41, 2)).toBe(1);
+        expect(extractFinalDigit(9712.4, 3)).toBe(0);
+        expect(extractFinalDigit(987, 0)).toBe(7);
+    });
+
+    it('fails closed for invalid quote precision', () => {
+        expect(extractFinalDigit(Number.NaN, 2)).toBeNull();
+        expect(extractFinalDigit(1.23, -1)).toBeNull();
+        expect(extractFinalDigit(1.23, 11)).toBeNull();
     });
 });
