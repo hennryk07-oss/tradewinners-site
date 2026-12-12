@@ -107,3 +107,13 @@ export function isValidOver2BuyConfirmation(input: {
     && isClassicBotContractAllowed(input.contractType, input.barrier ?? CLASSIC_BOT_BARRIER)
     && input.hasProposal;
 }
+
+// Differs 9 public names used by the dashboard; legacy exports remain for compatibility.
+export {
+  isOver2TriggerDigit as isDiffers9TriggerDigit,
+  createOver2ExecutionSignal as createDiffers9ExecutionSignal,
+  canExecuteOver2Purchase as canExecuteDiffers9Purchase,
+  validateOver2Proposal as validateDiffers9Proposal,
+  isValidOver2BuyConfirmation as isValidDiffers9BuyConfirmation,
+};
+export type Differs9ExecutionSignal = Over2ExecutionSignal;
