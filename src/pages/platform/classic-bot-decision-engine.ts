@@ -18,16 +18,18 @@ export class ClassicBotDecisionExecutionEngine {
   evaluate(digits: number[], windowSize = 80): RecoveryDecision {
     const safeWindow = Math.max(40, Math.min(200, Math.floor(windowSize)));
     const sample = digits.slice(-safeWindow).filter(isValidLastDigit);
-    const underCount = sample.filter(digit => digit <= 4).length;
-    const overCount = sample.filter(digit => digit >= 6).length;
-    const margin = Math.abs(underCount - overCount);
+    const lowTail = sample.filter(digit => digit <= 2).length;
+    const highTail = sample.filter(digit => digit >= 8).length;
+    const underCount = lowTail;
+    const overCount = highTail;
+    const margin = Math.abs(lowTail - highTail);
     if (sample.length < 40) {
       return { contractType: null, sampleSize: sample.length, underCount, overCount, margin, observedShare: null, reason: 'Insufficient fresh observations' };
     }
     if (margin < 3) {
       return { contractType: null, sampleSize: sample.length, underCount, overCount, margin, observedShare: null, reason: 'No clear frequency separation' };
     }
-    const contractType = underCount > overCount ? 'DIGITUNDER' : 'DIGITOVER';
+    const contractType = lowTail < highTail ? 'DIGITOVER' : 'DIGITUNDER';
     return {
       contractType,
       sampleSize: sample.length,
@@ -35,7 +37,7 @@ export class ClassicBotDecisionExecutionEngine {
       overCount,
       margin,
       observedShare: Math.max(underCount, overCount) / sample.length,
-      reason: 'Selected from recent observed frequency',
+      reason: 'Selected Over 2 or Under 8 from recent tail frequency',
     };
   }
 }
