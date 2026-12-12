@@ -71,6 +71,10 @@ export class ClassicBotMultiMarketScanner {
     return { digit: state.latestDigit, epoch: state.latestEpoch, pipSize: state.pipSize };
   }
 
+  recentDigits(symbol: string, count = 80): number[] {
+    return this.ensure(symbol).engines.recentDigits(count);
+  }
+
   resetMarket(symbol: string): void {
     const state = this.ensure(symbol);
     state.engines.reset();
