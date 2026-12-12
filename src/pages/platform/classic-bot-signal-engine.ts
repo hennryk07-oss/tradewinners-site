@@ -1,3 +1,4 @@
+import { extractFinalDigit } from '@/trading/central-tick-intelligence';
 import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
 
 export type Over2ExecutionSignal = {
@@ -28,8 +29,7 @@ export function resolveTickPipSize(tickPipSize: unknown, historyPipSize: number 
 
 /** Derive the final displayed quote digit using Deriv's market precision. */
 export function recognizeLastDigit(quote: number, pipSize: number): number | null {
-  if (!Number.isFinite(quote) || !Number.isInteger(pipSize) || pipSize < 0 || pipSize > 10) return null;
-  const digit = Number(quote.toFixed(pipSize).replace('.', '').slice(-1));
+  const digit = extractFinalDigit(quote, pipSize);
   return isValidLastDigit(digit) ? digit : null;
 }
 
