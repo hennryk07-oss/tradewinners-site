@@ -49,7 +49,7 @@ export function evaluateTelegramStrategy(
   }
 
   if (id === 'spin-bot') {
-    return { status: 'manual_only', reason: 'Spin Bot requires the user's explicit prediction and manual spin action.' };
+    return { status: 'manual_only', reason: 'Spin Bot requires an explicit prediction and manual spin action.' };
   }
   if (id === 'hybrid-ai' && tick.digit === 9) {
     return { status: 'signal', strategyId: id, contractType: 'DIGITUNDER', barrier: 7, duration: 1, durationUnit: 't', triggerDigit: 9, rationale: 'Fresh live entry digit 9 confirmed; execute the verified Under 7 contract.' };
