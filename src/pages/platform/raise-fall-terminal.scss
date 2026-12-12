@@ -46,3 +46,22 @@
 .s7rf-chart-signal.negative{border-color:#ff596b}.s7rf-chart-signal.negative b{color:#ff7182}
 .s7rf-chart-signal span{font-size:10px;color:#eaf3fc}.s7rf-chart-signal small{font-size:9px;line-height:1.5;color:#9db4c7}
 @media(max-width:560px){.s7rf-chart-signal{right:8px;bottom:8px;max-width:54%;padding:7px 8px}.s7rf-chart-signal b{font-size:10px}.s7rf-chart-signal span,.s7rf-chart-signal small{font-size:8px}}
+
+
+/* Sarah uses the official Deriv SmartChart; indicator panels are computed from live Deriv OHLC. */
+.s7rf-real-chart-wrap{position:relative;min-width:0;background:#071827}
+.s7rf-real-chart{height:590px;min-height:420px;overflow:hidden;border:1px solid #203b52;border-radius:10px;background:#071827}
+.s7rf-real-chart>div{height:100%}
+.s7rf-chart-loading{min-height:420px;display:grid;place-items:center;color:#9bb2c7;background:#081a2a;border:1px solid #203b52;border-radius:10px;font-size:12px}
+.s7rf-real-signal{position:absolute;top:14px;right:14px;z-index:4;display:grid;gap:4px;padding:10px 13px;border:1px solid #3a5268;border-radius:9px;background:rgba(6,22,36,.94);box-shadow:0 8px 24px #0006}
+.s7rf-real-signal b{font:900 12px Manrope}.s7rf-real-signal span{font-size:10px;color:#d5e4ef}
+.s7rf-real-signal.positive{border-color:#18c99a;color:#2de0ad}.s7rf-real-signal.negative{border-color:#ff596b;color:#ff7182}
+.s7rf-indicators{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.s7rf-indicator{display:grid;gap:6px;min-width:0;padding:12px;border:1px solid #29465d;border-radius:9px;background:#0a1d30}
+.s7rf-indicator small{color:#8da9be;font-size:9px;font-weight:900;letter-spacing:.1em}
+.s7rf-indicator b{font:800 17px Manrope;color:#f0f7ff;overflow-wrap:anywhere}
+.s7rf-indicator span{font-size:10px;color:#9eb3c5}.s7rf-indicator span.positive{color:#2bd9a6}.s7rf-indicator span.negative{color:#ff7182}
+.s7rf-indicator-track{height:4px;position:relative;overflow:hidden;border-radius:5px;background:#1d3448}
+.s7rf-indicator-track i{display:block;height:100%;min-width:2px;border-radius:5px;background:#22c99b}
+.s7rf-status{white-space:normal}
+@media(max-width:700px){.s7rf-real-chart{height:470px;min-height:380px}.s7rf-indicators{grid-template-columns:1fr}.s7rf-real-signal{top:8px;right:8px;padding:7px 9px}}
