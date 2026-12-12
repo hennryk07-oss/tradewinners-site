@@ -20,13 +20,13 @@ describe('Classic Bot rotating Digit Differs entry pipeline', () => {
     expect(recognizeLastDigit(123.45, -1)).toBeNull();
   });
 
-  it('locks only DIGITDIFF with barrier 9; rejects DIGITUNDER and every other barrier', () => {
+  it('allows only DIGITDIFF barriers 1/4/7 and recovery barriers Under 8 / Over 2', () => {
     expect([1,4,7].every(barrier => isClassicBotContractAllowed('DIGITDIFF', barrier))).toBe(true);
     expect(isClassicBotContractAllowed('DIGITUNDER', 8)).toBe(true);
     expect(isClassicBotContractAllowed('DIGITOVER', 2)).toBe(true);
     expect(isClassicBotContractAllowed('DIGITUNDER', 2)).toBe(false);
     expect(isClassicBotContractAllowed('DIGITOVER', 5)).toBe(false);
-    for (const barrier of [0, 2, 3, 4, 5, 6, 8, 9, '3', '09', '9.0', 9.01, null, undefined]) {
+    for (const barrier of [0, 2, 3, 5, 6, 8, 9, '3', '09', '9.0', 9.01, null, undefined]) {
       expect(isClassicBotContractAllowed('DIGITDIFF', barrier)).toBe(false);
     }
     expect(isClassicBotContractAllowed('DIGITMATCH', 2)).toBe(false);
