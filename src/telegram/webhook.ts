@@ -144,10 +144,16 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: selected ? `Selected Deriv account: ${selected.account_id} (${selected.account_type.toUpperCase()}, ${selected.currency}).\n\nThis selection does not start a bot or place trades. Use /status to inspect the controller.` : "That account choice is invalid or expired. Send /account to reconnect and choose again." });
    } else if (data.startsWith("bot:")) {
     const bot = bots.find((item) => item[1] === data.slice(4));
-    if (bot) await telegramCall(token, "sendMessage", {
-     chat_id: chatId,
-     text: `${bot[0]} selected. Link your Deriv account with /account before using account features. No trade has been placed.`,
-    });
+    if (bot) {
+     await env.TRADING_DB.prepare(`INSERT INTO telegram_bot_preferences (chat_id, strategy_id, settings_json, updated_at)
+      VALUES (?, ?, '{}', strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+      ON CONFLICT(chat_id) DO UPDATE SET strategy_id=excluded.strategy_id, updated_at=excluded.updated_at`)
+      .bind(String(chatId), bot[1]).run();
+     await telegramCall(token, "sendMessage", {
+      chat_id: chatId,
+      text: `${bot[0]} selected and saved. This records your preferred strategy; it does not start trading. Use /selected to check it. Link your Deriv account with /account when ready.`,
+     });
+    }
    } else if (data === "help") {
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to link Deriv, /startbot and /stopbot for controller monitoring, /status to check it, and /emergency to latch the stop. Controller monitoring does not execute trades." });
    } else if (data === "settings") {
@@ -163,6 +169,14 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   else if (command === "/stopbot") await controlBot(token, env, chatId as number, "stop");
   else if (command === "/emergency") await controlBot(token, env, chatId as number, "emergency-stop");
   else if (command === "/status") await controlBot(token, env, chatId as number, "status");
+  else if (command === "/selected") {
+   const saved = await env.TRADING_DB.prepare("SELECT strategy_id, updated_at FROM telegram_bot_preferences WHERE chat_id = ?")
+    .bind(String(chatId)).first<{strategy_id:string;updated_at:string}>();
+   const bot = bots.find((item) => item[1] === saved?.strategy_id);
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: bot
+    ? `Saved strategy: ${bot[0]}\\nUpdated: ${saved?.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled yet.`
+    : "No strategy selected yet. Use /bots to choose one." });
+  }
   else if (command === "/settings") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be available in a later update. No trades are placed by this command." });
   else await sendMenu(token, chatId as number);
   return new Response("OK");
