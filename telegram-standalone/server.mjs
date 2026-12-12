@@ -53,7 +53,7 @@ async function d1(sql, params = []) {
   const response = await fetch(D1_URL, {
     method: "POST",
     headers: { authorization: `Bearer ${CF_API_TOKEN}`, "content-type": "application/json" },
-    body: JSON.stringify({ sql, params }),
+    body: JSON.stringify({ sql, params: params.map(value => value == null ? "" : String(value)) }),
     signal: AbortSignal.timeout(12000)
   });
   const payload = await response.json().catch(() => null);
@@ -274,7 +274,8 @@ const server = http.createServer(async (req, res) => {
       const update = JSON.parse(await readBody(req));
       await handleUpdate(update);
       return json(res, 200, { ok: true });
-    } catch {
+    } catch (error) {
+      console.error("Telegram update processing failed", error instanceof Error ? error.message : "unknown error");
       return json(res, 200, { ok: true });
     }
   }
