@@ -78,10 +78,21 @@ export const useSmartChartAdaptor = (): UseSmartChartAdaptorReturn => {
         };
     }, []);
 
-    // Initialize adapter - runs once when chart_api.api is available
+    // Initialize the shared Deriv chart API before building the SmartChart adapter.
+    // Standalone terminals may not have initialized chart_api through the main chart page.
     useEffect(() => {
-        if (!adapterInitialized && chart_api.api) {
+        let cancelled = false;
+
+        const initializeAdapter = async () => {
+            if (adapterInitialized) return;
+
             try {
+                if (!chart_api.api) {
+                    await chart_api.init();
+                }
+
+                if (cancelled || !isMountedRef.current || !chart_api.api) return;
+
                 const transport = createTransport();
                 const services = createServices();
                 const championAdapter = buildSmartchartsChampionAdapter(transport, services, {
@@ -89,18 +100,24 @@ export const useSmartChartAdaptor = (): UseSmartChartAdaptorReturn => {
                     subscriptionTimeout: 30000,
                 });
 
-                if (isMountedRef.current) {
+                if (!cancelled && isMountedRef.current) {
                     setAdapter(championAdapter);
                     setAdapterInitialized(true);
                     setError(null);
                 }
             } catch (err) {
-                if (isMountedRef.current) {
+                if (!cancelled && isMountedRef.current) {
                     setError(err instanceof Error ? err : new Error('Failed to initialize adapter'));
                     setIsLoading(false);
                 }
             }
-        }
+        };
+
+        void initializeAdapter();
+
+        return () => {
+            cancelled = true;
+        };
     }, [adapterInitialized]);
 
     // Load chart data when adapter is initialized
