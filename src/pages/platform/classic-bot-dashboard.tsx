@@ -739,7 +739,7 @@ export default function ClassicBotDashboard() {
               if (!runningRef.current || unmountedRef.current) return;
               setStageSafe('scanning');
               setStatus('Recovery pause complete. Waiting for a fresh Over 2 or Under 8 recovery signal.');
-            }, 1500);
+            }, 0);
           } else if (runningRef.current) {
             setAiPrediction(null);
             pendingTargetRef.current = null;
