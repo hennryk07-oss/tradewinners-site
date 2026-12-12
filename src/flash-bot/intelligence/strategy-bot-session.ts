@@ -725,7 +725,7 @@ export class StrategyBotSession {
                     return;
                 }
             }
-            else if (!isFlashOver2TriggerDigit(latest.digit)) { this.phase = 'SCANNING'; this.lastReason = 'Flash AI is waiting for the exact fresh live entry digit 8.'; return; }
+            else if (!isFlashOver2TriggerDigit(latest.digit)) { this.phase = 'SCANNING'; this.lastReason = 'Flash AI is waiting for a fresh live entry digit 1 or 0.'; return; }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + (flashPrediction?.direction || this.config.flashMode || 'AUTO');
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;
@@ -957,7 +957,7 @@ export class StrategyBotSession {
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
             const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined && latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2);
             const predictionStillMatches = pending.config.flashMode === 'AUTO'
-                ? (candidate.contractType === 'DIGITOVER' ? candidate.digitBarrier === 2 && pending.signalDigit === 0 : candidate.contractType === 'DIGITUNDER' ? candidate.digitBarrier === 8 && pending.signalDigit === 8 : candidate.contractType === 'DIGITEVEN' || candidate.contractType === 'DIGITODD')
+                ? (candidate.contractType === 'DIGITOVER' ? candidate.digitBarrier === 2 && pending.signalDigit === 0 : candidate.contractType === 'DIGITUNDER' ? candidate.digitBarrier === 8 && pending.signalDigit === 1 : candidate.contractType === 'DIGITEVEN' || candidate.contractType === 'DIGITODD')
                 : candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier && (pending.flashDirection !== 'UNDER' || pending.flashBarrier !== 8 || pending.signalDigit === 9);
             if (!latestSample || !signalStillFresh || !predictionStillMatches || latestAgeSeconds < -2 || latestAgeSeconds > 2 || !Number.isFinite(quoteSpotTime) || pending.signalEpoch === undefined || Math.abs(quoteSpotTime - pending.signalEpoch) > 2 || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
                 this.lastReason = 'Flash final check failed: entry confirmation, selected contract or tick-aligned Deriv quote is stale or mismatched. No purchase was sent.';
