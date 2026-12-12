@@ -379,14 +379,15 @@ export default function ClassicBotDashboard() {
           if (recoveryModeRef.current) {
             const rotation = recoveryMarketRotationRef.current;
             if (rotation.advanceIfExpired(Date.now())) {
-              const previousMarket = market;
-              const preferredMarket = marketSelectionEngineRef.current.selectBestMarket(MARKETS.map(candidate => ({
-                symbol: candidate,
-                digits: marketScannerRef.current.recentDigits(candidate, 80),
-                available: availableMarketsRef.current.has(candidate),
-              })), previousMarket);
-              if (preferredMarket) rotation.start(preferredMarket, Date.now());
-              setStatus('Recovery decision engine selected ' + rotation.currentMarket + ' from fresh market history.');
+              if (rotation.cycleComplete) {
+                runningRef.current = false;
+                setRunning(false);
+                setStageSafe('idle');
+                setAiPrediction(null);
+                setStatus('Recovery scan completed one full pass across all volatility indices without a qualified setup. Trading paused; press START to begin a fresh scan. No trade was forced.');
+                return;
+              }
+              setStatus('Recovery scan moved to ' + rotation.currentMarket + '. Decision engine is checking this index.');
             }
             if (market !== rotation.currentMarket) return;
             if (rotation.recordFreshTick(market, Date.now())) {
