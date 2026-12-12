@@ -1,7 +1,7 @@
 import type { TickSample } from '../engine';
 import { STRATEGY_REGISTRY, type StrategyId } from './strategy-registry';
 import { checkStrategyContractAvailability } from './strategy-market-availability';
-import { CentralTickDataStore, type TickQuality } from '@/trading/central-tick-intelligence';
+import { CentralTickDataStore, extractFinalDigit, type TickQuality } from '@/trading/central-tick-intelligence';
 
 export type StrategyMarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
 export type StrategyMarketSnapshot = {
@@ -50,9 +50,7 @@ const MAX_SAMPLES = 1200;
 // while tick/history pip_size is the decimal-place count (for example 2).
 /** Extract the last displayed decimal digit using Deriv's quote precision. */
 export function extractLastDecimalDigit(quote: number, decimalPlaces: number): number | null {
-    if (!Number.isFinite(quote) || !Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 10) return null;
-    const digits = quote.toFixed(decimalPlaces).replace(/\D/g, '');
-    return digits.length ? Number(digits[digits.length - 1]) : null;
+    return extractFinalDigit(quote, decimalPlaces);
 }
 
 function decimalPlacesFromStep(step: unknown): number | null {
