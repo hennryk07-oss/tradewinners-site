@@ -47,6 +47,16 @@ describe('Classic Bot Differs 9 sniper timing engine', () => {
     expect(engine.validatePurchase({ ...valid, digit: 8 })).toBe(false);
   });
 
+  it('supports a frozen Under 5 or Over 5 recovery signal without relaxing Differs 9', () => {
+    const engine = new ClassicBotSniperTimingEngine();
+    const recovery = { symbol: '1HZ10V', target: 5, contractType: 'DIGITUNDER' as const, digit: 3, epoch: 1_800_000_001, createdAt: 10_000 };
+    expect(engine.arm(recovery)).toBe(true);
+    expect(engine.validateProposal({ symbol: recovery.symbol, target: 5, contractType: 'DIGITUNDER', digit: 3, epoch: recovery.epoch, latestDigit: 3, latestEpoch: recovery.epoch, requestedAt: 10_050, nowMs: 10_180 }).accepted).toBe(true);
+    expect(engine.validatePurchase({ symbol: recovery.symbol, target: 5, digit: 3, epoch: recovery.epoch, contractType: 'DIGITUNDER', barrier: 5 })).toBe(true);
+    expect(engine.validatePurchase({ symbol: recovery.symbol, target: 5, digit: 3, epoch: recovery.epoch, contractType: 'DIGITOVER', barrier: 5 })).toBe(false);
+    expect(engine.arm({ ...recovery, target: 4 })).toBe(false);
+  });
+
   it('clears the signal so a late proposal cannot be reused', () => {
     const engine = new ClassicBotSniperTimingEngine();
     engine.arm(signal); engine.clear();
