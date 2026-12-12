@@ -1,4 +1,4 @@
-import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, CLASSIC_BOT_RECOVERY_BARRIER, isClassicBotContractAllowed, type ClassicBotContractType } from '@/trading/classic-bot-contract-policy';
+import { CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed, type ClassicBotContractType } from '@/trading/classic-bot-contract-policy';
 
 export type ClassicBotSniperSignal = {
   symbol: string;
