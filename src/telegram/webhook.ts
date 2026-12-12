@@ -18,7 +18,7 @@ const telegramMarkets = ["R_10","R_25","R_50","R_75","R_100","1HZ10V","1HZ15V","
 type TelegramPreferences = { stake?: number; market?: string };
 async function readTelegramPreferences(env: TelegramEnv, chatId: number): Promise<{ strategyId: string | null; settings: TelegramPreferences }> {
  const row = await env.TRADING_DB.prepare("SELECT strategy_id, settings_json FROM telegram_bot_preferences WHERE chat_id = ?")
-  .bind(String(chatId)).first() as Promise<{ strategy_id: string; settings_json: string } | null>;
+  .bind(String(chatId)).first() as { strategy_id: string; settings_json: string } | null;
  let settings: TelegramPreferences = {};
  try { settings = row?.settings_json ? JSON.parse(row.settings_json) as TelegramPreferences : {}; } catch { settings = {}; }
  return { strategyId: row?.strategy_id ?? null, settings };
