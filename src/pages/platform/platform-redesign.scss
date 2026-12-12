@@ -715,3 +715,24 @@
 .s7-home .s7-season-pill{background:#ffffff14;border-color:#ffffff38;color:#d7f8ff}
 .s7-home .s7-hero{background:radial-gradient(ellipse at 76% 45%,#245c78 0%,#193c5a 35%,#0b1930 78%)!important}
 @media(prefers-reduced-motion:reduce){.s7-home:before{opacity:.12}}
+
+
+/* Improve visibility of the three-line mobile navigation control. */
+.s7-home .s7-menu-toggle{
+  border:1px solid #a78bfa;
+  background:linear-gradient(135deg,#7c3aed 0%,#5145cd 52%,#3730a3 100%);
+  color:#fff;
+  box-shadow:0 7px 20px #5145cd55, inset 0 1px 0 #ffffff35;
+  transition:transform .18s ease, box-shadow .18s ease, filter .18s ease;
+}
+.s7-home .s7-menu-toggle span{
+  color:#fff;
+  text-shadow:0 1px 5px #1e1b4b66;
+}
+.s7-home .s7-menu-toggle:hover,
+.s7-home .s7-menu-toggle:focus-visible{
+  filter:brightness(1.12);
+  box-shadow:0 0 0 3px #a78bfa55,0 9px 24px #5145cd66;
+  outline:none;
+}
+.s7-home .s7-menu-toggle:active{transform:scale(.96)}
