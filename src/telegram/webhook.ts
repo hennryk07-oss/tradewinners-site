@@ -1,4 +1,5 @@
 import { createTelegramDerivAuthorization, handleTelegramDerivCallback, telegramDerivAccountStatus, telegramDerivControlAccount, telegramDerivExecutionCredentials, telegramDerivSelectAccount } from "./deriv-link";
+interface TelegramD1Statement { bind(...values: unknown[]): TelegramD1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<{ results?: T[]; success?: boolean; meta?: Record<string, unknown> }>; run(): Promise<unknown> }
 export interface TelegramEnv {
  TELEGRAM_BOT_TOKEN?: string;
  TELEGRAM_WEBHOOK_SECRET?: string;
@@ -6,7 +7,7 @@ export interface TelegramEnv {
  TRADEWINNERS_ENGINE_API_KEY?: string;
  PYTHON_RISK_ENGINE_URL?: string;
  PYTHON_ENGINE?: { fetch(request: Request): Promise<Response> };
- TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): { first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> } } };
+ TRADING_DB: { prepare(sql: string): TelegramD1Statement };
  BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
 }
 type TelegramUpdate = {
