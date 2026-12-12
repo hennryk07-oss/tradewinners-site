@@ -1,0 +1,8 @@
+{
+  "name": "seven7-telegram-standalone",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": { "start": "node server.mjs" }
+}
