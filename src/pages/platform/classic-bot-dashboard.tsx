@@ -9,7 +9,7 @@ import { PayoutOptimizationEngine, RiskProtectionEngine, SniperBarrierEngine, Ti
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
-import { selectClassicBotRecoveryContract, createClassicBotRecoverySignal, canExecuteClassicBotRecoveryPurchase, validateClassicBotRecoveryProposal, isValidClassicBotRecoveryBuyConfirmation, type ClassicBotRecoverySignal } from './classic-bot-recovery-engine';
+import { createClassicBotRecoverySignal, canExecuteClassicBotRecoveryPurchase, validateClassicBotRecoveryProposal, isValidClassicBotRecoveryBuyConfirmation, type ClassicBotRecoverySignal } from './classic-bot-recovery-engine';
 import type { ClassicBotContractType } from '@/trading/classic-bot-contract-policy';
 import './classic-bot-dashboard.scss';
 import TargetProfitCelebration from './target-profit-celebration';
