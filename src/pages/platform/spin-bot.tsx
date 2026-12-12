@@ -6,7 +6,7 @@ import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import './spin-bot.scss';
 
-const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 type Prediction = '' | 'EVEN' | 'ODD' | 'OVER' | 'UNDER' | 'RISE' | 'FALL';
 type SpinSettings = { market: string; prediction: Prediction; digit: string; entryDigit: string; stake: string; stopLoss: string; takeProfit: string; accountMode: 'demo' | 'real'; muted: boolean; martingale: boolean };
 type Stage = 'idle' | 'search' | 'proposal' | 'buy' | 'contract';
