@@ -391,7 +391,15 @@ export default function ClassicBotDashboard() {
             }
             if (market !== rotation.currentMarket) return;
             if (rotation.recordFreshTick(market, Date.now())) {
-              setStatus('Recovery scan time/tick limit reached. Moving to ' + rotation.currentMarket + ' to avoid waiting on one index.');
+              if (rotation.cycleComplete) {
+                runningRef.current = false;
+                setRunning(false);
+                setStageSafe('idle');
+                setAiPrediction(null);
+                setStatus('Recovery scan completed one full pass across all volatility indices without a qualified setup. Trading paused; press START to begin a fresh scan. No trade was forced.');
+                return;
+              }
+              setStatus('Recovery scan time/tick limit reached. Moving to ' + rotation.currentMarket + '.');
               return;
             }
           }
