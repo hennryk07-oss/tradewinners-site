@@ -99,7 +99,7 @@ async function settings(chatId) {
   const stake = typeof saved.settings.stake === "number" && Number.isFinite(saved.settings.stake) ? saved.settings.stake : 0.35;
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
   await reply(chatId,
-    `SEVEN 7 Telegram preferences\\nSelected bot: ${bot?.[0] || "Not selected"}\\nStake: $${stake.toFixed(2)} USD\\nMarket: ${market}\\n\\nChange stake: /stake 1.00\\nChange market: /market R_100\\n\\nAvailable markets: ${markets.join(", ")}\\n\\nPreferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
+    `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] || "Not selected"}\nStake: $${stake.toFixed(2)} USD\nMarket: ${market}\n\nChange stake: /stake 1.00\nChange market: /market R_100\n\nAvailable markets: ${markets.join(", ")}\n\nPreferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
   );
 }
 async function accountStatus(chatId) {
@@ -119,7 +119,7 @@ async function accountStatus(chatId) {
     });
     return;
   }
-  await reply(chatId, `Deriv account linked: ${row.account_id}\\nType: ${String(row.account_type).toUpperCase()}\\nCurrency: ${row.currency}\\nBalance at link time: ${row.balance ?? "not provided"}\\nAuthorization expires: ${row.expires_at}\\n\\nAccount linking does not start trades.`);
+  await reply(chatId, `Deriv account linked: ${row.account_id}\nType: ${String(row.account_type).toUpperCase()}\nCurrency: ${row.currency}\nBalance at link time: ${row.balance ?? "not provided"}\nAuthorization expires: ${row.expires_at}\n\nAccount linking does not start trades.`);
 }
 async function createDerivLink(chatId) {
   if (!PUBLIC_URL || ENCRYPTION_SECRET.length < 32) throw new Error("Deriv account linking is not configured");
@@ -208,7 +208,7 @@ async function handleUpdate(update) {
       }
       await d1("INSERT INTO telegram_deriv_links (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at) VALUES (?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(chat_id) DO UPDATE SET account_id=excluded.account_id,account_type=excluded.account_type,currency=excluded.currency,balance=excluded.balance,token_ciphertext=excluded.token_ciphertext,token_iv=excluded.token_iv,expires_at=excluded.expires_at,updated_at=excluded.updated_at",
         [String(chatId), row.account_id, row.account_type, row.currency, row.balance, row.token_ciphertext, row.token_iv, row.expires_at]);
-      await reply(chatId, `Selected Deriv account: ${row.account_id} (${String(row.account_type).toUpperCase()}, ${row.currency}).\\n\\nThis selection does not start a bot or place trades.`);
+      await reply(chatId, `Selected Deriv account: ${row.account_id} (${String(row.account_type).toUpperCase()}, ${row.currency}).\n\nThis selection does not start a bot or place trades.`);
     } else if (data === "settings") await settings(chatId);
     else if (data === "help") await reply(chatId, "Commands: /start, /bots, /account, /settings, /selected, /stake, /market. Account linking and preferences do not place trades. Automated execution is not enabled by these commands.");
     return;
@@ -216,7 +216,7 @@ async function handleUpdate(update) {
   const text = (update.message?.text || "").trim();
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (command === "/start" || command === "/bots") {
-    await reply(chatId, "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\\n\\nYour Deriv account can be linked securely. Bot selection does not start a trade.", keyboard);
+    await reply(chatId, "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.", keyboard);
   } else if (command === "/help") {
     await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 to set stake, /market R_100 to set market, and /selected to view your saved bot. These commands do not place trades.");
   } else if (command === "/account") await accountStatus(chatId);
@@ -224,7 +224,7 @@ async function handleUpdate(update) {
   else if (command === "/selected") {
     const saved = await readPrefs(chatId);
     const bot = bots.find(item => item[1] === saved.strategyId);
-    await reply(chatId, bot ? `Saved strategy: ${bot[0]}\\nUpdated: ${saved.row.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled.` : "No strategy selected yet. Use /bots to choose one.");
+    await reply(chatId, bot ? `Saved strategy: ${bot[0]}\nUpdated: ${saved.row.updated_at}\nStatus: SELECTED ONLY — automated execution is not enabled.` : "No strategy selected yet. Use /bots to choose one.");
   } else if (command === "/stake") {
     const amountText = text.split(/\s+/)[1] || "";
     const amount = Number(amountText);
