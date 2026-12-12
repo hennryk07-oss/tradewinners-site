@@ -23,11 +23,11 @@ async function decrypt(ciphertext: string, iv: string, secret: string) {
   const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await encryptionKey(secret), unb64(ciphertext));
   return new TextDecoder().decode(clear);
 }
-async function telegramSend(env: Env, chatId: string, text: string) {
+async function telegramSend(env: Env, chatId: string, text: string, replyMarkup?: Record<string, unknown>) {
   if (!env.TELEGRAM_BOT_TOKEN) return;
   await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text }),
+    body: JSON.stringify({ chat_id: chatId, text, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
     signal: AbortSignal.timeout(8000),
   });
 }
@@ -119,19 +119,34 @@ export async function handleTelegramDerivCallback(request: Request, env: Env): P
     const accountPayload = await accountResponse.json() as { data?: Account[] };
     const accounts = Array.isArray(accountPayload.data) ? accountPayload.data.filter(a => a && /^[A-Z0-9]{3,32}$/.test(a.account_id) && (a.account_type === "demo" || a.account_type === "real") && typeof a.currency === "string") : [];
     if (!accountResponse.ok || accounts.length === 0) throw new Error("No Deriv trading account was returned for this authorization.");
-    const account = accounts.find(a => a.account_type === "demo") || accounts[0];
     const token = await encrypt(tokenPayload.access_token, secret);
     const expires = new Date(Date.now() + Math.max(60, Math.min(tokenPayload.expires_in, 86400)) * 1000).toISOString();
-    await env.TRADING_DB.prepare(`INSERT INTO telegram_deriv_links (chat_id, account_id, account_type, currency, balance, token_ciphertext, token_iv, expires_at, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-      ON CONFLICT(chat_id) DO UPDATE SET account_id=excluded.account_id,account_type=excluded.account_type,currency=excluded.currency,balance=excluded.balance,token_ciphertext=excluded.token_ciphertext,token_iv=excluded.token_iv,expires_at=excluded.expires_at,updated_at=excluded.updated_at`)
-      .bind(pending.chat_id, account.account_id, account.account_type, account.currency, typeof account.balance === "number" ? account.balance : null, token.ciphertext, token.iv, expires).run();
-    await telegramSend(env, pending.chat_id, `Deriv account linked successfully: ${account.account_id} (${account.account_type.toUpperCase()}, ${account.currency}). No trade has been placed. Use /account to check the link status.`);
-    return new Response("<!doctype html><html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>SEVEN 7 account linked</title><body style=\"font:16px system-ui;max-width:520px;margin:48px auto;padding:20px\"><h2>Deriv account linked</h2><p>You can return to Telegram. SEVEN 7 has not placed a trade.</p></body></html>", { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    await env.TRADING_DB.prepare("DELETE FROM telegram_deriv_accounts WHERE chat_id=?").bind(pending.chat_id).run();
+    for (const account of accounts) {
+      await env.TRADING_DB.prepare(`INSERT INTO telegram_deriv_accounts (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))`)
+        .bind(pending.chat_id,account.account_id,account.account_type,account.currency,typeof account.balance === "number" ? account.balance : null,token.ciphertext,token.iv,expires).run();
+    }
+    const rows = accounts.map(account => [{ text: `${account.account_type.toUpperCase()} · ${account.account_id} · ${account.currency}`, callback_data: `account:${account.account_id}` }]);
+    await telegramSend(env, pending.chat_id, "Deriv authorization successful. Choose which account SEVEN 7 should use. REAL accounts can lose actual funds; choose DEMO to test without risking real money. No trade has been placed.", { inline_keyboard: rows });
+    return new Response("<!doctype html><html><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>SEVEN 7 account linked</title><body style=\"font:16px system-ui;max-width:520px;margin:48px auto;padding:20px\"><h2>Deriv account linked</h2><p>Return to Telegram and choose your DEMO or REAL account. SEVEN 7 has not placed a trade.</p></body></html>", { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" } });
   } catch {
     await telegramSend(env, pending.chat_id, "Deriv account linking could not be completed. Please return to Telegram and use /account to try again. No trade was placed.");
     return new Response("Deriv account linking could not be completed. Return to Telegram and try again.", { status: 502, headers: { "cache-control": "no-store" } });
   }
+}
+
+
+export async function telegramDerivSelectAccount(env: Env, chatId: number, accountId: string): Promise<{ account_id: string; account_type: string; currency: string } | null> {
+  if (!/^[A-Z0-9]{3,32}$/.test(accountId)) return null;
+  const row = await env.TRADING_DB.prepare("SELECT account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at FROM telegram_deriv_accounts WHERE chat_id=? AND account_id=?")
+    .bind(String(chatId),accountId).first<{account_id:string;account_type:string;currency:string;balance:number|null;token_ciphertext:string;token_iv:string;expires_at:string}>();
+  if (!row || Date.parse(row.expires_at) <= Date.now()) return null;
+  await env.TRADING_DB.prepare(`INSERT INTO telegram_deriv_links (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at)
+    VALUES (?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    ON CONFLICT(chat_id) DO UPDATE SET account_id=excluded.account_id,account_type=excluded.account_type,currency=excluded.currency,balance=excluded.balance,token_ciphertext=excluded.token_ciphertext,token_iv=excluded.token_iv,expires_at=excluded.expires_at,updated_at=excluded.updated_at`)
+    .bind(String(chatId),row.account_id,row.account_type,row.currency,row.balance,row.token_ciphertext,row.token_iv,row.expires_at).run();
+  return { account_id: row.account_id, account_type: row.account_type, currency: row.currency };
 }
 
 export async function telegramDerivControlAccount(env: Env, chatId: number): Promise<{ account_id: string; account_type: string; currency: string } | null> {
