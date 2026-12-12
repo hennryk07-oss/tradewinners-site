@@ -1,5 +1,5 @@
 /**
- * SPEED BOT's event-driven execution guards.
+ * Shared event-driven execution guards for the Smart Trader and Speed Bot terminals.
  *
  * Multi-strike is intentionally sequential: each fresh qualifying tick can arm one
  * proposal, but a new strike is not requested until the previous contract settles
@@ -36,9 +36,10 @@ export type SpeedBotRiskSnapshot = {
 };
 
 /**
- * Returns a human-readable stop reason, or null when another single strike
+ * Returns a human-readable stop reason, or null when another sequential trade
  * may proceed. Called before proposal creation and again against Deriv's quote
- * immediately before BUY.
+ * immediately before BUY. The next stake is included in the stop-loss check so
+ * the configured loss budget cannot be overshot by one final contract.
  */
 export const getSpeedBotRiskBlock = ({
     completedTrades,
@@ -60,6 +61,9 @@ export const getSpeedBotRiskBlock = ({
     }
     if (stopLoss > 0 && sessionProfit <= -stopLoss) {
         return 'Stop Loss reached. Automation stopped.';
+    }
+    if (stopLoss > 0 && sessionProfit - stake < -stopLoss - 0.000001) {
+        return 'Next trade could exceed the remaining stop-loss allowance. No purchase was sent.';
     }
     if (!Number.isFinite(stake) || stake <= 0) {
         return 'Stake is invalid. Automation stopped.';
