@@ -283,9 +283,6 @@ const SmartTrader = () => {
                 stop(riskBlock);
                 return;
             }
-        } else if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
-            stop('Maximum trade count reached. Automation stopped.');
-            return;
         }
         const id = ++reqId.current;
         try {
