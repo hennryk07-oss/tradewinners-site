@@ -372,7 +372,7 @@ export default function ClassicBotDashboard() {
           const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch, entryDigitRef.current);
           if (processedTick) {
             // Feed the central background intelligence without adding a gate to
-            // Classic Bot's existing Differs 9 signal or proposal-to-BUY path.
+            // Classic Bot's rotating entry signal or recovery proposal-to-BUY path.
             sharedIntelligenceRef.current.observeTick({ symbol: market, quote: price, epoch, digit: processedTick.digit });
           }
           const digit = processedTick?.digit ?? null;
@@ -448,7 +448,7 @@ export default function ClassicBotDashboard() {
           const proposalPayload: Record<string, unknown> = { proposal: 1, amount: proposalStake, basis: 'stake', contract_type: contractType, barrier: String(barrier), currency: currencyRef.current, duration: selectedDuration, duration_unit: 't', underlying_symbol: market };
           const requestedAt = Date.now();
           const proposalReq = send(proposalPayload, { type: 'proposal', symbol: market, target: barrier, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit, duration: selectedDuration });
-          if (proposalReq === null) { pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a Digit Differs 9 quote. No purchase was sent.'); return; }
+          if (proposalReq === null) { pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a 2-tick Classic Bot digit quote. No purchase was sent.'); return; }
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; searching all available indices for another suitable signal.'); } }, 2500);
         }
@@ -526,7 +526,7 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; searching for the next suitable Differs 9 signal.');
+            setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; searching for the next suitable rotating entry digit.');
             return;
           }
           const finalSignal = pendingSignalRef.current;
@@ -542,13 +542,13 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Fixed barrier-9 or duplicate-tick check rejected this purchase. Waiting for the next fresh live tick.');
+            setStatus('Entry barrier or duplicate-tick check rejected this purchase. Waiting for the next fresh live tick.');
             return;
           }
           if (!barrierEngineRef.current.validate(meta.contractType || CLASSIC_BOT_CONTRACT_TYPE, target)) {
             pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null;
             sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
-            setStatus('Fixed Differs 9 contract guard rejected the signal. No purchase was sent; continuing the scan.');
+            setStatus('Classic Bot contract guard rejected the signal. No purchase was sent; continuing the scan.');
             return;
           }
           // Do not wait on a second HTTP account-verification round trip after
@@ -574,7 +574,7 @@ export default function ClassicBotDashboard() {
           if (!purchaseTiming.accepted || !purchaseGuard || !barrierEngineRef.current.validate(meta.contractType || CLASSIC_BOT_CONTRACT_TYPE, target)) {
             pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null;
             sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
-            setStatus('Signal expired or changed before BUY. Stale Differs 9 quote discarded; waiting for the next fresh qualifying digit.');
+            setStatus('Signal expired or changed before BUY. Stale Classic Bot quote discarded; waiting for the next fresh qualifying digit.');
             return;
           }
           pendingProposalRef.current = proposal;
@@ -705,7 +705,7 @@ export default function ClassicBotDashboard() {
               void audio.play().catch(() => { /* Browser audio is optional; settlement is already confirmed. */ });
             } catch { /* Sound must never affect trading or settlement handling. */ }
           }
-          if (result === 'LOST') { consecutiveLossesRef.current += 1; winsTowardEntryRotationRef.current = 0; localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-wins', '0'); recoveryModeRef.current = recoveryEnabledRef.current; if (recoveryModeRef.current) localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode', '1'); else localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; winsTowardEntryRotationRef.current += 1; if (winsTowardEntryRotationRef.current >= 2) { const currentIndex = CLASSIC_BOT_ENTRY_DIGITS.indexOf(entryDigitRef.current as 1 | 4 | 7); entryDigitRef.current = nextClassicBotEntryDigit(entryDigitRef.current, winsTowardEntryRotationRef.current); winsTowardEntryRotationRef.current = 0; } localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-digit', String(entryDigitRef.current)); localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-wins', String(winsTowardEntryRotationRef.current)); recoveryModeRef.current = false; localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); martingaleStepRef.current = 0; }
+          if (result === 'LOST') { consecutiveLossesRef.current += 1; winsTowardEntryRotationRef.current = 0; localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-wins', '0'); recoveryModeRef.current = recoveryEnabledRef.current; if (recoveryModeRef.current) localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode', '1'); else localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); if (martingaleEnabledRef.current) martingaleStepRef.current = Math.min(martingaleStepRef.current + 1, 8); } else { consecutiveLossesRef.current = 0; winsTowardEntryRotationRef.current += 1; if (winsTowardEntryRotationRef.current >= 2) { entryDigitRef.current = nextClassicBotEntryDigit(entryDigitRef.current, winsTowardEntryRotationRef.current); winsTowardEntryRotationRef.current = 0; } localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-digit', String(entryDigitRef.current)); localStorage.setItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':entry-wins', String(winsTowardEntryRotationRef.current)); recoveryModeRef.current = false; localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode'); martingaleStepRef.current = 0; }
           const riskAllowsNextTrade = riskEngineRef.current.canContinue({ settledTrades: settledRef.current, consecutiveLosses: consecutiveLossesRef.current, sessionNet: sessionNetRef.current, stake: Number(stakeRef.current) });
           if (sessionNetRef.current >= takeProfitRef.current) {
             runningRef.current = false;
