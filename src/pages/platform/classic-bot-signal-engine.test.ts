@@ -4,7 +4,7 @@ import {
 } from './classic-bot-signal-engine';
 import { isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
 
-describe('Classic Bot fixed Digit Over 2 execution pipeline', () => {
+describe('Classic Bot fixed Digit Differs 9 execution pipeline', () => {
   it('uses Deriv tick precision or cached history precision without guessing', () => {
     expect(resolveTickPipSize(3, 2)).toBe(3);
     expect(resolveTickPipSize(undefined, 2)).toBe(2);
@@ -21,19 +21,19 @@ describe('Classic Bot fixed Digit Over 2 execution pipeline', () => {
   });
 
   it('locks only DIGITDIFF with barrier 9; rejects DIGITUNDER and every other barrier', () => {
-    expect(isClassicBotContractAllowed('DIGITDIFF', 2)).toBe(true);
+    expect(isClassicBotContractAllowed('DIGITDIFF', 9)).toBe(true);
     expect(isClassicBotContractAllowed('DIGITUNDER', 2)).toBe(false);
-    for (const barrier of [0, 1, 3, 4, 5, 6, 7, 8, 9, '3', '02', '2.0', 2.01, null, undefined]) {
+    for (const barrier of [0, 1, 2, 3, 4, 5, 6, 7, 8, '3', '09', '9.0', 9.01, null, undefined]) {
       expect(isClassicBotContractAllowed('DIGITDIFF', barrier)).toBe(false);
     }
     expect(isClassicBotContractAllowed('DIGITMATCH', 2)).toBe(false);
   });
 
-  it('accepts only fresh entry digits 3 through 9 without changing the fixed contract', () => {
+  it('accepts only fresh entry digit 9 without changing the fixed contract', () => {
     for (const digit of [9]) expect(isOver2TriggerDigit(digit)).toBe(true);
     for (const digit of [0, 1, 2, 10, -1, null, undefined]) expect(isOver2TriggerDigit(digit)).toBe(false);
     expect(createOver2ExecutionSignal(8, 1_800_000_000)).toBeNull();
-    expect(createOver2ExecutionSignal(9, 1_800_000_000)).toEqual({ digit: 3, epoch: 1_800_000_000, contractType: 'DIGITDIFF', target: 9 });
+    expect(createOver2ExecutionSignal(9, 1_800_000_000)).toEqual({ digit: 9, epoch: 1_800_000_000, contractType: 'DIGITDIFF', target: 9 });
     expect(createOver2ExecutionSignal(1, 0)).toBeNull();
   });
 
@@ -46,9 +46,9 @@ describe('Classic Bot fixed Digit Over 2 execution pipeline', () => {
     expect(canExecuteOver2Purchase({ ...valid, lastExecutedEpoch: signal.epoch })).toBe(false);
   });
 
-  it('accepts only a fresh DIGITDIFF barrier-2 proposal with valid payout and signal', () => {
+  it('accepts only a fresh DIGITDIFF barrier-9 proposal with valid payout and signal', () => {
     const valid = {
-      proposalId: 'proposal-over-2', target: 9, barrier: 9, contractType: 'DIGITDIFF',
+      proposalId: 'proposal-differs-9', target: 9, barrier: 9, contractType: 'DIGITDIFF',
       symbol: '1HZ10V', expectedSymbol: '1HZ10V', signalDigit: 9, latestDigit: 9,
       latestEpoch: 1_800_000_000, signalEpoch: 1_800_000_000, responseAgeMs: 120,
       ask: 0.35, minStake: 0.35, maxStake: 0.35, payout: 0.62, balance: 20,
