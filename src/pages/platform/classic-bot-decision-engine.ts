@@ -42,6 +42,12 @@ export class ClassicBotDecisionExecutionEngine {
   }
 }
 
+export function nextClassicBotEntryDigit(current: number, wins: number): 1 | 4 | 7 {
+  const sequence = [1, 4, 7] as const;
+  const index = sequence.indexOf(current as 1 | 4 | 7);
+  return wins >= 2 ? sequence[(Math.max(0, index) + 1) % sequence.length] : (sequence[index] ?? 1);
+}
+
 export type RecoveryMarketCandidate = {
   symbol: string;
   digits: number[];
