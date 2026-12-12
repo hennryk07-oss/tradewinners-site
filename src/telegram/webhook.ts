@@ -70,17 +70,22 @@ async function sendMenu(token: string, chatId: number): Promise<void> {
 }
 async function sendAccount(token: string, env: TelegramEnv, chatId: number, origin: string): Promise<void> {
  const status = await telegramDerivAccountStatus(env, chatId);
- let replyMarkup: Record<string, unknown> | undefined;
- if (status.startsWith("No Deriv account") || status.includes("authorization has expired")) {
-  try {
-   const connectUrl = await createTelegramDerivAuthorization(env, chatId, origin);
-   replyMarkup = { inline_keyboard: [[{ text: "Connect Deriv securely", url: connectUrl }]] };
-  } catch {
-   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Secure Deriv linking is not configured yet. Please contact SEVEN 7 support. Never send your password or API token in Telegram." });
-   return;
-  }
+ let replyMarkup: Record<string, unknown>;
+ try {
+  // An explicit /account request always starts a fresh OAuth flow. This lets
+  // users replace stale or undecryptable saved credentials without deleting
+  // their existing record before a new account is successfully selected.
+  const connectUrl = await createTelegramDerivAuthorization(env, chatId, origin);
+  replyMarkup = { inline_keyboard: [[{ text: "Connect Deriv securely", url: connectUrl }]] };
+ } catch {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Secure Deriv linking is not configured yet. Please contact SEVEN 7 support. Never send your password or API token in Telegram." });
+  return;
  }
- await telegramCall(token, "sendMessage", { chat_id: chatId, text: status, ...(replyMarkup ? { reply_markup: replyMarkup } : {}) });
+ await telegramCall(token, "sendMessage", {
+  chat_id: chatId,
+  text: `${status}\n\nTo refresh your authorization, tap Connect Deriv securely below and choose your DEMO account. This does not place a trade.`,
+  reply_markup: replyMarkup,
+ });
 }
 
 async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: number): Promise<void> {
