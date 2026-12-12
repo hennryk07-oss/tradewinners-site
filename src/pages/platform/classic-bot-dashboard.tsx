@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { canExecuteDiffers9Purchase, createDiffers9ExecutionSignal, isDiffers9TriggerDigit, isValidDiffers9BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateDiffers9Proposal, type Differs9ExecutionSignal } from './classic-bot-signal-engine';
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 import { ClassicBotMultiMarketScanner, CLASSIC_BOT_MARKETS } from './classic-bot-multi-market-scanner';
+import { ClassicBotRecoveryMarketRotation } from './classic-bot-recovery-market-rotation';
 import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE } from '@/trading/classic-bot-contract-policy';
 import { PayoutOptimizationEngine, RiskProtectionEngine, SniperBarrierEngine, TimingEngine, VolatilityIntelligenceEngine } from './classic-bot-digit-engines';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
@@ -81,6 +82,7 @@ export default function ClassicBotDashboard() {
   const symbolRef = useRef(symbol);
   const stakeRef = useRef(stake);
   const marketScannerRef = useRef(new ClassicBotMultiMarketScanner());
+  const recoveryMarketRotationRef = useRef(new ClassicBotRecoveryMarketRotation(MARKETS));
   // Shared intelligence is observational only; Classic Bot's own strategy engine remains authoritative.
   const sharedIntelligenceRef = useRef(new TradeIntegrityGuard());
   const availableMarketsRef = useRef(new Set<string>());
@@ -366,6 +368,17 @@ export default function ClassicBotDashboard() {
           latestTickEpochRef.current = snapshot.epoch;
           latestTickDigitRef.current = snapshot.digit;
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
+          if (recoveryModeRef.current) {
+            const rotation = recoveryMarketRotationRef.current;
+            if (rotation.advanceIfExpired(Date.now())) {
+              setStatus('Recovery scan moved to ' + rotation.currentMarket + '. Checking this index for a fresh Under 5 / Over 5 opportunity.');
+            }
+            if (market !== rotation.currentMarket) return;
+            if (rotation.recordFreshTick(market, Date.now())) {
+              setStatus('Recovery scan time/tick limit reached. Moving to ' + rotation.currentMarket + ' to avoid waiting on one index.');
+              return;
+            }
+          }
           if (!availableMarketsRef.current.has(market)) return;
           const recoveryContract = recoveryModeRef.current
             ? selectClassicBotRecoveryContract(marketScannerRef.current.recentDigits(market, 80))
@@ -682,6 +695,7 @@ export default function ClassicBotDashboard() {
             pendingTargetRef.current = null;
             setStatus('Five settled trades completed. The session limit is reached. Press START to begin a new session.');
           } else if (runningRef.current && result === 'LOST' && recoveryEnabledRef.current) {
+            recoveryMarketRotationRef.current.start(symbolRef.current, Date.now());
             setAiPrediction(null);
             pendingTargetRef.current = null;
             setStageSafe('recovering');
@@ -776,6 +790,7 @@ export default function ClassicBotDashboard() {
     lastEpochRef.current = null;
     pendingSignalRef.current = null;
     sniperTimingRef.current.clear();
+    if (recoveryModeRef.current) recoveryMarketRotationRef.current.start(symbolRef.current, Date.now());
     runningRef.current = true;
     setRunning(true);
     setStageSafe('scanning');
@@ -831,7 +846,7 @@ export default function ClassicBotDashboard() {
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
 <section className={'classic-bot__ai-analysis '+(running && stage !== 'buy' && stage !== 'contract' ? 'is-scanning' : '')} aria-live="polite">
 <div className="classic-bot__scanner" aria-hidden="true"><i className="classic-bot__scanner-ring classic-bot__scanner-ring--clockwise"/><i className="classic-bot__scanner-ring classic-bot__scanner-ring--counter"/><i className="classic-bot__scanner-core">7</i><i className="classic-bot__scanner-spark">✦</i></div>
-<div className="classic-bot__scanner-copy"><strong>{stage === 'buy' || stage === 'contract' ? 'PURCHASING' : running ? 'AI ANALYZING' : connected ? 'AI READY' : 'CONNECT DERIV'}</strong><span>{stage === 'buy' || stage === 'contract' ? 'Signal confirmed · ' + (activeContractTypeRef.current === 'DIGITUNDER' ? 'Under 5' : activeContractTypeRef.current === 'DIGITOVER' ? 'Over 5' : 'Differs 9') : running ? 'Live market scan' : 'Awaiting start'}</span></div>
+<div className="classic-bot__scanner-copy"><strong>{stage === 'buy' || stage === 'contract' ? 'PURCHASING' : running ? 'AI ANALYZING' : connected ? 'AI READY' : 'CONNECT DERIV'}</strong><span>{stage === 'buy' || stage === 'contract' ? 'Signal confirmed · ' + (activeContractTypeRef.current === 'DIGITUNDER' ? 'Under 5' : activeContractTypeRef.current === 'DIGITOVER' ? 'Over 5' : 'Differs 9') : running ? (recoveryModeRef.current ? 'Recovery scan · ' + recoveryMarketRotationRef.current.currentMarket + ' · rotating automatically' : 'Live market scan') : 'Awaiting start'}</span></div>
 </section>
 {error&&<p className="classic-bot__error">{error}</p>}<footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
 </>}
