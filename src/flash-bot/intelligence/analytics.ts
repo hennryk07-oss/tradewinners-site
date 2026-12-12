@@ -1,3 +1,4 @@
+import { extractFinalDigit } from '@/trading/central-tick-intelligence';
 import type { TickSample } from '../engine';
 
 export type MarketRegime = 'FAVOURABLE' | 'NEUTRAL' | 'UNFAVOURABLE' | 'INSUFFICIENT';
@@ -26,12 +27,8 @@ export function isEligibleDigit(digit: number): boolean {
 
 /** Extract the final displayed decimal digit using the instrument's pip precision. */
 export function extractLastDigit(quote: number, pipSize: number): number {
-  if (!Number.isFinite(quote) || !Number.isInteger(pipSize) || pipSize < 0 || pipSize > 10) return -1;
-  const fixed = quote.toFixed(pipSize);
-  const digits = fixed.replace(/\D/g, '');
-  return digits.length ? Number(digits[digits.length - 1]) : -1;
+  return extractFinalDigit(quote, pipSize) ?? -1;
 }
-
 function median(values: number[]): number {
   if (!values.length) return 0;
   const sorted = [...values].sort((a, b) => a - b);
