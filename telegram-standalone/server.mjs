@@ -11,7 +11,7 @@ const ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const DATABASE_ID = process.env.CLOUDFLARE_D1_DATABASE_ID || "574a0904-25a1-48ee-bacc-47bca41b2964";
 const CF_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
 const D1_URL = ACCOUNT_ID && DATABASE_ID
-  ? \`https://api.cloudflare.com/client/v4/accounts/\${ACCOUNT_ID}/d1/database/\${DATABASE_ID}/query\`
+  ? `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/d1/database/${DATABASE_ID}/query`
   : "";
 const bots = [
   ["Smart Trader", "smart-trader"], ["Diamond", "diamond"], ["Hybrid AI", "hybrid-ai"], ["Flash AI", "flash-ai"],
@@ -20,7 +20,7 @@ const bots = [
 const markets = ["R_10","R_25","R_50","R_75","R_100","1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V"];
 const keyboard = {
   inline_keyboard: [
-    ...bots.map(([name, id]) => [{ text: name, callback_data: \`bot:\${id}\` }]),
+    ...bots.map(([name, id]) => [{ text: name, callback_data: `bot:${id}` }]),
     [{ text: "Help", callback_data: "help" }, { text: "Settings", callback_data: "settings" }]
   ]
 };
@@ -52,7 +52,7 @@ async function d1(sql, params = []) {
   if (!D1_URL || !CF_API_TOKEN) throw new Error("Cloudflare D1 connection is not configured");
   const response = await fetch(D1_URL, {
     method: "POST",
-    headers: { authorization: \`Bearer \${CF_API_TOKEN}\`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${CF_API_TOKEN}`, "content-type": "application/json" },
     body: JSON.stringify({ sql, params }),
     signal: AbortSignal.timeout(12000)
   });
@@ -62,7 +62,7 @@ async function d1(sql, params = []) {
 }
 async function telegram(method, payload) {
   if (!TOKEN) throw new Error("Telegram bot token is not configured");
-  const response = await fetch(\`https://api.telegram.org/bot\${TOKEN}/\${method}\`, {
+  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
     signal: AbortSignal.timeout(10000)
   });
@@ -99,7 +99,7 @@ async function settings(chatId) {
   const stake = typeof saved.settings.stake === "number" && Number.isFinite(saved.settings.stake) ? saved.settings.stake : 0.35;
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
   await reply(chatId,
-    \`SEVEN 7 Telegram preferences\\nSelected bot: \${bot?.[0] || "Not selected"}\\nStake: $\${stake.toFixed(2)} USD\\nMarket: \${market}\\n\\nChange stake: /stake 1.00\\nChange market: /market R_100\\n\\nAvailable markets: \${markets.join(", ")}\\n\\nPreferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.\`
+    `SEVEN 7 Telegram preferences\\nSelected bot: ${bot?.[0] || "Not selected"}\\nStake: $${stake.toFixed(2)} USD\\nMarket: ${market}\\n\\nChange stake: /stake 1.00\\nChange market: /market R_100\\n\\nAvailable markets: ${markets.join(", ")}\\n\\nPreferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
   );
 }
 async function accountStatus(chatId) {
@@ -114,16 +114,16 @@ async function accountStatus(chatId) {
   }
   if (Date.parse(row.expires_at) <= Date.now()) {
     const link = await createDerivLink(chatId);
-    await reply(chatId, \`Deriv account \${row.account_id} (\${String(row.account_type).toUpperCase()}) has expired. Reconnect securely below.\`, {
+    await reply(chatId, `Deriv account ${row.account_id} (${String(row.account_type).toUpperCase()}) has expired. Reconnect securely below.`, {
       inline_keyboard: [[{ text: "Reconnect Deriv", url: link }]]
     });
     return;
   }
-  await reply(chatId, \`Deriv account linked: \${row.account_id}\\nType: \${String(row.account_type).toUpperCase()}\\nCurrency: \${row.currency}\\nBalance at link time: \${row.balance ?? "not provided"}\\nAuthorization expires: \${row.expires_at}\\n\\nAccount linking does not start trades.\`);
+  await reply(chatId, `Deriv account linked: ${row.account_id}\\nType: ${String(row.account_type).toUpperCase()}\\nCurrency: ${row.currency}\\nBalance at link time: ${row.balance ?? "not provided"}\\nAuthorization expires: ${row.expires_at}\\n\\nAccount linking does not start trades.`);
 }
 async function createDerivLink(chatId) {
   if (!PUBLIC_URL || ENCRYPTION_SECRET.length < 32) throw new Error("Deriv account linking is not configured");
-  const state = \`tg_\${b64url(randomBytes(32))}\`;
+  const state = `tg_${b64url(randomBytes(32))}`;
   const verifier = b64url(randomBytes(48));
   const challenge = b64url(sha256(verifier));
   const encrypted = encrypt(verifier);
@@ -132,7 +132,7 @@ async function createDerivLink(chatId) {
     [sha256(state).toString("hex"), String(chatId), encrypted.ciphertext, encrypted.iv, expires]);
   const auth = new URL("https://auth.deriv.com/oauth2/auth");
   auth.search = new URLSearchParams({
-    response_type: "code", client_id: APP_ID, redirect_uri: \`\${PUBLIC_URL}/callback\`,
+    response_type: "code", client_id: APP_ID, redirect_uri: `${PUBLIC_URL}/callback`,
     state, code_challenge: challenge, code_challenge_method: "S256", scope: "trade account_manage"
   }).toString();
   return auth.toString();
@@ -159,13 +159,13 @@ async function finishDerivCallback(url) {
     const verifier = decrypt(pending.verifier_ciphertext, pending.verifier_iv);
     const tokenResponse = await fetch("https://auth.deriv.com/oauth2/token", {
       method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-      body: new URLSearchParams({ grant_type: "authorization_code", client_id: APP_ID, code, code_verifier: verifier, redirect_uri: \`\${PUBLIC_URL}/callback\` }).toString(),
+      body: new URLSearchParams({ grant_type: "authorization_code", client_id: APP_ID, code, code_verifier: verifier, redirect_uri: `${PUBLIC_URL}/callback` }).toString(),
       signal: AbortSignal.timeout(12000)
     });
     const tokenPayload = await tokenResponse.json();
     if (!tokenResponse.ok || typeof tokenPayload.access_token !== "string" || !Number.isFinite(tokenPayload.expires_in)) throw new Error("OAuth token exchange failed");
     const accountsResponse = await fetch("https://api.derivws.com/trading/v1/options/accounts", {
-      headers: { authorization: \`Bearer \${tokenPayload.access_token}\`, accept: "application/json" }, signal: AbortSignal.timeout(12000)
+      headers: { authorization: `Bearer ${tokenPayload.access_token}`, accept: "application/json" }, signal: AbortSignal.timeout(12000)
     });
     const accountPayload = await accountsResponse.json();
     const accounts = Array.isArray(accountPayload.data) ? accountPayload.data.filter(a => a && /^[A-Z0-9]{3,32}$/.test(a.account_id) && ["demo","real"].includes(a.account_type) && typeof a.currency === "string") : [];
@@ -177,7 +177,7 @@ async function finishDerivCallback(url) {
       await d1("INSERT INTO telegram_deriv_accounts (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at) VALUES (?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
         [pending.chat_id, account.account_id, account.account_type, account.currency, typeof account.balance === "number" ? account.balance : null, encryptedToken.ciphertext, encryptedToken.iv, expires]);
     }
-    const rows = accounts.map(a => [{ text: \`\${a.account_type.toUpperCase()} · \${a.account_id} · \${a.currency}\`, callback_data: \`account:\${a.account_id}\` }]);
+    const rows = accounts.map(a => [{ text: `${a.account_type.toUpperCase()} · ${a.account_id} · ${a.currency}`, callback_data: `account:${a.account_id}` }]);
     await reply(pending.chat_id, "Deriv authorization successful. Choose which account SEVEN 7 should use. REAL accounts can lose actual funds; choose DEMO to test without risking real money. No trade has been placed.", { inline_keyboard: rows });
     return { status: 200, text: "Deriv account linked. Return to Telegram and choose your account." };
   } catch {
@@ -197,7 +197,7 @@ async function handleUpdate(update) {
       const bot = bots.find(item => item[1] === data.slice(4));
       if (!bot) return;
       await saveBot(chatId, bot[1]);
-      await reply(chatId, \`\${bot[0]} selected and saved. This records your preferred strategy; it does not start trading. Use /selected to check it. Link your Deriv account with /account when ready.\`);
+      await reply(chatId, `${bot[0]} selected and saved. This records your preferred strategy; it does not start trading. Use /selected to check it. Link your Deriv account with /account when ready.`);
     } else if (data.startsWith("account:")) {
       const accountId = data.slice(8);
       const result = await d1("SELECT account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at FROM telegram_deriv_accounts WHERE chat_id = ? AND account_id = ?", [String(chatId), accountId]);
@@ -208,7 +208,7 @@ async function handleUpdate(update) {
       }
       await d1("INSERT INTO telegram_deriv_links (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at) VALUES (?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(chat_id) DO UPDATE SET account_id=excluded.account_id,account_type=excluded.account_type,currency=excluded.currency,balance=excluded.balance,token_ciphertext=excluded.token_ciphertext,token_iv=excluded.token_iv,expires_at=excluded.expires_at,updated_at=excluded.updated_at",
         [String(chatId), row.account_id, row.account_type, row.currency, row.balance, row.token_ciphertext, row.token_iv, row.expires_at]);
-      await reply(chatId, \`Selected Deriv account: \${row.account_id} (\${String(row.account_type).toUpperCase()}, \${row.currency}).\\n\\nThis selection does not start a bot or place trades.\`);
+      await reply(chatId, `Selected Deriv account: ${row.account_id} (${String(row.account_type).toUpperCase()}, ${row.currency}).\\n\\nThis selection does not start a bot or place trades.`);
     } else if (data === "settings") await settings(chatId);
     else if (data === "help") await reply(chatId, "Commands: /start, /bots, /account, /settings, /selected, /stake, /market. Account linking and preferences do not place trades. Automated execution is not enabled by these commands.");
     return;
@@ -224,18 +224,18 @@ async function handleUpdate(update) {
   else if (command === "/selected") {
     const saved = await readPrefs(chatId);
     const bot = bots.find(item => item[1] === saved.strategyId);
-    await reply(chatId, bot ? \`Saved strategy: \${bot[0]}\\nUpdated: \${saved.row.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled.\` : "No strategy selected yet. Use /bots to choose one.");
+    await reply(chatId, bot ? `Saved strategy: ${bot[0]}\\nUpdated: ${saved.row.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled.` : "No strategy selected yet. Use /bots to choose one.");
   } else if (command === "/stake") {
     const amountText = text.split(/\s+/)[1] || "";
     const amount = Number(amountText);
     if (!amountText || !Number.isFinite(amount) || amount < 0.35 || amount > 1000000) await reply(chatId, "Invalid stake. Enter at least 0.35 USD, for example /stake 1.00. No trade was placed.");
     else if (!await saveSetting(chatId, "stake", Math.round(amount * 100) / 100)) await reply(chatId, "Choose a bot from /bots before saving preferences. No trade was placed.");
-    else await reply(chatId, \`Stake preference saved: $\${(Math.round(amount * 100) / 100).toFixed(2)} USD. This does not start trading.\`);
+    else await reply(chatId, `Stake preference saved: $${(Math.round(amount * 100) / 100).toFixed(2)} USD. This does not start trading.`);
   } else if (command === "/market") {
     const market = (text.split(/\s+/)[1] || "").toUpperCase();
-    if (!markets.includes(market)) await reply(chatId, \`Invalid market. Choose one of: \${markets.join(", ")}. No trade was placed.\`);
+    if (!markets.includes(market)) await reply(chatId, `Invalid market. Choose one of: ${markets.join(", ")}. No trade was placed.`);
     else if (!await saveSetting(chatId, "market", market)) await reply(chatId, "Choose a bot from /bots before saving preferences. No trade was placed.");
-    else await reply(chatId, \`Market preference saved: \${market}. This does not start trading.\`);
+    else await reply(chatId, `Market preference saved: ${market}. This does not start trading.`);
   } else if (["/preflight","/startbot","/stopbot","/emergency","/status"].includes(command)) {
     await reply(chatId, "This command is not enabled in the standalone service yet. No trade was placed. Account linking and preference commands remain available.");
   } else {
@@ -286,7 +286,7 @@ server.listen(PORT, "0.0.0.0", async () => {
   if (TOKEN && WEBHOOK_SECRET && PUBLIC_URL) {
     try {
       await telegram("setWebhook", {
-        url: \`\${PUBLIC_URL}/telegram/webhook\`,
+        url: `${PUBLIC_URL}/telegram/webhook`,
         secret_token: WEBHOOK_SECRET,
         allowed_updates: ["message", "callback_query"],
         drop_pending_updates: false
