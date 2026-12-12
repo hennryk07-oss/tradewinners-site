@@ -610,6 +610,15 @@ async function seven7PromotionApi(request: Request, env: Env, url: URL): Promise
 export default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  if (url.pathname === '/api/deriv/live-ticks') {
+   if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
+   if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
+   const symbol = url.searchParams.get('symbol') || '';
+   if (!/^(R_(10|25|50|75|100)|1HZ(10|15|25|30|50|75|90|100)V)$/.test(symbol)) return json({ error: 'Unsupported Deriv market.' }, 400);
+   const action = url.searchParams.get('action') === 'start' ? 'start' : 'snapshot';
+   const id = env.RAISE_FALL_TICK_ENGINE.idFromName(symbol);
+   return env.RAISE_FALL_TICK_ENGINE.get(id).fetch(new Request('https://raise-fall-tick-engine/?symbol=' + encodeURIComponent(symbol) + '&action=' + action, { method: 'GET' }));
+  }
   const telegramResponse = await telegramWebhook(request, env);
   if (telegramResponse) return telegramResponse;
   if (url.pathname === '/api/deriv/oauth/token') {
@@ -730,3 +739,4 @@ export default {
 
 export { BotController } from './trading/bot-controller';
 export { OddMasterBackgroundWorker } from './ai-odd-master/background-worker';
+export { RaiseFallLiveTickEngine } from './trading/raise-fall-live-tick-engine';
