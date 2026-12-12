@@ -5,6 +5,7 @@ const PORT = Number(process.env.PORT || 10000);
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || "";
 const PUBLIC_URL = (process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || "").replace(/\/+$/, "");
+const WORKER_URL = (process.env.SEVEN7_WORKER_URL || "https://seven7platform.site").replace(/\/+$/, "");
 const APP_ID = process.env.DERIV_APP_ID || "351cxvdGd2hNjSeFppaO4";
 const ENCRYPTION_SECRET = process.env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY || "";
 const ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || "";
@@ -72,6 +73,24 @@ async function telegram(method, payload) {
 }
 async function reply(chatId, text, reply_markup) {
   await telegram("sendMessage", { chat_id: chatId, text, ...(reply_markup ? { reply_markup } : {}) });
+}
+async function forwardControlCommand(update) {
+  if (!WEBHOOK_SECRET || WEBHOOK_SECRET.length < 32) return false;
+  let target;
+  try {
+    target = new URL("/api/telegram/webhook", WORKER_URL);
+    if (target.protocol !== "https:") return false;
+  } catch { return false; }
+  const response = await fetch(target, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+    },
+    body: JSON.stringify(update),
+    signal: AbortSignal.timeout(25000)
+  });
+  return response.ok;
 }
 async function readPrefs(chatId) {
   const result = await d1("SELECT strategy_id, settings_json, updated_at FROM telegram_bot_preferences WHERE chat_id = ?", [String(chatId)]);
@@ -189,6 +208,17 @@ async function handleUpdate(update) {
   const chat = update.message?.chat || update.callback_query?.message?.chat;
   const chatId = chat?.id;
   if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return;
+  const incomingText = (update.message?.text || "").trim();
+  const incomingCommand = incomingText.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+  if (["/preflight", "/startbot", "/stopbot", "/emergency", "/status"].includes(incomingCommand)) {
+    try {
+      const forwarded = await forwardControlCommand(update);
+      if (!forwarded) await reply(chatId, "SEVEN 7 could not reach the main trading controller. No trade was placed. Please retry shortly.");
+    } catch {
+      await reply(chatId, "SEVEN 7 could not reach the main trading controller. No trade was placed. Please retry shortly.");
+    }
+    return;
+  }
   if (update.callback_query) {
     const query = update.callback_query;
     await telegram("answerCallbackQuery", { callback_query_id: query.id });
