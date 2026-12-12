@@ -8,6 +8,8 @@ export class ClassicBotRecoveryMarketRotation {
   private index = 0;
   private ticksOnMarket = 0;
   private startedAt = 0;
+  private visitedMarkets = 0;
+  private completedCycle = false;
 
   constructor(
     private readonly markets: readonly string[] = CLASSIC_BOT_MARKETS,
@@ -24,6 +26,8 @@ export class ClassicBotRecoveryMarketRotation {
     this.index = preferredIndex >= 0 ? preferredIndex : 0;
     this.ticksOnMarket = 0;
     this.startedAt = now;
+    this.visitedMarkets = 1;
+    this.completedCycle = false;
     return this.currentMarket;
   }
 
@@ -33,11 +37,18 @@ export class ClassicBotRecoveryMarketRotation {
     this.index = previousIndex >= 0 ? (previousIndex + 1) % this.markets.length : 0;
     this.ticksOnMarket = 0;
     this.startedAt = now;
+    this.visitedMarkets = 1;
+    this.completedCycle = false;
     return this.currentMarket;
   }
 
   get currentMarket(): string {
     return this.markets[this.index];
+  }
+
+  /** True after one bounded pass over every configured market. */
+  get cycleComplete(): boolean {
+    return this.completedCycle;
   }
 
   /** Move on after either the time budget or fresh-tick budget is exhausted. */
@@ -47,6 +58,10 @@ export class ClassicBotRecoveryMarketRotation {
       return false;
     }
     if (now - this.startedAt < this.maxDwellMs && this.ticksOnMarket < this.maxTicksPerMarket) return false;
+    if (this.visitedMarkets >= this.markets.length) {
+      this.completedCycle = true;
+      return true;
+    }
     this.advance(now);
     return true;
   }
@@ -62,5 +77,6 @@ export class ClassicBotRecoveryMarketRotation {
     this.index = (this.index + 1) % this.markets.length;
     this.ticksOnMarket = 0;
     this.startedAt = now;
+    this.visitedMarkets += 1;
   }
 }

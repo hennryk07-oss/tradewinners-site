@@ -26,13 +26,27 @@ describe('Classic Bot recovery market rotation', () => {
     expect(rotation.currentMarket).toBe('R_25');
   });
 
-  it('cycles across markets and never selects a non-active market tick', () => {
+  it('finishes one bounded pass and never selects a non-active market tick', () => {
     const rotation = new ClassicBotRecoveryMarketRotation(['R_10', 'R_25'], 12_000, 1);
     rotation.start('R_10', 100_000);
     expect(rotation.recordFreshTick('R_25', 101_000)).toBe(false);
     expect(rotation.recordFreshTick('R_10', 101_000)).toBe(true);
     expect(rotation.currentMarket).toBe('R_25');
     expect(rotation.advanceIfExpired(113_000)).toBe(true);
-    expect(rotation.currentMarket).toBe('R_10');
+    expect(rotation.currentMarket).toBe('R_25');
+    expect(rotation.cycleComplete).toBe(true);
   });
+  it('completes after one bounded pass across every configured market', () => {
+    const rotation = new ClassicBotRecoveryMarketRotation(['R_10', 'R_25', 'R_50'], 100, 1);
+    rotation.start('R_10', 1000);
+    expect(rotation.recordFreshTick('R_10', 1001)).toBe(true);
+    expect(rotation.cycleComplete).toBe(false);
+    expect(rotation.currentMarket).toBe('R_25');
+    expect(rotation.recordFreshTick('R_25', 1002)).toBe(true);
+    expect(rotation.cycleComplete).toBe(false);
+    expect(rotation.currentMarket).toBe('R_50');
+    expect(rotation.recordFreshTick('R_50', 1003)).toBe(true);
+    expect(rotation.cycleComplete).toBe(true);
+  });
+
 });
