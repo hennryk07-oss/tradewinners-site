@@ -765,3 +765,14 @@
   }
   .s7-home .s7-header .s7-menu-toggle:active{transform:scale(.96)}
 }
+
+
+/* Render the requested hut emoji clearly inside the purple/indigo navigation button. */
+@media(max-width:760px){
+  .s7-home .s7-header .s7-menu-toggle span{
+    font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif!important;
+    font-size:20px!important;
+    line-height:1!important;
+    text-shadow:none!important;
+  }
+}
