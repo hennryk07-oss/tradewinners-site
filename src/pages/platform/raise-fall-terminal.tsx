@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {getAuthInfo,initiateLogin,refreshAccessToken} from '@/external/deriv-core';
 import {DerivWSAccountsService,type DerivAccount} from '@/services/derivws-accounts.service';
-import {SmartChart,type TGranularity} from '@deriv-com/smartcharts-champion';
+import {SmartChart,StudyLegend,DrawTools,ToolbarWidget,type TGranularity} from '@deriv-com/smartcharts-champion';
 import {useDevice} from '@deriv-com/ui';
 import {useSmartChartAdaptor} from '@/hooks/useSmartChartAdaptor';
 import '@deriv-com/smartcharts-champion/dist/smartcharts.css';
@@ -35,13 +35,13 @@ function SarahChart({symbol,granularity,signal,candles}:{symbol:string;granulari
  const closes=candles.map(c=>c.close),last=candles[candles.length-1];
  const fast=ema(closes,12),slow=ema(closes,26),macd=fast!==null&&slow!==null?fast-slow:null;
  const r=rsi(closes),bop=last&&last.high!==last.low?(last.close-last.open)/(last.high-last.low):0;
- const macdPct=macd===null?0:Math.max(-100,Math.min(100,macd/(Math.abs(last?.close||1)*.002)*100));
+ const macdSeries:number[]=[];for(let i=26;i<=closes.length;i++){const f=ema(closes.slice(0,i),12),sl=ema(closes.slice(0,i),26);if(f!==null&&sl!==null)macdSeries.push(f-sl);}const macdSignal=ema(macdSeries,9),macdHistogram=macd===null||macdSignal===null?null:macd-macdSignal;const macdPct=macdHistogram===null?0:Math.max(-100,Math.min(100,macdHistogram/(Math.abs(last?.close||1)*.002)*100));
  if(!adapterInitialized||!chartData.activeSymbols.length)return <div className="s7rf-chart-loading">Connecting to Deriv SmartChart feed…</div>;
  return <div className="s7rf-real-chart-wrap">
-  <div className="s7rf-real-chart"><SmartChart id={'sarah-deriv-'+symbol} key={'sarah-'+symbol+'-'+granularity} symbol={symbol} granularity={granularity as TGranularity} chartType="candles" isLive isMobile={isMobile} enabledNavigationWidget={isDesktop} enabledChartFooter={false} showLastDigitStats={false} getQuotes={getQuotes} subscribeQuotes={subscribeQuotes} unsubscribeQuotes={unsubscribeQuotes} chartData={{activeSymbols:chartData.activeSymbols,tradingTimes:chartData.tradingTimes}} settings={{countdown:true,language:'en',position:'bottom',theme:'dark'}} isConnectionOpened={adapterInitialized} leftMargin={76} drawingToolFloatingMenuPosition={isMobile?{x:90,y:90}:{x:180,y:180}} /></div>
+  <div className="s7rf-real-chart"><SmartChart toolbarWidget={()=><ToolbarWidget position='top'><StudyLegend portalNodeId='modal_root'/><DrawTools portalNodeId='modal_root'/></ToolbarWidget>} id={'sarah-deriv-'+symbol} key={'sarah-'+symbol+'-'+granularity} symbol={symbol} granularity={granularity as TGranularity} chartType="candles" isLive isMobile={isMobile} enabledNavigationWidget={isDesktop} enabledChartFooter={false} showLastDigitStats={false} getQuotes={getQuotes} subscribeQuotes={subscribeQuotes} unsubscribeQuotes={unsubscribeQuotes} chartData={{activeSymbols:chartData.activeSymbols,tradingTimes:chartData.tradingTimes}} settings={{countdown:true,language:'en',position:'bottom',theme:'dark'}} isConnectionOpened={adapterInitialized} leftMargin={76} drawingToolFloatingMenuPosition={isMobile?{x:90,y:90}:{x:180,y:180}} /></div>
   {signal&&signal.side!=='WAIT'&&<div className={'s7rf-real-signal '+(signal.side==='BUY'?'positive':'negative')}><b>{signal.side==='BUY'?'↑ SARAH UP':'↓ SARAH DOWN'}</b><span>{signal.pattern} · {signal.confidence}%</span></div>}
   <div className="s7rf-indicators">
-   <div className="s7rf-indicator"><small>MACD · 12 / 26 / 9</small><b>{macd===null?'Waiting':macd.toFixed(5)}</b><span className={macd!==null&&macd>=0?'positive':'negative'}>{macd===null?'No data':macd>=0?'Bullish momentum':'Bearish momentum'}</span><div className="s7rf-indicator-track"><i style={{width:Math.abs(macdPct)+'%',marginLeft:macdPct<0?(100-Math.abs(macdPct))+'%':'0'}}/></div></div>
+   <div className="s7rf-indicator"><small>MACD · 12 / 26 / 9</small><b>{macdHistogram===null?'Waiting':macdHistogram.toFixed(5)}</b><span className={macdHistogram!==null&&macdHistogram>=0?'positive':'negative'}>{macdHistogram===null?'No data':macdHistogram>=0?'Bullish histogram':'Bearish histogram'}</span><div className="s7rf-indicator-track"><i style={{width:Math.abs(macdPct)+'%',marginLeft:macdPct<0?(100-Math.abs(macdPct))+'%':'0'}}/></div></div>
    <div className="s7rf-indicator"><small>RSI · 14</small><b>{Number.isFinite(r)?r.toFixed(1):'—'}</b><span className={r>50?'positive':'negative'}>{r>=70?'Overbought':r<=30?'Oversold':r>50?'Above midpoint':'Below midpoint'}</span><div className="s7rf-indicator-track"><i style={{width:Math.max(0,Math.min(100,r))+'%'}}/></div></div>
    <div className="s7rf-indicator"><small>BALANCE OF POWER</small><b>{bop.toFixed(3)}</b><span className={bop>=0?'positive':'negative'}>{bop>=0?'Buyers in control':'Sellers in control'}</span><div className="s7rf-indicator-track"><i style={{width:(Math.abs(bop)*100)+'%',marginLeft:bop<0?(100-Math.abs(bop)*100)+'%':'0'}}/></div></div>
   </div>
