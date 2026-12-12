@@ -1,4 +1,4 @@
-import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE, isClassicBotContractAllowed, isClassicBotMarket, type ClassicBotContractType } from './classic-bot-contract-policy';
+import { isClassicBotContractAllowed, isClassicBotMarket, type ClassicBotContractType } from './classic-bot-contract-policy';
 
 type VerifiedClassicAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string };
 type GuardEnv = { TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): { run(): Promise<unknown> } } } };
@@ -7,7 +7,7 @@ const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringif
   status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
 });
 
-/** Server-side audit gate for the base Differs 9 strategy and post-loss Under/Over 5 recovery. */
+/** Server-side audit gate for the base Over 2 strategy and post-loss Over 2/Under 8 recovery. */
 export async function classicBotContractGuardApi(
   request: Request,
   env: GuardEnv,
@@ -41,7 +41,7 @@ export async function classicBotContractGuardApi(
       (action === 'buy' && (typeof body.proposal_id !== 'string' || body.proposal_id.length < 1 || body.proposal_id.length > 256 ||
         !Number.isFinite(Number(body.price)) || Number(body.price) <= 0)) ||
       (action === 'outcome' && (!['WON','LOST','SOLD'].includes(String(body.result)) || !Number.isFinite(Number(body.profit))))) {
-    return jsonResponse({ accepted: false, error: 'Only fresh Differs 9 or Under/Over 5 recovery contracts are allowed.' }, 400);
+    return jsonResponse({ accepted: false, error: 'Only fresh Over 2 or Under 8 contracts are allowed.' }, 400);
   }
 
   const verified = await verifyAccount(request, accountId);
@@ -52,7 +52,7 @@ export async function classicBotContractGuardApi(
   const contractType = body.contract_type as ClassicBotContractType;
   const barrier = Number(body.barrier);
   const details = {
-    strategy_id: contractType === CLASSIC_BOT_CONTRACT_TYPE ? 'classic-bot-differs-9' : 'classic-bot-under-over-5-recovery', action, symbol,
+    strategy_id: contractType === 'DIGITUNDER' ? 'classic-bot-under-8-recovery' : 'classic-bot-over-2', action, symbol,
     contract_type: contractType, barrier, signal_epoch: epoch,
     ...(action === 'buy' ? { proposal_id: body.proposal_id, price: Number(body.price) } : {}),
     ...(action === 'outcome' ? { result: body.result, profit: Number(body.profit) } : {}),

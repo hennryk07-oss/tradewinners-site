@@ -41,7 +41,7 @@ export class DigitFrequencyAnalyzer {
 
 /** Empirical frequency only; it is not a guaranteed or forward-looking probability. */
 export class Over2ProbabilityEngine {
-  evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: 9 } {
+  evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: 2 } {
     return {
       eligible: frequency.sampleSize > 0,
       observedRate: frequency.over2Probability,
@@ -76,7 +76,7 @@ export class DigitDetectionEngine {
 }
 
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 9 | null { return isOver2TriggerDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
+  pick(digit: number): 2 | null { return isOver2TriggerDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
 }
 
 export class DigitProcessorEngine {
@@ -94,9 +94,9 @@ export class DigitProcessorEngine {
   }
 }
 
-/** Allows only the base Differs 9 contract or the guarded Under/Over 5 recovery contracts. */
+/** Allows only the base Over 2 contract or the guarded Over 2 / Under 8 recovery contracts. */
 export class SniperBarrierEngine {
-  readonly contractType = 'DIGITDIFF' as const;
+  readonly contractType = 'DIGITOVER' as const;
   readonly barrier = CLASSIC_BOT_BARRIER;
   validate(contractType: unknown, barrier: unknown): boolean {
     return isClassicBotContractAllowed(contractType, barrier);
@@ -115,7 +115,7 @@ export class TimingEngine {
   }
 }
 
-/** Selects only a market with sufficient recent observations and an observed Differs-9 rate. */
+/** Selects only a market with sufficient recent observations and a descriptive Over-2 rate. */
 export class VolatilityIntelligenceEngine {
   score(input: { symbol: string; observedRate: number; sampleSize: number; available: boolean }): number | null {
     if (!input.available) return null;
@@ -145,7 +145,7 @@ export class RiskProtectionEngine {
 }
 
 export class AiPredictionEngine {
-  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 9; confidence: number | null } {
+  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 2; confidence: number | null } {
     return { eligible: tick.triggerReady && isValidLastDigit(tick.digit), contractBarrier: CLASSIC_BOT_BARRIER, confidence: tick.sampleSize >= 30 ? tick.over2ObservedProbability : null };
   }
 }

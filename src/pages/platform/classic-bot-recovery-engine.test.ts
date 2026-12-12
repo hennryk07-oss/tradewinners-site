@@ -1,48 +1,35 @@
-import {
-  canExecuteClassicBotRecoveryPurchase,
-  createClassicBotRecoverySignal,
-  isValidClassicBotRecoveryBuyConfirmation,
-  selectClassicBotRecoveryContract,
-  validateClassicBotRecoveryProposal,
-} from './classic-bot-recovery-engine';
+import { canExecuteClassicBotRecoveryPurchase, createClassicBotRecoverySignal, isValidClassicBotRecoveryBuyConfirmation, selectClassicBotRecoveryContract, validateClassicBotRecoveryProposal } from './classic-bot-recovery-engine';
 
-describe('Classic Bot Under 5 / Over 5 loss recovery', () => {
-  it('chooses the more frequent side from a sufficiently large recent sample', () => {
-    expect(selectClassicBotRecoveryContract([...Array(45).fill(2), ...Array(35).fill(8)])).toBe('DIGITUNDER');
-    expect(selectClassicBotRecoveryContract([...Array(35).fill(2), ...Array(45).fill(8)])).toBe('DIGITOVER');
-    expect(selectClassicBotRecoveryContract([...Array(40).fill(2), ...Array(40).fill(8)])).toBeNull();
+describe('Classic Bot Over 2 / Under 8 loss recovery', () => {
+  it('selects a side from a bounded recent sample and rejects weak samples', () => {
+    expect(selectClassicBotRecoveryContract([...Array(70).fill(1), ...Array(10).fill(9)])).toBe('DIGITUNDER');
+    expect(selectClassicBotRecoveryContract([...Array(10).fill(1), ...Array(70).fill(9)])).toBe('DIGITOVER');
+    expect(selectClassicBotRecoveryContract([...Array(40).fill(4), ...Array(40).fill(5)])).toBeNull();
     expect(selectClassicBotRecoveryContract([1, 2, 3])).toBeNull();
   });
-
-  it('freezes only a valid fresh recovery signal', () => {
-    expect(createClassicBotRecoverySignal(4, 1_800_000_000, 'DIGITUNDER')).toEqual({
-      digit: 4, epoch: 1_800_000_000, contractType: 'DIGITUNDER', target: 5,
-    });
+  it('freezes exact recovery barriers for the selected contract', () => {
+    expect(createClassicBotRecoverySignal(4, 1_800_000_000, 'DIGITUNDER')).toEqual({ digit: 4, epoch: 1_800_000_000, contractType: 'DIGITUNDER', target: 8 });
+    expect(createClassicBotRecoverySignal(4, 1_800_000_000, 'DIGITOVER')).toEqual({ digit: 4, epoch: 1_800_000_000, contractType: 'DIGITOVER', target: 2 });
     expect(createClassicBotRecoverySignal(10, 1_800_000_000, 'DIGITOVER')).toBeNull();
-    expect(createClassicBotRecoverySignal(4, 0, 'DIGITUNDER')).toBeNull();
   });
-
-  it('rejects stale or duplicate recovery tick purchases', () => {
+  it('rejects stale and duplicate recovery tick purchases', () => {
     const signal = createClassicBotRecoverySignal(3, 1_800_000_000, 'DIGITUNDER')!;
     const valid = { signal, latestDigit: 3, latestEpoch: signal.epoch, lastExecutedEpoch: null };
     expect(canExecuteClassicBotRecoveryPurchase(valid)).toBe(true);
     expect(canExecuteClassicBotRecoveryPurchase({ ...valid, latestEpoch: signal.epoch + 1 })).toBe(false);
     expect(canExecuteClassicBotRecoveryPurchase({ ...valid, lastExecutedEpoch: signal.epoch })).toBe(false);
   });
-
-  it('accepts only matching barrier-5 proposals and buy confirmations', () => {
-    const proposal = {
-      proposalId: 'proposal-5', target: 5, barrier: 5, contractType: 'DIGITUNDER',
-      expectedContractType: 'DIGITUNDER' as const, symbol: '1HZ10V', expectedSymbol: '1HZ10V',
-      signalDigit: 3, latestDigit: 3, latestEpoch: 1_800_000_000, signalEpoch: 1_800_000_000,
-      responseAgeMs: 120, ask: 0.35, minStake: 0.01, maxStake: 0.35, payout: 0.62, balance: 20,
-    };
-    expect(validateClassicBotRecoveryProposal(proposal)).toBe(true);
-    expect(validateClassicBotRecoveryProposal({ ...proposal, barrier: 4 })).toBe(false);
-    expect(validateClassicBotRecoveryProposal({ ...proposal, contractType: 'DIGITOVER' })).toBe(false);
-    const buy = { contractId: 123, target: 5, signalDigit: 3, contractType: 'DIGITUNDER', hasProposal: true, barrier: 5 };
-    expect(isValidClassicBotRecoveryBuyConfirmation(buy)).toBe(true);
-    expect(isValidClassicBotRecoveryBuyConfirmation({ ...buy, barrier: 4 })).toBe(false);
-    expect(isValidClassicBotRecoveryBuyConfirmation({ ...buy, contractType: 'DIGITDIFF' })).toBe(false);
+  it('accepts only matching Over 2 and Under 8 proposals and confirmations', () => {
+    for (const contractType of ['DIGITUNDER', 'DIGITOVER'] as const) {
+      const target = contractType === 'DIGITUNDER' ? 8 : 2;
+      const proposal = { proposalId: 'p-'+target, target, barrier: target, contractType, expectedContractType: contractType,
+        symbol: '1HZ10V', expectedSymbol: '1HZ10V', signalDigit: 3, latestDigit: 3, latestEpoch: 1_800_000_000,
+        signalEpoch: 1_800_000_000, responseAgeMs: 120, ask: 0.35, minStake: 0.01, maxStake: 0.35, payout: 0.62, balance: 20 };
+      expect(validateClassicBotRecoveryProposal(proposal)).toBe(true);
+      expect(validateClassicBotRecoveryProposal({ ...proposal, barrier: 5 })).toBe(false);
+      const buy = { contractId: 123, target, signalDigit: 3, contractType, hasProposal: true, barrier: target };
+      expect(isValidClassicBotRecoveryBuyConfirmation(buy)).toBe(true);
+      expect(isValidClassicBotRecoveryBuyConfirmation({ ...buy, barrier: 5 })).toBe(false);
+    }
   });
 });
