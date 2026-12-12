@@ -14,3 +14,20 @@
 .seven-funds__cashier-link{margin-top:8px}
 .seven-funds__cashier-link:hover,.seven-funds__account-strip>a:hover{filter:brightness(.94)}
 @media(max-width:720px){.seven-funds__account-strip{align-items:stretch;flex-direction:column}.seven-funds__account-strip>a,.seven-funds__cashier-link{width:100%;box-sizing:border-box}}
+
+.seven-funds__secure-pill{display:inline-flex;align-items:center;gap:8px;padding:11px 14px;border:1px solid #ccebdc;border-radius:999px;background:#f0fbf5;color:#087e5d;font-size:10px;font-weight:850;white-space:nowrap}
+.seven-funds__secure-pill span{font-size:9px;color:#12a879}
+.seven-funds__notice{margin:0 0 24px;padding:18px 21px;border:1px solid #dce6fa;border-radius:14px;background:linear-gradient(110deg,#f3f7ff,#f7f5ff)}
+.seven-funds__notice strong{display:block;color:#211d55;font-size:12px;font-weight:850}
+.seven-funds__notice p{margin:7px 0 0;color:#69728a;font-size:11px;line-height:1.75}
+.seven-funds__action-icon{display:grid;place-items:center;width:43px;height:43px;margin-bottom:18px;border-radius:13px;font-size:26px;font-weight:700}
+.seven-funds__action-icon--deposit{background:#e3f8ed;color:#0b9a68}
+.seven-funds__action-icon--withdraw{background:#eeedff;color:#5148ba}
+.seven-funds__cashier-link{gap:9px;min-height:44px;box-sizing:border-box}
+.seven-funds__cashier-link--withdraw{background:#5148ba}
+.seven-funds__cashier-link span{font-size:14px}
+.seven-funds__security{display:flex;align-items:flex-start;gap:15px;margin:4px 0 34px;padding:20px;border:1px solid #e3e9f0;border-radius:15px;background:#fbfcfe}
+.seven-funds__security-mark{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:50%;background:#e2f7ec;color:#087e5d;font-weight:900}
+.seven-funds__security h2{margin:1px 0 6px;color:#211d55;font-size:15px}
+.seven-funds__security p{margin:0;color:#747c91;font-size:11px;line-height:1.75}
+@media(max-width:720px){.seven-funds__intro{display:flex;flex-direction:column;align-items:flex-start}.seven-funds__secure-pill{white-space:normal}.seven-funds__security{padding:16px}}
