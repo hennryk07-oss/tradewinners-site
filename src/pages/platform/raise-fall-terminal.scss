@@ -39,3 +39,10 @@
 .s7rf-empty{height:500px}
 @media(max-width:900px){.s7rf-layout{grid-template-columns:1fr}.s7rf-side{position:static}.s7rf-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.s7rf-chartstage{min-height:420px}.s7rf-chart{height:420px;min-height:420px}}
 @media(max-width:560px){.s7rf-chartstage{min-height:360px}.s7rf-chart{height:360px;min-height:360px}.s7rf-settings-grid{grid-template-columns:1fr 1fr}.s7rf-sarah-overlay{left:8px;bottom:8px}.s7rf-charttools{left:8px;top:8px;gap:4px}.s7rf-charttools span{padding:5px 6px;font-size:8px}.s7rf-charttools b{font-size:9px}.s7rf-main{padding:9px}.s7rf-charthead{align-items:flex-start;flex-wrap:wrap}.s7rf-chart-actions{flex-wrap:wrap}}
+
+.s7rf-chart-signal{position:absolute;right:12px;bottom:12px;display:grid;gap:4px;max-width:min(330px,55%);padding:11px 13px;border:1px solid #476078;border-radius:9px;background:rgba(8,25,41,.94);box-shadow:0 8px 24px #0005}
+.s7rf-chart-signal b{font:900 12px Manrope;color:#dcecff}
+.s7rf-chart-signal.positive{border-color:#18c99a}.s7rf-chart-signal.positive b{color:#2de0ad}
+.s7rf-chart-signal.negative{border-color:#ff596b}.s7rf-chart-signal.negative b{color:#ff7182}
+.s7rf-chart-signal span{font-size:10px;color:#eaf3fc}.s7rf-chart-signal small{font-size:9px;line-height:1.5;color:#9db4c7}
+@media(max-width:560px){.s7rf-chart-signal{right:8px;bottom:8px;max-width:54%;padding:7px 8px}.s7rf-chart-signal b{font-size:10px}.s7rf-chart-signal span,.s7rf-chart-signal small{font-size:8px}}
