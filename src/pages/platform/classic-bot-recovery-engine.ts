@@ -5,7 +5,7 @@ export type ClassicBotRecoverySignal = {
   digit: number;
   epoch: number;
   contractType: 'DIGITUNDER' | 'DIGITOVER';
-  target: 5;
+  target: 2 | 8;
 };
 
 /**
@@ -16,10 +16,10 @@ export type ClassicBotRecoverySignal = {
 export function selectClassicBotRecoveryContract(digits: number[]): 'DIGITUNDER' | 'DIGITOVER' | null {
   const sample = digits.slice(-80).filter(isValidLastDigit);
   if (sample.length < 40) return null;
-  const underCount = sample.filter(digit => digit <= 4).length;
-  const overCount = sample.filter(digit => digit >= 6).length;
-  if (Math.abs(underCount - overCount) < 3) return null;
-  return underCount > overCount ? 'DIGITUNDER' : 'DIGITOVER';
+  const lowTail = sample.filter(digit => digit <= 2).length;
+  const highTail = sample.filter(digit => digit >= 8).length;
+  if (Math.abs(lowTail - highTail) < 3) return null;
+  return lowTail < highTail ? 'DIGITOVER' : 'DIGITUNDER';
 }
 
 export function createClassicBotRecoverySignal(
@@ -28,7 +28,7 @@ export function createClassicBotRecoverySignal(
   contractType: 'DIGITUNDER' | 'DIGITOVER',
 ): ClassicBotRecoverySignal | null {
   if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch) || epoch <= 0) return null;
-  return { digit, epoch, contractType, target: 5 };
+  return { digit, epoch, contractType, target: contractType === 'DIGITOVER' ? 2 : 8 };
 }
 
 export function canExecuteClassicBotRecoveryPurchase(input: {
@@ -65,7 +65,7 @@ export function validateClassicBotRecoveryProposal(input: {
   return !!input.proposalId &&
     (input.expectedContractType === 'DIGITUNDER' || input.expectedContractType === 'DIGITOVER') &&
     input.contractType === input.expectedContractType &&
-    input.target === 5 && input.barrier === 5 &&
+    input.target === (input.expectedContractType === 'DIGITOVER' ? 2 : 8) && input.barrier === input.target &&
     input.latestDigit === input.signalDigit &&
     input.symbol === input.expectedSymbol &&
     Number.isFinite(input.ask) && input.ask >= input.minStake &&
@@ -85,7 +85,7 @@ export function isValidClassicBotRecoveryBuyConfirmation(input: {
   barrier?: unknown;
 }): boolean {
   return Number.isSafeInteger(input.contractId) && input.contractId > 0 &&
-    input.target === 5 && (input.contractType === 'DIGITUNDER' || input.contractType === 'DIGITOVER') &&
-    isValidLastDigit(input.signalDigit) &&
-    Number(input.barrier ?? 5) === 5 && input.hasProposal;
+    (input.contractType === 'DIGITUNDER' || input.contractType === 'DIGITOVER') &&
+    input.target === (input.contractType === 'DIGITOVER' ? 2 : 8) && isValidLastDigit(input.signalDigit) &&
+    Number(input.barrier ?? input.target) === input.target && input.hasProposal;
 }

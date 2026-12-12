@@ -36,7 +36,7 @@
   <main>
     <div class="eyebrow">SEVEN 7 Trading Workspace</div>
     <h1>Classic Bot</h1>
-    <p>Classic Bot scans live Deriv ticks across supported volatility indices. A fresh last digit from 3 through 9 can trigger a one-tick Digit Over 2 proposal. The contract is fixed to DIGITOVER with barrier 2; the trigger digit is not the contract barrier.</p>
+    <p>Classic Bot scans live Deriv ticks across supported volatility indices. Its Digit Differs entry digit rotates 1 → 4 → 7 after every two wins, with a two-tick contract duration. After a confirmed loss, its recovery selector compares recent low-tail and high-tail digits to choose Digit Over 2 or Digit Under 8. The observed history is descriptive, not a prediction or guarantee.</p>
     <section class="panel">
       <h2>Workspace features</h2>
       <ul><li>Fixed contract: DIGITOVER with barrier 2 only</li><li>Fresh live entry trigger: last digit 3–9; digits 0–2 are ignored</li><li>Live scanning across the supported 13 volatility indices</li><li>One-tick Deriv proposal and purchase flow with quote freshness checks</li><li>Session limit, stake checks, stop-loss and take-profit protections</li></ul>

@@ -41,7 +41,7 @@ export class DigitFrequencyAnalyzer {
 
 /** Empirical frequency only; it is not a guaranteed or forward-looking probability. */
 export class Over2ProbabilityEngine {
-  evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: 9 } {
+  evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: number } {
     return {
       eligible: frequency.sampleSize > 0,
       observedRate: frequency.over2Probability,
@@ -76,25 +76,25 @@ export class DigitDetectionEngine {
 }
 
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 9 | null { return isOver2TriggerDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
+  pick(digit: number, entryDigit = 1): number | null { return isOver2TriggerDigit(digit, entryDigit) ? entryDigit : null; }
 }
 
 export class DigitProcessorEngine {
   process(digit: number, epoch: number, fresh: boolean, detected: boolean,
     pattern: { recentDigitTwoCount: number; currentRunLength: number; repeatingPattern: boolean },
-    probability: { eligible: boolean; observedRate: number }): ProcessedDigitTick | null {
+    probability: { eligible: boolean; observedRate: number }, entryDigit = 1): ProcessedDigitTick | null {
     if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch)) return null;
-    const picked = new DigitPickerAlgorithmsEngine().pick(digit);
+    const picked = new DigitPickerAlgorithmsEngine().pick(digit, entryDigit);
     const analysisScore = Math.round(probability.observedRate * 100);
     return {
-      digit, epoch, fresh, triggerReady: fresh && detected && picked === CLASSIC_BOT_BARRIER && probability.eligible,
+      digit, epoch, fresh, triggerReady: fresh && detected && picked === entryDigit && probability.eligible,
       recentDigitTwoCount: pattern.recentDigitTwoCount, currentRunLength: pattern.currentRunLength,
       over2ObservedProbability: probability.observedRate, sampleSize: 0, analysisScore,
     };
   }
 }
 
-/** Allows only the base Differs 9 contract or the guarded Under/Over 5 recovery contracts. */
+/** Allows only rotating Differs 1/4/7 entries or Over 2 / Under 8 recovery. */
 export class SniperBarrierEngine {
   readonly contractType = 'DIGITDIFF' as const;
   readonly barrier = CLASSIC_BOT_BARRIER;
@@ -108,11 +108,7 @@ export class TimingEngine {
   isFresh(epoch: number, nowSeconds = Date.now() / 1000, maxAgeSeconds = 5): boolean {
     return Number.isSafeInteger(epoch) && epoch > 0 && Math.abs(nowSeconds - epoch) <= maxAgeSeconds;
   }
-  selectDuration(input: { observedRate: number; sampleSize: number; currentRunLength: number }): 1 | 2 | 3 {
-    if (input.sampleSize >= 80 && input.observedRate >= 0.88 && input.currentRunLength <= 2) return 1;
-    if (input.sampleSize >= 50 && input.observedRate >= 0.82) return 2;
-    return 3;
-  }
+  selectDuration(_input?: { observedRate: number; sampleSize: number; currentRunLength: number }): 2 { return 2; }
 }
 
 /** Selects only a market with sufficient recent observations and an observed Differs-9 rate. */
@@ -145,7 +141,7 @@ export class RiskProtectionEngine {
 }
 
 export class AiPredictionEngine {
-  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 9; confidence: number | null } {
+  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: number; confidence: number | null } {
     return { eligible: tick.triggerReady && isValidLastDigit(tick.digit), contractBarrier: CLASSIC_BOT_BARRIER, confidence: tick.sampleSize >= 30 ? tick.over2ObservedProbability : null };
   }
 }
@@ -166,7 +162,7 @@ export class ClassicBotDigitEngines {
 
   recentDigits(count = 80): number[] { return this.fetching.recentDigits(count); }
 
-  processTick(quote: number, pipSize: number, epoch: number): ProcessedDigitTick | null {
+  processTick(quote: number, pipSize: number, epoch: number, entryDigit = 1): ProcessedDigitTick | null {
     const digit = this.recognition.recognize(quote, pipSize);
     if (digit === null) return null;
     const fresh = this.fetching.accept(digit, epoch);
@@ -175,7 +171,7 @@ export class ClassicBotDigitEngines {
     const probability = this.probability.evaluate(frequency);
     const pattern = fresh ? this.patterns.observe(digit) : { recentDigitTwoCount: 0, currentRunLength: 0, repeatingPattern: false };
     const detected = this.detection.detect(digit, epoch, fresh);
-    const processed = this.processor.process(digit, epoch, fresh, detected, pattern, probability);
+    const processed = this.processor.process(digit, epoch, fresh, detected, pattern, probability, entryDigit);
     if (!processed) return null;
     processed.sampleSize = frequency.sampleSize;
     const prediction = this.ai.analyze(processed);
