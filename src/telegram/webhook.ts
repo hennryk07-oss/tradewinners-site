@@ -18,7 +18,7 @@ const telegramMarkets = ["R_10","R_25","R_50","R_75","R_100","1HZ10V","1HZ15V","
 type TelegramPreferences = { stake?: number; market?: string };
 async function readTelegramPreferences(env: TelegramEnv, chatId: number): Promise<{ strategyId: string | null; settings: TelegramPreferences }> {
  const row = await env.TRADING_DB.prepare("SELECT strategy_id, settings_json FROM telegram_bot_preferences WHERE chat_id = ?")
-  .bind(String(chatId)).first<{ strategy_id: string; settings_json: string }>();
+  .bind(String(chatId)).first() as Promise<{ strategy_id: string; settings_json: string } | null>;
  let settings: TelegramPreferences = {};
  try { settings = row?.settings_json ? JSON.parse(row.settings_json) as TelegramPreferences : {}; } catch { settings = {}; }
  return { strategyId: row?.strategy_id ?? null, settings };
@@ -35,7 +35,7 @@ async function sendSettings(token: string, env: TelegramEnv, chatId: number): Pr
  const { strategyId, settings } = await readTelegramPreferences(env, chatId);
  const bot = bots.find((item) => item[1] === strategyId);
  const stake = typeof settings.stake === "number" && Number.isFinite(settings.stake) ? settings.stake : 0.35;
-   const market = ((update.message?.text || "").trim().split(/\s+/)[1] || "").toUpperCase();
+   const market = typeof settings.market === "string" && telegramMarkets.includes(settings.market as typeof telegramMarkets[number]) ? settings.market : "R_100";
  await telegramCall(token, "sendMessage", { chat_id: chatId,
   text: `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] ?? "Not selected"}\nStake: $${stake.toFixed(2)} USD\nMarket: ${market}\n\nChange stake: /stake 1.00\nChange market: /market R_100\n\nAvailable markets: ${telegramMarkets.join(", ")}\n\nThese preferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
  });
