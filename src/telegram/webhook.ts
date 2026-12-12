@@ -276,7 +276,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
  if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return new Response("OK");
  // Reply to the common menu command through Telegram's webhook response feature.
  // This avoids a second outbound Telegram API request on the hot /start path.
- const incomingCommand = (update.message?.text || "").trim().split(/\\s+/, 1)[0].split("@")[0].toLowerCase();
+ const incomingCommand = (update.message?.text || "").trim().split(/\s+/, 1)[0].split("@")[0].toLowerCase();
  if (incomingCommand === "/start" || incomingCommand === "/bots") {
   return Response.json({
    method: "sendMessage",
