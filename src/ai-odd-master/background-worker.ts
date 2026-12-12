@@ -1,3 +1,4 @@
+import { CentralTickDataStore, extractFinalDigit } from '../trading/central-tick-intelligence';
 type TickObservation = { quote: number; digit: number; epoch: number };
 type EngineState = {
   sessionId: string;
@@ -44,6 +45,7 @@ export class OddMasterBackgroundWorker {
   private socket: Socket | null = null;
   private precision: number | null = null;
   private analysisInFlight = false;
+  private readonly tickData = new CentralTickDataStore(MAX_TICKS);
 
   constructor(state: State, env: Env) {
     this.storage = state.storage;
@@ -182,10 +184,12 @@ export class OddMasterBackgroundWorker {
       this.precision = precision;
       const recovered: TickObservation[] = data.history.prices.map((quote: unknown, index: number) => {
         const value = Number(quote);
-        const digit = this.extractDigit(value, precision);
+        const digit = extractFinalDigit(value, precision);
         return digit === null ? null : { quote: value, digit, epoch: Number(data.history.times?.[index]) };
-      }).filter((item: TickObservation | null): item is TickObservation => !!item && Number.isInteger(item.epoch) && item.epoch >= 0);
-      state.ticks = recovered.slice(-MAX_TICKS);
+      }).filter((item: TickObservation | null): item is TickObservation => !!item && Number.isSafeInteger(item.epoch) && item.epoch >= 0);
+      this.tickData.clear(state.symbol);
+      this.tickData.ingestHistory(state.symbol, recovered);
+      state.ticks = this.tickData.history(state.symbol);
       state.receivedTicks += recovered.length;
       state.lastTickAt = state.ticks.length ? state.ticks[state.ticks.length - 1].epoch : null;
       state.connection = 'live';
@@ -201,12 +205,12 @@ export class OddMasterBackgroundWorker {
     if (precision === null || precision < 0 || precision > 8) return;
     this.precision = precision;
     const quote = Number(tick.quote);
-    const digit = this.extractDigit(quote, precision);
+    const digit = extractFinalDigit(quote, precision);
     const epoch = Number(tick.epoch);
-    if (digit === null || !Number.isInteger(epoch) || epoch < 0) return;
-    const previous = state.ticks[state.ticks.length - 1];
-    if (previous && previous.epoch === epoch && previous.quote === quote) return;
-    state.ticks = [...state.ticks, { quote, digit, epoch }].slice(-MAX_TICKS);
+    if (digit === null || !Number.isSafeInteger(epoch) || epoch < 0) return;
+    const quality = this.tickData.ingestLive(state.symbol, { quote, digit, epoch });
+    if (!quality.accepted) return;
+    state.ticks = this.tickData.history(state.symbol);
     state.receivedTicks += 1;
     state.lastTickAt = epoch;
     state.connection = 'live';
@@ -216,13 +220,6 @@ export class OddMasterBackgroundWorker {
     if (state.ticks.length >= 100 && state.receivedTicks % ENGINE_BATCH_SIZE === 0) await this.runEngines(state);
   }
 
-  private extractDigit(quote: number, precision: number): number | null {
-    if (!Number.isFinite(quote) || quote <= 0) return null;
-    const fixed = quote.toFixed(precision);
-    const digits = fixed.replace(/\D/g, '');
-    const last = digits.slice(-1);
-    return last ? Number(last) : null;
-  }
 
   private async runEngines(state: EngineState): Promise<void> {
     if (this.analysisInFlight || state.ticks.length < 2) return;
