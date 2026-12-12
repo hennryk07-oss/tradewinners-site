@@ -59,7 +59,7 @@ const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
 };
 
 const routerBasename = isPreviewMode() ? PREVIEW_BASE_PATH : undefined;
-const DERIV_APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const DERIV_APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 
 const router = createBrowserRouter(
     createRoutesFromElements(
