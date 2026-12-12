@@ -638,3 +638,62 @@
   .s7-bot-grid{grid-template-columns:1fr}
   .s7-art{height:145px;min-height:145px}
 }
+
+
+/* Colorful Deriv-inspired homepage finish.
+   Presentation-only: keep the existing seven card nodes, artwork, labels,
+   access state, click handlers, checkout, routes and bot workspaces unchanged. */
+.s7-home .s7-bot-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:20px;
+}
+.s7-home .s7-bot-card{
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  border:1px solid var(--card-edge,#b9d9f4);
+  background:linear-gradient(145deg,var(--card-wash,#f1f8ff),#fff 72%);
+  box-shadow:0 9px 24px color-mix(in srgb,var(--card-edge),transparent 82%);
+}
+.s7-home .s7-bot-card:before{
+  height:4px;
+  background:linear-gradient(90deg,var(--card-accent),var(--card-edge));
+}
+.s7-home .s7-bot-card:nth-child(7){grid-column:2}
+.s7-home .s7-bot-card:nth-child(1){--card-accent:#00a9d6;--card-edge:#65d8ed;--card-wash:#e9fbff}
+.s7-home .s7-bot-card:nth-child(2){--card-accent:#08a86b;--card-edge:#8adbb0;--card-wash:#edfff4}
+.s7-home .s7-bot-card:nth-child(3){--card-accent:#7655e8;--card-edge:#b5a4ff;--card-wash:#f4f0ff}
+.s7-home .s7-bot-card:nth-child(4){--card-accent:#ed8a13;--card-edge:#ffd18b;--card-wash:#fff8e9}
+.s7-home .s7-bot-card:nth-child(5){--card-accent:#0787db;--card-edge:#8ccaff;--card-wash:#eff8ff}
+.s7-home .s7-bot-card:nth-child(6){--card-accent:#d44aa5;--card-edge:#f4a6d6;--card-wash:#fff1fa}
+.s7-home .s7-bot-card:nth-child(7){--card-accent:#16a6a0;--card-edge:#8be3d9;--card-wash:#eafffc}
+.s7-home .s7-bot-card .s7-art{
+  border:1px solid color-mix(in srgb,var(--card-accent),white 55%);
+  box-shadow:0 7px 18px color-mix(in srgb,var(--card-accent),transparent 88%);
+}
+.s7-home .s7-bot-card .s7-bot-copy h3{color:#183452}
+.s7-home .s7-bot-card .s7-start-button{
+  background:linear-gradient(100deg,var(--card-accent),color-mix(in srgb,var(--card-accent),#153c72 18%));
+  color:#fff;
+  box-shadow:0 5px 13px color-mix(in srgb,var(--card-accent),transparent 78%);
+}
+.s7-home .s7-bot-card .s7-start-button b{color:#fff}
+.s7-home .s7-bot-card:hover{border-color:var(--card-accent);box-shadow:0 15px 30px color-mix(in srgb,var(--card-accent),transparent 82%)}
+.s7-home .s7-header-cta,.s7-home .s7-button--primary{
+  background:linear-gradient(105deg,#087fce,#315be8 58%,#7955e8);
+  box-shadow:0 8px 20px #315be82b;
+}
+.s7-home .s7-hero h1 em{color:#087fce}
+.s7-home .s7-season-pill{color:#087f8c}
+@media(max-width:900px){
+  .s7-home .s7-bot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .s7-home .s7-bot-card:nth-child(7){grid-column:1/-1;justify-self:center;width:min(100%,420px)}
+}
+@media(max-width:560px){
+  .s7-home .s7-bot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  .s7-home .s7-bot-card:nth-child(7){grid-column:1/-1;width:min(100%,360px)}
+}
+@media(max-width:360px){
+  .s7-home .s7-bot-grid{grid-template-columns:1fr}
+  .s7-home .s7-bot-card:nth-child(7){grid-column:auto;width:100%}
+}
