@@ -697,3 +697,21 @@
   .s7-home .s7-bot-grid{grid-template-columns:1fr}
   .s7-home .s7-bot-card:nth-child(7){grid-column:auto;width:100%}
 }
+
+
+/* SEVEN 7 atmospheric homepage backdrop: layered glass surfaces, readable contrast, and original geometric texture. */
+.s7-home{position:relative;isolation:isolate;background:radial-gradient(ellipse at 12% 12%,#274f82 0%,transparent 35%),radial-gradient(ellipse at 88% 22%,#4b2879 0%,transparent 34%),radial-gradient(ellipse at 50% 95%,#075e68 0%,transparent 38%),linear-gradient(135deg,#071629 0%,#101d3a 48%,#10152d 100%);color:#eef5ff}
+.s7-home:before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.22;background-image:linear-gradient(30deg,#8bd9ff12 1px,transparent 1px),linear-gradient(150deg,#d5b5ff12 1px,transparent 1px),radial-gradient(circle at 1px 1px,#d8e8ff 1px,transparent 1.5px);background-size:68px 68px,92px 92px,28px 28px;mask-image:linear-gradient(180deg,#000,transparent 92%)}
+.s7-home .s7-header,.s7-home .s7-highlights,.s7-home .s7-bots,.s7-home .s7-benefits,.s7-home .s7-support{background:transparent!important;color:#eef5ff;border-color:#ffffff20}
+.s7-home .s7-header{background:#09182bd9!important;backdrop-filter:blur(18px);border-bottom:1px solid #ffffff20}
+.s7-home .s7-nav a,.s7-home .s7-brand strong,.s7-home .s7-highlights b,.s7-home .s7-benefits h2,.s7-home .s7-support h2,.s7-home .s7-section-heading h2{color:#f2f7ff}
+.s7-home .s7-brand small,.s7-home .s7-highlights small,.s7-home .s7-benefits-heading>p:last-child,.s7-home .s7-benefit-list p,.s7-home .s7-support>div>p:last-child,.s7-home .s7-section-heading>p{color:#bdcce2}
+.s7-home .s7-highlights>div,.s7-home .s7-benefit-list article{background:#ffffff0d;border:1px solid #ffffff24;backdrop-filter:blur(12px);border-radius:15px}
+.s7-home .s7-bot-card{background:#101f38b8!important;border:1px solid #ffffff2b!important;backdrop-filter:blur(16px);box-shadow:0 16px 40px #020b1d55}
+.s7-home .s7-bot-card .s7-bot-copy h3{color:#f4f8ff!important}
+.s7-home .s7-bot-card .s7-art{box-shadow:0 10px 26px #020b1d33}
+.s7-home .s7-benefit-list article b{color:#f4f8ff}
+.s7-home .s7-footer{background:#061326ef;border-top:1px solid #ffffff20}
+.s7-home .s7-season-pill{background:#ffffff14;border-color:#ffffff38;color:#d7f8ff}
+.s7-home .s7-hero{background:radial-gradient(ellipse at 76% 45%,#245c78 0%,#193c5a 35%,#0b1930 78%)!important}
+@media(prefers-reduced-motion:reduce){.s7-home:before{opacity:.12}}

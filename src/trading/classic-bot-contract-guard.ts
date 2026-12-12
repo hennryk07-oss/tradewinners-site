@@ -41,7 +41,7 @@ export async function classicBotContractGuardApi(
       (action === 'buy' && (typeof body.proposal_id !== 'string' || body.proposal_id.length < 1 || body.proposal_id.length > 256 ||
         !Number.isFinite(Number(body.price)) || Number(body.price) <= 0)) ||
       (action === 'outcome' && (!['WON','LOST','SOLD'].includes(String(body.result)) || !Number.isFinite(Number(body.profit))))) {
-    return jsonResponse({ accepted: false, error: 'Only a fresh DIGITOVER contract with barrier 2 is allowed.' }, 400);
+    return jsonResponse({ accepted: false, error: 'Only a fresh DIGITDIFF contract with barrier 9 is allowed.' }, 400);
   }
 
   const verified = await verifyAccount(request, accountId);
@@ -50,7 +50,7 @@ export async function classicBotContractGuardApi(
   const nonce = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
   const eventId = 'classic-bot-' + nonce;
   const details = {
-    strategy_id: 'classic-bot-over-2', action, symbol,
+    strategy_id: 'classic-bot-differs-9', action, symbol,
     contract_type: CLASSIC_BOT_CONTRACT_TYPE, barrier: CLASSIC_BOT_BARRIER, signal_epoch: epoch,
     ...(action === 'buy' ? { proposal_id: body.proposal_id, price: Number(body.price) } : {}),
     ...(action === 'outcome' ? { result: body.result, profit: Number(body.profit) } : {}),

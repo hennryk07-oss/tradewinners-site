@@ -95,7 +95,7 @@ export class DigitProcessorEngine {
 
 /** Immutable barrier guard used by every background strategy component. */
 export class SniperBarrierEngine {
-  readonly contractType = 'DIGITOVER' as const;
+  readonly contractType = 'DIGITDIFF' as const;
   readonly barrier = CLASSIC_BOT_BARRIER;
   validate(contractType: unknown, barrier: unknown): boolean {
     return contractType === this.contractType && isClassicBotContractAllowed(contractType, barrier);
@@ -114,7 +114,7 @@ export class TimingEngine {
   }
 }
 
-/** Selects only a market with sufficient recent observations and an observed Over-2 rate. */
+/** Selects only a market with sufficient recent observations and an observed Differs-9 rate. */
 export class VolatilityIntelligenceEngine {
   score(input: { symbol: string; observedRate: number; sampleSize: number; available: boolean }): number | null {
     if (!input.available) return null;

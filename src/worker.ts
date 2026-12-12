@@ -420,7 +420,7 @@ async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promi
    body: JSON.stringify({
     access_token: token, account_id: verified.account_id, symbol: body.symbol,
     contract_type: 'DIGITUNDER', stake: Number(body.stake), duration: 1,
-    duration_unit: 't', barrier: 8, quantity: 3,
+    duration_unit: 't', barrier: 7, quantity: 3,
     idempotency_prefix: body.idempotency_prefix, signal_prefix: body.signal_prefix,
     d1_trades_today: d1Risk.trades_today, d1_open_trades: d1Risk.open_trades,
     d1_realized_daily_loss: d1Risk.realized_daily_loss,
