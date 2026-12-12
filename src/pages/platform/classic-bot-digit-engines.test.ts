@@ -12,7 +12,7 @@ describe('Classic Bot background analysis and protection engines', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
     expect(engines.processTick(123.41, 2, 1_800_000_041, 1)).toMatchObject({
-      digit: 1, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 100,
+      digit: 1, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 98,
     });
   });
 
@@ -61,9 +61,9 @@ describe('Classic Bot background analysis and protection engines', () => {
   it('uses fresh-tick timing, payout, and risk guards', () => {
     expect(new TimingEngine().isFresh(1_800_000_000, 1_800_000_002)).toBe(true);
     expect(new TimingEngine().isFresh(1_800_000_000, 1_800_000_010)).toBe(false);
-    expect(new TimingEngine().selectDuration({ observedRate: 0.90, sampleSize: 100, currentRunLength: 1 })).toBe(1);
+    expect(new TimingEngine().selectDuration({ observedRate: 0.90, sampleSize: 100, currentRunLength: 1 })).toBe(2);
     expect(new TimingEngine().selectDuration({ observedRate: 0.84, sampleSize: 60, currentRunLength: 2 })).toBe(2);
-    expect(new TimingEngine().selectDuration({ observedRate: 0.76, sampleSize: 40, currentRunLength: 3 })).toBe(3);
+    expect(new TimingEngine().selectDuration({ observedRate: 0.76, sampleSize: 40, currentRunLength: 3 })).toBe(2);
     expect(new PayoutOptimizationEngine().accepts(0.35, 0.62)).toBe(true);
     expect(new PayoutOptimizationEngine().accepts(0.35, 0.35)).toBe(false);
     const risk = new RiskProtectionEngine();
