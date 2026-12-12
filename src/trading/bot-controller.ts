@@ -1,5 +1,7 @@
 interface BotState {
   accountId: string;
+  accountType: 'demo' | 'real';
+  strategyId: string;
   mode: 'stopped' | 'scheduled' | 'emergency_stopped';
   createdAt: string;
   updatedAt: string;
@@ -27,6 +29,7 @@ const jsonResponse = (body: unknown, status = 200) =>
   });
 
 const HEARTBEAT_MS = 60_000;
+const ALLOWED_STRATEGIES = new Set(['smart-trader', 'diamond', 'hybrid-ai', 'flash-ai', 'classic-bot', 'spin-bot', 'speed-bot', 'ai-bot']);
 
 /**
  * Per-account durable controller. This first layer only maintains a safe,
@@ -45,7 +48,7 @@ export class BotController {
     if (request.method === 'GET' && action === 'status') return jsonResponse(await this.readState());
     if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405);
 
-    const body = await request.json().catch(() => null) as { account_id?: unknown } | null;
+    const body = await request.json().catch(() => null) as { account_id?: unknown; account_type?: unknown; strategy_id?: unknown } | null;
     if (!body || typeof body.account_id !== 'string' || !/^[A-Z0-9]{3,32}$/.test(body.account_id)) {
       return jsonResponse({ error: 'Invalid account identifier.' }, 400);
     }
@@ -53,8 +56,13 @@ export class BotController {
     const now = new Date().toISOString();
     const previous = await this.readState();
     if (action === 'start') {
+      if ((body.account_type !== 'demo' && body.account_type !== 'real') || typeof body.strategy_id !== 'string' || !ALLOWED_STRATEGIES.has(body.strategy_id)) {
+        return jsonResponse({ error: 'A valid selected account type and saved strategy are required before monitoring can start.' }, 400);
+      }
       const state: BotState = {
         accountId: body.account_id,
+        accountType: body.account_type,
+        strategyId: body.strategy_id,
         mode: 'scheduled',
         createdAt: previous?.createdAt ?? now,
         updatedAt: now,
@@ -71,6 +79,8 @@ export class BotController {
     if (action === 'stop' || action === 'emergency-stop') {
       const state: BotState = {
         accountId: body.account_id,
+        accountType: previous?.accountType ?? 'demo',
+        strategyId: previous?.strategyId ?? 'smart-trader',
         mode: action === 'emergency-stop' ? 'emergency_stopped' : 'stopped',
         createdAt: previous?.createdAt ?? now,
         updatedAt: now,
