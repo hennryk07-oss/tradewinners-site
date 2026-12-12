@@ -205,7 +205,7 @@ export default function RobotBotDashboard() {
   runningRef.current=true;
   setRunning(true);
   setError('');
-  setStatus('Robot Bot is armed. Waiting for exact final digit 9.');
+  setStatus('Speed Bot is armed. Waiting for exact final digit 9.');
  };
  const stop=()=>{
   runningRef.current=false;
@@ -237,7 +237,7 @@ export default function RobotBotDashboard() {
   <header className="robot-system__top">
    <div className="robot-system__brand">
     <img src="/seven7-robot-bot-card.svg" alt="SEVEN 7 Robot Bot"/>
-    <div><div className="robot-system__eyebrow">SEVEN 7 · AUTONOMOUS TRADING</div><h1>ROBOT BOT</h1><p className="robot-system__subtitle">Digit 9 entry · Triple Under 7 · One-tick contracts</p></div>
+    <div><div className="robot-system__eyebrow">SEVEN 7 · AUTONOMOUS TRADING</div><h1>SPEED BOT</h1><p className="robot-system__subtitle">Digit 9 entry · Triple Under 7 · One-tick contracts</p></div>
    </div>
    <div className={'robot-system__connection'+(connected?' is-live':'')}><i/>{connected?'DERIV LIVE':connecting?'CONNECTING':'OFFLINE'}</div>
   </header>
