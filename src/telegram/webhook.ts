@@ -260,7 +260,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   }
   const command = (update.message?.text || "").trim().split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (command === "/start" || command === "/bots") await sendMenu(token, chatId as number);
-  else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /account to securely link your Deriv account, and /settings for preferences. Never send your Deriv password or API token in chat." });
+  else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /account to securely link your Deriv account, /settings for preferences, and /preflight to check the DEMO engine connection without buying. Never send your Deriv password or API token in chat." });
   else if (command === "/account") await sendAccount(token, env, chatId as number, url.origin);
   else if (command === "/preflight") await preflightSelectedBot(token, env, chatId as number);
   else if (command === "/startbot") await controlBot(token, env, chatId as number, "start");
