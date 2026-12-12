@@ -94,12 +94,12 @@ export class DigitProcessorEngine {
   }
 }
 
-/** Immutable barrier guard used by every background strategy component. */
+/** Allows only the base Differs 9 contract or the guarded Under/Over 5 recovery contracts. */
 export class SniperBarrierEngine {
   readonly contractType = 'DIGITDIFF' as const;
   readonly barrier = CLASSIC_BOT_BARRIER;
   validate(contractType: unknown, barrier: unknown): boolean {
-    return contractType === this.contractType && isClassicBotContractAllowed(contractType, barrier);
+    return isClassicBotContractAllowed(contractType, barrier);
   }
 }
 
