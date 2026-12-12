@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { canExecuteDiffers9Purchase, createDiffers9ExecutionSignal, isDiffers9TriggerDigit, isValidDiffers9BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateDiffers9Proposal, type Differs9ExecutionSignal } from './classic-bot-signal-engine';
+import { ClassicBotEntryRotation, canExecuteDiffers9Purchase, createDiffers9ExecutionSignal, isDiffers9TriggerDigit, isValidDiffers9BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateDiffers9Proposal, type Differs9ExecutionSignal } from './classic-bot-signal-engine';
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 import { ClassicBotMultiMarketScanner, CLASSIC_BOT_MARKETS } from './classic-bot-multi-market-scanner';
 import { ClassicBotRecoveryMarketRotation } from './classic-bot-recovery-market-rotation';
@@ -18,7 +18,7 @@ const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 const MARKETS = [...CLASSIC_BOT_MARKETS];
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'recovering' | 'complete';
 type Trade = { id: string; symbol: string; target: number; contractType: ClassicBotContractType; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };
-type Meta = { type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio' | 'monitor' | 'history' | 'ticks'; symbol?: string; target?: number; contractType?: ClassicBotContractType; requestedAt?: number; signalEpoch?: number; signalDigit?: number; duration?: number };
+type Meta = { isRecovery?: boolean; type: 'balance' | 'contracts' | 'proposal' | 'buy' | 'portfolio' | 'monitor' | 'history' | 'ticks'; symbol?: string; target?: number; contractType?: ClassicBotContractType; requestedAt?: number; signalEpoch?: number; signalDigit?: number; duration?: number };
 
 const money = (value: number, currency: string) => (value >= 0 ? '+' : '') + value.toFixed(2) + ' ' + currency;
 
@@ -83,6 +83,7 @@ export default function ClassicBotDashboard() {
   const symbolRef = useRef(symbol);
   const stakeRef = useRef(stake);
   const marketScannerRef = useRef(new ClassicBotMultiMarketScanner());
+  const entryRotationRef = useRef(new ClassicBotEntryRotation());
   const recoveryMarketRotationRef = useRef(new ClassicBotRecoveryMarketRotation(MARKETS));
   const decisionExecutionEngineRef = useRef(new ClassicBotDecisionExecutionEngine());
   const marketSelectionEngineRef = useRef(new ClassicBotMarketSelectionEngine());
@@ -410,13 +411,13 @@ export default function ClassicBotDashboard() {
           const recoveryContract = recoveryDecision?.contractType ?? null;
           if (recoveryModeRef.current && recoveryContract === null) return;
           const contractType: ClassicBotContractType = recoveryModeRef.current ? recoveryContract! : CLASSIC_BOT_CONTRACT_TYPE;
-          if (!recoveryModeRef.current && (!isDiffers9TriggerDigit(digit) || !processedTick?.triggerReady)) return;
+          if (!recoveryModeRef.current && (!entryRotationRef.current.accepts(digit) || !processedTick?.triggerReady)) return;
           const executionSignal = recoveryModeRef.current
             ? createClassicBotRecoverySignal(digit, epoch, contractType as 'DIGITUNDER' | 'DIGITOVER')
             : createDiffers9ExecutionSignal(digit, epoch);
           if (executionSignal === null) return;
           const barrier = executionSignal.target;
-          const selectedDuration = 1;
+          const selectedDuration = 2;
           if (!barrierEngineRef.current.validate(contractType, barrier)) return;
           setSymbol(market);
           const signalCreatedAt = Date.now();
@@ -435,13 +436,13 @@ export default function ClassicBotDashboard() {
             return;
           }
           setStatus(recoveryModeRef.current
-            ? 'Loss recovery: live tick analysis selected ' + (contractType === 'DIGITUNDER' ? 'Digit Under 5' : 'Digit Over 5') + ' on ' + market + '.'
+            ? 'Loss recovery: live tick analysis selected ' + (contractType === 'DIGITUNDER' ? 'Digit Under 8' : 'Digit Over 2') + ' on ' + market + '.'
             : 'Live Deriv analysis found qualifying digit 9 on ' + market + '. Preparing Digit Differs 9.');
           const proposalStake = Number((Number(stakeRef.current) * (martingaleEnabledRef.current ? Math.pow(1.5, martingaleStepRef.current) : 1)).toFixed(2));
           if (!Number.isFinite(proposalStake) || proposalStake <= 0 || !riskEngineRef.current.canStart(proposalStake, balanceRef.current)) { pause('The next Martingale stake exceeds the available balance or risk limit. Reduce the base stake or turn Martingale OFF.'); return; }
           const proposalPayload: Record<string, unknown> = { proposal: 1, amount: proposalStake, basis: 'stake', contract_type: contractType, barrier: String(barrier), currency: currencyRef.current, duration: selectedDuration, duration_unit: 't', underlying_symbol: market };
           const requestedAt = Date.now();
-          const proposalReq = send(proposalPayload, { type: 'proposal', symbol: market, target: barrier, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit, duration: selectedDuration });
+          const proposalReq = send(proposalPayload, { type: 'proposal', symbol: market, target: barrier, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit, duration: selectedDuration, isRecovery: recoveryModeRef.current });
           if (proposalReq === null) { pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a Digit Differs 9 quote. No purchase was sent.'); return; }
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; searching all available indices for another suitable signal.'); } }, 2500);
@@ -466,7 +467,7 @@ export default function ClassicBotDashboard() {
           const requestedDuration = Number(meta.duration);
           const echoedDuration = Number(echo.duration ?? proposal?.duration);
           const durationValid = [1, 2, 3].includes(requestedDuration) && echoedDuration === requestedDuration;
-          const proposalValid = meta.contractType === 'DIGITDIFF' ? validateDiffers9Proposal({
+          const proposalValid = !meta.isRecovery ? validateDiffers9Proposal({
             proposalId: proposal?.id,
             target,
             barrier: Number(proposal?.barrier ?? echo.barrier),
@@ -526,7 +527,7 @@ export default function ClassicBotDashboard() {
           const finalSignal = pendingSignalRef.current;
           const finalMarket = String(meta.symbol || '');
           const finalMarketTick = marketScannerRef.current.snapshot(finalMarket);
-          const finalPurchaseGuard = finalSignal !== null && finalSignal.target === target && (meta.contractType === 'DIGITDIFF'
+          const finalPurchaseGuard = finalSignal !== null && finalSignal.target === target && (!meta.isRecovery
             ? canExecuteDiffers9Purchase({ signal: finalSignal as Differs9ExecutionSignal, latestDigit: finalMarketTick.digit, latestEpoch: finalMarketTick.epoch, lastExecutedEpoch: lastExecutedTickEpochRef.current })
             : canExecuteClassicBotRecoveryPurchase({ signal: finalSignal as ClassicBotRecoverySignal, latestDigit: finalMarketTick.digit, latestEpoch: finalMarketTick.epoch, lastExecutedEpoch: lastExecutedTickEpochRef.current }));
           if (!finalPurchaseGuard) {
@@ -592,7 +593,7 @@ export default function ClassicBotDashboard() {
           void validateBackendContract('buy', finalMarket, Number(meta.signalEpoch), String(proposal.id), ask, undefined, meta.contractType || CLASSIC_BOT_CONTRACT_TYPE, target);
           stopActionTimer();
           actionTimerRef.current = window.setTimeout(() => { if (pendingBuyRef.current === buyReq) { uncertainRef.current = true; pause('BUY acknowledgement timed out. Trading locked; verify Deriv contract history before restarting.'); } }, 15000);
-          setStatus('Fresh ' + (meta.contractType === 'DIGITUNDER' ? 'Under 5' : meta.contractType === 'DIGITOVER' ? 'Over 5' : 'Differs 9') + ' signal accepted · proposal returned in ' + Math.round(timingDecision.proposalLatencyMs || 0) + ' ms · purchasing digit contract.');
+          setStatus('Fresh ' + (meta.contractType === 'DIGITUNDER' ? 'Under 8' : 'Over 2') + ' signal accepted · proposal returned in ' + Math.round(timingDecision.proposalLatencyMs || 0) + ' ms · purchasing digit contract.');
         }
         if (msg.msg_type === 'buy' && meta?.type === 'buy') {
           metaRef.current.delete(req);
@@ -610,7 +611,7 @@ export default function ClassicBotDashboard() {
             contractType: meta.contractType,
             barrier: msg.buy?.barrier,
           });
-          const confirmationValid = meta.contractType === 'DIGITDIFF' ? isValidDiffers9BuyConfirmation({
+          const confirmationValid = !meta.isRecovery ? isValidDiffers9BuyConfirmation({
             contractId: id,
             target: confirmedTarget,
             signalDigit: confirmedDigit,
@@ -690,6 +691,7 @@ export default function ClassicBotDashboard() {
           setTrades(old => old.map(item => item.id === id ? { ...item, profit, status: result } : item));
           sessionNetRef.current += profit;
           setSessionNet(sessionNetRef.current);
+          entryRotationRef.current.recordOutcome(result === 'WON');
           if (result === 'WON') {
             try {
               const audio = winAudioRef.current || new Audio('/sounds/win.mp3');
@@ -803,6 +805,7 @@ export default function ClassicBotDashboard() {
     }
     if (stageRef.current === 'complete') {
       settledRef.current = 0;
+      entryRotationRef.current.reset();
       sessionNetRef.current = 0;
       martingaleStepRef.current = 0;
       setTargetProfitDialogOpen(false);
@@ -818,7 +821,7 @@ export default function ClassicBotDashboard() {
       recoveryModeRef.current = false;
       localStorage.removeItem('seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown') + ':recovery-mode');
       recoveryMarketRotationRef.current.start(symbolRef.current, Date.now());
-      setStatus('Fresh ten-trade session reset. Classic Bot is armed and searching for a fresh Digit Differs 9 opportunity.');
+      setStatus('Fresh ten-trade session reset. Entry rotation starts at digit 1; Over 2 contracts use a two-tick duration.');
     }
     if (!Number.isFinite(Number(takeProfit)) || Number(takeProfit) <= 0) { setStatus('Enter a take-profit target greater than zero.'); return; }
     lastEpochRef.current = null;
