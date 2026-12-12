@@ -10,6 +10,12 @@ describe('Classic Bot recovery market rotation', () => {
     expect(rotation.currentMarket).toBe('R_50');
   });
 
+  it('begins loss recovery on a different index from the one that just lost', () => {
+    const rotation = new ClassicBotRecoveryMarketRotation(['R_10', 'R_25', 'R_50'], 12_000, 20);
+    expect(rotation.startNext('R_10', 100_000)).toBe('R_25');
+    expect(rotation.startNext('R_50', 100_000)).toBe('R_10');
+  });
+
   it('rotates after the fresh-tick budget even if the time budget has not elapsed', () => {
     const rotation = new ClassicBotRecoveryMarketRotation(['R_10', 'R_25'], 12_000, 3);
     rotation.start('R_10', 100_000);
