@@ -1,5 +1,13 @@
 import type { TickSample } from '../flash-bot/engine';
 
+/** Extract the final displayed digit using Deriv's authoritative decimal-place precision. */
+export function extractFinalDigit(quote: number, decimalPlaces: number): number | null {
+    if (!Number.isFinite(quote) || !Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 10) return null;
+    const normalized = quote.toFixed(decimalPlaces);
+    const digits = normalized.replace(/\\D/g, '');
+    return digits.length ? Number(digits[digits.length - 1]) : null;
+}
+
 export type TickQuality = {
     accepted: boolean;
     reason: 'accepted' | 'duplicate' | 'out_of_order' | 'invalid';
