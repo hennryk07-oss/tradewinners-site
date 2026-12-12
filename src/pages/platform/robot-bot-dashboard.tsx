@@ -152,7 +152,7 @@ export default function RobotBotDashboard() {
   const selected=accountRef.current,token=tokenRef.current,unitStake=Number(stakeRef.current);
   if(!selected||!token||!Number.isFinite(unitStake)||unitStake<=0){setError('Connect Deriv and enter a valid stake.');return;}
   if(burstInFlightRef.current)return;
-  if(!integrityRef.current.claimPurchases([{accountId:selected.account_id,accountType:selected.account_type,botId:'robot-bot',symbol:symbolRef.current,contractType:'DIGITUNDER',barrier:8,duration:1,signalEpoch:epoch}])){
+  if(!integrityRef.current.claimPurchases([{accountId:selected.account_id,accountType:selected.account_type,botId:'robot-bot',symbol:symbolRef.current,contractType:'DIGITUNDER',barrier:7,duration:1,signalEpoch:epoch}])){
    setStatus('Duplicate trigger blocked. Waiting for the next fresh digit 9.');
    return;
   }
@@ -162,7 +162,7 @@ export default function RobotBotDashboard() {
   const prefix='robot9_'+selected.account_id+'_'+epoch+'_'+crypto.randomUUID().replace(/-/g,'');
   const queued=Array.from({length:3},(_,i)=>({id:prefix+'_'+(i+1),status:'queued' as const,detail:'Waiting for broker confirmation.',createdAt:Date.now()}));
   setResults(old=>[...queued,...old].slice(0,60));
-  setStatus('Digit 9 confirmed. Submitting three Under 8 purchases from this tick.');
+  setStatus('Digit 9 confirmed. Submitting three Under 7 purchases from this tick.');
   const started=performance.now();
   try{
    const response=await fetch('/api/speed-bot/burst/'+selected.account_type,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account_id:selected.account_id,symbol:symbolRef.current,stake:unitStake,quantity:3,idempotency_prefix:prefix,signal_prefix:prefix+'_signal'})});
@@ -237,7 +237,7 @@ export default function RobotBotDashboard() {
   <header className="robot-system__top">
    <div className="robot-system__brand">
     <img src="/seven7-robot-bot-card.svg" alt="SEVEN 7 Robot Bot"/>
-    <div><div className="robot-system__eyebrow">SEVEN 7 · AUTONOMOUS TRADING</div><h1>ROBOT BOT</h1><p className="robot-system__subtitle">Digit 9 entry · Triple Under 8 · One-tick contracts</p></div>
+    <div><div className="robot-system__eyebrow">SEVEN 7 · AUTONOMOUS TRADING</div><h1>ROBOT BOT</h1><p className="robot-system__subtitle">Digit 9 entry · Triple Under 7 · One-tick contracts</p></div>
    </div>
    <div className={'robot-system__connection'+(connected?' is-live':'')}><i/>{connected?'DERIV LIVE':connecting?'CONNECTING':'OFFLINE'}</div>
   </header>
@@ -245,7 +245,7 @@ export default function RobotBotDashboard() {
   <section className="robot-system__balance">
    <div className="robot-system__balance-card robot-system__balance-card--main"><small>{mode.toUpperCase()} ACCOUNT BALANCE</small><strong>{balance===null?'—':balance.toFixed(2)+' '+currency}</strong><span>{account?.account_id||'Deriv account not connected'}</span></div>
    <div className="robot-system__balance-card"><small>ACCOUNT STATUS</small><strong>{connected?'CONNECTED':'NOT CONNECTED'}</strong><span>{account?.account_type?.toUpperCase()||'Select account mode'}</span></div>
-   <div className="robot-system__balance-card"><small>EXECUTION MODE</small><strong>3 × UNDER 8</strong><span>Same qualifying digit-9 tick</span></div>
+   <div className="robot-system__balance-card"><small>EXECUTION MODE</small><strong>3 × UNDER 7</strong><span>Same qualifying digit-9 tick</span></div>
   </section>
 
   <section className="robot-system__panel robot-system__controls">
@@ -275,9 +275,9 @@ export default function RobotBotDashboard() {
     <div className="robot-system__flow">
      <div className={'robot-system__step'+(digit===9?' is-active':'')}><strong>9</strong><small>ENTRY TRIGGER</small></div>
      <div className={'robot-system__step'+(batchActive?' is-active':'')}><strong>× 3</strong><small>SAME-TICK ORDERS</small></div>
-     <div className="robot-system__step"><strong>UNDER 8</strong><small>1 TICK EACH</small></div>
+     <div className="robot-system__step"><strong>UNDER 7</strong><small>1 TICK EACH</small></div>
     </div>
-    <p className="robot-system__strategy-note">Only an exact final digit 9 can trigger execution. One accepted tick submits a fixed batch of three DIGITUNDER barrier 8 purchases. No other digits qualify. The total stake is three times the per-purchase stake.</p>
+    <p className="robot-system__strategy-note">Only an exact final digit 9 can trigger execution. One accepted tick submits a fixed batch of three DIGITUNDER barrier 7 purchases. No other digits qualify. The total stake is three times the per-purchase stake.</p>
    </div>
   </section>
 
