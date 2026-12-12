@@ -1,7 +1,7 @@
 import type { TickSample } from '../engine';
 import { STRATEGY_REGISTRY, type StrategyId } from './strategy-registry';
 import { checkStrategyContractAvailability } from './strategy-market-availability';
-import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
+import { CentralTickDataStore, type TickQuality } from '@/trading/central-tick-intelligence';
 
 export type StrategyMarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
 export type StrategyMarketSnapshot = {
@@ -228,13 +228,15 @@ export class StrategyMarketScanner {
         });
     }
 
-    private ingest(market: MarketState, incoming: TickSample[], source: 'history' | 'live' = 'history'): void {
+    private ingest(market: MarketState, incoming: TickSample[], source: 'history' | 'live' = 'history'): TickQuality {
+        let quality: TickQuality = { accepted: false, reason: 'invalid', latestEpoch: null, sampleCount: 0 };
         if (source === 'live') {
-            incoming.forEach(sample => { this.tickData.ingestLive(market.symbol, sample); });
+            incoming.forEach(sample => { quality = this.tickData.ingestLive(market.symbol, sample); });
         } else {
-            this.tickData.ingestHistory(market.symbol, incoming);
+            quality = this.tickData.ingestHistory(market.symbol, incoming);
         }
         market.samples = this.tickData.history(market.symbol);
+        return quality;
     }
 
     handleMessage(data: any, send: Send, now = Date.now()): StrategyMarketSnapshot[] | null {
@@ -424,12 +426,14 @@ export class StrategyMarketScanner {
             const pipSize = Number.isInteger(Number(data.tick.pip_size)) && data.tick.pip_size !== undefined
                 ? Number(data.tick.pip_size) : market.pipSize;
             if (!Number.isFinite(quote) || !Number.isFinite(epoch)) return null;
+            if (pipSize === null) return this.snapshot();
+            const digit = extractLastDecimalDigit(quote, pipSize);
+            if (digit === null) return this.snapshot();
+            const quality = this.ingest(market, [{ quote, epoch, digit }], 'live');
+            if (!quality.accepted) return this.snapshot();
             market.latestQuote = quote;
             market.latestEpoch = epoch;
             market.connection = 'SUBSCRIBED';
-            if (pipSize === null) return this.snapshot();
-            const digit = extractLastDecimalDigit(quote, pipSize);
-            if (digit !== null) this.ingest(market, [{ quote, epoch, digit }], 'live');
             return this.snapshot();
         }
         return null;
