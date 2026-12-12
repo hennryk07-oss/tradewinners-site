@@ -14,6 +14,32 @@ const bots = [
  ["Smart Trader","smart-trader"],["Diamond","diamond"],["Hybrid AI","hybrid-ai"],["Flash AI","flash-ai"],
  ["Classic Bot","classic-bot"],["Spin Bot","spin-bot"],["Speed Bot","speed-bot"],["AI Bot","ai-bot"],
 ] as const;
+const telegramMarkets = ["R_10","R_25","R_50","R_75","R_100","1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V"] as const;
+type TelegramPreferences = { stake?: number; market?: string };
+async function readTelegramPreferences(env: TelegramEnv, chatId: number): Promise<{ strategyId: string | null; settings: TelegramPreferences }> {
+ const row = await env.TRADING_DB.prepare("SELECT strategy_id, settings_json FROM telegram_bot_preferences WHERE chat_id = ?")
+  .bind(String(chatId)).first<{ strategy_id: string; settings_json: string }>();
+ let settings: TelegramPreferences = {};
+ try { settings = row?.settings_json ? JSON.parse(row.settings_json) as TelegramPreferences : {}; } catch { settings = {}; }
+ return { strategyId: row?.strategy_id ?? null, settings };
+}
+async function updateTelegramPreference(env: TelegramEnv, chatId: number, key: "stake" | "market", value: number | string): Promise<boolean> {
+ const current = await readTelegramPreferences(env, chatId);
+ if (!current.strategyId) return false;
+ const settings = { ...current.settings, [key]: value };
+ await env.TRADING_DB.prepare("UPDATE telegram_bot_preferences SET settings_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ?")
+  .bind(JSON.stringify(settings), String(chatId)).run();
+ return true;
+}
+async function sendSettings(token: string, env: TelegramEnv, chatId: number): Promise<void> {
+ const { strategyId, settings } = await readTelegramPreferences(env, chatId);
+ const bot = bots.find((item) => item[1] === strategyId);
+ const stake = typeof settings.stake === "number" && Number.isFinite(settings.stake) ? settings.stake : 0.35;
+ const market = telegramMarkets.includes(settings.market as typeof telegramMarkets[number]) ? settings.market : "R_100";
+ await telegramCall(token, "sendMessage", { chat_id: chatId,
+  text: `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] ?? "Not selected"}\nStake: $\${stake.toFixed(2)} USD\nMarket: ${market}\n\nChange stake: /stake 1.00\nChange market: /market R_100\n\nAvailable markets: ${telegramMarkets.join(", ")}\n\nThese preferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
+ });
+}
 const keyboard = { inline_keyboard: [
  ...bots.map((item) => [{ text: item[0], callback_data: `bot:${item[1]}` }]),
  [{ text: "Help", callback_data: "help" }, { text: "Settings", callback_data: "settings" }],
@@ -167,7 +193,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
    } else if (data === "help") {
     await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to link Deriv, /startbot and /stopbot for controller monitoring, /status to check it, and /emergency to latch the stop. Controller monitoring does not execute trades." });
    } else if (data === "settings") {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be added separately. Account linking alone does not enable trading." });
+    await sendSettings(token, env, chatId as number);
    }
    return new Response("OK");
   }
@@ -187,7 +213,28 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
     ? `Saved strategy: ${bot[0]}\\nUpdated: ${saved?.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled yet.`
     : "No strategy selected yet. Use /bots to choose one." });
   }
-  else if (command === "/settings") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram preferences will be available in a later update. No trades are placed by this command." });
+  else if (command === "/settings") await sendSettings(token, env, chatId as number);
+  else if (command === "/stake") {
+   const amountText = (update.message?.text || "").trim().split(/\\s+/)[1] || "";
+   const amount = Number(amountText);
+   if (!amountText || !Number.isFinite(amount) || amount < 0.35 || amount > 1000000) {
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Invalid stake. Enter a USD amount of at least 0.35, for example: /stake 1.00. No trade was placed." });
+   } else if (!await updateTelegramPreference(env, chatId as number, "stake", Math.round(amount * 100) / 100)) {
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Choose one of the eight bots from /bots before saving preferences. No trade was placed." });
+   } else {
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: `Stake preference saved: $\${(Math.round(amount * 100) / 100).toFixed(2)} USD. This does not start trading.` });
+   }
+  }
+  else if (command === "/market") {
+   const market = ((update.message?.text || "").trim().split(/\\s+/)[1] || "").toUpperCase();
+   if (!telegramMarkets.includes(market as typeof telegramMarkets[number])) {
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: `Invalid market. Choose one of: ${telegramMarkets.join(", ")}. No trade was placed.` });
+   } else if (!await updateTelegramPreference(env, chatId as number, "market", market)) {
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Choose one of the eight bots from /bots before saving preferences. No trade was placed." });
+   } else {
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: `Market preference saved: ${market}. This does not start trading.` });
+   }
+  }
   else await sendMenu(token, chatId as number);
   return new Response("OK");
  } catch {
