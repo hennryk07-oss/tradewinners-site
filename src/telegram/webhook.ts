@@ -135,7 +135,8 @@ async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: num
   if (engineBase.protocol !== "https:") throw new Error("The Python risk engine URL must use HTTPS.");
   const callPreflight = async (path: string) => {
    const target = new URL(engineBase.toString());
-   target.pathname = target.pathname.replace(/\\/$/, "") + path;
+   while (target.pathname.endsWith("/")) target.pathname = target.pathname.slice(0, -1);
+   target.pathname += path;
    target.search = "";
    target.hash = "";
    return fetch(target.toString(), {
