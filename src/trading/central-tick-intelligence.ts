@@ -4,7 +4,7 @@ import type { TickSample } from '../flash-bot/engine';
 export function extractFinalDigit(quote: number, decimalPlaces: number): number | null {
     if (!Number.isFinite(quote) || !Number.isInteger(decimalPlaces) || decimalPlaces < 0 || decimalPlaces > 10) return null;
     const normalized = quote.toFixed(decimalPlaces);
-    const digits = normalized.replace(/\\D/g, '');
+    const digits = normalized.replace(/\D/g, '');
     return digits.length ? Number(digits[digits.length - 1]) : null;
 }
 
