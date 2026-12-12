@@ -25,6 +25,7 @@ export class DigitFetchingEngine {
     return true;
   }
   snapshot(): number[] { return [...this.history]; }
+  recentDigits(count = 80): number[] { return this.history.slice(-Math.max(1, Math.min(1000, Math.floor(count)))); }
   reset(): void { this.latestEpoch = null; this.history = []; }
 }
 
