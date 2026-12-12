@@ -26,6 +26,40 @@ function isValidGranularity(value: unknown): value is TGranularity {
     return typeof value === 'number' && validGranularities.includes(value);
 }
 
+// chart_api.init() creates the socket but does not wait for its WebSocket handshake.
+// SmartChart requests must not run until the shared socket is actually OPEN.
+async function ensureChartSocketReady(): Promise<void> {
+    let connection = chart_api.api?.connection;
+    if (!connection || connection.readyState === 2 || connection.readyState === 3) {
+        await chart_api.init(true);
+        connection = chart_api.api?.connection;
+    }
+    if (!connection) throw new Error('Deriv chart WebSocket was not created');
+    if (connection.readyState === 1) return;
+    if (connection.readyState !== 0) throw new Error('Deriv chart WebSocket is not available');
+
+    await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => finish(new Error('Timed out opening Deriv chart connection')), 15000);
+        const cleanup = () => {
+            clearTimeout(timeout);
+            connection?.removeEventListener('open', onOpen);
+            connection?.removeEventListener('error', onError);
+            connection?.removeEventListener('close', onClose);
+        };
+        const finish = (error?: Error) => {
+            cleanup();
+            if (error) reject(error);
+            else resolve();
+        };
+        const onOpen = () => finish();
+        const onError = () => finish(new Error('Deriv chart WebSocket failed to connect'));
+        const onClose = () => finish(new Error('Deriv chart WebSocket closed before connecting'));
+        connection?.addEventListener('open', onOpen, { once: true });
+        connection?.addEventListener('error', onError, { once: true });
+        connection?.addEventListener('close', onClose, { once: true });
+    });
+}
+
 interface UseSmartChartAdaptorReturn {
     adapter: SmartchartsChampionAdapter | null;
     adapterInitialized: boolean;
