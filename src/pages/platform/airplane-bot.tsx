@@ -13,7 +13,7 @@ import { recordSettledDerivTrade } from '@/trading/client-trade-journal';
 import TargetProfitCelebration from './target-profit-celebration';
 import './airplane-bot.scss';
 
-const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 type Strategy = 'OVER'|'EVEN'|'ODD';
 type Row = { enabled:boolean; strategy:Strategy; market:string; barrier:string; ticks:number; stake:string; martingale:boolean; stopLoss:string; targetProfit:string; excludedDigits:number[] };
 type RunStage = 'parked'|'taxi'|'airborne'|'crashed';
