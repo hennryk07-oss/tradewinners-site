@@ -5,7 +5,7 @@ import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import './smart-trader.scss';
 import './robot-bot-dashboard.scss';
 
-const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 const MARKETS = ['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 type RunResult = { id: string; status: 'queued'|'open'|'won'|'lost'|'failed'|'unknown'|'skipped'; detail: string; latency?: number; createdAt: number; contractId?: string; profit?: number };
 

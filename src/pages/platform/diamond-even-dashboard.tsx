@@ -6,7 +6,7 @@ import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intell
 import './diamond-even-dashboard.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
-const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 const DIAMOND_MARKETS = [
   { symbol: 'R_10', label: 'Volatility 10 Index' }, { symbol: 'R_25', label: 'Volatility 25 Index' },
   { symbol: 'R_50', label: 'Volatility 50 Index' }, { symbol: 'R_75', label: 'Volatility 75 Index' },

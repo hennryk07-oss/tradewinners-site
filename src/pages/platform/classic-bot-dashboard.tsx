@@ -10,7 +10,7 @@ import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import './classic-bot-dashboard.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
-const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 const MARKETS = [...CLASSIC_BOT_MARKETS];
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract' | 'recovering' | 'complete';
 type Trade = { id: string; symbol: string; target: number; contractType: 'DIGITOVER'; stake: number; profit: number | null; status: 'OPEN' | 'WON' | 'LOST'; time: string };

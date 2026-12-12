@@ -92,7 +92,7 @@ export class OddMasterBackgroundWorker {
       accountId: body.account_id,
       accountType: body.account_type as 'demo' | 'real',
       symbol: body.symbol,
-      appId: typeof body.app_id === 'string' && /^[A-Za-z0-9]{4,64}$/.test(body.app_id) ? body.app_id : '34ZkCrLF2vSsE35nuxJoy',
+      appId: typeof body.app_id === 'string' && /^[A-Za-z0-9]{4,64}$/.test(body.app_id) ? body.app_id : '351cxvdGd2hNjSeFppaO4',
       status: 'running',
       connection: 'connecting',
       ticks: current?.sessionId === body.session_id ? current.ticks.slice(-MAX_TICKS) : [],

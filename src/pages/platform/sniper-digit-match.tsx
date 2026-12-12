@@ -9,7 +9,7 @@ import './sniper-digit-match.scss';
 import './smart-trader.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
-const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '34ZkCrLF2vSsE35nuxJoy';
+const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 type Direction = SniperDirection;
 type Stage = 'idle' | 'scanning' | 'proposal' | 'buy' | 'contract';
 type Trade = { contractId: string; direction: Direction; stake: number; payout: number; openedAt: number };

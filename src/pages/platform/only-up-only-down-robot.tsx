@@ -6,7 +6,7 @@ import {TradeIntegrityGuard} from '@/trading/trade-integrity';
 import {recordSettledDerivTrade} from '@/trading/client-trade-journal';
 import {createOver3Contract,Over3DigitEngines,Over3EntryGate} from '@/robots/only-up-only-down-engine';
 import './only-up-only-down-robot.scss';
-const APP_ID=process.env.NEXT_PUBLIC_DERIV_APP_ID||'34ZkCrLF2vSsE35nuxJoy';
+const APP_ID=process.env.NEXT_PUBLIC_DERIV_APP_ID||'351cxvdGd2hNjSeFppaO4';
 type Mode='demo'|'real';
 type HistoryTrade={contract_id:string;contract_type:string;symbol:string;stake:number;payout:number|null;profit:number|null;currency:string;status:string;opened_at:string;settled_at:string|null};
 type Settings={market:string;stake:string;duration:number;takeProfit:string;stopLoss:string;accountMode:Mode};
