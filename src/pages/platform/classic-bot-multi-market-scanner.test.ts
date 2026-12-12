@@ -18,9 +18,9 @@ describe('Classic Bot multi-market background scanner', () => {
     const r10 = scanner.processTick('R_10', 123.45, undefined, 140);
     const hz10 = scanner.processTick('1HZ10V', 456.45, undefined, 140);
     expect(r10?.digit).toBe(5);
-    expect(r10?.triggerReady).toBe(true);
+    expect(r10?.triggerReady).toBe(false);
     expect(hz10?.digit).toBe(5);
-    expect(hz10?.triggerReady).toBe(true);
+    expect(hz10?.triggerReady).toBe(false);
     expect(scanner.snapshot('R_10').epoch).toBe(140);
     expect(scanner.snapshot('1HZ10V').epoch).toBe(140);
   });
@@ -30,7 +30,13 @@ describe('Classic Bot multi-market background scanner', () => {
     scanner.seed('R_25', seededHistory(), 2);
     expect(scanner.processTick('R_25', 1.05, undefined, 139)).toBeNull();
     expect(scanner.processTick('R_25', 1.05, undefined, 138)).toBeNull();
-    expect(scanner.processTick('R_25', 1.05, undefined, 141)?.triggerReady).toBe(true);
+    expect(scanner.processTick('R_25', 1.09, undefined, 141)?.triggerReady).toBe(true);
+  });
+
+  it('exposes recent tick digits for loss-recovery direction selection', () => {
+    const scanner = new ClassicBotMultiMarketScanner();
+    scanner.seed('R_75', seededHistory(), 2);
+    expect(scanner.recentDigits('R_75', 5)).toEqual(seededHistory().slice(-5).map(item => item.digit));
   });
 
   it('does not let a delayed history response overwrite a newer live tick', () => {
