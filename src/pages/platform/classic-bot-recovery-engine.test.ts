@@ -1,11 +1,11 @@
 import { canExecuteClassicBotRecoveryPurchase, createClassicBotRecoverySignal, isValidClassicBotRecoveryBuyConfirmation, selectClassicBotRecoveryContract, validateClassicBotRecoveryProposal } from './classic-bot-recovery-engine';
 
 describe('Classic Bot Over 2 / Under 8 loss recovery', () => {
-  it('selects a side from a bounded recent sample and rejects weak samples', () => {
+  it('selects a recovery side immediately from available recent digits', () => {
     expect(selectClassicBotRecoveryContract([...Array(70).fill(1), ...Array(10).fill(9)])).toBe('DIGITUNDER');
     expect(selectClassicBotRecoveryContract([...Array(10).fill(1), ...Array(70).fill(9)])).toBe('DIGITOVER');
-    expect(selectClassicBotRecoveryContract([...Array(40).fill(4), ...Array(40).fill(5)])).toBeNull();
-    expect(selectClassicBotRecoveryContract([1, 2, 3])).toBeNull();
+    expect(selectClassicBotRecoveryContract([...Array(40).fill(4), ...Array(40).fill(5)])).toBe('DIGITUNDER');
+    expect(selectClassicBotRecoveryContract([1, 2, 3])).toBe('DIGITUNDER');
   });
   it('freezes exact recovery barriers for the selected contract', () => {
     expect(createClassicBotRecoverySignal(4, 1_800_000_000, 'DIGITUNDER')).toEqual({ digit: 4, epoch: 1_800_000_000, contractType: 'DIGITUNDER', target: 8 });
