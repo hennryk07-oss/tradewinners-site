@@ -15,14 +15,14 @@ export type SniperTimingDecision = {
   signalAgeMs: number | null;
 };
 
-/** Freezes one entry signal while permanently enforcing the Over 2 barrier lock. */
+/** Freezes one entry signal while permanently enforcing the Differs 9 barrier lock. */
 export class ClassicBotSniperTimingEngine {
   private signal: ClassicBotSniperSignal | null = null;
 
   arm(signal: ClassicBotSniperSignal): boolean {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
         signal.target !== CLASSIC_BOT_BARRIER ||
-        !Number.isInteger(signal.digit) || signal.digit < 3 || signal.digit > 9 ||
+        !Number.isInteger(signal.digit) || signal.digit !== 9 ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
       this.signal = null;
@@ -42,10 +42,10 @@ export class ClassicBotSniperTimingEngine {
     const signalAgeMs = this.signal ? nowMs - this.signal.createdAt : null;
     const reject = (reason: string): SniperTimingDecision => ({ accepted: false, reason, proposalLatencyMs, signalAgeMs });
     const signal = this.signal;
-    if (!signal) return reject('No frozen Over 2 signal is active.');
+    if (!signal) return reject('No frozen Differs 9 signal is active.');
     if (input.symbol !== signal.symbol || input.target !== CLASSIC_BOT_BARRIER ||
         input.target !== signal.target || input.digit !== signal.digit || input.epoch !== signal.epoch) {
-      return reject('The proposal no longer matches the frozen Over 2 signal.');
+      return reject('The proposal no longer matches the frozen Differs 9 signal.');
     }
     if (input.latestDigit !== signal.digit || input.latestEpoch !== signal.epoch) {
       return reject('The qualifying live tick is no longer current.');
@@ -55,7 +55,7 @@ export class ClassicBotSniperTimingEngine {
       return reject('The Deriv proposal response exceeded the timing window.');
     }
     if (signalAgeMs === null || signalAgeMs < 0 || signalAgeMs > (input.maxSignalAgeMs ?? 1800)) {
-      return reject('The original Over 2 signal is no longer fresh.');
+      return reject('The original Differs 9 signal is no longer fresh.');
     }
     return { accepted: true, reason: null, proposalLatencyMs, signalAgeMs };
   }
@@ -67,7 +67,7 @@ export class ClassicBotSniperTimingEngine {
     const signal = this.signal;
     return !!signal && input.symbol === signal.symbol &&
       input.target === CLASSIC_BOT_BARRIER && input.target === signal.target &&
-      input.digit === signal.digit && Number.isInteger(input.digit) && input.digit >= 3 && input.digit <= 9 && input.epoch === signal.epoch &&
+      input.digit === signal.digit && Number.isInteger(input.digit) && input.digit === 9 && input.epoch === signal.epoch &&
       isClassicBotContractAllowed(input.contractType, input.barrier ?? CLASSIC_BOT_BARRIER) &&
       input.contractType === CLASSIC_BOT_CONTRACT_TYPE;
   }

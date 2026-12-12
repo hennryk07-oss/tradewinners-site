@@ -353,7 +353,7 @@ export default function ClassicBotDashboard() {
           latestTickDigitRef.current = snapshot.digit;
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
           if (!availableMarketsRef.current.has(market)) return;
-          const marketScore = volatilityEngineRef.current.score({ symbol: market, observedRate: processedTick?.differs9ObservedProbability ?? 0, sampleSize: processedTick?.sampleSize ?? 0, available: availableMarketsRef.current.has(market) });
+          const marketScore = volatilityEngineRef.current.score({ symbol: market, observedRate: processedTick?.over2ObservedProbability ?? 0, sampleSize: processedTick?.sampleSize ?? 0, available: availableMarketsRef.current.has(market) });
           if (marketScore === null || !isDiffers9TriggerDigit(digit) || !processedTick?.triggerReady) return;
           const executionSignal = createDiffers9ExecutionSignal(digit, epoch);
           if (executionSignal === null) return;
