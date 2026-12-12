@@ -41,7 +41,7 @@ export class DigitFrequencyAnalyzer {
 
 /** Empirical frequency only; it is not a guaranteed or forward-looking probability. */
 export class Over2ProbabilityEngine {
-  evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: 9 } {
+  evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: 2 } {
     return {
       eligible: frequency.sampleSize > 0,
       observedRate: frequency.over2Probability,
@@ -76,7 +76,7 @@ export class DigitDetectionEngine {
 }
 
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 9 | null { return isOver2TriggerDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
+  pick(digit: number): 2 | null { return isOver2TriggerDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
 }
 
 export class DigitProcessorEngine {
@@ -145,7 +145,7 @@ export class RiskProtectionEngine {
 }
 
 export class AiPredictionEngine {
-  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 9; confidence: number | null } {
+  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 2; confidence: number | null } {
     return { eligible: tick.triggerReady && isValidLastDigit(tick.digit), contractBarrier: CLASSIC_BOT_BARRIER, confidence: tick.sampleSize >= 30 ? tick.over2ObservedProbability : null };
   }
 }
