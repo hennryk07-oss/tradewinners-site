@@ -1,6 +1,7 @@
 import type { TickSample } from '../engine';
 import { STRATEGY_REGISTRY, type StrategyId } from './strategy-registry';
 import { checkStrategyContractAvailability } from './strategy-market-availability';
+import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
 
 export type StrategyMarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
 export type StrategyMarketSnapshot = {
@@ -76,6 +77,7 @@ export class StrategyMarketScanner {
     private readonly durationTicks: number;
     private readonly symbols: string[];
     private readonly markets = new Map<string, MarketState>();
+    private readonly tickData = new CentralTickDataStore(MAX_SAMPLES);
     private readonly contractRequests = new Map<number, string>();
     private readonly historyRequests = new Map<number, string>();
     private requestSequence = 70000;
@@ -107,6 +109,7 @@ export class StrategyMarketScanner {
         this.markets.forEach(market => {
             market.connection = 'DISCOVERING';
             market.samples = [];
+            this.tickData.clear(market.symbol);
             market.latestQuote = null;
             market.latestEpoch = null;
             market.availableContracts = [];
@@ -225,11 +228,13 @@ export class StrategyMarketScanner {
         });
     }
 
-    private ingest(market: MarketState, incoming: TickSample[]): void {
-        const unique = new Map<string, TickSample>();
-        market.samples.forEach(sample => unique.set(`${sample.epoch}:${sample.quote}`, sample));
-        incoming.forEach(sample => unique.set(`${sample.epoch}:${sample.quote}`, sample));
-        market.samples = [...unique.values()].sort((a, b) => a.epoch - b.epoch).slice(-MAX_SAMPLES);
+    private ingest(market: MarketState, incoming: TickSample[], source: 'history' | 'live' = 'history'): void {
+        if (source === 'live') {
+            incoming.forEach(sample => { this.tickData.ingestLive(market.symbol, sample); });
+        } else {
+            this.tickData.ingestHistory(market.symbol, incoming);
+        }
+        market.samples = this.tickData.history(market.symbol);
     }
 
     handleMessage(data: any, send: Send, now = Date.now()): StrategyMarketSnapshot[] | null {
@@ -424,14 +429,18 @@ export class StrategyMarketScanner {
             market.connection = 'SUBSCRIBED';
             if (pipSize === null) return this.snapshot();
             const digit = extractLastDecimalDigit(quote, pipSize);
-            if (digit !== null) this.ingest(market, [{ quote, epoch, digit }]);
+            if (digit !== null) this.ingest(market, [{ quote, epoch, digit }], 'live');
             return this.snapshot();
         }
         return null;
     }
 
     getSamples(symbol: string): TickSample[] {
-        return (this.markets.get(symbol)?.samples ?? []).map(sample => ({ ...sample }));
+        return this.tickData.history(symbol);
+    }
+
+    getDataDiagnostics(symbol: string): ReturnType<CentralTickDataStore['diagnostics']> {
+        return this.tickData.diagnostics(symbol);
     }
 
     snapshot(): StrategyMarketSnapshot[] {
