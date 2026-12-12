@@ -8,23 +8,23 @@ const history = (count = 40) => Array.from({ length: count }, (_, index) => ({
 }));
 
 describe('Classic Bot background analysis and protection engines', () => {
-  it('recognizes a fresh Differs 9 qualifying digit without a long historical warm-up', () => {
+  it('recognizes a fresh selected entry digit without a long historical warm-up', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
-    expect(engines.processTick(123.49, 2, 1_800_000_041)).toMatchObject({
-      digit: 9, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 100,
+    expect(engines.processTick(123.41, 2, 1_800_000_041, 1)).toMatchObject({
+      digit: 1, triggerReady: true, fresh: true, sampleSize: 41, analysisScore: 100,
     });
   });
 
-  it('accepts only fresh entry digit 9 for the fixed Differs 9 contract', () => {
+  it('accepts entry digits 1, 4 and 7 when selected', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
-    expect(engines.processTick(123.42, 2, 1_800_000_041)).toMatchObject({ digit: 2, triggerReady: false, fresh: true });
-    expect(engines.processTick(123.43, 2, 1_800_000_042)).toMatchObject({ digit: 3, triggerReady: false, fresh: true });
-    expect(engines.processTick(123.49, 2, 1_800_000_043)).toMatchObject({ digit: 9, triggerReady: true, fresh: true });
+    expect(engines.processTick(123.42, 2, 1_800_000_041, 4)).toMatchObject({ digit: 2, triggerReady: false, fresh: true });
+    expect(engines.processTick(123.43, 2, 1_800_000_042, 4)).toMatchObject({ digit: 3, triggerReady: false, fresh: true });
+    expect(engines.processTick(123.44, 2, 1_800_000_043, 4)).toMatchObject({ digit: 4, triggerReady: true, fresh: true });
   });
 
-  it('requires the exact entry-confirmation digit 9', () => {
+  it('requires the exact selected entry-confirmation digit', () => {
     const engines = new ClassicBotDigitEngines();
     engines.seed(history());
     expect(engines.processTick(123.45, 2, 1_800_000_041)).toMatchObject({ digit: 5, triggerReady: false, fresh: true });
@@ -48,14 +48,14 @@ describe('Classic Bot background analysis and protection engines', () => {
     expect(frequency.analyze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]).counts).toEqual([1,1,1,1,1,1,1,1,1,1]);
   });
 
-  it('allows only Differs 9 and the guarded Under/Over 5 recovery barriers', () => {
+  it('allows rotating Differs entries and Under 8 / Over 2 recovery barriers', () => {
     const barrier = new SniperBarrierEngine();
-    expect(barrier.validate('DIGITDIFF', 9)).toBe(true);
-    expect(barrier.validate('DIGITUNDER', 5)).toBe(true);
-    expect(barrier.validate('DIGITOVER', 5)).toBe(true);
-    expect(barrier.validate('DIGITUNDER', 2)).toBe(false);
+    expect(barrier.validate('DIGITDIFF', 1)).toBe(true);
+    expect(barrier.validate('DIGITUNDER', 8)).toBe(true);
+    expect(barrier.validate('DIGITOVER', 2)).toBe(true);
+    expect(barrier.validate('DIGITUNDER', 5)).toBe(false);
     expect(barrier.validate('DIGITOVER', 3)).toBe(false);
-    expect(barrier.validate('DIGITOVER', '5.0')).toBe(false);
+    expect(barrier.validate('DIGITOVER', '2.0')).toBe(false);
   });
 
   it('uses fresh-tick timing, payout, and risk guards', () => {
