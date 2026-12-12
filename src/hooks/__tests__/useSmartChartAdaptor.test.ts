@@ -73,8 +73,16 @@ describe('useSmartChartAdaptor', () => {
         mockCreateServices.mockReturnValue(mockServices);
         mockBuildAdapter.mockReturnValue(mockAdapter);
 
-        // Set up chart_api.api
+        // SmartChart now waits for the shared chart WebSocket to be OPEN.
+        // Model an already-connected socket for adapter behavior tests.
+        const mockConnection = {
+            readyState: 1,
+            addEventListener: jest.fn(),
+            removeEventListener: jest.fn(),
+        };
+
         chart_api.api = {
+            connection: mockConnection,
             forgetAll: jest.fn(),
         } as any;
     });
