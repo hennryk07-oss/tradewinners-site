@@ -94,9 +94,9 @@ export class DigitProcessorEngine {
   }
 }
 
-/** Allows only the base Differs 9 contract or the guarded Under/Over 5 recovery contracts. */
+/** Allows only the base Over 2 contract or the guarded Over 2 / Under 8 recovery contracts. */
 export class SniperBarrierEngine {
-  readonly contractType = 'DIGITDIFF' as const;
+  readonly contractType = 'DIGITOVER' as const;
   readonly barrier = CLASSIC_BOT_BARRIER;
   validate(contractType: unknown, barrier: unknown): boolean {
     return isClassicBotContractAllowed(contractType, barrier);
@@ -115,7 +115,7 @@ export class TimingEngine {
   }
 }
 
-/** Selects only a market with sufficient recent observations and an observed Differs-9 rate. */
+/** Selects only a market with sufficient recent observations and a descriptive Over-2 rate. */
 export class VolatilityIntelligenceEngine {
   score(input: { symbol: string; observedRate: number; sampleSize: number; available: boolean }): number | null {
     if (!input.available) return null;
