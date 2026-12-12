@@ -498,3 +498,143 @@
 }
 
 .s7-explore-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0 4px}.s7-explore-actions button{min-height:48px;padding:10px 12px;border:0;border-radius:10px;background:#102b43;color:#fff;font-size:10px;font-weight:900;letter-spacing:.05em;cursor:pointer}.s7-explore-actions button+button{border:1px solid #cbd8e4;background:#f5f8fb;color:#20364e}@media(max-width:420px){.s7-explore-actions{grid-template-columns:1fr}}
+
+
+
+/* SEVEN 7 clean trading-platform refresh — preserve all existing bot artwork and routes. */
+.s7-home{
+  background:#f5f8fc;
+  color:#172b4d;
+  --navy:#172b4d;
+  --muted:#65758b;
+  --green:#00a88f;
+}
+.s7-market-ticker,.s7-falling-decor,.s7-lightning-rain{display:none!important}
+.s7-header{
+  background:#fff;
+  border-bottom:1px solid #e6ebf2;
+  box-shadow:0 2px 12px #122b4808;
+}
+.s7-brand-mark{background:linear-gradient(145deg,#00b894,#087c91);box-shadow:0 7px 18px #00a88f2e}
+.s7-nav a{color:#52647b}
+.s7-nav a:hover{color:#00a88f}
+.s7-header-cta{background:#087f8c;box-shadow:0 7px 18px #087f8c22}
+.s7-hero{
+  min-height:430px;
+  padding-top:54px;
+  padding-bottom:64px;
+  background:
+    radial-gradient(ellipse at 78% 38%,#c4f3e9 0%,transparent 31%),
+    radial-gradient(ellipse at 10% 8%,#dceaff 0%,transparent 39%),
+    linear-gradient(115deg,#f8fbff 0%,#edf5fc 55%,#e6f8f4 100%);
+  color:#172b4d;
+}
+.s7-hero:before{opacity:.28;background-image:linear-gradient(#456b8d10 1px,transparent 1px),linear-gradient(90deg,#456b8d10 1px,transparent 1px)}
+.s7-season-pill{background:#fff;border:1px solid #dbe8ed;color:#087e78;box-shadow:0 5px 18px #183b5b0a}
+.s7-hero .s7-eyebrow{color:#008f82}
+.s7-hero h1{color:#172b4d}
+.s7-hero h1 em{color:#00a88f;text-shadow:none}
+.s7-hero-subheading{color:#38516d}
+.s7-hero-description{color:#60748b}
+.s7-hero-stats>div{background:#fff;border:1px solid #e2eaf0;box-shadow:0 7px 20px #153b5a0a}
+.s7-hero-stats b{color:#087f8c}
+.s7-hero-stats span{color:#687b91}
+.s7-hero-note{color:#53677e}
+.s7-hero-note i{background:#00b894;box-shadow:0 0 0 5px #00b89420}
+.s7-hero-visual{filter:saturate(.85)}
+.s7-hero-halo{background:radial-gradient(circle,#00b89425,transparent 68%)}
+.s7-hero-logo{background:linear-gradient(145deg,#087f8c,#172b4d);border-color:#ffffffa8}
+.s7-hero-ring--one{border-color:#00a88f70}
+.s7-hero-ring--two{border-color:#3b82f670}
+.s7-float-card{background:#fff;color:#304760;border:1px solid #dce8ef;box-shadow:0 12px 30px #173b5a18}
+.s7-hero-footer{border-color:#d4e1e8;color:#60758b}
+.s7-highlights{background:#fff;border-bottom:1px solid #e7edf2}
+.s7-highlights>div{background:#f9fbfd;border-color:#e8eef3;box-shadow:none}
+.s7-bots{background:#f5f8fc;padding-top:62px;padding-bottom:76px}
+.s7-section-heading{align-items:end;margin-bottom:26px}
+.s7-section-heading h2{color:#172b4d}
+.s7-section-heading h2 em{color:#00a88f}
+.s7-section-heading>p{max-width:360px;color:#6b7c90}
+.s7-bot-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:18px;
+  align-items:stretch;
+}
+.s7-bot-card{
+  min-width:0;
+  padding:15px;
+  border:1px solid #e1e9f0;
+  border-radius:16px;
+  background:#fff;
+  box-shadow:0 6px 22px #1b3b5a0b;
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;
+}
+.s7-bot-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px #1b3b5a16;border-color:#b9dcd8}
+.s7-bot-card:before{height:3px}
+.s7-bot-card-top{margin-bottom:10px}
+.s7-access-tag{font-size:8px;letter-spacing:.08em;padding:6px 8px}
+.s7-card-number{font-size:10px;color:#91a0b2}
+.s7-art{
+  height:142px;
+  min-height:142px;
+  margin:0 0 12px;
+  border-radius:12px;
+  overflow:hidden;
+}
+.s7-bot-copy{margin:0;min-height:36px}
+.s7-bot-copy>p,.s7-bot-copy>span,.s7-feature-list{display:none!important}
+.s7-bot-copy h3{
+  margin:0;
+  color:#1c3150;
+  font-size:17px;
+  line-height:1.25;
+  letter-spacing:-.025em;
+}
+.s7-start-button{
+  min-height:38px;
+  margin-top:13px;
+  padding:0 12px;
+  border-radius:9px;
+  font-size:10px;
+  box-shadow:none;
+}
+.s7-benefits{background:#fff;padding-top:54px;padding-bottom:54px}
+.s7-benefits-heading h2{color:#172b4d}
+.s7-benefits-heading h2 em{color:#00a88f}
+.s7-benefit-list article{border-color:#e7edf2}
+.s7-benefit-list article>span{color:#00a88f}
+.s7-christmas-campaign{
+  background:linear-gradient(120deg,#12385a,#087f8c 62%,#0b9b86);
+  border-color:#c6e8e1;
+  box-shadow:0 18px 42px #12385a18;
+}
+.s7-support{background:linear-gradient(110deg,#edf5fb,#f2fbf8);border-top:1px solid #e1eaf0}
+.s7-support h2 em{color:#00a88f}
+.s7-footer{background:#142d49}
+.s7-customer-care{background:linear-gradient(155deg,#00b894,#087f8c);color:#fff;box-shadow:0 10px 25px #087f8c3b}
+.s7-customer-care b{color:#fff}
+@media(max-width:900px){
+  .s7-bot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .s7-hero{min-height:500px}
+}
+@media(max-width:560px){
+  .s7-header{padding-left:16px;padding-right:16px}
+  .s7-hero{min-height:570px;padding:42px 20px 72px}
+  .s7-hero-visual{right:-90px;opacity:.35}
+  .s7-hero h1{font-size:48px}
+  .s7-bots{padding:42px 16px 56px}
+  .s7-section-heading{display:block}
+  .s7-section-heading>p{display:none}
+  .s7-bot-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  .s7-bot-card{padding:10px;border-radius:13px}
+  .s7-art{height:112px;min-height:112px;margin-bottom:9px}
+  .s7-bot-copy h3{font-size:14px}
+  .s7-access-tag{font-size:7px;padding:5px 6px}
+  .s7-start-button{min-height:34px;margin-top:10px;font-size:9px}
+  .s7-benefits{display:none}
+}
+@media(max-width:360px){
+  .s7-bot-grid{grid-template-columns:1fr}
+  .s7-art{height:145px;min-height:145px}
+}
