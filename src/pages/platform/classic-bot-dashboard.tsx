@@ -299,6 +299,8 @@ export default function ClassicBotDashboard() {
           localStorage.removeItem(lockKey + ':open');
           localStorage.removeItem(lockKey + ':contract-type');
           localStorage.removeItem(lockKey + ':barrier');
+          localStorage.removeItem(lockKey + ':recovery-mode');
+          recoveryModeRef.current = false;
           uncertainRef.current = false;
           activeContractRef.current = null;
           activeContractTypeRef.current = CLASSIC_BOT_CONTRACT_TYPE;
