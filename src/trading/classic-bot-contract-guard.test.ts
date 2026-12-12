@@ -17,7 +17,7 @@ describe('Classic Bot backend contract guard', () => {
     headers: {
       get: (name: string) => ({ origin: 'https://seven7platform.site', authorization: 'Bearer test-deriv-token' } as Record<string, string>)[name.toLowerCase()] || null,
     },
-    text: async () => JSON.stringify({ action: 'proposal', account_id: accountId, symbol: '1HZ10V', contract_type: 'DIGITDIFF', barrier: 9, signal_epoch: now(), ...overrides }),
+    text: async () => JSON.stringify({ action: 'proposal', account_id: accountId, symbol: '1HZ10V', contract_type: 'DIGITDIFF', barrier: 1, signal_epoch: now(), ...overrides }),
   } as unknown as Request);
   const makeEnv = () => ({
     TRADING_DB: {
@@ -28,22 +28,22 @@ describe('Classic Bot backend contract guard', () => {
   });
   const verify = jest.fn(async (_request: Request, id: string) => ({ account_id: id, account_type: 'demo' as const, currency: 'USD' }));
 
-  it('accepts and journals a fresh Digit Differs 9 proposal', async () => {
+  it('accepts and journals a fresh rotating Digit Differs proposal', async () => {
     const env = makeEnv();
     const url = new URL('https://seven7platform.site/api/classic-bot/guard');
     const response = await classicBotContractGuardApi(makeRequest(), env, url, verify);
     expect(response?.status).toBe(200);
-    await expect(response?.json()).resolves.toMatchObject({ accepted: true, contract_type: 'DIGITDIFF', barrier: 9 });
+    await expect(response?.json()).resolves.toMatchObject({ accepted: true, contract_type: 'DIGITDIFF', barrier: 1 });
     expect(env.TRADING_DB.prepare).toHaveBeenCalled();
     expect(verify).toHaveBeenCalled();
   });
 
-  it('accepts only Under 5 and Over 5 as recovery contracts', async () => {
+  it('accepts Under 8 and Over 2 as recovery contracts', async () => {
     const url = new URL('https://seven7platform.site/api/classic-bot/guard');
     for (const contract_type of ['DIGITUNDER', 'DIGITOVER']) {
-      const response = await classicBotContractGuardApi(makeRequest({ contract_type, barrier: 5 }), makeEnv(), url, verify);
+      const response = await classicBotContractGuardApi(makeRequest({ contract_type, barrier: contract_type === 'DIGITUNDER' ? 8 : 2 }), makeEnv(), url, verify);
       expect(response?.status).toBe(200);
-      await expect(response?.json()).resolves.toMatchObject({ accepted: true, contract_type, barrier: 5 });
+      await expect(response?.json()).resolves.toMatchObject({ accepted: true, contract_type, barrier: contract_type === 'DIGITUNDER' ? 8 : 2 });
     }
   });
 
