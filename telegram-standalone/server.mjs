@@ -255,7 +255,7 @@ async function readBody(req, max = 65536) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", PUBLIC_URL || "http://localhost");
   if (req.method === "GET" && url.pathname === "/health") {
-    const ready = Boolean(TOKEN && WEBHOOK_SECRET.length >= 32 && D1_URL && CF_API_TOKEN);
+    const ready = Boolean(TOKEN && WEBHOOK_SECRET.length >= 32 && D1_URL && CF_API_TOKEN && ENCRYPTION_SECRET.length >= 32 && PUBLIC_URL);
     return json(res, ready ? 200 : 503, { ok: ready, service: "seven7-telegram-standalone", telegramConfigured: Boolean(TOKEN && WEBHOOK_SECRET), databaseConfigured: Boolean(D1_URL && CF_API_TOKEN), callbackConfigured: Boolean(PUBLIC_URL && ENCRYPTION_SECRET.length >= 32) });
   }
   if (req.method === "GET" && url.pathname === "/callback") {
@@ -284,7 +284,7 @@ const server = http.createServer(async (req, res) => {
 });
 server.listen(PORT, "0.0.0.0", async () => {
   console.log("SEVEN 7 standalone Telegram service listening");
-  if (TOKEN && WEBHOOK_SECRET && PUBLIC_URL) {
+  if (TOKEN && WEBHOOK_SECRET.length >= 32 && PUBLIC_URL && D1_URL && CF_API_TOKEN && ENCRYPTION_SECRET.length >= 32) {
     try {
       await telegram("setWebhook", {
         url: `${PUBLIC_URL}/telegram/webhook`,
