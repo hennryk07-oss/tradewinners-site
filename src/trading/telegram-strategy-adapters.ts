@@ -60,6 +60,9 @@ export function evaluateTelegramStrategy(
   if (id === 'classic-bot' && tick.digit >= 3 && tick.digit <= 9) {
     return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 1, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Fresh live entry digit 3–9 confirmed for Classic Over 2.' };
   }
+  if (id === 'hybrid-ai' || id === 'flash-ai' || id === 'classic-bot') {
+    return { status: 'wait', reason: 'The latest live digit does not match this bot\'s confirmed entry rule.' };
+  }
   return {
     status: 'not_implemented',
     strategyId: id,
