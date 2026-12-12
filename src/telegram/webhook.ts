@@ -262,7 +262,8 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   if (command === "/start" || command === "/bots") await sendMenu(token, chatId as number);
   else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /account to securely link your Deriv account, and /settings for preferences. Never send your Deriv password or API token in chat." });
   else if (command === "/account") await sendAccount(token, env, chatId as number, url.origin);
-  else if (command === "/preflight") await preflightSelectedBot(token, env, chatId as number);\n  else if (command === "/startbot") await controlBot(token, env, chatId as number, "start");
+  else if (command === "/preflight") await preflightSelectedBot(token, env, chatId as number);
+  else if (command === "/startbot") await controlBot(token, env, chatId as number, "start");
   else if (command === "/stopbot") await controlBot(token, env, chatId as number, "stop");
   else if (command === "/emergency") await controlBot(token, env, chatId as number, "emergency-stop");
   else if (command === "/status") await controlBot(token, env, chatId as number, "status");
