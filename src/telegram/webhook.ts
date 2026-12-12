@@ -4,6 +4,7 @@ export interface TelegramEnv {
  TELEGRAM_WEBHOOK_SECRET?: string;
  SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string;
  TRADEWINNERS_ENGINE_API_KEY?: string;
+ PYTHON_RISK_ENGINE_URL?: string;
  PYTHON_ENGINE?: { fetch(request: Request): Promise<Response> };
  TRADING_DB: { prepare(sql: string): { bind(...values: unknown[]): any; first<T = Record<string, unknown>>(): Promise<T | null>; run(): Promise<unknown> } };
  BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
@@ -107,21 +108,54 @@ async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: num
   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Saved stake or market is outside the current Python engine preflight limits. Set a valid stake (0.35–1000 USD) and supported market. No trade was placed." });
   return;
  }
- if (!env.PYTHON_ENGINE || !env.TRADEWINNERS_ENGINE_API_KEY?.trim()) {
-  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "The Python execution service or its API key is not configured. No trade was placed." });
+ if (!env.PYTHON_RISK_ENGINE_URL?.trim() || !env.TRADEWINNERS_ENGINE_API_KEY?.trim()) {
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "The private Python risk-engine URL or API key is not configured. No trade was placed." });
   return;
  }
  try {
-  const response = await env.PYTHON_ENGINE.fetch(new Request("https://python-engine.internal/v1/deriv/preflight/demo", {
-   method: "POST",
-   headers: { "content-type": "application/json", "authorization": `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY.trim()}` },
-   body: JSON.stringify({
-    access_token: credentials.access_token, account_id: credentials.account_id,
-    symbol: market, contract_type: "DIGITUNDER", stake,
-    duration: 1, duration_unit: "t", barrier: 7,
-   }),
-   signal: AbortSignal.timeout(22000),
-  }));
+  const now = new Date();
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  const dayEnd = new Date(Date.parse(dayStart) + 24 * 60 * 60 * 1000).toISOString();
+  const journal = await env.TRADING_DB.prepare(
+   `SELECT
+      COALESCE(SUM(CASE WHEN t.opened_at >= ? AND t.opened_at < ? THEN 1 ELSE 0 END), 0) AS trades_today,
+      COALESCE(SUM(CASE WHEN t.status IN ('open','unknown') THEN 1 ELSE 0 END), 0) AS open_trades,
+      COALESCE(SUM(CASE WHEN t.settled_at >= ? AND t.settled_at < ? AND t.status IN ('won','lost','sold') AND t.profit < 0 THEN t.profit ELSE 0 END), 0) AS realized_daily_loss
+    FROM trade_executions t
+    INNER JOIN trading_accounts a ON a.account_id = t.account_id
+    WHERE t.account_id = ? AND a.account_type = 'demo'`
+  ).bind(dayStart, dayEnd, dayStart, dayEnd, credentials.account_id)
+   .first<{ trades_today: number; open_trades: number; realized_daily_loss: number }>();
+  const d1Risk = {
+   trades_today: Math.max(0, Math.min(100000, Number(journal?.trades_today) || 0)),
+   open_trades: Math.max(0, Math.min(100000, Number(journal?.open_trades) || 0)),
+   realized_daily_loss: Math.min(0, Number(journal?.realized_daily_loss) || 0),
+  };
+  const engineBase = new URL(env.PYTHON_RISK_ENGINE_URL.trim());
+  if (engineBase.protocol !== "https:") throw new Error("The Python risk engine URL must use HTTPS.");
+  const callPreflight = async (path: string) => {
+   const target = new URL(engineBase.toString());
+   while (target.pathname.endsWith("/")) target.pathname = target.pathname.slice(0, -1);
+   target.pathname += path;
+   target.search = "";
+   target.hash = "";
+   return fetch(target.toString(), {
+    method: "POST",
+    headers: { "content-type": "application/json", "authorization": `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY!.trim()}` },
+    body: JSON.stringify({
+     access_token: credentials.access_token, account_id: credentials.account_id,
+     symbol: market, contract_type: "DIGITUNDER", stake,
+     duration: 1, duration_unit: "t", barrier: 7,
+     d1_trades_today: d1Risk.trades_today,
+     d1_open_trades: d1Risk.open_trades,
+     d1_realized_daily_loss: d1Risk.realized_daily_loss,
+    }),
+    signal: AbortSignal.timeout(22000),
+   });
+  };
+  let response = await callPreflight("/v1/deriv/preflight/demo");
+  // Older deployed FastAPI builds expose this compatibility route.
+  if (response.status === 404) response = await callPreflight("/v1/deriv/demo/preflight");
   const raw = await response.text();
   if (raw.length > 20000) throw new Error("The Python engine returned an oversized response.");
   let result: Record<string, unknown>;
