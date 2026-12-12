@@ -41,7 +41,7 @@ export class DigitFrequencyAnalyzer {
 
 /** Empirical frequency only; it is not a guaranteed or forward-looking probability. */
 export class Over2ProbabilityEngine {
-  evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: 9 } {
+  evaluate(frequency: { counts: number[]; sampleSize: number; over2Probability: number }): { eligible: boolean; observedRate: number; barrier: number } {
     return {
       eligible: frequency.sampleSize > 0,
       observedRate: frequency.over2Probability,
@@ -94,7 +94,7 @@ export class DigitProcessorEngine {
   }
 }
 
-/** Allows only the base Differs 9 contract or the guarded Under/Over 5 recovery contracts. */
+/** Allows only rotating Differs 1/4/7 entries or Over 2 / Under 8 recovery. */
 export class SniperBarrierEngine {
   readonly contractType = 'DIGITDIFF' as const;
   readonly barrier = CLASSIC_BOT_BARRIER;
@@ -108,11 +108,7 @@ export class TimingEngine {
   isFresh(epoch: number, nowSeconds = Date.now() / 1000, maxAgeSeconds = 5): boolean {
     return Number.isSafeInteger(epoch) && epoch > 0 && Math.abs(nowSeconds - epoch) <= maxAgeSeconds;
   }
-  selectDuration(input: { observedRate: number; sampleSize: number; currentRunLength: number }): 1 | 2 | 3 {
-    if (input.sampleSize >= 80 && input.observedRate >= 0.88 && input.currentRunLength <= 2) return 1;
-    if (input.sampleSize >= 50 && input.observedRate >= 0.82) return 2;
-    return 3;
-  }
+  selectDuration(_input?: { observedRate: number; sampleSize: number; currentRunLength: number }): 2 { return 2; }
 }
 
 /** Selects only a market with sufficient recent observations and an observed Differs-9 rate. */
