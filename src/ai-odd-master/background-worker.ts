@@ -189,7 +189,7 @@ export class OddMasterBackgroundWorker {
       }).filter((item: TickObservation | null): item is TickObservation => !!item && Number.isSafeInteger(item.epoch) && item.epoch >= 0);
       this.tickData.clear(state.symbol);
       this.tickData.ingestHistory(state.symbol, recovered);
-      state.ticks = this.tickData.history(state.symbol);
+      state.ticks = this.tickData.history(state.symbol).filter((sample): sample is TickObservation => typeof sample.quote === 'number' && Number.isFinite(sample.quote));
       state.receivedTicks += recovered.length;
       state.lastTickAt = state.ticks.length ? state.ticks[state.ticks.length - 1].epoch : null;
       state.connection = 'live';
@@ -210,7 +210,7 @@ export class OddMasterBackgroundWorker {
     if (digit === null || !Number.isSafeInteger(epoch) || epoch < 0) return;
     const quality = this.tickData.ingestLive(state.symbol, { quote, digit, epoch });
     if (!quality.accepted) return;
-    state.ticks = this.tickData.history(state.symbol);
+    state.ticks = this.tickData.history(state.symbol).filter((sample): sample is TickObservation => typeof sample.quote === 'number' && Number.isFinite(sample.quote));
     state.receivedTicks += 1;
     state.lastTickAt = epoch;
     state.connection = 'live';
