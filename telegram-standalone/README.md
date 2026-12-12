@@ -9,7 +9,7 @@ This service runs independently of the main Cloudflare Worker. It receives Teleg
 - Root directory: repository root
 - Build command: `npm --prefix telegram-standalone install --omit=dev`
 - Start command: `npm --prefix telegram-standalone start`
-- Region: Singapore (closest listed Render region to Kenya)
+- Region: Frankfurt (closer to Kenya than the other listed Render regions)
 - Health check path: `/health`
 
 ## Required environment variables
