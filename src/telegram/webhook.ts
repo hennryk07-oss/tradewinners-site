@@ -1,4 +1,4 @@
-import { createTelegramDerivAuthorization, handleTelegramDerivCallback, telegramDerivAccountStatus, telegramDerivControlAccount } from "./deriv-link";
+import { createTelegramDerivAuthorization, handleTelegramDerivCallback, telegramDerivAccountStatus, telegramDerivControlAccount, telegramDerivSelectAccount } from "./deriv-link";
 export interface TelegramEnv {
  TELEGRAM_BOT_TOKEN?: string;
  TELEGRAM_WEBHOOK_SECRET?: string;
@@ -59,10 +59,6 @@ async function controlBot(token: string, env: TelegramEnv, chatId: number, actio
   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Your Deriv authorization is missing or expired. Send /account to reconnect." });
   return;
  }
- if (account.account_type !== "demo") {
-  await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Telegram bot controls are currently restricted to DEMO accounts. No trade was placed." });
-  return;
- }
  const controller = env.BOT_CONTROLLERS.get(env.BOT_CONTROLLERS.idFromName(account.account_id));
  const response = await controller.fetch(new Request(`https://bot-controller/${action}`, {
   method: action === "status" ? "GET" : "POST",
@@ -78,7 +74,7 @@ async function controlBot(token: string, env: TelegramEnv, chatId: number, actio
   return;
  }
  if (!state) {
-  await telegramCall(token, "sendMessage", { chat_id: chatId, text: `No controller has been started yet.\nAccount: ${account.account_id} (DEMO, ${account.currency})\nStatus: STOPPED\nHeartbeat checks: 0\n\nUse /startbot to start status monitoring. This controller does NOT execute trades.` });
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text: `No controller has been started yet.\nAccount: ${account.account_id} (${account.account_type.toUpperCase()}, ${account.currency})\nStatus: STOPPED\nHeartbeat checks: 0\n\nUse /startbot to start status monitoring. This controller does NOT execute trades.` });
   return;
  }
  const mode = state.mode || "unknown";
@@ -143,7 +139,10 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   if (update.callback_query?.id) {
    await telegramCall(token, "answerCallbackQuery", { callback_query_id: update.callback_query.id });
    const data = update.callback_query.data || "";
-   if (data.startsWith("bot:")) {
+   if (data.startsWith("account:")) {
+    const selected = await telegramDerivSelectAccount(env, chatId as number, data.slice(8));
+    await telegramCall(token, "sendMessage", { chat_id: chatId, text: selected ? `Selected Deriv account: ${selected.account_id} (${selected.account_type.toUpperCase()}, ${selected.currency}).\n\nThis selection does not start a bot or place trades. Use /status to inspect the controller.` : "That account choice is invalid or expired. Send /account to reconnect and choose again." });
+   } else if (data.startsWith("bot:")) {
     const bot = bots.find((item) => item[1] === data.slice(4));
     if (bot) await telegramCall(token, "sendMessage", {
      chat_id: chatId,
