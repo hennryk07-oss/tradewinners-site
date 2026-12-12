@@ -9,7 +9,7 @@ describe('Telegram strategy adapters', () => {
     expect(evaluateTelegramStrategy('hybrid-ai', tick(9), 1000, safe)).toMatchObject({
       status: 'signal', contractType: 'DIGITUNDER', barrier: 7, triggerDigit: 9,
     });
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(8), 1000, safe).status).toBe('not_implemented');
+    expect(evaluateTelegramStrategy('hybrid-ai', tick(8), 1000, safe).status).toBe('wait');
   });
 
   test('Flash AI only signals Over 2 after digit 1 or 0', () => {
@@ -18,14 +18,14 @@ describe('Telegram strategy adapters', () => {
         status: 'signal', contractType: 'DIGITOVER', barrier: 2, triggerDigit: digit,
       });
     }
-    expect(evaluateTelegramStrategy('flash-ai', tick(8), 1000, safe).status).toBe('not_implemented');
+    expect(evaluateTelegramStrategy('flash-ai', tick(8), 1000, safe).status).toBe('wait');
   });
 
   test('Classic Bot uses its confirmed Over 2 entry range', () => {
     expect(evaluateTelegramStrategy('classic-bot', tick(3), 1000, safe)).toMatchObject({
       status: 'signal', contractType: 'DIGITOVER', barrier: 2,
     });
-    expect(evaluateTelegramStrategy('classic-bot', tick(2), 1000, safe).status).toBe('not_implemented');
+    expect(evaluateTelegramStrategy('classic-bot', tick(2), 1000, safe).status).toBe('wait');
   });
 
   test('never signals on stale, duplicate, invalid, or open-contract ticks', () => {
