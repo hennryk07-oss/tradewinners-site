@@ -76,18 +76,18 @@ export class DigitDetectionEngine {
 }
 
 export class DigitPickerAlgorithmsEngine {
-  pick(digit: number): 9 | null { return isOver2TriggerDigit(digit) ? CLASSIC_BOT_BARRIER : null; }
+  pick(digit: number, entryDigit = 1): number | null { return isOver2TriggerDigit(digit, entryDigit) ? entryDigit : null; }
 }
 
 export class DigitProcessorEngine {
   process(digit: number, epoch: number, fresh: boolean, detected: boolean,
     pattern: { recentDigitTwoCount: number; currentRunLength: number; repeatingPattern: boolean },
-    probability: { eligible: boolean; observedRate: number }): ProcessedDigitTick | null {
+    probability: { eligible: boolean; observedRate: number }, entryDigit = 1): ProcessedDigitTick | null {
     if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch)) return null;
-    const picked = new DigitPickerAlgorithmsEngine().pick(digit);
+    const picked = new DigitPickerAlgorithmsEngine().pick(digit, entryDigit);
     const analysisScore = Math.round(probability.observedRate * 100);
     return {
-      digit, epoch, fresh, triggerReady: fresh && detected && picked === CLASSIC_BOT_BARRIER && probability.eligible,
+      digit, epoch, fresh, triggerReady: fresh && detected && picked === entryDigit && probability.eligible,
       recentDigitTwoCount: pattern.recentDigitTwoCount, currentRunLength: pattern.currentRunLength,
       over2ObservedProbability: probability.observedRate, sampleSize: 0, analysisScore,
     };
@@ -145,7 +145,7 @@ export class RiskProtectionEngine {
 }
 
 export class AiPredictionEngine {
-  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: 9; confidence: number | null } {
+  analyze(tick: ProcessedDigitTick): { eligible: boolean; contractBarrier: number; confidence: number | null } {
     return { eligible: tick.triggerReady && isValidLastDigit(tick.digit), contractBarrier: CLASSIC_BOT_BARRIER, confidence: tick.sampleSize >= 30 ? tick.over2ObservedProbability : null };
   }
 }
@@ -166,7 +166,7 @@ export class ClassicBotDigitEngines {
 
   recentDigits(count = 80): number[] { return this.fetching.recentDigits(count); }
 
-  processTick(quote: number, pipSize: number, epoch: number): ProcessedDigitTick | null {
+  processTick(quote: number, pipSize: number, epoch: number, entryDigit = 1): ProcessedDigitTick | null {
     const digit = this.recognition.recognize(quote, pipSize);
     if (digit === null) return null;
     const fresh = this.fetching.accept(digit, epoch);
@@ -175,7 +175,7 @@ export class ClassicBotDigitEngines {
     const probability = this.probability.evaluate(frequency);
     const pattern = fresh ? this.patterns.observe(digit) : { recentDigitTwoCount: 0, currentRunLength: 0, repeatingPattern: false };
     const detected = this.detection.detect(digit, epoch, fresh);
-    const processed = this.processor.process(digit, epoch, fresh, detected, pattern, probability);
+    const processed = this.processor.process(digit, epoch, fresh, detected, pattern, probability, entryDigit);
     if (!processed) return null;
     processed.sampleSize = frequency.sampleSize;
     const prediction = this.ai.analyze(processed);
