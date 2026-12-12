@@ -4,3 +4,13 @@
 .seven-funds__history-actions p{max-width:760px;color:#747c91;font-size:11px;line-height:1.7}
 .seven-funds__history-actions button{flex-shrink:0}
 @media(max-width:720px){.seven-funds__history-actions{align-items:stretch;flex-direction:column}.seven-funds__history-actions button{width:100%}}
+
+.seven-funds__account-strip{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:8px 0 24px;padding:18px 20px;border:1px solid #dfece6;border-radius:14px;background:linear-gradient(110deg,#f1fbf6,#f8f9ff)}
+.seven-funds__account-strip span,.seven-funds__account-strip strong,.seven-funds__account-strip small{display:block}
+.seven-funds__account-strip span{font-size:9px;font-weight:900;letter-spacing:.14em;color:#087e5d}
+.seven-funds__account-strip strong{margin:6px 0;color:#211d55;font-size:17px}
+.seven-funds__account-strip small{font-size:10px;color:#7b8498}
+.seven-funds__account-strip>a,.seven-funds__cashier-link{display:inline-flex;align-items:center;justify-content:center;border-radius:10px;padding:13px 16px;background:#12a879;color:#fff;text-decoration:none;font-size:11px;font-weight:850}
+.seven-funds__cashier-link{margin-top:8px}
+.seven-funds__cashier-link:hover,.seven-funds__account-strip>a:hover{filter:brightness(.94)}
+@media(max-width:720px){.seven-funds__account-strip{align-items:stretch;flex-direction:column}.seven-funds__account-strip>a,.seven-funds__cashier-link{width:100%;box-sizing:border-box}}
