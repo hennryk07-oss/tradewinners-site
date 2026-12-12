@@ -38,6 +38,15 @@ describe('Classic Bot backend contract guard', () => {
     expect(verify).toHaveBeenCalled();
   });
 
+  it('accepts all rotating Differs entry barriers', async () => {
+    const url = new URL('https://seven7platform.site/api/classic-bot/guard');
+    for (const barrier of [1, 4, 7]) {
+      const response = await classicBotContractGuardApi(makeRequest({ barrier }), makeEnv(), url, verify);
+      expect(response?.status).toBe(200);
+      await expect(response?.json()).resolves.toMatchObject({ accepted: true, contract_type: 'DIGITDIFF', barrier });
+    }
+  });
+
   it('accepts Under 8 and Over 2 as recovery contracts', async () => {
     const url = new URL('https://seven7platform.site/api/classic-bot/guard');
     for (const contract_type of ['DIGITUNDER', 'DIGITOVER']) {
