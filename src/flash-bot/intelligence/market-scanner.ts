@@ -1,7 +1,7 @@
 import type { TickSample } from '../engine';
 import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
 // Live entry eligibility is the configured contract barrier plus a fresh tick.
-import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
+import { analyzeRegime, evaluateDurationOutOfSample, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
@@ -112,7 +112,7 @@ export class VolatilityMarketScanner {
 
   constructor(
     registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
-    private readonly barrier = 3,
+    barrier = 3,
     private readonly requiredDuration: 1 | 2 = 2,
   ) {
     if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit Over barrier must be an integer from 0 to 9.');
