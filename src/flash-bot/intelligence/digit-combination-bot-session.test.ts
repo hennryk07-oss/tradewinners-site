@@ -60,7 +60,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.stop();
     });
 
-    it.each([8, 9])('requests only Under 7 on a fresh live digit %i without waiting for the 100-tick holdout', digit => {
+    it.each([0, 1])('requests only Over 2 on a fresh live digit %i without waiting for the 100-tick holdout', digit => {
         const { session, sent } = setup(true, 'over2-under7');
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
@@ -74,28 +74,27 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
             contracts_for: { available: [
                 { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
-                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
             tick: { symbol: 'R_10', quote: Number((100 + digit / 100).toFixed(2)), epoch: now, pip_size: 2 } });
         const requests = sent.filter(item => item.proposal === 1);
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({
-            contract_type: 'DIGITUNDER', barrier: '7', duration: 2, duration_unit: 't',
+            contract_type: 'DIGITOVER', barrier: '2', duration: 2, duration_unit: 't',
         });
         expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
         session.handleMessage({
-            msg_type: 'proposal', req_id: requests[0].req_id, subscription: { id: 'under7-proposal-sub' },
-            proposal: { id: 'under7-fresh-proposal', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30, duration: 2 },
-            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: 'R_10', barrier: '7', duration: 2 },
+            msg_type: 'proposal', req_id: requests[0].req_id, subscription: { id: 'over2-proposal-sub' },
+            proposal: { id: 'over2-fresh-proposal', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30, duration: 2 },
+            echo_req: { contract_type: 'DIGITOVER', underlying_symbol: 'R_10', barrier: '2', duration: 2 },
         });
         const buy = sent.find(item => item.buy);
         expect(buy).toBeDefined();
-        expect(buy?.buy).toBe('under7-fresh-proposal');
+        expect(buy?.buy).toBe('over2-fresh-proposal');
         session.stop();
     });
 
-    it('does not request a Hybrid proposal when the live cursor touches digit 7', () => {
+    it('does not request a Hybrid proposal when the live cursor touches digit 2', () => {
         const { session, sent } = setup(true, 'over2-under7');
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
@@ -107,9 +106,9 @@ describe('SEVEN 7 digit-combination demo session', () => {
             active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
         const availability = sent.find(item => item.contracts_for);
         session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
-            contracts_for: { available: [{ contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' }] } });
+            contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' }] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
-            tick: { symbol: 'R_10', quote: 100.07, epoch: now, pip_size: 2 } });
+            tick: { symbol: 'R_10', quote: 100.02, epoch: now, pip_size: 2 } });
         expect(sent.some(item => item.proposal === 1 || item.buy)).toBe(false);
         session.stop();
     });
