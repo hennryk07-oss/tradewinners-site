@@ -203,6 +203,23 @@ const FundsDashboard = () => {
         void refreshAccount();
     }, [ownerAuthorized, refreshKey, refreshAccount]);
 
+    // When the owner returns from the official Deriv Cashier tab, refresh
+    // the live balance and statement without requiring a manual reload.
+    useEffect(() => {
+        if (!ownerAuthorized) return;
+        const refreshOnReturn = () => {
+            if (document.visibilityState === 'visible' && !loading) {
+                setRefreshKey(value => value + 1);
+            }
+        };
+        window.addEventListener('focus', refreshOnReturn);
+        document.addEventListener('visibilitychange', refreshOnReturn);
+        return () => {
+            window.removeEventListener('focus', refreshOnReturn);
+            document.removeEventListener('visibilitychange', refreshOnReturn);
+        };
+    }, [ownerAuthorized, loading]);
+
     const chooseAccount = (accountId: string) => {
         setSelectedAccountId(accountId);
         const account = accounts.find(item => item.account_id === accountId);
@@ -262,10 +279,10 @@ const FundsDashboard = () => {
             <section className='seven-funds__intro'>
                 <div>
                     <div className='seven-funds__eyebrow'>SEVEN 7 · PRIVATE ACCOUNT CENTRE</div>
-                    <h1>My Deriv Wallet.</h1>
-                    <p>View your own Deriv account balance, open positions and account statement. Deposits and withdrawals always continue through Deriv's official Cashier.</p>
+                    <h1>SEVEN 7 Wallet.</h1>
+                    <p>Personal Deriv account connected. Your live balance, open positions and recent statement are retrieved from your authenticated Deriv account. Deposit and withdraw securely through Deriv's official Cashier.</p>
                 </div>
-                <span className='seven-funds__secure-pill'><span aria-hidden='true'>●</span> Personal-use dashboard</span>
+                <span className='seven-funds__secure-pill'><span aria-hidden='true'>●</span> Personal Deriv account · Connected when authorized</span>
             </section>
 
             <section className='seven-funds__account-strip'>
@@ -286,7 +303,7 @@ const FundsDashboard = () => {
             </section>
 
             {error && <p className='seven-funds__alert seven-funds__alert--error' role='alert'>{error}</p>}
-            {connected && <p className='seven-funds__alert' role='status'>Deriv account data refreshed successfully. Values below were returned by Deriv.</p>}
+            {connected && <p className='seven-funds__alert' role='status'>Personal Deriv account connected · Live balance retrieved from your authenticated Deriv account.</p>}
 
             {!getAuthInfo()?.access_token && (
                 <section className='seven-funds__connect'>
@@ -330,14 +347,14 @@ const FundsDashboard = () => {
                     <span className='seven-funds__card-label'>PERSONAL DEPOSIT</span>
                     <h2>Deposit to my Deriv account</h2>
                     <p>Continue to Deriv's official Cashier to choose an available payment method. M-Pesa is available only if Deriv displays it for your account.</p>
-                    <a className='seven-funds__cashier-link' href={DERIV_DEPOSIT_URL} target='_blank' rel='noopener noreferrer'>OPEN DERIV DEPOSIT CASHIER <span aria-hidden='true'>↗</span></a>
+                    <a className='seven-funds__cashier-link' href={DERIV_DEPOSIT_URL} target='_blank' rel='noopener noreferrer'>DEPOSIT · OFFICIAL DERIV CASHIER <span aria-hidden='true'>↗</span></a>
                 </article>
                 <article className='seven-funds__action-card seven-funds__action-card--withdraw'>
                     <div className='seven-funds__action-icon seven-funds__action-icon--withdraw' aria-hidden='true'>↑</div>
                     <span className='seven-funds__card-label'>PERSONAL WITHDRAWAL</span>
                     <h2>Withdraw from my Deriv account</h2>
                     <p>Start your withdrawal in Deriv's official Cashier and follow its account verification and eligible payout-method instructions.</p>
-                    <a className='seven-funds__cashier-link seven-funds__cashier-link--withdraw' href={DERIV_WITHDRAW_URL} target='_blank' rel='noopener noreferrer'>OPEN DERIV WITHDRAWAL CASHIER <span aria-hidden='true'>↗</span></a>
+                    <a className='seven-funds__cashier-link seven-funds__cashier-link--withdraw' href={DERIV_WITHDRAW_URL} target='_blank' rel='noopener noreferrer'>WITHDRAW · OFFICIAL DERIV CASHIER <span aria-hidden='true'>↗</span></a>
                 </article>
             </section>
 
