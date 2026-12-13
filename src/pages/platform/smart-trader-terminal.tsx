@@ -102,6 +102,7 @@ const SmartTrader = () => {
     const sniperReady = useRef(false);
     const entryCountdownTimer = useRef<number | null>(null);
     const entryCountdownSymbol = useRef<string | null>(null);
+    const entryCountdownDigit = useRef<number | null>(null);
     // Background-only Hybrid AI diagnostics; never bypasses the existing strategy or risk gates.
     const hybridAIAnalysis = useRef<(HybridAIAnalysisSnapshot & { digitIntelligence?: BackgroundDigitProcessorSnapshot }) | null>(null);
     const previousLiveDigit = useRef<number | null>(null);
@@ -154,6 +155,12 @@ const SmartTrader = () => {
     const [lastDigit, setLastDigit] = useState('—');
     const lastPipSize = useRef(2);
     const [sniperStatus, setSniperStatus] = useState('Sniper engine idle · waiting to start');
+    const [entryCountdown, setEntryCountdown] = useState<number | null>(null);
+    const [scannerStatus, setScannerStatus] = useState('AI scanner is idle');
+    const [scannerCandidate, setScannerCandidate] = useState<{ symbol: string; digit: number; score: number } | null>(null);
+    const [scannerFeedCount, setScannerFeedCount] = useState(0);
+    const [scannerAnalysedCount, setScannerAnalysedCount] = useState(0);
+    const [scannerContractCount, setScannerContractCount] = useState(0);
     const [signal, setSignal] = useState('Waiting for market history');
     const [logs, setLogs] = useState<string[]>([]);
     const [history, setHistory] = useState<TradeRow[]>([]);
@@ -260,9 +267,13 @@ const SmartTrader = () => {
         // A purchase already accepted by Deriv cannot be cancelled here; it is still reconciled
         // and settled, but no subsequent proposal will be submitted.
         running.current = false;
-        if (entryCountdownTimer.current !== null) window.clearTimeout(entryCountdownTimer.current);
+        if (entryCountdownTimer.current !== null) window.clearInterval(entryCountdownTimer.current);
         entryCountdownTimer.current = null;
         entryCountdownSymbol.current = null;
+        entryCountdownDigit.current = null;
+        setEntryCountdown(null);
+        setScannerCandidate(null);
+        setScannerStatus('Scanner stopped · no new entry will be submitted');
         if (scanStatusTimer.current !== null) { window.clearInterval(scanStatusTimer.current); scanStatusTimer.current = null; }
         sniperTiming.current.clear();
         if (!speedBotMode) {
@@ -343,12 +354,54 @@ const SmartTrader = () => {
         scanner.setUpdateListener(update => {
             const opportunity = update.opportunity;
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
-            const monitorMarket = update.markets
-                .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= 300 &&
-                    item.regime === 'FAVOURABLE' && item.evidence?.[2]?.validated && item.score >= 50)
-                .sort((a, b) => b.score - a.score)[0];
-            const targetSymbol = opportunity?.symbol || monitorMarket?.symbol;
-            if (!targetSymbol) return;
+
+            const liveMarkets = update.markets.filter(item => item.connection === 'SUBSCRIBED');
+            const analysedMarkets = update.markets.filter(item => item.sampleCount >= 100);
+            const contractMarkets = update.markets.filter(item => item.contractSupported);
+            setScannerFeedCount(liveMarkets.length);
+            setScannerAnalysedCount(analysedMarkets.length);
+            setScannerContractCount(contractMarkets.length);
+
+            // Use the scanner's own selected flag so cooldown and ranking rules
+            // stay centralized in VolatilityMarketScanner.
+            const selectedMarket = update.markets.find(item => item.selected);
+
+            // A countdown is valid only while the same market remains the top
+            // qualified candidate and its entry digit is unchanged.
+            if (entryCountdownTimer.current !== null) {
+                const expectedSymbol = entryCountdownSymbol.current;
+                const expectedDigit = entryCountdownDigit.current;
+                const latestExpectedTick = expectedSymbol ? scanner.getSamples(expectedSymbol).slice(-1)[0] : undefined;
+                const expectedMarket = expectedSymbol ? update.markets.find(item => item.symbol === expectedSymbol) : undefined;
+                const stillQualified = Boolean(
+                    expectedSymbol && expectedDigit !== null &&
+                    selectedMarket?.symbol === expectedSymbol &&
+                    selectedMarket.lastDigit === expectedDigit &&
+                    latestExpectedTick?.digit === expectedDigit &&
+                    analyzeSniperTarget(expectedMarket, latestExpectedTick).approved
+                );
+                if (!stillQualified) {
+                    window.clearInterval(entryCountdownTimer.current);
+                    entryCountdownTimer.current = null;
+                    entryCountdownSymbol.current = null;
+                    entryCountdownDigit.current = null;
+                    setEntryCountdown(null);
+                    setScannerCandidate(null);
+                    setScannerStatus('Entry changed or became weak · countdown cancelled · rescanning all 13 indices');
+                    setSniperStatus('Entry confirmation changed · scanning again; no purchase submitted');
+                    setSignal('The selected market or entry digit changed, or the signal weakened. Countdown cancelled; rescanning.');
+                    return;
+                }
+            }
+
+            const targetSymbol = opportunity?.symbol || selectedMarket?.symbol;
+            if (!targetSymbol) {
+                if (entryCountdownTimer.current === null) {
+                    setScannerCandidate(null);
+                    setScannerStatus('Scanning all 13 volatility indices · rejecting weak or unverified entries');
+                }
+                return;
+            }
             const marketSamples = scanner.getSamples(targetSymbol);
             const latest = marketSamples[marketSamples.length - 1];
             if (!latest) return;
@@ -364,44 +417,78 @@ const SmartTrader = () => {
             if (!opportunity || latest.epoch !== opportunity.epoch) return;
             const initialMarket = update.markets.find(item => item.symbol === opportunity.symbol);
             if (!analyzeSniperTarget(initialMarket, latest).approved) return;
-            if (entryCountdownTimer.current !== null && entryCountdownSymbol.current === opportunity.symbol) return;
-            if (entryCountdownTimer.current !== null) window.clearTimeout(entryCountdownTimer.current);
+            if (entryCountdownTimer.current !== null) return;
+
+            const candidateDigit = Number(latest.digit);
             entryCountdownSymbol.current = opportunity.symbol;
-            setSniperStatus('Sniper Target Analysis qualified · five-second confirmation');
-            setSignal('Over 3 target qualified on ' + opportunity.symbol + ' · confirming live Deriv ticks for 5 seconds.');
-            entryCountdownTimer.current = window.setTimeout(() => {
+            entryCountdownDigit.current = candidateDigit;
+            setScannerCandidate({ symbol: opportunity.symbol, digit: candidateDigit, score: opportunity.score });
+            setEntryCountdown(5);
+            setScannerStatus('Qualified entry found · verifying market and digit stability');
+            setSniperStatus('AI entry confirmation qualified · five-second stability check');
+            setSignal('Over 3 entry candidate found on ' + opportunity.symbol + ' · checking the same entry digit for 5 seconds.');
+
+            let secondsRemaining = 5;
+            entryCountdownTimer.current = window.setInterval(() => {
+                secondsRemaining -= 1;
+                setEntryCountdown(Math.max(0, secondsRemaining));
+                if (secondsRemaining > 0) return;
+
+                if (entryCountdownTimer.current !== null) window.clearInterval(entryCountdownTimer.current);
                 entryCountdownTimer.current = null;
-                const targetSymbol = entryCountdownSymbol.current;
+                const confirmedSymbol = entryCountdownSymbol.current;
+                const confirmedDigit = entryCountdownDigit.current;
                 entryCountdownSymbol.current = null;
-                if (!running.current || !targetSymbol || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
-                const targetMarket = scanner.snapshot().find(item => item.symbol === targetSymbol);
-                const targetSamples = scanner.getSamples(targetSymbol);
-                const finalTick = targetSamples[targetSamples.length - 1];
-                const finalTarget = analyzeSniperTarget(targetMarket, finalTick);
-                if (!finalTarget.approved || !finalTick) {
-                    setSniperStatus('Sniper target expired · waiting for a fresh qualified Deriv signal');
-                    setSignal('Five-second confirmation expired or market evidence changed. No trade submitted.');
+                entryCountdownDigit.current = null;
+                setEntryCountdown(null);
+
+                if (!running.current || !confirmedSymbol || confirmedDigit === null ||
+                    pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
+
+                const finalSnapshot = scanner.snapshot();
+                const finalMarket = finalSnapshot.find(item => item.symbol === confirmedSymbol);
+                const finalSamples = scanner.getSamples(confirmedSymbol);
+                const finalTick = finalSamples[finalSamples.length - 1];
+                const finalSelectedMarket = finalSnapshot.find(item => item.selected);
+                const finalTarget = analyzeSniperTarget(finalMarket, finalTick);
+                if (!finalTick || !finalMarket || finalSelectedMarket?.symbol !== confirmedSymbol ||
+                    finalTick.digit !== confirmedDigit || finalMarket.lastDigit !== confirmedDigit ||
+                    !finalTarget.approved) {
+                    setScannerCandidate(null);
+                    setScannerStatus('Entry changed or failed final validation · rescanning all 13 indices');
+                    setSniperStatus('Five-second check rejected the changed or weak entry · no purchase submitted');
+                    setSignal('Final entry validation failed. No trade submitted; scanning for a new qualified setup.');
                     return;
                 }
+
                 const current = latestOptions.current;
                 if (!current || !sniperTiming.current.arm({
-                    symbol: targetSymbol, digit: finalTick.digit, epoch: finalTick.epoch, createdAt: Date.now(),
-                })) return;
-                marketRef.current = targetSymbol;
-                setMarket(targetSymbol);
-                samples.current = targetSamples.filter(item => Number.isFinite(Number(item.quote))).slice(-600)
+                    symbol: confirmedSymbol, digit: confirmedDigit, epoch: finalTick.epoch, createdAt: Date.now(),
+                })) {
+                    setScannerCandidate(null);
+                    setScannerStatus('Could not freeze a fresh entry · rescanning');
+                    return;
+                }
+                marketRef.current = confirmedSymbol;
+                setMarket(confirmedSymbol);
+                samples.current = finalSamples.filter(item => Number.isFinite(Number(item.quote))).slice(-600)
                     .map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
                 setTickCount(samples.current.length);
                 setLatestQuote(Number(finalTick.quote).toFixed(2));
                 setLastDigit(String(finalTick.digit));
-                latestOptions.current = { ...current, symbol: targetSymbol, contractType: 'DIGITOVER', barrier: '3', duration: 2, durationUnit: 't' };
+                latestOptions.current = { ...current, symbol: confirmedSymbol, contractType: 'DIGITOVER', barrier: '3', duration: 2, durationUnit: 't' };
                 sniperReady.current = true;
-                setSniperStatus('Sniper target confirmed · requesting a fresh Deriv proposal');
-                setSignal('Five-second target confirmation passed · requesting the current Over 3 / 2-tick quote.');
+                setScannerStatus('Entry stable · requesting a fresh Deriv proposal');
+                setSniperStatus('Five-second entry confirmation passed · validating fresh quote');
+                setSignal('Same market and entry digit confirmed · requesting a fresh Over 3 / 2-tick quote.');
                 requestProposalRef.current();
-            }, 5000);
+            }, 1000);
         });
         return () => {
+            if (entryCountdownTimer.current !== null) window.clearInterval(entryCountdownTimer.current);
+            entryCountdownTimer.current = null;
+            entryCountdownSymbol.current = null;
+            entryCountdownDigit.current = null;
             scanner.setUpdateListener(null);
             scanner.stop(send);
         };
@@ -1186,15 +1273,23 @@ const SmartTrader = () => {
         pendingProposal.current = false;
         pendingProposalId.current = 0;
         pendingBuyId.current = 0;
-        if (entryCountdownTimer.current !== null) window.clearTimeout(entryCountdownTimer.current);
+        if (entryCountdownTimer.current !== null) window.clearInterval(entryCountdownTimer.current);
         entryCountdownTimer.current = null;
         entryCountdownSymbol.current = null;
+        entryCountdownDigit.current = null;
+        setEntryCountdown(null);
         sniperReady.current = false;
         hybridAIAnalysis.current = null;
         previousLiveDigit.current = null;
         speedTriggerEpoch.current = null;
         running.current = true;
         setIsRunning(true);
+        setEntryCountdown(null);
+        setScannerCandidate(null);
+        setScannerFeedCount(0);
+        setScannerAnalysedCount(0);
+        setScannerContractCount(0);
+        setScannerStatus(speedBotMode ? 'Speed AI active' : 'Starting the 13-index AI market scanner…');
         if (speedBotMode) {
             setSpeedAiVisible(true);
             setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…');
@@ -1277,6 +1372,20 @@ const SmartTrader = () => {
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
             </div>
+            {!speedBotMode && isRunning && <section className='smart-trader__ai-scanner' role='status' aria-live='polite'>
+                <div className='smart-trader__ai-scanner-visual' aria-hidden='true'>
+                    <div className='smart-trader__ai-scanner-orbit smart-trader__ai-scanner-orbit--clockwise'><i /></div>
+                    <div className='smart-trader__ai-scanner-orbit smart-trader__ai-scanner-orbit--anticlockwise'><i /></div>
+                    <div className='smart-trader__ai-scanner-core'>➤</div>
+                </div>
+                <div className='smart-trader__ai-scanner-copy'>
+                    <strong>SEVEN 7 · AI MARKET SCANNER</strong>
+                    <span>{scannerStatus}</span>
+                    <small>Live feeds {scannerFeedCount}/13 · AI analysed {scannerAnalysedCount}/13 · Over 3 contracts verified {scannerContractCount}/13</small>
+                    {scannerCandidate && <small>Candidate: {scannerCandidate.symbol} · entry digit {scannerCandidate.digit} · score {scannerCandidate.score}</small>}
+                    {entryCountdown !== null && <b className='smart-trader__ai-countdown'>RECHECKING ENTRY · {entryCountdown}s</b>}
+                </div>
+            </section>}
             {speedBotMode && speedAiVisible && isRunning && <section className='speed-bot__ai-stage' role='status' aria-live='polite'><div className='speed-bot__ai-orbit speed-bot__ai-orbit--cw'><i /></div><div className='speed-bot__ai-orbit speed-bot__ai-orbit--ccw'><i /></div><div className='speed-bot__ai-core'>AI</div><div className='speed-bot__ai-copy'><strong>AI LIVE DIGIT ANALYSIS</strong><span>Recognizing incoming ticks · entry trigger: 9</span><small>Background engines active · execution remains event-driven</small></div></section>}
             {error && <p className='diamond-dashboard__error' role='alert'>{error}</p>}
             </section>
