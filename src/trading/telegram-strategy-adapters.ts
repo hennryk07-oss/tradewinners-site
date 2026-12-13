@@ -9,7 +9,7 @@ export type TelegramTick = {
 };
 
 export type TelegramStrategyDecision =
-  | { status: 'signal'; strategyId: TelegramStrategyId; contractType: 'DIGITUNDER' | 'DIGITOVER'; barrier: 2 | 7; duration: 1; durationUnit: 't'; triggerDigit: number; rationale: string }
+  | { status: 'signal'; strategyId: TelegramStrategyId; contractType: 'DIGITUNDER' | 'DIGITOVER'; barrier: 2 | 7; duration: 1 | 2; durationUnit: 't'; triggerDigit: number; rationale: string }
   | { status: 'wait'; reason: string }
   | { status: 'manual_only'; reason: string }
   | { status: 'not_implemented'; strategyId: TelegramStrategyId; reason: string };
@@ -51,8 +51,8 @@ export function evaluateTelegramStrategy(
   if (id === 'spin-bot') {
     return { status: 'manual_only', reason: 'Spin Bot requires an explicit prediction and manual spin action.' };
   }
-  if (id === 'hybrid-ai' && tick.digit === 9) {
-    return { status: 'signal', strategyId: id, contractType: 'DIGITUNDER', barrier: 7, duration: 1, durationUnit: 't', triggerDigit: 9, rationale: 'Fresh live entry digit 9 confirmed; execute the verified Under 7 contract.' };
+  if (id === 'hybrid-ai' && (tick.digit === 1 || tick.digit === 0)) {
+    return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 2, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Fresh live prediction signal digit 1 or 0 confirmed; execute the verified two-tick Over 2 contract.' };
   }
   if (id === 'flash-ai' && (tick.digit === 1 || tick.digit === 0)) {
     return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 1, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Fresh live entry digit 1 or 0 confirmed; execute the verified Over 2 contract.' };
