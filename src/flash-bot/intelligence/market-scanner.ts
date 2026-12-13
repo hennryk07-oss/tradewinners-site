@@ -1,5 +1,5 @@
 import type { TickSample } from '../engine';
-// Entry eligibility is intentionally limited to digits 3–9 and a favourable market regime.
+// Entry eligibility is configured by the contract barrier and a favourable market regime.
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
@@ -83,6 +83,7 @@ export class VolatilityMarketScanner {
   private registry: MarketDefinition[];
   private markets = new Map<string, MarketState>();
   private contractsRequests = new Map<number, string>();
+  private contractsTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private historyRequests = new Map<number, string>();
   private requestSequence = 50000;
   private activeSymbolsRequestId: number | null = null;
@@ -131,12 +132,18 @@ export class VolatilityMarketScanner {
     this.active = false;
     this.analysisTimers.forEach(timer => clearTimeout(timer));
     this.analysisTimers.clear();
+    this.contractsTimers.forEach(timer => clearTimeout(timer));
+    this.contractsTimers.clear();
     this.contractsRequests.clear();
     this.historyRequests.clear();
     this.activeSymbolsRequestId = null;
-    if (send) this.markets.forEach(market => {
-      if (market.subscriptionId) send({ forget: market.subscriptionId });
-    });
+    if (send) {
+      // Also clears subscriptions whose first tick has not yet supplied an ID.
+      send({ forget_all: 'ticks' });
+      this.markets.forEach(market => {
+        if (market.subscriptionId) send({ forget: market.subscriptionId });
+      });
+    }
     this.markets.forEach(market => {
       market.subscriptionId = undefined;
       if (market.connection !== 'UNAVAILABLE') market.connection = 'OFFLINE';
@@ -248,6 +255,9 @@ export class VolatilityMarketScanner {
       // misclassify a history error as an active-symbol discovery failure.
       const failedSymbol = this.contractsRequests.get(Number(data.req_id));
       if (failedSymbol) {
+        const failedTimer = this.contractsTimers.get(Number(data.req_id));
+        if (failedTimer) clearTimeout(failedTimer);
+        this.contractsTimers.delete(Number(data.req_id));
         this.contractsRequests.delete(Number(data.req_id));
         const failedMarket = this.markets.get(failedSymbol);
         if (failedMarket) failedMarket.connection = 'UNAVAILABLE';
@@ -269,7 +279,22 @@ export class VolatilityMarketScanner {
         market.connection = 'VERIFYING';
         const reqId = ++this.requestSequence;
         this.contractsRequests.set(reqId, symbol);
-        send({ contracts_for: symbol, req_id: reqId });
+        const timeout = setTimeout(() => {
+          const pendingSymbol = this.contractsRequests.get(reqId);
+          if (!pendingSymbol) return;
+          this.contractsRequests.delete(reqId);
+          this.contractsTimers.delete(reqId);
+          const pendingMarket = this.markets.get(pendingSymbol);
+          if (pendingMarket) pendingMarket.connection = 'UNAVAILABLE';
+          this.updateListener?.(this.buildUpdate());
+        }, 15000);
+        this.contractsTimers.set(reqId, timeout);
+        if (!send({ contracts_for: symbol, req_id: reqId })) {
+          clearTimeout(timeout);
+          this.contractsTimers.delete(reqId);
+          this.contractsRequests.delete(reqId);
+          market.connection = 'UNAVAILABLE';
+        }
       });
       return { markets: this.snapshot() };
     }
@@ -313,6 +338,9 @@ export class VolatilityMarketScanner {
 
     const contractSymbol = this.contractsRequests.get(Number(data.req_id));
     if (data.msg_type === 'contracts_for' && contractSymbol) {
+      const contractTimer = this.contractsTimers.get(Number(data.req_id));
+      if (contractTimer) clearTimeout(contractTimer);
+      this.contractsTimers.delete(Number(data.req_id));
       this.contractsRequests.delete(Number(data.req_id));
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
