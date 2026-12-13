@@ -3,14 +3,14 @@ import { DIGIT_COMBO_LEGS, type DigitComboStrategyId } from './digit-combination
 
 describe('SEVEN 7 digit-combination demo session', () => {
     const config = { stake: 0.35, currency: 'USD', maxDailyLoss: 5, maxConsecutiveLosses: 3 };
-    const setup = (allowPurchases = false, strategyId: DigitComboStrategyId = 'over2-under7', accountId = 'VRTC123456') => {
+    const setup = (allowPurchases = false, strategyId: DigitComboStrategyId = 'over2-under7', accountId = 'VRTC123456', accountType: 'demo' | 'real' = 'demo') => {
         const sent: Record<string, unknown>[] = [];
         const socket = {
             readyState: 1,
             send: (raw: string) => sent.push(JSON.parse(raw)),
         } as unknown as WebSocket;
         const updates: any[] = [];
-        const session = new DigitComboBotSession(strategyId, socket, snapshot => updates.push(snapshot), accountId, allowPurchases);
+        const session = new DigitComboBotSession(strategyId, socket, snapshot => updates.push(snapshot), accountId, allowPurchases, accountType);
         return { session, sent, updates };
     };
 
@@ -46,7 +46,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
     };
 
     it('allows a real account to start only after balance and empty-portfolio reconciliation', () => {
-        const { session, sent } = setup();
+        const { session, sent } = setup(false, 'over2-under7', 'CR-REAL-ACCOUNT', 'real');
         session.setConnected(true);
         const blocked = session.start('real', config);
         expect(blocked.started).toBe(false);
@@ -60,6 +60,17 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.stop();
     });
 
+    it('blocks a start request whose account type differs from the authenticated WebSocket', () => {
+        const { session, sent } = setup(false, 'over2-under7', 'VRTC-DEMO-ONLY', 'demo');
+        session.setConnected(true);
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        const result = session.start('real', config);
+        expect(result.started).toBe(false);
+        expect(result.reason).toMatch(/does not match the authenticated Deriv WebSocket/i);
+        expect(sent.some(item => item.proposal || item.buy)).toBe(false);
+        session.stop();
+    });
     it('requests only Over 1 on a fresh live digit 0 without waiting for the 100-tick holdout', () => {
         const digit = 0;
         const { session, sent } = setup(true, 'over2-under7', 'VRTC-HYBRID-ENTRY-' + digit);
@@ -212,7 +223,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
     ] as Array<[DigitComboStrategyId, number]>)(
         '%s completes proposal, real purchase and settlement on a real-account session',
         (strategyId, digit) => {
-            const { session, sent, updates } = setup(true, strategyId, 'CR-REAL-' + strategyId);
+            const { session, sent, updates } = setup(true, strategyId, 'CR-REAL-' + strategyId, 'real');
             const { now, proposals } = prepareProposalRequests(session, sent, digit, strategyId, 'real');
             sendWinningProposals(session, now, proposals, strategyId);
             const buy = sent.find(item => item.buy);
