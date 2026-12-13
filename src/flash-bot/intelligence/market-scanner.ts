@@ -1,5 +1,5 @@
 import type { TickSample } from '../engine';
-// Entry eligibility is configured by the contract barrier and a favourable market regime.
+// Live entry eligibility is the configured contract barrier plus a fresh tick.
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
@@ -23,6 +23,7 @@ export type MarketSnapshot = {
   historyStatus: HistoryStatus;
   historyError: string | null;
   contractSupported: boolean;
+  contractCheckComplete: boolean;
   digitIntelligence: BackgroundDigitProcessorSnapshot | null;
 };
 export type ApprovedOpportunity = {
@@ -31,7 +32,7 @@ export type ApprovedOpportunity = {
   quote: number;
   epoch: number;
   score: number;
-  evidence: Record<1 | 2, DurationEvidence>;
+  evidence?: Record<1 | 2, DurationEvidence>;
 };
 export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
 
@@ -51,8 +52,11 @@ type MarketState = {
   regime: MarketRegime;
   evidence: Record<1 | 2, DurationEvidence> | null;
   contractSupported: boolean;
+  contractCheckComplete: boolean;
   digitIntelligence: BackgroundDigitProcessorSnapshot | null;
-  emittedEpoch: number;
+  emittedTickKey: string;
+  lastLiveTickKey: string | null;
+  lastLiveTickAt: number | null;
   subscriptionId?: string;
   tickSubscribeRequested: boolean;
   pipSize?: number | null;
@@ -60,7 +64,6 @@ type MarketState = {
 
 const HISTORY_LIMIT = 1000;
 const HISTORICAL_TICK_WINDOW = 300;
-const MINIMUM_SIGNAL_SCORE = 50; // A candidate must clear a shorter independent holdout.
 
 // active_symbols.pip_size is a quote increment (for example 0.01), not
 // necessarily a decimal-place count. Convert it before formatting quotes.
@@ -114,7 +117,9 @@ export class VolatilityMarketScanner {
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
       definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null,
-      contractSupported: false, digitIntelligence: null, emittedEpoch: 0, tickSubscribeRequested: false, pipSize: null,
+      contractSupported: false, contractCheckComplete: false, digitIntelligence: null,
+      emittedTickKey: '', lastLiveTickKey: null, lastLiveTickAt: null,
+      tickSubscribeRequested: false, pipSize: null,
     }));
   }
 
@@ -252,24 +257,34 @@ export class VolatilityMarketScanner {
   }
 
   private buildUpdate(): ScannerUpdate {
+    // Entry detection is event-driven: once Deriv confirms the two-tick Digit Over
+    // contract, a fresh live digit above the barrier can request a proposal
+    // immediately. Historical regime / walk-forward analysis remains background
+    // intelligence and is deliberately not a prerequisite for a live tick trigger.
+    const now = Date.now();
     const candidates = [...this.markets.values()]
-      .filter(item => item.connection === 'SUBSCRIBED' && item.contractSupported && item.samples.length >= HISTORICAL_TICK_WINDOW &&
-        item.lastDigit !== null && isEligibleDigit(item.lastDigit, this.barrier) && item.regime === 'FAVOURABLE' &&
-        item.evidence !== null && item.evidence[this.requiredDuration].validated && item.score >= MINIMUM_SIGNAL_SCORE &&
-        !this.isCoolingDown(item.definition.symbol))
-      .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
+      .filter(item => {
+        const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
+        return item.connection === 'SUBSCRIBED' && item.contractSupported &&
+          item.samples.length > 0 && item.lastDigit !== null &&
+          isEligibleDigit(item.lastDigit, this.barrier) &&
+          item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
+          item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 && now - item.lastLiveTickAt <= 2000 &&
+          !this.isCoolingDown(item.definition.symbol);
+      })
+      .sort((a, b) => Number(b.lastLiveTickKey !== b.emittedTickKey) - Number(a.lastLiveTickKey !== a.emittedTickKey) || b.latestEpoch - a.latestEpoch || b.score - a.score);
     const best = candidates[0];
     let opportunity: ApprovedOpportunity | undefined;
     if (best) this.selectedSymbol = best.definition.symbol;
-    if (best && best.emittedEpoch !== best.latestEpoch) {
-      best.emittedEpoch = best.latestEpoch;
+    if (best && best.lastLiveTickKey && best.emittedTickKey !== best.lastLiveTickKey) {
+      best.emittedTickKey = best.lastLiveTickKey;
       opportunity = {
         symbol: best.definition.symbol,
         digit: Number(best.lastDigit),
         quote: Number(best.latestQuote),
         epoch: best.latestEpoch,
         score: best.score,
-        evidence: best.evidence as Record<1 | 2, DurationEvidence>,
+        ...(best.evidence ? { evidence: best.evidence } : {}),
       };
     } else if (!best) {
       this.selectedSymbol = null;
@@ -310,7 +325,7 @@ export class VolatilityMarketScanner {
         this.contractsTimers.delete(Number(data.req_id));
         this.contractsRequests.delete(Number(data.req_id));
         const failedMarket = this.markets.get(failedSymbol);
-        if (failedMarket) failedMarket.contractSupported = false;
+        if (failedMarket) { failedMarket.contractSupported = false; failedMarket.contractCheckComplete = true; }
       } else if (!failedHistorySymbol && Number(data.req_id) === this.activeSymbolsRequestId) {
         if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
         this.activeSymbolsTimer = null;
@@ -329,6 +344,8 @@ export class VolatilityMarketScanner {
         const activeSymbol = actual.get(symbol);
         if (!activeSymbol) {
           market.connection = 'UNAVAILABLE';
+          market.contractSupported = false;
+          market.contractCheckComplete = true;
           return;
         }
         market.pipSize = decimalPlacesFromStep(activeSymbol.pip_size) ?? decimalPlacesFromStep(activeSymbol.pip);
@@ -341,7 +358,7 @@ export class VolatilityMarketScanner {
           this.contractsRequests.delete(reqId);
           this.contractsTimers.delete(reqId);
           const pendingMarket = this.markets.get(pendingSymbol);
-          if (pendingMarket) pendingMarket.contractSupported = false;
+          if (pendingMarket) { pendingMarket.contractSupported = false; pendingMarket.contractCheckComplete = true; }
           this.updateListener?.(this.buildUpdate());
         }, 15000);
         this.contractsTimers.set(reqId, timeout);
@@ -350,6 +367,7 @@ export class VolatilityMarketScanner {
           this.contractsTimers.delete(reqId);
           this.contractsRequests.delete(reqId);
           market.contractSupported = false;
+          market.contractCheckComplete = true;
         }
         // AI analysis begins immediately; contract availability is a separate trade gate.
         this.startMarketFeed(market, send);
@@ -413,6 +431,7 @@ export class VolatilityMarketScanner {
           minTicks <= this.requiredDuration && this.requiredDuration <= maxTicks;
       });
       market.contractSupported = supported;
+      market.contractCheckComplete = true;
       // Feed is already running independently of this contract-eligibility result.
       this.startMarketFeed(market, send);
       return { markets: this.snapshot() };
@@ -433,8 +452,12 @@ export class VolatilityMarketScanner {
     const digit = digits.length ? Number(digits[digits.length - 1]) : -1;
     if (!Number.isInteger(digit) || digit < 0 || digit > 9) return null;
 
+    market.lastLiveTickKey = `${epoch}:${quote}`;
+    market.lastLiveTickAt = Date.now();
     this.ingestSamples(market, [{ digit, epoch, quote }]);
-    return { markets: this.snapshot() };
+    const update = this.buildUpdate();
+    this.updateListener?.(update);
+    return update;
   }
 
   getEvidence(symbol: string): Record<1 | 2, DurationEvidence> | null {
@@ -463,6 +486,7 @@ export class VolatilityMarketScanner {
       historyStatus: market.historyStatus,
       historyError: market.historyError,
       contractSupported: market.contractSupported,
+      contractCheckComplete: market.contractCheckComplete,
       digitIntelligence: market.digitIntelligence,
     }));
   }
