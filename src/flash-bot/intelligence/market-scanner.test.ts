@@ -70,7 +70,9 @@ describe('Deriv volatility market scanner', () => {
     expect(digitPipeline?.digitPickerRanking).toHaveLength(10);
     expect(digitPipeline?.repetitionPatterns).toBeDefined();
     expect(digitPipeline?.targetSelection.walkForward.observations).toBeGreaterThan(0);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.evidence?.[2].validated).toBe(true);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
+    scanner.stop(send);
   });
 
   test('requests and loads the latest 300 historical ticks for each verified market', async () => {
@@ -208,6 +210,7 @@ describe('Smart Trader Over 3 scanner configuration', () => {
     expect(update?.opportunity).toBeUndefined();
     expect(opportunity).toBeUndefined();
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1);
+    scanner.stop(send);
   });
 
   test('rejects a market when Deriv only offers one-tick Digit Over contracts', () => {
