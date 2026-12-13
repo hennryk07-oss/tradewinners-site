@@ -136,9 +136,7 @@ const FundsDashboard = () => {
             const accountList = await DerivWSAccountsService.fetchAccountsList(auth.access_token) as Account[];
             if (!accountList.length) throw new Error('Deriv did not return any accounts for this authorization.');
             setAccounts(accountList);
-            const preferred = accountList.find(account => account.account_id === selectedAccountId)
-                || accountList.find(account => account.account_id === localStorage.getItem('active_loginid'))
-                || accountList[0];
+            const preferred = accountList.find(account => account.account_id === localStorage.getItem('active_loginid')) || accountList[0];
             localStorage.setItem('active_loginid', preferred.account_id);
             localStorage.setItem('account_type', preferred.account_type);
             setSelectedAccountId(preferred.account_id);
@@ -198,7 +196,7 @@ const FundsDashboard = () => {
             if (timeout) clearTimeout(timeout);
             socket?.close();
         }
-    }, [selectedAccountId]);
+    }, []);
 
     useEffect(() => {
         if (!ownerAuthorized) return;
