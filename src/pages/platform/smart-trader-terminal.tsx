@@ -23,7 +23,6 @@ import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
-import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
@@ -369,7 +368,7 @@ const SmartTrader = () => {
             if (!candidateMarket || candidateMarket.connection !== 'SUBSCRIBED' ||
                 !candidateMarket.contractSupported || !latestTick ||
                 latestTick.epoch !== opportunity.epoch || latestTick.digit !== opportunity.digit ||
-                latestTick.digit <= 3 || !analyzeSniperTarget(candidateMarket, latestTick).approved) return;
+                latestTick.digit <= 3) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
                 symbol: opportunity.symbol, digit: latestTick.digit,
