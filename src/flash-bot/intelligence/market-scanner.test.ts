@@ -32,7 +32,7 @@ describe('Deriv volatility market scanner', () => {
     expect(sent).toContainEqual({ forget_all: 'ticks' });
   });
 
-  test('keeps independent histories and emits only after background statistical qualification', async () => {
+  test('keeps independent histories and emits on the first fresh digit-2 entry', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -69,7 +69,7 @@ describe('Deriv volatility market scanner', () => {
     expect(opportunity.digit).toBe(2);
     expect(opportunity.contractType).toBe('DIGITOVER');
     expect(opportunity.barrier).toBe(3);
-    expect(opportunity.evidence.duration).toBe(2);
+    expect(opportunity).not.toHaveProperty('evidence');
     expect(opportunity.digit).toBeLessThanOrEqual(9);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1000);
     const digitPipeline = scanner.snapshot().find(item => item.symbol === 'R_10')?.digitIntelligence;
@@ -194,7 +194,7 @@ describe('historical precision fallback', () => {
 
 
 describe('Smart Trader Over 3 scanner configuration', () => {
-  test('does not emit an Over 3 opportunity before statistical evidence is ready', () => {
+  test('selects a fresh digit-2 entry without waiting for historical statistical warm-up', () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -213,10 +213,10 @@ describe('Smart Trader Over 3 scanner configuration', () => {
     scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
     const update = scanner.handleMessage({
       msg_type: 'tick',
-      tick: { symbol: 'R_10', quote: 100.08, epoch: Math.floor(Date.now() / 1000), pip_size: 0.01 },
+      tick: { symbol: 'R_10', quote: 100.02, epoch: Math.floor(Date.now() / 1000), pip_size: 0.01 },
     }, send);
-    expect(update?.opportunity).toBeUndefined();
-    expect(opportunity).toBeUndefined();
+    expect(update?.opportunity).toMatchObject({ symbol: 'R_10', digit: 2, contractType: 'DIGITOVER', barrier: 3 });
+    expect(opportunity).toMatchObject({ symbol: 'R_10', digit: 2, contractType: 'DIGITOVER', barrier: 3 });
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1);
     scanner.stop(send);
   });
@@ -265,7 +265,7 @@ describe('Smart Trader Over 3 scanner configuration', () => {
     expect(scanner.snapshot().every(item => item.connection === 'VERIFYING')).toBe(true);
   });
 
-  test('requires a fresh Over 3 live digit and Deriv-confirmed two-tick contract before selecting a market', async () => {
+  test('requires a fresh digit-2 trigger and Deriv-confirmed two-tick contract before selecting a market', async () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -304,7 +304,7 @@ describe('Smart Trader Over 3 scanner configuration', () => {
     expect(opportunity.digit).toBe(2);
     expect(opportunity.contractType).toBe('DIGITOVER');
     expect(opportunity.barrier).toBe(3);
-    expect(opportunity.evidence.duration).toBe(2);
+    expect(opportunity).not.toHaveProperty('evidence');
   });
 });
 
