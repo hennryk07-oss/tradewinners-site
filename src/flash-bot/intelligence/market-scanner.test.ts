@@ -292,3 +292,83 @@ describe('Smart Trader Over 3 scanner configuration', () => {
     expect(opportunity.digit).toBeGreaterThan(3);
   });
 });
+
+
+describe('Smart Trader one-tick directional decision selection', () => {
+  test('selects Under 4 from fresh digits 0–3 when its one-tick holdout qualifies', async () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1);
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [
+        { contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' },
+        { contract_type: 'DIGITUNDER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' },
+      ] },
+    }, send);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.contractSupported).toBe(true);
+
+    let opportunity: any;
+    scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
+    for (let index = 0; index < 1101; index++) {
+      const digit = index % 4;
+      const update = scanner.handleMessage({
+        msg_type: 'tick',
+        tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 0.01 },
+      }, send);
+      if (update?.opportunity) opportunity = update.opportunity;
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(opportunity).toMatchObject({ contractType: 'DIGITUNDER', barrier: 4 });
+    expect(opportunity.digit).toBeLessThan(4);
+    expect(opportunity.evidence.duration).toBe(1);
+    expect(opportunity.evidence.validated).toBe(true);
+    const intelligence = scanner.snapshot().find(item => item.symbol === 'R_10')?.digitIntelligence;
+    expect(intelligence?.repetitionPatterns).toBeDefined();
+    expect(intelligence?.digitPickerRanking.length).toBe(10);
+    scanner.stop(send);
+  });
+
+  test('selects Over 3 from fresh digits 4–9 when its one-tick holdout qualifies', async () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1);
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [
+        { contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' },
+        { contract_type: 'DIGITUNDER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' },
+      ] },
+    }, send);
+    let opportunity: any;
+    scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
+    for (let index = 0; index < 1101; index++) {
+      const digit = 4 + (index % 6);
+      const update = scanner.handleMessage({
+        msg_type: 'tick',
+        tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 0.01 },
+      }, send);
+      if (update?.opportunity) opportunity = update.opportunity;
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(opportunity).toMatchObject({ contractType: 'DIGITOVER', barrier: 3 });
+    expect(opportunity.digit).toBeGreaterThan(3);
+    expect(opportunity.evidence.duration).toBe(1);
+    expect(opportunity.evidence.validated).toBe(true);
+    scanner.stop(send);
+  });
+});

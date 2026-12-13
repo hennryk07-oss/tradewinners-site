@@ -3,11 +3,17 @@ import { SmartTraderSniperTimingEngine } from './smart-trader-sniper-timing-engi
 describe('Smart Trader Sniper Timing Engine', () => {
   const signal = { symbol: 'R_100', digit: 7, epoch: 1000, createdAt: 10_000 };
 
-  test('arms only a valid Over 3 winning digit on a valid market tick', () => {
+  test('arms the default Over 3 signal and rejects its non-winning digits', () => {
     const engine = new SmartTraderSniperTimingEngine();
     expect(engine.arm(signal)).toBe(true);
     expect(engine.arm({ ...signal, digit: 3 })).toBe(false);
     expect(engine.snapshot()).toBeNull();
+  });
+
+  test('arms a valid Under 4 signal for the selected direction', () => {
+    const engine = new SmartTraderSniperTimingEngine();
+    expect(engine.arm({ ...signal, digit: 2, contractType: 'DIGITUNDER', barrier: 4 })).toBe(true);
+    expect(engine.arm({ ...signal, digit: 4, contractType: 'DIGITUNDER', barrier: 4 })).toBe(false);
   });
 
   test('accepts a matching fresh signal and fast proposal', () => {

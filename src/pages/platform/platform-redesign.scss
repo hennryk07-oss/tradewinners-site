@@ -827,3 +827,58 @@
     font-family:inherit!important;
   }
 }
+
+
+/* SEVEN 7 bot-card colour refresh and APK affordance */
+.s7-home .s7-bot-card{
+  position:relative;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.68);
+  background:linear-gradient(145deg,#fff 0%,#f7fbff 58%,#eef5ff 100%);
+  box-shadow:0 16px 38px rgba(21,45,79,.09);
+  transition:transform .24s ease,box-shadow .24s ease,border-color .24s ease;
+}
+.s7-home .s7-bot-card:before{
+  content:"";
+  position:absolute;
+  inset:0 0 auto;
+  height:5px;
+  background:linear-gradient(90deg,#16c7a2,#2f80ed,#8b5cf6,#f59e0b);
+  opacity:.95;
+}
+.s7-home .s7-bot-card:hover{
+  transform:translateY(-7px);
+  border-color:#9debd8;
+  box-shadow:0 24px 48px rgba(21,45,79,.16);
+}
+.s7-home .s7-bot-card--mint{background:linear-gradient(145deg,#fff 0%,#effff9 100%)}
+.s7-home .s7-bot-card--orange{background:linear-gradient(145deg,#fff 0%,#fff5e9 100%)}
+.s7-home .s7-bot-card--blue{background:linear-gradient(145deg,#fff 0%,#eef6ff 100%)}
+.s7-home .s7-bot-card--violet{background:linear-gradient(145deg,#fff 0%,#f5f0ff 100%)}
+.s7-home .s7-bot-card .s7-start-button{
+  background:linear-gradient(110deg,#102b43,#175b70 62%,#087f78);
+  box-shadow:0 9px 20px rgba(16,43,67,.16);
+}
+.s7-home .s7-explore-actions .s7-apk-action,
+.s7-home .s7-apk-coming-soon .s7-apk-close{
+  border:1px solid #a5b4fc;
+  background:linear-gradient(110deg,#6d28d9,#2563eb);
+  color:#fff;
+}
+.s7-home .s7-explore-actions .s7-apk-action:hover,
+.s7-home .s7-apk-coming-soon .s7-apk-close:hover{
+  filter:brightness(1.08);
+  transform:translateY(-1px);
+}
+.s7-home .s7-apk-coming-soon .s7-apk-close{
+  min-height:44px;
+  padding:0 22px;
+  border:0;
+  border-radius:10px;
+  font-weight:900;
+  cursor:pointer;
+}
+@media(prefers-reduced-motion:reduce){
+  .s7-home .s7-bot-card{transition:none}
+  .s7-home .s7-bot-card:hover{transform:none}
+}
