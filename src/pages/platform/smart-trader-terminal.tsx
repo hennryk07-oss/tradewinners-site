@@ -976,7 +976,7 @@ const SmartTrader = () => {
         };
         ws.onerror = () => handleDisconnect('Deriv connection error.', 'connection_lost');
         ws.onclose = () => handleDisconnect('Deriv disconnected.', 'connection_lost');
-    }, [log, playWinChime, playLossSound, recordTrade, recordTradingEvent, send, stop, speedBotMode]);
+    }, [log, playWinChime, playLossSound, recordTrade, recordTradingEvent, send, stop, speedBotMode, hybridBotMode]);
 
     const restore = useCallback(async () => {
         let ownerAuthorized = false;
