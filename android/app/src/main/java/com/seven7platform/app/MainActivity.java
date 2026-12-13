@@ -108,7 +108,11 @@ public class MainActivity extends Activity {
    return true;
   }
   // Deriv returns to these same-origin callback endpoints after the user approves OAuth.
-  return path.equals("/callback") || path.equals("/logged_inws.html") || path.equals("/en/logged_inws.html");
+  // The member route hosts SEVEN 7 sign-in, registration and account recovery.
+  // Dedicated bot APKs must allow it; blocking it caused the WebView guard to
+  // bounce users back to the bot whenever they tried to authenticate.
+  return path.equals("/member") || path.equals("/callback") ||
+   path.equals("/logged_inws.html") || path.equals("/en/logged_inws.html");
  }
 
  @Override public void onBackPressed() {
@@ -126,6 +130,19 @@ public class MainActivity extends Activity {
   }
   // Never let Android Back expose the platform homepage or another bot workspace.
   webView.loadUrl(startUrl);
+ }
+
+ @Override protected void onPause() {
+  if (webView != null) webView.onPause();
+  // Flush the WebView cookie jar so a successful SEVEN 7 login survives
+  // activity recreation and normal app restarts.
+  CookieManager.getInstance().flush();
+  super.onPause();
+ }
+
+ @Override protected void onResume() {
+  super.onResume();
+  if (webView != null) webView.onResume();
  }
 
  @Override protected void onDestroy() {

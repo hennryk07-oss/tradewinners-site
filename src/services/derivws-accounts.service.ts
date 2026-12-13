@@ -40,7 +40,7 @@ interface OTPResponse {
  *
  * This service manages:
  * - Fetching account list from derivatives/accounts endpoint
- * - Storing accounts in sessionStorage
+ * - Persisting account selection and account metadata in localStorage
  * - Fetching OTP and WebSocket URL for specific accounts
  * - Managing default account selection
  * - Singleton pattern to prevent duplicate API calls
@@ -75,23 +75,29 @@ export class DerivWSAccountsService {
     }
 
     /**
-     * Stores accounts list in sessionStorage
+     * Stores accounts list persistently for WebView/app restarts
      * @param accounts Array of DerivAccount objects
      */
     static storeAccounts(accounts: DerivAccount[]): void {
-        sessionStorage.setItem(this.getAccountsStorageKey(), JSON.stringify(accounts));
+        localStorage.setItem(this.getAccountsStorageKey(), JSON.stringify(accounts));
     }
 
     /**
-     * Retrieves accounts list from sessionStorage
+     * Retrieves persisted accounts list, migrating older session-only data
      * @returns Array of DerivAccount objects or null if not found
      */
     static getStoredAccounts(): DerivAccount[] | null {
         try {
-            const accountsStr = sessionStorage.getItem(this.getAccountsStorageKey());
+            const key = this.getAccountsStorageKey();
+            let accountsStr = localStorage.getItem(key);
             if (!accountsStr) {
-                return null;
+                accountsStr = sessionStorage.getItem(key);
+                if (accountsStr) {
+                    localStorage.setItem(key, accountsStr);
+                    sessionStorage.removeItem(key);
+                }
             }
+            if (!accountsStr) return null;
             return JSON.parse(accountsStr) as DerivAccount[];
         } catch (error) {
             console.error('[DerivWS] Error parsing stored accounts:', error);
@@ -112,9 +118,10 @@ export class DerivWSAccountsService {
     }
 
     /**
-     * Clears stored accounts from sessionStorage
+     * Clears stored accounts from persistent and legacy session storage
      */
     static clearStoredAccounts(): void {
+        localStorage.removeItem(this.getAccountsStorageKey());
         sessionStorage.removeItem(this.getAccountsStorageKey());
     }
 
@@ -157,7 +164,7 @@ export class DerivWSAccountsService {
                     console.warn('[DerivWS] No accounts found in response');
                 }
 
-                // Store accounts in sessionStorage for future use
+                // Persist the latest account list for future app/WebView launches
                 this.storeAccounts(accounts);
 
                 return accounts;
@@ -240,9 +247,9 @@ export class DerivWSAccountsService {
 
     /**
      * Complete flow to get authenticated WebSocket URL with optimized caching
-     * 1. Check if accounts are already in sessionStorage (skip fetch on refresh)
+     * 1. Check persisted account cache (skip unnecessary fetches)
      * 2. If not in storage, fetch accounts list
-     * 3. Store accounts in sessionStorage
+     * 3. Persist accounts for the next app launch
      * 4. Get default account (first from list)
      * 5. Fetch OTP and WebSocket URL for that account (always fresh OTP)
      *
