@@ -28,6 +28,20 @@ def test_smart_trader_accepts_only_over_3_two_tick_contract():
     assert request.duration_unit == "t"
 
 
+def test_hybrid_ai_keeps_its_separate_under_7_two_tick_contract():
+    request = DerivExecutionRequest(**{
+        **BASE,
+        "strategy_id": "hybrid-ai-under7",
+        "contract_type": "DIGITUNDER",
+        "barrier": 7,
+    })
+    assert request.strategy_id == "hybrid-ai-under7"
+    assert request.contract_type == "DIGITUNDER"
+    assert request.barrier == 7
+    assert request.duration == 2
+    assert request.duration_unit == "t"
+
+
 @pytest.mark.parametrize(
     "override",
     [
@@ -38,6 +52,9 @@ def test_smart_trader_accepts_only_over_3_two_tick_contract():
         {"contract_type": "DIGITOVER", "duration": 3},
         {"contract_type": "DIGITOVER", "duration_unit": "s"},
         {"strategy_id": "hybrid-ai-under7"},
+        {"strategy_id": "smart-trader-over3", "contract_type": "DIGITUNDER", "barrier": 7},
+        {"strategy_id": "hybrid-ai-under7", "contract_type": "DIGITOVER", "barrier": 3},
+        {"strategy_id": "hybrid-ai-under7", "contract_type": "DIGITUNDER", "barrier": 8},
     ],
 )
 def test_smart_trader_rejects_alternative_contracts_barriers_and_expiries(override):
