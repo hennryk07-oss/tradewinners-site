@@ -9,7 +9,7 @@ type MemberEnv = {
 };
 type Member = { id: string; email: string; full_name?: string; phone: string; gender?: string; role: 'member' | 'admin'; email_verified: number; email_notifications: number; membership_status: string };
 const COOKIE = 'seven7_session';
-const strongPassword = (value: unknown): value is string => typeof value === 'string' && value.length >= 12 && value.length <= 128 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\\d/.test(value) && /[^A-Za-z0-9]/.test(value);
+const strongPassword = (value: unknown): value is string => typeof value === 'string' && value.length >= 12 && value.length <= 128 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value);
 const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const json = (body: unknown, status = 200, headers?: HeadersInit) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...Object.fromEntries(new Headers(headers).entries()) } });
 const randomBytes = (length: number) => { const bytes = new Uint8Array(length); crypto.getRandomValues(bytes); return bytes; };
