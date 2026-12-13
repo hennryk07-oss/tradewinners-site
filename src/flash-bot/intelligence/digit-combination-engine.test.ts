@@ -14,42 +14,44 @@ const samples = (digit: number) => Array.from({ length: 200 }, (_, index) => ({
 
 describe('SEVEN 7 digit-combination engines', () => {
     it('maps each requested bot to exact Deriv digit contracts and barriers', () => {
-        expect(DIGIT_COMBO_LEGS['over2-under7'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITOVER', '2'], ['DIGITUNDER', '7']]);
+        expect(DIGIT_COMBO_LEGS['over2-under7'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITUNDER', '7']]);
         expect(DIGIT_COMBO_LEGS['over5-under5'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITOVER', '5'], ['DIGITUNDER', '5']]);
         expect(DIGIT_COMBO_LEGS['over3-under8'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITOVER', '3'], ['DIGITUNDER', '8']]);
         expect(DIGIT_COMBO_LEGS['even-under7'].map(x => x.contractType)).toEqual(['DIGITEVEN', 'DIGITUNDER']);
         expect(DIGIT_COMBO_LEGS['odd-over1'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITODD', undefined], ['DIGITOVER', '1']]);
     });
 
-    it('accepts a tick-triggered Under 7 leg without a 100-tick holdout while validating its streamed quote', () => {
-        const requests = buildDigitComboProposalRequests('over2-under7', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
+    it.each([8, 9])('accepts a fresh digit %i as the Under 7 entry trigger and validates a two-tick streamed quote', digit => {
+        const requests = buildDigitComboProposalRequests('over2-under7', { symbol: 'R_100', stake: 0.35, currency: 'USD', duration: 2 });
         const underRequest = requests.find(item => item.contract_type === 'DIGITUNDER');
-        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 9, quote: 100.09, epoch: now }], {
-            DIGITUNDER: proposal({ contractType: 'DIGITUNDER', barrier: '7' }),
+        const under = DIGIT_COMBO_LEGS['over2-under7'][0];
+        const result = evaluateDigitComboStrategy('over2-under7', [{ digit, quote: 100 + digit / 100, epoch: now }], {
+            DIGITUNDER: { ...proposal(under), duration: 2 },
         }, {
-            symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, triggeredContractType: 'DIGITUNDER',
+            symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, duration: 2, triggeredContractType: 'DIGITUNDER',
         });
-        expect(underRequest).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '7', duration: 1, duration_unit: 't' });
+        expect(requests).toHaveLength(1);
+        expect(underRequest).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '7', duration: 2, duration_unit: 't' });
         expect(result.candidate?.leg).toMatchObject({ contractType: 'DIGITUNDER', barrier: '7' });
         expect(result.candidate?.holdoutObservations).toBe(0);
         expect(result.reason).toMatch(/live cursor trigger/i);
     });
 
-    it('rejects a cursor-triggered Under 7 evaluation unless the latest sample is a fresh digit 9', () => {
-        const under = DIGIT_COMBO_LEGS['over2-under7'][1];
-        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 8, quote: 100.08, epoch: now }], {
-            DIGITUNDER: proposal(under),
+    it('rejects a cursor-triggered Under 7 evaluation unless the latest sample is digit 8 or 9', () => {
+        const under = DIGIT_COMBO_LEGS['over2-under7'][0];
+        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 7, quote: 100.07, epoch: now }], {
+            DIGITUNDER: { ...proposal(under), duration: 2 },
         }, {
-            symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, triggeredContractType: 'DIGITUNDER',
+            symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, duration: 2, triggeredContractType: 'DIGITUNDER',
         });
         expect(result.candidate).toBeNull();
-        expect(result.reason).toMatch(/digit 9/i);
+        expect(result.reason).toMatch(/digit 8 or 9/i);
     });
 
-    it('builds a two-tick proposal when the Hybrid Under 7 trigger explicitly requests it', () => {
+    it('builds only the fixed two-tick Under 7 proposal for Hybrid AI', () => {
         const requests = buildDigitComboProposalRequests('over2-under7', { symbol: 'R_100', stake: 0.35, currency: 'USD', duration: 2 });
-        expect(requests).toHaveLength(2);
-        expect(requests.find(x => x.contract_type === 'DIGITUNDER')).toMatchObject({ barrier: '7', duration: 2, duration_unit: 't' });
+        expect(requests).toHaveLength(1);
+        expect(requests[0]).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '7', duration: 2, duration_unit: 't' });
     });
 
     it('builds one-tick fixed-stake proposals for both alternatives', () => {
@@ -71,22 +73,20 @@ describe('SEVEN 7 digit-combination engines', () => {
     it('rejects a stale or mismatched proposal', () => {
         const leg = DIGIT_COMBO_LEGS['over2-under7'][0];
         const result = evaluateDigitComboStrategy('over2-under7', samples(9), {
-            DIGITOVER: { ...proposal(leg), spot_time: now - 10 },
+            DIGITUNDER: { ...proposal(leg), spot_time: now - 10 },
         }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
         expect(result.candidate).toBeNull();
         expect(result.rejected[0].reason).toMatch(/stale/);
     });
 
-    it('selects a leg only when its untouched holdout clears break-even conservatively', () => {
+    it('keeps Hybrid AI restricted to its single Under 7 leg outside cursor-triggered entries', () => {
         const leg = DIGIT_COMBO_LEGS['over2-under7'][0];
-        const result = evaluateDigitComboStrategy('over2-under7', samples(9), {
-            DIGITOVER: proposal(leg),
-            DIGITUNDER: proposal(DIGIT_COMBO_LEGS['over2-under7'][1]),
+        const result = evaluateDigitComboStrategy('over2-under7', samples(6), {
+            DIGITUNDER: proposal(leg),
         }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
-        // Constant 9s make Over 2 frequent on the untouched holdout, while Under 7 fails.
-        expect(result.candidate?.leg.label).toBe('Over 2');
+        expect(result.candidate?.leg.label).toBe('Under 7');
         expect(result.candidate?.holdoutObservations).toBe(40);
-        expect(result.rejected.some(item => item.leg === 'Under 7')).toBe(true);
+        expect(result.requests).toHaveLength(1);
     });
 
     it('never treats the barrier digit as a win', () => {
