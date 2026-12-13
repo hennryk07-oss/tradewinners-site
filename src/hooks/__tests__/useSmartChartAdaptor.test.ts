@@ -129,7 +129,8 @@ describe('useSmartChartAdaptor', () => {
             const { result } = renderHook(() => useSmartChartAdaptor());
 
             await waitFor(() => {
-                expect(result.current.error).toBeDefined();
+                expect(result.current.error).toBeInstanceOf(Error);
+                expect(result.current.error?.message).toBe('Initialization failed');
             });
 
             expect(result.current.error?.message).toBe('Initialization failed');

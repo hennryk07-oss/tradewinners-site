@@ -30,7 +30,9 @@ describe('Classic Bot multi-market background scanner', () => {
     scanner.seed('R_25', seededHistory(), 2);
     expect(scanner.processTick('R_25', 1.05, undefined, 139)).toBeNull();
     expect(scanner.processTick('R_25', 1.05, undefined, 138)).toBeNull();
-    expect(scanner.processTick('R_25', 1.09, undefined, 141)?.triggerReady).toBe(true);
+    // Digit 9 is not an entry point; the configured entry sequence is 1, 4, 7.
+    expect(scanner.processTick('R_25', 1.09, undefined, 141)?.triggerReady).toBe(false);
+    expect(scanner.processTick('R_25', 1.01, undefined, 142)?.triggerReady).toBe(true);
   });
 
   it('exposes recent tick digits for loss-recovery direction selection', () => {
@@ -41,9 +43,11 @@ describe('Classic Bot multi-market background scanner', () => {
 
   it('does not let a delayed history response overwrite a newer live tick', () => {
     const scanner = new ClassicBotMultiMarketScanner();
+    // A market with no seeded history must warm up before arming any entry.
     expect(scanner.processTick('R_50', 12.41, 2, 300)?.triggerReady).toBe(false);
     scanner.seed('R_50', [{ digit: 7, epoch: 250 }], 2);
     expect(scanner.snapshot('R_50')).toEqual({ digit: 1, epoch: 300, pipSize: 2 });
     expect(scanner.processTick('R_50', 12.41, undefined, 301)?.triggerReady).toBe(false);
+    expect(scanner.snapshot('R_50')).toEqual({ digit: 1, epoch: 301, pipSize: 2 });
   });
 });

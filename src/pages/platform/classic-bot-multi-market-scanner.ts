@@ -1,6 +1,10 @@
 import { ClassicBotDigitEngines, type ProcessedDigitTick } from './classic-bot-digit-engines';
 import { resolveTickPipSize } from './classic-bot-signal-engine';
 
+// Do not arm a live signal until the market has enough observations for a
+// meaningful descriptive sample. This matches the AI confidence warm-up.
+export const CLASSIC_BOT_MIN_SIGNAL_SAMPLE = 30;
+
 export const CLASSIC_BOT_MARKETS = [
   'R_10', 'R_25', 'R_50', 'R_75', 'R_100',
   '1HZ10V', '1HZ15V', '1HZ25V', '1HZ30V', '1HZ50V',
@@ -63,7 +67,9 @@ export class ClassicBotMultiMarketScanner {
     if (!processed?.fresh) return null;
     state.latestDigit = processed.digit;
     state.latestEpoch = processed.epoch;
-    return processed;
+    return processed.sampleSize >= CLASSIC_BOT_MIN_SIGNAL_SAMPLE
+      ? processed
+      : { ...processed, triggerReady: false };
   }
 
   snapshot(symbol: string): MarketTickSnapshot {
