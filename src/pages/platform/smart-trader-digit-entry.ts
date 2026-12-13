@@ -8,3 +8,8 @@ export function isSmartTraderGreenEntryTouch(digit: number, previousDigit: numbe
     return isSmartTraderGreenDigit(digit) &&
         (previousDigit === null || !isSmartTraderGreenDigit(previousDigit));
 }
+
+/** Hybrid AI uses digits 8 and 9 only as the live entry confirmation for Under 7. */
+export function isHybridUnder7EntryDigit(digit: number): boolean {
+    return Number.isInteger(digit) && (digit === 8 || digit === 9);
+}
