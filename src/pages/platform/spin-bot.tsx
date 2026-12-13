@@ -181,7 +181,9 @@ export default function SpinBot() {
         }
         if (message.msg_type === 'portfolio') {
           const contracts = message.portfolio?.contracts || [];
-          const openContracts = contracts.filter((item: any) => item.is_expired === 0 || item.is_sold === 0);
+          // A contract is still open only when Deriv reports BOTH flags as false/zero.
+          // The previous OR condition also classified already-sold contracts as open.
+          const openContracts = contracts.filter((item: any) => item && item.is_expired !== 1 && item.is_sold !== 1 && item.is_expired !== true && item.is_sold !== true);
           setReady(openContracts.length === 0);
           setManualReviewRequired(openContracts.length > 0);
           setStatus(openContracts.length ? 'An existing open contract must settle before spinning' : 'Ready to spin');
