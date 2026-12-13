@@ -49,7 +49,7 @@ export type DigitComboEvaluation = {
 
 export const DIGIT_COMBO_LEGS: Readonly<Record<DigitComboStrategyId, readonly DigitComboLeg[]>> = {
     'over2-under7': [
-        { contractType: 'DIGITOVER', barrier: '2', label: 'Over 2' },
+        { contractType: 'DIGITOVER', barrier: '1', label: 'Over 1' },
     ],
     'over5-under5': [
         { contractType: 'DIGITOVER', barrier: '5', label: 'Over 5' },
@@ -112,7 +112,7 @@ export function buildDigitComboProposalRequests(
 /**
  * By default, compares strategy legs using a chronological, untouched final
  * 20% holdout and the streamed proposal payout. Hybrid uses a fresh live
- * entry signal digit 0 or 1 to request only its fixed two-tick Over 2 leg.
+ * entry signal digit 1 to request only its fixed two-tick Over 1 leg.
  * The trigger still requires an exact fresh streamed quote. This evaluator never buys.
  */
 export function evaluateDigitComboStrategy(
@@ -134,7 +134,7 @@ export function evaluateDigitComboStrategy(
     }
     if (!cursorTriggered && clean.length < 100) return { strategyId, requests, candidate: null, rejected: [{ leg: 'all', reason: 'Insufficient valid digit observations.' }], reason: 'Insufficient valid history; stand aside.' };
     if (cursorTriggered && (strategyId !== 'over2-under7' || input.triggeredContractType !== 'DIGITOVER')) {
-        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Only Hybrid AI may use the digit-0-or-1 Over 2 entry signal.' }], reason: 'Cursor trigger is not enabled for this strategy.' };
+        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Only Hybrid AI may use the digit-1 Over 1 entry signal.' }], reason: 'Cursor trigger is not enabled for this strategy.' };
     }
     if (cursorTriggered && !DIGIT_COMBO_LEGS[strategyId].some(leg => leg.contractType === input.triggeredContractType)) {
         return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Cursor trigger does not map to an allowed contract leg.' }], reason: 'Invalid cursor-triggered contract; stand aside.' };
@@ -143,8 +143,8 @@ export function evaluateDigitComboStrategy(
     if (cursorTriggered) {
         const latest = clean[clean.length - 1];
         const age = latest ? now - latest.epoch : Infinity;
-        if (!latest || (latest.digit !== 0 && latest.digit !== 1) || !Number.isFinite(age) || age < -2 || age > 2) {
-            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live entry signal digit 0 or 1 is required for Hybrid Over 2.' }], reason: 'No current digit 0-or-1 signal; stand aside.' };
+        if (!latest || latest.digit !== 1 || !Number.isFinite(age) || age < -2 || age > 2) {
+            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live entry signal digit 1 is required for Hybrid Over 1.' }], reason: 'No current digit-1 signal; stand aside.' };
         }
     }
     const split = Math.floor(clean.length * 0.8);
@@ -191,7 +191,7 @@ export function evaluateDigitComboStrategy(
         strategyId, requests, candidate, rejected,
         reason: candidate
             ? cursorTriggered
-                ? 'A fresh digit-0-or-1 entry signal selected the fixed Over 2 leg; its streamed Deriv proposal is validated. This is not evidence of profitability.'
+                ? 'A fresh digit-1 entry signal selected the fixed Over 1 leg; its streamed Deriv proposal is validated. This is not evidence of profitability.'
                 : 'One strategy leg cleared the historical holdout and fresh proposal checks. Account risk controls and contract-availability checks are still mandatory.'
             : 'Neither leg passed all independent evidence and proposal checks; stand aside.',
     };
