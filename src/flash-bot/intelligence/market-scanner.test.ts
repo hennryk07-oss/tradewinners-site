@@ -175,6 +175,25 @@ describe('historical precision fallback', () => {
 
 
 describe('Smart Trader Over 3 scanner configuration', () => {
+  test('rejects a market when Deriv only offers one-tick Digit Over contracts', () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '1t' }] },
+    }, send);
+    expect(sent.filter(item => item.ticks)).toHaveLength(0);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.connection).toBe('UNAVAILABLE');
+  });
+
   test('requires the Over 3 winning set and validated two-tick evidence before selecting a market', async () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
