@@ -60,6 +60,7 @@ const FundsDashboard = () => {
     const [error, setError] = useState('');
     const [refreshKey, setRefreshKey] = useState(0);
     const [connected, setConnected] = useState(false);
+    const [returnedFromCashier, setReturnedFromCashier] = useState(false);
 
     useEffect(() => {
         let active = true;
@@ -203,6 +204,22 @@ const FundsDashboard = () => {
         void refreshAccount();
     }, [ownerAuthorized, refreshKey, refreshAccount]);
 
+    useEffect(() => {
+        if (!ownerAuthorized) return;
+        const refreshWhenReturning = () => {
+            if (document.visibilityState === 'visible') {
+                setReturnedFromCashier(true);
+                setRefreshKey(value => value + 1);
+            }
+        };
+        window.addEventListener('focus', refreshWhenReturning);
+        document.addEventListener('visibilitychange', refreshWhenReturning);
+        return () => {
+            window.removeEventListener('focus', refreshWhenReturning);
+            document.removeEventListener('visibilitychange', refreshWhenReturning);
+        };
+    }, [ownerAuthorized]);
+
     const chooseAccount = (accountId: string) => {
         setSelectedAccountId(accountId);
         const account = accounts.find(item => item.account_id === accountId);
@@ -287,6 +304,17 @@ const FundsDashboard = () => {
 
             {error && <p className='seven-funds__alert seven-funds__alert--error' role='alert'>{error}</p>}
             {connected && <p className='seven-funds__alert' role='status'>Deriv account data refreshed successfully. Values below were returned by Deriv.</p>}
+            {returnedFromCashier && (
+                <section className='seven-funds__cashier-return' role='status'>
+                    <div>
+                        <strong>Welcome back to SEVEN 7.</strong>
+                        <p>Your original SEVEN 7 tab stayed open while Deriv Cashier was in use. We have requested a fresh balance, positions and statement from Deriv. Allow a moment for the latest values to load.</p>
+                    </div>
+                    <button type='button' onClick={() => setRefreshKey(value => value + 1)} disabled={loading || !accounts.length}>
+                        {loading ? 'REFRESHING…' : 'REFRESH WALLET NOW'}
+                    </button>
+                </section>
+            )}
 
             {!getAuthInfo()?.access_token && (
                 <section className='seven-funds__connect'>
@@ -330,6 +358,7 @@ const FundsDashboard = () => {
                     <span className='seven-funds__card-label'>PERSONAL DEPOSIT</span>
                     <h2>Deposit to my Deriv account</h2>
                     <p>Continue to Deriv's official Cashier to choose an available payment method. M-Pesa is available only if Deriv displays it for your account.</p>
+                    <p className='seven-funds__cashier-hint'>Opens securely in a new tab. Keep this SEVEN 7 tab open to return to your dashboard.</p>
                     <a className='seven-funds__cashier-link' href={DERIV_DEPOSIT_URL} target='_blank' rel='noopener noreferrer'>OPEN DERIV DEPOSIT CASHIER <span aria-hidden='true'>↗</span></a>
                 </article>
                 <article className='seven-funds__action-card seven-funds__action-card--withdraw'>
@@ -337,6 +366,7 @@ const FundsDashboard = () => {
                     <span className='seven-funds__card-label'>PERSONAL WITHDRAWAL</span>
                     <h2>Withdraw from my Deriv account</h2>
                     <p>Start your withdrawal in Deriv's official Cashier and follow its account verification and eligible payout-method instructions.</p>
+                    <p className='seven-funds__cashier-hint'>Opens securely in a new tab. Keep this SEVEN 7 tab open to return to your dashboard.</p>
                     <a className='seven-funds__cashier-link seven-funds__cashier-link--withdraw' href={DERIV_WITHDRAW_URL} target='_blank' rel='noopener noreferrer'>OPEN DERIV WITHDRAWAL CASHIER <span aria-hidden='true'>↗</span></a>
                 </article>
             </section>
