@@ -121,7 +121,7 @@ export class VolatilityMarketScanner {
     this.active = true;
     this.activeSymbolsRequestId = ++this.requestSequence;
     this.markets.forEach(market => { market.connection = 'DISCOVERING'; });
-    if (!send({ active_symbols: 'full', contract_type: ['DIGITOVER'], req_id: this.activeSymbolsRequestId })) {
+    if (!send({ active_symbols: 'full', req_id: this.activeSymbolsRequestId })) {
       this.active = false;
       this.markets.forEach(market => { market.connection = 'OFFLINE'; });
     }
