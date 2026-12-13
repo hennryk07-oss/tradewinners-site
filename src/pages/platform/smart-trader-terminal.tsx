@@ -761,6 +761,7 @@ const SmartTrader = () => {
                         headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
                         body: JSON.stringify({
                             account_id: selectedAccount.account_id,
+                            strategy_id: speedBotMode ? 'speed-bot' : 'smart-trader',
                             symbol: current.symbol,
                             contract_type: current.contractType,
                             stake: current.stake,
