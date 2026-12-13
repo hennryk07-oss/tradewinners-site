@@ -9,6 +9,7 @@ import { darajaLifetimeApi } from './payments/daraja-lifetime';
 import { classicBotContractGuardApi } from './trading/classic-bot-contract-guard';
 import { telegramWebhook } from './telegram/webhook';
 import { handleSeven7MemberApi } from './seven7/member-api';
+import { androidApkDownloadApi } from './downloads/android-apk';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -693,6 +694,8 @@ async function seven7PromotionApi(request: Request, env: Env, url: URL): Promise
 export default {
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  const androidApkResponse = await androidApkDownloadApi(request, url);
+  if (androidApkResponse) return androidApkResponse;
   if (url.pathname === '/api/deriv/live-ticks') {
    if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
    if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
