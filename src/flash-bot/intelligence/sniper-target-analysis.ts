@@ -15,13 +15,11 @@ export function analyzeSniperTarget(
   nowEpoch = Date.now() / 1000,
 ): SniperTargetDecision {
   if (!market || !tick) return { approved: false, reason: 'Missing live market or tick.' };
-  if (market.connection !== 'SUBSCRIBED' || !market.contractSupported) {
+  if (market.connection !== 'SUBSCRIBED' || !market.contractCheckComplete || !market.contractSupported) {
     return { approved: false, reason: 'Deriv market subscription or contract verification is incomplete.' };
   }
-  if (market.sampleCount < 300 || market.regime !== 'FAVOURABLE' ||
-      !market.evidence?.[2]?.validated || market.score < 50) {
-    return { approved: false, reason: 'Historical sample, regime or two-tick evidence did not qualify.' };
-  }
+  // Historical regime and walk-forward statistics remain background diagnostics;
+  // a fresh live Over 3 tick on a Deriv-confirmed two-tick market is the trigger.
   if (typeof tick.quote !== 'number' || !Number.isFinite(tick.quote) || tick.quote <= 0 ||
       !Number.isInteger(tick.digit) || tick.digit < 4 || tick.digit > 9) {
     return { approved: false, reason: 'Latest digit is outside the Over 3 winning set.' };
@@ -33,5 +31,5 @@ export function analyzeSniperTarget(
   if (ageSeconds < -2 || ageSeconds > 2) {
     return { approved: false, reason: 'Latest Deriv tick is stale.' };
   }
-  return { approved: true, reason: 'Sniper target passed live Over 3 and two-tick evidence checks.' };
+  return { approved: true, reason: 'Sniper target passed fresh live Over 3 and Deriv contract checks.' };
 }
