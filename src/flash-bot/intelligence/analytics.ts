@@ -86,9 +86,9 @@ function wilsonLowerBound(wins: number, observations: number): number {
 /**
  * Chronological 70/30 evaluation. The earlier segment is training evidence;
  * only the later untouched segment is used for the conservative live estimate.
- * Digit Over wins only when the terminal digit is strictly greater than its barrier.
+ * Digit Over wins above its barrier; Digit Under wins strictly below its barrier.
  */
-export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 | 2, barrier = 2): DurationEvidence {
+export function evaluateDurationOutOfSample(\n  samples: TickSample[], duration: 1 | 2, barrier = 2, contractType: 'DIGITOVER' | 'DIGITUNDER' = 'DIGITOVER',\n): DurationEvidence {
   // Chronological 60/20/20 split: train, choose/confirm on validation, then
   // reserve the final untouched segment for the conservative live bound.
   const trainEnd = Math.floor(samples.length * 0.6);
