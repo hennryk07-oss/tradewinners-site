@@ -338,7 +338,7 @@ const SmartTrader = () => {
         if (speedBotMode) return;
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
-            const statusSignature = update.markets.map(item => item.symbol + ':' + item.connection + ':' + String(item.contractSupported)).join('|');
+            const statusSignature = update.markets.map(item => item.symbol + ':' + item.connection + ':' + String(item.contractSupported) + ':' + item.historyStatus + ':' + item.regime + ':' + Math.floor(item.sampleCount / 25) + ':' + Math.floor(item.score / 5)).join('|');
             if (statusSignature !== scannerStatusSignature.current) {
                 scannerStatusSignature.current = statusSignature;
                 setScannerMarkets(update.markets);
@@ -1184,8 +1184,19 @@ const SmartTrader = () => {
                 if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
                 if (Date.now() - scanStartedAt.current < 45000) return;
                 scanStartedAt.current = Date.now();
-                setSignal('No qualified Over 3 setup in the last 45 seconds. The live scanner is still running; no trade was forced.');
-                setSniperStatus('Live scan active · waiting for a verified fresh Over 3 setup');
+                const snapshot = volatilityScanner.current.snapshot();
+                const contractMarkets = snapshot.filter(item => item.contractSupported).length;
+                const liveMarkets = snapshot.filter(item => item.connection === 'SUBSCRIBED').length;
+                if (!contractMarkets) {
+                    setSignal('No volatility index has verified the required two-tick Digit Over contract yet. No trade was sent.');
+                    setSniperStatus('Market verification blocked · checking Deriv availability');
+                } else if (!liveMarkets) {
+                    setSignal(contractMarkets + ' markets passed contract checks, but no live tick stream is active yet. No trade was sent.');
+                    setSniperStatus('Waiting for verified live tick streams');
+                } else {
+                    setSignal('No qualified Over 3 setup in the last 45 seconds. ' + liveMarkets + ' verified live markets are still scanning; no trade was forced.');
+                    setSniperStatus('Live scan active · ' + liveMarkets + ' markets · waiting for a fresh Over 3 setup');
+                }
             }, 5000);
             setScannerMarkets(volatilityScanner.current.snapshot());
             volatilityScanner.current.start(send);
