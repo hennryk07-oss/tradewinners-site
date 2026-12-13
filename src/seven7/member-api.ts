@@ -338,8 +338,8 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     const safeMessage = (error instanceof Error ? error.message : 'Unknown error')
       .slice(0, 240)
       .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[redacted-email]')
-      .replace(/Bearer\\s+[^\\s]+/gi, 'Bearer [redacted]')
-      .replace(/\\b[A-Za-z0-9_-]{24,}\\b/g, '[redacted]');
+      .replace(/Bearer\s+[^\s]+/gi, 'Bearer [redacted]')
+      .replace(/\b[A-Za-z0-9_-]{24,}\b/g, '[redacted]');
     console.error('[SEVEN7] Member API request failed', {
       path: url.pathname,
       method,
