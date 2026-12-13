@@ -49,7 +49,7 @@ export type DigitComboEvaluation = {
 
 export const DIGIT_COMBO_LEGS: Readonly<Record<DigitComboStrategyId, readonly DigitComboLeg[]>> = {
     'over2-under7': [
-        { contractType: 'DIGITUNDER', barrier: '7', label: 'Under 7' },
+        { contractType: 'DIGITOVER', barrier: '2', label: 'Over 2' },
     ],
     'over5-under5': [
         { contractType: 'DIGITOVER', barrier: '5', label: 'Over 5' },
@@ -112,7 +112,7 @@ export function buildDigitComboProposalRequests(
 /**
  * By default, compares strategy legs using a chronological, untouched final
  * 20% holdout and the streamed proposal payout. Hybrid uses a fresh live
- * entry signal digit 8 or 9 to request only its fixed two-tick Under 7 leg.
+ * entry signal digit 0 or 1 to request only its fixed two-tick Over 2 leg.
  * The trigger still requires an exact fresh streamed quote. This evaluator never buys.
  */
 export function evaluateDigitComboStrategy(
@@ -133,8 +133,8 @@ export function evaluateDigitComboStrategy(
         })), reason: 'Insufficient history; stand aside.' };
     }
     if (!cursorTriggered && clean.length < 100) return { strategyId, requests, candidate: null, rejected: [{ leg: 'all', reason: 'Insufficient valid digit observations.' }], reason: 'Insufficient valid history; stand aside.' };
-    if (cursorTriggered && (strategyId !== 'over2-under7' || input.triggeredContractType !== 'DIGITUNDER')) {
-        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Only Hybrid AI may use the digit-8-or-9 Under 7 entry signal.' }], reason: 'Cursor trigger is not enabled for this strategy.' };
+    if (cursorTriggered && (strategyId !== 'over2-under7' || input.triggeredContractType !== 'DIGITOVER')) {
+        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Only Hybrid AI may use the digit-0-or-1 Over 2 entry signal.' }], reason: 'Cursor trigger is not enabled for this strategy.' };
     }
     if (cursorTriggered && !DIGIT_COMBO_LEGS[strategyId].some(leg => leg.contractType === input.triggeredContractType)) {
         return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Cursor trigger does not map to an allowed contract leg.' }], reason: 'Invalid cursor-triggered contract; stand aside.' };
@@ -143,8 +143,8 @@ export function evaluateDigitComboStrategy(
     if (cursorTriggered) {
         const latest = clean[clean.length - 1];
         const age = latest ? now - latest.epoch : Infinity;
-        if (!latest || (latest.digit !== 8 && latest.digit !== 9) || !Number.isFinite(age) || age < -2 || age > 2) {
-            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live entry signal digit 8 or 9 is required for Hybrid Under 7.' }], reason: 'No current digit 8-or-9 signal; stand aside.' };
+        if (!latest || (latest.digit !== 0 && latest.digit !== 1) || !Number.isFinite(age) || age < -2 || age > 2) {
+            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live entry signal digit 0 or 1 is required for Hybrid Over 2.' }], reason: 'No current digit 0-or-1 signal; stand aside.' };
         }
     }
     const split = Math.floor(clean.length * 0.8);
