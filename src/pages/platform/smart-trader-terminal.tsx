@@ -86,6 +86,8 @@ const SmartTrader = () => {
     const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
+    const buyRequestStartedAt = useRef(0);
+    const proposalLatencyMs = useRef<number | null>(null);
     const integrityGuard = useRef(new TradeIntegrityGuard());
     const running = useRef(false);
     const pendingProposal = useRef(false);
@@ -292,9 +294,6 @@ const SmartTrader = () => {
                 stop(riskBlock);
                 return;
             }
-        } else if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
-            stop('Maximum trade count reached. Automation stopped.');
-            return;
         }
         const id = ++reqId.current;
         try {
@@ -638,6 +637,7 @@ const SmartTrader = () => {
                 if (!running.current) return;
                 const current = latestOptions.current;
                 if (!current || !data.proposal) return;
+                proposalLatencyMs.current = Math.max(0, Date.now() - sniperProposalRequestedAt.current);
                 proposalSubscriptionId.current = Number(data.subscription?.id) || null;
                 const echo = data.echo_req || {};
                 if (!speedBotMode && (
@@ -752,6 +752,7 @@ const SmartTrader = () => {
                 const executionAccountType = selectedAccount.account_type;
                 const idempotencyKey = 'st_' + executionAccountType + '_' + selectedAccount.account_id + '_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
                 const signalId = 'st_signal_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
+                buyRequestStartedAt.current = Date.now();
                 setSignal('Submitting through mandatory Python risk gate · no browser BUY fallback');
                 setScannerStatus('Entry validated · submitting approved order to Python risk gate');
                 log('Python risk-gated execution requested. Direct browser BUY is disabled.');
@@ -835,7 +836,7 @@ const SmartTrader = () => {
                 const boughtAt = new Date().toISOString();
                 const boughtStake = Number(data.buy.buy_price || latestOptions.current?.stake || 0);
                 recordTrade({ contract_id: String(data.buy.contract_id), contract_type: latestOptions.current?.contractType || 'UNKNOWN', symbol: marketRef.current, stake: boughtStake, payout: Number(data.buy.payout || 0), profit: null, status: 'open', opened_at: boughtAt });
-                recordTradingEvent('buy_confirmed', `diamond-buy-${data.buy.contract_id}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', stake: boughtStake, buy_price: boughtStake, payout: Number(data.buy.payout || 0), account_type: accountRef.current?.account_type || 'unknown', purchase_time: boughtAt });
+                recordTradingEvent('buy_confirmed', `diamond-buy-${data.buy.contract_id}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', barrier: latestOptions.current?.barrier || null, duration: latestOptions.current?.duration || null, duration_unit: latestOptions.current?.durationUnit || null, stake: boughtStake, buy_price: boughtStake, payout: Number(data.buy.payout || 0), account_type: accountRef.current?.account_type || 'unknown', proposal_latency_ms: proposalLatencyMs.current, python_execution_latency_ms: buyRequestStartedAt.current ? Math.max(0, Date.now() - buyRequestStartedAt.current) : null, purchase_time: boughtAt });
                 send({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1, req_id: ++reqId.current });
             }
             if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract?.is_sold) {
@@ -1231,7 +1232,7 @@ const SmartTrader = () => {
                     {!speedBotMode && recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
                     <label>{speedBotMode ? 'TARGET PROFIT:' : 'FIXED SESSION PROFIT TARGET'} ({currency}) · {speedBotMode ? 'STOP BOT WHEN REACHED' : 'OPTIONAL'}<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' disabled={speedBotMode && isRunning} placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
-                    <label>{speedBotMode ? 'MAXIMUM SEQUENTIAL STRIKES' : 'MAXIMUM TRADES PER SESSION'}<input type='number' min='1' max='100' step='1' disabled={speedBotMode && isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
+                    {speedBotMode && <label>MAXIMUM SEQUENTIAL STRIKES<input type='number' min='1' max='100' step='1' disabled={isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>}
                 </div>
             </div>
             <div className='diamond-dashboard__run-controls'>
