@@ -279,7 +279,7 @@ export class DigitComboBotSession {
             const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
             if (!checked) this.reason = 'Discovering active Deriv volatility markets and checking this bot’s exact contract legs.';
-            else if (!verified.length) this.reason = 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
+            else if (!verified.length) this.reason = hybridUnder7Signal ? 'Deriv has not verified the Digit Under 7 contract on a checked market yet.' : 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
             else if (hybridUnder7Signal) this.reason = 'Hybrid AI is waiting for a fresh digit 8 or 9 entry signal on a market where Deriv has verified Under 7.';
             else this.reason = `Both contract legs are verified on ${verified.length} market(s). Building the minimum 100-tick evidence window in the background; strongest current sample: ${bestSamples}.`;
             return;
@@ -323,7 +323,7 @@ export class DigitComboBotSession {
         this.selectedMarket = market.symbol; this.lastProposalAt = Date.now(); this.phase = 'REQUESTING_QUOTES';
         this.reason = triggeredContractType
             ? 'Hybrid AI entry digit 8 or 9 confirmed; requesting a fresh two-tick Digit Under 7 quote.'
-            : 'Requesting streamed quotes for both exact digit-combination contract legs.';
+            : hybridUnder7Signal ? 'Requesting the fresh streamed Digit Under 7 quote for the confirmed 8-or-9 entry tick.' : 'Requesting streamed quotes for both exact digit-combination contract legs.';
         if (!sent.every(request => this.send(request))) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
             this.forget(this.pending); this.pending = null; this.phase = 'SCANNING';
