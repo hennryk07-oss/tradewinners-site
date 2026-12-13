@@ -1,6 +1,7 @@
 import type { MarketSnapshot } from './market-scanner';
+import type { TickSample } from '../engine';
 
-export type SniperTargetTick = { quote: number; digit: number; epoch: number };
+export type SniperTargetTick = TickSample;
 export type SniperTargetDecision = { approved: boolean; reason: string };
 
 /**
@@ -21,7 +22,7 @@ export function analyzeSniperTarget(
       !market.evidence?.[2]?.validated || market.score < 50) {
     return { approved: false, reason: 'Historical sample, regime or two-tick evidence did not qualify.' };
   }
-  if (!Number.isFinite(tick.quote) || tick.quote <= 0 ||
+  if (typeof tick.quote !== 'number' || !Number.isFinite(tick.quote) || tick.quote <= 0 ||
       !Number.isInteger(tick.digit) || tick.digit < 4 || tick.digit > 9) {
     return { approved: false, reason: 'Latest digit is outside the Over 3 winning set.' };
   }
