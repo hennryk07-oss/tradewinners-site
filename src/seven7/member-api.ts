@@ -164,7 +164,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     if (url.pathname === '/api/seven7/register' && post) {
       const body = await readBody(request), email = normalizeEmail(body?.email), fullName = typeof body?.full_name === 'string' ? body.full_name.trim() : '', phone = body?.phone, password = body?.password, gender = body?.gender;
       const validGenders = ['woman','man','non_binary','prefer_not_to_say','self_described'];
-      if (!validEmail(email) || fullName.length < 2 || fullName.length > 100 || !validPhone(phone) || !/^\\+[1-9]\\d{7,14}$/.test(String(phone).replace(/[ ()-]/g,'')) || typeof password !== 'string' || password.length < 12 || password.length > 128 || typeof gender !== 'string' || !validGenders.includes(gender) || body?.terms_accepted !== true) return json({ error: 'Enter valid registration details, choose a gender option, and accept the SEVEN 7 Terms and Conditions.' }, 400);
+      if (!validEmail(email) || fullName.length < 2 || fullName.length > 100 || !validPhone(phone) || !/^\+[1-9]\d{7,14}$/.test(String(phone).replace(/[ ()-]/g,'')) || typeof password !== 'string' || password.length < 12 || password.length > 128 || typeof gender !== 'string' || !validGenders.includes(gender) || body?.terms_accepted !== true) return json({ error: 'Enter valid registration details, choose a gender option, and accept the SEVEN 7 Terms and Conditions.' }, 400);
       if (!await rateAllowed(env, request, `register:${email}`, 3)) return json({ error: 'Too many registration attempts. Try again later.' }, 429);
       if (!env.SEVEN7_EMAIL_WEBHOOK_URL || !env.SEVEN7_EMAIL_WEBHOOK_SECRET || !env.SEVEN7_SESSION_SECRET) return json({ error: 'Email verification is not configured yet. Please try again later.' }, 503);
       const existing = await env.TRADING_DB.prepare('SELECT id,email_verified FROM seven7_members WHERE email=?').bind(email).first<{id:string;email_verified:number}>();
@@ -209,7 +209,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     }
     if (url.pathname === '/api/seven7/password-reset/confirm' && post) {
       const body=await readBody(request),email=normalizeEmail(body?.email),code=String(body?.code||''),password=body?.password;
-      if(!validEmail(email)||!/^\\d{6}$/.test(code)||typeof password!=='string'||password.length<12||password.length>128||!await rateAllowed(env,request,`password-reset-confirm:${email}`,6))return json({error:'Enter a valid reset code and a password of at least 12 characters.'},400);
+      if(!validEmail(email)||!/^\d{6}$/.test(code)||typeof password!=='string'||password.length<12||password.length>128||!await rateAllowed(env,request,`password-reset-confirm:${email}`,6))return json({error:'Enter a valid reset code and a password of at least 12 characters.'},400);
       const target=await env.TRADING_DB.prepare('SELECT id,email FROM seven7_members WHERE email=? AND email_verified=1').bind(email).first<{id:string;email:string}>();
       if(!target)return json({error:'Invalid or expired reset code.'},400);
       const otp=await env.TRADING_DB.prepare("SELECT id,otp_hash,expires_at,attempts FROM seven7_email_otps WHERE member_id=? AND purpose='reset_password' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(target.id).first<{id:string;otp_hash:string;expires_at:string;attempts:number}>();
@@ -233,7 +233,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     }
     if (url.pathname === '/api/seven7/login/verify' && post) {
       const body = await readBody(request), email = normalizeEmail(body?.email), code = String(body?.code || '');
-      if (!validEmail(email) || !/^\\d{6}$/.test(code) || !await rateAllowed(env,request,`login-code:${email}`,8)) return json({ error: 'Invalid code or too many attempts.' },429);
+      if (!validEmail(email) || !/^\d{6}$/.test(code) || !await rateAllowed(env,request,`login-code:${email}`,8)) return json({ error: 'Invalid code or too many attempts.' },429);
       const member = await env.TRADING_DB.prepare('SELECT id,email,phone,gender,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE email=?').bind(email).first<Member>();
       if (!member || !member.email_verified) return json({ error: 'Invalid or expired login code.' },400);
       const challenge = await env.TRADING_DB.prepare('SELECT id,otp_hash,expires_at,attempts FROM seven7_login_challenges WHERE member_id=? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1').bind(member.id).first<{id:string;otp_hash:string;expires_at:string;attempts:number}>();
