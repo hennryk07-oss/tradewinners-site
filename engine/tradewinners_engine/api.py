@@ -1,7 +1,7 @@
 import asyncio
 import secrets
 from fastapi import Depends, FastAPI, Header, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
@@ -446,13 +446,24 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
 
 class DerivExecutionRequest(DerivDemoRequest):
     # Independent Python-side strategy lock: invalid contracts never reach proposal or BUY.
-    strategy_id: Literal["smart-trader-over3"]
-    contract_type: Literal["DIGITOVER"]
+    strategy_id: Literal["smart-trader-over3", "hybrid-ai-under7"]
+    contract_type: Literal["DIGITOVER", "DIGITUNDER"]
     duration: Literal[2]
     duration_unit: Literal["t"]
-    barrier: Literal[3]
+    barrier: Literal[3, 7]
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+    @model_validator(mode="after")
+    def validate_strategy_contract(self):
+        expected = {
+            "smart-trader-over3": ("DIGITOVER", 3, 2, "t"),
+            "hybrid-ai-under7": ("DIGITUNDER", 7, 2, "t"),
+        }[self.strategy_id]
+        actual = (self.contract_type, self.barrier, self.duration, self.duration_unit)
+        if actual != expected:
+            raise ValueError("The selected bot strategy does not match its locked Deriv contract.")
+        return self
 
 
 @app.post("/v1/deriv/{account_type}/execute", dependencies=[Depends(require_api_key)])
