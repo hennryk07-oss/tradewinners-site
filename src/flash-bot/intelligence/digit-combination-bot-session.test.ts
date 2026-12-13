@@ -14,7 +14,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         return { session, sent, updates };
     };
 
-    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 9, strategyId: DigitComboStrategyId = 'over2-under7', accountType: 'demo' | 'real' = 'demo') => {
+    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 0, strategyId: DigitComboStrategyId = 'over2-under7', accountType: 'demo' | 'real' = 'demo') => {
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
@@ -144,7 +144,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
     });
 
     it.each([
-        ['over2-under7', 9],
+        ['over2-under7', 0],
         ['over5-under5', 9],
         ['over3-under8', 9],
         ['even-under7', 0],
