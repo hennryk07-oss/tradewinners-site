@@ -1,0 +1,62 @@
+name: Build SEVEN 7 Android APKs
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "android-v*"
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Assemble all release APKs
+        working-directory: android
+        run: |
+          gradle --no-daemon \
+            :app:assembleSmartTraderRelease \
+            :app:assembleHybridAiRelease \
+            :app:assembleFlashAiRelease \
+            :app:assembleSpeedBotRelease \
+            :app:assembleClassicBotRelease \
+            :app:assembleSpinBotRelease \
+            :app:assembleSeven7Release
+      - name: Collect APK downloads
+        run: |
+          set -euo pipefail
+          mkdir -p release-apks
+          copy_apk() {
+            flavor="$1"; output="$2"
+            source="$(find "android/app/build/outputs/apk/$flavor/release" -maxdepth 1 -name '*.apk' -print -quit)"
+            test -n "$source"
+            cp "$source" "release-apks/$output"
+          }
+          copy_apk smartTrader SmartTrader.apk
+          copy_apk hybridAi HybridAI.apk
+          copy_apk flashAi FlashAI.apk
+          copy_apk speedBot SpeedBot.apk
+          copy_apk classicBot ClassicBot.apk
+          copy_apk spinBot SpinBot.apk
+          copy_apk seven7 SEVEN7-All-Bots.apk
+          sha256sum release-apks/*.apk > release-apks/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seven7-android-apks
+          path: release-apks/*
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish APK release for tagged builds
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: SEVEN 7 Android ${{ github.ref_name }}
+          generate_release_notes: true
+          files: release-apks/*
