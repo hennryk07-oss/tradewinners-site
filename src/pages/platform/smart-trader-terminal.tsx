@@ -22,7 +22,7 @@ import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligen
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
-import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
+import { VolatilityMarketScanner, type MarketSnapshot } from '@/flash-bot/intelligence/market-scanner';
 import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
@@ -161,6 +161,7 @@ const SmartTrader = () => {
     const [scannerFeedCount, setScannerFeedCount] = useState(0);
     const [scannerAnalysedCount, setScannerAnalysedCount] = useState(0);
     const [scannerContractCount, setScannerContractCount] = useState(0);
+    const [scannerMarkets, setScannerMarkets] = useState<MarketSnapshot[]>([]);
     const [scannerDigitAnalysis, setScannerDigitAnalysis] = useState<BackgroundDigitProcessorSnapshot | null>(null);
     const [scannerAnalysisMarket, setScannerAnalysisMarket] = useState('');
     const [scannerBlocker, setScannerBlocker] = useState('Waiting for live Deriv market data.');
@@ -357,8 +358,18 @@ const SmartTrader = () => {
         scanner.setUpdateListener(update => {
             const opportunity = update.opportunity;
             const liveMarkets = update.markets.filter(item => item.connection === 'SUBSCRIBED');
-            const analysedMarkets = update.markets.filter(item => Boolean(item.digitIntelligence && item.digitIntelligence.processedSamples > 0));
+            const digitMarkets = update.markets.filter(item => item.sampleCount >= 300 && item.lastDigit !== null);
+            const analysedMarkets = update.markets.filter(item => Boolean(item.digitIntelligence && item.digitIntelligence.processedSamples >= 100));
             const contractMarkets = update.markets.filter(item => item.contractSupported);
+            setScannerMarkets(update.markets);
+            // Processing stages are driven by the actual scanner snapshot, never by a cosmetic timer.
+            if (running.current && entryCountdownTimer.current === null && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current) {
+                if (liveMarkets.length < update.markets.length) setScannerStatus(`Subscribing to live Deriv feeds · ${liveMarkets.length}/${update.markets.length}`);
+                else if (digitMarkets.length < update.markets.length) setScannerStatus(`Fetching tick history and extracting real last digits · ${digitMarkets.length}/${update.markets.length} warmed`);
+                else if (analysedMarkets.length < update.markets.length) setScannerStatus(`Processing digit frequency, repetitions and walk-forward evidence · ${analysedMarkets.length}/${update.markets.length} analysed`);
+                else if (contractMarkets.length < update.markets.length) setScannerStatus(`Verifying Over 3 / 2-tick contract support · ${contractMarkets.length}/${update.markets.length}`);
+                else setScannerStatus('13 live Deriv feeds processed · ranking qualified Over 3 entries');
+            }
             setScannerFeedCount(liveMarkets.length);
             setScannerAnalysedCount(analysedMarkets.length);
             setScannerContractCount(contractMarkets.length);
@@ -495,8 +506,9 @@ const SmartTrader = () => {
                 setLastDigit(String(finalTick.digit));
                 latestOptions.current = { ...current, symbol: confirmedSymbol, contractType: 'DIGITOVER', barrier: '3', duration: 2, durationUnit: 't' };
                 sniperReady.current = true;
-                setScannerStatus('Entry stable · requesting a fresh Deriv proposal');
+                setScannerStatus('Entry stable · validating a fresh Deriv proposal');
                 setSniperStatus('Five-second entry confirmation passed · validating fresh quote');
+            setScannerStatus('Entry confirmed · checking live proposal, contract details and quote freshness');
                 setSignal('Same market and entry digit confirmed · requesting a fresh Over 3 / 2-tick quote.');
                 requestProposalRef.current();
             }, 1000);
@@ -873,6 +885,7 @@ const SmartTrader = () => {
                 const idempotencyKey = 'st_' + executionAccountType + '_' + selectedAccount.account_id + '_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
                 const signalId = 'st_signal_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
                 setSignal('Submitting through mandatory Python risk gate · no browser BUY fallback');
+                setScannerStatus('Entry validated · submitting approved order to Python risk gate');
                 log('Python risk-gated execution requested. Direct browser BUY is disabled.');
                 try {
                     const response = await fetch('/api/smart-trader/python-execute/' + executionAccountType, {
@@ -895,6 +908,7 @@ const SmartTrader = () => {
                         pendingBuyId.current = 0;
                         const reason = typeof result.detail === 'string' ? result.detail : typeof result.error === 'string' ? result.error : typeof result.message === 'string' ? result.message : 'Python risk gate did not confirm a purchase.';
                         setError(reason + ' No direct BUY fallback was attempted. Reconcile the Deriv account before retrying if the execution outcome is uncertain.');
+                        setScannerStatus('Python risk gate blocked or could not confirm execution · no purchase fallback');
                         log('Python execution did not confirm a BUY: ' + reason);
                         stop('Python risk-gated execution blocked or could not confirm the trade. No browser BUY fallback is permitted.');
                         return;
@@ -916,6 +930,7 @@ const SmartTrader = () => {
                         },
                     };
                     log('Python risk engine confirmed Deriv contract #' + result.contract_id + ' · ' + executionAccountType.toUpperCase());
+                    setScannerStatus('Python risk gate approved · Deriv confirmed contract #' + result.contract_id);
                 } catch (executionError) {
                     pendingBuyId.current = 0;
                     const reason = executionError instanceof Error ? executionError.message : 'Python execution request failed.';
@@ -1306,6 +1321,7 @@ const SmartTrader = () => {
         setScannerFeedCount(0);
         setScannerAnalysedCount(0);
         setScannerContractCount(0);
+        setScannerMarkets([]);
         setScannerDigitAnalysis(null);
         setScannerAnalysisMarket('');
         setScannerBlocker('Waiting for live Deriv market data.');
@@ -1408,6 +1424,11 @@ const SmartTrader = () => {
                     <small>Current execution blocker: {scannerBlocker}</small>
                     {scannerDigitAnalysis && <small>4. AI evidence review: {scannerDigitAnalysis.processedSamples >= 100 ? 'historical frequency and walk-forward evidence available · not a guaranteed next-digit prediction' : 'warming up from real observations'} → 5. execution eligibility: waits for a fresh Over 3 / 2-tick opportunity and independent Deriv/Python checks</small>}
                     {scannerCandidate && <small>Candidate: {scannerCandidate.symbol} · current qualifying digit {scannerCandidate.digit} · score {scannerCandidate.score}</small>}
+                    <div className='smart-trader__digit-stream' aria-label='Latest live digits from Deriv volatility indices'>
+                        {scannerMarkets.map(item => <div className={'smart-trader__digit-stream-item' + (item.connection === 'SUBSCRIBED' ? ' is-live' : '') + (item.selected ? ' is-selected' : '')} key={item.symbol}>
+                            <b>{item.symbol}</b><strong>{item.lastDigit ?? '—'}</strong><small>{item.connection === 'SUBSCRIBED' ? `${item.sampleCount} ticks` : item.connection.toLowerCase()}</small>
+                        </div>)}
+                    </div>
                     {entryCountdown !== null && <b className='smart-trader__ai-countdown'>RECHECKING ENTRY · {entryCountdown}s</b>}
                 </div>
             </section>}
