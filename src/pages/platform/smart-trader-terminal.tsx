@@ -24,6 +24,7 @@ import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-i
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
+import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
@@ -410,9 +411,15 @@ const SmartTrader = () => {
                 !candidateMarket.contractSupported || !latestTick ||
                 latestTick.epoch !== opportunity.epoch || latestTick.digit !== opportunity.digit ||
                 latestTick.digit < 0 || latestTick.digit > 9) return;
+            const targetDecision = analyzeSniperTarget(
+                candidateMarket, latestTick, Date.now() / 1000,
+                opportunity.contractType, opportunity.barrier,
+            );
+            if (!targetDecision.approved) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
                 symbol: opportunity.symbol, digit: latestTick.digit,
+                contractType: opportunity.contractType, barrier: opportunity.barrier,
                 epoch: latestTick.epoch, createdAt: Date.now(),
             })) return;
             marketRef.current = opportunity.symbol;
@@ -716,6 +723,8 @@ const SmartTrader = () => {
                         latestDigit: latestLiveSample?.digit ?? null,
                         latestEpoch: latestLiveSample?.epoch ?? null,
                         requestedAt: sniperProposalRequestedAt.current,
+                        contractType: current.contractType as 'DIGITOVER' | 'DIGITUNDER',
+                        barrier: Number(current.barrier) as 3 | 4,
                     });
                     if (!timingDecision.accepted) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
