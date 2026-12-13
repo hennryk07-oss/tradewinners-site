@@ -447,7 +447,7 @@ async function flashPythonShadowApi(request: Request, env: Env, url: URL): Promi
  } catch { return json({ error: 'Flash AI Python background engine is temporarily unavailable.' }, 503); }
 }
 
-async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+async function robotBotExecutionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  const match = url.pathname.match(/^\/api\/speed-bot\/burst\/(demo|real)$/);
  if (!match) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
@@ -464,7 +464,7 @@ async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promi
      body.quantity !== 3 ||
      typeof body.idempotency_prefix !== 'string' || !/^[A-Za-z0-9_-]{12,100}$/.test(body.idempotency_prefix) ||
      typeof body.signal_prefix !== 'string' || !/^[A-Za-z0-9_-]{8,100}$/.test(body.signal_prefix)) {
-  return json({ error: 'Invalid Robot Bot burst request. Exactly three Under 8 purchases are required.' }, 400);
+  return json({ error: 'Invalid Robot Bot burst request. Exactly three Under 7 purchases are required.' }, 400);
  }
  const verified = await verifyDerivAccount(request, body.account_id);
  if (!verified || verified.account_type !== match[1]) return json({ error: 'Selected Deriv account could not be verified for this account mode.' }, 401);
@@ -493,7 +493,7 @@ async function speedBotExecutionApi(request: Request, env: Env, url: URL): Promi
  try {
   upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
   if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python execution engine URL must use HTTPS.' }, 503);
-  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/deriv/' + match[1] + '/speed-burst';
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/deriv/' + match[1] + '/robot-burst';
   upstreamUrl.search = '';
   upstreamUrl.hash = '';
  } catch { return json({ error: 'Python execution engine URL is invalid.' }, 503); }
@@ -751,7 +751,7 @@ export default {
   if (ownerAccessResponse) return ownerAccessResponse;
   const classicBotGuardResponse = await classicBotContractGuardApi(request, env, url, verifyDerivAccount);
   if (classicBotGuardResponse) return classicBotGuardResponse;
-  const speedBotResponse = await speedBotExecutionApi(request, env, url);
+  const speedBotResponse = await robotBotExecutionApi(request, env, url);
   if (speedBotResponse) return speedBotResponse;
   const aiBotPythonResponse = await aiBotPythonBackgroundApi(request, env, url);
   if (aiBotPythonResponse) return aiBotPythonResponse;
