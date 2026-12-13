@@ -392,6 +392,29 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
             )))
             proposal_message = await _receive_req(ws, 2)
             quote = proposal_message.get("proposal", {})
+            echo = proposal_message.get("echo_req")
+            try:
+                echo_matches = (
+                    isinstance(echo, dict)
+                    and echo.get("contract_type") == contract_type
+                    and echo.get("underlying_symbol") == symbol
+                    and echo.get("basis") == "stake"
+                    and math.isclose(float(echo.get("amount")), stake, rel_tol=0, abs_tol=1e-9)
+                    and echo.get("currency") == currency
+                    and int(echo.get("duration")) == duration
+                    and echo.get("duration_unit") == duration_unit
+                    and (barrier is None or str(echo.get("barrier")) == str(barrier))
+                )
+            except (TypeError, ValueError):
+                echo_matches = False
+            if not echo_matches:
+                raise DerivConnectionError("Deriv proposal did not echo the exact requested strategy, market, stake and duration.")
+            spot_time = quote.get("spot_time")
+            if not isinstance(spot_time, (int, float)) or isinstance(spot_time, bool) or abs(time.time() - float(spot_time)) > 5:
+                raise DerivConnectionError("Deriv proposal is based on a stale or missing market timestamp.")
+            valid_to = quote.get("valid_to")
+            if valid_to is not None and (not isinstance(valid_to, (int, float)) or isinstance(valid_to, bool) or float(valid_to) <= time.time()):
+                raise DerivConnectionError("Deriv proposal has expired.")
             proposal_id = quote.get("id")
             ask_price = quote.get("ask_price")
             if not isinstance(proposal_id, (str, int)) or not str(proposal_id):
