@@ -106,8 +106,10 @@ export class VolatilityMarketScanner {
     registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
     private readonly barrier = 2,
     private readonly requiredDuration: 1 | 2 = 2,
+    private readonly contractType: 'DIGITOVER' | 'DIGITUNDER' = 'DIGITOVER',
+    private readonly entryDigits: readonly number[] | null = null,
   ) {
-    if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit Over barrier must be an integer from 0 to 9.');
+    if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit barrier must be an integer from 0 to 9.');
     this.registry = normalizeMarketRegistry(registry);
     this.resetMarkets();
   }
@@ -243,13 +245,13 @@ export class VolatilityMarketScanner {
           return;
         }
         const regime = analyzeRegime(current.samples);
-        const evidence = {
+        const evidence = this.contractType === 'DIGITOVER' ? {
           1: evaluateDurationOutOfSample(current.samples, 1, this.barrier),
           2: evaluateDurationOutOfSample(current.samples, 2, this.barrier),
-        };
+        } : null;
         current.regime = regime.regime;
         current.evidence = evidence;
-        current.score = scoreMarket(regime, [evidence[this.requiredDuration]]);
+        current.score = evidence ? scoreMarket(regime, [evidence[this.requiredDuration]]) : 0;
         this.updateListener?.(this.buildUpdate());
       }, 0);
       this.analysisTimers.set(symbol, timer);
@@ -257,17 +259,16 @@ export class VolatilityMarketScanner {
   }
 
   private buildUpdate(): ScannerUpdate {
-    // Entry detection is event-driven: once Deriv confirms the two-tick Digit Over
-    // contract, a fresh live digit above the barrier can request a proposal
-    // immediately. Historical regime / walk-forward analysis remains background
-    // intelligence and is deliberately not a prerequisite for a live tick trigger.
+    // Entry detection is event-driven: a fresh live tick matching the configured
+    // entry digits can request a proposal as soon as Deriv confirms the contract.
+    // Historical regime / walk-forward analysis remains background intelligence only.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
         return item.connection === 'SUBSCRIBED' && item.contractSupported &&
           item.samples.length > 0 && item.lastDigit !== null &&
-          isEligibleDigit(item.lastDigit, this.barrier) &&
+          (this.entryDigits ? this.entryDigits.includes(item.lastDigit) : isEligibleDigit(item.lastDigit, this.barrier)) &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 && now - item.lastLiveTickAt <= 2000 &&
           !this.isCoolingDown(item.definition.symbol);
@@ -421,10 +422,10 @@ export class VolatilityMarketScanner {
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
       // contracts_for.barriers is a numeric barrier-count, not a list of
-      // barrier values. Verify DIGITOVER and the requested tick-duration range
-      // here; the exact barrier=3 and duration=2 are rechecked on the proposal echo.
+      // barrier values. Verify the configured digit contract and duration range
+      // here; the exact barrier and duration are rechecked on the proposal echo.
       const supported = availableContracts(data).some(item => {
-        if (item?.contract_type !== 'DIGITOVER' || (item.underlying_symbol && item.underlying_symbol !== contractSymbol)) return false;
+        if (item?.contract_type !== this.contractType || (item.underlying_symbol && item.underlying_symbol !== contractSymbol)) return false;
         const minTicks = parseTickDuration(item.min_contract_duration);
         const maxTicks = parseTickDuration(item.max_contract_duration);
         return minTicks !== null && maxTicks !== null &&
