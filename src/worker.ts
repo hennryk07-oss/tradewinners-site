@@ -252,7 +252,10 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
    method: 'POST',
    headers: { 'content-type': 'application/json', authorization: `Bearer ${env.TRADEWINNERS_ENGINE_API_KEY}` },
    body: JSON.stringify({ ...body, access_token: accessToken, d1_trades_today: d1Risk.trades_today, d1_open_trades: d1Risk.open_trades, d1_realized_daily_loss: d1Risk.realized_daily_loss }),
-   signal: AbortSignal.timeout(30000),
+   // Render's free instance may need extra time to wake from idle before the
+    // Python execution endpoint responds. Keep the no-fallback policy: if this
+    // longer deadline is still exceeded, the BUY outcome must be reconciled.
+    signal: AbortSignal.timeout(60000),
   });
   const responseBody = await upstream.text();
   if (responseBody.length > 30000) return json({ error: 'Python execution response exceeded the allowed size. Reconcile the account before retrying.' }, 502);
