@@ -34,6 +34,29 @@ describe('Smart Trader contract guards', () => {
         expect(request.subscribe).toBe(1);
     });
 
+    it('builds the fixed Smart Trader Over 3 two-tick proposal exactly', () => {
+        const request = buildSmartTraderProposal({
+            symbol: '1HZ50V',
+            contractType: 'DIGITOVER',
+            currency: 'USD',
+            stake: 0.35,
+            duration: 2,
+            durationUnit: 't',
+            barrier: '3',
+        });
+        expect(request).toMatchObject({
+            proposal: 1,
+            contract_type: 'DIGITOVER',
+            barrier: '3',
+            underlying_symbol: '1HZ50V',
+            duration: 2,
+            duration_unit: 't',
+            amount: 0.35,
+            basis: 'stake',
+            subscribe: 1,
+        });
+    });
+
     it('requires a valid digit prediction for digit contracts', () => {
         expect(() => buildSmartTraderProposal({ ...base, contractType: 'DIGITOVER' })).toThrow(/prediction digit/);
         expect(buildSmartTraderProposal({ ...base, contractType: 'DIGITOVER', barrier: '7' }).barrier).toBe('7');

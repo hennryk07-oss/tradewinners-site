@@ -13,6 +13,12 @@ describe('volatility intelligence analytics', () => {
   test.each([0, 1, 2, 10, -1, 3.5])('rejects ineligible digit %s', digit => {
     expect(isEligibleDigit(digit)).toBe(false);
   });
+  test('applies the fixed Over 3 winning boundary without treating digit 3 as a win', () => {
+    expect(isEligibleDigit(3, 3)).toBe(false);
+    expect(isEligibleDigit(4, 3)).toBe(true);
+    expect(isEligibleDigit(9, 3)).toBe(true);
+    expect(isEligibleDigit(2, 3)).toBe(false);
+  });
   test('extracts the displayed final digit using instrument precision', () => {
     expect(extractLastDigit(123.456, 3)).toBe(6);
     expect(extractLastDigit(123.4, 1)).toBe(4);
@@ -23,6 +29,15 @@ describe('volatility intelligence analytics', () => {
     const evidence = evaluateDurationOutOfSample(stableSamples(1000), 1);
     expect(evidence.trainObservations).toBeGreaterThan(35);
     expect(evidence.testObservations).toBeGreaterThan(10);
+    expect(evidence.validated).toBe(true);
+  });
+  test('evaluates two-tick Over 3 outcomes against digits 4–9', () => {
+    const over3 = Array.from({ length: 1000 }, (_, index) => ({
+      digit: 4 + (index % 6), epoch: index + 1, quote: 100 + ((index % 6) / 100),
+    }));
+    const evidence = evaluateDurationOutOfSample(over3, 2, 3);
+    expect(evidence.duration).toBe(2);
+    expect(evidence.testWinRate).toBe(1);
     expect(evidence.validated).toBe(true);
   });
   test('requires a 300-tick warm-up and a minimum independent holdout', () => {

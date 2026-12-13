@@ -14,6 +14,7 @@ describe('Deriv volatility market scanner', () => {
     scanner.start(send);
     const discovery = sent.find(item => item.active_symbols);
     expect(discovery).toBeDefined();
+    expect(discovery).not.toHaveProperty('contract_type');
     scanner.handleMessage({
       msg_type: 'active_symbols', req_id: discovery?.req_id,
       active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }, { underlying_symbol: 'R_25', pip_size: 0.01 }],
@@ -22,10 +23,12 @@ describe('Deriv volatility market scanner', () => {
     expect(contractRequests).toHaveLength(2);
     contractRequests.forEach((request, index) => scanner.handleMessage({
       msg_type: 'contracts_for', req_id: request.req_id,
-      contracts_for: { available: index === 0 ? [{ contract_type: 'DIGITOVER', barriers: 1 }] : [{ contract_type: 'CALL', barriers: 1 }] },
+      contracts_for: { available: index === 0 ? [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] : [{ contract_type: 'CALL', barriers: 1 }] },
     }, send));
     expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(['R_10']);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.connection).toBe('UNAVAILABLE');
+    scanner.stop(send);
+    expect(sent).toContainEqual({ forget_all: 'ticks' });
   });
 
   test('keeps independent histories and selects a validated 3–9 opportunity', async () => {
@@ -40,7 +43,7 @@ describe('Deriv volatility market scanner', () => {
     }, send);
     sent.filter(item => item.contracts_for).forEach(request => scanner.handleMessage({
       msg_type: 'contracts_for', req_id: request.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] },
     }, send));
     expect(sent.filter(item => item.ticks)).toHaveLength(13);
 
@@ -77,7 +80,7 @@ describe('Deriv volatility market scanner', () => {
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({
       msg_type: 'contracts_for', req_id: contractRequest?.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] },
     }, send);
     const historyRequest = sent.find(item => item.ticks_history);
     expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 300, end: 'latest', style: 'ticks' });
@@ -108,7 +111,7 @@ describe('Deriv volatility market scanner', () => {
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({
       msg_type: 'contracts_for', req_id: contractRequest?.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] },
     }, send);
     const historyRequest = sent.find(item => item.ticks_history);
     scanner.handleMessage({
@@ -136,7 +139,7 @@ describe('historical warm-up fallback', () => {
       active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] }, send);
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER' }] } }, send);
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
     const historyRequest = sent.find(item => item.ticks_history);
     scanner.handleMessage({ msg_type: 'error', req_id: historyRequest?.req_id,
       error: { message: 'Historical data unavailable' } }, send);
@@ -159,7 +162,7 @@ describe('historical precision fallback', () => {
       active_symbols: [{ underlying_symbol: 'R_10' }] }, send);
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER' }] } }, send);
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
     const historyRequest = sent.find(item => item.ticks_history);
     const prices = Array.from({ length: 30 }, (_, index) => 100 + (3 + (index % 7)) / 100);
     const times = Array.from({ length: 30 }, (_, index) => index + 1);
@@ -170,5 +173,64 @@ describe('historical precision fallback', () => {
     expect(market?.historicalCount).toBe(30);
     expect(market?.historyStatus).toBe('LOADED');
     expect(market?.sampleCount).toBe(30);
+  });
+});
+
+
+describe('Smart Trader Over 3 scanner configuration', () => {
+  test('rejects a market when Deriv only offers one-tick Digit Over contracts', () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '1t' }] },
+    }, send);
+    expect(sent.filter(item => item.ticks)).toHaveLength(0);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.connection).toBe('UNAVAILABLE');
+  });
+
+  test('requires the Over 3 winning set and validated two-tick evidence before selecting a market', async () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] },
+    }, send);
+
+    let opportunity: any;
+    scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
+    // A losing digit (3) must never be emitted as an Over 3 entry.
+    scanner.handleMessage({
+      msg_type: 'tick', tick: { symbol: 'R_10', quote: 100.03, epoch: 1, pip_size: 0.01 },
+    }, send);
+    for (let index = 0; index < 1100; index++) {
+      const digit = 4 + (index % 6);
+      scanner.handleMessage({
+        msg_type: 'tick',
+        tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 2, pip_size: 0.01 },
+      }, send);
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(opportunity).toBeDefined();
+    expect(opportunity.symbol).toBe('R_10');
+    expect(opportunity.digit).toBeGreaterThan(3);
+    expect(opportunity.evidence[2].validated).toBe(true);
+    expect(opportunity.evidence[1].validated).toBe(true);
   });
 });

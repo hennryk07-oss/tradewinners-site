@@ -1,7 +1,8 @@
 import type { TickSample } from '../engine';
-// Entry eligibility is intentionally limited to digits 3–9 and a favourable market regime.
+// Entry eligibility is configured by the contract barrier and a favourable market regime.
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
+import { parseTickDuration } from './strategy-market-availability';
 
 export type MarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
 export type HistoryStatus = 'NOT_REQUESTED' | 'PENDING' | 'LOADED' | 'FAILED' | 'TIMED_OUT';
@@ -14,6 +15,7 @@ export type MarketSnapshot = {
   latestEpoch: number;
   score: number;
   regime: MarketRegime;
+  evidence: Record<1 | 2, DurationEvidence> | null;
   selected: boolean;
   sampleCount: number;
   historicalCount: number;
@@ -82,16 +84,23 @@ export class VolatilityMarketScanner {
   private registry: MarketDefinition[];
   private markets = new Map<string, MarketState>();
   private contractsRequests = new Map<number, string>();
+  private contractsTimers = new Map<number, ReturnType<typeof setTimeout>>();
   private historyRequests = new Map<number, string>();
   private requestSequence = 50000;
   private activeSymbolsRequestId: number | null = null;
+  private activeSymbolsTimer: ReturnType<typeof setTimeout> | null = null;
   private active = false;
   private selectedSymbol: string | null = null;
   private updateListener: ((update: ScannerUpdate) => void) | null = null;
   private analysisTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private marketCooldowns = new Map<string, number>();
 
-  constructor(registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY) {
+  constructor(
+    registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
+    private readonly barrier = 2,
+    private readonly requiredDuration: 1 | 2 = 2,
+  ) {
+    if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit Over barrier must be an integer from 0 to 9.');
     this.registry = normalizeMarketRegistry(registry);
     this.resetMarkets();
   }
@@ -115,9 +124,17 @@ export class VolatilityMarketScanner {
     this.active = true;
     this.activeSymbolsRequestId = ++this.requestSequence;
     this.markets.forEach(market => { market.connection = 'DISCOVERING'; });
-    if (!send({ active_symbols: 'full', contract_type: ['DIGITOVER'], req_id: this.activeSymbolsRequestId })) {
+    if (!send({ active_symbols: 'full', req_id: this.activeSymbolsRequestId })) {
       this.active = false;
       this.markets.forEach(market => { market.connection = 'OFFLINE'; });
+    } else {
+      this.activeSymbolsTimer = setTimeout(() => {
+        if (!this.active || this.activeSymbolsRequestId === null) return;
+        this.activeSymbolsRequestId = null;
+        this.activeSymbolsTimer = null;
+        this.markets.forEach(market => { market.connection = 'UNAVAILABLE'; });
+        this.updateListener?.(this.buildUpdate());
+      }, 15000);
     }
   }
 
@@ -125,12 +142,20 @@ export class VolatilityMarketScanner {
     this.active = false;
     this.analysisTimers.forEach(timer => clearTimeout(timer));
     this.analysisTimers.clear();
+    this.contractsTimers.forEach(timer => clearTimeout(timer));
+    this.contractsTimers.clear();
     this.contractsRequests.clear();
     this.historyRequests.clear();
     this.activeSymbolsRequestId = null;
-    if (send) this.markets.forEach(market => {
-      if (market.subscriptionId) send({ forget: market.subscriptionId });
-    });
+    if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
+    this.activeSymbolsTimer = null;
+    if (send) {
+      // Also clears subscriptions whose first tick has not yet supplied an ID.
+      send({ forget_all: 'ticks' });
+      this.markets.forEach(market => {
+        if (market.subscriptionId) send({ forget: market.subscriptionId });
+      });
+    }
     this.markets.forEach(market => {
       market.subscriptionId = undefined;
       if (market.connection !== 'UNAVAILABLE') market.connection = 'OFFLINE';
@@ -176,12 +201,12 @@ export class VolatilityMarketScanner {
         if (!current || current.samples.length < 100) return;
         const regime = analyzeRegime(current.samples);
         const evidence = {
-          1: evaluateDurationOutOfSample(current.samples, 1),
-          2: evaluateDurationOutOfSample(current.samples, 2),
+          1: evaluateDurationOutOfSample(current.samples, 1, this.barrier),
+          2: evaluateDurationOutOfSample(current.samples, 2, this.barrier),
         };
         current.regime = regime.regime;
         current.evidence = evidence;
-        current.score = scoreMarket(regime, [evidence[1], evidence[2]]);
+        current.score = scoreMarket(regime, [evidence[this.requiredDuration]]);
         this.updateListener?.(this.buildUpdate());
       }, 0);
       this.analysisTimers.set(symbol, timer);
@@ -191,8 +216,8 @@ export class VolatilityMarketScanner {
   private buildUpdate(): ScannerUpdate {
     const candidates = [...this.markets.values()]
       .filter(item => item.connection === 'SUBSCRIBED' && item.samples.length >= HISTORICAL_TICK_WINDOW &&
-        item.lastDigit !== null && isEligibleDigit(item.lastDigit) && item.regime === 'FAVOURABLE' &&
-        item.evidence !== null && (item.evidence[1].validated || item.evidence[2].validated) && item.score >= MINIMUM_SIGNAL_SCORE &&
+        item.lastDigit !== null && isEligibleDigit(item.lastDigit, this.barrier) && item.regime === 'FAVOURABLE' &&
+        item.evidence !== null && item.evidence[this.requiredDuration].validated && item.score >= MINIMUM_SIGNAL_SCORE &&
         !this.isCoolingDown(item.definition.symbol))
       .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
     const best = candidates[0];
@@ -242,15 +267,24 @@ export class VolatilityMarketScanner {
       // misclassify a history error as an active-symbol discovery failure.
       const failedSymbol = this.contractsRequests.get(Number(data.req_id));
       if (failedSymbol) {
+        const failedTimer = this.contractsTimers.get(Number(data.req_id));
+        if (failedTimer) clearTimeout(failedTimer);
+        this.contractsTimers.delete(Number(data.req_id));
         this.contractsRequests.delete(Number(data.req_id));
         const failedMarket = this.markets.get(failedSymbol);
         if (failedMarket) failedMarket.connection = 'UNAVAILABLE';
       } else if (!failedHistorySymbol && Number(data.req_id) === this.activeSymbolsRequestId) {
+        if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
+        this.activeSymbolsTimer = null;
+        this.activeSymbolsRequestId = null;
         this.markets.forEach(market => { market.connection = 'UNAVAILABLE'; });
       }
       return { markets: this.snapshot() };
     }
     if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.activeSymbolsRequestId) {
+      if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
+      this.activeSymbolsTimer = null;
+      this.activeSymbolsRequestId = null;
       // Deriv's current API uses underlying_symbol; retain symbol for legacy responses.
       const actual = new Map<string, any>((data.active_symbols || []).map((item: any) => [String(item.underlying_symbol ?? item.symbol ?? ''), item] as [string, any]));
       this.markets.forEach((market, symbol) => {
@@ -263,7 +297,22 @@ export class VolatilityMarketScanner {
         market.connection = 'VERIFYING';
         const reqId = ++this.requestSequence;
         this.contractsRequests.set(reqId, symbol);
-        send({ contracts_for: symbol, req_id: reqId });
+        const timeout = setTimeout(() => {
+          const pendingSymbol = this.contractsRequests.get(reqId);
+          if (!pendingSymbol) return;
+          this.contractsRequests.delete(reqId);
+          this.contractsTimers.delete(reqId);
+          const pendingMarket = this.markets.get(pendingSymbol);
+          if (pendingMarket) pendingMarket.connection = 'UNAVAILABLE';
+          this.updateListener?.(this.buildUpdate());
+        }, 15000);
+        this.contractsTimers.set(reqId, timeout);
+        if (!send({ contracts_for: symbol, req_id: reqId })) {
+          clearTimeout(timeout);
+          this.contractsTimers.delete(reqId);
+          this.contractsRequests.delete(reqId);
+          market.connection = 'UNAVAILABLE';
+        }
       });
       return { markets: this.snapshot() };
     }
@@ -307,15 +356,22 @@ export class VolatilityMarketScanner {
 
     const contractSymbol = this.contractsRequests.get(Number(data.req_id));
     if (data.msg_type === 'contracts_for' && contractSymbol) {
+      const contractTimer = this.contractsTimers.get(Number(data.req_id));
+      if (contractTimer) clearTimeout(contractTimer);
+      this.contractsTimers.delete(Number(data.req_id));
       this.contractsRequests.delete(Number(data.req_id));
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
       // contracts_for.barriers is a numeric barrier-count, not a list of
-      // barrier values. Verify contract type here; the exact barrier=2 is
-      // checked against the echoed proposal request before purchase.
-      const supported = availableContracts(data).some(item =>
-        item?.contract_type === 'DIGITOVER' && (!item.underlying_symbol || item.underlying_symbol === contractSymbol)
-      );
+      // barrier values. Verify DIGITOVER and the requested tick-duration range
+      // here; the exact barrier=3 and duration=2 are rechecked on the proposal echo.
+      const supported = availableContracts(data).some(item => {
+        if (item?.contract_type !== 'DIGITOVER' || (item.underlying_symbol && item.underlying_symbol !== contractSymbol)) return false;
+        const minTicks = parseTickDuration(item.min_contract_duration);
+        const maxTicks = parseTickDuration(item.max_contract_duration);
+        return minTicks !== null && maxTicks !== null &&
+          minTicks <= this.requiredDuration && this.requiredDuration <= maxTicks;
+      });
       market.contractSupported = supported;
       if (!supported) {
         market.connection = 'UNAVAILABLE';
@@ -375,6 +431,7 @@ export class VolatilityMarketScanner {
       latestEpoch: market.latestEpoch,
       score: market.score,
       regime: market.regime,
+      evidence: market.evidence,
       selected: market.definition.symbol === this.selectedSymbol,
       sampleCount: market.samples.length,
       historicalCount: market.historicalCount,

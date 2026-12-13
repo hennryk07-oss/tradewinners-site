@@ -9,6 +9,7 @@ import {
 } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
+    analyzeSmartTrader,
     buildSmartTraderProposal,
     validateSmartTraderProposal,
     hasReachedProfitTarget,
@@ -21,6 +22,8 @@ import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligen
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
+import { VolatilityMarketScanner, type MarketSnapshot } from '@/flash-bot/intelligence/market-scanner';
+import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
 import TargetProfitCelebration from './target-profit-celebration';
@@ -80,6 +83,9 @@ const SmartTrader = () => {
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
+    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
+    const scannerStatusSignature = useRef('');
+    const [scannerMarkets, setScannerMarkets] = useState<MarketSnapshot[]>([]);
     const integrityGuard = useRef(new TradeIntegrityGuard());
     const running = useRef(false);
     const pendingProposal = useRef(false);
@@ -102,17 +108,17 @@ const SmartTrader = () => {
     const [connected, setConnected] = useState(false);
     const [connecting, setConnecting] = useState(false);
     const [status, setStatus] = useState('Not connected');
-    const [market, setMarket] = useState('1HZ100V');
+    const [market, setMarket] = useState('R_10');
     const [marketPrices, setMarketPrices] = useState<Record<string, string>>({});
-    const [contractType, setContractType] = useState('DIGITUNDER');
+    const [contractType, setContractType] = useState('DIGITOVER');
     const [availableContractTypes, setAvailableContractTypes] = useState<string[]>([]);
-    const [barrier, setBarrier] = useState('');
+    const [barrier, setBarrier] = useState('3');
     const [barrier2, setBarrier2] = useState('');
     const [multiplier, setMultiplier] = useState('10');
     const [growthRate, setGrowthRate] = useState('0.01');
     const [selectedTick, setSelectedTick] = useState('5');
     const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm' | 'h' | 'd'>('t');
-    const [prediction, setPrediction] = useState(speedBotMode ? '8' : '5');
+    const [prediction, setPrediction] = useState(speedBotMode ? '8' : '3');
     const [stake, setStake] = useState('0.35');
     const [martingaleEnabled, setMartingaleEnabled] = useState(false);
     const [recoveryEnabled, setRecoveryEnabled] = useState(false);
@@ -127,7 +133,7 @@ const SmartTrader = () => {
     const recoveryEnabledRef = useRef(false);
     const recoveryLevelRef = useRef(3);
     const cooldownUntil = useRef(0);
-    const [duration, setDuration] = useState(speedBotMode ? '1' : '7');
+    const [duration, setDuration] = useState(speedBotMode ? '1' : '2');
     const [takeProfit, setTakeProfit] = useState(speedBotMode ? '5.00' : '');
     const [marketPickerOpen, setMarketPickerOpen] = useState(true);
     const [stopLoss, setStopLoss] = useState('');
@@ -248,6 +254,10 @@ const SmartTrader = () => {
         // A purchase already accepted by Deriv cannot be cancelled here; it is still reconciled
         // and settled, but no subsequent proposal will be submitted.
         running.current = false;
+        if (!speedBotMode) {
+            volatilityScanner.current.stop(send);
+            setScannerMarkets(volatilityScanner.current.snapshot());
+        }
         setSpeedAiVisible(false);
         pendingProposal.current = false;
         pendingProposalId.current = 0;
@@ -260,7 +270,7 @@ const SmartTrader = () => {
         setIsRunning(false);
         setSignal(reason);
         log(reason);
-    }, [log]);
+    }, [log, send, speedBotMode]);
 
     const requestProposal = useCallback(() => {
         const current = latestOptions.current;
@@ -313,6 +323,57 @@ const SmartTrader = () => {
             stop(e instanceof Error ? e.message : 'Trading settings are invalid.');
         }
     }, [maxTrades, send, stop, tradeCount]);
+
+    useEffect(() => {
+        if (speedBotMode) return;
+        const scanner = volatilityScanner.current;
+        scanner.setUpdateListener(update => {
+            const statusSignature = update.markets.map(item => item.symbol + ':' + item.connection + ':' + String(item.contractSupported)).join('|');
+            if (statusSignature !== scannerStatusSignature.current) {
+                scannerStatusSignature.current = statusSignature;
+                setScannerMarkets(update.markets);
+            }
+            const opportunity = update.opportunity;
+            if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
+            const monitorMarket = update.markets
+                .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= 300 &&
+                    item.regime === 'FAVOURABLE' && item.evidence?.[2]?.validated && item.score >= 50)
+                .sort((a, b) => b.score - a.score)[0];
+            const targetSymbol = opportunity?.symbol || monitorMarket?.symbol;
+            if (!targetSymbol) return;
+            const marketSamples = scanner.getSamples(targetSymbol);
+            const latest = marketSamples[marketSamples.length - 1];
+            if (!latest) return;
+            if (targetSymbol !== marketRef.current || samples.current.length === 0) {
+                marketRef.current = targetSymbol;
+                setMarket(targetSymbol);
+                samples.current = marketSamples.filter(item => Number.isFinite(Number(item.quote))).slice(-600).map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
+                setTickCount(samples.current.length);
+                setLatestQuote(Number(latest.quote).toFixed(2));
+                setLastDigit(String(latest.digit));
+                setChartValues(marketSamples.slice(-90).map(item => Number(item.quote)).filter(Number.isFinite));
+            }
+            if (!opportunity || latest.epoch !== opportunity.epoch || latest.digit <= 3) return;
+            const current = latestOptions.current;
+            if (!current) return;
+            latestOptions.current = {
+                ...current,
+                symbol: opportunity.symbol,
+                contractType: 'DIGITOVER',
+                barrier: '3',
+                duration: 2,
+                durationUnit: 't',
+            };
+            sniperReady.current = true;
+            setSniperStatus('Over 3 setup qualified · requesting a fresh two-tick quote');
+            setSignal('Scanner selected ' + opportunity.symbol + ' from 13 verified volatility indices.');
+            requestProposalRef.current();
+        });
+        return () => {
+            scanner.setUpdateListener(null);
+            scanner.stop(send);
+        };
+    }, [speedBotMode, send]);
 
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
@@ -367,6 +428,23 @@ const SmartTrader = () => {
             if (socket.current !== ws) return;
             let data: any;
             try { data = JSON.parse(event.data); } catch { return; }
+            if (!speedBotMode && volatilityScanner.current.isActive) {
+                const scannerUpdate = volatilityScanner.current.handleMessage(data, payload => {
+                    try {
+                        if (ws.readyState !== WebSocket.OPEN) return false;
+                        ws.send(JSON.stringify(payload));
+                        return true;
+                    } catch { return false; }
+                });
+                if (data.error && scannerUpdate) {
+                    setScannerMarkets(scannerUpdate.markets);
+                    return;
+                }
+                if (scannerUpdate && ['active_symbols', 'contracts_for', 'history'].includes(String(data.msg_type))) {
+                    setScannerMarkets(scannerUpdate.markets);
+                    return;
+                }
+            }
             if (data.error) {
                 const message = data.error.message || 'Deriv returned an API error.';
                 if (marketPriceRequestIds.current.delete(Number(data.req_id))) {
@@ -458,6 +536,7 @@ const SmartTrader = () => {
             }
             if (data.msg_type === 'tick' && data.tick) {
                 const tickSymbol = String(data.tick.symbol || '');
+                if (!speedBotMode && volatilityScanner.current.isActive && tickSymbol !== marketRef.current) return;
                 if (speedBotMode && SPEED_BOT_MARKETS.some(item => item.value === tickSymbol)) {
                     const marketQuote = Number(data.tick.quote), marketPip = Number(data.tick.pip_size);
                     if (Number.isFinite(marketQuote) && Number.isInteger(marketPip) && marketPip >= 0 && marketPip <= 10) setMarketPrices(current => ({ ...current, [tickSymbol]: marketQuote.toFixed(marketPip) }));
@@ -535,7 +614,21 @@ const SmartTrader = () => {
                 const current = latestOptions.current;
                 if (!current || !data.proposal) return;
                 proposalSubscriptionId.current = Number(data.subscription?.id) || null;
-                const proposal = { ...data.proposal, contract_type: data.echo_req?.contract_type || current.contractType, underlying_symbol: data.echo_req?.underlying_symbol || current.symbol, barrier: data.echo_req?.barrier ?? current.barrier, duration: data.echo_req?.duration ?? Number(current.duration), duration_unit: data.echo_req?.duration_unit || current.durationUnit };
+                const echo = data.echo_req || {};
+                if (!speedBotMode && (
+                    echo.contract_type !== 'DIGITOVER' ||
+                    String(echo.barrier) !== '3' ||
+                    Number(echo.duration) !== 2 ||
+                    echo.duration_unit !== 't' ||
+                    echo.underlying_symbol !== current.symbol
+                )) {
+                    if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
+                    proposalSubscriptionId.current = null;
+                    sniperReady.current = false;
+                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER, barrier 3, selected index, 2 ticks.');
+                    return;
+                }
+                const proposal = { ...data.proposal, contract_type: echo.contract_type || current.contractType, underlying_symbol: echo.underlying_symbol || current.symbol, barrier: echo.barrier ?? current.barrier, duration: echo.duration ?? Number(current.duration), duration_unit: echo.duration_unit || current.durationUnit };
                 const integrityCheck = integrityGuard.current.validateProposal(proposal, { symbol: current.symbol, contractType: current.contractType, ...(current.barrier !== undefined && current.barrier !== '' ? { barrier: current.barrier } : {}), duration: Number(current.duration), durationUnit: current.durationUnit });
                 if (!integrityCheck.valid) { if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current }); proposalSubscriptionId.current = null; setSignal('Trade Integrity discarded this proposal: ' + integrityCheck.reason); return; }
                 const validation = validateSmartTraderProposal(proposal, current);
@@ -570,10 +663,26 @@ const SmartTrader = () => {
                     }
                 }
                 if (!validation.valid) {
+                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                    proposalSubscriptionId.current = null;
+                    sniperReady.current = false;
                     setSignal(validation.reason);
                     return;
                 }
-                setSignal('Live proposal accepted · sending purchase');
+                if (!speedBotMode) {
+                    const edgeSamples: SmartTraderTick[] = volatilityScanner.current.getSamples(current.symbol)
+                        .filter(item => Number.isFinite(Number(item.quote)))
+                        .map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
+                    const edge = analyzeSmartTrader(edgeSamples, current, Number(proposal.payout));
+                    if (edge.decision !== 'TRADE') {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
+                        sniperReady.current = false;
+                        setSignal('Probability / payout filter: ' + edge.reason + ' No purchase sent.');
+                        return;
+                    }
+                }
+                setSignal('Live Over 3 proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
@@ -648,6 +757,7 @@ const SmartTrader = () => {
                     digit: finalDigit !== null && Number.isInteger(finalDigit) ? String(finalDigit) : current.digit,
                 } : current);
                 const pnl = Number(contract.profit || 0);
+                if (!speedBotMode) volatilityScanner.current.cooldown(String(contract.underlying || latestOptions.current?.symbol || marketRef.current));
                 if (speedBotMode) setSpeedExecutionStatus((pnl > 0 ? '🏆 Won' : pnl < 0 ? 'Lost' : 'Breakeven') + ' · ' + (pnl > 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current + ' · ' + (MARKETS.find(item => item.value === marketRef.current)?.label || marketRef.current));
                 const settledAt = new Date().toISOString();
                 const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
@@ -810,14 +920,14 @@ const SmartTrader = () => {
     }, [restore]);
 
     useEffect(() => {
-        if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
+        if (!speedBotMode || !connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
         samples.current = [];
         setChartValues([]);
         setTickCount(0);
         send({ forget_all: 'ticks' });
         send({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: ++reqId.current });
         send({ contracts_for: marketRef.current, req_id: ++reqId.current });
-    }, [market, connected, send]);
+    }, [market, connected, send, speedBotMode]);
 
     requestProposalRef.current = requestProposal;
 
@@ -868,7 +978,7 @@ const SmartTrader = () => {
         const amount = Number(stake);
         const target = Number(takeProfit);
         const lossLimit = Number(stopLoss);
-        const ticks = Number(duration);
+        const ticks = speedBotMode ? 1 : 2;
         const tradeLimit = Number(maxTrades);
         if (speedBotMode && (!Number.isInteger(tradeLimit) || tradeLimit < 1 || tradeLimit > 100)) {
             setError('Maximum trades must be a whole number from 1 to 100.');
@@ -898,31 +1008,22 @@ const SmartTrader = () => {
             setError('A purchase is still open or being confirmed. Wait for it to settle before starting again.');
             return;
         }
-        const digitBarrier = ['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType);
-        const rangeBarrier = ['EXPIRYRANGE', 'EXPIRYRANGEE', 'RANGE'].includes(contractType);
-        const singleBarrier = ['HIGHER', 'LOWER', 'ONETOUCH', 'NOTOUCH'].includes(contractType);
-        if (rangeBarrier && (!barrier || !barrier2 || Number(barrier) >= Number(barrier2))) { setError('Enter a lower and upper barrier; the lower barrier must be smaller.'); return; }
-        if (singleBarrier && !barrier.trim()) { setError('Enter the contract price barrier.'); return; }
-        if (['MULTUP','MULTDOWN'].includes(contractType) && Number(multiplier) <= 0) { setError('Enter a positive multiplier.'); return; }
-        if (contractType === 'ACCU' && Number(growthRate) <= 0) { setError('Enter a positive accumulator growth rate.'); return; }
-        if (['TICKHIGH','TICKLOW'].includes(contractType) && (!Number.isInteger(Number(selectedTick)) || Number(selectedTick) < 1)) { setError('Enter the predicted tick number.'); return; }
-        if (digitBarrier && (!/^[0-9]$/.test(prediction))) {
-            setError('Choose a prediction digit from 0 to 9.');
-            return;
-        }
-        const options: SmartTraderOptions = {
+        const options: SmartTraderOptions = speedBotMode ? {
             symbol: market,
-            contractType: speedBotMode ? 'DIGITUNDER' : contractType,
+            contractType: 'DIGITUNDER',
             currency,
             stake: amount,
-            duration: speedBotMode ? 1 : ticks,
-            durationUnit: speedBotMode ? 't' : durationUnit,
-            ...(digitBarrier ? { barrier: speedBotMode ? '8' : prediction } : {}),
-            ...(singleBarrier || rangeBarrier ? { barrier } : {}),
-            ...(rangeBarrier ? { barrier2 } : {}),
-            ...(['MULTUP','MULTDOWN'].includes(contractType) ? { multiplier: Number(multiplier) } : {}),
-            ...(contractType === 'ACCU' ? { growthRate: Number(growthRate) } : {}),
-            ...(['TICKHIGH','TICKLOW'].includes(contractType) ? { selectedTick: Number(selectedTick) } : {}),
+            duration: 1,
+            durationUnit: 't',
+            barrier: '8',
+        } : {
+            symbol: market,
+            contractType: 'DIGITOVER',
+            currency,
+            stake: amount,
+            duration: 2,
+            durationUnit: 't',
+            barrier: '3',
         };
         try {
             buildSmartTraderProposal(options);
@@ -981,12 +1082,24 @@ const SmartTrader = () => {
         speedTriggerEpoch.current = null;
         running.current = true;
         setIsRunning(true);
-        if (speedBotMode) { setSpeedAiVisible(true); setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…'); }
-        setSignal(['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Live digit trigger armed · requesting a quote on the next valid cursor tick' : 'Requesting a live Deriv quote now');
-        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : ['DIGITOVER', 'DIGITUNDER'].includes(contractType) ? 'Sniper engine active · scanning live 0–9 sequence' : 'Timing monitor active');
+        if (speedBotMode) {
+            setSpeedAiVisible(true);
+            setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…');
+        } else {
+            scannerStatusSignature.current = '';
+            setScannerMarkets(volatilityScanner.current.snapshot());
+            volatilityScanner.current.start(send);
+            if (!volatilityScanner.current.isActive) {
+                running.current = false;
+                setIsRunning(false);
+                setError('Could not start the 13-index live scanner. No trade was submitted.');
+                return;
+            }
+        }
+        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning 13 verified volatility indices for a qualified Over 3 setup.');
+        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Over 3 scanner active · two-tick validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
-        // Digit Over/Under waits for a live setup digit plus a confirming tick; it never buys immediately on Start.
-        if (!['DIGITOVER', 'DIGITUNDER'].includes(contractType)) requestProposalRef.current();
+        // Smart Trader waits for a qualified market and fresh live Over 3 digit before requesting a quote.
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
@@ -1014,24 +1127,14 @@ const SmartTrader = () => {
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
                     <div className='smart-trader__ticket-head'><span>{speedBotMode ? 'SB' : 'ST'}</span><div><small>TRADE SETTINGS</small><h2>{speedBotMode ? 'SPEED BOT ticket' : 'SmartTrader Diamond ticket'}</h2></div></div>
-                    <div className='diamond-dashboard__market-pickers'>
-                        {!speedBotMode && <label>MARKET<select value={market} disabled={isRunning} onChange={e => setMarket(e.target.value)}>{MARKETS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}
-                        {!speedBotMode && <label>CONTRACT TYPE<select value={contractType} disabled={isRunning} onChange={e => setContractType(e.target.value)}>{(availableContractTypes.length ? availableContractTypes : CONTRACTS.map(item => item.value)).map(value => { const item = CONTRACTS.find(option => option.value === value); return <option key={value} value={value}>{item?.label || value.replace(/([A-Z])/g, ' $1').trim()}</option>; })}</select></label>}
-                    </div>
-                    {!speedBotMode && ['DIGITUNDER', 'DIGITOVER', 'DIGITMATCH', 'DIGITDIFF'].includes(contractType) && <label>PREDICTION DIGIT<input inputMode='numeric' type='number' min='0' max='9' disabled={isRunning} value={prediction} onChange={e => setPrediction(e.target.value)} /></label>}
+                    {!speedBotMode && <p className='smart-trader__quote-status'>FIXED CONTRACT · DIGIT OVER 3 · 2 TICKS · BACKGROUND SCAN: {scannerMarkets.filter(item => item.contractSupported).length}/13 CONTRACTS VERIFIED</p>}
                     {speedBotMode && <p className='smart-trader__quote-status'>FIXED ENTRY · DIGIT 9 → UNDER 8 · 1 TICK</p>}
-                    {['HIGHER','LOWER','ONETOUCH','NOTOUCH'].includes(contractType) && <label>PRICE BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} placeholder='Enter price barrier' /></label>}
-                    {['EXPIRYRANGE','EXPIRYRANGEE','RANGE'].includes(contractType) && <><label>LOWER BARRIER<input type='number' disabled={isRunning} value={barrier} onChange={e => setBarrier(e.target.value)} /></label><label>UPPER BARRIER<input type='number' disabled={isRunning} value={barrier2} onChange={e => setBarrier2(e.target.value)} /></label></>}
-                    {['MULTUP','MULTDOWN'].includes(contractType) && <label>MULTIPLIER<input type='number' min='1' step='1' disabled={isRunning} value={multiplier} onChange={e => setMultiplier(e.target.value)} /></label>}
-                    {contractType === 'ACCU' && <label>ACCUMULATOR GROWTH RATE<input type='number' min='0.001' step='0.001' disabled={isRunning} value={growthRate} onChange={e => setGrowthRate(e.target.value)} /></label>}
-                    {['TICKHIGH','TICKLOW'].includes(contractType) && <label>PREDICTED TICK NUMBER<input type='number' min='1' step='1' disabled={isRunning} value={selectedTick} onChange={e => setSelectedTick(e.target.value)} /></label>}
-                    {!speedBotMode && <label>DURATION UNIT<select value={durationUnit} disabled={isRunning} onChange={e => setDurationUnit(e.target.value as 't' | 's' | 'm' | 'h' | 'd')}><option value='t'>Ticks</option><option value='s'>Seconds</option><option value='m'>Minutes</option><option value='h'>Hours</option><option value='d'>Days</option></select></label>}
                     <label>BASE STAKE ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
                     {!speedBotMode && <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('Martingale manually switched ' + (enabled ? 'ON · 1.5× after a loss.' : 'OFF · fixed base stake.')); }} /><small>{martingaleEnabled ? 'ON · next stake increases 1.5× after a loss' : 'OFF · fixed base stake'}</small></label>}
                     {speedBotMode && <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('SPEED BOT Martingale manually switched ' + (enabled ? 'ON · next loss increases stake 1.5×.' : 'OFF · base stake restored.')); }} /><small>{martingaleEnabled ? 'ON · after a loss, next stake ×1.5' : 'OFF · fixed base stake'}</small></label>}
                     {!speedBotMode && <label className='smart-trader__toggle-row'><span>RECOVERY MODE</span><input type='checkbox' disabled={isRunning} checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} /><small>{recoveryEnabled ? 'ON · manual recovery limit selected below' : 'OFF · not activated automatically'}</small></label>}
                     {!speedBotMode && recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
-                    {!speedBotMode && <label>DURATION (TICKS)<input type='number' min='1' step='1' disabled={isRunning} value={duration} onChange={e => setDuration(e.target.value)} /></label>}
+                    {!speedBotMode && <p className='smart-trader__quote-status'>AUTO MARKET SELECTION · CURRENT: {MARKETS.find(item => item.value === market)?.label || market} · DIGIT OVER 3 / 2 TICKS</p>}
                     <label>{speedBotMode ? 'TARGET PROFIT:' : 'FIXED SESSION PROFIT TARGET'} ({currency}) · {speedBotMode ? 'STOP BOT WHEN REACHED' : 'OPTIONAL'}<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' disabled={speedBotMode && isRunning} placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
                     <label>{speedBotMode ? 'MAXIMUM SEQUENTIAL STRIKES' : 'MAXIMUM TRADES PER SESSION'}<input type='number' min='1' max='100' step='1' disabled={speedBotMode && isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
