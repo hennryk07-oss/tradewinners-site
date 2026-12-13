@@ -1191,6 +1191,8 @@ const SmartTrader = () => {
             volatilityScanner.current.start(send);
             if (!volatilityScanner.current.isActive) {
                 running.current = false;
+                if (scanStatusTimer.current !== null) window.clearInterval(scanStatusTimer.current);
+                scanStatusTimer.current = null;
                 setIsRunning(false);
                 setError('Could not start the 13-index live scanner. No trade was submitted.');
                 return;
