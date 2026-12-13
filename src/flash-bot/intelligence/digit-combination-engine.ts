@@ -191,7 +191,7 @@ export function evaluateDigitComboStrategy(
         strategyId, requests, candidate, rejected,
         reason: candidate
             ? cursorTriggered
-                ? 'A fresh digit-8-or-9 entry signal selected the fixed Under 7 leg; its streamed Deriv proposal is validated. This is not evidence of profitability.'
+                ? 'A fresh digit-0-or-1 entry signal selected the fixed Over 2 leg; its streamed Deriv proposal is validated. This is not evidence of profitability.'
                 : 'One strategy leg cleared the historical holdout and fresh proposal checks. Account risk controls and contract-availability checks are still mandatory.'
             : 'Neither leg passed all independent evidence and proposal checks; stand aside.',
     };
