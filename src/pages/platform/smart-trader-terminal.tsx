@@ -623,6 +623,8 @@ const SmartTrader = () => {
                     echo.underlying_symbol !== current.symbol
                 )) {
                     if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
+                    proposalSubscriptionId.current = null;
+                    sniperReady.current = false;
                     setSignal('Strict contract guard rejected the quote. Required: DIGITOVER, barrier 3, selected index, 2 ticks.');
                     return;
                 }
@@ -661,6 +663,9 @@ const SmartTrader = () => {
                     }
                 }
                 if (!validation.valid) {
+                    if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                    proposalSubscriptionId.current = null;
+                    sniperReady.current = false;
                     setSignal(validation.reason);
                     return;
                 }
