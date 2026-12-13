@@ -51,6 +51,8 @@ const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platfor
 const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/robot-bot-dashboard'));
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
 const ClassicBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/classic-bot-dashboard'));
+const Seven7Member = lazyWithChunkRecovery(() => import('../pages/platform/seven7-member'));
+const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7-admin'));
 
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
@@ -82,8 +84,8 @@ const router = createBrowserRouter(
             }
         >
             <Route index element={<Platform />} />
-            <Route path='member' element={<Navigate to='/smart-trader' replace />} />
-            <Route path='admin' element={<Navigate to='/smart-trader' replace />} />
+            <Route path='member' element={<Seven7Member />} />
+            <Route path='admin' element={<Seven7Admin />} />
             <Route path='funds' element={<FundsDashboard />} />
             <Route path='agent-portal' element={<AgentPortal />} />
             <Route path='tools' element={<Navigate to='/bots' replace />} />
