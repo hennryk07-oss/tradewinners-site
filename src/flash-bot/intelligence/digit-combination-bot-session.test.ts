@@ -142,7 +142,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
                 { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } });
             session.handleMessage({ msg_type: 'tick', subscription: { id: 'tick-sub' }, tick: { symbol: 'R_10', quote: 100, epoch: now, pip_size: 2 } });
-            let proposal = sent.filter(item => item.proposal === 1).at(-1)!;
+            let proposal = sent.filter(item => item.proposal === 1).slice(-1)[0]!;
             expect(proposal).toMatchObject({ contract_type: 'DIGITOVER', barrier: '1', duration: 2 });
             session.handleMessage({ msg_type: 'proposal', req_id: proposal.req_id, subscription: { id: 'over1-sub' }, proposal: { id: 'over1-proposal', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 }, echo_req: { contract_type: 'DIGITOVER', underlying_symbol: 'R_10', barrier: '1', duration: 2 } });
             let buy = sent.find(item => item.buy);
@@ -154,7 +154,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
             proposal = sent.filter(item => item.proposal === 1).at(-1)!;
             expect(proposal).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '7', duration: 2 });
             session.handleMessage({ msg_type: 'proposal', req_id: proposal.req_id, subscription: { id: 'under7-sub' }, proposal: { id: 'under7-proposal', ask_price: 0.35, payout: 0.7, spot_time: now + 1, valid_to: now + 30 }, echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: 'R_10', barrier: '7', duration: 2 } });
-            buy = sent.filter(item => item.buy).at(-1)!;
+            buy = sent.filter(item => item.buy).slice(-1)[0]!;
             session.handleMessage({ msg_type: 'buy', req_id: buy.req_id, buy: { contract_id: 502 } });
             session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'contract-502' }, proposal_open_contract: { contract_id: 502, is_sold: 1, profit: 0.35, status: 'won' } });
             expect(session.getSnapshot().lastReason).toMatch(/Over 1.*entry digit 0/i);
