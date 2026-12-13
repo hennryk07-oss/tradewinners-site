@@ -602,7 +602,6 @@ const SmartTrader = () => {
                     const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
                     if (current && digitContracts.includes(current.contractType)) {
                         const currentDigitWins = speedBotMode ? isFreshDigitStrike({ digit, epoch: sample.epoch, previousEpoch: speedTriggerEpoch.current, nowEpoch: Date.now() / 1000 }) : isSmartTraderGreenDigit(digit) && isWinningDigitForContract(current.contractType, digit, current.barrier);
-                        const previousDigitWins = previousDigit !== null && isSmartTraderGreenDigit(previousDigit) && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
                         const targetTouched = speedBotMode ? currentDigitWins : isSmartTraderGreenEntryTouch(digit, previousDigit) && currentDigitWins;
                         const liveTickAge = Date.now() / 1000 - sample.epoch;
                         const analysis = hybridAIAnalysis.current;
