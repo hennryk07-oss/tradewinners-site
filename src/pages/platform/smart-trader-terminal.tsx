@@ -346,7 +346,7 @@ const SmartTrader = () => {
             latestOptions.current = nextOptions;
             marketRef.current = opportunity.symbol;
             setMarket(opportunity.symbol);
-            samples.current = marketSamples.slice(-600);
+            samples.current = marketSamples.filter(item => Number.isFinite(Number(item.quote))).slice(-600).map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
             setTickCount(samples.current.length);
             setLatestQuote(latest.quote.toFixed(2));
             setLastDigit(String(latest.digit));
@@ -652,7 +652,9 @@ const SmartTrader = () => {
                     return;
                 }
                 if (!speedBotMode) {
-                    const edgeSamples = volatilityScanner.current.getSamples(current.symbol);
+                    const edgeSamples: SmartTraderTick[] = volatilityScanner.current.getSamples(current.symbol)
+                        .filter(item => Number.isFinite(Number(item.quote)))
+                        .map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
                     const edge = analyzeSmartTrader(edgeSamples, current, Number(proposal.payout));
                     if (edge.decision !== 'TRADE') {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
