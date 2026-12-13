@@ -21,6 +21,7 @@ import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligen
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
+import { isSmartTraderGreenDigit, isSmartTraderGreenEntryTouch } from './smart-trader-digit-entry';
 import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
@@ -372,7 +373,7 @@ const SmartTrader = () => {
             if (!candidateMarket || candidateMarket.connection !== 'SUBSCRIBED' ||
                 !candidateMarket.contractSupported || !latestTick ||
                 latestTick.epoch !== opportunity.epoch || latestTick.digit !== opportunity.digit ||
-                latestTick.digit <= 3) return;
+                !isSmartTraderGreenDigit(latestTick.digit)) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
                 symbol: opportunity.symbol, digit: latestTick.digit,
@@ -600,9 +601,9 @@ const SmartTrader = () => {
                     const current = latestOptions.current;
                     const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
                     if (current && digitContracts.includes(current.contractType)) {
-                        const currentDigitWins = speedBotMode ? isFreshDigitStrike({ digit, epoch: sample.epoch, previousEpoch: speedTriggerEpoch.current, nowEpoch: Date.now() / 1000 }) : isWinningDigitForContract(current.contractType, digit, current.barrier);
-                        const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
-                        const targetTouched = speedBotMode ? currentDigitWins : currentDigitWins && (previousDigit === null || !previousDigitWins);
+                        const currentDigitWins = speedBotMode ? isFreshDigitStrike({ digit, epoch: sample.epoch, previousEpoch: speedTriggerEpoch.current, nowEpoch: Date.now() / 1000 }) : isSmartTraderGreenDigit(digit) && isWinningDigitForContract(current.contractType, digit, current.barrier);
+                        const previousDigitWins = previousDigit !== null && isSmartTraderGreenDigit(previousDigit) && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
+                        const targetTouched = speedBotMode ? currentDigitWins : isSmartTraderGreenEntryTouch(digit, previousDigit) && currentDigitWins;
                         const liveTickAge = Date.now() / 1000 - sample.epoch;
                         const analysis = hybridAIAnalysis.current;
                         // Entry follows the actual contract's green winning set. The background
@@ -621,7 +622,7 @@ const SmartTrader = () => {
                             log(message);
                             requestProposalRef.current();
                         } else if (!pendingProposal.current && !openTrade.current && !currentDigitWins) {
-                            const message = `Live cursor ${digit} landed on a BLACK / losing digit for ${current.contractType}; ignored. Waiting for a green winning digit.`;
+                            const message = `Live cursor ${digit} landed on a BLACK / losing digit for ${current.contractType}; ignored. Waiting for a green digit (4–9 for Over 3).`;
                             setSniperStatus(message);
                             setSignal(message);
                         } else if (!pendingProposal.current && !openTrade.current) {
