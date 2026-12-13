@@ -33,7 +33,7 @@ describe('SEVEN 7 digit-combination engines', () => {
         expect(requests[0]).toMatchObject({ contract_type: 'DIGITOVER', barrier: '2', duration: 2, duration_unit: 't' });
         expect(result.candidate?.leg).toMatchObject({ contractType: 'DIGITOVER', barrier: '2' });
         expect(result.candidate?.holdoutObservations).toBe(0);
-        expect(result.reason).toMatch(/live cursor trigger/i);
+        expect(result.reason).toMatch(/digit-0-or-1 entry signal/i);
     });
 
     it('rejects a Hybrid Over 2 trigger unless the latest sample is digit 0 or 1', () => {
@@ -44,7 +44,7 @@ describe('SEVEN 7 digit-combination engines', () => {
             symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, duration: 2, triggeredContractType: 'DIGITOVER',
         });
         expect(result.candidate).toBeNull();
-        expect(result.reason).toMatch(/digit 0 or 1/i);
+        expect(result.reason).toMatch(/digit 0-or-1/i);
     });
 
     it('builds only the fixed two-tick Over 2 proposal for Hybrid AI', () => {
