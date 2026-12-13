@@ -6,7 +6,7 @@ import './platform-redesign.scss';
 
 type Bot = { title: string; eyebrow: string; description: string; href: string; guidePath: string; accent: string; symbol: string; tier: 'VIP' | 'FREE'; botKey?: string; priceUsd: number | null; features: string[] };
 const bots: Bot[] = [
- { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'A dedicated workspace for Smart Trader tools, live market data and controlled execution.', href:'/smart-trader', guidePath:'/learn/smart-trader.html', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', priceUsd:30, features:['Dedicated trading dashboard','Live Deriv connection','Session controls'] },
+ { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'Open the Smart Trader workspace to view its existing interface and settings.', href:'/smart-trader', guidePath:'/learn/smart-trader.html', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', priceUsd:30, features:[] },
  { title:'Hybrid AI', eyebrow:'OVER 2 · PREDICTION SIGNAL 1 OR 0', description:'Hybrid AI uses a fresh prediction signal digit 1 or 0 to trigger a two-tick Over 2 contract.', href:'/smart-trader?bot=hybrid', guidePath:'/learn/hybrid-ai.html', accent:'orange', symbol:'H', tier:'FREE', botKey:'hybrid-ai', priceUsd:null, features:['Fixed Digit Over 2 strategy','Prediction signal digit 1 or 0','Two-tick background execution'] },
  { title:'Flash AI', eyebrow:'UNDER 8 · DOUBLE 9 CONFIRMATION', description:'Flash AI waits for one live digit 9, confirms with the next consecutive live 9, then requests a one-tick Under 8 contract.', href:'/even-odd', guidePath:'/learn/flash-ai.html', accent:'blue', symbol:'ϟ', tier:'FREE', botKey:'flash-ai', priceUsd:null, features:['First live 9 arms confirmation','Second consecutive live 9 triggers Under 8','Fixed stake · one open contract'] },
  { title:'SPEED BOT', eyebrow:'UNDER 7 · ONE-TICK EXECUTION', description:'Speed Bot trades a fixed Under 7 contract from a fresh qualifying live tick. No automatic switch to Over 2.', href:'/robot-bot', guidePath:'/learn/speed-bot.html', accent:'mint', symbol:'⚡', tier:'FREE', botKey:'speed-bot', priceUsd:null, features:['Fixed DIGITUNDER barrier 7','Fast one-tick execution','Live Deriv feed · duplicate-trade protection'] },
@@ -166,7 +166,7 @@ const Platform = () => {
     <span className="s7-new-sticker">NEW ✦</span>
     <BotArtwork bot={bot}/>
     <div className="s7-bot-copy"><p>{bot.eyebrow}</p><h3>{bot.title}</h3><span>{bot.description}</span></div>
-    <ul className="s7-feature-list">{bot.features.map(feature=><li key={feature}><i>✓</i>{feature}</li>)}</ul>
+    {bot.features.length>0&&<ul className="s7-feature-list">{bot.features.map(feature=><li key={feature}><i>✓</i>{feature}</li>)}</ul>}
     <div className="s7-card-actions"><button type="button" className="s7-start-button" onClick={()=>setSelectedBot(bot)}><span>Open</span><b>↗</b></button><button type="button" className="s7-video-button" onClick={()=>setBotVideoComingSoonOpen(true)}>Video</button></div>
    </article>)}</div>
   </section>

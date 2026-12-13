@@ -91,7 +91,6 @@ const MemberPortal = () => {
  {mode==='login'&&<button type="button" className="seven7-auth-secondary" onClick={()=>setMode('reset_request')}>Forgot password?</button>}
  {(mode==='verify'||mode==='login_code'||mode==='reset_confirm')&&<button className="seven7-auth-secondary" disabled={busy} onClick={()=>{setMode('login');setCode('');setMessage('Please sign in again to request a fresh security code.')}}>Back to sign in</button>}
  <p className="seven7-auth-legal">Passwords are securely hashed. Login codes expire after 10 minutes. SEVEN 7 never asks for your Deriv password or private Deriv API token.</p>
- </>
  </>}
  {message&&<div className="seven7-auth-message">{message}</div>}{error&&<div className="seven7-auth-error" role="alert">{error}</div>}
  </section><footer>SEVEN 7 · Secure member access · Trading involves risk</footer></main>;
