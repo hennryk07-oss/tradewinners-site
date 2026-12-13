@@ -17,7 +17,7 @@ const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitl
 };
 
 const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    'over2-under7': { number: '02', name: 'Hybrid AI Over 2', subtitle: 'Live entry signal digit 0 or 1', contracts: 'DIGITOVER 2', duration: '2 ticks', detail: 'A fresh live cursor digit 0 or 1 triggers only the two-tick Digit Over 2 contract. The bot validates the exact streamed quote and account risk before purchase.' },
+    'over2-under7': { number: '02', name: 'Hybrid AI Over 1 / Under 7', subtitle: 'Automatic recovery switch · 2 ticks', contracts: 'DIGITOVER 1 ↔ DIGITUNDER 7', duration: '2 ticks', detail: 'Starts with Over 1 on fresh entry digit 0. After a confirmed loss it switches to Under 7 on fresh entry digit 8; after an Under 7 win it returns to Over 1. Mode switching runs in the background and uses independent contract proposals.' },
     'over5-under5': { number: '03', name: 'Over 5 / Under 5 Automated Pro', subtitle: 'Balanced digit barrier strategy', contracts: 'DIGITOVER 5 · DIGITUNDER 5', duration: '1 tick', detail: 'Evaluates Over 5 and Under 5 independently; equality with barrier 5 is not a win for either contract.' },
     'over3-under8': { number: '04', name: 'Over 3 / Under 8 Automated Scalper', subtitle: 'One-tick digit strategy', contracts: 'DIGITOVER 3 · DIGITUNDER 8', duration: '1 tick', detail: 'Requires Deriv contract availability, fresh quotes and conservative holdout evidence before a demo entry.' },
     'even-under7': { number: '06', name: 'Even / Under 7 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITEVEN · DIGITUNDER 7', duration: '1 tick', detail: 'Compares parity and digit-under legs separately and selects only a leg that clears the proposal break-even gate.' },
@@ -98,7 +98,7 @@ export default function StrategyTerminal() {
                     session.setConnected(true);
                     session.requestAccountSync();
                 } else if (Object.prototype.hasOwnProperty.call(digitComboEngines, validId)) {
-                    const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id, true);
+                    const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id, true, selected.account_type);
                     digitComboSessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();

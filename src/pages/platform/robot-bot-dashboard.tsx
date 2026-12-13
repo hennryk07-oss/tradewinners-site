@@ -197,7 +197,8 @@ export default function RobotBotDashboard() {
  };
 
  const start=()=>{
-  if(!connected||!account){setError('Connect Deriv first.');return;}
+  if(!connected||!account||account.account_type!==mode){setError('Connect the selected '+mode.toUpperCase()+' Deriv account first.');return;}
+  if(mode==='real'&&!window.confirm('REAL ACCOUNT WARNING: this bot submits three live Under 7 contracts per trigger. The combined real stake can be lost. Confirm that you want to start on your real account.'))return;
   const amount=Number(stake);
   if(!Number.isFinite(amount)||amount<0.35){setError('Stake must be at least 0.35 per purchase.');return;}
   if(balance!==null&&amount*3>balance){setError('Total stake for the three purchases exceeds available balance.');return;}
