@@ -34,6 +34,18 @@ def test_rejects_daily_loss_limit():
     assert result.decision == RiskDecision.REJECTED
 
 
+def test_daily_trade_count_does_not_block_new_entries():
+    result = evaluate_stake(make_request(balance=100, stake=1, trades_today=500))
+    assert result.decision == RiskDecision.APPROVED
+    assert result.can_trade is True
+
+
+def test_open_trade_limit_still_blocks_concurrent_entries():
+    result = evaluate_stake(make_request(balance=100, stake=1, open_trades=1))
+    assert result.decision == RiskDecision.REJECTED
+    assert "concurrent open trades" in result.reason.lower()
+
+
 def test_rejects_stake_above_ceiling_without_resizing():
     result = evaluate_stake(make_request(balance=100, stake=6))
     assert result.decision == RiskDecision.REJECTED and result.approved_stake is None
