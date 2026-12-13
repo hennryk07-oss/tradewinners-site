@@ -44,3 +44,34 @@
 .seven-funds__transactions{padding:30px 0}
 .seven-funds__transactions .seven-funds__empty{padding:18px;border:1px dashed #dfe4ec;border-radius:12px}
 @media(max-width:720px){.seven-funds__owner-login{margin:35px auto;padding:22px}.seven-funds__account-select{min-width:0;width:100%}.seven-funds__account-strip>button{width:100%}}
+
+
+/* Keep the personal wallet readable even when the surrounding app uses a dark theme. */
+.seven-funds{
+  position:relative;
+  isolation:isolate;
+  box-sizing:border-box;
+  background:#f7faf9;
+  color:#202b3c;
+  box-shadow:0 0 0 100vmax #f7faf9;
+  clip-path:inset(0 -100vmax);
+}
+.seven-funds__nav,
+.seven-funds__transactions,
+.seven-funds__footer{border-color:#e3eae7}
+.seven-funds__nav{background:#fff}
+.seven-funds__account-strip,
+.seven-funds__connect,
+.seven-funds__security,
+.seven-funds__notice,
+.seven-funds__wallet-grid article,
+.seven-funds__action-card{background-color:#fff}
+.seven-funds__table-wrap{background:#fff}
+.seven-funds th{background:#f0f5f3;color:#526174}
+.seven-funds td{color:#263548}
+.seven-funds__empty{background:#fff;color:#536174}
+.seven-funds__owner-login{background:#fff;box-shadow:0 18px 50px #173b3012}
+.seven-funds__owner-login input:focus-visible,
+.seven-funds__account-select select:focus-visible,
+.seven-funds button:focus-visible,
+.seven-funds a:focus-visible{outline:3px solid #72d7b5;outline-offset:3px}
