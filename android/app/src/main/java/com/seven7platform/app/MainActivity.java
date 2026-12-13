@@ -125,6 +125,7 @@ public class MainActivity extends Activity {
 
  private boolean isBotWorkspaceUrl(Uri uri) {
   String path = uri.getPath() == null ? "/" : uri.getPath();
+  if (!workspaceBootstrapped && ("/".equals(path) || path.isEmpty())) return true;
   if (("/".equals(path) || path.isEmpty()) &&
       (uri.getQueryParameter("code") != null || uri.getQueryParameter("error") != null)) {
    return true;
