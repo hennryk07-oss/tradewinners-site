@@ -161,6 +161,9 @@ const SmartTrader = () => {
     const [scannerFeedCount, setScannerFeedCount] = useState(0);
     const [scannerAnalysedCount, setScannerAnalysedCount] = useState(0);
     const [scannerContractCount, setScannerContractCount] = useState(0);
+    const [scannerDigitAnalysis, setScannerDigitAnalysis] = useState<BackgroundDigitProcessorSnapshot | null>(null);
+    const [scannerAnalysisMarket, setScannerAnalysisMarket] = useState('');
+    const [scannerBlocker, setScannerBlocker] = useState('Waiting for live Deriv market data.');
     const [signal, setSignal] = useState('Waiting for market history');
     const [logs, setLogs] = useState<string[]>([]);
     const [history, setHistory] = useState<TradeRow[]>([]);
@@ -353,14 +356,20 @@ const SmartTrader = () => {
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
             const opportunity = update.opportunity;
-            if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
-
             const liveMarkets = update.markets.filter(item => item.connection === 'SUBSCRIBED');
-            const analysedMarkets = update.markets.filter(item => item.sampleCount >= 100);
+            const analysedMarkets = update.markets.filter(item => Boolean(item.digitIntelligence && item.digitIntelligence.processedSamples > 0));
             const contractMarkets = update.markets.filter(item => item.contractSupported);
             setScannerFeedCount(liveMarkets.length);
             setScannerAnalysedCount(analysedMarkets.length);
             setScannerContractCount(contractMarkets.length);
+            // Show a real per-index processor snapshot even while another trade is pending.
+            const diagnosticMarket = update.markets.find(item => item.selected) ??
+                update.markets.slice().sort((a, b) => b.sampleCount - a.sampleCount)[0];
+            setScannerAnalysisMarket(diagnosticMarket?.symbol ?? '');
+            setScannerDigitAnalysis(diagnosticMarket?.digitIntelligence ?? null);
+            const diagnosticTick = diagnosticMarket ? scanner.getSamples(diagnosticMarket.symbol).slice(-1)[0] : undefined;
+            setScannerBlocker(diagnosticMarket ? analyzeSniperTarget(diagnosticMarket, diagnosticTick).reason : 'Waiting for a live Deriv market feed.');
+            if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
 
             // Use the scanner's own selected flag so cooldown and ranking rules
             // stay centralized in VolatilityMarketScanner.
@@ -376,8 +385,8 @@ const SmartTrader = () => {
                 const stillQualified = Boolean(
                     expectedSymbol && expectedDigit !== null &&
                     selectedMarket?.symbol === expectedSymbol &&
-                    selectedMarket.lastDigit === expectedDigit &&
-                    latestExpectedTick?.digit === expectedDigit &&
+                    selectedMarket.lastDigit !== null && selectedMarket.lastDigit > expectedDigit &&
+                    latestExpectedTick !== undefined && latestExpectedTick.digit > expectedDigit &&
                     analyzeSniperTarget(expectedMarket, latestExpectedTick).approved
                 );
                 if (!stillQualified) {
@@ -391,6 +400,13 @@ const SmartTrader = () => {
                     setSniperStatus('Entry confirmation changed · scanning again; no purchase submitted');
                     setSignal('The selected market or entry digit changed, or the signal weakened. Countdown cancelled; rescanning.');
                     return;
+                }
+                if (latestExpectedTick) {
+                    // The fixed Over 3 barrier is the entry target; live digits may
+                    // move among 4–9 without invalidating the winning-set condition.
+                    setScannerCandidate(current => current && expectedSymbol
+                        ? { ...current, digit: latestExpectedTick.digit }
+                        : current);
                 }
             }
 
@@ -421,7 +437,8 @@ const SmartTrader = () => {
 
             const candidateDigit = Number(latest.digit);
             entryCountdownSymbol.current = opportunity.symbol;
-            entryCountdownDigit.current = candidateDigit;
+            // Store the fixed contract barrier, not a single tick's digit.
+            entryCountdownDigit.current = 3;
             setScannerCandidate({ symbol: opportunity.symbol, digit: candidateDigit, score: opportunity.score });
             setEntryCountdown(5);
             setScannerStatus('Qualified entry found · verifying market and digit stability');
@@ -452,8 +469,8 @@ const SmartTrader = () => {
                 const finalSelectedMarket = finalSnapshot.find(item => item.selected);
                 const finalTarget = analyzeSniperTarget(finalMarket, finalTick);
                 if (!finalTick || !finalMarket || finalSelectedMarket?.symbol !== confirmedSymbol ||
-                    finalTick.digit !== confirmedDigit || finalMarket.lastDigit !== confirmedDigit ||
-                    !finalTarget.approved) {
+                    finalTick.digit <= confirmedDigit || finalMarket.lastDigit === null ||
+                    finalMarket.lastDigit <= confirmedDigit || !finalTarget.approved) {
                     setScannerCandidate(null);
                     setScannerStatus('Entry changed or failed final validation · rescanning all 13 indices');
                     setSniperStatus('Five-second check rejected the changed or weak entry · no purchase submitted');
@@ -1289,7 +1306,10 @@ const SmartTrader = () => {
         setScannerFeedCount(0);
         setScannerAnalysedCount(0);
         setScannerContractCount(0);
-        setScannerStatus(speedBotMode ? 'Speed AI active' : 'Starting the 13-index AI market scanner…');
+        setScannerDigitAnalysis(null);
+        setScannerAnalysisMarket('');
+        setScannerBlocker('Waiting for live Deriv market data.');
+        setScannerStatus(speedBotMode ? 'Speed AI active' : 'Starting live 13-index feeds and digit processors…');
         if (speedBotMode) {
             setSpeedAiVisible(true);
             setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…');
@@ -1381,8 +1401,13 @@ const SmartTrader = () => {
                 <div className='smart-trader__ai-scanner-copy'>
                     <strong>SEVEN 7 · AI MARKET SCANNER</strong>
                     <span>{scannerStatus}</span>
-                    <small>Live feeds {scannerFeedCount}/13 · AI analysed {scannerAnalysedCount}/13 · Over 3 contracts verified {scannerContractCount}/13</small>
-                    {scannerCandidate && <small>Candidate: {scannerCandidate.symbol} · entry digit {scannerCandidate.digit} · score {scannerCandidate.score}</small>}
+                    <small>1. Live Deriv feeds {scannerFeedCount}/13 → 2. Digit recognition and processing {scannerAnalysedCount}/13 → 3. Over 3 contract verification {scannerContractCount}/13</small>
+                    <small>Digit processor {scannerAnalysisMarket || 'waiting'}: {scannerDigitAnalysis ? `${scannerDigitAnalysis.processedSamples} valid ticks · ${scannerDigitAnalysis.discardedSamples} discarded · ${(scannerDigitAnalysis.digitRecognition.integrity * 100).toFixed(1)}% integrity` : 'waiting for verified live/history ticks'}</small>
+                    {scannerDigitAnalysis && <small>Repetition analysis: latest run {scannerDigitAnalysis.repetitionPatterns.latestRun} · longest run {scannerDigitAnalysis.repetitionPatterns.longestRun} · repeated pairs {scannerDigitAnalysis.repetitionPatterns.repeatedPairs} · repeated triples {scannerDigitAnalysis.repetitionPatterns.repeatedTriples}</small>}
+                    {scannerDigitAnalysis && <small>Digit picker (observed history only): {scannerDigitAnalysis.digitPickerRanking.slice(0, 3).map(item => `${item.digit} (${(item.observedRate * 100).toFixed(1)}%)`).join(' · ')} · walk-forward hit rate {scannerDigitAnalysis.targetSelection.walkForward.hitRate === null ? 'warming up' : `${(scannerDigitAnalysis.targetSelection.walkForward.hitRate * 100).toFixed(1)}%`}</small>}
+                    <small>Current execution blocker: {scannerBlocker}</small>
+                    {scannerDigitAnalysis && <small>4. AI evidence review: {scannerDigitAnalysis.processedSamples >= 100 ? 'historical frequency and walk-forward evidence available · not a guaranteed next-digit prediction' : 'warming up from real observations'} → 5. execution eligibility: waits for a fresh Over 3 / 2-tick opportunity and independent Deriv/Python checks</small>}
+                    {scannerCandidate && <small>Candidate: {scannerCandidate.symbol} · current qualifying digit {scannerCandidate.digit} · score {scannerCandidate.score}</small>}
                     {entryCountdown !== null && <b className='smart-trader__ai-countdown'>RECHECKING ENTRY · {entryCountdown}s</b>}
                 </div>
             </section>}
