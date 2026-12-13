@@ -133,7 +133,7 @@ function App() {
             const allowedBotRoutes = new Set([
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
                 '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
-                '/classic-bot', '/sniper-digit-match',
+                '/classic-bot', '/sniper-digit-match', '/funds',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
                 ? (smartTraderReturnTo && allowedBotRoutes.has(smartTraderReturnTo) ? smartTraderReturnTo : '/smart-trader')
