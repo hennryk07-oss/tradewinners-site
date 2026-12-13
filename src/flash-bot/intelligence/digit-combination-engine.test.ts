@@ -35,15 +35,26 @@ describe('SEVEN 7 digit-combination engines', () => {
         expect(result.reason).toMatch(/live cursor trigger/i);
     });
 
-    it('rejects a cursor-triggered Under 7 evaluation unless the latest sample is a fresh digit 9', () => {
+    it('accepts digit 8 as a fresh Hybrid Under 7 cursor trigger', () => {
         const under = DIGIT_COMBO_LEGS['over2-under7'][1];
         const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 8, quote: 100.08, epoch: now }], {
             DIGITUNDER: proposal(under),
         }, {
             symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, triggeredContractType: 'DIGITUNDER',
         });
+        expect(result.candidate?.leg).toMatchObject({ contractType: 'DIGITUNDER', barrier: '7' });
+        expect(result.reason).toMatch(/live cursor trigger/i);
+    });
+
+    it('rejects a cursor-triggered Under 7 evaluation for digits outside 8 or 9', () => {
+        const under = DIGIT_COMBO_LEGS['over2-under7'][1];
+        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 7, quote: 100.07, epoch: now }], {
+            DIGITUNDER: proposal(under),
+        }, {
+            symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, triggeredContractType: 'DIGITUNDER',
+        });
         expect(result.candidate).toBeNull();
-        expect(result.reason).toMatch(/digit 9/i);
+        expect(result.reason).toMatch(/digit 8 or 9/i);
     });
 
     it('builds a two-tick proposal when the Hybrid Under 7 trigger explicitly requests it', () => {
