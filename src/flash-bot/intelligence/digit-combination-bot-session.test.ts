@@ -60,7 +60,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.stop();
     });
 
-    it('requests only Under 7 on a fresh live digit 9 without waiting for the 100-tick holdout', () => {
+    it.each([8, 9])('requests only Under 7 on a fresh live digit %i without waiting for the 100-tick holdout', digit => {
         const { session, sent } = setup(true, 'over2-under7');
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
@@ -77,7 +77,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
                 { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
-            tick: { symbol: 'R_10', quote: 100.09, epoch: now, pip_size: 2 } });
+            tick: { symbol: 'R_10', quote: Number((100 + digit / 100).toFixed(2)), epoch: now, pip_size: 2 } });
         const requests = sent.filter(item => item.proposal === 1);
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({
@@ -92,6 +92,25 @@ describe('SEVEN 7 digit-combination demo session', () => {
         const buy = sent.find(item => item.buy);
         expect(buy).toBeDefined();
         expect(buy?.buy).toBe('under7-fresh-proposal');
+        session.stop();
+    });
+
+    it('does not request a proposal when the live cursor touches digit 7', () => {
+        const { session, sent } = setup(true, 'over2-under7');
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', config).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols);
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for);
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [{ contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' }] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
+            tick: { symbol: 'R_10', quote: 100.07, epoch: now, pip_size: 2 } });
+        expect(sent.some(item => item.proposal === 1 || item.buy)).toBe(false);
         session.stop();
     });
 
