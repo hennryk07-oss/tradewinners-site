@@ -72,3 +72,11 @@
 
 .seven-spin__live-status{width:min(92vw,430px);margin:-4px auto 4px;text-align:center;font-size:13px;font-weight:850;letter-spacing:.06em;color:#47718b;min-height:20px}.seven-spin__live-status.is-searching{color:#0284c7;animation:seven-spin-search-pulse 1.1s ease-in-out infinite alternate}@keyframes seven-spin-search-pulse{from{opacity:.58}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.seven-spin__live-status.is-searching{animation:none}}
+
+/* Live Deriv wheel: digits are driven by the selected market's tick stream. */
+.seven-spin__digit{font-family:"Arial Black",Inter,system-ui,sans-serif;font-style:italic;font-weight:950;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.seven-spin__digit.is-live-digit{z-index:1;outline:4px solid #f59e0b;outline-offset:3px;transform:scale(1.14);box-shadow:0 0 0 7px #fbbf2444,0 0 24px #f59e0bcc}
+.seven-spin__center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.seven-spin__live-digit-value{display:block;font-family:"Arial Black",Inter,system-ui,sans-serif;font-size:38px;line-height:1;font-style:italic;font-weight:950;font-variant-numeric:tabular-nums;letter-spacing:-.06em}
+.seven-spin__center span{font-size:10px;letter-spacing:.13em}
+.seven-spin__live-status{font-variant-numeric:tabular-nums}

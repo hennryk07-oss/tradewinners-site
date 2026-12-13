@@ -46,6 +46,7 @@ export default function SpinBot() {
   const [isSpinning, setIsSpinning] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [wheelRotation, setWheelRotation] = useState(0);
+  const [liveTick, setLiveTick] = useState<{ digit: number; quote: string } | null>(null);
   const [result, setResult] = useState<{ digit: number | null; won: boolean; pnl: number } | null>(null);
   const [sessionNet, setSessionNet] = useState(() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + settings.accountMode)) || 0; } catch { return 0; } });
   const sessionNetRef = useRef(sessionNet);
@@ -135,6 +136,8 @@ export default function SpinBot() {
         setStatus('Checking balance and open contracts…');
         ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: ++requestIdRef.current }));
         ws.send(JSON.stringify({ portfolio: 1, req_id: ++requestIdRef.current }));
+        // Keep the wheel synchronized with the selected market's real Deriv tick stream.
+        ws.send(JSON.stringify({ ticks: settingsRef.current.market, subscribe: 1, req_id: ++requestIdRef.current }));
       };
       ws.onmessage = event => {
         if (socketRef.current !== ws) return;
@@ -161,18 +164,19 @@ export default function SpinBot() {
           tradeTimeoutRef.current = null;
           return;
         }
-        if (message.msg_type === 'tick' && stageRef.current === 'search' && autoRunRef.current) {
+        if (message.msg_type === 'tick') {
           if (message.subscription?.id) searchSubscriptionRef.current = String(message.subscription.id);
           const tick = message.tick;
           const actualDigit = lastDigit(tick?.quote, tick?.pip_size);
-          const triggerDigit = Number(settingsRef.current.entryDigit);
-          if (actualDigit !== null && actualDigit === triggerDigit) {
-            if (message.subscription?.id) ws.send(JSON.stringify({ forget: message.subscription.id }));
-            searchSubscriptionRef.current = null;
-            stageRef.current = 'idle';
-            setIsSearching(false);
-            setStatus(`Entry digit ${actualDigit} confirmed on live Deriv tick · placing trade`);
-            spinRef.current?.();
+          if (actualDigit !== null) setLiveTick({ digit: actualDigit, quote: String(tick.quote) });
+          if (stageRef.current === 'search' && autoRunRef.current) {
+            const triggerDigit = Number(settingsRef.current.entryDigit);
+            if (actualDigit !== null && actualDigit === triggerDigit) {
+              stageRef.current = 'idle';
+              setIsSearching(false);
+              setStatus(`Entry digit ${actualDigit} confirmed on live Deriv tick · placing trade`);
+              spinRef.current?.();
+            }
           }
         }
         if (message.msg_type === 'balance') {
@@ -393,6 +397,12 @@ export default function SpinBot() {
 
   const updateSetting = <K extends keyof SpinSettings,>(key: K, value: SpinSettings[K]) => {
     setSettings(current => ({ ...current, [key]: value }));
+    if (key === 'market' && socketRef.current?.readyState === WebSocket.OPEN) {
+      if (searchSubscriptionRef.current) socketRef.current.send(JSON.stringify({ forget: searchSubscriptionRef.current }));
+      searchSubscriptionRef.current = null;
+      setLiveTick(null);
+      socketRef.current.send(JSON.stringify({ ticks: String(value), subscribe: 1, req_id: ++requestIdRef.current }));
+    }
     if (key === 'stake' || (key === 'martingale' && value === false)) {
       martingaleLossesRef.current = 0;
       setMartingaleLosses(0);
@@ -460,7 +470,7 @@ export default function SpinBot() {
     autoRunRef.current = true;
     stageRef.current = 'search';
     setError(''); setResult(null); setIsSearching(true); setStatus(`SEARCHING… waiting for live Deriv digit ${settingsRef.current.entryDigit}`);
-    socketRef.current.send(JSON.stringify({ ticks: settingsRef.current.market, subscribe: 1, req_id: ++requestIdRef.current }));
+    // The live Deriv tick subscription is already active; wait on that same stream.
   };
   startSearchRef.current = startSearch;
 
@@ -485,14 +495,15 @@ export default function SpinBot() {
         <div className="seven-spin__pointer" aria-hidden="true" />
         <div className={`seven-spin__wheel ${wheelFast ? 'is-spinning' : ''}`} style={{ transform: `rotate(${wheelRotation}deg)` }}>
           {Array.from({ length: 10 }, (_, digit) => (
-            <span key={digit} className={`seven-spin__digit ${settings.prediction ? (targetDigits.has(digit) ? 'is-target' : 'is-other') : ''}`} style={{ transform: `rotate(${digit * 36}deg) translateY(-132px) rotate(-${digit * 36}deg)` }}>{digit}</span>
+            <span key={digit} className={`seven-spin__digit ${settings.prediction ? (targetDigits.has(digit) ? 'is-target' : 'is-other') : ''} ${liveTick?.digit === digit ? 'is-live-digit' : ''}`} style={{ transform: `rotate(${digit * 36}deg) translateY(-132px) rotate(-${digit * 36}deg)` }}>{digit}</span>
           ))}
         </div>
         <button className={`seven-spin__center ${result ? (result.won ? 'is-win' : 'is-loss') : ''}`} type="button" onClick={startSearch} disabled={isSpinning || isSearching || connecting} aria-label="Start live digit search">
+          <strong className="seven-spin__live-digit-value">{liveTick ? liveTick.digit : '—'}</strong>
           <span>{isSearching ? 'SEARCHING…' : isSpinning ? 'SPINNING' : result ? (result.won ? 'WIN 🏆' : 'LOSS') : 'START'}</span>
         </button>
       </div>
-      <p className={`seven-spin__live-status ${isSearching ? 'is-searching' : ''}`} aria-live="polite">{isSearching ? `SEARCHING… waiting for Deriv digit ${settings.entryDigit}` : status}</p>
+      <p className={`seven-spin__live-status ${isSearching ? 'is-searching' : ''}`} aria-live="polite">{liveTick ? `LIVE DERIV · ${settings.market} · quote ${liveTick.quote} · last digit ${liveTick.digit}` : 'Waiting for live Deriv ticks…'}{isSearching ? ` · waiting for entry digit ${settings.entryDigit}` : ''}</p>
       {result && (
         <section className={`seven-spin__result-dashboard ${result.won ? 'is-win' : 'is-loss'}`} aria-live="polite" aria-atomic="true">
           <div className="seven-spin__result-heading">
