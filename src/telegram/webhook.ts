@@ -151,7 +151,7 @@ async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: num
     body: JSON.stringify({
      access_token: credentials.access_token, account_id: credentials.account_id,
      symbol: market, contract_type: "DIGITUNDER", stake,
-     duration: 1, duration_unit: "t", barrier: 7,
+     duration: 2, duration_unit: "t", barrier: 7,
      d1_trades_today: d1Risk.trades_today,
      d1_open_trades: d1Risk.open_trades,
      d1_realized_daily_loss: d1Risk.realized_daily_loss,
@@ -175,7 +175,7 @@ async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: num
   const proposal = result.proposal && typeof result.proposal === "object" ? result.proposal as Record<string, unknown> : {};
   const risk = result.risk && typeof result.risk === "object" ? result.risk as Record<string, unknown> : {};
   await telegramCall(token, "sendMessage", { chat_id: chatId, text:
-   `DEMO connection preflight passed.\nBot: Hybrid AI\nStrategy check: Over 2 (barrier 2), 2 ticks; prediction signal digit 1 or 0. Automated Telegram trading is not enabled by this preflight.\nAccount: ${credentials.account_id} (DEMO, ${credentials.currency})\nMarket: ${market}\nStake: ${stake.toFixed(2)} USD\nProposal price: ${typeof proposal.ask_price === "number" ? proposal.ask_price : "not returned"}\nRisk decision: ${typeof risk.decision === "string" ? risk.decision : "not returned"}\n\nThis is a connection and risk preflight only. It does NOT buy a contract or start automated trading.`
+   `DEMO connection preflight passed.\nBot: Hybrid AI\nStrategy check: Under 7 (barrier 7), 2 ticks; live entry digit 8 or 9. Automated Telegram trading is not enabled by this preflight.\nAccount: ${credentials.account_id} (DEMO, ${credentials.currency})\nMarket: ${market}\nStake: ${stake.toFixed(2)} USD\nProposal price: ${typeof proposal.ask_price === "number" ? proposal.ask_price : "not returned"}\nRisk decision: ${typeof risk.decision === "string" ? risk.decision : "not returned"}\n\nThis is a connection and risk preflight only. It does NOT buy a contract or start automated trading.`
   });
  } catch {
   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "DEMO preflight could not reach the Python trading engine. No trade was placed; retry after the engine connection is restored." });

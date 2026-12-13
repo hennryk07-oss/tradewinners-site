@@ -5,13 +5,15 @@ const tick = (digit: number, epoch = 1000) => ({ digit, epoch, quote: 123.45 });
 describe('Telegram strategy adapters', () => {
   const safe = { hasOpenContract: false };
 
-  test('Hybrid AI only signals two-tick Over 2 after a fresh digit 1 or 0', () => {
-    for (const digit of [1, 0]) {
+  test('Hybrid AI signals two-tick Under 7 after a fresh digit 8 or 9', () => {
+    for (const digit of [8, 9]) {
       expect(evaluateTelegramStrategy('hybrid-ai', tick(digit), 1000, safe)).toMatchObject({
-        status: 'signal', contractType: 'DIGITOVER', barrier: 2, duration: 2, triggerDigit: digit,
+        status: 'signal', contractType: 'DIGITUNDER', barrier: 7, duration: 2, triggerDigit: digit,
       });
     }
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(8), 1000, safe).status).toBe('wait');
+    for (const digit of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      expect(evaluateTelegramStrategy('hybrid-ai', tick(digit), 1000, safe).status).toBe('wait');
+    }
   });
 
   test('Flash AI only signals Over 2 after digit 1 or 0', () => {
@@ -31,10 +33,10 @@ describe('Telegram strategy adapters', () => {
   });
 
   test('never signals on stale, duplicate, invalid, or open-contract ticks', () => {
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(1, 990), 1000, safe).status).toBe('wait');
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(0), 1000, { ...safe, lastExecutedEpoch: 1000 }).status).toBe('wait');
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(1), 1000, { hasOpenContract: true }).status).toBe('wait');
-    expect(evaluateTelegramStrategy('hybrid-ai', { ...tick(1), digit: 10 }, 1000, safe).status).toBe('wait');
+    expect(evaluateTelegramStrategy('hybrid-ai', tick(8, 990), 1000, safe).status).toBe('wait');
+    expect(evaluateTelegramStrategy('hybrid-ai', tick(8), 1000, { ...safe, lastExecutedEpoch: 1000 }).status).toBe('wait');
+    expect(evaluateTelegramStrategy('hybrid-ai', tick(8), 1000, { hasOpenContract: true }).status).toBe('wait');
+    expect(evaluateTelegramStrategy('hybrid-ai', { ...tick(8), digit: 10 }, 1000, safe).status).toBe('wait');
   });
 
   test('Spin Bot stays manual and unknown bot engines fail closed', () => {
