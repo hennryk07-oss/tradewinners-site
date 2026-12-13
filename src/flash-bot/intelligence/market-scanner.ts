@@ -2,6 +2,7 @@ import type { TickSample } from '../engine';
 // Entry eligibility is intentionally limited to digits 3–9 and a favourable market regime.
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
+import { parseTickDuration } from './strategy-market-availability';
 
 export type MarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
 export type HistoryStatus = 'NOT_REQUESTED' | 'PENDING' | 'LOADED' | 'FAILED' | 'TIMED_OUT';
@@ -316,11 +317,15 @@ export class VolatilityMarketScanner {
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
       // contracts_for.barriers is a numeric barrier-count, not a list of
-      // barrier values. Verify contract type here; the exact barrier=2 is
-      // checked against the echoed proposal request before purchase.
-      const supported = availableContracts(data).some(item =>
-        item?.contract_type === 'DIGITOVER' && (!item.underlying_symbol || item.underlying_symbol === contractSymbol)
-      );
+      // barrier values. Verify DIGITOVER and the requested tick-duration range
+      // here; the exact barrier=3 and duration=2 are rechecked on the proposal echo.
+      const supported = availableContracts(data).some(item => {
+        if (item?.contract_type !== 'DIGITOVER' || (item.underlying_symbol && item.underlying_symbol !== contractSymbol)) return false;
+        const minTicks = parseTickDuration(item.min_contract_duration);
+        const maxTicks = parseTickDuration(item.max_contract_duration);
+        return minTicks !== null && maxTicks !== null &&
+          minTicks <= this.requiredDuration && this.requiredDuration <= maxTicks;
+      });
       market.contractSupported = supported;
       if (!supported) {
         market.connection = 'UNAVAILABLE';
