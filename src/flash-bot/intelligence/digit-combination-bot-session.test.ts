@@ -60,7 +60,8 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.stop();
     });
 
-    it.each([0, 1])('requests only Over 2 on a fresh live digit %i without waiting for the 100-tick holdout', digit => {
+    it('requests only Over 1 on a fresh live digit 0 without waiting for the 100-tick holdout', () => {
+        const digit = 0;
         const { session, sent } = setup(true, 'over2-under7', 'VRTC-HYBRID-ENTRY-' + digit);
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
@@ -80,21 +81,21 @@ describe('SEVEN 7 digit-combination demo session', () => {
         const requests = sent.filter(item => item.proposal === 1);
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({
-            contract_type: 'DIGITOVER', barrier: '2', duration: 2, duration_unit: 't',
+            contract_type: 'DIGITOVER', barrier: '1', duration: 2, duration_unit: 't',
         });
         expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
         session.handleMessage({
             msg_type: 'proposal', req_id: requests[0].req_id, subscription: { id: 'over2-proposal-sub' },
-            proposal: { id: 'over2-fresh-proposal', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30, duration: 2 },
-            echo_req: { contract_type: 'DIGITOVER', underlying_symbol: 'R_10', barrier: '2', duration: 2 },
+            proposal: { id: 'hybrid-over1-fresh-proposal', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30, duration: 2 },
+            echo_req: { contract_type: 'DIGITOVER', underlying_symbol: 'R_10', barrier: '1', duration: 2 },
         });
         const buy = sent.find(item => item.buy);
         expect(buy).toBeDefined();
-        expect(buy?.buy).toBe('over2-fresh-proposal');
+        expect(buy?.buy).toBe('hybrid-over1-fresh-proposal');
         session.stop();
     });
 
-    it('does not request a Hybrid proposal when the live cursor touches digit 2', () => {
+    it('does not request a Hybrid Over 1 proposal unless the live cursor is digit 0', () => {
         const { session, sent } = setup(true, 'over2-under7');
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
@@ -113,6 +114,41 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.stop();
     });
 
+    it('switches to Under 7 after an Over 1 loss and returns to Over 1 after an Under 7 win', () => {
+        jest.useFakeTimers();
+        const { session, sent } = setup(true, 'over2-under7', 'VRTC-HYBRID-SWITCH');
+        try {
+            const now = Math.floor(Date.now() / 1000);
+            session.setConnected(true);
+            session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+            session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+            expect(session.start('demo', config).started).toBe(true);
+            const discovery = sent.find(item => item.active_symbols === 'full');
+            session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id, active_symbols: [{ underlying_symbol: 'R_10', pip: 0.01 }] });
+            const availability = sent.find(item => item.contracts_for);
+            session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id, contracts_for: { available: [
+                { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+            session.handleMessage({ msg_type: 'tick', subscription: { id: 'tick-sub' }, tick: { symbol: 'R_10', quote: 100, epoch: now, pip_size: 2 } });
+            let proposal = sent.filter(item => item.proposal === 1).at(-1)!;
+            expect(proposal).toMatchObject({ contract_type: 'DIGITOVER', barrier: '1', duration: 2 });
+            session.handleMessage({ msg_type: 'proposal', req_id: proposal.req_id, subscription: { id: 'over1-sub' }, proposal: { id: 'over1-proposal', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 }, echo_req: { contract_type: 'DIGITOVER', underlying_symbol: 'R_10', barrier: '1', duration: 2 } });
+            let buy = sent.find(item => item.buy);
+            session.handleMessage({ msg_type: 'buy', req_id: buy?.req_id, buy: { contract_id: 501 } });
+            session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'contract-501' }, proposal_open_contract: { contract_id: 501, is_sold: 1, profit: -0.35, status: 'lost' } });
+            expect(session.getSnapshot().lastReason).toMatch(/Under 7.*entry digit 8/i);
+            jest.advanceTimersByTime(501);
+            session.handleMessage({ msg_type: 'tick', subscription: { id: 'tick-sub' }, tick: { symbol: 'R_10', quote: 100.08, epoch: now + 1, pip_size: 2 } });
+            proposal = sent.filter(item => item.proposal === 1).at(-1)!;
+            expect(proposal).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '7', duration: 2 });
+            session.handleMessage({ msg_type: 'proposal', req_id: proposal.req_id, subscription: { id: 'under7-sub' }, proposal: { id: 'under7-proposal', ask_price: 0.35, payout: 0.7, spot_time: now + 1, valid_to: now + 30 }, echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: 'R_10', barrier: '7', duration: 2 } });
+            buy = sent.filter(item => item.buy).at(-1)!;
+            session.handleMessage({ msg_type: 'buy', req_id: buy.req_id, buy: { contract_id: 502 } });
+            session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'contract-502' }, proposal_open_contract: { contract_id: 502, is_sold: 1, profit: 0.35, status: 'won' } });
+            expect(session.getSnapshot().lastReason).toMatch(/Over 1.*entry digit 0/i);
+        } finally { session.stop(); jest.useRealTimers(); }
+    });
     it('requires a connected account and a reconciled empty portfolio before scanning', () => {
         const { session, sent } = setup();
         session.setConnected(true);
@@ -168,7 +204,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         },
     );
     it.each([
-        ['over2-under7', 1],
+        ['over2-under7', 0],
         ['over5-under5', 9],
         ['over3-under8', 9],
         ['even-under7', 0],
