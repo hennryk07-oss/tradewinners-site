@@ -113,7 +113,8 @@ export function buildDigitComboProposalRequests(
 /**
  * By default, compares strategy legs using a chronological, untouched final
  * 20% holdout and the streamed proposal payout. Hybrid uses a fresh live
- * entry signal digit 0 or 1 to request only its fixed two-tick Over 2 leg.
+ * entry digit 0 to request Over 1; after a confirmed loss it switches to
+ * entry digit 8 for Under 7. Both contracts use two ticks.
  * The trigger still requires an exact fresh streamed quote. This evaluator never buys.
  */
 export function evaluateDigitComboStrategy(
