@@ -446,10 +446,13 @@ export class DigitComboBotSession {
     private reject(reason: string): { started: false; reason: string } { this.reason = reason; this.publish(); return { started: false, reason }; }
     private dayKey(): string { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }
     private storageKey(): string { return 'seven7-digit-combo-risk:' + this.selectedAccountType + ':' + this.accountId + ':' + this.strategyId; }
+    private legacyStorageKey(): string { return 'seven7-digit-combo-risk:' + this.accountId + ':' + this.strategyId; }
     private restoreRisk(): void {
         this.riskDay = this.dayKey();
         try {
-            const raw = sessionStorage.getItem(this.storageKey());
+            // Legacy counters were not account-type scoped. Reuse them conservatively
+            // for either mode rather than silently resetting a prior loss lock.
+            const raw = sessionStorage.getItem(this.storageKey()) || sessionStorage.getItem(this.legacyStorageKey());
             const saved = raw ? JSON.parse(raw) : null;
             if (saved?.day === this.dayKey() && Array.isArray(saved.results)) {
                 this.dailyResults = saved.results.map(Number).filter(Number.isFinite);
