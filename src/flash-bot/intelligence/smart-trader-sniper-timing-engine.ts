@@ -23,7 +23,10 @@ export class SmartTraderSniperTimingEngine {
 
   arm(signal: SmartTraderSniperSignal): boolean {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
-        !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||\n        (signal.contractType === 'DIGITOVER' && (signal.barrier !== 3 || signal.digit <= 3)) ||\n        (signal.contractType === 'DIGITUNDER' && (signal.barrier !== 4 || signal.digit >= 4)) ||
+        !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||
+        (signal.contractType === 'DIGITOVER' && (signal.barrier !== 3 || signal.digit <= 3)) ||
+        (signal.contractType === 'DIGITUNDER' && (signal.barrier !== 4 || signal.digit >= 4)) ||
+        (!signal.contractType && signal.digit <= 3) ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
       this.signal = null;
@@ -51,7 +54,9 @@ export class SmartTraderSniperTimingEngine {
       ({ accepted: false, reason, proposalLatencyMs, signalAgeMs });
     const signal = this.signal;
     if (!signal) return reject('No frozen Smart Trader directional signal is active.');
-    if (input.symbol !== signal.symbol || input.latestDigit !== signal.digit || input.latestEpoch !== signal.epoch ||\n        (input.contractType !== undefined && signal.contractType !== undefined && input.contractType !== signal.contractType) ||\n        (input.barrier !== undefined && signal.barrier !== undefined && input.barrier !== signal.barrier)) {
+    if (input.symbol !== signal.symbol || input.latestDigit !== signal.digit || input.latestEpoch !== signal.epoch ||
+        (input.contractType !== undefined && signal.contractType !== undefined && input.contractType !== signal.contractType) ||
+        (input.barrier !== undefined && signal.barrier !== undefined && input.barrier !== signal.barrier)) {
       return reject('The live tick changed before the proposal arrived.');
     }
     if (!Number.isFinite(proposalLatencyMs) || proposalLatencyMs < 0 ||
