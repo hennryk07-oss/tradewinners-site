@@ -38,9 +38,43 @@ const MemberPortal = () => {
  const signOut = () => run(async()=>{await request('/api/seven7/logout',{});setMember(null);setMode('login');setPassword('');setCode('');setMessage('You are signed out.')});
  return <main className="seven7-auth-page"><header><Link to="/" className="seven7-auth-brand">SEVEN <b>7</b></Link><Link to="/" className="seven7-auth-back">Back to platform</Link></header><section className="seven7-auth-card">
  <div className="seven7-auth-kicker">SEVEN 7 · MEMBER ACCESS</div>
- {member ? <><h1>Welcome, {member.full_name || member.email}</h1><p className="seven7-auth-sub">{member.email}</p><div className="seven7-member-status"><span>Membership status</span><strong>{member.membership_status.replace('_',' ')}</strong></div>
- {member.role==='admin'?<p>Administrator access is active. <Link to="/admin">Open the private admin dashboard</Link>.</p>:<><section className="seven7-member-dashboard"><h2>Your trading history</h2><p>Joined: {dashboard?.joined_at ? new Date(dashboard.joined_at).toLocaleDateString() : '—'} · Last seen: {dashboard?.last_seen_at ? new Date(dashboard.last_seen_at).toLocaleString() : '—'}</p><div className="seven7-member-metrics"><div><small>Lifetime net P/L</small><strong>{Number(dashboard?.lifetime?.net_profit||0).toFixed(2)} USD</strong></div><div><small>Wins 🏆</small><strong>{dashboard?.lifetime?.wins||0}</strong></div><div><small>Losses</small><strong>{dashboard?.lifetime?.losses||0}</strong></div><div><small>Settled trades</small><strong>{dashboard?.lifetime?.settled_trades||0}</strong></div></div><h3>Daily · last 7 days</h3>{(dashboard?.daily||[]).map((r:any)=><p key={r.period}>{r.period} · 🏆 {r.wins} wins · {r.losses} losses · {Number(r.net_profit).toFixed(2)} USD</p>)}<h3>Weekly · last 8 weeks</h3>{(dashboard?.weekly||[]).map((r:any)=><p key={r.period}>{r.period} · 🏆 {r.wins} wins · {r.losses} losses · {Number(r.net_profit).toFixed(2)} USD</p>)}<small>{dashboard?.performance_source}</small></section>{member.membership_status==='active'?<button onClick={()=>navigate('/')}>Choose a bot</button>:<><h2>$20 USD · Premium membership</h2><p>After your $20 payment is made using the administrator's official instructions, submit a review request. Access is granted only after manual approval.</p><p className="seven7-auth-legal">SEVEN 7 WhatsApp contact and payment instructions have not yet been configured. Wait for official instructions and do not send money to unverified numbers.</p><button disabled={busy||member.membership_status==='payment_review'} onClick={submitPayment}>{busy?'Please wait…':member.membership_status==='payment_review'?'Awaiting manual approval' :'I have contacted the admin'}</button></>}</>}
- <button className="seven7-auth-secondary" disabled={busy} onClick={signOut}>Sign out</button></> : <>
+ {member ? (
+  <>
+   <h1>Welcome, {member.full_name || member.email}</h1>
+   <p className="seven7-auth-sub">{member.email}</p>
+   <div className="seven7-member-status"><span>Membership status</span><strong>{member.membership_status.replace('_',' ')}</strong></div>
+   {member.role === 'admin' ? (
+    <p>Administrator access is active. <Link to="/admin">Open the private admin dashboard</Link>.</p>
+   ) : (
+    <>
+     <section className="seven7-member-dashboard">
+      <h2>Your trading history</h2>
+      <p>Joined: {dashboard?.joined_at ? new Date(dashboard.joined_at).toLocaleDateString() : '—'} · Last seen: {dashboard?.last_seen_at ? new Date(dashboard.last_seen_at).toLocaleString() : '—'}</p>
+      <div className="seven7-member-metrics">
+       <div><small>Lifetime net P/L</small><strong>{Number(dashboard?.lifetime?.net_profit || 0).toFixed(2)} USD</strong></div>
+       <div><small>Wins 🏆</small><strong>{dashboard?.lifetime?.wins || 0}</strong></div>
+       <div><small>Losses</small><strong>{dashboard?.lifetime?.losses || 0}</strong></div>
+       <div><small>Settled trades</small><strong>{dashboard?.lifetime?.settled_trades || 0}</strong></div>
+      </div>
+      <h3>Daily · last 7 days</h3>
+      {(dashboard?.daily || []).map((r:any)=><p key={r.period}>{r.period} · 🏆 {r.wins} wins · {r.losses} losses · {Number(r.net_profit).toFixed(2)} USD</p>)}
+      <h3>Weekly · last 8 weeks</h3>
+      {(dashboard?.weekly || []).map((r:any)=><p key={r.period}>{r.period} · 🏆 {r.wins} wins · {r.losses} losses · {Number(r.net_profit).toFixed(2)} USD</p>)}
+      <small>{dashboard?.performance_source}</small>
+     </section>
+     {member.membership_status === 'active' ? <button onClick={()=>navigate('/')}>Choose a bot</button> : (
+      <>
+       <h2>$20 USD · Premium membership</h2>
+       <p>After your $20 payment is made using the administrator's official instructions, submit a review request. Access is granted only after manual approval.</p>
+       <p className="seven7-auth-legal">SEVEN 7 WhatsApp contact and payment instructions have not yet been configured. Wait for official instructions and do not send money to unverified numbers.</p>
+       <button disabled={busy || member.membership_status === 'payment_review'} onClick={submitPayment}>{busy ? 'Please wait…' : member.membership_status === 'payment_review' ? 'Awaiting manual approval' : 'I have contacted the admin'}</button>
+      </>
+     )}
+    </>
+   )}
+   <button className="seven7-auth-secondary" disabled={busy} onClick={signOut}>Sign out</button>
+  </>
+ ) : (
  <h1>{mode==='verify'?'Verify your email':mode==='register'?'Create your account':mode==='login_code'?'Enter your security code':mode==='reset_request'?'Forgot password':mode==='reset_confirm'?'Set a new password':'Sign in'}</h1>
  <p className="seven7-auth-sub">{mode==='verify'?'Confirm your email address with the code sent to your inbox.':mode==='register'?'Create your secure SEVEN 7 profile. All required fields must be completed.':mode==='login_code'?'For your protection, enter the six-digit one-time code sent after your password was accepted.':mode==='reset_request'?'Enter your account email to receive a secure reset code.':mode==='reset_confirm'?'Enter the reset code and choose a new strong password.':'Sign in with your email and password. A separate email security code is required.'}</p>
  {mode!=='verify'&&mode!=='login_code'&&mode!=='reset_confirm'&&<div className="seven7-auth-switch"><button className={mode==='login'?'is-active':''} onClick={()=>setMode('login')}>Sign in</button><button className={mode==='register'?'is-active':''} onClick={()=>setMode('register')}>Register</button></div>}
