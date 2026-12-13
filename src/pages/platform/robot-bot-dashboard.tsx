@@ -165,7 +165,7 @@ export default function RobotBotDashboard() {
   setStatus('Digit 9 confirmed. Submitting three Under 7 purchases from this tick.');
   const started=performance.now();
   try{
-   const response=await fetch('/api/speed-bot/burst/'+selected.account_type,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account_id:selected.account_id,symbol:symbolRef.current,stake:unitStake,quantity:3,idempotency_prefix:prefix,signal_prefix:prefix+'_signal'})});
+   const response=await fetch('/api/robot-bot/burst/'+selected.account_type,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify({account_id:selected.account_id,symbol:symbolRef.current,stake:unitStake,quantity:3,idempotency_prefix:prefix,signal_prefix:prefix+'_signal'})});
    const raw=await response.text();
    let body:any;
    try{body=JSON.parse(raw);}catch{throw new Error('Execution service returned an invalid response ('+response.status+').');}
@@ -206,7 +206,7 @@ export default function RobotBotDashboard() {
   runningRef.current=true;
   setRunning(true);
   setError('');
-  setStatus('Speed Bot is armed. Waiting for exact final digit 9.');
+  setStatus('Robot Bot is armed. Waiting for exact final digit 9.');
  };
  const stop=()=>{
   runningRef.current=false;
