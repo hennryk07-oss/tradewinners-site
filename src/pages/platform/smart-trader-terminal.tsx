@@ -80,6 +80,7 @@ const SmartTrader = () => {
     const [ownerAccess, setOwnerAccess] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const portfolioPollTimer = useRef<number | null>(null);
+    const heartbeatTimer = useRef<number | null>(null);
     const reconnectTimer = useRef<number | null>(null);
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
@@ -87,6 +88,8 @@ const SmartTrader = () => {
     const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
+    const buyRequestStartedAt = useRef(0);
+    const proposalLatencyMs = useRef<number | null>(null);
     const integrityGuard = useRef(new TradeIntegrityGuard());
     const running = useRef(false);
     const pendingProposal = useRef(false);
@@ -244,6 +247,42 @@ const SmartTrader = () => {
         }).catch(() => undefined);
     }, [speedBotMode]);
 
+    const reconcileSelectedAccount = useCallback(async () => {
+        const auth = getAuthInfo();
+        const selected = accountRef.current;
+        if (!auth?.access_token || !selected) {
+            log('Broker reconciliation skipped: selected Deriv authorization is unavailable.');
+            return;
+        }
+        const eventId = 'st_reconcile_' + selected.account_type + '_' + Date.now().toString(36);
+        recordTradingEvent('reconciliation_started', eventId, {
+            account_type: selected.account_type,
+            reason: 'execution_outcome_not_confirmed',
+            started_at: new Date().toISOString(),
+        });
+        try {
+            const response = await fetch('/api/smart-trader/python-reconciliation/' + selected.account_type, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
+                body: JSON.stringify({ account_id: selected.account_id }),
+            });
+            const result = await response.json().catch(() => ({})) as Record<string, unknown>;
+            const complete = response.ok && result.snapshot_saved === true && result.profit_table_complete === true;
+            recordTradingEvent('reconciliation_completed', eventId + '_result', {
+                account_type: selected.account_type,
+                snapshot_saved: result.snapshot_saved === true,
+                profit_table_complete: result.profit_table_complete === true,
+                profit_table_records: Number(result.profit_table_records) || 0,
+                completed_at: new Date().toISOString(),
+            });
+            log(complete
+                ? 'Read-only Deriv reconciliation snapshot saved. Trading remains stopped; verify the order before restarting.'
+                : 'Deriv reconciliation was incomplete or unavailable. Trading remains stopped; do not retry an uncertain BUY.');
+        } catch {
+            log('Deriv reconciliation could not be completed. Trading remains stopped; verify the account before retrying.');
+        }
+    }, [log, recordTradingEvent]);
+
     const send = useCallback((payload: Record<string, unknown>) => {
         const ws = socket.current;
         if (!ws || ws.readyState !== WebSocket.OPEN) return false;
@@ -293,9 +332,6 @@ const SmartTrader = () => {
                 stop(riskBlock);
                 return;
             }
-        } else if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
-            stop('Maximum trade count reached. Automation stopped.');
-            return;
         }
         const id = ++reqId.current;
         try {
@@ -406,6 +442,7 @@ const SmartTrader = () => {
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
         if (portfolioPollTimer.current !== null) { window.clearInterval(portfolioPollTimer.current); portfolioPollTimer.current = null; }
+        if (heartbeatTimer.current !== null) { window.clearInterval(heartbeatTimer.current); heartbeatTimer.current = null; }
         socket.current?.close();
         portfolioClearRef.current = false;
         portfolioRequestIds.current.clear();
@@ -428,6 +465,15 @@ const SmartTrader = () => {
             portfolioRequestIds.current.add(2);
             setStatus('Connected · checking open contracts…');
             ws.send(JSON.stringify({ portfolio: 1, req_id: 2 }));
+            heartbeatTimer.current = window.setInterval(() => {
+                if (socket.current !== ws || ws.readyState !== WebSocket.OPEN) {
+                    if (heartbeatTimer.current !== null) window.clearInterval(heartbeatTimer.current);
+                    heartbeatTimer.current = null;
+                    return;
+                }
+                try { ws.send(JSON.stringify({ ping: 1 })); }
+                catch { handleDisconnect('Deriv heartbeat failed.', 'connection_lost'); }
+            }, 25000);
             if (portfolioPollTimer.current !== null) window.clearInterval(portfolioPollTimer.current);
             portfolioPollTimer.current = window.setInterval(() => {
                 if (socket.current !== ws || ws.readyState !== WebSocket.OPEN) {
@@ -643,6 +689,7 @@ const SmartTrader = () => {
                 if (!running.current) return;
                 const current = latestOptions.current;
                 if (!current || !data.proposal) return;
+                proposalLatencyMs.current = Math.max(0, Date.now() - sniperProposalRequestedAt.current);
                 proposalSubscriptionId.current = Number(data.subscription?.id) || null;
                 const echo = data.echo_req || {};
                 if (!speedBotMode && (
@@ -757,6 +804,7 @@ const SmartTrader = () => {
                 const executionAccountType = selectedAccount.account_type;
                 const idempotencyKey = 'st_' + executionAccountType + '_' + selectedAccount.account_id + '_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
                 const signalId = 'st_signal_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
+                buyRequestStartedAt.current = Date.now();
                 setSignal('Submitting through mandatory Python risk gate · no browser BUY fallback');
                 setScannerStatus('Entry validated · submitting approved order to Python risk gate');
                 log('Python risk-gated execution requested. Direct browser BUY is disabled.');
@@ -766,6 +814,7 @@ const SmartTrader = () => {
                         headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
                         body: JSON.stringify({
                             account_id: selectedAccount.account_id,
+                            strategy_id: speedBotMode ? 'speed-bot' : 'smart-trader',
                             symbol: current.symbol,
                             contract_type: current.contractType,
                             stake: current.stake,
@@ -781,6 +830,7 @@ const SmartTrader = () => {
                         pendingBuyId.current = 0;
                         const reason = typeof result.detail === 'string' ? result.detail : typeof result.error === 'string' ? result.error : typeof result.message === 'string' ? result.message : 'Python risk gate did not confirm a purchase.';
                         setError(reason + ' No direct BUY fallback was attempted. Reconcile the Deriv account before retrying if the execution outcome is uncertain.');
+                        if (result.order?.status === 'UNKNOWN' || /outcome is unknown|reconcile/i.test(reason)) void reconcileSelectedAccount();
                         setScannerStatus('Python risk gate blocked or could not confirm execution · no purchase fallback');
                         log('Python execution did not confirm a BUY: ' + reason);
                         stop('Python risk-gated execution blocked or could not confirm the trade. No browser BUY fallback is permitted.');
@@ -808,6 +858,7 @@ const SmartTrader = () => {
                     pendingBuyId.current = 0;
                     const reason = executionError instanceof Error ? executionError.message : 'Python execution request failed.';
                     setError(reason + ' No direct BUY fallback was attempted. Reconcile the Deriv account before retrying.');
+                    void reconcileSelectedAccount();
                     log('Python execution gateway failed closed: ' + reason);
                     stop('Python execution gateway unavailable. Trading stopped; no browser BUY fallback is permitted.');
                     return;
@@ -839,7 +890,7 @@ const SmartTrader = () => {
                 const boughtAt = new Date().toISOString();
                 const boughtStake = Number(data.buy.buy_price || latestOptions.current?.stake || 0);
                 recordTrade({ contract_id: String(data.buy.contract_id), contract_type: latestOptions.current?.contractType || 'UNKNOWN', symbol: marketRef.current, stake: boughtStake, payout: Number(data.buy.payout || 0), profit: null, status: 'open', opened_at: boughtAt });
-                recordTradingEvent('buy_confirmed', `diamond-buy-${data.buy.contract_id}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', stake: boughtStake, buy_price: boughtStake, payout: Number(data.buy.payout || 0), account_type: accountRef.current?.account_type || 'unknown', purchase_time: boughtAt });
+                recordTradingEvent('buy_confirmed', `diamond-buy-${data.buy.contract_id}`, { market: marketRef.current, contract_type: latestOptions.current?.contractType || 'UNKNOWN', barrier: latestOptions.current?.barrier || null, duration: latestOptions.current?.duration || null, duration_unit: latestOptions.current?.durationUnit || null, stake: boughtStake, buy_price: boughtStake, payout: Number(data.buy.payout || 0), account_type: accountRef.current?.account_type || 'unknown', proposal_latency_ms: proposalLatencyMs.current, python_execution_latency_ms: buyRequestStartedAt.current ? Math.max(0, Date.now() - buyRequestStartedAt.current) : null, purchase_time: boughtAt });
                 send({ proposal_open_contract: 1, contract_id: data.buy.contract_id, subscribe: 1, req_id: ++reqId.current });
             }
             if (data.msg_type === 'proposal_open_contract' && data.proposal_open_contract?.is_sold) {
@@ -960,6 +1011,7 @@ const SmartTrader = () => {
             disconnectHandled = true;
             socket.current = null;
             if (portfolioPollTimer.current !== null) { window.clearInterval(portfolioPollTimer.current); portfolioPollTimer.current = null; }
+            if (heartbeatTimer.current !== null) { window.clearInterval(heartbeatTimer.current); heartbeatTimer.current = null; }
             recordTradingEvent(eventType, `diamond-connection-lost-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: reason, occurred_at: new Date().toISOString() });
             setConnected(false);
             setConnecting(false);
@@ -1011,7 +1063,9 @@ const SmartTrader = () => {
             sniperTiming.current.clear();
             if (reconnectTimer.current !== null) window.clearTimeout(reconnectTimer.current);
             if (portfolioPollTimer.current !== null) window.clearInterval(portfolioPollTimer.current);
+            if (heartbeatTimer.current !== null) window.clearInterval(heartbeatTimer.current);
             portfolioPollTimer.current = null;
+            heartbeatTimer.current = null;
             reconnectTimer.current = null;
             const activeSocket = socket.current;
             socket.current = null;
@@ -1235,7 +1289,7 @@ const SmartTrader = () => {
                     {!speedBotMode && recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
                     <label>{speedBotMode ? 'TARGET PROFIT:' : 'FIXED SESSION PROFIT TARGET'} ({currency}) · {speedBotMode ? 'STOP BOT WHEN REACHED' : 'OPTIONAL'}<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' disabled={speedBotMode && isRunning} placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
-                    <label>{speedBotMode ? 'MAXIMUM SEQUENTIAL STRIKES' : 'MAXIMUM TRADES PER SESSION'}<input type='number' min='1' max='100' step='1' disabled={speedBotMode && isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
+                    {speedBotMode && <label>MAXIMUM SEQUENTIAL STRIKES<input type='number' min='1' max='100' step='1' disabled={isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>}
                 </div>
             </div>
             <div className='diamond-dashboard__run-controls'>

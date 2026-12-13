@@ -1,4 +1,5 @@
 import type { TickSample } from '../engine';
+import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
 // Live entry eligibility is the configured contract barrier plus a fresh tick.
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
@@ -99,12 +100,15 @@ export class VolatilityMarketScanner {
   private active = false;
   private selectedSymbol: string | null = null;
   private updateListener: ((update: ScannerUpdate) => void) | null = null;
-  private analysisTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly tickStore = new CentralTickDataStore(HISTORY_LIMIT);
+  private analysisQueue: string[] = [];
+  private queuedAnalysis = new Set<string>();
+  private analysisQueueTimer: ReturnType<typeof setTimeout> | null = null;
   private marketCooldowns = new Map<string, number>();
 
   constructor(
     registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
-    private readonly barrier = 2,
+    private readonly barrier = 3,
     private readonly requiredDuration: 1 | 2 = 2,
   ) {
     if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit Over barrier must be an integer from 0 to 9.');
@@ -113,6 +117,11 @@ export class VolatilityMarketScanner {
   }
 
   private resetMarkets(): void {
+    this.tickStore.clear();
+    this.analysisQueue = [];
+    this.queuedAnalysis.clear();
+    if (this.analysisQueueTimer !== null) clearTimeout(this.analysisQueueTimer);
+    this.analysisQueueTimer = null;
     this.markets.clear();
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
       definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
@@ -149,8 +158,10 @@ export class VolatilityMarketScanner {
 
   stop(send?: Send): void {
     this.active = false;
-    this.analysisTimers.forEach(timer => clearTimeout(timer));
-    this.analysisTimers.clear();
+    if (this.analysisQueueTimer !== null) clearTimeout(this.analysisQueueTimer);
+    this.analysisQueueTimer = null;
+    this.analysisQueue = [];
+    this.queuedAnalysis.clear();
     this.contractsTimers.forEach(timer => clearTimeout(timer));
     this.contractsTimers.clear();
     this.contractsRequests.clear();
@@ -212,61 +223,82 @@ export class VolatilityMarketScanner {
     }
   }
 
-  private ingestSamples(market: MarketState, incoming: TickSample[]): void {
-    // Epochs are second-granularity on Deriv; include quote in the key so
-    // distinct ticks sharing one timestamp are not accidentally discarded.
-    const byTick = new Map<string, TickSample>();
-    market.samples.forEach(sample => byTick.set(`${sample.epoch}:${sample.quote}`, sample));
-    incoming.forEach(sample => byTick.set(`${sample.epoch}:${sample.quote}`, sample));
-    market.samples = [...byTick.values()].sort((a, b) => a.epoch - b.epoch).slice(-HISTORY_LIMIT);
+  private ingestSamples(market: MarketState, incoming: TickSample[], source: 'history' | 'live' = 'history'): boolean {
+    const symbol = market.definition.symbol;
+    let accepted = false;
+    if (source === 'live') {
+      for (const sample of incoming) {
+        if (this.tickStore.ingestLive(symbol, sample).accepted) accepted = true;
+      }
+    } else {
+      accepted = this.tickStore.ingestHistory(symbol, incoming).accepted;
+    }
+    if (!accepted) return false;
+    market.samples = this.tickStore.history(symbol);
     const latest = market.samples[market.samples.length - 1];
-    if (!latest) return;
+    if (!latest) return false;
     market.latestQuote = Number(latest.quote);
     market.lastDigit = latest.digit;
     market.latestEpoch = latest.epoch;
-    // Defer heavier scoring until after the Deriv WebSocket handler returns.
-    // Coalesce ticks per market so live tick handling remains responsive.
-    if (!this.analysisTimers.has(market.definition.symbol)) {
-      const symbol = market.definition.symbol;
-      const timer = setTimeout(() => {
-        this.analysisTimers.delete(symbol);
-        if (!this.active) return;
-        const current = this.markets.get(symbol);
-        if (!current) return;
-        // Run the real digit-recognition, frequency, repetition and walk-forward
-        // processor independently for each live index on the coalesced analysis task.
+    this.scheduleAnalysis(symbol);
+    return true;
+  }
+
+  /** Bounded, coalescing background queue: one pending analysis task per market. */
+  private scheduleAnalysis(symbol: string): void {
+    if (!this.queuedAnalysis.has(symbol)) {
+      this.queuedAnalysis.add(symbol);
+      this.analysisQueue.push(symbol);
+    }
+    if (this.analysisQueueTimer === null) {
+      this.analysisQueueTimer = setTimeout(() => this.runNextAnalysis(), 0);
+    }
+  }
+
+  private runNextAnalysis(): void {
+    this.analysisQueueTimer = null;
+    if (!this.active) {
+      this.analysisQueue = [];
+      this.queuedAnalysis.clear();
+      return;
+    }
+    const symbol = this.analysisQueue.shift();
+    if (symbol) {
+      this.queuedAnalysis.delete(symbol);
+      const current = this.markets.get(symbol);
+      if (current) {
         current.digitIntelligence = runBackgroundDigitProcessor(current.samples, {
           maxSamples: HISTORY_LIMIT, windowSize: 120, recentWindowSize: 50, targetCount: 2,
         });
-        if (current.samples.length < 100) {
-          this.updateListener?.(this.buildUpdate());
-          return;
+        if (current.samples.length >= 100) {
+          const regime = analyzeRegime(current.samples);
+          const evidence = {
+            1: evaluateDurationOutOfSample(current.samples, 1, this.barrier),
+            2: evaluateDurationOutOfSample(current.samples, 2, this.barrier),
+          };
+          current.regime = regime.regime;
+          current.evidence = evidence;
+          current.score = scoreMarket(regime, [evidence[this.requiredDuration]]);
         }
-        const regime = analyzeRegime(current.samples);
-        const evidence = {
-          1: evaluateDurationOutOfSample(current.samples, 1, this.barrier),
-          2: evaluateDurationOutOfSample(current.samples, 2, this.barrier),
-        };
-        current.regime = regime.regime;
-        current.evidence = evidence;
-        current.score = scoreMarket(regime, [evidence[this.requiredDuration]]);
         this.updateListener?.(this.buildUpdate());
-      }, 0);
-      this.analysisTimers.set(symbol, timer);
+      }
+    }
+    if (this.analysisQueue.length > 0 && this.analysisQueueTimer === null) {
+      this.analysisQueueTimer = setTimeout(() => this.runNextAnalysis(), 0);
     }
   }
 
   private buildUpdate(): ScannerUpdate {
-    // Entry detection is event-driven: once Deriv confirms the two-tick Digit Over
-    // contract, a fresh live digit above the barrier can request a proposal
-    // immediately. Historical regime / walk-forward analysis remains background
-    // intelligence and is deliberately not a prerequisite for a live tick trigger.
+    // Entry detection is event-driven but never digit-only: a fresh live winning
+    // digit must also pass the independent two-tick walk-forward evidence and
+    // favourable-regime checks computed by the bounded background analysis queue.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
         return item.connection === 'SUBSCRIBED' && item.contractSupported &&
-          item.samples.length > 0 && item.lastDigit !== null &&
+          item.regime === 'FAVOURABLE' && item.evidence?.[this.requiredDuration]?.validated === true &&
+          item.score > 0 && item.samples.length >= 300 && item.lastDigit !== null &&
           isEligibleDigit(item.lastDigit, this.barrier) &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 && now - item.lastLiveTickAt <= 2000 &&
@@ -452,9 +484,9 @@ export class VolatilityMarketScanner {
     const digit = digits.length ? Number(digits[digits.length - 1]) : -1;
     if (!Number.isInteger(digit) || digit < 0 || digit > 9) return null;
 
+    if (!this.ingestSamples(market, [{ digit, epoch, quote }], 'live')) return null;
     market.lastLiveTickKey = `${epoch}:${quote}`;
     market.lastLiveTickAt = Date.now();
-    this.ingestSamples(market, [{ digit, epoch, quote }]);
     const update = this.buildUpdate();
     this.updateListener?.(update);
     return update;
@@ -466,7 +498,7 @@ export class VolatilityMarketScanner {
 
   /** Defensive copy for the hidden even/odd recovery analyser. */
   getSamples(symbol: string): TickSample[] {
-    return (this.markets.get(symbol)?.samples ?? []).map(sample => ({ ...sample }));
+    return this.tickStore.history(symbol);
   }
 
   snapshot(): MarketSnapshot[] {

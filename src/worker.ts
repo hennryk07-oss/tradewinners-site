@@ -203,7 +203,13 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
  const body = await readJson(request, 12000);
  const accountType = match[1];
  const digitContract = ['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(String(body?.contract_type));
- if (!body || !validAccountId(body.account_id) ||
+ const strategyId = body?.strategy_id;
+ const strategyMatches = strategyId === 'smart-trader'
+  ? body?.contract_type === 'DIGITOVER' && body?.barrier === 3 && body?.duration === 2 && body?.duration_unit === 't'
+  : strategyId === 'speed-bot'
+   ? body?.contract_type === 'DIGITUNDER' && body?.barrier === 8 && body?.duration === 1 && body?.duration_unit === 't'
+   : false;
+ if (!body || !strategyMatches || !validAccountId(body.account_id) ||
      typeof body.symbol !== 'string' || !/^[A-Z0-9_]{2,30}$/.test(body.symbol) ||
      typeof body.contract_type !== 'string' || !/^(CALL|PUT|HIGHER|LOWER|DIGITEVEN|DIGITODD|DIGITOVER|DIGITUNDER|DIGITMATCH|DIGITDIFF)$/.test(body.contract_type) ||
      !Number.isFinite(Number(body.stake)) || Number(body.stake) <= 0 || Number(body.stake) > 1000 ||

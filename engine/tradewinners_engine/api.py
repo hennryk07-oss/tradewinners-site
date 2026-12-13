@@ -12,6 +12,7 @@ from .deriv import DerivDemoRequest, fetch_deriv_reconciliation_preview, inspect
 from .sniper_analysis import analyze_sniper_ticks
 from .orchestrator import TradingOrchestrator
 from .models import SessionState
+from .strategy_policy import validate_execution_strategy
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -445,6 +446,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
 
 
 class DerivExecutionRequest(DerivDemoRequest):
+    strategy_id: Literal["smart-trader", "speed-bot"]
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
@@ -454,6 +456,13 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
     """Risk-check, journal, and submit one BUY for the explicitly selected Deriv account."""
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    try:
+        validate_execution_strategy(
+            request.strategy_id, request.contract_type, request.barrier,
+            request.duration, request.duration_unit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     def before_buy(snapshot: dict):
         context = order_ledger.risk_context(request.account_id, account_type=account_type)

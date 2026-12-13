@@ -32,7 +32,7 @@ describe('Deriv volatility market scanner', () => {
     expect(sent).toContainEqual({ forget_all: 'ticks' });
   });
 
-  test('keeps independent histories and selects a fresh live opportunity without a historical warm-up gate', async () => {
+  test('keeps independent histories and emits only after background statistical qualification', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -50,7 +50,7 @@ describe('Deriv volatility market scanner', () => {
 
     let opportunity: any;
     scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
-    for (let index = 0; index < 1100; index++) {
+    for (let index = 0; index < 1101; index++) {
       const digit = 3 + (index % 7);
       const update = scanner.handleMessage({
         msg_type: 'tick',
@@ -61,7 +61,7 @@ describe('Deriv volatility market scanner', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(opportunity).toBeDefined();
     expect(opportunity.symbol).toBe('R_10');
-    expect(opportunity.digit).toBeGreaterThan(2);
+    expect(opportunity.digit).toBeGreaterThan(3);
     expect(opportunity.digit).toBeLessThanOrEqual(9);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1000);
     const digitPipeline = scanner.snapshot().find(item => item.symbol === 'R_10')?.digitIntelligence;
@@ -70,7 +70,9 @@ describe('Deriv volatility market scanner', () => {
     expect(digitPipeline?.digitPickerRanking).toHaveLength(10);
     expect(digitPipeline?.repetitionPatterns).toBeDefined();
     expect(digitPipeline?.targetSelection.walkForward.observations).toBeGreaterThan(0);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.evidence?.[2].validated).toBe(true);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
+    scanner.stop(send);
   });
 
   test('requests and loads the latest 300 historical ticks for each verified market', async () => {
@@ -184,7 +186,7 @@ describe('historical precision fallback', () => {
 
 
 describe('Smart Trader Over 3 scanner configuration', () => {
-  test('emits a qualifying live Over 3 tick immediately without waiting for 300 historical samples', () => {
+  test('does not emit an Over 3 opportunity before statistical evidence is ready', () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -205,10 +207,10 @@ describe('Smart Trader Over 3 scanner configuration', () => {
       msg_type: 'tick',
       tick: { symbol: 'R_10', quote: 100.08, epoch: Math.floor(Date.now() / 1000), pip_size: 0.01 },
     }, send);
-    expect(update?.opportunity?.symbol).toBe('R_10');
-    expect(update?.opportunity?.digit).toBe(8);
-    expect(opportunity?.digit).toBe(8);
+    expect(update?.opportunity).toBeUndefined();
+    expect(opportunity).toBeUndefined();
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1);
+    scanner.stop(send);
   });
 
   test('rejects a market when Deriv only offers one-tick Digit Over contracts', () => {
