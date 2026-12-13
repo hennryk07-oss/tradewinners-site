@@ -108,7 +108,7 @@ export class VolatilityMarketScanner {
 
   constructor(
     registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
-    private readonly barrier = 2,
+    private readonly barrier = 3,
     private readonly requiredDuration: 1 | 2 = 2,
   ) {
     if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit Over barrier must be an integer from 0 to 9.');
@@ -289,10 +289,9 @@ export class VolatilityMarketScanner {
   }
 
   private buildUpdate(): ScannerUpdate {
-    // Entry detection is event-driven: once Deriv confirms the two-tick Digit Over
-    // contract, a fresh live digit above the barrier can request a proposal
-    // immediately. Historical regime / walk-forward analysis remains background
-    // intelligence and is deliberately not a prerequisite for a live tick trigger.
+    // Entry detection is event-driven but never digit-only: a fresh live winning
+    // digit must also pass the independent two-tick walk-forward evidence and
+    // favourable-regime checks computed by the bounded background analysis queue.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
