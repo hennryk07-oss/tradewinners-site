@@ -98,7 +98,7 @@ export default function StrategyTerminal() {
                     session.setConnected(true);
                     session.requestAccountSync();
                 } else if (Object.prototype.hasOwnProperty.call(digitComboEngines, validId)) {
-                    const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id, true);
+                    const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id, true, selected.account_type);
                     digitComboSessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
