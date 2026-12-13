@@ -5,20 +5,20 @@ from tradewinners_engine.strategy_policy import validate_execution_strategy
 
 @pytest.mark.parametrize(
     "contract_type,barrier",
-    [("DIGITOVER", 3), ("DIGITUNDER", 4)],
+    [("DIGITOVER", 3)],
 )
-def test_smart_trader_accepts_both_one_tick_contracts(contract_type, barrier):
-    validate_execution_strategy("smart-trader", contract_type, barrier, 1, "t")
+def test_smart_trader_accepts_only_two_tick_over_three(contract_type, barrier):
+    validate_execution_strategy("smart-trader", contract_type, barrier, 2, "t")
 
 
 @pytest.mark.parametrize(
     "contract_type,barrier,duration,duration_unit",
     [
-        ("DIGITUNDER", 3, 1, "t"),
-        ("DIGITOVER", 2, 1, "t"),
-        ("DIGITOVER", 4, 1, "t"),
-        ("DIGITUNDER", 5, 1, "t"),
-        ("DIGITOVER", 3, 2, "t"),
+        ("DIGITUNDER", 3, 2, "t"),
+        ("DIGITOVER", 2, 2, "t"),
+        ("DIGITOVER", 4, 2, "t"),
+        ("DIGITUNDER", 5, 2, "t"),
+        ("DIGITOVER", 3, 1, "t"),
         ("DIGITUNDER", 4, 2, "t"),
         ("DIGITOVER", 3, 1, "s"),
         ("CALL", None, 1, "t"),
