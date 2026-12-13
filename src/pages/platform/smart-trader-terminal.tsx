@@ -760,7 +760,7 @@ const SmartTrader = () => {
                         method: 'POST',
                         headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
                         body: JSON.stringify({
-                            strategy_id: 'smart-trader-over3',
+                            strategy_id: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('bot') === 'hybrid' ? 'hybrid-ai-under7' : 'smart-trader-over3',
                             account_id: selectedAccount.account_id,
                             symbol: current.symbol,
                             contract_type: current.contractType,
