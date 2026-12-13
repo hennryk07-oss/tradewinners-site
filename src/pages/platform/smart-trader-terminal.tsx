@@ -346,7 +346,7 @@ const SmartTrader = () => {
             const opportunity = update.opportunity;
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
             const monitorMarket = update.markets
-                .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= 300 &&
+                .filter(item => item.connection === 'SUBSCRIBED' && item.contractSupported && item.sampleCount >= 300 &&
                     item.regime === 'FAVOURABLE' && item.evidence?.[2]?.validated && item.score >= 50)
                 .sort((a, b) => b.score - a.score)[0];
             const targetSymbol = opportunity?.symbol || monitorMarket?.symbol;
