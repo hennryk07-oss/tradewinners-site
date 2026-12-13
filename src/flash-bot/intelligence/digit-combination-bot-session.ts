@@ -120,7 +120,7 @@ export class DigitComboBotSession {
         this.lastProposalAt = 0;
         this.phase = 'SCANNING';
         this.reason = this.strategyId === 'over2-under7'
-            ? 'Waiting for a fresh live prediction signal digit 1 or 0; Hybrid will request only a two-tick Over 2 proposal.'
+            ? 'Waiting for a fresh live entry digit 8 or 9; Hybrid will request only a two-tick Under 7 proposal.'
             : 'Background analysis is checking Deriv-verified markets and fresh strategy-specific proposals.';
         this.unqualifiedScanElapsedMs = 0;
         this.scanner.start(this.send);
@@ -322,7 +322,7 @@ export class DigitComboBotSession {
         if (signalKey) this.lastCursorSignalKey = signalKey;
         this.selectedMarket = market.symbol; this.lastProposalAt = Date.now(); this.phase = 'REQUESTING_QUOTES';
         this.reason = triggeredContractType
-            ? 'Hybrid AI prediction signal digit 1 or 0 confirmed; requesting a fresh two-tick Digit Over 2 quote.'
+            ? 'Hybrid AI entry digit 8 or 9 confirmed; requesting a fresh two-tick Digit Under 7 quote.'
             : 'Requesting streamed quotes for both exact digit-combination contract legs.';
         if (!sent.every(request => this.send(request))) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
