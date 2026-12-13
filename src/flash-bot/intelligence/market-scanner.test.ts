@@ -65,6 +65,12 @@ describe('Deriv volatility market scanner', () => {
     expect(opportunity.digit).toBeLessThanOrEqual(9);
     expect(opportunity.evidence[1].validated || opportunity.evidence[2].validated).toBe(true);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1000);
+    const digitPipeline = scanner.snapshot().find(item => item.symbol === 'R_10')?.digitIntelligence;
+    expect(digitPipeline?.processedSamples).toBe(1000);
+    expect(digitPipeline?.digitRecognition.validSamples).toBe(1000);
+    expect(digitPipeline?.digitPickerRanking).toHaveLength(10);
+    expect(digitPipeline?.repetitionPatterns).toBeDefined();
+    expect(digitPipeline?.targetSelection.walkForward.observations).toBeGreaterThan(0);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
   });
 
