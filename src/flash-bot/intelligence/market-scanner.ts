@@ -91,7 +91,12 @@ export class VolatilityMarketScanner {
   private analysisTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private marketCooldowns = new Map<string, number>();
 
-  constructor(registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY) {
+  constructor(
+    registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
+    private readonly barrier = 2,
+    private readonly requiredDuration: 1 | 2 = 2,
+  ) {
+    if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit Over barrier must be an integer from 0 to 9.');
     this.registry = normalizeMarketRegistry(registry);
     this.resetMarkets();
   }
@@ -176,12 +181,12 @@ export class VolatilityMarketScanner {
         if (!current || current.samples.length < 100) return;
         const regime = analyzeRegime(current.samples);
         const evidence = {
-          1: evaluateDurationOutOfSample(current.samples, 1),
-          2: evaluateDurationOutOfSample(current.samples, 2),
+          1: evaluateDurationOutOfSample(current.samples, 1, this.barrier),
+          2: evaluateDurationOutOfSample(current.samples, 2, this.barrier),
         };
         current.regime = regime.regime;
         current.evidence = evidence;
-        current.score = scoreMarket(regime, [evidence[1], evidence[2]]);
+        current.score = scoreMarket(regime, [evidence[this.requiredDuration]]);
         this.updateListener?.(this.buildUpdate());
       }, 0);
       this.analysisTimers.set(symbol, timer);
@@ -191,8 +196,8 @@ export class VolatilityMarketScanner {
   private buildUpdate(): ScannerUpdate {
     const candidates = [...this.markets.values()]
       .filter(item => item.connection === 'SUBSCRIBED' && item.samples.length >= HISTORICAL_TICK_WINDOW &&
-        item.lastDigit !== null && isEligibleDigit(item.lastDigit) && item.regime === 'FAVOURABLE' &&
-        item.evidence !== null && (item.evidence[1].validated || item.evidence[2].validated) && item.score >= MINIMUM_SIGNAL_SCORE &&
+        item.lastDigit !== null && isEligibleDigit(item.lastDigit, this.barrier) && item.regime === 'FAVOURABLE' &&
+        item.evidence !== null && item.evidence[this.requiredDuration].validated && item.score >= MINIMUM_SIGNAL_SCORE &&
         !this.isCoolingDown(item.definition.symbol))
       .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
     const best = candidates[0];
