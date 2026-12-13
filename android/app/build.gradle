@@ -1,0 +1,17 @@
+plugins { id "com.android.application" }
+android {
+ namespace "com.seven7platform.app"
+ compileSdk 35
+ defaultConfig { applicationId "com.seven7platform.app"; minSdk 23; targetSdk 35; versionCode 1; versionName "1.0.0" }
+ buildFeatures { buildConfig true }
+ flavorDimensions += "workspace"
+ productFlavors {
+  smartTrader { dimension "workspace"; applicationIdSuffix ".smarttrader"; resValue "string", "app_name", "SEVEN 7 Smart Trader"; buildConfigField "String", "BOT_START_PATH", "\"/smart-trader\"" }
+  hybridAi { dimension "workspace"; applicationIdSuffix ".hybrid"; resValue "string", "app_name", "SEVEN 7 Hybrid AI"; buildConfigField "String", "BOT_START_PATH", "\"/smart-trader?bot=hybrid\"" }
+  flashAi { dimension "workspace"; applicationIdSuffix ".flash"; resValue "string", "app_name", "SEVEN 7 Flash AI"; buildConfigField "String", "BOT_START_PATH", "\"/even-odd\"" }
+  speedBot { dimension "workspace"; applicationIdSuffix ".speed"; resValue "string", "app_name", "SEVEN 7 Speed Bot"; buildConfigField "String", "BOT_START_PATH", "\"/robot-bot\"" }
+  classicBot { dimension "workspace"; applicationIdSuffix ".classic"; resValue "string", "app_name", "SEVEN 7 Classic Bot"; buildConfigField "String", "BOT_START_PATH", "\"/classic-bot\"" }
+  spinBot { dimension "workspace"; applicationIdSuffix ".spin"; resValue "string", "app_name", "SEVEN 7 Spin Bot"; buildConfigField "String", "BOT_START_PATH", "\"/spin-bot\"" }
+  seven7 { dimension "workspace"; resValue "string", "app_name", "SEVEN 7 Trading Platform"; buildConfigField "String", "BOT_START_PATH", "\"/\"" }
+ }
+}

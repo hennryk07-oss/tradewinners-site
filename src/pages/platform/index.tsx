@@ -14,6 +14,17 @@ const bots: Bot[] = [
  { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', guidePath:'/learn/spin-bot.html', accent:'violet', symbol:'◎', tier:'FREE', botKey:'spin-bot', priceUsd:null, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
 ];
 
+const androidApkByBotKey: Record<string, string> = {
+ 'smart-trader': 'https://github.com/hennryk07-oss/tradewinners-site/releases/latest/download/SmartTrader.apk',
+ 'hybrid-ai': 'https://github.com/hennryk07-oss/tradewinners-site/releases/latest/download/HybridAI.apk',
+ 'flash-ai': 'https://github.com/hennryk07-oss/tradewinners-site/releases/latest/download/FlashAI.apk',
+ 'speed-bot': 'https://github.com/hennryk07-oss/tradewinners-site/releases/latest/download/SpeedBot.apk',
+ 'classic-bot': 'https://github.com/hennryk07-oss/tradewinners-site/releases/latest/download/ClassicBot.apk',
+ 'spin-bot': 'https://github.com/hennryk07-oss/tradewinners-site/releases/latest/download/SpinBot.apk',
+};
+const combinedAndroidApk = 'https://github.com/hennryk07-oss/tradewinners-site/releases/latest/download/SEVEN7-All-Bots.apk';
+
+
 const BotArtwork = ({bot}:{bot:Bot}) => {
  const positions:Record<string,string> = {'Smart Trader':'0% 0%','Hybrid AI':'0% 100%','Flash AI':'100% 100%'};
  const photoArt:Record<string,string> = {'SPIN BOT':'https://www.spinningdesigns.com/cdn/shop/files/Retro_24_Table_Stand.png?v=1755955082&width=1445','AI BOT':'https://images.pexels.com/photos/18799044/pexels-photo-18799044/free-photo-of-portrait-of-a-humanoid-robot.jpeg?auto=compress&dpr=1&w=1260'};
@@ -41,6 +52,7 @@ const Platform = () => {
  const [pendingBot,setPendingBot] = useState<Bot|null>(null);
  const [selectedBot,setSelectedBot] = useState<Bot|null>(null);
  const [apkComingSoonOpen,setApkComingSoonOpen] = useState(false);
+ const [androidApksPublished,setAndroidApksPublished] = useState(false);
  const [botVideoComingSoonOpen,setBotVideoComingSoonOpen] = useState(false);
  const [kesPerUsd,setKesPerUsd] = useState<number|null>(null);
  const [darajaReady,setDarajaReady] = useState(false);
@@ -56,6 +68,20 @@ const Platform = () => {
  const [checkoutBusy,setCheckoutBusy] = useState(false);
  const [checkoutOrderId,setCheckoutOrderId] = useState('');
  const [checkoutStatus,setCheckoutStatus] = useState('');
+
+ useEffect(() => {
+  let active = true;
+  fetch('https://api.github.com/repos/hennryk07-oss/tradewinners-site/releases/latest',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'})
+   .then(response=>response.ok?response.json():null)
+   .then(release=>{
+    if(!active)return;
+    const assets=new Set((release?.assets||[]).map((asset:{name:string})=>asset.name));
+    const required=['SmartTrader.apk','HybridAI.apk','FlashAI.apk','SpeedBot.apk','ClassicBot.apk','SpinBot.apk','SEVEN7-All-Bots.apk'];
+    setAndroidApksPublished(required.every(name=>assets.has(name)));
+   })
+   .catch(()=>{if(active)setAndroidApksPublished(false)});
+  return ()=>{active=false};
+ },[]);
 
  useEffect(() => {
   fetch('/api/bot-store/catalog',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.kes_per_usd){setKesPerUsd(Number(data.kes_per_usd));setFxInput(String(data.kes_per_usd));}if(data?.customer_id)setStoreCustomerId(String(data.customer_id));setDarajaReady(data?.daraja_configured===true);}).catch(()=>{});
@@ -161,6 +187,7 @@ const Platform = () => {
 
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
+   <div className="s7-android-suite"><div><span>SEVEN 7 · ANDROID</span><h3>One app. Every bot.</h3><p>Install the combined SEVEN 7 app to access all available bot workspaces from your Android phone.</p></div>{androidApksPublished?<a href={combinedAndroidApk} className="s7-android-suite__download">Download all-in-one APK <b>↓</b></a>:<button type="button" className="s7-android-suite__download" onClick={()=>setApkComingSoonOpen(true)}>APK · Coming soon <b>↓</b></button>}</div>
    <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
     <div className="s7-bot-card-top"><span className={'s7-access-tag '+(bot.tier==='FREE'?'is-free':'is-vip')}>{bot.priceUsd===null?'FREE ACCESS':`LIFETIME · ${bot.priceUsd} USD`}</span><span className="s7-card-number">0{index+1}</span></div>
     <span className="s7-new-sticker">NEW ✦</span>
@@ -187,7 +214,7 @@ const Platform = () => {
 
   {ownerLoginOpen&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-owner-title"><button type="button" className="s7-modal-close" onClick={()=>{setOwnerLoginOpen(false);setOwnerCode('');setOwnerLoginError('');}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">SEVEN 7 · ADMINISTRATOR</p><h2 id="s7-owner-title">Owner sign in</h2><p>Enter the private owner access code to configure M-Pesa checkout and manage customer bot access.</p><form onSubmit={submitOwnerLogin}><label htmlFor="s7-owner-code">Owner access code</label><input id="s7-owner-code" type="password" autoComplete="current-password" value={ownerCode} onChange={event=>setOwnerCode(event.target.value)} required/><button type="submit" disabled={ownerLoginBusy||!ownerCode.trim()}>{ownerLoginBusy?'VERIFYING…':'SIGN IN'}</button></form>{ownerLoginError&&<small role="alert" className="s7-access-error">{ownerLoginError}</small>}<small className="s7-modal-note">Never share this code with customers or send it in chat.</small></section></div>}
 
-  {selectedBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal s7-bot-access-modal" role="dialog" aria-modal="true" aria-labelledby="s7-explore-title"><button type="button" className="s7-modal-close" onClick={()=>setSelectedBot(null)} aria-label="Close">×</button><div className="s7-access-bot-art"><BotArtwork bot={selectedBot}/></div><h2 id="s7-explore-title">{selectedBot.title}</h2><p className="s7-access-subtitle">Choose how to access this bot</p><div className="s7-access-options"><button type="button" className="s7-access-option" onClick={()=>{const bot=selectedBot;setSelectedBot(null);void openBot(bot);}}><span className="s7-access-option-icon is-web">◎</span><span><strong>Web App</strong><small>Open in browser</small></span><b>›</b></button><button type="button" className="s7-access-option" onClick={()=>{setSelectedBot(null);setApkComingSoonOpen(true);}}><span className="s7-access-option-icon is-android">▣</span><span><strong>Android App</strong><small>Download APK · Coming soon</small></span><b>↓</b></button><button type="button" className="s7-access-option" onClick={()=>{const bot=selectedBot;setSelectedBot(null);window.location.assign(bot.guidePath);}}><span className="s7-access-option-icon is-guide">▤</span><span><strong>User Guide</strong><small>Read bot guide</small></span><b>↓</b></button></div><small className="s7-modal-note">{selectedBot.priceUsd===null?'This bot is free to access.':'Lifetime access: $'+selectedBot.priceUsd+' USD. Existing access and administrator privileges are recognised automatically.'}</small></section></div>}
+  {selectedBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal s7-bot-access-modal" role="dialog" aria-modal="true" aria-labelledby="s7-explore-title"><button type="button" className="s7-modal-close" onClick={()=>setSelectedBot(null)} aria-label="Close">×</button><div className="s7-access-bot-art"><BotArtwork bot={selectedBot}/></div><h2 id="s7-explore-title">{selectedBot.title}</h2><p className="s7-access-subtitle">Choose how to access this bot</p><div className="s7-access-options"><button type="button" className="s7-access-option" onClick={()=>{const bot=selectedBot;setSelectedBot(null);void openBot(bot);}}><span className="s7-access-option-icon is-web">◎</span><span><strong>Web App</strong><small>Open in browser</small></span><b>›</b></button>{androidApksPublished?<a className="s7-access-option" href={androidApkByBotKey[selectedBot.botKey||'']||combinedAndroidApk} target="_blank" rel="noopener noreferrer"><span className="s7-access-option-icon is-android">▣</span><span><strong>Android App</strong><small>Download APK</small></span><b>↓</b></a>:<button type="button" className="s7-access-option" onClick={()=>{setSelectedBot(null);setApkComingSoonOpen(true);}}><span className="s7-access-option-icon is-android">▣</span><span><strong>Android App</strong><small>Download APK · Coming soon</small></span><b>↓</b></button>}<button type="button" className="s7-access-option" onClick={()=>{const bot=selectedBot;setSelectedBot(null);window.location.assign(bot.guidePath);}}><span className="s7-access-option-icon is-guide">▤</span><span><strong>User Guide</strong><small>Read bot guide</small></span><b>↓</b></button></div><small className="s7-modal-note">{selectedBot.priceUsd===null?'This bot is free to access.':'Lifetime access: $'+selectedBot.priceUsd+' USD. Existing access and administrator privileges are recognised automatically.'}</small></section></div>}
 
   {botVideoComingSoonOpen&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-video-title"><button type="button" className="s7-modal-close" onClick={()=>setBotVideoComingSoonOpen(false)} aria-label="Close">×</button><span className="s7-modal-lock">▶</span><p className="s7-eyebrow">SEVEN 7 · BOT WALKTHROUGH</p><h2 id="s7-video-title">Video coming soon</h2><p>We are preparing walkthrough videos for the bot workspaces. You can open the bot or read its guide in the meantime.</p><button type="button" className="s7-apk-close" onClick={()=>setBotVideoComingSoonOpen(false)}>GOT IT</button></section></div>}
 
