@@ -246,6 +246,42 @@ const SmartTrader = () => {
         }).catch(() => undefined);
     }, [speedBotMode]);
 
+    const reconcileSelectedAccount = useCallback(async () => {
+        const auth = getAuthInfo();
+        const selected = accountRef.current;
+        if (!auth?.access_token || !selected) {
+            log('Broker reconciliation skipped: selected Deriv authorization is unavailable.');
+            return;
+        }
+        const eventId = 'st_reconcile_' + selected.account_type + '_' + Date.now().toString(36);
+        recordTradingEvent('reconciliation_started', eventId, {
+            account_type: selected.account_type,
+            reason: 'execution_outcome_not_confirmed',
+            started_at: new Date().toISOString(),
+        });
+        try {
+            const response = await fetch('/api/smart-trader/python-reconciliation/' + selected.account_type, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
+                body: JSON.stringify({ account_id: selected.account_id }),
+            });
+            const result = await response.json().catch(() => ({})) as Record<string, unknown>;
+            const complete = response.ok && result.snapshot_saved === true && result.profit_table_complete === true;
+            recordTradingEvent('reconciliation_completed', eventId + '_result', {
+                account_type: selected.account_type,
+                snapshot_saved: result.snapshot_saved === true,
+                profit_table_complete: result.profit_table_complete === true,
+                profit_table_records: Number(result.profit_table_records) || 0,
+                completed_at: new Date().toISOString(),
+            });
+            log(complete
+                ? 'Read-only Deriv reconciliation snapshot saved. Trading remains stopped; verify the order before restarting.'
+                : 'Deriv reconciliation was incomplete or unavailable. Trading remains stopped; do not retry an uncertain BUY.');
+        } catch {
+            log('Deriv reconciliation could not be completed. Trading remains stopped; verify the account before retrying.');
+        }
+    }, [log, recordTradingEvent]);
+
     const send = useCallback((payload: Record<string, unknown>) => {
         const ws = socket.current;
         if (!ws || ws.readyState !== WebSocket.OPEN) return false;
@@ -789,6 +825,7 @@ const SmartTrader = () => {
                         pendingBuyId.current = 0;
                         const reason = typeof result.detail === 'string' ? result.detail : typeof result.error === 'string' ? result.error : typeof result.message === 'string' ? result.message : 'Python risk gate did not confirm a purchase.';
                         setError(reason + ' No direct BUY fallback was attempted. Reconcile the Deriv account before retrying if the execution outcome is uncertain.');
+                        if (result.order?.status === 'UNKNOWN' || /outcome is unknown|reconcile/i.test(reason)) void reconcileSelectedAccount();
                         setScannerStatus('Python risk gate blocked or could not confirm execution · no purchase fallback');
                         log('Python execution did not confirm a BUY: ' + reason);
                         stop('Python risk-gated execution blocked or could not confirm the trade. No browser BUY fallback is permitted.');
@@ -816,6 +853,7 @@ const SmartTrader = () => {
                     pendingBuyId.current = 0;
                     const reason = executionError instanceof Error ? executionError.message : 'Python execution request failed.';
                     setError(reason + ' No direct BUY fallback was attempted. Reconcile the Deriv account before retrying.');
+                    void reconcileSelectedAccount();
                     log('Python execution gateway failed closed: ' + reason);
                     stop('Python execution gateway unavailable. Trading stopped; no browser BUY fallback is permitted.');
                     return;
