@@ -221,34 +221,3 @@ const Platform = () => {
  </main>;
 };
 export default Platform;
-
-  {apkComingSoonOpen&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal s7-apk-coming-soon" role="dialog" aria-modal="true" aria-labelledby="s7-apk-title"><button type="button" className="s7-modal-close" onClick={()=>setApkComingSoonOpen(false)} aria-label="Close">×</button><span className="s7-modal-lock">↓</span><p className="s7-eyebrow">SEVEN 7 · ANDROID APP</p><h2 id="s7-apk-title">APK Coming Soon</h2><p>The Android app package is not available yet. Keep using the live website; we will announce the APK when it is ready.</p><button type="button" className="s7-apk-close" onClick={()=>setApkComingSoonOpen(false)}>GOT IT</button></section></div>}
-
-  {pendingBot&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal" role="dialog" aria-modal="true" aria-labelledby="s7-vip-title"><button type="button" className="s7-modal-close" onClick={()=>{setPendingBot(null);setCheckoutOrderId('')}} aria-label="Close">×</button><span className="s7-modal-lock">🔐</span><p className="s7-eyebrow">LIFETIME ACCESS · {pendingBot.title.toUpperCase()}</p><h2 id="s7-vip-title">Unlock {pendingBot.title}</h2><p>One-time payment for this bot only. Other bot workspaces are purchased separately.</p><div className="s7-checkout-price"><strong>${pendingBot.priceUsd} USD</strong>{kesPerUsd? <span>M-Pesa amount KSh {Math.ceil((pendingBot.priceUsd||0)*kesPerUsd).toLocaleString('en-KE')}</span>:<span>KSh amount will appear once the exchange rate is configured.</span>}</div>{checkoutOrderId?<div className="s7-checkout-pending" role="status"><strong>Check your phone for the M-Pesa prompt.</strong><span>Enter your M-Pesa PIN to approve. We are verifying payment securely before unlocking this bot.</span><small>Payment status: {checkoutStatus||'pending'}</small></div>:<form onSubmit={startCheckout}><label htmlFor="s7-mpesa-phone">M-Pesa phone number</label><input id="s7-mpesa-phone" type="tel" inputMode="tel" autoComplete="tel" value={checkoutPhone} onChange={event=>setCheckoutPhone(event.target.value)} placeholder="2547XXXXXXXX" required/><small>Use your Kenyan number beginning with 254.</small><button type="submit" disabled={checkoutBusy||!kesPerUsd||!darajaReady}>{checkoutBusy?'SENDING STK PROMPT…':!kesPerUsd?'EXCHANGE RATE NOT SET':!darajaReady?'M-PESA SETUP PENDING':'PAY WITH M-PESA'}</button></form>}{checkoutError&&<small role="alert" className="s7-access-error">{checkoutError}</small>}<small className="s7-modal-note">Customer reference: {storeCustomerId||'Loading…'}. Keep this reference for access recovery. Need help? <a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer">Contact SEVEN 7 Customer Care</a>.</small></section></div>}
-
-  
-  <section className="s7-christmas s7-christmas-campaign" id="christmas">
-   <div className="s7-campaign-topline"><span>🎄 SEVEN 7 FESTIVE SEASON</span><span>LIMITED-TIME VIP OFFER</span></div>
-   <div className="s7-campaign-layout">
-    <div className="s7-campaign-copy">
-     <span className="s7-christmas-label">🎁 THE SEVEN 7 CHRISTMAS SPECIAL</span>
-     <h2>Give yourself<br/>a brighter <em>trading season.</em></h2>
-     <p>Smart Trader and SEVEN 7 AI Robot require a one-time lifetime payment of $30 USD each. All other listed bots are free.</p>
-     <div className="s7-campaign-price-row"><div className="s7-price-ticket"><small>PAID BOTS</small><s>ONE-TIME PAYMENT</s></div><div className="s7-price-now"><small>ACCESS TYPE</small><strong>LIFETIME</strong></div><span className="s7-discount-sticker">8<small>BOTS</small></span></div>
-     <a className="s7-button s7-button--gold s7-christmas-claim" href="https://wa.me/254756135373?text=Hello%20SEVEN%207%2C%20I%20would%20like%20to%20claim%20the%20Christmas%20VIP%20bot%20offer." target="_blank" rel="noopener noreferrer">Claim your Christmas offer <b>↗</b></a>
-     <small className="s7-campaign-footnote">Smart Trader and AI Robot are paid separately. All other listed bots are free. Trading involves risk; no profit is guaranteed.</small>
-    </div>
-    <div className="s7-campaign-photo-wrap"><img src="https://images.pexels.com/photos/5727896/pexels-photo-5727896.jpeg?auto=compress&cs=tinysrgb&w=1400" alt="A family enjoying Christmas preparations together at home" loading="lazy"/><span className="s7-photo-sticker">MERRY<br/>CHRISTMAS <b>✦</b></span><div className="s7-photo-caption"><strong>Make room for what matters.</strong><span>Celebrate, connect and share the season.</span></div></div>
-   </div>
-   <div className="s7-countdown-panel"><div><small>OFFER ENDS</small><strong>23 DECEMBER 2026</strong></div>
-    {offerTimeLeft>0?<div className="s7-countdown-digits" aria-live="off"><span><b>{Math.floor(offerTimeLeft/86400000)}</b><small>DAYS</small></span><i>:</i><span><b>{String(Math.floor((offerTimeLeft%86400000)/3600000)).padStart(2,'0')}</b><small>HRS</small></span><i>:</i><span><b>{String(Math.floor((offerTimeLeft%3600000)/60000)).padStart(2,'0')}</b><small>MINS</small></span><i>:</i><span><b>{String(Math.floor((offerTimeLeft%60000)/1000)).padStart(2,'0')}</b><small>SECS</small></span></div>:<strong className="s7-offer-ended">THIS OFFER HAS ENDED</strong>}
-   </div><div className="s7-offer-ribbon">✦ SPECIAL FESTIVE PRICING ✦ WHILE THE OFFER LASTS ✦</div>
-  </section>
-
-  <section className="s7-support" id="support"><div><p className="s7-eyebrow">PERSONAL SUPPORT</p><h2>We're here when<br/><em>you need us.</em></h2><p>Questions about platform access or getting started? Our Customer Care team is ready to help.</p></div><a href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer" className="s7-button s7-button--primary">Contact Customer Care <b>↗</b></a></section>
-
-  <footer className="s7-footer"><Link to="/" className="s7-brand"><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link><span>Trading involves risk. No profit is guaranteed.</span><a href="#home">Back to top ↑</a></footer>
-  <a className="s7-customer-care" href="https://wa.me/254756135373" target="_blank" rel="noopener noreferrer" aria-label="Contact SEVEN 7 Customer Care on WhatsApp"><span>SUPPORT</span><span>CUSTOMER</span><span>CARE</span><b>↗</b></a>
- </main>;
-};
-export default Platform;
