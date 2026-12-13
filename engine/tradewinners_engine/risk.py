@@ -17,8 +17,6 @@ def evaluate_stake(request: StakeRequest) -> StakeDecision:
 
     if context.realized_daily_pnl <= -daily_loss_limit:
         return reject("Daily loss limit reached; new entries are blocked.")
-    if context.trades_today >= profile.max_trades_per_day:
-        return reject("Maximum trades for this session/day reached.")
     if context.open_trades >= profile.max_open_trades:
         return reject("Maximum concurrent open trades reached.")
     if request.requested_stake < profile.min_stake:
