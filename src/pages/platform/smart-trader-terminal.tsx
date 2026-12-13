@@ -22,7 +22,8 @@ import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligen
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
-import { VolatilityMarketScanner, type MarketSnapshot } from '@/flash-bot/intelligence/market-scanner';
+import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
+import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
@@ -85,12 +86,10 @@ const SmartTrader = () => {
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
     const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
-    const scannerStatusSignature = useRef('');
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
     const scanStatusTimer = useRef<number | null>(null);
     const scanStartedAt = useRef(0);
-    const [scannerMarkets, setScannerMarkets] = useState<MarketSnapshot[]>([]);
     const integrityGuard = useRef(new TradeIntegrityGuard());
     const running = useRef(false);
     const pendingProposal = useRef(false);
@@ -101,6 +100,8 @@ const SmartTrader = () => {
     const latestOptions = useRef<SmartTraderOptions | null>(null);
     const sessionProfit = useRef(0);
     const sniperReady = useRef(false);
+    const entryCountdownTimer = useRef<number | null>(null);
+    const entryCountdownSymbol = useRef<string | null>(null);
     // Background-only Hybrid AI diagnostics; never bypasses the existing strategy or risk gates.
     const hybridAIAnalysis = useRef<(HybridAIAnalysisSnapshot & { digitIntelligence?: BackgroundDigitProcessorSnapshot }) | null>(null);
     const previousLiveDigit = useRef<number | null>(null);
@@ -259,11 +260,13 @@ const SmartTrader = () => {
         // A purchase already accepted by Deriv cannot be cancelled here; it is still reconciled
         // and settled, but no subsequent proposal will be submitted.
         running.current = false;
+        if (entryCountdownTimer.current !== null) window.clearTimeout(entryCountdownTimer.current);
+        entryCountdownTimer.current = null;
+        entryCountdownSymbol.current = null;
         if (scanStatusTimer.current !== null) { window.clearInterval(scanStatusTimer.current); scanStatusTimer.current = null; }
         sniperTiming.current.clear();
         if (!speedBotMode) {
             volatilityScanner.current.stop(send);
-            setScannerMarkets(volatilityScanner.current.snapshot());
         }
         setSpeedAiVisible(false);
         pendingProposal.current = false;
@@ -338,15 +341,10 @@ const SmartTrader = () => {
         if (speedBotMode) return;
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
-            const statusSignature = update.markets.map(item => item.symbol + ':' + item.connection + ':' + String(item.contractSupported) + ':' + item.historyStatus + ':' + item.regime + ':' + Math.floor(item.sampleCount / 25) + ':' + Math.floor(item.score / 5)).join('|');
-            if (statusSignature !== scannerStatusSignature.current) {
-                scannerStatusSignature.current = statusSignature;
-                setScannerMarkets(update.markets);
-            }
             const opportunity = update.opportunity;
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
             const monitorMarket = update.markets
-                .filter(item => item.connection === 'SUBSCRIBED' && item.contractSupported && item.sampleCount >= 300 &&
+                .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= 300 &&
                     item.regime === 'FAVOURABLE' && item.evidence?.[2]?.validated && item.score >= 50)
                 .sort((a, b) => b.score - a.score)[0];
             const targetSymbol = opportunity?.symbol || monitorMarket?.symbol;
@@ -363,22 +361,45 @@ const SmartTrader = () => {
                 setLastDigit(String(latest.digit));
                 setChartValues(marketSamples.slice(-90).map(item => Number(item.quote)).filter(Number.isFinite));
             }
-            if (!opportunity || latest.epoch !== opportunity.epoch || latest.digit <= 3) return;
-            const current = latestOptions.current;
-            if (!current) return;
-            if (!sniperTiming.current.arm({ symbol: opportunity.symbol, digit: opportunity.digit, epoch: opportunity.epoch, createdAt: Date.now() })) return;
-            latestOptions.current = {
-                ...current,
-                symbol: opportunity.symbol,
-                contractType: 'DIGITOVER',
-                barrier: '3',
-                duration: 2,
-                durationUnit: 't',
-            };
-            sniperReady.current = true;
-            setSniperStatus('Over 3 setup qualified · requesting a fresh two-tick quote');
-            setSignal('Scanner selected ' + opportunity.symbol + ' from 13 verified volatility indices.');
-            requestProposalRef.current();
+            if (!opportunity || latest.epoch !== opportunity.epoch) return;
+            const initialMarket = update.markets.find(item => item.symbol === opportunity.symbol);
+            if (!analyzeSniperTarget(initialMarket, latest).approved) return;
+            if (entryCountdownTimer.current !== null && entryCountdownSymbol.current === opportunity.symbol) return;
+            if (entryCountdownTimer.current !== null) window.clearTimeout(entryCountdownTimer.current);
+            entryCountdownSymbol.current = opportunity.symbol;
+            setSniperStatus('Sniper Target Analysis qualified · five-second confirmation');
+            setSignal('Over 3 target qualified on ' + opportunity.symbol + ' · confirming live Deriv ticks for 5 seconds.');
+            entryCountdownTimer.current = window.setTimeout(() => {
+                entryCountdownTimer.current = null;
+                const targetSymbol = entryCountdownSymbol.current;
+                entryCountdownSymbol.current = null;
+                if (!running.current || !targetSymbol || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
+                const targetMarket = scanner.snapshot().find(item => item.symbol === targetSymbol);
+                const targetSamples = scanner.getSamples(targetSymbol);
+                const finalTick = targetSamples[targetSamples.length - 1];
+                const finalTarget = analyzeSniperTarget(targetMarket, finalTick);
+                if (!finalTarget.approved || !finalTick) {
+                    setSniperStatus('Sniper target expired · waiting for a fresh qualified Deriv signal');
+                    setSignal('Five-second confirmation expired or market evidence changed. No trade submitted.');
+                    return;
+                }
+                const current = latestOptions.current;
+                if (!current || !sniperTiming.current.arm({
+                    symbol: targetSymbol, digit: finalTick.digit, epoch: finalTick.epoch, createdAt: Date.now(),
+                })) return;
+                marketRef.current = targetSymbol;
+                setMarket(targetSymbol);
+                samples.current = targetSamples.filter(item => Number.isFinite(Number(item.quote))).slice(-600)
+                    .map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
+                setTickCount(samples.current.length);
+                setLatestQuote(Number(finalTick.quote).toFixed(2));
+                setLastDigit(String(finalTick.digit));
+                latestOptions.current = { ...current, symbol: targetSymbol, contractType: 'DIGITOVER', barrier: '3', duration: 2, durationUnit: 't' };
+                sniperReady.current = true;
+                setSniperStatus('Sniper target confirmed · requesting a fresh Deriv proposal');
+                setSignal('Five-second target confirmation passed · requesting the current Over 3 / 2-tick quote.');
+                requestProposalRef.current();
+            }, 5000);
         });
         return () => {
             scanner.setUpdateListener(null);
@@ -448,11 +469,9 @@ const SmartTrader = () => {
                     } catch { return false; }
                 });
                 if (data.error && scannerUpdate) {
-                    setScannerMarkets(scannerUpdate.markets);
                     return;
                 }
                 if (scannerUpdate && ['active_symbols', 'contracts_for', 'history'].includes(String(data.msg_type))) {
-                    setScannerMarkets(scannerUpdate.markets);
                     return;
                 }
             }
@@ -1167,6 +1186,9 @@ const SmartTrader = () => {
         pendingProposal.current = false;
         pendingProposalId.current = 0;
         pendingBuyId.current = 0;
+        if (entryCountdownTimer.current !== null) window.clearTimeout(entryCountdownTimer.current);
+        entryCountdownTimer.current = null;
+        entryCountdownSymbol.current = null;
         sniperReady.current = false;
         hybridAIAnalysis.current = null;
         previousLiveDigit.current = null;
@@ -1177,7 +1199,6 @@ const SmartTrader = () => {
             setSpeedAiVisible(true);
             setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…');
         } else {
-            scannerStatusSignature.current = '';
             scanStartedAt.current = Date.now();
             if (scanStatusTimer.current !== null) window.clearInterval(scanStatusTimer.current);
             scanStatusTimer.current = window.setInterval(() => {
@@ -1198,7 +1219,6 @@ const SmartTrader = () => {
                     setSniperStatus('Live scan active · ' + liveMarkets + ' markets · waiting for a fresh Over 3 setup');
                 }
             }, 5000);
-            setScannerMarkets(volatilityScanner.current.snapshot());
             volatilityScanner.current.start(send);
             if (!volatilityScanner.current.isActive) {
                 running.current = false;
@@ -1240,18 +1260,15 @@ const SmartTrader = () => {
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
                     <div className='smart-trader__ticket-head'><span>{speedBotMode ? 'SB' : 'ST'}</span><div><small>TRADE SETTINGS</small><h2>{speedBotMode ? 'SPEED BOT ticket' : 'SmartTrader Diamond ticket'}</h2></div></div>
-                    {!speedBotMode && <p className='smart-trader__quote-status'>FIXED CONTRACT · DIGIT OVER 3 · 2 TICKS · AI LIVE FEEDS: {scannerMarkets.filter(item => item.connection === 'SUBSCRIBED').length}/13 · AI ANALYSED: {scannerMarkets.filter(item => item.sampleCount >= 100).length}/13 · TRADE CONTRACTS VERIFIED: {scannerMarkets.filter(item => item.contractSupported).length}/13</p>}
                     {speedBotMode && <p className='smart-trader__quote-status'>FIXED ENTRY · DIGIT 9 → UNDER 8 · 1 TICK</p>}
                     <label>BASE STAKE ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
                     {!speedBotMode && <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('Martingale manually switched ' + (enabled ? 'ON · 1.5× after a loss.' : 'OFF · fixed base stake.')); }} /><small>{martingaleEnabled ? 'ON · next stake increases 1.5× after a loss' : 'OFF · fixed base stake'}</small></label>}
                     {speedBotMode && <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('SPEED BOT Martingale manually switched ' + (enabled ? 'ON · next loss increases stake 1.5×.' : 'OFF · base stake restored.')); }} /><small>{martingaleEnabled ? 'ON · after a loss, next stake ×1.5' : 'OFF · fixed base stake'}</small></label>}
                     {!speedBotMode && <label className='smart-trader__toggle-row'><span>RECOVERY MODE</span><input type='checkbox' disabled={isRunning} checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} /><small>{recoveryEnabled ? 'ON · manual recovery limit selected below' : 'OFF · not activated automatically'}</small></label>}
                     {!speedBotMode && recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
-                    {!speedBotMode && <p className='smart-trader__quote-status'>AUTO MARKET SELECTION · CURRENT: {MARKETS.find(item => item.value === market)?.label || market} · DIGIT OVER 3 / 2 TICKS</p>}
                     <label>{speedBotMode ? 'TARGET PROFIT:' : 'FIXED SESSION PROFIT TARGET'} ({currency}) · {speedBotMode ? 'STOP BOT WHEN REACHED' : 'OPTIONAL'}<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' disabled={speedBotMode && isRunning} placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
                     <label>{speedBotMode ? 'MAXIMUM SEQUENTIAL STRIKES' : 'MAXIMUM TRADES PER SESSION'}<input type='number' min='1' max='100' step='1' disabled={speedBotMode && isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
-                    {!speedBotMode && <p className='smart-trader__quote-status'>{cooldownSeconds > 0 ? 'Safety cooldown active: ' + cooldownSeconds + ' seconds remaining.' : 'Ready · ' + (account?.account_type === 'real' ? 'REAL ACCOUNT' : 'DEMO ACCOUNT') + ' · Fixed stake · Martingale ' + (martingaleEnabled ? 'ON' : 'OFF') + ' · Recovery ' + (recoveryEnabled ? 'ON' : 'OFF')}</p>}
                 </div>
             </div>
             <div className='diamond-dashboard__run-controls'>
