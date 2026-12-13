@@ -30,13 +30,12 @@ export type MarketSnapshot = {
 };
 export type ApprovedOpportunity = {
   symbol: string;
-  digit: number;
+  digit: 2;
   quote: number;
   epoch: number;
   score: number;
   contractType: 'DIGITOVER';
   barrier: 3;
-  evidence: DurationEvidence;
 };
 export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
 
@@ -297,55 +296,38 @@ export class VolatilityMarketScanner {
   }
 
   private buildUpdate(): ScannerUpdate {
-    // Smart Trader is fixed to Over 3 for two ticks. Only a fresh live digit 2
-    // can select a candidate; out-of-sample two-tick evidence, regime, repetition,
-    // and proposal validation remain mandatory.
+    // Entry digit 2 is a trigger, not the contract's expiry winning digit.
+    // Background analytics continue independently; execution waits only for a
+    // verified live feed, confirmed two-tick contract support, and a fresh digit-2 tick.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
-        const selectedEvidence = item.lastDigit === 2 ? item.evidence?.[2] ?? null : null;
-        const digitRank = item.lastDigit === null ? null :
-          item.digitIntelligence?.digitPickerRanking.find(candidate => candidate.digit === item.lastDigit);
-        const patterns = item.digitIntelligence?.repetitionPatterns;
-        const repetitionPenalty = patterns
-          ? Math.min(12, Math.max(0, patterns.longestRun - 3) * 2 + patterns.repeatedTriples)
-          : 0;
-        const pickerAdjustment = digitRank ? Math.round(digitRank.recentRate * 5) : 0;
-        const selectionScore = item.score + pickerAdjustment - repetitionPenalty;
-        return item.connection === 'SUBSCRIBED' && item.contractSupported &&
-          item.regime === 'FAVOURABLE' && selectedEvidence?.validated === true &&
-          item.digitIntelligence !== null && item.digitIntelligence.processedSamples >= 100 &&
-          selectionScore > 0 && item.samples.length >= 300 && item.lastDigit !== null &&
+        return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
+          item.contractSupported && item.lastDigit === 2 &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
-          item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 && now - item.lastLiveTickAt <= 2000 &&
+          item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
+          now - item.lastLiveTickAt <= 2000 &&
           !this.isCoolingDown(item.definition.symbol);
       })
-      .sort((a, b) => {
-        const score = (item: MarketState) => {
-          const rank = item.lastDigit === null ? null : item.digitIntelligence?.digitPickerRanking.find(candidate => candidate.digit === item.lastDigit);
-          const patterns = item.digitIntelligence?.repetitionPatterns;
-          const penalty = patterns ? Math.min(12, Math.max(0, patterns.longestRun - 3) * 2 + patterns.repeatedTriples) : 0;
-          return item.score + (rank ? Math.round(rank.recentRate * 5) : 0) - penalty;
-        };
-        return Number(b.lastLiveTickKey !== b.emittedTickKey) - Number(a.lastLiveTickKey !== a.emittedTickKey) || b.latestEpoch - a.latestEpoch || score(b) - score(a);
-      });
+      .sort((a, b) =>
+        Number(b.lastLiveTickKey !== b.emittedTickKey) -
+        Number(a.lastLiveTickKey !== a.emittedTickKey) ||
+        b.latestEpoch - a.latestEpoch || b.score - a.score
+      );
     const best = candidates[0];
     let opportunity: ApprovedOpportunity | undefined;
     if (best) this.selectedSymbol = best.definition.symbol;
     if (best && best.lastLiveTickKey && best.emittedTickKey !== best.lastLiveTickKey) {
       best.emittedTickKey = best.lastLiveTickKey;
-      const selectedEvidence = best.lastDigit === 2 ? best.evidence?.[2] ?? null : null;
-      if (!selectedEvidence?.validated) return { markets: this.snapshot() };
       opportunity = {
         symbol: best.definition.symbol,
-        digit: Number(best.lastDigit),
+        digit: 2,
         quote: Number(best.latestQuote),
         epoch: best.latestEpoch,
         score: best.score,
         contractType: 'DIGITOVER',
         barrier: 3,
-        evidence: selectedEvidence,
       };
     } else if (!best) {
       this.selectedSymbol = null;
