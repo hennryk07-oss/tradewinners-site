@@ -61,7 +61,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
     });
 
     it.each([0, 1])('requests only Over 2 on a fresh live digit %i without waiting for the 100-tick holdout', digit => {
-        const { session, sent } = setup(true, 'over2-under7');
+        const { session, sent } = setup(true, 'over2-under7', 'VRTC-HYBRID-ENTRY-' + digit);
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
@@ -168,7 +168,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         },
     );
     it.each([
-        ['over2-under7', 9],
+        ['over2-under7', 1],
         ['over5-under5', 9],
         ['over3-under8', 9],
         ['even-under7', 0],
