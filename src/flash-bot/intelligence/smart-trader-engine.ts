@@ -7,6 +7,11 @@
  */
 export type SmartTraderTick = { quote: number; digit: number; epoch: number };
 
+/** Smart Trader Over 3 entry digits: 4–9 are green; 0–3 are black. */
+export function isSmartTraderGreenEntryDigit(digit: number): boolean {
+    return Number.isInteger(digit) && digit >= 4 && digit <= 9;
+}
+
 export type DerivContractAvailability = {
     contract_type: string;
     contract_category?: string;
