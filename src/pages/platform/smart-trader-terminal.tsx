@@ -328,9 +328,8 @@ const SmartTrader = () => {
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
             const opportunity = update.opportunity;
-            if (!opportunity) return;
+            if (!opportunity || !running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
             setScannerMarkets(update.markets);
-            if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
             const current = latestOptions.current;
             if (!current) return;
             const marketSamples = scanner.getSamples(opportunity.symbol);
