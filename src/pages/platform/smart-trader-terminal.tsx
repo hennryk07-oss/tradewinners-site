@@ -25,7 +25,6 @@ import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
 import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
-import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
@@ -393,17 +392,12 @@ const SmartTrader = () => {
                     let detail = '';
                     if (focusMarket.connection !== 'SUBSCRIBED') {
                         detail = 'connecting live tick feed · ' + focusMarket.connection.toLowerCase();
-                    } else if (focusMarket.historyStatus === 'PENDING' || focusMarket.sampleCount < 100) {
-                        detail = 'collecting live ticks/digits · ' + focusMarket.sampleCount + ' samples';
-                    } else if (!focusMarket.digitIntelligence ||
-                        focusMarket.digitIntelligence.processedSamples < 100) {
-                        detail = 'background digit processing active';
                     } else if (!focusMarket.contractCheckComplete) {
-                        detail = 'checking Deriv Over 3 two-tick contract availability';
+                        detail = 'verifying Deriv Over 3 two-tick availability';
                     } else if (!focusMarket.contractSupported) {
                         detail = 'Deriv does not offer the required two-tick Over 3 contract on this index';
                     } else {
-                        detail = 'live feed ready · waiting for fresh entry digit 2 · Over 3 / 2 ticks';
+                        detail = 'live feed ready · waiting for the next fresh digit 2 · Over 3 / 2 ticks';
                     }
                     setScannerStatus(scanPrefix + ' · ' + focus + ' · ' + detail);
                 }
@@ -750,23 +744,9 @@ const SmartTrader = () => {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
                         : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && latestLiveSample.digit === 2));
-                    if (!speedBotMode) {
-                        const finalSniperCheck = evaluateHybridAIBackground(samples.current, {
-                            connected: true,
-                            portfolioReady: portfolioClearRef.current,
-                            liveTick: true,
-                            selectedDigit: cursorStillGreen && latestLiveSample ? latestLiveSample.digit : null,
-                        });
-                        hybridAIAnalysis.current = finalSniperCheck;
-                        if (!finalSniperCheck.sniper.entryReady) {
-                            if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
-                            proposalSubscriptionId.current = null;
-                            sniperReady.current = false;
-                            setSignal('Strong-signal gate rejected this setup: ' + finalSniperCheck.sniper.reason + ' No purchase sent.');
-                            setSniperStatus('Weak or unconfirmed signal ignored · waiting for a stronger live setup');
-                            return;
-                        }
-                    }
+                    // The entry trigger (digit 2) is distinct from the Over 3 expiry
+                    // winning set. Fresh tick, exact proposal, trade-integrity, account,
+                    // idempotency and Python risk checks remain mandatory below.
                     const finalTickAge = latestLiveSample ? Date.now() / 1000 - latestLiveSample.epoch : Infinity;
                     const finalGreenStillFresh = Boolean(latestLiveSample && finalTickAge >= -2 && finalTickAge <= 2);
                     if (!cursorStillGreen || !finalGreenStillFresh) {
@@ -1346,12 +1326,18 @@ const SmartTrader = () => {
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12, fontSize: 12, fontWeight: 800 }}><span>TARGET PROFIT</span><span>{Number(takeProfit) > 0 ? Number(takeProfit).toFixed(2) + ' ' + currency : 'Not set'}</span></div>
                         <div style={{ height: 9, borderRadius: 99, background: '#d9e9e1', overflow: 'hidden', marginTop: 7 }}><div style={{ height: '100%', width: Number(takeProfit) > 0 ? Math.min(100, Math.max(0, profit / Number(takeProfit) * 100)) + '%' : '0%', borderRadius: 99, background: 'linear-gradient(90deg,#22a56a,#42c88a)', transition: 'width .45s ease' }} /></div>
                     </section>}
-                    {!speedBotMode && <section className='smart-trader__market-scanner-panel' aria-live='polite'>
-                        <div className='smart-trader__ai-scanner-head'><div><small>SEVEN 7 AI MARKET SCANNER</small><h2>13-index live entry detection</h2><p>Entry trigger: digit 2 · Contract: Over 3 · Duration: 2 ticks</p></div><span className={isRunning ? 'is-active' : ''}>{isRunning ? 'SCANNING LIVE' : 'STANDBY'}</span></div>
-                        <div className='smart-trader__ai-scanner-status'>{scannerStatus}</div>
-                        {scannerEntryPoint && <div className='smart-trader__entry-flash' role='status'><span>ENTRY FOUND</span><strong>{scannerEntryPoint.digit}</strong><b>{scannerEntryPoint.symbol} · {scannerEntryPoint.quote}</b><small>Sending fresh two-tick Over 3 quote…</small></div>}
-                        <div className='smart-trader__market-grid'>{(scannerMarkets.length ? scannerMarkets : DEFAULT_MARKET_REGISTRY.map(item => ({ symbol: item.symbol, label: item.label, connection: 'OFFLINE', lastDigit: null, sampleCount: 0, contractSupported: false, contractCheckComplete: false, selected: false } as const))).map(item => <div className={'smart-trader__market-chip' + (item.selected ? ' is-selected' : '')} key={item.symbol}><span>{item.label}</span><strong>{item.lastDigit === null ? '—' : item.lastDigit}</strong><small>{item.connection === 'SUBSCRIBED' ? (item.contractSupported ? 'LIVE · READY' : item.contractCheckComplete ? 'LIVE · NO CONTRACT' : 'LIVE · CHECKING') : item.connection}</small></div>)}</div>
-                        <small className='smart-trader__ai-scanner-foot'>The entry highlight clears automatically while quote validation and execution continue. No entry is guaranteed; Deriv and account safety checks remain required.</small>
+                    {!speedBotMode && <section className={'smart-trader__ai-scanner' + (isRunning ? ' is-running' : '')} aria-live='polite'>
+                        <div className='smart-trader__ai-scanner-visual'>
+                            <span className='smart-trader__ai-scanner-orbit smart-trader__ai-scanner-orbit--clockwise'><i /></span>
+                            <span className='smart-trader__ai-scanner-orbit smart-trader__ai-scanner-orbit--anticlockwise'><i /></span>
+                            <div className='smart-trader__ai-scanner-core'>✦</div>
+                        </div>
+                        <div className='smart-trader__ai-scanner-copy'>
+                            <strong>SEVEN 7 AI SCANNER</strong>
+                            <span>{isRunning ? 'Scanning 13 live Volatility indices · Entry digit 2' : 'Scanner on standby'}</span>
+                            <small>{scannerStatus}</small>
+                            {scannerEntryPoint && <span className='smart-trader__ai-countdown'>ENTRY {scannerEntryPoint.digit} · {scannerEntryPoint.symbol}</span>}
+                        </div>
                     </section>}
                     {!speedBotMode && <section className='smart-trader__chart-wrap'>
                     <div className='smart-trader__section-head'><div><small>LIVE MARKET</small><h2>{MARKETS.find(item => item.value === market)?.label || market}</h2></div><strong>{latestQuote}</strong></div>
