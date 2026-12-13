@@ -9,7 +9,6 @@ const bots: Bot[] = [
  { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'Open the Smart Trader workspace to view its existing interface and settings.', href:'/smart-trader', guidePath:'/learn/smart-trader.html', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', priceUsd:30, features:[] },
  { title:'Hybrid AI', eyebrow:'OVER 2 · PREDICTION SIGNAL 1 OR 0', description:'Hybrid AI uses a fresh prediction signal digit 1 or 0 to trigger a two-tick Over 2 contract.', href:'/smart-trader?bot=hybrid', guidePath:'/learn/hybrid-ai.html', accent:'orange', symbol:'H', tier:'FREE', botKey:'hybrid-ai', priceUsd:null, features:['Fixed Digit Over 2 strategy','Prediction signal digit 1 or 0','Two-tick background execution'] },
  { title:'Flash AI', eyebrow:'UNDER 8 · DOUBLE 9 CONFIRMATION', description:'Flash AI waits for one live digit 9, confirms with the next consecutive live 9, then requests a one-tick Under 8 contract.', href:'/even-odd', guidePath:'/learn/flash-ai.html', accent:'blue', symbol:'ϟ', tier:'FREE', botKey:'flash-ai', priceUsd:null, features:['First live 9 arms confirmation','Second consecutive live 9 triggers Under 8','Fixed stake · one open contract'] },
- { title:'SPEED BOT', eyebrow:'UNDER 7 · ONE-TICK EXECUTION', description:'Speed Bot trades a fixed Under 7 contract from a fresh qualifying live tick. No automatic switch to Over 2.', href:'/robot-bot', guidePath:'/learn/speed-bot.html', accent:'mint', symbol:'⚡', tier:'FREE', botKey:'speed-bot', priceUsd:null, features:['Fixed DIGITUNDER barrier 7','Fast one-tick execution','Live Deriv feed · duplicate-trade protection'] },
  { title:'CLASSIC BOT', eyebrow:'DIFFERS 9 · DIGIT 9 ENTRY', description:'Classic Bot waits for a fresh live last digit 9, then buys a one-tick Digit Differs 9 contract.', href:'/classic-bot', guidePath:'/learn/classic-bot.html', accent:'blue', symbol:'C', tier:'FREE', botKey:'classic-bot', priceUsd:null, features:['Fixed DIGITDIFF barrier 9','Only fresh digit 9 triggers entry','13 volatility indices · risk controls'] },
  { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', guidePath:'/learn/spin-bot.html', accent:'violet', symbol:'◎', tier:'FREE', botKey:'spin-bot', priceUsd:null, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
 ];
@@ -18,7 +17,6 @@ const androidApkByBotKey: Record<string, string> = {
  'smart-trader': '/downloads/android/SmartTrader.apk',
  'hybrid-ai': '/downloads/android/HybridAI.apk',
  'flash-ai': '/downloads/android/FlashAI.apk',
- 'speed-bot': '/downloads/android/SpeedBot.apk',
  'classic-bot': '/downloads/android/ClassicBot.apk',
  'spin-bot': '/downloads/android/SpinBot.apk',
 };
@@ -29,7 +27,6 @@ const BotArtwork = ({bot}:{bot:Bot}) => {
  const positions:Record<string,string> = {'Smart Trader':'0% 0%','Hybrid AI':'0% 100%','Flash AI':'100% 100%'};
  const photoArt:Record<string,string> = {'SPIN BOT':'https://www.spinningdesigns.com/cdn/shop/files/Retro_24_Table_Stand.png?v=1755955082&width=1445','AI BOT':'https://images.pexels.com/photos/18799044/pexels-photo-18799044/free-photo-of-portrait-of-a-humanoid-robot.jpeg?auto=compress&dpr=1&w=1260'};
  if (positions[bot.title]) return <div className={'s7-art s7-art--'+bot.accent+' s7-art--character'} style={{backgroundImage:"url('/images/bots/bot-characters.webp')",backgroundSize:'200% 200%',backgroundPosition:positions[bot.title],backgroundRepeat:'no-repeat'}} aria-hidden="true"/>;
- if (bot.title==='SPEED BOT') return <div className={'s7-art s7-art--'+bot.accent+' s7-art--rocket'} aria-hidden="true"><span>🚀</span></div>;
  if (photoArt[bot.title]) return <div className={'s7-art s7-art--'+bot.accent+' s7-art--character s7-art--portrait s7-art--photo-'+(bot.title==='SPIN BOT'?'wheel':'robot')} style={{backgroundImage:`url('${photoArt[bot.title]}')`}} aria-hidden="true"/>;
  return <div className={'s7-art s7-art--'+bot.accent} aria-hidden="true"><div className="s7-art-orbit s7-art-orbit--one"/><div className="s7-art-orbit s7-art-orbit--two"/><div className="s7-art-spark s7-art-spark--one">✦</div><div className="s7-art-spark s7-art-spark--two">✧</div><div className="s7-art-core"><span>{bot.symbol}</span><small>SEVEN 7</small></div><div className="s7-art-chip">{bot.title.toUpperCase()}</div></div>;
 };
@@ -76,7 +73,7 @@ const Platform = () => {
    .then(release=>{
     if(!active)return;
     const assets=new Set((release?.assets||[]).map((asset:{name:string})=>asset.name));
-    const required=['SmartTrader.apk','HybridAI.apk','FlashAI.apk','SpeedBot.apk','ClassicBot.apk','SpinBot.apk','SEVEN7-All-Bots.apk'];
+    const required=['SmartTrader.apk','HybridAI.apk','FlashAI.apk','ClassicBot.apk','SpinBot.apk','SEVEN7-All-Bots.apk'];
     setAndroidApksPublished(required.every(name=>assets.has(name)));
    })
    .catch(()=>{if(active)setAndroidApksPublished(false)});
@@ -167,7 +164,7 @@ const Platform = () => {
   </div>
   <div className="s7-lightning-rain" aria-hidden="true"><span className="s7-lightning-bolt s7-lightning-bolt--one"/><span className="s7-lightning-bolt s7-lightning-bolt--two"/><span className="s7-lightning-bolt s7-lightning-bolt--three"/></div>
   <div className="s7-market-ticker" aria-label="SEVEN 7 trading workspaces">
-   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>HYBRID AI <b>◆ OVER 2 · 2 TICKS</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPEED BOT <b>⚡ AUTO RISE / FALL</b></span><span>CLASSIC BOT <b>◆ DIGIT MATCH · TARGETS 2–9</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span><span>SEVEN DEDICATED WORKSPACES <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span></span><span>HYBRID AI <b>◆ OVER 2 · 2 TICKS</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPEED BOT <b>⚡ DIGIT 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span></div>
+   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>HYBRID AI <b>◆ OVER 2 · 2 TICKS</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>CLASSIC BOT <b>◆ DIGIT MATCH · TARGETS 2–9</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span><span>SEVEN DEDICATED WORKSPACES <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span></span><span>HYBRID AI <b>◆ OVER 2 · 2 TICKS</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span></div>
   </div>
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
