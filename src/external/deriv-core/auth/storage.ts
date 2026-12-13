@@ -63,21 +63,39 @@ export function storeAuthInfo(authInfo: AuthInfo): void {
 }
 
 export function storeSmartTraderAuthInfo(authInfo: AuthInfo): void {
-  sessionStorage.setItem(SMART_TRADER_AUTH_INFO_KEY, JSON.stringify(authInfo));
+  // The Smart Trader and Speed Bot Android WebViews are dedicated app
+  // instances. Persist the Deriv session across WebView/activity recreation,
+  // just like the main platform OAuth session.
+  localStorage.setItem(SMART_TRADER_AUTH_INFO_KEY, JSON.stringify(authInfo));
 }
 
 export function getSmartTraderAuthInfo(): AuthInfo | null {
-  const raw = sessionStorage.getItem(SMART_TRADER_AUTH_INFO_KEY);
+  // Migrate sessions created by older app builds, where this value lived only
+  // in sessionStorage and disappeared when Android recreated the WebView.
+  let raw = localStorage.getItem(SMART_TRADER_AUTH_INFO_KEY);
+  if (!raw) {
+    raw = sessionStorage.getItem(SMART_TRADER_AUTH_INFO_KEY);
+    if (raw) {
+      localStorage.setItem(SMART_TRADER_AUTH_INFO_KEY, raw);
+      sessionStorage.removeItem(SMART_TRADER_AUTH_INFO_KEY);
+    }
+  }
   if (!raw) return null;
-  const authInfo: AuthInfo = JSON.parse(raw);
-  if (authInfo.expires_at && Date.now() > authInfo.expires_at * 1000) {
+  try {
+    const authInfo: AuthInfo = JSON.parse(raw);
+    if (!authInfo.access_token || (authInfo.expires_at && Date.now() > authInfo.expires_at * 1000)) {
+      clearSmartTraderAuthInfo();
+      return null;
+    }
+    return authInfo;
+  } catch {
     clearSmartTraderAuthInfo();
     return null;
   }
-  return authInfo;
 }
 
 export function clearSmartTraderAuthInfo(): void {
+  localStorage.removeItem(SMART_TRADER_AUTH_INFO_KEY);
   sessionStorage.removeItem(SMART_TRADER_AUTH_INFO_KEY);
 }
 
