@@ -23,8 +23,7 @@ const androidApkByBotKey: Record<string, string> = {
  'spin-bot': 'https://github.com/hennryk07-oss/tradewinners-site/releases/latest/download/SpinBot.apk',
 };
 const combinedAndroidApk = 'https://github.com/hennryk07-oss/tradewinners-site/releases/latest/download/SEVEN7-All-Bots.apk';
-// Enable download links only after the first published APK release has been verified.
-const androidApksPublished = false;
+
 
 const BotArtwork = ({bot}:{bot:Bot}) => {
  const positions:Record<string,string> = {'Smart Trader':'0% 0%','Hybrid AI':'0% 100%','Flash AI':'100% 100%'};
@@ -53,6 +52,7 @@ const Platform = () => {
  const [pendingBot,setPendingBot] = useState<Bot|null>(null);
  const [selectedBot,setSelectedBot] = useState<Bot|null>(null);
  const [apkComingSoonOpen,setApkComingSoonOpen] = useState(false);
+ const [androidApksPublished,setAndroidApksPublished] = useState(false);
  const [botVideoComingSoonOpen,setBotVideoComingSoonOpen] = useState(false);
  const [kesPerUsd,setKesPerUsd] = useState<number|null>(null);
  const [darajaReady,setDarajaReady] = useState(false);
@@ -68,6 +68,20 @@ const Platform = () => {
  const [checkoutBusy,setCheckoutBusy] = useState(false);
  const [checkoutOrderId,setCheckoutOrderId] = useState('');
  const [checkoutStatus,setCheckoutStatus] = useState('');
+
+ useEffect(() => {
+  let active = true;
+  fetch('https://api.github.com/repos/hennryk07-oss/tradewinners-site/releases/latest',{headers:{Accept:'application/vnd.github+json'},cache:'no-store'})
+   .then(response=>response.ok?response.json():null)
+   .then(release=>{
+    if(!active)return;
+    const assets=new Set((release?.assets||[]).map((asset:{name:string})=>asset.name));
+    const required=['SmartTrader.apk','HybridAI.apk','FlashAI.apk','SpeedBot.apk','ClassicBot.apk','SpinBot.apk','SEVEN7-All-Bots.apk'];
+    setAndroidApksPublished(required.every(name=>assets.has(name)));
+   })
+   .catch(()=>{if(active)setAndroidApksPublished(false)});
+  return ()=>{active=false};
+ },[]);
 
  useEffect(() => {
   fetch('/api/bot-store/catalog',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(data?.kes_per_usd){setKesPerUsd(Number(data.kes_per_usd));setFxInput(String(data.kes_per_usd));}if(data?.customer_id)setStoreCustomerId(String(data.customer_id));setDarajaReady(data?.daraja_configured===true);}).catch(()=>{});
