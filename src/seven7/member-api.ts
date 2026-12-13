@@ -9,6 +9,7 @@ type MemberEnv = {
 };
 type Member = { id: string; email: string; full_name?: string; phone: string; gender?: string; role: 'member' | 'admin'; email_verified: number; email_notifications: number; membership_status: string };
 const COOKIE = 'seven7_session';
+const strongPassword = (value: unknown): value is string => typeof value === 'string' && value.length >= 12 && value.length <= 128 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\\d/.test(value) && /[^A-Za-z0-9]/.test(value);
 const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const json = (body: unknown, status = 200, headers?: HeadersInit) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...Object.fromEntries(new Headers(headers).entries()) } });
 const randomBytes = (length: number) => { const bytes = new Uint8Array(length); crypto.getRandomValues(bytes); return bytes; };
@@ -156,7 +157,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
       const count = await env.TRADING_DB.prepare("SELECT COUNT(*) AS total FROM seven7_members WHERE role='admin'").first<{total:number}>();
       if (Number(count?.total || 0) > 0) return json({ error: 'An administrator is already configured.' }, 409);
       const body = await readBody(request), email = normalizeEmail(body?.email), password = body?.password;
-      if (!validEmail(email) || typeof password !== 'string' || password.length < 12 || password.length > 128) return json({ error: 'Provide a valid email and a password of at least 12 characters.' }, 400);
+      if (!validEmail(email) || !strongPassword(password)) return json({ error: 'Provide a valid email and a password of at least 12 characters.' }, 400);
       const salt = randomBytes(16), id = crypto.randomUUID();
       await env.TRADING_DB.prepare("INSERT INTO seven7_members (id,email,phone,password_salt,password_hash,role,email_verified,email_notifications,membership_status) VALUES (?,?, '',?,?, 'admin',1,0,'active')").bind(id,email,b64(salt),await passwordHash(password,salt)).run();
       return json({ ok: true, message: 'First SEVEN 7 administrator created. Sign in at /admin.' }, 201);
@@ -209,7 +210,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     }
     if (url.pathname === '/api/seven7/password-reset/confirm' && post) {
       const body=await readBody(request),email=normalizeEmail(body?.email),code=String(body?.code||''),password=body?.password;
-      if(!validEmail(email)||!/^\d{6}$/.test(code)||typeof password!=='string'||password.length<12||password.length>128||!await rateAllowed(env,request,`password-reset-confirm:${email}`,6))return json({error:'Enter a valid reset code and a password of at least 12 characters.'},400);
+      if(!validEmail(email)||!/^\d{6}$/.test(code)||!strongPassword(password)||!await rateAllowed(env,request,`password-reset-confirm:${email}`,6))return json({error:'Enter a valid reset code and a password of at least 12 characters.'},400);
       const target=await env.TRADING_DB.prepare('SELECT id,email FROM seven7_members WHERE email=? AND email_verified=1').bind(email).first<{id:string;email:string}>();
       if(!target)return json({error:'Invalid or expired reset code.'},400);
       const otp=await env.TRADING_DB.prepare("SELECT id,otp_hash,expires_at,attempts FROM seven7_email_otps WHERE member_id=? AND purpose='reset_password' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(target.id).first<{id:string;otp_hash:string;expires_at:string;attempts:number}>();
