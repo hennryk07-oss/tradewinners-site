@@ -175,6 +175,40 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
   upstreamUrl.search = '';
   upstreamUrl.hash = '';
  } catch { return json({ error: 'Python risk engine URL is invalid.' }, 503); }
+
+ // D1 is the durable idempotency journal for the Worker boundary. This survives
+ // Python process restarts and prevents a replayed request from issuing another BUY.
+ const updateExecutionIntent = async (status: 'submitted' | 'confirmed' | 'failed' | 'unknown', contractId?: string) => {
+  await env.TRADING_DB.prepare(
+   `UPDATE execution_intents
+      SET status = ?, contract_id = COALESCE(?, contract_id),
+          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE idempotency_key = ? AND account_id = ?`
+  ).bind(status, contractId || null, body.idempotency_key, body.account_id).run();
+ };
+ try {
+  const claimed = await env.TRADING_DB.prepare(
+   `INSERT INTO execution_intents
+      (idempotency_key, account_id, contract_type, symbol, stake, status, deriv_request_id)
+    VALUES (?, ?, ?, ?, ?, 'prepared', ?)
+    ON CONFLICT(idempotency_key) DO NOTHING`
+  ).bind(body.idempotency_key, body.account_id, body.contract_type, body.symbol,
+         Number(body.stake), body.signal_id).run();
+  if (Number(claimed.meta?.changes || 0) !== 1) {
+   const existing = await env.TRADING_DB.prepare(
+    `SELECT status, contract_id FROM execution_intents
+      WHERE idempotency_key = ? AND account_id = ? LIMIT 1`
+   ).bind(body.idempotency_key, body.account_id).first<{ status: string; contract_id: string | null }>();
+   return json({
+    error: 'This execution key was already claimed. No second BUY was sent; reconcile its recorded state before retrying.',
+    execution_intent: existing || { status: 'unknown', contract_id: null },
+   }, 409);
+  }
+  await updateExecutionIntent('submitted');
+ } catch {
+  return json({ error: 'The durable execution journal could not claim this request. No BUY was submitted.' }, 503);
+ }
+
  try {
   const upstream = await fetch(upstreamUrl.toString(), {
    method: 'POST',
@@ -269,9 +303,34 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
     signal: AbortSignal.timeout(60000),
   });
   const responseBody = await upstream.text();
-  if (responseBody.length > 30000) return json({ error: 'Python execution response exceeded the allowed size. Reconcile the account before retrying.' }, 502);
+  if (responseBody.length > 30000) {
+   await updateExecutionIntent('unknown');
+   return json({ error: 'Python execution response exceeded the allowed size. The outcome is unknown; reconcile the account before retrying.' }, 502);
+  }
+  let executionResult: any = null;
+  try { executionResult = JSON.parse(responseBody); } catch { /* malformed response is an uncertain outcome */ }
+  const contractId = typeof executionResult?.contract_id === 'string' ? executionResult.contract_id : null;
+  const orderStatus = String(executionResult?.order?.status || '').toLowerCase();
+  const intentStatus: 'confirmed' | 'failed' | 'unknown' =
+   upstream.ok && executionResult?.order_submitted === true && contractId
+    ? 'confirmed'
+    : upstream.status >= 500 || orderStatus === 'unknown' || !executionResult
+     ? 'unknown'
+     : orderStatus === 'rejected' || upstream.status >= 400
+      ? 'failed'
+      : 'unknown';
+  try {
+   await updateExecutionIntent(intentStatus, contractId || undefined);
+  } catch {
+   // Keep the idempotency claim; never permit a new BUY because the final journal
+   // update failed. The client must reconcile the already-claimed request.
+   return json({ error: 'The Python response was received but the durable execution journal could not be updated. Reconcile the selected Deriv account before retrying.', execution_intent_status: 'submitted' }, 503);
+  }
   return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
- } catch { return json({ error: 'Python risk-gated execution is unavailable or its outcome is unknown. Reconcile the account before retrying; no JavaScript BUY fallback is permitted.' }, 503); }
+ } catch {
+  try { await updateExecutionIntent('unknown'); } catch { /* retain original claim if journal is unavailable */ }
+  return json({ error: 'Python risk-gated execution is unavailable or its outcome is unknown. Reconcile the account before retrying; no JavaScript BUY fallback is permitted.' }, 503);
+ }
 }
 
 
