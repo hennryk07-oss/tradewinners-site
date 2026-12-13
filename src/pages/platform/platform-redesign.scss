@@ -917,3 +917,21 @@
  .s7-home .s7-bot-card .s7-new-sticker{top:43px;right:8px;padding:4px 7px;font-size:8px}
  .s7-home .s7-bot-card .s7-card-apk-link{font-size:8px;min-height:29px}
 }
+
+
+/* Selected bot preview inside its own Explore modal (not on the homepage). */
+.s7-home .s7-selected-bot-showcase{position:relative;margin:20px auto 12px;width:min(100%,310px);padding:22px 12px 12px;border:1px solid #dce5f0;border-radius:16px;background:linear-gradient(145deg,#f7faff,#edf4ff);box-shadow:0 10px 26px #102b4318}
+.s7-home .s7-selected-bot-new{position:absolute;z-index:4;top:8px;right:10px;padding:5px 10px;border:1px solid #fff;border-radius:999px;background:linear-gradient(110deg,#ff314d,#c8102e);color:#fff;font-size:9px;font-weight:1000;letter-spacing:.12em;box-shadow:0 4px 12px #a10d2b44;transform:rotate(5deg)}
+.s7-home .s7-selected-bot-pointer{display:block;margin:0 auto 4px;width:max-content;color:#d51f3d;font-size:25px;line-height:1.1;filter:drop-shadow(0 2px 2px #172b4d22)}
+.s7-home .s7-selected-bot-card{display:block;min-width:0;padding:10px;border:1px solid #dce7f2;border-radius:12px;background:#fff;color:#1c3150;box-shadow:0 6px 18px #102b4310}
+.s7-home .s7-selected-bot-card .s7-art{height:125px;min-height:125px;margin:0 0 10px;border-radius:9px}
+.s7-home .s7-selected-bot-card .s7-bot-copy{min-height:0;margin:0}
+.s7-home .s7-selected-bot-card .s7-bot-copy>p{display:block!important;margin:0 0 5px;color:#64748b;font-size:7px;font-weight:900;letter-spacing:.1em}
+.s7-home .s7-selected-bot-card .s7-bot-copy h3{margin:0 0 6px;color:#1c3150;font:900 17px Manrope}
+.s7-home .s7-selected-bot-card .s7-bot-copy>span{display:block!important;min-height:0;color:#61738b;font-size:9px;line-height:1.5}
+.s7-home .s7-selected-bot-card .s7-feature-list{display:grid!important;gap:5px;margin:9px 0 0;padding:8px 0 0;border-top:1px solid #edf1f5}
+.s7-home .s7-selected-bot-card .s7-feature-list li{display:flex;gap:6px;margin:0;color:#526780;font-size:8px;line-height:1.35}
+.s7-home .s7-selected-bot-card .s7-feature-list li i{color:#08a88a;font-style:normal;font-weight:900}
+.s7-home .s7-selected-bot-apk{width:100%;min-height:46px;margin-top:2px;border:0;border-radius:10px;background:linear-gradient(110deg,#6d28d9,#2563eb);color:#fff;font-size:10px;font-weight:1000;letter-spacing:.08em;cursor:pointer;box-shadow:0 8px 20px #4f46e533}
+.s7-home .s7-selected-bot-apk:hover{filter:brightness(1.08);transform:translateY(-1px)}
+@media(max-width:420px){.s7-home .s7-selected-bot-showcase{width:100%;margin-top:16px}.s7-home .s7-selected-bot-card .s7-art{height:112px;min-height:112px}}
