@@ -351,10 +351,10 @@ const SmartTrader = () => {
                     let detail = '';
                     if (focusMarket.connection !== 'SUBSCRIBED') {
                         detail = 'connecting live tick feed · ' + focusMarket.connection.toLowerCase();
-                    } else if (focusMarket.historyStatus === 'PENDING' || focusMarket.sampleCount < 100) {
+                    } else if (!hybridBotMode && (focusMarket.historyStatus === 'PENDING' || focusMarket.sampleCount < 100)) {
                         detail = 'collecting live ticks/digits · ' + focusMarket.sampleCount + ' samples';
-                    } else if (!focusMarket.digitIntelligence ||
-                        focusMarket.digitIntelligence.processedSamples < 100) {
+                    } else if (!hybridBotMode && (!focusMarket.digitIntelligence ||
+                        focusMarket.digitIntelligence.processedSamples < 100)) {
                         detail = 'background digit processing active';
                     } else if (!focusMarket.contractCheckComplete) {
                         detail = hybridBotMode ? 'checking Deriv Under 7 / 2-tick contract availability' : 'checking Deriv Over 3 / 2-tick contract availability';
