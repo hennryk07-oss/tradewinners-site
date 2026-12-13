@@ -19,6 +19,8 @@ describe('shared background intelligence coordinator', () => {
         expect(result.backgroundDigitAnalysis.processedSamples).toBeGreaterThan(0);
         expect(result.metrics.dataIntegrity).toBe(1);
         expect(result.edge.tradeAuthorization).toBe(false);
+        expect(result.marketRegime.sampleSize).toBe(120);
+        expect(result.marketRegime.label).toBe('STAND ASIDE');
         expect(result.edge.status).toBe('AWAITING_LIVE_PROPOSAL');
         expect(result.paritySniperAnalysis).toBeUndefined();
     });
@@ -35,5 +37,6 @@ describe('shared background intelligence coordinator', () => {
         expect(result.paritySniperAnalysis).toBeDefined();
         expect(result.paritySniperAnalysis?.latestDigit).toBe(9);
         expect(result.edge.tradeAuthorization).toBe(false);
+        expect(result.marketRegime.sampleSize).toBe(120);
     });
 });
