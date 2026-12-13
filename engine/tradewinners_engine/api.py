@@ -444,6 +444,9 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+DERIV_EXECUTION_LOCKS: dict[str, asyncio.Lock] = {}
+
+
 class DerivExecutionRequest(DerivDemoRequest):
     # Independent Python-side strategy lock: invalid contracts never reach proposal or BUY.
     strategy_id: Literal["smart-trader-over3", "hybrid-ai-under7"]
@@ -515,20 +518,25 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
             return order_ledger.record_rejected(order_id, reason)
         return order_ledger.record_unknown(order_id, reason)
 
-    try:
-        return await execute_deriv_order(
-            access_token=request.access_token.get_secret_value(),
-            account_id=request.account_id, app_id=settings.deriv_app_id,
-            account_type=account_type, symbol=request.symbol,
-            contract_type=request.contract_type, stake=request.stake,
-            duration=request.duration, duration_unit=request.duration_unit,
-            barrier=request.barrier, before_buy=before_buy,
-            on_open=on_open, on_failure=on_failure,
-        )
-    except (ValueError, IdempotencyConflict) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except DerivConnectionError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    # Serialize proposal/BUY submission per selected account. This prevents
+    # overlapping purchases without imposing a daily or open-position trade cap.
+    lock_key = account_type + ":" + request.account_id
+    execution_lock = DERIV_EXECUTION_LOCKS.setdefault(lock_key, asyncio.Lock())
+    async with execution_lock:
+        try:
+            return await execute_deriv_order(
+                access_token=request.access_token.get_secret_value(),
+                account_id=request.account_id, app_id=settings.deriv_app_id,
+                account_type=account_type, symbol=request.symbol,
+                contract_type=request.contract_type, stake=request.stake,
+                duration=request.duration, duration_unit=request.duration_unit,
+                barrier=request.barrier, before_buy=before_buy,
+                on_open=on_open, on_failure=on_failure,
+            )
+        except (ValueError, IdempotencyConflict) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except DerivConnectionError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 SPEED_BURST_LOCKS: dict[str, asyncio.Lock] = {}
