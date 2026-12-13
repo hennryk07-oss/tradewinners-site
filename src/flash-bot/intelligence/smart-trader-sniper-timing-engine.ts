@@ -1,7 +1,7 @@
 export type SmartTraderSniperSignal = {
   symbol: string;
   digit: number;
-  contractType?: 'DIGITOVER' | 'DIGITUNDER';
+  contractType?: 'DIGITOVER';
   barrier?: 3;
   epoch: number;
   createdAt: number;
@@ -25,7 +25,6 @@ export class SmartTraderSniperTimingEngine {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
         !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||
         (signal.contractType === 'DIGITOVER' && (signal.barrier !== 3 || signal.digit !== 2)) ||
-        (signal.contractType === 'DIGITUNDER' && (signal.barrier !== 4 || signal.digit >= 4)) ||
         (!signal.contractType && signal.digit !== 2) ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
@@ -41,7 +40,7 @@ export class SmartTraderSniperTimingEngine {
     latestDigit: number | null;
     latestEpoch: number | null;
     requestedAt: number;
-    contractType?: 'DIGITOVER' | 'DIGITUNDER';
+    contractType?: 'DIGITOVER';
     barrier?: 3;
     nowMs?: number;
     maxProposalLatencyMs?: number;
