@@ -19,4 +19,4 @@ cd android
 gradle :app:assembleSmartTraderRelease :app:assembleHybridAiRelease :app:assembleFlashAiRelease :app:assembleSpeedBotRelease :app:assembleClassicBotRelease :app:assembleSpinBotRelease :app:assembleSeven7Release
 ```
 
-GitHub Actions builds all variants on manual dispatch and tags named `android-v*`. Tagged builds publish APKs as GitHub Release assets. Builds are not signed with a production keystore; configure protected signing credentials before public distribution. The app loads `https://seven7platform.site` and relies on the website for login, entitlement checks, administrator recognition, Deriv authorization, and payment checkout.
+GitHub Actions builds all variants on manual dispatch and tags named `android-v*`. Tagged builds publish debug-signed APKs as GitHub Release assets for device testing. The debug signing identity is not a stable production signing key; configure a protected release keystore and GitHub Actions secrets before public distribution or Play Store submission. The app loads `https://seven7platform.site` and relies on the website for login, entitlement checks, administrator recognition, Deriv authorization, and payment checkout.
