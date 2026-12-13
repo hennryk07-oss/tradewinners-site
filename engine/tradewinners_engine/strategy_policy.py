@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-StrategyId = Literal["smart-trader", "speed-bot"]
+StrategyId = Literal["smart-trader", "speed-bot", "robot-bot"]
 
 
 def validate_execution_strategy(
@@ -35,6 +35,17 @@ def validate_execution_strategy(
         )
         if not valid:
             raise ValueError("Speed Bot is locked to DIGITUNDER barrier 8 for 1 tick.")
+        return
+
+    if strategy_id == "robot-bot":
+        valid = (
+            contract_type == "DIGITUNDER"
+            and barrier == 7
+            and duration == 1
+            and duration_unit == "t"
+        )
+        if not valid:
+            raise ValueError("Robot Bot is locked to DIGITUNDER barrier 7 for 1 tick.")
         return
 
     raise ValueError("Unknown execution strategy.")
