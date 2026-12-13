@@ -428,6 +428,7 @@ const SmartTrader = () => {
                     return;
                 }
                 if (scannerUpdate && ['active_symbols', 'contracts_for', 'history'].includes(String(data.msg_type))) {
+                    setScannerMarkets(scannerUpdate.markets);
                     return;
                 }
             }
@@ -1105,7 +1106,7 @@ const SmartTrader = () => {
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
                     <div className='smart-trader__ticket-head'><span>{speedBotMode ? 'SB' : 'ST'}</span><div><small>TRADE SETTINGS</small><h2>{speedBotMode ? 'SPEED BOT ticket' : 'SmartTrader Diamond ticket'}</h2></div></div>
-                    {!speedBotMode && <p className='smart-trader__quote-status'>FIXED CONTRACT · DIGIT OVER 3 · 2 TICKS · BACKGROUND SCAN: {scannerMarkets.filter(item => item.connection === 'SUBSCRIBED').length}/13 INDICES LIVE</p>}
+                    {!speedBotMode && <p className='smart-trader__quote-status'>FIXED CONTRACT · DIGIT OVER 3 · 2 TICKS · BACKGROUND SCAN: {scannerMarkets.filter(item => item.contractSupported).length}/13 CONTRACTS VERIFIED</p>}
                     {speedBotMode && <p className='smart-trader__quote-status'>FIXED ENTRY · DIGIT 9 → UNDER 8 · 1 TICK</p>}
                     <label>BASE STAKE ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
                     {!speedBotMode && <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('Martingale manually switched ' + (enabled ? 'ON · 1.5× after a loss.' : 'OFF · fixed base stake.')); }} /><small>{martingaleEnabled ? 'ON · next stake increases 1.5× after a loss' : 'OFF · fixed base stake'}</small></label>}
