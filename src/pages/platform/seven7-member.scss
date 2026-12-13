@@ -20,3 +20,20 @@
 .seven7-admin-actions button{background:#168044;color:#fff}.seven7-admin-actions .seven7-auth-secondary{background:#edf4ef!important;color:#145c38!important}
 .seven7-terms{padding:13px;border:1px solid #d5e4d9;border-radius:10px;background:#f8faf8}.seven7-terms details{margin-top:10px}.seven7-terms summary{cursor:pointer;color:#168044;font-size:11px;font-weight:800}.seven7-terms ol{padding-left:18px;color:#5e7064;font-size:10px;line-height:1.7}.seven7-terms p{color:#5e7064;font-size:10px;line-height:1.7}
 @media(max-width:650px){.seven7-auth-card{margin-top:5vh}}
+
+/* Member performance dashboard and privacy-first admin member directory */
+.seven7-member-dashboard{margin:22px 0;padding:clamp(18px,3vw,28px);border:1px solid #d8e8dc;border-radius:22px;background:linear-gradient(145deg,#ffffff 0%,#f2faf4 55%,#eaf5ee 100%);box-shadow:0 18px 45px rgba(18,76,44,.08);color:#173b28}
+.seven7-member-dashboard>h2{font-size:clamp(20px,3vw,27px);font-weight:850;letter-spacing:-.04em;margin:0 0 8px;color:#125b35}
+.seven7-member-dashboard>p{font-size:12px;color:#6b7c70;line-height:1.6;margin:8px 0 18px}
+.seven7-member-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0 24px}
+.seven7-member-metrics>div{padding:16px 14px;border:1px solid #dcebe0;border-radius:15px;background:rgba(255,255,255,.9);min-width:0}
+.seven7-member-metrics small{display:block;color:#728276;font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.07em;margin-bottom:9px}
+.seven7-member-metrics strong{display:block;color:#12643a;font-size:clamp(18px,2.8vw,25px);font-weight:900;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.seven7-member-dashboard>h3{margin:22px 0 10px;color:#214d34;font-size:14px;font-weight:850}
+.seven7-member-periods{display:grid;gap:8px}
+.seven7-member-periods>p,.seven7-member-periods>div{display:grid;grid-template-columns:minmax(90px,1fr) 1.4fr auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid #e1ece4;border-radius:12px;background:#fff;font-size:12px}
+.seven7-member-periods b{color:#234d34}.seven7-member-periods span{color:#748176}.seven7-member-periods strong{color:#12643a;font-variant-numeric:tabular-nums}
+.seven7-member-dashboard>small{display:block;margin-top:18px;color:#78877d;font-size:10px;line-height:1.6}
+.seven7-admin-table-wrap{overflow:auto}.seven7-admin-table-wrap table{min-width:1250px;width:100%}.seven7-admin-table-wrap td{vertical-align:middle}.seven7-admin-table-wrap td button{white-space:nowrap;border-radius:9px;padding:9px 12px;font-size:11px}
+.seven7-admin-page .seven7-auth-card{max-width:1180px}.seven7-admin-content{padding:clamp(16px,3vw,28px)}
+@media(max-width:720px){.seven7-member-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.seven7-member-periods>p,.seven7-member-periods>div{grid-template-columns:1fr;gap:5px}.seven7-member-periods strong{font-size:13px}}
