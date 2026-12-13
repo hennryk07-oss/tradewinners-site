@@ -344,7 +344,7 @@ const SmartTrader = () => {
             const marketSamples = scanner.getSamples(targetSymbol);
             const latest = marketSamples[marketSamples.length - 1];
             if (!latest) return;
-            if (targetSymbol !== marketRef.current) {
+            if (targetSymbol !== marketRef.current || samples.current.length === 0) {
                 marketRef.current = targetSymbol;
                 setMarket(targetSymbol);
                 samples.current = marketSamples.filter(item => Number.isFinite(Number(item.quote))).slice(-600).map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
