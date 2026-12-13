@@ -1,5 +1,5 @@
 import type { TickSample } from '../engine';
-// Entry eligibility is configured by the contract barrier and a favourable market regime.
+// Live entry eligibility is the configured contract barrier plus a fresh tick.
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
