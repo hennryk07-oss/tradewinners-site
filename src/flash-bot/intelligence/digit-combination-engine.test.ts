@@ -71,7 +71,7 @@ describe('SEVEN 7 digit-combination engines', () => {
     it('rejects a stale or mismatched proposal', () => {
         const leg = DIGIT_COMBO_LEGS['over2-under7'][0];
         const result = evaluateDigitComboStrategy('over2-under7', samples(9), {
-            DIGITOVER: { ...proposal(leg), spot_time: now - 10 },
+            DIGITUNDER: { ...proposal(leg), spot_time: now - 10 },
         }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
         expect(result.candidate).toBeNull();
         expect(result.rejected[0].reason).toMatch(/stale/);
@@ -82,7 +82,7 @@ describe('SEVEN 7 digit-combination engines', () => {
         const result = evaluateDigitComboStrategy('over2-under7', samples(6), {
             DIGITUNDER: proposal(leg),
         }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
-        // Constant 9s make Over 2 frequent on the untouched holdout.
+        // Constant 6s make Under 7 frequent on the untouched holdout.
         expect(result.candidate?.leg.label).toBe('Under 7');
         expect(result.candidate?.holdoutObservations).toBe(40);
     });
