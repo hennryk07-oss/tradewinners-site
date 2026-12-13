@@ -126,6 +126,7 @@ function App() {
             const agentPaymentAuthorizationPending = sessionStorage.getItem('seven7_agent_payment_auth_pending') === '1';
             const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1' || localStorage.getItem('seven7_payment_auth_pending') === '1';
             const smartTraderAuthorizationPending = sessionStorage.getItem('tw_smarttrader_oauth_pending') === '1';
+            const smartTraderReturnTo = sessionStorage.getItem('tw_smarttrader_return_to');
             const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
             const allowedBotRoutes = new Set([
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
@@ -133,7 +134,7 @@ function App() {
                 '/classic-bot', '/sniper-digit-match',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
-                ? '/smart-trader'
+                ? (smartTraderReturnTo && allowedBotRoutes.has(smartTraderReturnTo) ? smartTraderReturnTo : '/smart-trader')
                 : strategyReturnTo && allowedBotRoutes.has(strategyReturnTo) ? strategyReturnTo : null;
             const readStoredMode = (key: string, property?: string): 'demo' | 'real' | null => {
                 try {
@@ -243,10 +244,11 @@ function App() {
                         const grantedScopes = String(authInfo.scope || '').split(/[ ,]+/).filter(Boolean);
                         if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting Smart Trader.');
                         sessionStorage.removeItem('tw_smarttrader_oauth_pending');
+                        sessionStorage.removeItem('tw_smarttrader_return_to');
                         sessionStorage.removeItem('tw_smarttrader_auth_error');
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
-                        postOAuthReturnTo = '/smart-trader';
+                        postOAuthReturnTo = requestedBotReturnTo || '/smart-trader';
                         window.dispatchEvent(new Event('tw-smarttrader-authorized'));
                         return;
                     }
@@ -295,8 +297,9 @@ function App() {
                 }
                 if (smartTraderAuthorizationPending) {
                     sessionStorage.removeItem('tw_smarttrader_oauth_pending');
+                    sessionStorage.removeItem('tw_smarttrader_return_to');
                     sessionStorage.setItem('tw_smarttrader_auth_error', error instanceof Error ? error.message : 'SmartTrader authorization failed.');
-                    postOAuthReturnTo = '/smart-trader';
+                    postOAuthReturnTo = requestedBotReturnTo || '/smart-trader';
                     window.dispatchEvent(new Event('tw-smarttrader-auth-failed'));
                 }
                 if (sessionStorage.getItem('seven7_agent_payment_auth_pending') === '1') {
