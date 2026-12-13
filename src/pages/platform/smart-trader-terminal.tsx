@@ -434,7 +434,7 @@ const SmartTrader = () => {
             latestOptions.current = { ...current, symbol: opportunity.symbol,
                 contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 2, durationUnit: 't' };
             sniperReady.current = true;
-            setSniperStatus('Sniper target confirmed · requesting a fresh one-tick Deriv quote');
+            setSniperStatus('Sniper target confirmed · requesting a fresh two-tick Deriv quote');
             setSignal('Background decision engine selected ' + opportunity.contractType + ' barrier ' + opportunity.barrier +
                 ' from live digit ' + latestTick.digit + ' on ' + opportunity.symbol + ' · validating one-tick quote.');
             requestProposalRef.current();
@@ -765,8 +765,8 @@ const SmartTrader = () => {
                         proposalSubscriptionId.current = null;
                         sniperReady.current = false;
                         setSignal(cursorStillGreen
-                            ? 'Live green digit or clean tick history expired before purchase. Proposal discarded; waiting for the next green entry.'
-                            : 'Cursor moved to a BLACK / losing digit before purchase. Proposal discarded; no trade submitted.');
+                            ? 'Live digit 2 or clean tick history expired before purchase. Proposal discarded; waiting for the next entry.'
+                            : 'Cursor moved away from entry digit 2 before purchase. Proposal discarded; no trade submitted.');
                         setSniperStatus(cursorStillGreen
                             ? 'Digit 2 entry expired · waiting for a fresh qualifying tick.'
                             : 'Non-entry digit ignored · waiting for digit 2 again.');
