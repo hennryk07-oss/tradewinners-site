@@ -120,7 +120,7 @@ export class DigitComboBotSession {
         this.lastProposalAt = 0;
         this.phase = 'SCANNING';
         this.reason = this.strategyId === 'over2-under7'
-            ? 'Waiting for a fresh live entry digit 8 or 9; Hybrid will request only a two-tick Under 7 proposal.'
+            ? 'Waiting for a fresh live entry digit 0 or 1; Hybrid will request only a two-tick Over 2 proposal.'
             : 'Background analysis is checking Deriv-verified markets and fresh strategy-specific proposals.';
         this.unqualifiedScanElapsedMs = 0;
         this.scanner.start(this.send);
@@ -279,7 +279,7 @@ export class DigitComboBotSession {
             const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
             if (!checked) this.reason = 'Discovering active Deriv volatility markets and checking this bot’s exact contract legs.';
-            else if (!verified.length) this.reason = hybridOver2Signal ? 'Deriv has not verified the Digit Under 7 contract on a checked market yet.' : 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
+            else if (!verified.length) this.reason = hybridOver2Signal ? 'Deriv has not verified the Digit Over 2 contract on a checked market yet.' : 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
             else if (hybridOver2Signal) this.reason = 'Hybrid AI is waiting for a fresh digit 0 or 1 entry signal on a market where Deriv has verified Over 2.';
             else this.reason = `Both contract legs are verified on ${verified.length} market(s). Building the minimum 100-tick evidence window in the background; strongest current sample: ${bestSamples}.`;
             return;
@@ -351,7 +351,7 @@ export class DigitComboBotSession {
         const evaluation = evaluateDigitComboStrategy(this.strategyId, this.scanner.getSamples(pending.symbol), pending.quotes, {
             symbol: pending.symbol, stake: this.config.stake, currency: this.currency,
             ...(pending.duration ? { duration: pending.duration } : {}),
-            ...(pending.signalDigit === 0 || pending.signalDigit === 1 ? { triggeredContractType: 'DIGITUNDER' as const } : {}),
+            ...(pending.signalDigit === 0 || pending.signalDigit === 1 ? { triggeredContractType: 'DIGITOVER' as const } : {}),
         });
         const candidate = evaluation.candidate;
         if (!candidate) {
