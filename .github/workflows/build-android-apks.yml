@@ -11,9 +11,6 @@ on:
     paths:
       - 'android/**'
       - '.github/workflows/build-android-apks.yml'
-  push:
-    tags:
-      - "android-v*"
 permissions:
   contents: write
 jobs:
@@ -71,11 +68,4 @@ jobs:
           target_commitish: main
           name: SEVEN 7 Android v1.0.0
           make_latest: true
-          files: release-apks/*
-      - name: Publish APK release for tagged builds
-        if: startsWith(github.ref, 'refs/tags/android-v')
-        uses: softprops/action-gh-release@v2
-        with:
-          name: SEVEN 7 Android ${{ github.ref_name }}
-          generate_release_notes: true
           files: release-apks/*
