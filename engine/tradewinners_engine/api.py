@@ -445,6 +445,12 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
 
 
 class DerivExecutionRequest(DerivDemoRequest):
+    # Independent Python-side strategy lock: invalid contracts never reach proposal or BUY.
+    strategy_id: Literal["smart-trader-over3"]
+    contract_type: Literal["DIGITOVER"]
+    duration: Literal[2]
+    duration_unit: Literal["t"]
+    barrier: Literal[3]
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
