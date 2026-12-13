@@ -77,6 +77,7 @@ const isWinningDigitForContract = (contractType: string, digit: number, barrier:
 
 const SmartTrader = () => {
     const speedBotMode = typeof window !== 'undefined' && window.location.pathname === '/speed-bot';
+    const hybridBotMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('bot') === 'hybrid';
     const [ownerAccess, setOwnerAccess] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const portfolioPollTimer = useRef<number | null>(null);
@@ -84,7 +85,7 @@ const SmartTrader = () => {
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
-    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
+    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, hybridBotMode ? 7 : 3, 2, hybridBotMode ? 'DIGITUNDER' : 'DIGITOVER', hybridBotMode ? [8, 9] : null));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
     const integrityGuard = useRef(new TradeIntegrityGuard());
@@ -119,7 +120,7 @@ const SmartTrader = () => {
     const [growthRate, setGrowthRate] = useState('0.01');
     const [selectedTick, setSelectedTick] = useState('5');
     const [durationUnit, setDurationUnit] = useState<'t' | 's' | 'm' | 'h' | 'd'>('t');
-    const [prediction, setPrediction] = useState(speedBotMode ? '8' : '3');
+    const [prediction, setPrediction] = useState(speedBotMode ? '8' : hybridBotMode ? '7' : '3');
     const [stake, setStake] = useState('0.35');
     const [martingaleEnabled, setMartingaleEnabled] = useState(false);
     const [recoveryEnabled, setRecoveryEnabled] = useState(false);
@@ -358,9 +359,9 @@ const SmartTrader = () => {
                     } else if (!focusMarket.contractCheckComplete) {
                         detail = 'checking Deriv Over 3 / 2-tick contract availability';
                     } else if (!focusMarket.contractSupported) {
-                        detail = 'Deriv does not offer the required Over 3 / 2-tick contract on this index';
+                        detail = hybridBotMode ? 'Deriv does not offer the required Under 7 / 2-tick contract on this index' : 'Deriv does not offer the required Over 3 / 2-tick contract on this index';
                     } else {
-                        detail = 'live feed ready · waiting for the next fresh Over 3 digit';
+                        detail = hybridBotMode ? 'live feed ready · waiting for entry digit 8 or 9' : 'live feed ready · waiting for the next fresh Over 3 digit';
                     }
                     setScannerStatus(scanPrefix + ' · ' + focus + ' · ' + detail);
                 }
@@ -373,7 +374,7 @@ const SmartTrader = () => {
             if (!candidateMarket || candidateMarket.connection !== 'SUBSCRIBED' ||
                 !candidateMarket.contractSupported || !latestTick ||
                 latestTick.epoch !== opportunity.epoch || latestTick.digit !== opportunity.digit ||
-                !isSmartTraderGreenDigit(latestTick.digit)) return;
+                !(hybridBotMode ? isHybridUnder7EntryDigit(latestTick.digit) : isSmartTraderGreenDigit(latestTick.digit))) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
                 symbol: opportunity.symbol, digit: latestTick.digit,
@@ -390,18 +391,18 @@ const SmartTrader = () => {
             setChartValues(scanner.getSamples(opportunity.symbol).slice(-90)
                 .map(item => Number(item.quote)).filter(Number.isFinite));
             latestOptions.current = { ...current, symbol: opportunity.symbol,
-                contractType: 'DIGITOVER', barrier: '3', duration: 2, durationUnit: 't' };
+                contractType: hybridBotMode ? 'DIGITUNDER' : 'DIGITOVER', barrier: hybridBotMode ? '7' : '3', duration: 2, durationUnit: 't' };
             sniperReady.current = true;
-            setSniperStatus('Fresh Over 3 entry confirmed · requesting a Deriv quote');
+            setSniperStatus(hybridBotMode ? 'Fresh Hybrid AI digit ' + latestTick.digit + ' entry confirmed · requesting Under 7 quote' : 'Fresh Over 3 entry confirmed · requesting a Deriv quote');
             setSignal('Live qualifying digit ' + latestTick.digit + ' confirmed on ' +
-                opportunity.symbol + ' · checking a fresh Over 3 / 2-tick quote.');
+                opportunity.symbol + (hybridBotMode ? ' · checking a fresh Under 7 / 2-tick quote.' : ' · checking a fresh Over 3 / 2-tick quote.'));
             requestProposalRef.current();
         });
         return () => {
             scanner.setUpdateListener(null);
             scanner.stop(send);
         };
-    }, [speedBotMode, send]);
+    }, [speedBotMode, hybridBotMode, send]);
 
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
@@ -641,8 +642,8 @@ const SmartTrader = () => {
                 proposalSubscriptionId.current = Number(data.subscription?.id) || null;
                 const echo = data.echo_req || {};
                 if (!speedBotMode && (
-                    echo.contract_type !== 'DIGITOVER' ||
-                    String(echo.barrier) !== '3' ||
+                    echo.contract_type !== (hybridBotMode ? 'DIGITUNDER' : 'DIGITOVER') ||
+                    String(echo.barrier) !== (hybridBotMode ? '7' : '3') ||
                     Number(echo.duration) !== 2 ||
                     echo.duration_unit !== 't' ||
                     echo.underlying_symbol !== current.symbol
@@ -650,7 +651,7 @@ const SmartTrader = () => {
                     if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
                     proposalSubscriptionId.current = null;
                     sniperReady.current = false;
-                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER, barrier 3, selected index, 2 ticks.');
+                    setSignal(hybridBotMode ? 'Strict contract guard rejected the quote. Required: DIGITUNDER, barrier 7, selected index, 2 ticks.' : 'Strict contract guard rejected the quote. Required: DIGITOVER, barrier 3, selected index, 2 ticks.');
                     return;
                 }
                 const proposal = { ...data.proposal, contract_type: echo.contract_type || current.contractType, underlying_symbol: echo.underlying_symbol || current.symbol, barrier: echo.barrier ?? current.barrier, duration: echo.duration ?? Number(current.duration), duration_unit: echo.duration_unit || current.durationUnit };
@@ -680,7 +681,8 @@ const SmartTrader = () => {
                 if (isDigitContract) {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
-                        : isWinningDigitForContract(current.contractType, latestLiveSample.digit, current.barrier)));
+                        : hybridBotMode ? isHybridUnder7EntryDigit(latestLiveSample.digit)
+                        : isSmartTraderGreenDigit(latestLiveSample.digit) && isWinningDigitForContract(current.contractType, latestLiveSample.digit, current.barrier)));
                     if (!speedBotMode) {
                         const finalSniperCheck = evaluateHybridAIBackground(samples.current, {
                             connected: true,
@@ -697,11 +699,11 @@ const SmartTrader = () => {
                         proposalSubscriptionId.current = null;
                         sniperReady.current = false;
                         setSignal(cursorStillGreen
-                            ? 'Live green digit or clean tick history expired before purchase. Proposal discarded; waiting for the next green entry.'
-                            : 'Cursor moved to a BLACK / losing digit before purchase. Proposal discarded; no trade submitted.');
+                            ? (hybridBotMode ? 'Hybrid entry digit or clean tick history expired before purchase. Proposal discarded; waiting for a fresh 8 or 9.' : 'Live green digit or clean tick history expired before purchase. Proposal discarded; waiting for the next green entry.')
+                            : (hybridBotMode ? 'Cursor moved away from Hybrid entry digits 8 or 9 before purchase. Proposal discarded; no trade submitted.' : 'Cursor moved to a BLACK / losing digit before purchase. Proposal discarded; no trade submitted.'));
                         setSniperStatus(cursorStillGreen
-                            ? 'Green entry expired · waiting for a fresh live winning digit.'
-                            : 'Black digit ignored · waiting for the cursor to enter the green winning range again.');
+                            ? (hybridBotMode ? 'Hybrid entry expired · waiting for a fresh digit 8 or 9.' : 'Green entry expired · waiting for a fresh live winning digit.')
+                            : (hybridBotMode ? 'Hybrid entry ignored · waiting for digit 8 or 9.' : 'Black digit ignored · waiting for the cursor to enter the green winning range again.'));
                         return;
                     }
                 }
@@ -714,7 +716,7 @@ const SmartTrader = () => {
                 }
                 // Live Over 3 entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
-                setSignal('Live Over 3 proposal accepted · sending purchase');
+                setSignal(hybridBotMode ? 'Live Hybrid Under 7 proposal accepted · sending purchase' : 'Live Over 3 proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
@@ -739,7 +741,7 @@ const SmartTrader = () => {
                     return;
                 }
                 const selectedAccount = accountRef.current;
-                const claimAccepted = !!selectedAccount && integrityGuard.current.claimPurchases([{ accountId: selectedAccount.account_id, accountType: selectedAccount.account_type, botId: speedBotMode ? 'speed-bot-terminal' : 'smart-trader', symbol: current.symbol, contractType: current.contractType, ...(current.barrier !== undefined && current.barrier !== '' ? { barrier: current.barrier } : {}), duration: Number(current.duration), proposalId: String(proposal.id) }]);
+                const claimAccepted = !!selectedAccount && integrityGuard.current.claimPurchases([{ accountId: selectedAccount.account_id, accountType: selectedAccount.account_type, botId: speedBotMode ? 'speed-bot-terminal' : hybridBotMode ? 'hybrid-ai' : 'smart-trader', symbol: current.symbol, contractType: current.contractType, ...(current.barrier !== undefined && current.barrier !== '' ? { barrier: current.barrier } : {}), duration: Number(current.duration), proposalId: String(proposal.id) }]);
                 if (!claimAccepted) { if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current }); proposalSubscriptionId.current = null; setSignal('Trade Integrity ignored a duplicate or unscoped purchase claim. No BUY was sent.'); return; }
                 const buyReqId = ++reqId.current;
                 pendingBuyId.current = buyReqId;
@@ -1113,6 +1115,14 @@ const SmartTrader = () => {
             duration: 1,
             durationUnit: 't',
             barrier: '8',
+        } : hybridBotMode ? {
+            symbol: market,
+            contractType: 'DIGITUNDER',
+            currency,
+            stake: amount,
+            duration: 2,
+            durationUnit: 't',
+            barrier: '7',
         } : {
             symbol: market,
             contractType: 'DIGITOVER',
@@ -1191,23 +1201,23 @@ const SmartTrader = () => {
                 return;
             }
         }
-        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning 13 verified volatility indices for a qualified Over 3 setup.');
-        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Over 3 scanner active · two-tick validation · live Deriv feed');
+        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : hybridBotMode ? 'Scanning 13 verified volatility indices for a fresh digit 8 or 9 · Under 7 / 2 ticks.' : 'Scanning 13 verified volatility indices for a qualified Over 3 setup.');
+        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : hybridBotMode ? 'Hybrid AI active · digit 8 or 9 entry · Under 7 / two ticks' : 'Over 3 scanner active · two-tick validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
-        // Smart Trader waits for a qualified market and fresh live Over 3 digit before requesting a quote.
+        // Smart Trader waits for green Over 3 digits; Hybrid AI waits for a fresh 8 or 9 before Under 7.
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
 
     return (
         <main className='smart-trader'>
-            <TargetProfitCelebration open={targetCompleteOpen} botName={speedBotMode ? 'SPEED BOT' : 'Smart Trader'} onClose={() => setTargetCompleteOpen(false)} />
+            <TargetProfitCelebration open={targetCompleteOpen} botName={speedBotMode ? 'SPEED BOT' : hybridBotMode ? 'Hybrid AI' : 'Smart Trader'} onClose={() => setTargetCompleteOpen(false)} />
             
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
                     <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='TradeWinners Pro'/></div>
-                    <div><small>TRADEWINNERS PRO · {speedBotMode ? 'SPEED BOT' : 'SMARTTRADER DIAMOND'}</small><h1>{speedBotMode ? 'SPEED BOT ⚡' : 'SmartTrader Diamond 💎'}</h1><p>{speedBotMode ? 'Digit 9 trigger · UNDER 8 · one tick' : 'Premium trading workspace · Powered by Deriv'}</p></div>
+                    <div><small>TRADEWINNERS PRO · {speedBotMode ? 'SPEED BOT' : hybridBotMode ? 'HYBRID AI' : 'SMARTTRADER DIAMOND'}</small><h1>{speedBotMode ? 'SPEED BOT ⚡' : hybridBotMode ? 'Hybrid AI' : 'SmartTrader Diamond 💎'}</h1><p>{speedBotMode ? 'Digit 9 trigger · UNDER 8 · one tick' : hybridBotMode ? 'Live digit 8 or 9 entry · Digit Under 7 · two ticks' : 'Premium trading workspace · Powered by Deriv'}</p></div>
                 </div>
                 <nav className='diamond-dashboard__nav'><Link to='/'>Platform Home</Link><span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span></nav>
             </header>
@@ -1221,8 +1231,9 @@ const SmartTrader = () => {
             </section>
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
-                    <div className='smart-trader__ticket-head'><span>{speedBotMode ? 'SB' : 'ST'}</span><div><small>TRADE SETTINGS</small><h2>{speedBotMode ? 'SPEED BOT ticket' : 'SmartTrader Diamond ticket'}</h2></div></div>
+                    <div className='smart-trader__ticket-head'><span>{speedBotMode ? 'SB' : hybridBotMode ? 'H' : 'ST'}</span><div><small>TRADE SETTINGS</small><h2>{speedBotMode ? 'SPEED BOT ticket' : hybridBotMode ? 'Hybrid AI ticket' : 'SmartTrader Diamond ticket'}</h2></div></div>
                     {speedBotMode && <p className='smart-trader__quote-status'>FIXED ENTRY · DIGIT 9 → UNDER 8 · 1 TICK</p>}
+                    {hybridBotMode && <p className='smart-trader__quote-status'>FIXED ENTRY · DIGIT 8 OR 9 → UNDER 7 · 2 TICKS</p>}
                     <label>BASE STAKE ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
                     {!speedBotMode && <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('Martingale manually switched ' + (enabled ? 'ON · 1.5× after a loss.' : 'OFF · fixed base stake.')); }} /><small>{martingaleEnabled ? 'ON · next stake increases 1.5× after a loss' : 'OFF · fixed base stake'}</small></label>}
                     {speedBotMode && <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('SPEED BOT Martingale manually switched ' + (enabled ? 'ON · next loss increases stake 1.5×.' : 'OFF · base stake restored.')); }} /><small>{martingaleEnabled ? 'ON · after a loss, next stake ×1.5' : 'OFF · fixed base stake'}</small></label>}
