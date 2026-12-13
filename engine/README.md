@@ -5,7 +5,7 @@ This Python service supports account-aware risk checks, broker reconciliation, c
 ## Included
 
 - FastAPI service with a locked-by-default API (TRADEWINNERS_ENGINE_API_KEY).
-- Risk/stake preview for demo and real account snapshots; enforces broker minimums, balance, daily-loss, trade-count and open-trade limits, and never rounds a stake up.
+- Risk/stake preview for demo and real account snapshots; enforces broker minimums, balance and daily-loss limits; it does not impose daily trade-count or concurrent-open-trade caps, and never rounds a stake up.
 - Session coordinator with stop and latched emergency-stop behavior.
 - Runtime capability detection for NautilusTrader, Freqtrade, Backtrader and QuantConnect LEAN. Detection is not an integration claim.
 - Docker image for a separate Python compute host.
@@ -55,7 +55,7 @@ Do not describe any framework as integrated or any trade as executed until those
 
 ## Demo preflight endpoint
 
-The authenticated `POST /v1/deriv/demo/preflight` endpoint combines the existing demo-account verification and fresh proposal lookup with the persistent order-ledger risk context. It evaluates the requested stake against the default risk profile (2% risk budget, $0.35 minimum stake, $10 maximum stake, 5% daily-loss limit, 20 trades/day and one open trade).
+The authenticated `POST /v1/deriv/demo/preflight` endpoint combines the existing demo-account verification and fresh proposal lookup with the persistent order-ledger risk context. It evaluates the requested stake against the default risk profile (2% risk budget, $0.35 minimum stake, $10 maximum stake and 5% daily-loss limit). Daily trade-count and concurrent-open-trade caps are not applied.
 
 The response includes the fresh proposal and a structured risk decision. This is a **preflight only**: it never submits an order, and `order_submitted` is always false. A rejected stake is not silently resized or increased. A $1 balance will normally be rejected because the configured risk budget is below the $0.35 minimum.
 
@@ -197,7 +197,7 @@ Sniper now:
 - Requests fresh one-tick `DIGITMATCH` proposals directly from its authenticated Deriv WebSocket.
 - Sends the approved `buy` request directly over that same Deriv WebSocket, using the exact streamed proposal ID and ask price.
 - Confirms the broker contract ID from Deriv's BUY response and monitors settlement through `proposal_open_contract`.
-- Retains its Demo-only start guard, fixed-stake and balance checks, bounded concurrent exposure, per-session trade cap, loss/target stops, duplicate-signal cooldown, uncertain-execution lock, and D1 trade/event journal.
+- Retains its Demo-only start guard, fixed-stake and balance checks, loss/target stops, duplicate-signal cooldown, uncertain-execution lock, and D1 trade/event journal. The Python execution gate does not impose a concurrent-open-trade cap; Deriv's own broker/account restrictions can still reject a BUY.
 
 The Python Sniper endpoints and analysis module are legacy server-side code and are not part of the active Sniper request path. The shared Python risk/execution service remains available to other supported bots; this change does not remove or reconfigure it.
 

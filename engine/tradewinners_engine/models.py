@@ -29,7 +29,6 @@ class RiskProfile(BaseModel):
     max_stake: float = Field(default=10.0, gt=0)
     min_stake: float = Field(default=0.35, gt=0)
     max_trades_per_day: int = Field(default=20, ge=1, le=500)
-    max_open_trades: int = Field(default=1, ge=1, le=20)
 
 class RiskContext(BaseModel):
     model_config = ConfigDict(extra="forbid")

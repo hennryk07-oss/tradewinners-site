@@ -393,8 +393,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
             context["open_trades"] = max(context["open_trades"], request.d1_open_trades)
             context["realized_daily_pnl"] = min(context["realized_daily_pnl"], request.d1_realized_daily_loss)
             context["open_exposure"] = max(float(context.get("open_exposure", 0)), request.d1_open_exposure)
-            profile = RiskProfile(max_open_trades=request.max_concurrent,
-                                  max_trades_per_day=request.max_trades_per_session)
+            profile = RiskProfile(max_trades_per_day=request.max_trades_per_session)
             decision = evaluate_stake(StakeRequest(
                 account=AccountSnapshot(account_id=request.account_id, account_type=account_type,
                                         currency=snapshot["currency"], balance=snapshot["balance"],
@@ -407,9 +406,6 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
             ))
             if not decision.can_trade:
                 raise HTTPException(status_code=409, detail=decision.reason or "Sniper risk limits blocked this entry.")
-            exposure_limit = snapshot["balance"] * profile.risk_per_trade * request.max_concurrent
-            if context["open_exposure"] + request.stake > exposure_limit + 1e-9:
-                raise HTTPException(status_code=409, detail="Combined Sniper open exposure exceeds its account-level risk budget.")
             intent = OrderIntent(
                 account_id=request.account_id, account_type=account_type,
                 idempotency_key=request.idempotency_key, signal_id=request.signal_id,
@@ -548,7 +544,7 @@ async def execute_deriv_speed_burst(account_type: str, request: DerivSpeedBurstR
                     account=AccountSnapshot(account_id=request.account_id, account_type=account_type,
                                             currency=snapshot["currency"], balance=snapshot["balance"],
                                             available_balance=snapshot["balance"]),
-                    profile=RiskProfile(max_open_trades=20, max_trades_per_day=100),
+                    profile=RiskProfile(max_trades_per_day=100),
                     context=RiskContext(realized_daily_pnl=context["realized_daily_pnl"],
                                         trades_today=context["trades_today"],
                                         open_trades=context["open_trades"]),
