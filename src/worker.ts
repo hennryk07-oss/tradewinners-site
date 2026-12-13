@@ -448,7 +448,7 @@ async function flashPythonShadowApi(request: Request, env: Env, url: URL): Promi
 }
 
 async function robotBotExecutionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
- const match = url.pathname.match(/^\/api\/speed-bot\/burst\/(demo|real)$/);
+ const match = url.pathname.match(/^\/api\/robot-bot\/burst\/(demo|real)$/);
  if (!match) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
