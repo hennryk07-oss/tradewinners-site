@@ -1,5 +1,9 @@
 name: Build SEVEN 7 Android APKs
 on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android-apks.yml'
   workflow_dispatch:
   push:
     tags:
@@ -18,7 +22,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Assemble all release APKs
+      - name: Assemble all debug APKs
         working-directory: android
         run: |
           gradle --no-daemon \
