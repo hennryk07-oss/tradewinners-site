@@ -113,7 +113,7 @@ export function buildDigitComboProposalRequests(
 /**
  * By default, compares strategy legs using a chronological, untouched final
  * 20% holdout and the streamed proposal payout. Hybrid's fresh digit-8-or-9 setup
- * is evaluated against historical digit-9-to-next-tick transitions; it cannot
+ * is evaluated against historical digit-8-or-9-to-next-tick transitions; it cannot
  * bypass the evidence or payout-adjusted edge gate. This evaluator never buys.
  */
 export function evaluateDigitComboStrategy(
