@@ -23,6 +23,7 @@ import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { VolatilityMarketScanner, type MarketSnapshot } from '@/flash-bot/intelligence/market-scanner';
+import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
@@ -85,6 +86,10 @@ const SmartTrader = () => {
     const samples = useRef<SmartTraderTick[]>([]);
     const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
     const scannerStatusSignature = useRef('');
+    const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
+    const sniperProposalRequestedAt = useRef(0);
+    const scanStatusTimer = useRef<number | null>(null);
+    const scanStartedAt = useRef(0);
     const [scannerMarkets, setScannerMarkets] = useState<MarketSnapshot[]>([]);
     const integrityGuard = useRef(new TradeIntegrityGuard());
     const running = useRef(false);
@@ -254,6 +259,8 @@ const SmartTrader = () => {
         // A purchase already accepted by Deriv cannot be cancelled here; it is still reconciled
         // and settled, but no subsequent proposal will be submitted.
         running.current = false;
+        if (scanStatusTimer.current !== null) { window.clearInterval(scanStatusTimer.current); scanStatusTimer.current = null; }
+        sniperTiming.current.clear();
         if (!speedBotMode) {
             volatilityScanner.current.stop(send);
             setScannerMarkets(volatilityScanner.current.snapshot());
@@ -305,6 +312,7 @@ const SmartTrader = () => {
             if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType)) sniperReady.current = false;
             setSniperStatus('Entry confirmed · validating a fresh Deriv quote');
             setSignal('Sniper timing confirmed · checking live Deriv proposal');
+            sniperProposalRequestedAt.current = Date.now();
             if (!send({ ...payload, req_id: id })) {
                 pendingProposal.current = false;
                 pendingProposalId.current = 0;
@@ -315,10 +323,12 @@ const SmartTrader = () => {
                 if (pendingProposal.current && pendingProposalId.current === id && running.current) {
                     pendingProposal.current = false;
                     pendingProposalId.current = 0;
-                    setSignal('Proposal timed out. Waiting for the next live tick.');
-                    log('Proposal request timed out; no purchase was submitted.');
+                    sniperTiming.current.clear();
+                    setSignal('Deriv quote timed out after 2.5 seconds. No purchase was sent; waiting for a fresh live setup.');
+                    setSniperStatus('Quote timeout · sniper will only retry on a new fresh signal');
+                    log('Proposal request timed out after 2.5 seconds; no purchase was submitted.');
                 }
-            }, 12000);
+            }, 2500);
         } catch (e) {
             stop(e instanceof Error ? e.message : 'Trading settings are invalid.');
         }
@@ -328,7 +338,7 @@ const SmartTrader = () => {
         if (speedBotMode) return;
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
-            const statusSignature = update.markets.map(item => item.symbol + ':' + item.connection + ':' + String(item.contractSupported)).join('|');
+            const statusSignature = update.markets.map(item => item.symbol + ':' + item.connection + ':' + String(item.contractSupported) + ':' + item.historyStatus + ':' + item.regime + ':' + Math.floor(item.sampleCount / 25) + ':' + Math.floor(item.score / 5)).join('|');
             if (statusSignature !== scannerStatusSignature.current) {
                 scannerStatusSignature.current = statusSignature;
                 setScannerMarkets(update.markets);
@@ -356,6 +366,7 @@ const SmartTrader = () => {
             if (!opportunity || latest.epoch !== opportunity.epoch || latest.digit <= 3) return;
             const current = latestOptions.current;
             if (!current) return;
+            if (!sniperTiming.current.arm({ symbol: opportunity.symbol, digit: opportunity.digit, epoch: opportunity.epoch, createdAt: Date.now() })) return;
             latestOptions.current = {
                 ...current,
                 symbol: opportunity.symbol,
@@ -633,6 +644,24 @@ const SmartTrader = () => {
                 if (!integrityCheck.valid) { if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current }); proposalSubscriptionId.current = null; setSignal('Trade Integrity discarded this proposal: ' + integrityCheck.reason); return; }
                 const validation = validateSmartTraderProposal(proposal, current);
                 const latestLiveSample = samples.current[samples.current.length - 1];
+                if (!speedBotMode) {
+                    const timingDecision = sniperTiming.current.validateProposal({
+                        symbol: current.symbol,
+                        latestDigit: latestLiveSample?.digit ?? null,
+                        latestEpoch: latestLiveSample?.epoch ?? null,
+                        requestedAt: sniperProposalRequestedAt.current,
+                    });
+                    if (!timingDecision.accepted) {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
+                        sniperTiming.current.clear();
+                        sniperReady.current = false;
+                        setSignal('Sniper timing rejected this quote: ' + timingDecision.reason + ' No purchase sent.');
+                        setSniperStatus('Stale or slow quote rejected · waiting for a new live setup');
+                        return;
+                    }
+                    sniperTiming.current.clear();
+                }
                 const isDigitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(current.contractType);
                 if (isDigitContract) {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
@@ -968,6 +997,9 @@ const SmartTrader = () => {
         return () => {
             window.removeEventListener('tw-smarttrader-authorized', restore);
             running.current = false;
+            if (scanStatusTimer.current !== null) window.clearInterval(scanStatusTimer.current);
+            scanStatusTimer.current = null;
+            sniperTiming.current.clear();
             if (reconnectTimer.current !== null) window.clearTimeout(reconnectTimer.current);
             if (portfolioPollTimer.current !== null) window.clearInterval(portfolioPollTimer.current);
             portfolioPollTimer.current = null;
@@ -1146,10 +1178,32 @@ const SmartTrader = () => {
             setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…');
         } else {
             scannerStatusSignature.current = '';
+            scanStartedAt.current = Date.now();
+            if (scanStatusTimer.current !== null) window.clearInterval(scanStatusTimer.current);
+            scanStatusTimer.current = window.setInterval(() => {
+                if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
+                if (Date.now() - scanStartedAt.current < 45000) return;
+                scanStartedAt.current = Date.now();
+                const snapshot = volatilityScanner.current.snapshot();
+                const contractMarkets = snapshot.filter(item => item.contractSupported).length;
+                const liveMarkets = snapshot.filter(item => item.connection === 'SUBSCRIBED').length;
+                if (!contractMarkets) {
+                    setSignal('No volatility index has verified the required two-tick Digit Over contract yet. No trade was sent.');
+                    setSniperStatus('Market verification blocked · checking Deriv availability');
+                } else if (!liveMarkets) {
+                    setSignal(contractMarkets + ' markets passed contract checks, but no live tick stream is active yet. No trade was sent.');
+                    setSniperStatus('Waiting for verified live tick streams');
+                } else {
+                    setSignal('No qualified Over 3 setup in the last 45 seconds. ' + liveMarkets + ' verified live markets are still scanning; no trade was forced.');
+                    setSniperStatus('Live scan active · ' + liveMarkets + ' markets · waiting for a fresh Over 3 setup');
+                }
+            }, 5000);
             setScannerMarkets(volatilityScanner.current.snapshot());
             volatilityScanner.current.start(send);
             if (!volatilityScanner.current.isActive) {
                 running.current = false;
+                if (scanStatusTimer.current !== null) window.clearInterval(scanStatusTimer.current);
+                scanStatusTimer.current = null;
                 setIsRunning(false);
                 setError('Could not start the 13-index live scanner. No trade was submitted.');
                 return;
