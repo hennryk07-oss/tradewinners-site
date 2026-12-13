@@ -363,7 +363,7 @@ const SmartTrader = () => {
             });
             log('Deriv session connected. Checking account and open positions.');
         };
-        ws.onmessage = event => {
+        ws.onmessage = async event => {
             if (socket.current !== ws) return;
             let data: any;
             try { data = JSON.parse(event.data); } catch { return; }
@@ -602,8 +602,67 @@ const SmartTrader = () => {
                 if (!claimAccepted) { if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current }); proposalSubscriptionId.current = null; setSignal('Trade Integrity ignored a duplicate or unscoped purchase claim. No BUY was sent.'); return; }
                 const buyReqId = ++reqId.current;
                 pendingBuyId.current = buyReqId;
-                setSignal('Submitting purchase from the live Deriv quote');
-                send({ buy: proposal.id, price: amount, req_id: buyReqId });
+                const auth = getAuthInfo();
+                if (!auth?.access_token || !selectedAccount) {
+                    pendingBuyId.current = 0;
+                    stop('Deriv authorization is missing. Python execution was not attempted and no purchase was submitted.');
+                    return;
+                }
+                const executionAccountType = selectedAccount.account_type;
+                const idempotencyKey = 'st_' + executionAccountType + '_' + selectedAccount.account_id + '_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
+                const signalId = 'st_signal_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
+                setSignal('Submitting through mandatory Python risk gate · no browser BUY fallback');
+                log('Python risk-gated execution requested. Direct browser BUY is disabled.');
+                try {
+                    const response = await fetch('/api/smart-trader/python-execute/' + executionAccountType, {
+                        method: 'POST',
+                        headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
+                        body: JSON.stringify({
+                            account_id: selectedAccount.account_id,
+                            symbol: current.symbol,
+                            contract_type: current.contractType,
+                            stake: current.stake,
+                            duration: Number(current.duration),
+                            duration_unit: current.durationUnit,
+                            ...(current.barrier !== undefined && current.barrier !== '' ? { barrier: Number(current.barrier) } : {}),
+                            idempotency_key: idempotencyKey,
+                            signal_id: signalId,
+                        }),
+                    });
+                    const result = await response.json().catch(() => ({})) as Record<string, any>;
+                    if (!response.ok || result.order_submitted !== true || !result.contract_id) {
+                        pendingBuyId.current = 0;
+                        const reason = typeof result.detail === 'string' ? result.detail : typeof result.error === 'string' ? result.error : typeof result.message === 'string' ? result.message : 'Python risk gate did not confirm a purchase.';
+                        setError(reason + ' No direct BUY fallback was attempted. Reconcile the Deriv account before retrying if the execution outcome is uncertain.');
+                        log('Python execution did not confirm a BUY: ' + reason);
+                        stop('Python risk-gated execution blocked or could not confirm the trade. No browser BUY fallback is permitted.');
+                        return;
+                    }
+                    if (socket.current !== ws || !running.current) {
+                        pendingBuyId.current = 0;
+                        setError('Python confirmed a Deriv contract after the terminal session changed. Reconnect and reconcile the account; no additional purchase will be attempted.');
+                        stop('Execution session changed after Python confirmed the contract. No further trades will be opened.');
+                        return;
+                    }
+                    data = {
+                        msg_type: 'buy',
+                        req_id: buyReqId,
+                        buy: {
+                            contract_id: Number(result.contract_id),
+                            transaction_id: result.transaction_id,
+                            buy_price: Number(result.buy_price),
+                            payout: Number(result.payout),
+                        },
+                    };
+                    log('Python risk engine confirmed Deriv contract #' + result.contract_id + ' · ' + executionAccountType.toUpperCase());
+                } catch (executionError) {
+                    pendingBuyId.current = 0;
+                    const reason = executionError instanceof Error ? executionError.message : 'Python execution request failed.';
+                    setError(reason + ' No direct BUY fallback was attempted. Reconcile the Deriv account before retrying.');
+                    log('Python execution gateway failed closed: ' + reason);
+                    stop('Python execution gateway unavailable. Trading stopped; no browser BUY fallback is permitted.');
+                    return;
+                }
             }
             if (data.msg_type === 'buy' && data.buy?.contract_id && Number(data.req_id) === pendingBuyId.current) {
                 pendingBuyId.current = 0;
