@@ -31,7 +31,8 @@ const SCAN_WATCHDOG_PULSE_MS = 1000;
  * Account-scoped execution lifecycle for the five digit-combination strategies.
  * All entries require Deriv market/contract verification, fresh streamed
  * proposals, account reconciliation and risk gates. Evidence-based strategies
- * retain their holdout gate; Hybrid AI uses a fresh live digit-0-or-1 entry signal for Over 2.
+ * retain their holdout gate; Hybrid AI uses a fresh digit 0 for Over 1, then
+ * switches to digit 8 Under 7 after a loss and returns after an Under 7 win.
  */
 export class DigitComboBotSession {
     private readonly strategyId: DigitComboStrategyId;
@@ -40,6 +41,7 @@ export class DigitComboBotSession {
     private readonly integrity = new TradeIntegrityGuard();
     private readonly onUpdate: (snapshot: StrategyBotSnapshot) => void;
     private readonly accountId: string;
+    private readonly connectedAccountType: 'demo' | 'real';
     private readonly allowPurchases: boolean;
     private active = false;
     private connected = false;
@@ -68,9 +70,11 @@ export class DigitComboBotSession {
     private hybridMode: 'over1' | 'under7' = 'over1';
     private riskDay = '';
 
-    constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string, allowPurchases = false) {
+    constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string, allowPurchases = false, connectedAccountType: 'demo' | 'real' = 'demo') {
         this.strategyId = strategyId;
         this.accountId = accountId;
+        this.connectedAccountType = connectedAccountType;
+        this.selectedAccountType = connectedAccountType;
         this.allowPurchases = allowPurchases;
         this.onUpdate = onUpdate;
         this.send = payload => {
@@ -102,6 +106,7 @@ export class DigitComboBotSession {
     }
 
     start(accountType: 'demo' | 'real', config: StrategyBotConfig): { started: boolean; reason: string } {
+        if (accountType !== this.connectedAccountType) return this.reject('Selected account mode does not match the authenticated Deriv WebSocket. Reconnect to the correct account before starting.');
         if (!this.connected) return this.reject(`Connect a Deriv ${accountType} account first.`);
         if (!this.portfolioReady) { this.requestAccountSync(); return this.reject('Waiting for a fresh portfolio response confirming zero open contracts.'); }
         if (this.pending || this.contract) return this.reject('An order or open contract is already being processed.');
@@ -440,7 +445,7 @@ export class DigitComboBotSession {
 
     private reject(reason: string): { started: false; reason: string } { this.reason = reason; this.publish(); return { started: false, reason }; }
     private dayKey(): string { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }
-    private storageKey(): string { return 'seven7-digit-combo-risk:' + this.accountId + ':' + this.strategyId; }
+    private storageKey(): string { return 'seven7-digit-combo-risk:' + this.selectedAccountType + ':' + this.accountId + ':' + this.strategyId; }
     private restoreRisk(): void {
         this.riskDay = this.dayKey();
         try {
