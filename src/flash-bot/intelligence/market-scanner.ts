@@ -32,7 +32,7 @@ export type ApprovedOpportunity = {
   quote: number;
   epoch: number;
   score: number;
-  evidence: Record<1 | 2, DurationEvidence>;
+  evidence?: Record<1 | 2, DurationEvidence>;
 };
 export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
 
@@ -272,7 +272,7 @@ export class VolatilityMarketScanner {
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 && now - item.lastLiveTickAt <= 2000 &&
           !this.isCoolingDown(item.definition.symbol);
       })
-      .sort((a, b) => b.latestEpoch - a.latestEpoch || b.score - a.score);
+      .sort((a, b) => Number(b.lastLiveTickKey !== b.emittedTickKey) - Number(a.lastLiveTickKey !== a.emittedTickKey) || b.latestEpoch - a.latestEpoch || b.score - a.score);
     const best = candidates[0];
     let opportunity: ApprovedOpportunity | undefined;
     if (best) this.selectedSymbol = best.definition.symbol;
@@ -344,6 +344,8 @@ export class VolatilityMarketScanner {
         const activeSymbol = actual.get(symbol);
         if (!activeSymbol) {
           market.connection = 'UNAVAILABLE';
+          market.contractSupported = false;
+          market.contractCheckComplete = true;
           return;
         }
         market.pipSize = decimalPlacesFromStep(activeSymbol.pip_size) ?? decimalPlacesFromStep(activeSymbol.pip);
