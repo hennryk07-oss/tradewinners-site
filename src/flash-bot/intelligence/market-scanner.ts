@@ -87,6 +87,7 @@ export class VolatilityMarketScanner {
   private historyRequests = new Map<number, string>();
   private requestSequence = 50000;
   private activeSymbolsRequestId: number | null = null;
+  private activeSymbolsTimer: ReturnType<typeof setTimeout> | null = null;
   private active = false;
   private selectedSymbol: string | null = null;
   private updateListener: ((update: ScannerUpdate) => void) | null = null;
@@ -125,6 +126,14 @@ export class VolatilityMarketScanner {
     if (!send({ active_symbols: 'full', req_id: this.activeSymbolsRequestId })) {
       this.active = false;
       this.markets.forEach(market => { market.connection = 'OFFLINE'; });
+    } else {
+      this.activeSymbolsTimer = setTimeout(() => {
+        if (!this.active || this.activeSymbolsRequestId === null) return;
+        this.activeSymbolsRequestId = null;
+        this.activeSymbolsTimer = null;
+        this.markets.forEach(market => { market.connection = 'UNAVAILABLE'; });
+        this.updateListener?.(this.buildUpdate());
+      }, 15000);
     }
   }
 
@@ -137,6 +146,8 @@ export class VolatilityMarketScanner {
     this.contractsRequests.clear();
     this.historyRequests.clear();
     this.activeSymbolsRequestId = null;
+    if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
+    this.activeSymbolsTimer = null;
     if (send) {
       // Also clears subscriptions whose first tick has not yet supplied an ID.
       send({ forget_all: 'ticks' });
@@ -262,11 +273,17 @@ export class VolatilityMarketScanner {
         const failedMarket = this.markets.get(failedSymbol);
         if (failedMarket) failedMarket.connection = 'UNAVAILABLE';
       } else if (!failedHistorySymbol && Number(data.req_id) === this.activeSymbolsRequestId) {
+        if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
+        this.activeSymbolsTimer = null;
+        this.activeSymbolsRequestId = null;
         this.markets.forEach(market => { market.connection = 'UNAVAILABLE'; });
       }
       return { markets: this.snapshot() };
     }
     if (data.msg_type === 'active_symbols' && Number(data.req_id) === this.activeSymbolsRequestId) {
+      if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
+      this.activeSymbolsTimer = null;
+      this.activeSymbolsRequestId = null;
       // Deriv's current API uses underlying_symbol; retain symbol for legacy responses.
       const actual = new Map<string, any>((data.active_symbols || []).map((item: any) => [String(item.underlying_symbol ?? item.symbol ?? ''), item] as [string, any]));
       this.markets.forEach((market, symbol) => {
