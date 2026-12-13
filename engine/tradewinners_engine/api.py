@@ -626,8 +626,10 @@ async def execute_deriv_robot_burst(account_type: str, request: DerivSpeedBurstR
     """Execute a bounded, event-triggered UNDER 7 Robot Bot burst without prediction or retry loops."""
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
-    if request.contract_type != "DIGITUNDER" or request.barrier != 7 or request.duration != 1 or request.duration_unit != "t":
-        raise HTTPException(status_code=422, detail="ROBOT BOT is restricted to one-tick DIGITUNDER barrier 7.")
+    try:
+        validate_execution_strategy("robot-bot", request.contract_type, request.barrier, request.duration, request.duration_unit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     lock_key = account_type + ":" + request.account_id
     lock = ROBOT_BURST_LOCKS.setdefault(lock_key, asyncio.Lock())
     results: list[dict] = []
