@@ -30,7 +30,7 @@ const SCAN_WATCHDOG_PULSE_MS = 1000;
  * Account-scoped execution lifecycle for the five digit-combination strategies.
  * All entries require Deriv market/contract verification, fresh streamed
  * proposals, account reconciliation and risk gates. Evidence-based strategies
- * retain their holdout gate; Hybrid Under 7 uses its explicit live digit-9 trigger.
+ * retain their holdout gate; Hybrid Under 7 uses a fresh live digit-8-or-9 entry trigger.
  */
 export class DigitComboBotSession {
     private readonly strategyId: DigitComboStrategyId;
@@ -322,7 +322,7 @@ export class DigitComboBotSession {
         if (signalKey) this.lastCursorSignalKey = signalKey;
         this.selectedMarket = market.symbol; this.lastProposalAt = Date.now(); this.phase = 'REQUESTING_QUOTES';
         this.reason = triggeredContractType
-            ? 'Hybrid AI confirmed live digit 9; requesting a fresh two-tick Digit Under 7 quote.'
+            ? 'Hybrid AI confirmed live digit 8 or 9; requesting a fresh two-tick Digit Under 7 quote.'
             : 'Requesting streamed quotes for both exact digit-combination contract legs.';
         if (!sent.every(request => this.send(request))) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
