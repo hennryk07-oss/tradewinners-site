@@ -296,9 +296,9 @@ export default function SpinBot() {
             rotationRef.current += delta;
             setWheelRotation(rotationRef.current);
           } else {
-            setSessionStopped(true); setManualReviewRequired(true);
-            setError('Deriv settled the contract but did not return its final tick digit. Check the contract details before another spin.');
-            setSettingsOpen(true);
+            // Settlement and P/L are confirmed by Deriv. A missing exit digit only
+            // prevents the wheel from showing a landing number; it is not an
+            // unsettled-contract condition and must not lock session reset.
           }
           setWheelFast(false);
           stopSpinSound();
