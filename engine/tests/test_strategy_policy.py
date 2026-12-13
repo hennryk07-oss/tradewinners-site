@@ -40,3 +40,24 @@ def test_speed_bot_retains_its_existing_under_eight_contract():
 def test_unknown_strategy_is_rejected():
     with pytest.raises(ValueError, match="Unknown execution strategy"):
         validate_execution_strategy("hybrid-ai", "DIGITOVER", 3, 1, "t")
+
+
+def test_robot_bot_accepts_only_one_tick_under_seven():
+    validate_execution_strategy("robot-bot", "DIGITUNDER", 7, 1, "t")
+
+
+@pytest.mark.parametrize(
+    "contract_type,barrier,duration,duration_unit",
+    [
+        ("DIGITUNDER", 8, 1, "t"),
+        ("DIGITUNDER", 7, 2, "t"),
+        ("DIGITOVER", 7, 1, "t"),
+    ],
+)
+def test_robot_bot_rejects_contracts_outside_one_tick_under_seven(
+    contract_type, barrier, duration, duration_unit
+):
+    with pytest.raises(ValueError, match="Robot Bot is locked"):
+        validate_execution_strategy(
+            "robot-bot", contract_type, barrier, duration, duration_unit
+        )
