@@ -445,6 +445,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
 
 
 class DerivExecutionRequest(DerivDemoRequest):
+    strategy_id: Literal["smart-trader", "speed-bot"]
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
@@ -454,6 +455,16 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
     """Risk-check, journal, and submit one BUY for the explicitly selected Deriv account."""
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
+    if request.strategy_id == "smart-trader" and (
+        request.contract_type != "DIGITOVER" or request.barrier != 3 or
+        request.duration != 2 or request.duration_unit != "t"
+    ):
+        raise HTTPException(status_code=422, detail="Smart Trader is locked to DIGITOVER barrier 3 for 2 ticks.")
+    if request.strategy_id == "speed-bot" and (
+        request.contract_type != "DIGITUNDER" or request.barrier != 8 or
+        request.duration != 1 or request.duration_unit != "t"
+    ):
+        raise HTTPException(status_code=422, detail="Speed Bot is locked to DIGITUNDER barrier 8 for 1 tick.")
 
     def before_buy(snapshot: dict):
         context = order_ledger.risk_context(request.account_id, account_type=account_type)
