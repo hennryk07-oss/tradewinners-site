@@ -433,7 +433,7 @@ const SmartTrader = () => {
             setChartValues(scanner.getSamples(opportunity.symbol).slice(-90)
                 .map(item => Number(item.quote)).filter(Number.isFinite));
             latestOptions.current = { ...current, symbol: opportunity.symbol,
-                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 1, durationUnit: 't' };
+                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 2, durationUnit: 't' };
             sniperReady.current = true;
             setSniperStatus('Sniper target confirmed · requesting a fresh one-tick Deriv quote');
             setSignal('Background decision engine selected ' + opportunity.contractType + ' barrier ' + opportunity.barrier +
@@ -666,7 +666,7 @@ const SmartTrader = () => {
                         // Entry follows the actual contract's green winning set. The background
                         // AI remains diagnostic; it must not veto a valid fresh green digit merely
                         // because its separate market-regime score is conservative.
-                        // Preserve the original live-green entry path: background analytics are diagnostic only.
+                        // Strong-signal qualification is enforced before purchase; background layers never override the fixed Over 3 contract.
                         const freshLiveGreenDigit = liveTickAge >= -2 && liveTickAge <= 2;
                         if (targetTouched && currentDigitWins && freshLiveGreenDigit && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
                             // Trigger on the exact live tick that touches the user's selected digit.
@@ -709,7 +709,7 @@ const SmartTrader = () => {
                     if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
                     proposalSubscriptionId.current = null;
                     sniperReady.current = false;
-                    setSignal('Strict contract guard rejected the quote. Required: the selected Over 3 or Under 4 contract, selected index, 1 tick.');
+                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier 3, selected standard Volatility index, 2 ticks.');
                     return;
                 }
                 const proposal = { ...data.proposal, contract_type: echo.contract_type || current.contractType, underlying_symbol: echo.underlying_symbol || current.symbol, barrier: echo.barrier ?? current.barrier, duration: echo.duration ?? Number(current.duration), duration_unit: echo.duration_unit || current.durationUnit };
@@ -750,6 +750,14 @@ const SmartTrader = () => {
                             selectedDigit: cursorStillGreen && latestLiveSample ? latestLiveSample.digit : null,
                         });
                         hybridAIAnalysis.current = finalSniperCheck;
+                        if (!finalSniperCheck.sniper.entryReady) {
+                            if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                            proposalSubscriptionId.current = null;
+                            sniperReady.current = false;
+                            setSignal('Strong-signal gate rejected this setup: ' + finalSniperCheck.sniper.reason + ' No purchase sent.');
+                            setSniperStatus('Weak or unconfirmed signal ignored · waiting for a stronger live setup');
+                            return;
+                        }
                     }
                     const finalTickAge = latestLiveSample ? Date.now() / 1000 - latestLiveSample.epoch : Infinity;
                     const finalGreenStillFresh = Boolean(latestLiveSample && finalTickAge >= -2 && finalTickAge <= 2);
@@ -761,8 +769,8 @@ const SmartTrader = () => {
                             ? 'Live green digit or clean tick history expired before purchase. Proposal discarded; waiting for the next green entry.'
                             : 'Cursor moved to a BLACK / losing digit before purchase. Proposal discarded; no trade submitted.');
                         setSniperStatus(cursorStillGreen
-                            ? 'Green entry expired · waiting for a fresh live winning digit.'
-                            : 'Black digit ignored · waiting for the cursor to enter the green winning range again.');
+                            ? 'Digit 2 entry expired · waiting for a fresh qualifying tick.'
+                            : 'Non-entry digit ignored · waiting for digit 2 again.');
                         return;
                     }
                 }
@@ -775,7 +783,7 @@ const SmartTrader = () => {
                 }
                 // Live Over 3 entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
-                setSignal('Live Over 3 proposal accepted · sending purchase');
+                setSignal('Live Over 3 two-tick proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
