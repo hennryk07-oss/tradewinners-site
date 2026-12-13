@@ -3,6 +3,7 @@ import type { TickSample } from '../engine';
 import { analyzeRegime, evaluateDurationOutOfSample, isEligibleDigit, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
+import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 
 export type MarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
 export type HistoryStatus = 'NOT_REQUESTED' | 'PENDING' | 'LOADED' | 'FAILED' | 'TIMED_OUT';
@@ -22,6 +23,7 @@ export type MarketSnapshot = {
   historyStatus: HistoryStatus;
   historyError: string | null;
   contractSupported: boolean;
+  digitIntelligence: BackgroundDigitProcessorSnapshot | null;
 };
 export type ApprovedOpportunity = {
   symbol: string;
@@ -49,6 +51,7 @@ type MarketState = {
   regime: MarketRegime;
   evidence: Record<1 | 2, DurationEvidence> | null;
   contractSupported: boolean;
+  digitIntelligence: BackgroundDigitProcessorSnapshot | null;
   emittedEpoch: number;
   subscriptionId?: string;
   tickSubscribeRequested: boolean;
@@ -111,7 +114,7 @@ export class VolatilityMarketScanner {
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
       definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null,
-      contractSupported: false, emittedEpoch: 0, tickSubscribeRequested: false, pipSize: null,
+      contractSupported: false, digitIntelligence: null, emittedEpoch: 0, tickSubscribeRequested: false, pipSize: null,
     }));
   }
 
@@ -225,6 +228,11 @@ export class VolatilityMarketScanner {
         if (!this.active) return;
         const current = this.markets.get(symbol);
         if (!current) return;
+        // Run the real digit-recognition, frequency, repetition and walk-forward
+        // processor independently for each live index on the coalesced analysis task.
+        current.digitIntelligence = runBackgroundDigitProcessor(current.samples, {
+          maxSamples: HISTORY_LIMIT, windowSize: 120, recentWindowSize: 50, targetCount: 2,
+        });
         if (current.samples.length < 100) {
           this.updateListener?.(this.buildUpdate());
           return;
@@ -455,6 +463,7 @@ export class VolatilityMarketScanner {
       historyStatus: market.historyStatus,
       historyError: market.historyError,
       contractSupported: market.contractSupported,
+      digitIntelligence: market.digitIntelligence,
     }));
   }
 
