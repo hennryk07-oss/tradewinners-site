@@ -74,6 +74,10 @@ async function currentMember(request: Request, env: MemberEnv): Promise<Member |
     FROM seven7_sessions s JOIN seven7_members m ON m.id=s.member_id
     WHERE s.token_hash=? AND s.expires_at>? AND m.email_verified=1`).bind(tokenHash, new Date().toISOString()).first<Member>();
 }
+export async function getSeven7MemberId(request: Request, env: MemberEnv): Promise<{id:string;role:'member'|'admin'}|null> {
+  const member = await currentMember(request,env);
+  return member ? {id:member.id,role:member.role} : null;
+}
 const memberView = (member: Member) => ({ id: member.id, email: member.email, phone: member.phone, gender: member.gender || 'prefer_not_to_say', role: member.role, email_verified: !!member.email_verified, email_notifications: !!member.email_notifications, membership_status: member.membership_status });
 async function issueOtp(env: MemberEnv, member: Member, purpose: 'verify_email' | 'reset_password') {
   const digits = String(new DataView(randomBytes(4).buffer).getUint32(0) % 1000000).padStart(6, '0');
@@ -162,7 +166,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     if (url.pathname === '/api/seven7/register' && post) {
       const body = await readBody(request), email = normalizeEmail(body?.email), phone = body?.phone, password = body?.password, gender = body?.gender;
       const validGenders = ['woman','man','non_binary','prefer_not_to_say','self_described'];
-      if (!validEmail(email) || !validPhone(phone) || typeof password !== 'string' || password.length < 10 || password.length > 128 || typeof gender !== 'string' || !validGenders.includes(gender) || body?.terms_accepted !== true) return json({ error: 'Enter valid registration details, choose a gender option, and accept the SEVEN 7 Terms and Conditions.' }, 400);
+      if (!validEmail(email) || !validPhone(phone) || typeof password !== 'string' || password.length < 12 || password.length > 128 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password) || typeof gender !== 'string' || !validGenders.includes(gender) || body?.terms_accepted !== true) return json({ error: 'Enter valid registration details, choose a gender option, and accept the SEVEN 7 Terms and Conditions.' }, 400);
       if (!await rateAllowed(env, request, `register:${email}`, 3)) return json({ error: 'Too many registration attempts. Try again later.' }, 429);
       if (!env.SEVEN7_EMAIL_WEBHOOK_URL || !env.SEVEN7_EMAIL_WEBHOOK_SECRET || !env.SEVEN7_SESSION_SECRET) return json({ error: 'Email verification is not configured yet. Please try again later.' }, 503);
       const existing = await env.TRADING_DB.prepare('SELECT id,email_verified FROM seven7_members WHERE email=?').bind(email).first<{id:string;email_verified:number}>();
@@ -231,6 +235,14 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     if (url.pathname === '/api/seven7/me' && method === 'GET') {
       const member = await currentMember(request,env);
       return member ? json({ member: memberView(member) }) : json({ error: 'Not signed in.' },401);
+    }
+    if (url.pathname === '/api/seven7/dashboard' && method === 'GET') {
+      const member = await currentMember(request,env);
+      if (!member) return json({ error: 'Sign in to continue.' },401);
+      const entitlements = await env.TRADING_DB.prepare("SELECT bot_key,granted_by,granted_at,revoked_at FROM seven7_bot_entitlements WHERE customer_id=? ORDER BY granted_at DESC").bind(member.id).all<{bot_key:string;granted_by:string;granted_at:string;revoked_at:string|null}>();
+      const orders = await env.TRADING_DB.prepare("SELECT order_id,bot_key,amount_usd,amount_kes,status,mpesa_receipt,created_at FROM seven7_bot_orders WHERE customer_id=? ORDER BY created_at DESC LIMIT 20").bind(member.id).all<Record<string,unknown>>();
+      const linked = await env.TRADING_DB.prepare("SELECT account_id,account_type,currency FROM trading_accounts WHERE member_id=? ORDER BY account_type,account_id").bind(member.id).all<{account_id:string;account_type:string;currency:string}>();
+      return json({ member:memberView(member), entitlements:entitlements.results||[], orders:orders.results||[], linked_accounts:linked.results||[] });
     }
     if (url.pathname === '/api/seven7/public-stats' && method === 'GET') {
       const active = await env.TRADING_DB.prepare("SELECT COUNT(*) AS total FROM seven7_bot_presence WHERE is_running=1 AND last_seen_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds')").first<{total:number}>();
