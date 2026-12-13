@@ -34,8 +34,8 @@ export type ApprovedOpportunity = {
   quote: number;
   epoch: number;
   score: number;
-  contractType: 'DIGITOVER' | 'DIGITUNDER';
-  barrier: 3 | 4;
+  contractType: 'DIGITOVER';
+  barrier: 3;
   evidence: DurationEvidence;
 };
 export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
