@@ -9,7 +9,6 @@ import {
 } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
-    analyzeSmartTrader,
     buildSmartTraderProposal,
     validateSmartTraderProposal,
     hasReachedProfitTarget,
@@ -336,28 +335,33 @@ const SmartTrader = () => {
             // Keep the existing scanner and engines. Report the real index currently
             // being evaluated so the UI never leaves users with a generic "Analyzing market".
             if (running.current && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current) {
+                const liveFeeds = update.markets.filter(item => item.connection === 'SUBSCRIBED').length;
+                const tradableMarkets = update.markets.filter(item => item.contractCheckComplete && item.contractSupported).length;
                 const focusMarket = update.markets.find(item => item.selected) ??
                     update.markets.slice().sort((a, b) =>
                         b.latestEpoch - a.latestEpoch || b.sampleCount - a.sampleCount
                     )[0];
+                const scanPrefix = '13-index scan · live feeds ' + liveFeeds + '/13 · Over 3 / 2-tick available ' + tradableMarkets + '/13';
                 if (!focusMarket) {
-                    setScannerStatus('Waiting for live Deriv market snapshots · scanning 13 indices');
+                    setScannerStatus(scanPrefix + ' · waiting for live Deriv market snapshots');
                 } else {
                     const focus = focusMarket.label + ' (' + focusMarket.symbol + ')';
                     let detail = '';
                     if (focusMarket.connection !== 'SUBSCRIBED') {
                         detail = 'connecting live tick feed · ' + focusMarket.connection.toLowerCase();
-                    } else if (focusMarket.historyStatus === 'PENDING' || focusMarket.sampleCount < 300) {
-                        detail = 'fetching real ticks/digits · ' + focusMarket.sampleCount + ' samples';
+                    } else if (focusMarket.historyStatus === 'PENDING' || focusMarket.sampleCount < 100) {
+                        detail = 'collecting live ticks/digits · ' + focusMarket.sampleCount + ' samples';
                     } else if (!focusMarket.digitIntelligence ||
                         focusMarket.digitIntelligence.processedSamples < 100) {
-                        detail = 'processing digit frequency and repetition evidence';
-                    } else if (!focusMarket.contractSupported) {
+                        detail = 'background digit processing active';
+                    } else if (!focusMarket.contractCheckComplete) {
                         detail = 'checking Deriv Over 3 / 2-tick contract availability';
+                    } else if (!focusMarket.contractSupported) {
+                        detail = 'Deriv does not offer the required Over 3 / 2-tick contract on this index';
                     } else {
-                        detail = 'live data ready · checking fresh Over 3 entry';
+                        detail = 'live feed ready · waiting for the next fresh Over 3 digit';
                     }
-                    setScannerStatus(focus + ' · ' + detail);
+                    setScannerStatus(scanPrefix + ' · ' + focus + ' · ' + detail);
                 }
             }
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
@@ -708,19 +712,8 @@ const SmartTrader = () => {
                     setSignal(validation.reason);
                     return;
                 }
-                if (!speedBotMode) {
-                    const edgeSamples: SmartTraderTick[] = volatilityScanner.current.getSamples(current.symbol)
-                        .filter(item => Number.isFinite(Number(item.quote)))
-                        .map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
-                    const edge = analyzeSmartTrader(edgeSamples, current, Number(proposal.payout));
-                    if (edge.decision !== 'TRADE') {
-                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
-                        proposalSubscriptionId.current = null;
-                        sniperReady.current = false;
-                        setSignal('Probability / payout filter: ' + edge.reason + ' No purchase sent.');
-                        return;
-                    }
-                }
+                // Live Over 3 entry is selected by the fixed strategy on a fresh tick.
+                // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
                 setSignal('Live Over 3 proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
