@@ -22,7 +22,7 @@ import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligen
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
-import { VolatilityMarketScanner, type MarketSnapshot } from '@/flash-bot/intelligence/market-scanner';
+import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
 import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
@@ -85,8 +85,6 @@ const SmartTrader = () => {
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
     const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
-    const scannerStatusSignature = useRef('');
-    const [scannerMarkets, setScannerMarkets] = useState<MarketSnapshot[]>([]);
     const integrityGuard = useRef(new TradeIntegrityGuard());
     const running = useRef(false);
     const pendingProposal = useRef(false);
@@ -262,7 +260,6 @@ const SmartTrader = () => {
         entryCountdownSymbol.current = null;
         if (!speedBotMode) {
             volatilityScanner.current.stop(send);
-            setScannerMarkets(volatilityScanner.current.snapshot());
         }
         setSpeedAiVisible(false);
         pendingProposal.current = false;
@@ -334,11 +331,6 @@ const SmartTrader = () => {
         if (speedBotMode) return;
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
-            const statusSignature = update.markets.map(item => item.symbol + ':' + item.connection + ':' + String(item.contractSupported)).join('|');
-            if (statusSignature !== scannerStatusSignature.current) {
-                scannerStatusSignature.current = statusSignature;
-                setScannerMarkets(update.markets);
-            }
             const opportunity = update.opportunity;
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
             const monitorMarket = update.markets
@@ -465,11 +457,9 @@ const SmartTrader = () => {
                     } catch { return false; }
                 });
                 if (data.error && scannerUpdate) {
-                    setScannerMarkets(scannerUpdate.markets);
                     return;
                 }
                 if (scannerUpdate && ['active_symbols', 'contracts_for', 'history'].includes(String(data.msg_type))) {
-                    setScannerMarkets(scannerUpdate.markets);
                     return;
                 }
             }
@@ -1176,8 +1166,6 @@ const SmartTrader = () => {
             setSpeedAiVisible(true);
             setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…');
         } else {
-            scannerStatusSignature.current = '';
-            setScannerMarkets(volatilityScanner.current.snapshot());
             volatilityScanner.current.start(send);
             if (!volatilityScanner.current.isActive) {
                 running.current = false;
