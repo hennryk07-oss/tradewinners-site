@@ -14,43 +14,43 @@ const samples = (digit: number) => Array.from({ length: 200 }, (_, index) => ({
 
 describe('SEVEN 7 digit-combination engines', () => {
     it('maps each requested bot to exact Deriv digit contracts and barriers', () => {
-        expect(DIGIT_COMBO_LEGS['over2-under7'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITOVER', '2']]);
+        expect(DIGIT_COMBO_LEGS['over2-under7'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITOVER', '1']]);
         expect(DIGIT_COMBO_LEGS['over5-under5'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITOVER', '5'], ['DIGITUNDER', '5']]);
         expect(DIGIT_COMBO_LEGS['over3-under8'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITOVER', '3'], ['DIGITUNDER', '8']]);
         expect(DIGIT_COMBO_LEGS['even-under7'].map(x => x.contractType)).toEqual(['DIGITEVEN', 'DIGITUNDER']);
         expect(DIGIT_COMBO_LEGS['odd-over1'].map(x => [x.contractType, x.barrier])).toEqual([['DIGITODD', undefined], ['DIGITOVER', '1']]);
     });
 
-    it.each([0, 1])('accepts a fresh digit %i as the Hybrid Over 2 entry trigger with a two-tick streamed quote', digit => {
+    it('accepts a fresh digit 1 as the Hybrid Over 1 entry trigger with a two-tick streamed quote', () => {
         const requests = buildDigitComboProposalRequests('over2-under7', { symbol: 'R_100', stake: 0.35, currency: 'USD', duration: 2 });
         const over = DIGIT_COMBO_LEGS['over2-under7'][0];
-        const result = evaluateDigitComboStrategy('over2-under7', [{ digit, quote: 100 + digit / 100, epoch: now }], {
+        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 1, quote: 100.01, epoch: now }], {
             DIGITOVER: { ...proposal(over), duration: 2 },
         }, {
             symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, duration: 2, triggeredContractType: 'DIGITOVER',
         });
         expect(requests).toHaveLength(1);
-        expect(requests[0]).toMatchObject({ contract_type: 'DIGITOVER', barrier: '2', duration: 2, duration_unit: 't' });
+        expect(requests[0]).toMatchObject({ contract_type: 'DIGITOVER', barrier: '1', duration: 2, duration_unit: 't' });
         expect(result.candidate?.leg).toMatchObject({ contractType: 'DIGITOVER', barrier: '2' });
         expect(result.candidate?.holdoutObservations).toBe(0);
-        expect(result.reason).toMatch(/digit-0-or-1 entry signal/i);
+        expect(result.reason).toMatch(/digit-1 entry signal/i);
     });
 
-    it('rejects a Hybrid Over 2 trigger unless the latest sample is digit 0 or 1', () => {
+    it('rejects a Hybrid Over 1 trigger unless the latest sample is digit 1', () => {
         const over = DIGIT_COMBO_LEGS['over2-under7'][0];
-        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 2, quote: 100.02, epoch: now }], {
+        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 0, quote: 100.00, epoch: now }], {
             DIGITOVER: { ...proposal(over), duration: 2 },
         }, {
             symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, duration: 2, triggeredContractType: 'DIGITOVER',
         });
         expect(result.candidate).toBeNull();
-        expect(result.reason).toMatch(/digit 0-or-1/i);
+        expect(result.reason).toMatch(/digit 1/i);
     });
 
     it('builds only the fixed two-tick Over 2 proposal for Hybrid AI', () => {
         const requests = buildDigitComboProposalRequests('over2-under7', { symbol: 'R_100', stake: 0.35, currency: 'USD', duration: 2 });
         expect(requests).toHaveLength(1);
-        expect(requests[0]).toMatchObject({ contract_type: 'DIGITOVER', barrier: '2', duration: 2, duration_unit: 't' });
+        expect(requests[0]).toMatchObject({ contract_type: 'DIGITOVER', barrier: '1', duration: 2, duration_unit: 't' });
     });
 
     it('builds one-tick fixed-stake proposals for both alternatives', () => {
