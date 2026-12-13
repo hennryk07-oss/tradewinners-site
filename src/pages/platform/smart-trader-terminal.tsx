@@ -85,7 +85,7 @@ const SmartTrader = () => {
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
-    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
+    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
     const buyRequestStartedAt = useRef(0);
@@ -378,7 +378,7 @@ const SmartTrader = () => {
                     update.markets.slice().sort((a, b) =>
                         b.latestEpoch - a.latestEpoch || b.sampleCount - a.sampleCount
                     )[0];
-                const scanPrefix = '13-index scan · live feeds ' + liveFeeds + '/13 · Over 3 / 2-tick available ' + tradableMarkets + '/13';
+                const scanPrefix = '13-index scan · live feeds ' + liveFeeds + '/13 · Over 3 / Under 4 · 1-tick support ' + tradableMarkets + '/13';
                 if (!focusMarket) {
                     setScannerStatus(scanPrefix + ' · waiting for live Deriv market snapshots');
                 } else {
@@ -392,11 +392,11 @@ const SmartTrader = () => {
                         focusMarket.digitIntelligence.processedSamples < 100) {
                         detail = 'background digit processing active';
                     } else if (!focusMarket.contractCheckComplete) {
-                        detail = 'checking Deriv Over 3 / 2-tick contract availability';
+                        detail = 'checking Deriv Over 3 and Under 4 one-tick contract availability';
                     } else if (!focusMarket.contractSupported) {
-                        detail = 'Deriv does not offer the required Over 3 / 2-tick contract on this index';
+                        detail = 'Deriv does not offer both required one-tick contracts on this index';
                     } else {
-                        detail = 'live feed ready · waiting for the next fresh Over 3 digit';
+                        detail = 'live feed ready · decision engine selecting Over 3 or Under 4 from fresh digits';
                     }
                     setScannerStatus(scanPrefix + ' · ' + focus + ' · ' + detail);
                 }
@@ -409,7 +409,7 @@ const SmartTrader = () => {
             if (!candidateMarket || candidateMarket.connection !== 'SUBSCRIBED' ||
                 !candidateMarket.contractSupported || !latestTick ||
                 latestTick.epoch !== opportunity.epoch || latestTick.digit !== opportunity.digit ||
-                latestTick.digit <= 3) return;
+                latestTick.digit < 0 || latestTick.digit > 9) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
                 symbol: opportunity.symbol, digit: latestTick.digit,
@@ -426,11 +426,11 @@ const SmartTrader = () => {
             setChartValues(scanner.getSamples(opportunity.symbol).slice(-90)
                 .map(item => Number(item.quote)).filter(Number.isFinite));
             latestOptions.current = { ...current, symbol: opportunity.symbol,
-                contractType: 'DIGITOVER', barrier: '3', duration: 2, durationUnit: 't' };
+                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 1, durationUnit: 't' };
             sniperReady.current = true;
-            setSniperStatus('Fresh Over 3 entry confirmed · requesting a Deriv quote');
-            setSignal('Live qualifying digit ' + latestTick.digit + ' confirmed on ' +
-                opportunity.symbol + ' · checking a fresh Over 3 / 2-tick quote.');
+            setSniperStatus('Sniper target confirmed · requesting a fresh one-tick Deriv quote');
+            setSignal('Background decision engine selected ' + opportunity.contractType + ' barrier ' + opportunity.barrier +
+                ' from live digit ' + latestTick.digit + ' on ' + opportunity.symbol + ' · validating one-tick quote.');
             requestProposalRef.current();
         });
         return () => {
@@ -693,16 +693,16 @@ const SmartTrader = () => {
                 proposalSubscriptionId.current = Number(data.subscription?.id) || null;
                 const echo = data.echo_req || {};
                 if (!speedBotMode && (
-                    echo.contract_type !== 'DIGITOVER' ||
-                    String(echo.barrier) !== '3' ||
-                    Number(echo.duration) !== 2 ||
+                    echo.contract_type !== current.contractType ||
+                    String(echo.barrier) !== String(current.barrier) ||
+                    Number(echo.duration) !== 1 ||
                     echo.duration_unit !== 't' ||
                     echo.underlying_symbol !== current.symbol
                 )) {
                     if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
                     proposalSubscriptionId.current = null;
                     sniperReady.current = false;
-                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER, barrier 3, selected index, 2 ticks.');
+                    setSignal('Strict contract guard rejected the quote. Required: the selected Over 3 or Under 4 contract, selected index, 1 tick.');
                     return;
                 }
                 const proposal = { ...data.proposal, contract_type: echo.contract_type || current.contractType, underlying_symbol: echo.underlying_symbol || current.symbol, barrier: echo.barrier ?? current.barrier, duration: echo.duration ?? Number(current.duration), duration_unit: echo.duration_unit || current.durationUnit };
@@ -1177,7 +1177,7 @@ const SmartTrader = () => {
             contractType: 'DIGITOVER',
             currency,
             stake: amount,
-            duration: 2,
+            duration: 1,
             durationUnit: 't',
             barrier: '3',
         };
