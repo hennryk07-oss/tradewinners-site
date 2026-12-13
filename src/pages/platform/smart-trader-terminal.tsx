@@ -79,6 +79,7 @@ const SmartTrader = () => {
     const [ownerAccess, setOwnerAccess] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const portfolioPollTimer = useRef<number | null>(null);
+    const heartbeatTimer = useRef<number | null>(null);
     const reconnectTimer = useRef<number | null>(null);
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
@@ -404,6 +405,7 @@ const SmartTrader = () => {
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
         if (portfolioPollTimer.current !== null) { window.clearInterval(portfolioPollTimer.current); portfolioPollTimer.current = null; }
+        if (heartbeatTimer.current !== null) { window.clearInterval(heartbeatTimer.current); heartbeatTimer.current = null; }
         socket.current?.close();
         portfolioClearRef.current = false;
         portfolioRequestIds.current.clear();
@@ -426,6 +428,15 @@ const SmartTrader = () => {
             portfolioRequestIds.current.add(2);
             setStatus('Connected · checking open contracts…');
             ws.send(JSON.stringify({ portfolio: 1, req_id: 2 }));
+            heartbeatTimer.current = window.setInterval(() => {
+                if (socket.current !== ws || ws.readyState !== WebSocket.OPEN) {
+                    if (heartbeatTimer.current !== null) window.clearInterval(heartbeatTimer.current);
+                    heartbeatTimer.current = null;
+                    return;
+                }
+                try { ws.send(JSON.stringify({ ping: 1 })); }
+                catch { handleDisconnect('Deriv heartbeat failed.', 'connection_lost'); }
+            }, 25000);
             if (portfolioPollTimer.current !== null) window.clearInterval(portfolioPollTimer.current);
             portfolioPollTimer.current = window.setInterval(() => {
                 if (socket.current !== ws || ws.readyState !== WebSocket.OPEN) {
@@ -957,6 +968,7 @@ const SmartTrader = () => {
             disconnectHandled = true;
             socket.current = null;
             if (portfolioPollTimer.current !== null) { window.clearInterval(portfolioPollTimer.current); portfolioPollTimer.current = null; }
+            if (heartbeatTimer.current !== null) { window.clearInterval(heartbeatTimer.current); heartbeatTimer.current = null; }
             recordTradingEvent(eventType, `diamond-connection-lost-${Date.now()}`, { account_type: accountRef.current?.account_type || 'unknown', error: reason, occurred_at: new Date().toISOString() });
             setConnected(false);
             setConnecting(false);
@@ -1008,7 +1020,9 @@ const SmartTrader = () => {
             sniperTiming.current.clear();
             if (reconnectTimer.current !== null) window.clearTimeout(reconnectTimer.current);
             if (portfolioPollTimer.current !== null) window.clearInterval(portfolioPollTimer.current);
+            if (heartbeatTimer.current !== null) window.clearInterval(heartbeatTimer.current);
             portfolioPollTimer.current = null;
+            heartbeatTimer.current = null;
             reconnectTimer.current = null;
             const activeSocket = socket.current;
             socket.current = null;
