@@ -1,0 +1,40 @@
+import { SmartTraderSniperTimingEngine } from './smart-trader-sniper-timing-engine';
+
+describe('Smart Trader Sniper Timing Engine', () => {
+  const signal = { symbol: 'R_100', digit: 7, epoch: 1000, createdAt: 10_000 };
+
+  test('arms only a valid Over 3 winning digit on a valid market tick', () => {
+    const engine = new SmartTraderSniperTimingEngine();
+    expect(engine.arm(signal)).toBe(true);
+    expect(engine.arm({ ...signal, digit: 3 })).toBe(false);
+    expect(engine.snapshot()).toBeNull();
+  });
+
+  test('accepts a matching fresh signal and fast proposal', () => {
+    const engine = new SmartTraderSniperTimingEngine();
+    engine.arm(signal);
+    expect(engine.validateProposal({
+      symbol: 'R_100', latestDigit: 7, latestEpoch: 1000,
+      requestedAt: 10_100, nowMs: 10_800,
+    })).toMatchObject({ accepted: true, proposalLatencyMs: 700, signalAgeMs: 800 });
+  });
+
+  test('rejects a changed tick, slow proposal, or expired signal', () => {
+    const engine = new SmartTraderSniperTimingEngine();
+    engine.arm(signal);
+    expect(engine.validateProposal({
+      symbol: 'R_100', latestDigit: 2, latestEpoch: 1001,
+      requestedAt: 10_100, nowMs: 10_200,
+    }).accepted).toBe(false);
+    engine.arm(signal);
+    expect(engine.validateProposal({
+      symbol: 'R_100', latestDigit: 7, latestEpoch: 1000,
+      requestedAt: 10_100, nowMs: 11_700,
+    }).accepted).toBe(false);
+    engine.arm(signal);
+    expect(engine.validateProposal({
+      symbol: 'R_100', latestDigit: 7, latestEpoch: 1000,
+      requestedAt: 10_100, nowMs: 11_900,
+    }).accepted).toBe(false);
+  });
+});
