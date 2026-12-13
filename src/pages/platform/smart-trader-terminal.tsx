@@ -22,7 +22,7 @@ import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligen
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
-import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
+import { VolatilityMarketScanner, type MarketSnapshot } from '@/flash-bot/intelligence/market-scanner';
 import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
@@ -334,47 +334,31 @@ const SmartTrader = () => {
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
-
-            // Event-driven entry: act on the exact fresh tick emitted by the
-            // scanner. No artificial stability countdown or polling delay.
             const opportunity = update.opportunity;
             if (!opportunity) return;
             const candidateMarket = update.markets.find(item => item.symbol === opportunity.symbol);
             const latestTick = scanner.getSamples(opportunity.symbol).slice(-1)[0];
             if (!candidateMarket || candidateMarket.connection !== 'SUBSCRIBED' ||
                 !candidateMarket.contractSupported || !latestTick ||
-                latestTick.epoch !== opportunity.epoch ||
-                latestTick.digit !== opportunity.digit ||
-                latestTick.digit <= 3 ||
-                !analyzeSniperTarget(candidateMarket, latestTick).approved) return;
-
+                latestTick.epoch !== opportunity.epoch || latestTick.digit !== opportunity.digit ||
+                latestTick.digit <= 3 || !analyzeSniperTarget(candidateMarket, latestTick).approved) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
-                symbol: opportunity.symbol,
-                digit: latestTick.digit,
-                epoch: latestTick.epoch,
-                createdAt: Date.now(),
+                symbol: opportunity.symbol, digit: latestTick.digit,
+                epoch: latestTick.epoch, createdAt: Date.now(),
             })) return;
-
             marketRef.current = opportunity.symbol;
             setMarket(opportunity.symbol);
             samples.current = scanner.getSamples(opportunity.symbol)
-                .filter(item => Number.isFinite(Number(item.quote)))
-                .slice(-600)
+                .filter(item => Number.isFinite(Number(item.quote))).slice(-600)
                 .map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
             setTickCount(samples.current.length);
             setLatestQuote(Number(latestTick.quote).toFixed(2));
             setLastDigit(String(latestTick.digit));
             setChartValues(scanner.getSamples(opportunity.symbol).slice(-90)
                 .map(item => Number(item.quote)).filter(Number.isFinite));
-            latestOptions.current = {
-                ...current,
-                symbol: opportunity.symbol,
-                contractType: 'DIGITOVER',
-                barrier: '3',
-                duration: 2,
-                durationUnit: 't',
-            };
+            latestOptions.current = { ...current, symbol: opportunity.symbol,
+                contractType: 'DIGITOVER', barrier: '3', duration: 2, durationUnit: 't' };
             sniperReady.current = true;
             setSniperStatus('Fresh Over 3 entry confirmed · requesting a Deriv quote');
             setSignal('Live qualifying digit ' + latestTick.digit + ' confirmed on ' +
@@ -749,6 +733,7 @@ const SmartTrader = () => {
                 const idempotencyKey = 'st_' + executionAccountType + '_' + selectedAccount.account_id + '_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
                 const signalId = 'st_signal_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
                 setSignal('Submitting through mandatory Python risk gate · no browser BUY fallback');
+                setScannerStatus('Entry validated · submitting approved order to Python risk gate');
                 log('Python risk-gated execution requested. Direct browser BUY is disabled.');
                 try {
                     const response = await fetch('/api/smart-trader/python-execute/' + executionAccountType, {
@@ -771,6 +756,7 @@ const SmartTrader = () => {
                         pendingBuyId.current = 0;
                         const reason = typeof result.detail === 'string' ? result.detail : typeof result.error === 'string' ? result.error : typeof result.message === 'string' ? result.message : 'Python risk gate did not confirm a purchase.';
                         setError(reason + ' No direct BUY fallback was attempted. Reconcile the Deriv account before retrying if the execution outcome is uncertain.');
+                        setScannerStatus('Python risk gate blocked or could not confirm execution · no purchase fallback');
                         log('Python execution did not confirm a BUY: ' + reason);
                         stop('Python risk-gated execution blocked or could not confirm the trade. No browser BUY fallback is permitted.');
                         return;
@@ -792,6 +778,7 @@ const SmartTrader = () => {
                         },
                     };
                     log('Python risk engine confirmed Deriv contract #' + result.contract_id + ' · ' + executionAccountType.toUpperCase());
+                    setScannerStatus('Python risk gate approved · Deriv confirmed contract #' + result.contract_id);
                 } catch (executionError) {
                     pendingBuyId.current = 0;
                     const reason = executionError instanceof Error ? executionError.message : 'Python execution request failed.';
