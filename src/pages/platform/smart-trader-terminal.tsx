@@ -357,7 +357,7 @@ const SmartTrader = () => {
         scanner.setUpdateListener(update => {
             const opportunity = update.opportunity;
             const liveMarkets = update.markets.filter(item => item.connection === 'SUBSCRIBED');
-            const analysedMarkets = update.markets.filter(item => item.digitIntelligence?.processedSamples > 0);
+            const analysedMarkets = update.markets.filter(item => Boolean(item.digitIntelligence && item.digitIntelligence.processedSamples > 0));
             const contractMarkets = update.markets.filter(item => item.contractSupported);
             setScannerFeedCount(liveMarkets.length);
             setScannerAnalysedCount(analysedMarkets.length);
