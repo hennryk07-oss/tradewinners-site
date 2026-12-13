@@ -362,13 +362,9 @@ const SmartTrader = () => {
             setScannerAnalysedCount(analysedMarkets.length);
             setScannerContractCount(contractMarkets.length);
 
-            const qualifiedMarkets = update.markets
-                .filter(item => item.connection === 'SUBSCRIBED' && item.contractSupported &&
-                    item.sampleCount >= 300 && item.regime === 'FAVOURABLE' &&
-                    item.evidence?.[2]?.validated && item.score >= 50 &&
-                    item.lastDigit !== null && item.lastDigit >= 4 && item.lastDigit <= 9)
-                .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch);
-            const bestQualified = qualifiedMarkets[0];
+            // Use the scanner's own selected flag so cooldown and ranking rules
+            // stay centralized in VolatilityMarketScanner.
+            const selectedMarket = update.markets.find(item => item.selected);
 
             // A countdown is valid only while the same market remains the top
             // qualified candidate and its entry digit is unchanged.
@@ -379,8 +375,8 @@ const SmartTrader = () => {
                 const expectedMarket = expectedSymbol ? update.markets.find(item => item.symbol === expectedSymbol) : undefined;
                 const stillQualified = Boolean(
                     expectedSymbol && expectedDigit !== null &&
-                    bestQualified?.symbol === expectedSymbol &&
-                    bestQualified.lastDigit === expectedDigit &&
+                    selectedMarket?.symbol === expectedSymbol &&
+                    selectedMarket.lastDigit === expectedDigit &&
                     latestExpectedTick?.digit === expectedDigit &&
                     analyzeSniperTarget(expectedMarket, latestExpectedTick).approved
                 );
@@ -398,7 +394,7 @@ const SmartTrader = () => {
                 }
             }
 
-            const targetSymbol = opportunity?.symbol || bestQualified?.symbol;
+            const targetSymbol = opportunity?.symbol || selectedMarket?.symbol;
             if (!targetSymbol) {
                 if (entryCountdownTimer.current === null) {
                     setScannerCandidate(null);
@@ -453,14 +449,9 @@ const SmartTrader = () => {
                 const finalMarket = finalSnapshot.find(item => item.symbol === confirmedSymbol);
                 const finalSamples = scanner.getSamples(confirmedSymbol);
                 const finalTick = finalSamples[finalSamples.length - 1];
-                const currentBest = finalSnapshot
-                    .filter(item => item.connection === 'SUBSCRIBED' && item.contractSupported &&
-                        item.sampleCount >= 300 && item.regime === 'FAVOURABLE' &&
-                        item.evidence?.[2]?.validated && item.score >= 50 &&
-                        item.lastDigit !== null && item.lastDigit >= 4 && item.lastDigit <= 9)
-                    .sort((a, b) => b.score - a.score || b.latestEpoch - a.latestEpoch)[0];
+                const finalSelectedMarket = finalSnapshot.find(item => item.selected);
                 const finalTarget = analyzeSniperTarget(finalMarket, finalTick);
-                if (!finalTick || !finalMarket || currentBest?.symbol !== confirmedSymbol ||
+                if (!finalTick || !finalMarket || finalSelectedMarket?.symbol !== confirmedSymbol ||
                     finalTick.digit !== confirmedDigit || finalMarket.lastDigit !== confirmedDigit ||
                     !finalTarget.approved) {
                     setScannerCandidate(null);
