@@ -151,7 +151,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
             expect(session.getSnapshot().lastReason).toMatch(/Under 7.*entry digit 8/i);
             jest.advanceTimersByTime(501);
             session.handleMessage({ msg_type: 'tick', subscription: { id: 'tick-sub' }, tick: { symbol: 'R_10', quote: 100.08, epoch: now + 1, pip_size: 2 } });
-            proposal = sent.filter(item => item.proposal === 1).at(-1)!;
+            proposal = sent.filter(item => item.proposal === 1).slice(-1)[0]!;
             expect(proposal).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '7', duration: 2 });
             session.handleMessage({ msg_type: 'proposal', req_id: proposal.req_id, subscription: { id: 'under7-sub' }, proposal: { id: 'under7-proposal', ask_price: 0.35, payout: 0.7, spot_time: now + 1, valid_to: now + 30 }, echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: 'R_10', barrier: '7', duration: 2 } });
             buy = sent.filter(item => item.buy).slice(-1)[0]!;
