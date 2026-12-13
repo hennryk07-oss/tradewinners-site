@@ -32,7 +32,7 @@ describe('Deriv volatility market scanner', () => {
     expect(sent).toContainEqual({ forget_all: 'ticks' });
   });
 
-  test('keeps independent histories and selects a validated 3–9 opportunity', async () => {
+  test('keeps independent histories and selects a fresh live opportunity without a historical warm-up gate', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -61,9 +61,8 @@ describe('Deriv volatility market scanner', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(opportunity).toBeDefined();
     expect(opportunity.symbol).toBe('R_10');
-    expect(opportunity.digit).toBeGreaterThanOrEqual(3);
+    expect(opportunity.digit).toBeGreaterThan(2);
     expect(opportunity.digit).toBeLessThanOrEqual(9);
-    expect(opportunity.evidence[1].validated || opportunity.evidence[2].validated).toBe(true);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1000);
     const digitPipeline = scanner.snapshot().find(item => item.symbol === 'R_10')?.digitIntelligence;
     expect(digitPipeline?.processedSamples).toBe(1000);
@@ -185,6 +184,33 @@ describe('historical precision fallback', () => {
 
 
 describe('Smart Trader Over 3 scanner configuration', () => {
+  test('emits a qualifying live Over 3 tick immediately without waiting for 300 historical samples', () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' }] },
+    }, send);
+    let opportunity: any;
+    scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
+    const update = scanner.handleMessage({
+      msg_type: 'tick',
+      tick: { symbol: 'R_10', quote: 100.08, epoch: Math.floor(Date.now() / 1000), pip_size: 0.01 },
+    }, send);
+    expect(update?.opportunity?.symbol).toBe('R_10');
+    expect(update?.opportunity?.digit).toBe(8);
+    expect(opportunity?.digit).toBe(8);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.sampleCount).toBe(1);
+  });
+
   test('rejects a market when Deriv only offers one-tick Digit Over contracts', () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
@@ -229,7 +255,7 @@ describe('Smart Trader Over 3 scanner configuration', () => {
     expect(scanner.snapshot().every(item => item.connection === 'VERIFYING')).toBe(true);
   });
 
-  test('requires the Over 3 winning set and validated two-tick evidence before selecting a market', async () => {
+  test('requires a fresh Over 3 live digit and Deriv-confirmed two-tick contract before selecting a market', async () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -262,7 +288,5 @@ describe('Smart Trader Over 3 scanner configuration', () => {
     expect(opportunity).toBeDefined();
     expect(opportunity.symbol).toBe('R_10');
     expect(opportunity.digit).toBeGreaterThan(3);
-    expect(opportunity.evidence[2].validated).toBe(true);
-    expect(opportunity.evidence[1].validated).toBe(true);
   });
 });
