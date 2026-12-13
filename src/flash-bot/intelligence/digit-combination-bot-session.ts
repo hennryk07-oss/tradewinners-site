@@ -120,7 +120,7 @@ export class DigitComboBotSession {
         this.lastProposalAt = 0;
         this.phase = 'SCANNING';
         this.reason = this.strategyId === 'over2-under7'
-            ? 'Waiting for a fresh live prediction signal digit 1 or 0; Hybrid will request only a two-tick Over 2 proposal.'
+            ? 'Waiting for a fresh live entry digit 8 or 9; Hybrid will request only a two-tick Under 7 proposal.'
             : 'Background analysis is checking Deriv-verified markets and fresh strategy-specific proposals.';
         this.unqualifiedScanElapsedMs = 0;
         this.scanner.start(this.send);
@@ -456,7 +456,7 @@ export class DigitComboBotSession {
         const readyMarkets = markets.filter(m => m.connection === 'SUBSCRIBED' &&
             (this.strategyId === 'over2-under7' ? m.sampleCount >= 1 : m.sampleCount >= 100) &&
             (this.strategyId === 'over2-under7'
-                ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITOVER')
+                ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITUNDER')
                 : DIGIT_COMBO_LEGS[this.strategyId]).every(leg => m.availableContracts.includes(leg.contractType)));
         const diagnosticMarket = markets.find(item => item.symbol === this.selectedMarket)
             || markets.find(item => item.connection === 'SUBSCRIBED');
@@ -466,7 +466,7 @@ export class DigitComboBotSession {
             selectedMarket: diagnosticMarket?.symbol ?? null,
             availableContracts: diagnosticMarket?.availableContracts ?? [],
             requiredContracts: (this.strategyId === 'over2-under7'
-                ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITOVER')
+                ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITUNDER')
                 : DIGIT_COMBO_LEGS[this.strategyId]).map(leg => leg.contractType),
             latestEpoch: diagnosticMarket?.latestEpoch ?? null,
             samples: diagnosticSamples, minimumSamples: 100,
@@ -483,7 +483,7 @@ export class DigitComboBotSession {
                 candidates: markets.length,
                 discovered: markets.filter(item => item.connection !== 'DISCOVERING' && item.connection !== 'OFFLINE').length,
                 contractVerified: markets.filter(item => (this.strategyId === 'over2-under7'
-                    ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITOVER')
+                    ? DIGIT_COMBO_LEGS[this.strategyId].filter(leg => leg.contractType === 'DIGITUNDER')
                     : DIGIT_COMBO_LEGS[this.strategyId]).every(leg => item.availableContracts.includes(leg.contractType))).length,
                 dataReady: readyMarkets.length,
                 unavailable: markets.filter(item => item.connection === 'UNAVAILABLE').length,
