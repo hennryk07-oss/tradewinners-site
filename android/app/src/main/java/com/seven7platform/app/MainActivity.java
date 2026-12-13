@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
  private WebView webView;
  private String startUrl;
  private String workspacePath;
+ private boolean workspaceBootstrapped = false;
 
  @Override public void onCreate(Bundle savedInstanceState) {
   super.onCreate(savedInstanceState);
@@ -35,6 +36,7 @@ public class MainActivity extends Activity {
 
   WebSettings settings = webView.getSettings();
   settings.setJavaScriptEnabled(true);
+  settings.setJavaScriptCanOpenWindowsAutomatically(true);
   settings.setDomStorageEnabled(true);
   settings.setDatabaseEnabled(true);
   settings.setLoadsImagesAutomatically(true);
@@ -51,7 +53,13 @@ public class MainActivity extends Activity {
   CookieManager cookies = CookieManager.getInstance();
   cookies.setAcceptCookie(true);
   cookies.setAcceptThirdPartyCookies(webView, true);
-  webView.setWebChromeClient(new WebChromeClient());
+  webView.setWebChromeClient(new WebChromeClient() {
+   @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage message) {
+    android.util.Log.e("SEVEN7-WebView", message.message() + " -- " +
+     message.sourceId() + ":" + message.lineNumber());
+    return true;
+   }
+  });
   webView.setWebViewClient(new WebViewClient() {
    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
     Uri uri = request.getUrl();
@@ -61,7 +69,6 @@ public class MainActivity extends Activity {
      view.loadUrl(startUrl);
      return true;
     }
-    // Keep Deriv's HTTPS authorization pages inside this dedicated app.
     return false;
    }
 
@@ -71,6 +78,24 @@ public class MainActivity extends Activity {
     if (SITE_HOST.equalsIgnoreCase(uri.getHost()) && !isBotWorkspaceUrl(uri)) {
      view.stopLoading();
      view.post(() -> view.loadUrl(startUrl));
+    }
+   }
+
+   @Override public void onPageFinished(WebView view, String url) {
+    super.onPageFinished(view, url);
+    Uri uri = Uri.parse(url);
+    // Enter through the SPA root document, then route inside the mounted React
+    // app. This avoids depending on edge-server deep-link fallback for APKs.
+    if (!workspaceBootstrapped && SITE_HOST.equalsIgnoreCase(uri.getHost()) &&
+        (uri.getPath() == null || uri.getPath().isEmpty() || "/".equals(uri.getPath())) &&
+        uri.getQueryParameter("code") == null && uri.getQueryParameter("error") == null) {
+     workspaceBootstrapped = true;
+     Uri targetUri = Uri.parse(startUrl);
+     String target = targetUri.getPath() + (targetUri.getEncodedQuery() == null ? "" : "?" + targetUri.getEncodedQuery());
+     String escapedTarget = target.replace("\\", "\\\\").replace("'", "\\'");
+     view.evaluateJavascript(
+      "(function(){history.replaceState({},'', '" + escapedTarget +
+      "');window.dispatchEvent(new PopStateEvent('popstate'));})();", null);
     }
    }
   });
@@ -95,22 +120,22 @@ public class MainActivity extends Activity {
    }
   });
 
-  webView.loadUrl(startUrl);
+  webView.loadUrl(BASE_URL + "/");
  }
 
  private boolean isBotWorkspaceUrl(Uri uri) {
   String path = uri.getPath() == null ? "/" : uri.getPath();
+  if (!workspaceBootstrapped && ("/".equals(path) || path.isEmpty())) return true;
+  if (("/".equals(path) || path.isEmpty()) &&
+      (uri.getQueryParameter("code") != null || uri.getQueryParameter("error") != null)) {
+   return true;
+  }
   if (path.equals(workspacePath)) {
-   // Hybrid AI is a dedicated mode on the Smart Trader route. Keep its bot selector pinned.
    if (BuildConfig.BOT_START_PATH.contains("bot=hybrid")) {
     return "hybrid".equals(uri.getQueryParameter("bot"));
    }
    return true;
   }
-  // Deriv returns to these same-origin callback endpoints after the user approves OAuth.
-  // The member route hosts SEVEN 7 sign-in, registration and account recovery.
-  // Dedicated bot APKs must allow it; blocking it caused the WebView guard to
-  // bounce users back to the bot whenever they tried to authenticate.
   return path.equals("/member") || path.equals("/callback") ||
    path.equals("/logged_inws.html") || path.equals("/en/logged_inws.html");
  }
@@ -128,14 +153,11 @@ public class MainActivity extends Activity {
     }
    }
   }
-  // Never let Android Back expose the platform homepage or another bot workspace.
   webView.loadUrl(startUrl);
  }
 
  @Override protected void onPause() {
   if (webView != null) webView.onPause();
-  // Flush the WebView cookie jar so a successful SEVEN 7 login survives
-  // activity recreation and normal app restarts.
   CookieManager.getInstance().flush();
   super.onPause();
  }
