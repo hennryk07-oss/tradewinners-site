@@ -1,6 +1,8 @@
 export type SmartTraderSniperSignal = {
   symbol: string;
   digit: number;
+  contractType?: 'DIGITOVER' | 'DIGITUNDER';
+  barrier?: 3 | 4;
   epoch: number;
   createdAt: number;
 };
@@ -13,7 +15,7 @@ export type SmartTraderSniperDecision = {
 };
 
 /**
- * Freezes one Over 3 scanner opportunity and rejects stale ticks or slow quotes.
+ * Freezes one directional Smart Trader opportunity and rejects stale ticks or slow quotes.
  * It is a timing/integrity gate only; it never predicts a winning outcome.
  */
 export class SmartTraderSniperTimingEngine {
@@ -21,7 +23,7 @@ export class SmartTraderSniperTimingEngine {
 
   arm(signal: SmartTraderSniperSignal): boolean {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
-        !Number.isInteger(signal.digit) || signal.digit < 4 || signal.digit > 9 ||
+        !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||\n        (signal.contractType === 'DIGITOVER' && (signal.barrier !== 3 || signal.digit <= 3)) ||\n        (signal.contractType === 'DIGITUNDER' && (signal.barrier !== 4 || signal.digit >= 4)) ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
       this.signal = null;
@@ -36,6 +38,8 @@ export class SmartTraderSniperTimingEngine {
     latestDigit: number | null;
     latestEpoch: number | null;
     requestedAt: number;
+    contractType?: 'DIGITOVER' | 'DIGITUNDER';
+    barrier?: 3 | 4;
     nowMs?: number;
     maxProposalLatencyMs?: number;
     maxSignalAgeMs?: number;
@@ -46,8 +50,8 @@ export class SmartTraderSniperTimingEngine {
     const reject = (reason: string): SmartTraderSniperDecision =>
       ({ accepted: false, reason, proposalLatencyMs, signalAgeMs });
     const signal = this.signal;
-    if (!signal) return reject('No frozen Smart Trader Over 3 signal is active.');
-    if (input.symbol !== signal.symbol || input.latestDigit !== signal.digit || input.latestEpoch !== signal.epoch) {
+    if (!signal) return reject('No frozen Smart Trader directional signal is active.');
+    if (input.symbol !== signal.symbol || input.latestDigit !== signal.digit || input.latestEpoch !== signal.epoch ||\n        (input.contractType !== undefined && signal.contractType !== undefined && input.contractType !== signal.contractType) ||\n        (input.barrier !== undefined && signal.barrier !== undefined && input.barrier !== signal.barrier)) {
       return reject('The live tick changed before the proposal arrived.');
     }
     if (!Number.isFinite(proposalLatencyMs) || proposalLatencyMs < 0 ||
@@ -55,7 +59,7 @@ export class SmartTraderSniperTimingEngine {
       return reject('The Deriv proposal exceeded the 1.5-second sniper timing window.');
     }
     if (signalAgeMs === null || signalAgeMs < 0 || signalAgeMs > (input.maxSignalAgeMs ?? 1800)) {
-      return reject('The frozen Over 3 signal is older than the 1.8-second freshness window.');
+      return reject('The frozen Smart Trader signal is older than the 1.8-second freshness window.');
     }
     return { accepted: true, reason: null, proposalLatencyMs, signalAgeMs };
   }
