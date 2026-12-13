@@ -60,6 +60,12 @@ const FundsDashboard = () => {
     const [error, setError] = useState('');
     const [refreshKey, setRefreshKey] = useState(0);
     const [connected, setConnected] = useState(false);
+    const [cashierNotice, setCashierNotice] = useState('');
+
+    const markCashierOpen = (action: 'deposit' | 'withdraw') => {
+        sessionStorage.setItem('seven7_cashier_return_pending', action);
+        setCashierNotice(`Deriv's official ${action} Cashier opened in a separate tab. Keep this SEVEN 7 tab open; when you return, your wallet will refresh automatically.`);
+    };
 
     useEffect(() => {
         let active = true;
@@ -199,6 +205,23 @@ const FundsDashboard = () => {
     }, []);
 
     useEffect(() => {
+        const refreshAfterCashier = () => {
+            if (document.visibilityState !== 'visible') return;
+            const pendingAction = sessionStorage.getItem('seven7_cashier_return_pending');
+            if (!pendingAction) return;
+            sessionStorage.removeItem('seven7_cashier_return_pending');
+            setCashierNotice(`Welcome back to SEVEN 7. Refreshing your Deriv wallet after the ${pendingAction} Cashier visit.`);
+            if (ownerAuthorized) void refreshAccount();
+        };
+        window.addEventListener('focus', refreshAfterCashier);
+        document.addEventListener('visibilitychange', refreshAfterCashier);
+        return () => {
+            window.removeEventListener('focus', refreshAfterCashier);
+            document.removeEventListener('visibilitychange', refreshAfterCashier);
+        };
+    }, [ownerAuthorized, refreshAccount]);
+
+    useEffect(() => {
         if (!ownerAuthorized) return;
         void refreshAccount();
     }, [ownerAuthorized, refreshKey, refreshAccount]);
@@ -253,8 +276,8 @@ const FundsDashboard = () => {
                 <nav>
                     <Link to='/'>Home</Link>
                     <Link to='/bots'>Trading bots</Link>
-                    <a href={DERIV_DEPOSIT_URL} target='_blank' rel='noopener noreferrer'>Deposit</a>
-                    <a href={DERIV_WITHDRAW_URL} target='_blank' rel='noopener noreferrer'>Withdraw</a>
+                    <a href={DERIV_DEPOSIT_URL} target='_blank' rel='noopener noreferrer' onClick={() => markCashierOpen('deposit')}>Deposit</a>
+                    <a href={DERIV_WITHDRAW_URL} target='_blank' rel='noopener noreferrer' onClick={() => markCashierOpen('withdraw')}>Withdraw</a>
                 </nav>
                 <span className='seven-funds__secure'>PERSONAL DERIV ACCOUNT</span>
             </header>
@@ -285,6 +308,7 @@ const FundsDashboard = () => {
                 <button type='button' onClick={connectDeriv}> {accounts.length ? 'RECONNECT DERIV' : 'CONNECT DERIV'} </button>
             </section>
 
+            {cashierNotice && <div className='seven-funds__cashier-return' role='status'><div><strong>SEVEN 7 wallet stays open</strong><p>{cashierNotice}</p></div><button type='button' onClick={() => setRefreshKey(value => value + 1)} disabled={loading || !accounts.length}>{loading ? 'REFRESHING…' : 'REFRESH WALLET'}</button></div>}
             {error && <p className='seven-funds__alert seven-funds__alert--error' role='alert'>{error}</p>}
             {connected && <p className='seven-funds__alert' role='status'>Deriv account data refreshed successfully. Values below were returned by Deriv.</p>}
 
@@ -330,14 +354,14 @@ const FundsDashboard = () => {
                     <span className='seven-funds__card-label'>PERSONAL DEPOSIT</span>
                     <h2>Deposit to my Deriv account</h2>
                     <p>Continue to Deriv's official Cashier to choose an available payment method. M-Pesa is available only if Deriv displays it for your account.</p>
-                    <a className='seven-funds__cashier-link' href={DERIV_DEPOSIT_URL} target='_blank' rel='noopener noreferrer'>OPEN DERIV DEPOSIT CASHIER <span aria-hidden='true'>↗</span></a>
+                    <a className='seven-funds__cashier-link' href={DERIV_DEPOSIT_URL} target='_blank' rel='noopener noreferrer' onClick={() => markCashierOpen('deposit')}>OPEN DERIV DEPOSIT CASHIER <span aria-hidden='true'>↗</span></a>
                 </article>
                 <article className='seven-funds__action-card seven-funds__action-card--withdraw'>
                     <div className='seven-funds__action-icon seven-funds__action-icon--withdraw' aria-hidden='true'>↑</div>
                     <span className='seven-funds__card-label'>PERSONAL WITHDRAWAL</span>
                     <h2>Withdraw from my Deriv account</h2>
                     <p>Start your withdrawal in Deriv's official Cashier and follow its account verification and eligible payout-method instructions.</p>
-                    <a className='seven-funds__cashier-link seven-funds__cashier-link--withdraw' href={DERIV_WITHDRAW_URL} target='_blank' rel='noopener noreferrer'>OPEN DERIV WITHDRAWAL CASHIER <span aria-hidden='true'>↗</span></a>
+                    <a className='seven-funds__cashier-link seven-funds__cashier-link--withdraw' href={DERIV_WITHDRAW_URL} target='_blank' rel='noopener noreferrer' onClick={() => markCashierOpen('withdraw')}>OPEN DERIV WITHDRAWAL CASHIER <span aria-hidden='true'>↗</span></a>
                 </article>
             </section>
 

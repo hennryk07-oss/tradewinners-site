@@ -44,3 +44,10 @@
 .seven-funds__transactions{padding:30px 0}
 .seven-funds__transactions .seven-funds__empty{padding:18px;border:1px dashed #dfe4ec;border-radius:12px}
 @media(max-width:720px){.seven-funds__owner-login{margin:35px auto;padding:22px}.seven-funds__account-select{min-width:0;width:100%}.seven-funds__account-strip>button{width:100%}}
+
+
+.seven-funds__cashier-return{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:18px 0;padding:17px 19px;border:1px solid #cfe8dc;border-radius:14px;background:linear-gradient(110deg,#effbf5,#f4f6ff)}
+.seven-funds__cashier-return strong{display:block;color:#211d55;font-size:12px;font-weight:900}
+.seven-funds__cashier-return p{margin:6px 0 0;color:#68728a;font-size:11px;line-height:1.65}
+.seven-funds__cashier-return button{flex-shrink:0;background:#211d55}
+@media(max-width:720px){.seven-funds__cashier-return{align-items:stretch;flex-direction:column}.seven-funds__cashier-return button{width:100%}}
