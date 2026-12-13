@@ -243,7 +243,7 @@ const SmartTrader = () => {
             headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
             body: JSON.stringify({ account_id: linked.account_id, strategy_id: speedBotMode ? 'speed-bot' : hybridBotMode ? 'hybrid-ai' : 'smart-trader-diamond', ...record }),
         }).catch(() => undefined);
-    }, [speedBotMode]);
+    }, [speedBotMode, hybridBotMode]);
 
     const send = useCallback((payload: Record<string, unknown>) => {
         const ws = socket.current;
