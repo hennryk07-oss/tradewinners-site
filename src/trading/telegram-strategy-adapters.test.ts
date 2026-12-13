@@ -33,10 +33,10 @@ describe('Telegram strategy adapters', () => {
   });
 
   test('never signals on stale, duplicate, invalid, or open-contract ticks', () => {
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(1, 990), 1000, safe).status).toBe('wait');
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(0), 1000, { ...safe, lastExecutedEpoch: 1000 }).status).toBe('wait');
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(1), 1000, { hasOpenContract: true }).status).toBe('wait');
-    expect(evaluateTelegramStrategy('hybrid-ai', { ...tick(1), digit: 10 }, 1000, safe).status).toBe('wait');
+    expect(evaluateTelegramStrategy('hybrid-ai', tick(8, 990), 1000, safe).status).toBe('wait');
+    expect(evaluateTelegramStrategy('hybrid-ai', tick(8), 1000, { ...safe, lastExecutedEpoch: 1000 }).status).toBe('wait');
+    expect(evaluateTelegramStrategy('hybrid-ai', tick(8), 1000, { hasOpenContract: true }).status).toBe('wait');
+    expect(evaluateTelegramStrategy('hybrid-ai', { ...tick(8), digit: 10 }, 1000, safe).status).toBe('wait');
   });
 
   test('Spin Bot stays manual and unknown bot engines fail closed', () => {
