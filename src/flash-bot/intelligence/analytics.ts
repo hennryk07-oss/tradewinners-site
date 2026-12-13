@@ -21,8 +21,8 @@ export type RegimeAnalysis = {
   volatilityRatio: number;
 };
 
-export function isEligibleDigit(digit: number): boolean {
-  return Number.isInteger(digit) && digit >= 3 && digit <= 9;
+export function isEligibleDigit(digit: number, barrier = 2): boolean {
+  return Number.isInteger(digit) && Number.isInteger(barrier) && barrier >= 0 && barrier <= 9 && digit > barrier && digit <= 9;
 }
 
 /** Extract the final displayed decimal digit using the instrument's pip precision. */
@@ -86,9 +86,9 @@ function wilsonLowerBound(wins: number, observations: number): number {
 /**
  * Chronological 70/30 evaluation. The earlier segment is training evidence;
  * only the later untouched segment is used for the conservative live estimate.
- * Over 2 wins when the terminal digit is 3–9.
+ * Digit Over wins only when the terminal digit is strictly greater than its barrier.
  */
-export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 | 2): DurationEvidence {
+export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 | 2, barrier = 2): DurationEvidence {
   // Chronological 60/20/20 split: train, choose/confirm on validation, then
   // reserve the final untouched segment for the conservative live bound.
   const trainEnd = Math.floor(samples.length * 0.6);
@@ -97,8 +97,8 @@ export function evaluateDurationOutOfSample(samples: TickSample[], duration: 1 |
   let validationObservations = 0, validationWins = 0;
   let testObservations = 0, testWins = 0;
   for (let i = 0; i + duration < samples.length; i++) {
-    if (!isEligibleDigit(samples[i].digit)) continue;
-    const won = isEligibleDigit(samples[i + duration].digit);
+    if (!isEligibleDigit(samples[i].digit, barrier)) continue;
+    const won = isEligibleDigit(samples[i + duration].digit, barrier);
     if (i < trainEnd) { trainObservations++; if (won) trainWins++; }
     else if (i < validationEnd) { validationObservations++; if (won) validationWins++; }
     else { testObservations++; if (won) testWins++; }
