@@ -13,7 +13,7 @@ export type SmartTraderSniperDecision = {
 };
 
 /**
- * Freezes one Over 3 scanner opportunity and rejects stale ticks or slow quotes.
+ * Freezes one fixed digit-strategy opportunity and rejects stale ticks or slow quotes.
  * It is a timing/integrity gate only; it never predicts a winning outcome.
  */
 export class SmartTraderSniperTimingEngine {
@@ -46,7 +46,7 @@ export class SmartTraderSniperTimingEngine {
     const reject = (reason: string): SmartTraderSniperDecision =>
       ({ accepted: false, reason, proposalLatencyMs, signalAgeMs });
     const signal = this.signal;
-    if (!signal) return reject('No frozen Smart Trader Over 3 signal is active.');
+    if (!signal) return reject('No frozen Smart Trader or Hybrid AI signal is active.');
     if (input.symbol !== signal.symbol || input.latestDigit !== signal.digit || input.latestEpoch !== signal.epoch) {
       return reject('The live tick changed before the proposal arrived.');
     }
@@ -55,7 +55,7 @@ export class SmartTraderSniperTimingEngine {
       return reject('The Deriv proposal exceeded the 1.5-second sniper timing window.');
     }
     if (signalAgeMs === null || signalAgeMs < 0 || signalAgeMs > (input.maxSignalAgeMs ?? 1800)) {
-      return reject('The frozen Over 3 signal is older than the 1.8-second freshness window.');
+      return reject('The frozen digit-strategy signal is older than the 1.8-second freshness window.');
     }
     return { accepted: true, reason: null, proposalLatencyMs, signalAgeMs };
   }
