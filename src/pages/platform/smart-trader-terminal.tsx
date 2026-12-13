@@ -334,6 +334,33 @@ const SmartTrader = () => {
         if (speedBotMode) return;
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
+            // Keep the existing scanner and engines. Report the real index currently
+            // being evaluated so the UI never leaves users with a generic "Analyzing market".
+            if (running.current && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current) {
+                const focusMarket = update.markets.find(item => item.selected) ??
+                    update.markets.slice().sort((a, b) =>
+                        b.latestEpoch - a.latestEpoch || b.sampleCount - a.sampleCount
+                    )[0];
+                if (!focusMarket) {
+                    setScannerStatus('Waiting for live Deriv market snapshots · scanning 13 indices');
+                } else {
+                    const focus = focusMarket.label + ' (' + focusMarket.symbol + ')';
+                    let detail = '';
+                    if (focusMarket.connection !== 'SUBSCRIBED') {
+                        detail = 'connecting live tick feed · ' + focusMarket.connection.toLowerCase();
+                    } else if (focusMarket.historyStatus === 'PENDING' || focusMarket.sampleCount < 300) {
+                        detail = 'fetching real ticks/digits · ' + focusMarket.sampleCount + ' samples';
+                    } else if (!focusMarket.digitIntelligence ||
+                        focusMarket.digitIntelligence.processedSamples < 100) {
+                        detail = 'processing digit frequency and repetition evidence';
+                    } else if (!focusMarket.contractSupported) {
+                        detail = 'checking Deriv Over 3 / 2-tick contract availability';
+                    } else {
+                        detail = 'live data ready · checking fresh Over 3 entry';
+                    }
+                    setScannerStatus(focus + ' · ' + detail);
+                }
+            }
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
             const opportunity = update.opportunity;
             if (!opportunity) return;
