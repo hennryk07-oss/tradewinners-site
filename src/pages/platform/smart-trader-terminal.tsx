@@ -492,7 +492,13 @@ const SmartTrader = () => {
                 setSignal('Same market and entry digit confirmed · requesting a fresh Over 3 / 2-tick quote.');
                 requestProposalRef.current();
             }, 1000);
-        }););
+        });
+        return () => {
+            if (entryCountdownTimer.current !== null) window.clearInterval(entryCountdownTimer.current);
+            entryCountdownTimer.current = null;
+            entryCountdownSymbol.current = null;
+            entryCountdownDigit.current = null;
+            scanner.setUpdateListener(null);
             scanner.stop(send);
         };
     }, [speedBotMode, send]);
