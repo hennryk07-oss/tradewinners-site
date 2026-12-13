@@ -20,12 +20,25 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle savedInstanceState) {
   super.onCreate(savedInstanceState);
   webView = new WebView(this);
+  webView.setLayoutParams(new android.view.ViewGroup.LayoutParams(
+   android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+   android.view.ViewGroup.LayoutParams.MATCH_PARENT
+  ));
   setContentView(webView);
   WebSettings settings = webView.getSettings();
   settings.setJavaScriptEnabled(true);
   settings.setDomStorageEnabled(true);
   settings.setDatabaseEnabled(true);
   settings.setLoadsImagesAutomatically(true);
+  // Keep the existing responsive website at the phone's CSS viewport width.
+  // Disable pinch zoom so dashboards never render as an oversized desktop canvas.
+  settings.setUseWideViewPort(true);
+  settings.setLoadWithOverviewMode(false);
+  settings.setSupportZoom(false);
+  settings.setBuiltInZoomControls(false);
+  settings.setDisplayZoomControls(false);
+  settings.setTextZoom(100);
+  settings.setMediaPlaybackRequiresUserGesture(false);
   settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   settings.setSupportMultipleWindows(false);
   CookieManager cookies = CookieManager.getInstance();
