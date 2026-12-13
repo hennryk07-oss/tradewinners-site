@@ -1,5 +1,6 @@
 type D1Statement={bind(...v:unknown[]):D1Statement;first<T>():Promise<T|null>;run():Promise<unknown>;all<T>():Promise<{results?:T[]}>};
-type Env={TRADING_DB:{prepare(sql:string):D1Statement};SMART_TRADER_OWNER_ACCESS_CODE?:string;DARAJA_ENV?:string;DARAJA_CONSUMER_KEY?:string;DARAJA_CONSUMER_SECRET?:string;DARAJA_SHORTCODE?:string;DARAJA_PASSKEY?:string;DARAJA_TRANSACTION_TYPE?:string};
+import { getSeven7MemberId } from '../seven7/member-api';
+type Env={TRADING_DB:{prepare(sql:string):D1Statement};SEVEN7_SESSION_SECRET?:string;SMART_TRADER_OWNER_ACCESS_CODE?:string;DARAJA_ENV?:string;DARAJA_CONSUMER_KEY?:string;DARAJA_CONSUMER_SECRET?:string;DARAJA_SHORTCODE?:string;DARAJA_PASSKEY?:string;DARAJA_TRANSACTION_TYPE?:string};
 const PRICES:Record<string,number>={'smart-trader':30,'ai-digit-robot':30};
 const json=(body:unknown,status=200,headers:Record<string,string>={})=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers}});
 const cookie=(r:Request,name:string)=>(r.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)||'';
@@ -48,9 +49,10 @@ export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|
  }
  const origin=r.headers.get('Origin');if((origin&&origin!==u.origin)||(r.method!=='GET'&&origin!==u.origin))return json({error:'Invalid request origin.'},403);
  if(u.pathname==='/api/bot-store/catalog'&&r.method==='GET'){
-  const existingCustomerId=customer(r),customerId=existingCustomerId||newId();let settings=await e.TRADING_DB.prepare('SELECT kes_per_usd FROM seven7_payment_settings WHERE id=1').first<{kes_per_usd:number}>();
+  const member=await getSeven7MemberId(r,e);if(!member)return json({error:'Sign in to your SEVEN 7 account before viewing purchases.'},401);
+  const customerId=member.id;const settings=await e.TRADING_DB.prepare('SELECT kes_per_usd FROM seven7_payment_settings WHERE id=1').first<{kes_per_usd:number}>();
   const entitlements=await e.TRADING_DB.prepare('SELECT bot_key FROM seven7_bot_entitlements WHERE customer_id=? AND revoked_at IS NULL').bind(customerId).all<{bot_key:string}>();
-  return json({prices:PRICES,customer_id:customerId,kes_per_usd:settings?.kes_per_usd??null,entitlements:(entitlements.results||[]).map(x=>x.bot_key),customer_ready:true,daraja_configured:darajaConfigured(e)},200,existingCustomerId?{}:{'set-cookie':'s7_customer_id='+customerId+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000'});
+  return json({prices:PRICES,customer_id:customerId,kes_per_usd:settings?.kes_per_usd??null,entitlements:(entitlements.results||[]).map(x=>x.bot_key),customer_ready:true,daraja_configured:darajaConfigured(e)});
  }
  if(u.pathname==='/api/bot-store/settings'&&r.method==='POST'){
   if(!owner(r,e))return json({error:'Administrator access required.'},401);
@@ -71,7 +73,7 @@ export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|
   const b=await r.json().catch(()=>null) as {bot?:string;phone?:string}|null;const bot=b?.bot||'',phone=(b?.phone||'').replace(/[\s+()-]/g,'');
   if(!Object.prototype.hasOwnProperty.call(PRICES,bot)||!/^254[17][0-9]{8}$/.test(phone))return json({error:'Select a paid bot and enter a valid Kenyan M-Pesa number (2547… or 2541…).'},400);
   if(owner(r,e))return json({authorized:true,bot});
-  const customerId=customer(r);if(!customerId)return json({error:'Refresh the page and try checkout again.'},409);
+  const member=await getSeven7MemberId(r,e);if(!member)return json({error:'Sign in to your SEVEN 7 account before checkout.'},401);const customerId=member.id;
   if(!darajaConfigured(e))return json({error:'M-Pesa checkout is not configured yet. Please contact Customer Care.'},503);
   const entitlement=await e.TRADING_DB.prepare('SELECT 1 AS ok FROM seven7_bot_entitlements WHERE customer_id=? AND bot_key=? AND revoked_at IS NULL').bind(customerId,bot).first<{ok:number}>();
   if(entitlement)return json({authorized:true,bot});
@@ -89,7 +91,7 @@ export async function darajaLifetimeApi(r:Request,e:Env,u:URL):Promise<Response|
   }catch(err){await e.TRADING_DB.prepare("UPDATE seven7_bot_orders SET status='failed',result_description=?,updated_at=? WHERE order_id=?").bind(err instanceof Error?err.message:'STK initiation failed',new Date().toISOString(),orderId).run();return json({error:'Could not start the M-Pesa prompt. Please check the number and try again.'},502);}
  }
  if(u.pathname==='/api/bot-store/order'&&r.method==='GET'){
-  const customerId=customer(r),id=u.searchParams.get('id');if(!customerId||!id)return json({error:'Order not found.'},404);
+  const member=await getSeven7MemberId(r,e),id=u.searchParams.get('id');if(!member||!id)return json({error:'Order not found.'},404);const customerId=member.id;
   let row=await e.TRADING_DB.prepare('SELECT order_id,bot_key,amount_usd,amount_kes,status,mpesa_receipt,checkout_request_id,created_at FROM seven7_bot_orders WHERE order_id=? AND customer_id=?').bind(id,customerId).first<Record<string,unknown>>();
   if(!row)return json({error:'Order not found.'},404);
   if(row.status==='pending'&&typeof row.checkout_request_id==='string'){try{await reconcilePendingOrder(e,row.checkout_request_id);}catch{/* keep pending; customer can retry status check */}row=await e.TRADING_DB.prepare('SELECT order_id,bot_key,amount_usd,amount_kes,status,mpesa_receipt,created_at FROM seven7_bot_orders WHERE order_id=? AND customer_id=?').bind(id,customerId).first<Record<string,unknown>>();}
