@@ -301,7 +301,10 @@ const SmartTrader = () => {
         sniperTiming.current.clear();
         if (!speedBotMode) {
             volatilityScanner.current.stop(send);
+            setScannerMarkets(volatilityScanner.current.snapshot());
         }
+        if (scannerEntryTimer.current !== null) { window.clearTimeout(scannerEntryTimer.current); scannerEntryTimer.current = null; }
+        setScannerEntryPoint(null);
         setSpeedAiVisible(false);
         pendingProposal.current = false;
         pendingProposalId.current = 0;
@@ -1081,6 +1084,7 @@ const SmartTrader = () => {
         window.addEventListener('tw-smarttrader-authorized', restore);
         return () => {
             window.removeEventListener('tw-smarttrader-authorized', restore);
+            if (scannerEntryTimer.current !== null) window.clearTimeout(scannerEntryTimer.current);
             running.current = false;
             sniperTiming.current.clear();
             if (reconnectTimer.current !== null) window.clearTimeout(reconnectTimer.current);
@@ -1342,7 +1346,7 @@ const SmartTrader = () => {
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12, fontSize: 12, fontWeight: 800 }}><span>TARGET PROFIT</span><span>{Number(takeProfit) > 0 ? Number(takeProfit).toFixed(2) + ' ' + currency : 'Not set'}</span></div>
                         <div style={{ height: 9, borderRadius: 99, background: '#d9e9e1', overflow: 'hidden', marginTop: 7 }}><div style={{ height: '100%', width: Number(takeProfit) > 0 ? Math.min(100, Math.max(0, profit / Number(takeProfit) * 100)) + '%' : '0%', borderRadius: 99, background: 'linear-gradient(90deg,#22a56a,#42c88a)', transition: 'width .45s ease' }} /></div>
                     </section>}
-                    {!speedBotMode && <section className='smart-trader__ai-scanner' aria-live='polite'>
+                    {!speedBotMode && <section className='smart-trader__market-scanner-panel' aria-live='polite'>
                         <div className='smart-trader__ai-scanner-head'><div><small>SEVEN 7 AI MARKET SCANNER</small><h2>13-index live entry detection</h2><p>Entry trigger: digit 2 · Contract: Over 3 · Duration: 2 ticks</p></div><span className={isRunning ? 'is-active' : ''}>{isRunning ? 'SCANNING LIVE' : 'STANDBY'}</span></div>
                         <div className='smart-trader__ai-scanner-status'>{scannerStatus}</div>
                         {scannerEntryPoint && <div className='smart-trader__entry-flash' role='status'><span>ENTRY FOUND</span><strong>{scannerEntryPoint.digit}</strong><b>{scannerEntryPoint.symbol} · {scannerEntryPoint.quote}</b><small>Sending fresh two-tick Over 3 quote…</small></div>}
