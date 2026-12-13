@@ -18,6 +18,7 @@ export type MarketSnapshot = {
   score: number;
   regime: MarketRegime;
   evidence: Record<1 | 2, DurationEvidence> | null;
+  underEvidence: DurationEvidence | null;
   selected: boolean;
   sampleCount: number;
   historicalCount: number;
@@ -33,7 +34,9 @@ export type ApprovedOpportunity = {
   quote: number;
   epoch: number;
   score: number;
-  evidence?: Record<1 | 2, DurationEvidence>;
+  contractType: 'DIGITOVER' | 'DIGITUNDER';
+  barrier: 3 | 4;
+  evidence: DurationEvidence;
 };
 export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
 
@@ -52,6 +55,7 @@ type MarketState = {
   score: number;
   regime: MarketRegime;
   evidence: Record<1 | 2, DurationEvidence> | null;
+  underEvidence: DurationEvidence | null;
   contractSupported: boolean;
   contractCheckComplete: boolean;
   digitIntelligence: BackgroundDigitProcessorSnapshot | null;
@@ -125,7 +129,7 @@ export class VolatilityMarketScanner {
     this.markets.clear();
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
       definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
-      latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null,
+      latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null, underEvidence: null,
       contractSupported: false, contractCheckComplete: false, digitIntelligence: null,
       emittedTickKey: '', lastLiveTickKey: null, lastLiveTickAt: null,
       tickSubscribeRequested: false, pipSize: null,
@@ -273,12 +277,16 @@ export class VolatilityMarketScanner {
         if (current.samples.length >= 100) {
           const regime = analyzeRegime(current.samples);
           const evidence = {
-            1: evaluateDurationOutOfSample(current.samples, 1, this.barrier),
-            2: evaluateDurationOutOfSample(current.samples, 2, this.barrier),
+            1: evaluateDurationOutOfSample(current.samples, 1, 3, 'DIGITOVER'),
+            2: evaluateDurationOutOfSample(current.samples, 2, 3, 'DIGITOVER'),
           };
+          const underEvidence = evaluateDurationOutOfSample(current.samples, 1, 4, 'DIGITUNDER');
           current.regime = regime.regime;
           current.evidence = evidence;
-          current.score = scoreMarket(regime, [evidence[this.requiredDuration]]);
+          current.underEvidence = underEvidence;
+          current.score = scoreMarket(regime, this.requiredDuration === 1
+            ? [evidence[1], underEvidence]
+            : [evidence[this.requiredDuration]]);
         }
         this.updateListener?.(this.buildUpdate());
       }
@@ -289,34 +297,58 @@ export class VolatilityMarketScanner {
   }
 
   private buildUpdate(): ScannerUpdate {
-    // Entry detection is event-driven but never digit-only: a fresh live winning
-    // digit must also pass the independent two-tick walk-forward evidence and
-    // favourable-regime checks computed by the bounded background analysis queue.
+    // Smart Trader selects one direction from the current live digit, then requires
+    // independent one-tick holdout evidence for that exact contract. Digit ranking
+    // and repetition diagnostics contribute to the candidate score, not certainty.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
+        const selectedEvidence = item.lastDigit !== null && item.lastDigit <= 3
+          ? item.underEvidence
+          : item.evidence?.[1] ?? null;
+        const digitRank = item.lastDigit === null ? null :
+          item.digitIntelligence?.digitPickerRanking.find(candidate => candidate.digit === item.lastDigit);
+        const patterns = item.digitIntelligence?.repetitionPatterns;
+        const repetitionPenalty = patterns
+          ? Math.min(12, Math.max(0, patterns.longestRun - 3) * 2 + patterns.repeatedTriples)
+          : 0;
+        const pickerAdjustment = digitRank ? Math.round(digitRank.recentRate * 5) : 0;
+        const selectionScore = item.score + pickerAdjustment - repetitionPenalty;
         return item.connection === 'SUBSCRIBED' && item.contractSupported &&
-          item.regime === 'FAVOURABLE' && item.evidence?.[this.requiredDuration]?.validated === true &&
-          item.score > 0 && item.samples.length >= 300 && item.lastDigit !== null &&
-          isEligibleDigit(item.lastDigit, this.barrier) &&
+          item.regime === 'FAVOURABLE' && selectedEvidence?.validated === true &&
+          item.digitIntelligence !== null && item.digitIntelligence.processedSamples >= 100 &&
+          selectionScore > 0 && item.samples.length >= 300 && item.lastDigit !== null &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 && now - item.lastLiveTickAt <= 2000 &&
           !this.isCoolingDown(item.definition.symbol);
       })
-      .sort((a, b) => Number(b.lastLiveTickKey !== b.emittedTickKey) - Number(a.lastLiveTickKey !== a.emittedTickKey) || b.latestEpoch - a.latestEpoch || b.score - a.score);
+      .sort((a, b) => {
+        const score = (item: MarketState) => {
+          const rank = item.lastDigit === null ? null : item.digitIntelligence?.digitPickerRanking.find(candidate => candidate.digit === item.lastDigit);
+          const patterns = item.digitIntelligence?.repetitionPatterns;
+          const penalty = patterns ? Math.min(12, Math.max(0, patterns.longestRun - 3) * 2 + patterns.repeatedTriples) : 0;
+          return item.score + (rank ? Math.round(rank.recentRate * 5) : 0) - penalty;
+        };
+        return Number(b.lastLiveTickKey !== b.emittedTickKey) - Number(a.lastLiveTickKey !== a.emittedTickKey) || b.latestEpoch - a.latestEpoch || score(b) - score(a);
+      });
     const best = candidates[0];
     let opportunity: ApprovedOpportunity | undefined;
     if (best) this.selectedSymbol = best.definition.symbol;
     if (best && best.lastLiveTickKey && best.emittedTickKey !== best.lastLiveTickKey) {
       best.emittedTickKey = best.lastLiveTickKey;
+      const isUnder = Number(best.lastDigit) <= 3;
+      const selectedEvidence = isUnder ? best.underEvidence : best.evidence?.[1] ?? null;
+      if (!selectedEvidence?.validated) return { markets: this.snapshot() };
       opportunity = {
         symbol: best.definition.symbol,
         digit: Number(best.lastDigit),
         quote: Number(best.latestQuote),
         epoch: best.latestEpoch,
         score: best.score,
-        ...(best.evidence ? { evidence: best.evidence } : {}),
+        contractType: isUnder ? 'DIGITUNDER' : 'DIGITOVER',
+        barrier: isUnder ? 4 : 3,
+        evidence: selectedEvidence,
       };
     } else if (!best) {
       this.selectedSymbol = null;
@@ -452,16 +484,19 @@ export class VolatilityMarketScanner {
       this.contractsRequests.delete(Number(data.req_id));
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
-      // contracts_for.barriers is a numeric barrier-count, not a list of
-      // barrier values. Verify DIGITOVER and the requested tick-duration range
-      // here; the exact barrier=3 and duration=2 are rechecked on the proposal echo.
-      const supported = availableContracts(data).some(item => {
-        if (item?.contract_type !== 'DIGITOVER' || (item.underlying_symbol && item.underlying_symbol !== contractSymbol)) return false;
+      // Smart Trader one-tick mode requires both directional contract families.
+      // Exact barriers and quote terms are still checked on the live proposal echo.
+      const available = availableContracts(data);
+      const supports = (contractType: 'DIGITOVER' | 'DIGITUNDER') => available.some(item => {
+        if (item?.contract_type !== contractType || (item.underlying_symbol && item.underlying_symbol !== contractSymbol)) return false;
         const minTicks = parseTickDuration(item.min_contract_duration);
         const maxTicks = parseTickDuration(item.max_contract_duration);
         return minTicks !== null && maxTicks !== null &&
           minTicks <= this.requiredDuration && this.requiredDuration <= maxTicks;
       });
+      const supported = this.requiredDuration === 1
+        ? supports('DIGITOVER') && supports('DIGITUNDER')
+        : supports('DIGITOVER');
       market.contractSupported = supported;
       market.contractCheckComplete = true;
       // Feed is already running independently of this contract-eligibility result.
@@ -512,6 +547,7 @@ export class VolatilityMarketScanner {
       score: market.score,
       regime: market.regime,
       evidence: market.evidence,
+      underEvidence: market.underEvidence,
       selected: market.definition.symbol === this.selectedSymbol,
       sampleCount: market.samples.length,
       historicalCount: market.historicalCount,
