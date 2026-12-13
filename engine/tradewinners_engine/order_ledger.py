@@ -338,7 +338,9 @@ class OrderLedger:
                    WHERE account_type=? AND account_id=? AND status IN ('SUBMITTING','OPEN','UNKNOWN')""",
                 (account_type, account_id),
             ).fetchall()
-            trades_today = sum(1 for row in rows if row["status"] != "PREPARED")
+            # Rejected submissions were not executed and do not consume the daily allowance.
+            # Uncertain and completed submissions remain conservatively counted.
+            trades_today = sum(1 for row in rows if row["status"] not in {"PREPARED", "REJECTED"})
             open_trades = len(unresolved_rows)
             open_exposure = sum(float(row["stake"] or 0) for row in unresolved_rows)
             settled = conn.execute(
@@ -607,7 +609,7 @@ class OrderLedger:
         local_trades = {
             row["contract_id"] or f"local:{row['order_id']}"
             for row in local_rows
-            if row["status"] != "PREPARED"
+            if row["status"] not in {"PREPARED", "REJECTED"}
             and row["contract_id"] not in broker_ids
         }
         broker_open = {row["contract_id"] for row in broker_rows if row["state"] == "open"}
