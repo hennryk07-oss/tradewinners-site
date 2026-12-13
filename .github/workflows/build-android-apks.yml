@@ -22,20 +22,20 @@ jobs:
         working-directory: android
         run: |
           gradle --no-daemon \
-            :app:assembleSmartTraderRelease \
-            :app:assembleHybridAiRelease \
-            :app:assembleFlashAiRelease \
-            :app:assembleSpeedBotRelease \
-            :app:assembleClassicBotRelease \
-            :app:assembleSpinBotRelease \
-            :app:assembleSeven7Release
+            :app:assembleSmartTraderDebug \
+            :app:assembleHybridAiDebug \
+            :app:assembleFlashAiDebug \
+            :app:assembleSpeedBotDebug \
+            :app:assembleClassicBotDebug \
+            :app:assembleSpinBotDebug \
+            :app:assembleSeven7Debug
       - name: Collect APK downloads
         run: |
           set -euo pipefail
           mkdir -p release-apks
           copy_apk() {
             flavor="$1"; output="$2"
-            source="$(find "android/app/build/outputs/apk/$flavor/release" -maxdepth 1 -name '*.apk' -print -quit)"
+            source="$(find "android/app/build/outputs/apk/$flavor/debug" -maxdepth 1 -name '*.apk' -print -quit)"
             test -n "$source"
             cp "$source" "release-apks/$output"
           }
