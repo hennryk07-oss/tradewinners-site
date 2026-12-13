@@ -371,9 +371,9 @@ const SmartTrader = () => {
         });
         return () => {
             scanner.setUpdateListener(null);
-            scanner.stop();
+            scanner.stop(send);
         };
-    }, [speedBotMode]);
+    }, [speedBotMode, send]);
 
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
