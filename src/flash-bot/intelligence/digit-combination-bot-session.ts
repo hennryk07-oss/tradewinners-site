@@ -364,7 +364,7 @@ export class DigitComboBotSession {
             const proposalSpotTime = Number(pending.quotes.DIGITUNDER?.spot_time);
             const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
             if (!latest || latest.digit !== pending.signalDigit || latest.epoch !== pending.signalEpoch ||
-                latest.digit !== 9 || ageSeconds < -2 || ageSeconds > 2 ||
+                (latest.digit !== 8 && latest.digit !== 9) || ageSeconds < -2 || ageSeconds > 2 ||
                 !Number.isFinite(proposalSpotTime) || proposalSpotTime !== pending.signalEpoch ||
                 candidate.leg.contractType !== 'DIGITUNDER' || candidate.leg.barrier !== '7') {
                 this.reason = 'Hybrid Under 7 final check failed: digit 9 or its exact tick-matched Deriv quote is no longer current. No purchase was sent.';
