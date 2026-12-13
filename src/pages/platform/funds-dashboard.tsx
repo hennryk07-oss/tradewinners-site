@@ -6,7 +6,7 @@ import './funds-dashboard.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 const DERIV_DEPOSIT_URL = 'https://app.deriv.com/cashier/deposit';
-const DERIV_WITHDRAW_URL = 'https://app.deriv.com/cashier/withdrawal';
+const DERIV_WITHDRAW_URL = 'https://app.deriv.com/cashier';
 
 type Account = {
     account_id: string;
@@ -60,7 +60,6 @@ const FundsDashboard = () => {
     const [error, setError] = useState('');
     const [refreshKey, setRefreshKey] = useState(0);
     const [connected, setConnected] = useState(false);
-    const [cashierAction, setCashierAction] = useState<'deposit' | 'withdraw' | null>(null);
 
     useEffect(() => {
         let active = true;
@@ -232,11 +231,6 @@ const FundsDashboard = () => {
     };
 
     const activeAccount = accounts.find(account => account.account_id === selectedAccountId);
-    const continueToCashier = () => {
-        const destination = cashierAction === 'deposit' ? DERIV_DEPOSIT_URL : DERIV_WITHDRAW_URL;
-        if (!cashierAction) return;
-        window.location.assign(destination);
-    };
     const displayBalance = balance || (activeAccount?.balance !== undefined
         ? { amount: Number(activeAccount.balance), currency: activeAccount.currency }
         : null);
@@ -276,8 +270,8 @@ const FundsDashboard = () => {
                 <nav>
                     <Link to='/'>Home</Link>
                     <Link to='/bots'>Trading bots</Link>
-                    <button type='button' className='seven-funds__nav-action' onClick={() => setCashierAction('deposit')}>Deposit</button>
-                    <button type='button' className='seven-funds__nav-action' onClick={() => setCashierAction('withdraw')}>Withdraw</button>
+                    <a className='seven-funds__nav-action' href={DERIV_DEPOSIT_URL}>Deposit</a>
+                    <a className='seven-funds__nav-action' href={DERIV_WITHDRAW_URL}>Withdraw</a>
                 </nav>
                 <span className='seven-funds__secure'>PERSONAL DERIV ACCOUNT</span>
             </header>
@@ -307,25 +301,6 @@ const FundsDashboard = () => {
                 )}
                 <button type='button' onClick={connectDeriv}> {accounts.length ? 'RECONNECT DERIV' : 'CONNECT DERIV'} </button>
             </section>
-
-            {cashierAction && (
-                <section className='seven-funds__cashier-panel' role='dialog' aria-modal='true' aria-labelledby='seven-funds-cashier-title'>
-                    <div className='seven-funds__cashier-panel-head'>
-                        <span className='seven-funds__eyebrow'>SEVEN 7 · SECURE CASHIER HANDOFF</span>
-                        <button type='button' className='seven-funds__cashier-close' onClick={() => setCashierAction(null)} aria-label='Close secure cashier information'>×</button>
-                    </div>
-                    <h2 id='seven-funds-cashier-title'>{cashierAction === 'deposit' ? 'Protect your account before depositing' : 'Securely withdraw from your account'}</h2>
-                    <p>{cashierAction === 'deposit' ? 'You are about to deposit into your own Deriv account. Use a payment method registered in your own name and choose only a method Deriv makes available to your account.' : 'You are about to request a withdrawal from your own Deriv account. Follow Deriv’s identity, payment-method and withdrawal instructions.'}</p>
-                    <div className='seven-funds__cashier-disclosure'>
-                        <strong>Your transaction will be completed directly with Deriv.</strong>
-                        <span>Deriv does not currently provide a documented embedded personal Cashier. The secure transaction page will therefore open on Deriv’s official website. SEVEN 7 does not collect your phone number, payment PIN, OTP, card details or withdrawal credentials.</span>
-                    </div>
-                    <div className='seven-funds__cashier-controls'>
-                        <button type='button' className='seven-funds__cashier-cancel' onClick={() => setCashierAction(null)}>STAY ON SEVEN 7</button>
-                        <button type='button' onClick={continueToCashier}>CONTINUE TO DERIV SECURE CASHIER ↗</button>
-                    </div>
-                </section>
-            )}
 
             {error && <p className='seven-funds__alert seven-funds__alert--error' role='alert'>{error}</p>}
             {connected && <p className='seven-funds__alert' role='status'>Personal Deriv account connected · Live balance retrieved from your authenticated Deriv account.</p>}
@@ -372,14 +347,14 @@ const FundsDashboard = () => {
                     <span className='seven-funds__card-label'>PERSONAL DEPOSIT</span>
                     <h2>Deposit to my Deriv account</h2>
                     <p>Continue to Deriv's official Cashier to choose an available payment method. M-Pesa is available only if Deriv displays it for your account.</p>
-                    <button type='button' className='seven-funds__cashier-link' onClick={() => setCashierAction('deposit')}>REVIEW SECURE DEPOSIT STEPS <span aria-hidden='true'>→</span></button>
+                    <a className='seven-funds__cashier-link' href={DERIV_DEPOSIT_URL}>REVIEW SECURE DEPOSIT STEPS <span aria-hidden='true'>→</span></a>
                 </article>
                 <article className='seven-funds__action-card seven-funds__action-card--withdraw'>
                     <div className='seven-funds__action-icon seven-funds__action-icon--withdraw' aria-hidden='true'>↑</div>
                     <span className='seven-funds__card-label'>PERSONAL WITHDRAWAL</span>
                     <h2>Withdraw from my Deriv account</h2>
                     <p>Start your withdrawal in Deriv's official Cashier and follow its account verification and eligible payout-method instructions.</p>
-                    <button type='button' className='seven-funds__cashier-link seven-funds__cashier-link--withdraw' onClick={() => setCashierAction('withdraw')}>REVIEW SECURE WITHDRAWAL STEPS <span aria-hidden='true'>→</span></button>
+                    <a className='seven-funds__cashier-link seven-funds__cashier-link--withdraw' href={DERIV_WITHDRAW_URL}>REVIEW SECURE WITHDRAWAL STEPS <span aria-hidden='true'>→</span></a>
                 </article>
             </section>
 
