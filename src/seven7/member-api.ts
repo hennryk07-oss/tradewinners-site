@@ -18,7 +18,7 @@ const sha256 = async (value: string) => hex(await crypto.subtle.digest('SHA-256'
 const safeEqual = (a: string, b: string) => { if (a.length !== b.length) return false; let result = 0; for (let i = 0; i < a.length; i++) result |= a.charCodeAt(i) ^ b.charCodeAt(i); return result === 0; };
 const normalizeEmail = (value: unknown) => typeof value === 'string' ? value.trim().toLowerCase() : '';
 const validEmail = (value: string) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-const validPhone = (value: unknown) => typeof value === 'string' && /^\+?[0-9 ()-]{7,24}$/.test(value.trim());
+const validPhone = (value: unknown) => typeof value === 'string' && /^\+[1-9]\d{7,14}$/.test(value.trim());
 const readBody = async (request: Request) => { try { const raw = await request.text(); if (raw.length > 12000) return null; const body = JSON.parse(raw); return body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : null; } catch { return null; } };
 const originOk = (request: Request, url: URL) => request.headers.get('Origin') === url.origin;
 const cookieHeader = (token: string, maxAge: number) => `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
@@ -214,7 +214,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     }
     if (url.pathname === '/api/seven7/login/verify' && post) {
       const body = await readBody(request), email = normalizeEmail(body?.email), code = String(body?.code || '');
-      if (!validEmail(email) || !/^\\d{6}$/.test(code) || !await rateAllowed(env,request,`login-code:${email}`,8)) return json({ error: 'Invalid code or too many attempts.' },429);
+      if (!validEmail(email) || !/^\d{6}.test(code) || !await rateAllowed(env,request,`login-code:${email}`,8)) return json({ error: 'Invalid code or too many attempts.' },429);
       const member = await env.TRADING_DB.prepare('SELECT id,email,phone,gender,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE email=?').bind(email).first<Member>();
       if (!member || !member.email_verified) return json({ error: 'Invalid or expired login code.' },400);
       const challenge = await env.TRADING_DB.prepare('SELECT id,otp_hash,expires_at,attempts FROM seven7_login_challenges WHERE member_id=? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1').bind(member.id).first<{id:string;otp_hash:string;expires_at:string;attempts:number}>();
