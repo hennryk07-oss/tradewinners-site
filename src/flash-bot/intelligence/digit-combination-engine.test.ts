@@ -37,7 +37,7 @@ describe('SEVEN 7 digit-combination engines', () => {
 
     it('rejects a cursor-triggered Under 7 evaluation unless the latest sample is a fresh digit 9', () => {
         const under = DIGIT_COMBO_LEGS['over2-under7'][1];
-        const result = evaluateDigitComboStrategy('over2-under7', conditionalSamples(8), {
+        const result = evaluateDigitComboStrategy('over2-under7', [{ digit: 8, quote: 100.08, epoch: now }], {
             DIGITUNDER: proposal(under),
         }, {
             symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, triggeredContractType: 'DIGITUNDER',
