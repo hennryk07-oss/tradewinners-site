@@ -1,4 +1,4 @@
-import { isSmartTraderGreenDigit, isSmartTraderGreenEntryTouch } from './smart-trader-digit-entry';
+import { isHybridUnder7EntryDigit, isSmartTraderGreenDigit, isSmartTraderGreenEntryTouch } from './smart-trader-digit-entry';
 
 describe('Smart Trader Over 3 green-digit entry', () => {
     it.each([0, 1, 2, 3])('ignores black losing digit %s', digit => {
@@ -17,5 +17,16 @@ describe('Smart Trader Over 3 green-digit entry', () => {
 
     it('triggers again after the cursor returns to black and touches green', () => {
         expect(isSmartTraderGreenEntryTouch(9, 2)).toBe(true);
+    });
+});
+
+
+describe('Hybrid AI Under 7 entry digits', () => {
+    it.each([8, 9])('accepts live entry digit %s', digit => {
+        expect(isHybridUnder7EntryDigit(digit)).toBe(true);
+    });
+
+    it.each([0, 1, 2, 3, 4, 5, 6, 7])('does not use digit %s as a Hybrid entry trigger', digit => {
+        expect(isHybridUnder7EntryDigit(digit)).toBe(false);
     });
 });
