@@ -221,7 +221,6 @@ const Platform = () => {
  </main>;
 };
 export default Platform;
-+selectedBot.priceUsd+' USD. Existing access and administrator privileges are recognised automatically.'}</small></section></div>}
 
   {apkComingSoonOpen&&<div className="s7-modal-backdrop" role="presentation"><section className="s7-vip-modal s7-apk-coming-soon" role="dialog" aria-modal="true" aria-labelledby="s7-apk-title"><button type="button" className="s7-modal-close" onClick={()=>setApkComingSoonOpen(false)} aria-label="Close">×</button><span className="s7-modal-lock">↓</span><p className="s7-eyebrow">SEVEN 7 · ANDROID APP</p><h2 id="s7-apk-title">APK Coming Soon</h2><p>The Android app package is not available yet. Keep using the live website; we will announce the APK when it is ready.</p><button type="button" className="s7-apk-close" onClick={()=>setApkComingSoonOpen(false)}>GOT IT</button></section></div>}
 
