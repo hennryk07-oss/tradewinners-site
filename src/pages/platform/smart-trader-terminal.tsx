@@ -392,9 +392,9 @@ const SmartTrader = () => {
                         focusMarket.digitIntelligence.processedSamples < 100) {
                         detail = 'background digit processing active';
                     } else if (!focusMarket.contractCheckComplete) {
-                        detail = 'checking Deriv Over 3 and Under 4 one-tick contract availability';
+                        detail = 'checking Deriv Over 3 two-tick contract availability';
                     } else if (!focusMarket.contractSupported) {
-                        detail = 'Deriv does not offer both required one-tick contracts on this index';
+                        detail = 'Deriv does not offer the required two-tick Over 3 contract on this index';
                     } else {
                         detail = 'live feed ready · decision engine selecting Over 3 or Under 4 from fresh digits';
                     }
@@ -436,7 +436,7 @@ const SmartTrader = () => {
             sniperReady.current = true;
             setSniperStatus('Sniper target confirmed · requesting a fresh two-tick Deriv quote');
             setSignal('Background decision engine selected ' + opportunity.contractType + ' barrier ' + opportunity.barrier +
-                ' from live digit ' + latestTick.digit + ' on ' + opportunity.symbol + ' · validating one-tick quote.');
+                ' from live digit ' + latestTick.digit + ' on ' + opportunity.symbol + ' · validating a two-tick quote.');
             requestProposalRef.current();
         });
         return () => {
