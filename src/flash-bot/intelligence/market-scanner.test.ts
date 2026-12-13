@@ -14,6 +14,7 @@ describe('Deriv volatility market scanner', () => {
     scanner.start(send);
     const discovery = sent.find(item => item.active_symbols);
     expect(discovery).toBeDefined();
+    expect(discovery).not.toHaveProperty('contract_type');
     scanner.handleMessage({
       msg_type: 'active_symbols', req_id: discovery?.req_id,
       active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }, { underlying_symbol: 'R_25', pip_size: 0.01 }],
@@ -26,6 +27,8 @@ describe('Deriv volatility market scanner', () => {
     }, send));
     expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(['R_10']);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.connection).toBe('UNAVAILABLE');
+    scanner.stop(send);
+    expect(sent).toContainEqual({ forget_all: 'ticks' });
   });
 
   test('keeps independent histories and selects a validated 3–9 opportunity', async () => {
