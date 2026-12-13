@@ -78,10 +78,10 @@ describe('SEVEN 7 digit-combination engines', () => {
         expect(result.rejected[0].reason).toMatch(/stale/);
     });
 
-    it('keeps Hybrid AI restricted to its single Under 7 leg outside cursor-triggered entries', () => {
+    it('keeps Hybrid AI restricted to its single Over 2 leg outside cursor-triggered entries', () => {
         const leg = DIGIT_COMBO_LEGS['over2-under7'][0];
         const result = evaluateDigitComboStrategy('over2-under7', samples(6), {
-            DIGITUNDER: proposal(leg),
+            DIGITOVER: proposal(leg),
         }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
         expect(result.candidate?.leg.label).toBe('Over 2');
         expect(result.candidate?.holdoutObservations).toBe(40);
