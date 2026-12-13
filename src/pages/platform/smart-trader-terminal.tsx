@@ -23,6 +23,7 @@ import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot
 import { runBackgroundIntelligence } from '@/flash-bot/intelligence/background-intelligence-coordinator';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { VolatilityMarketScanner, type MarketSnapshot } from '@/flash-bot/intelligence/market-scanner';
+import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import { evaluateHybridAIBackground } from '@/flash-bot/intelligence/hybrid-ai-engine';
 import './smart-trader.scss';
@@ -358,7 +359,9 @@ const SmartTrader = () => {
                 setLastDigit(String(latest.digit));
                 setChartValues(marketSamples.slice(-90).map(item => Number(item.quote)).filter(Number.isFinite));
             }
-            if (!opportunity || latest.epoch !== opportunity.epoch || latest.digit <= 3) return;
+            if (!opportunity || latest.epoch !== opportunity.epoch) return;
+            const initialTarget = analyzeSniperTarget(update.markets.find(item => item.symbol === opportunity.symbol), latest);
+            if (!initialTarget.approved) return;
             if (entryCountdownTimer.current !== null && entryCountdownSymbol.current === opportunity.symbol) return;
             if (entryCountdownTimer.current !== null) window.clearTimeout(entryCountdownTimer.current);
             entryCountdownSymbol.current = opportunity.symbol;
@@ -372,13 +375,8 @@ const SmartTrader = () => {
                 const targetMarket = scanner.snapshot().find(item => item.symbol === targetSymbol);
                 const targetSamples = scanner.getSamples(targetSymbol);
                 const finalTick = targetSamples[targetSamples.length - 1];
-                const tickAge = finalTick ? Date.now() / 1000 - finalTick.epoch : Infinity;
-                const targetStillQualified = Boolean(targetMarket && finalTick &&
-                    targetMarket.connection === 'SUBSCRIBED' && targetMarket.contractSupported &&
-                    targetMarket.sampleCount >= 300 && targetMarket.regime === 'FAVOURABLE' &&
-                    targetMarket.evidence?.[2]?.validated && targetMarket.score >= 50 &&
-                    finalTick.digit > 3 && tickAge >= -2 && tickAge <= 2);
-                if (!targetStillQualified || !finalTick) {
+                const finalTarget = analyzeSniperTarget(targetMarket, finalTick);
+                if (!finalTarget.approved || !finalTick) {
                     setSniperStatus('Sniper target expired · waiting for a fresh qualified Deriv signal');
                     setSignal('Five-second confirmation expired or market evidence changed. No trade submitted.');
                     return;
