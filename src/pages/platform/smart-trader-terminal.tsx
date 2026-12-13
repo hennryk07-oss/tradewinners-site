@@ -267,7 +267,7 @@ const SmartTrader = () => {
         if (!current || !running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current || !portfolioClearRef.current) return;
         if (cooldownUntil.current > Date.now()) return;
         if (['DIGITOVER', 'DIGITUNDER'].includes(current.contractType) && !sniperReady.current) return;
-        if (speedBotMode) {
+        {
             const riskBlock = getSpeedBotRiskBlock({
                 completedTrades: tradeCount,
                 maxTrades: Number(maxTrades),
@@ -281,9 +281,6 @@ const SmartTrader = () => {
                 stop(riskBlock);
                 return;
             }
-        } else if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
-            stop('Maximum trade count reached. Automation stopped.');
-            return;
         }
         const id = ++reqId.current;
         try {
@@ -576,7 +573,7 @@ const SmartTrader = () => {
                 setSignal('Live proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
-                if (speedBotMode) {
+                {
                     const riskBlock = getSpeedBotRiskBlock({
                         completedTrades: tradeCount,
                         maxTrades: Number(maxTrades),
