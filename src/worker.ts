@@ -190,7 +190,7 @@ async function pythonRiskPreflightApi(request: Request, env: Env, url: URL): Pro
 
 
 async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
- const match = url.pathname.match(/^\\/api\\/smart-trader\\/python-execute\\/(demo|real)$/);
+ const match = url.pathname.match(/^\/api\/smart-trader\/python-execute\/(demo|real)$/);
  if (!match) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -199,7 +199,7 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
  if (!env.PYTHON_RISK_ENGINE_URL || !env.TRADEWINNERS_ENGINE_API_KEY) return json({ error: 'Python risk-gated execution is unavailable. No trade was submitted.' }, 503);
  const authorization = request.headers.get('Authorization') || '';
  const accessToken = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
- if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before execution. No trade was submitted.' }, 401);
+ if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before execution. No trade was submitted.' }, 401);
  const body = await readJson(request, 12000);
  const accountType = match[1];
  const digitContract = ['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(String(body?.contract_type));
@@ -243,7 +243,7 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
  try {
   upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
   if (upstreamUrl.protocol !== 'https:') return json({ error: 'Python risk engine URL must use HTTPS.' }, 503);
-  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\\/$/, '') + '/v1/deriv/' + accountType + '/execute';
+  upstreamUrl.pathname = upstreamUrl.pathname.replace(/\/$/, '') + '/v1/deriv/' + accountType + '/execute';
   upstreamUrl.search = '';
   upstreamUrl.hash = '';
  } catch { return json({ error: 'Python risk engine URL is invalid.' }, 503); }
