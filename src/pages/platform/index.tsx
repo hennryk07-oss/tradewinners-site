@@ -187,7 +187,6 @@ const Platform = () => {
 
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
-   <div className="s7-android-suite"><div><span>SEVEN 7 · ANDROID</span><h3>One app. Every bot.</h3><p>Install the combined SEVEN 7 app to access all available bot workspaces from your Android phone.</p></div>{androidApksPublished?<a href={combinedAndroidApk} className="s7-android-suite__download">Download all-in-one APK <b>↓</b></a>:<button type="button" className="s7-android-suite__download" onClick={()=>setApkComingSoonOpen(true)}>APK · Coming soon <b>↓</b></button>}</div>
    <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
     <div className="s7-bot-card-top"><span className={'s7-access-tag '+(bot.tier==='FREE'?'is-free':'is-vip')}>{bot.priceUsd===null?'FREE ACCESS':`LIFETIME · ${bot.priceUsd} USD`}</span><span className="s7-card-number">0{index+1}</span></div>
     <span className="s7-new-sticker">NEW ✦</span>
