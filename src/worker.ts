@@ -202,12 +202,16 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
  if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) return json({ error: 'Reconnect the selected Deriv account before execution. No trade was submitted.' }, 401);
  const body = await readJson(request, 12000);
  const accountType = match[1];
- // This authenticated endpoint is the Smart Trader execution boundary. Lock the
- // strategy again at the Worker edge so a modified browser cannot request an
- // Under contract, a different barrier, or a different expiry.
- if (!body || body.strategy_id !== 'smart-trader-over3' || body.contract_type !== 'DIGITOVER' ||
-     body.barrier !== 3 || body.duration !== 2 || body.duration_unit !== 't') {
-  return json({ error: 'Smart Trader is locked to DIGITOVER barrier 3 for exactly 2 ticks. No trade was submitted.' }, 400);
+ // The shared workspace serves two separately locked strategies. Validate the
+ // selected bot identity and its exact contract at the Worker boundary.
+ const smartTraderOver3 = body?.strategy_id === 'smart-trader-over3' &&
+  body.contract_type === 'DIGITOVER' && body.barrier === 3 &&
+  body.duration === 2 && body.duration_unit === 't';
+ const hybridUnder7 = body?.strategy_id === 'hybrid-ai-under7' &&
+  body.contract_type === 'DIGITUNDER' && body.barrier === 7 &&
+  body.duration === 2 && body.duration_unit === 't';
+ if (!smartTraderOver3 && !hybridUnder7) {
+  return json({ error: 'Invalid strategy contract. Smart Trader requires DIGITOVER 3 / 2 ticks; Hybrid AI requires DIGITUNDER 7 / 2 ticks. No trade was submitted.' }, 400);
  }
  const digitContract = ['DIGITOVER','DIGITUNDER','DIGITMATCH','DIGITDIFF'].includes(String(body?.contract_type));
  if (!body || !validAccountId(body.account_id) ||
