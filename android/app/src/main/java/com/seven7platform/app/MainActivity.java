@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
     Uri uri = request.getUrl();
     if (!"https".equalsIgnoreCase(uri.getScheme())) return true;
+    if (!request.isForMainFrame()) return false;
     if (SITE_HOST.equalsIgnoreCase(uri.getHost()) && !isBotWorkspaceUrl(uri)) {
      view.loadUrl(startUrl);
      return true;
