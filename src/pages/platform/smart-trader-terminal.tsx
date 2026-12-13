@@ -602,32 +602,40 @@ const SmartTrader = () => {
                     const current = latestOptions.current;
                     const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
                     if (current && digitContracts.includes(current.contractType)) {
-                        const currentDigitWins = speedBotMode ? isFreshDigitStrike({ digit, epoch: sample.epoch, previousEpoch: speedTriggerEpoch.current, nowEpoch: Date.now() / 1000 }) : isWinningDigitForContract(current.contractType, digit, current.barrier);
-                        const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
-                        const targetTouched = speedBotMode ? currentDigitWins : currentDigitWins && (previousDigit === null || !previousDigitWins);
+                        const currentEntryQualifies = speedBotMode
+                            ? isFreshDigitStrike({ digit, epoch: sample.epoch, previousEpoch: speedTriggerEpoch.current, nowEpoch: Date.now() / 1000 })
+                            : hybridBotMode
+                                ? isHybridUnder7EntryDigit(digit)
+                                : isSmartTraderGreenDigit(digit) && isWinningDigitForContract(current.contractType, digit, current.barrier);
+                        const targetTouched = speedBotMode || hybridBotMode
+                            ? currentEntryQualifies
+                            : isSmartTraderGreenEntryTouch(digit, previousDigit) && currentEntryQualifies;
                         const liveTickAge = Date.now() / 1000 - sample.epoch;
-                        const analysis = hybridAIAnalysis.current;
-                        // Entry follows the actual contract's green winning set. The background
-                        // AI remains diagnostic; it must not veto a valid fresh green digit merely
-                        // because its separate market-regime score is conservative.
-                        // Preserve the original live-green entry path: background analytics are diagnostic only.
-                        const freshLiveGreenDigit = liveTickAge >= -2 && liveTickAge <= 2;
-                        if (targetTouched && currentDigitWins && freshLiveGreenDigit && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
-                            // Trigger on the exact live tick that touches the user's selected digit.
-                            // Deriv still requires a fresh proposal response before a safe BUY.
+                        const freshLiveEntryDigit = liveTickAge >= -2 && liveTickAge <= 2;
+                        if (targetTouched && currentEntryQualifies && freshLiveEntryDigit && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
+                            // A fresh qualifying cursor tick requests an exact Deriv proposal.
+                            // The proposal and Python execution gates still validate before purchase.
                             sniperReady.current = true;
                             if (speedBotMode) { speedTriggerEpoch.current = sample.epoch; setSpeedAiVisible(false); }
-                            const message = speedBotMode ? 'SPEED BOT digit 9 trigger · requesting UNDER 8 one-tick proposal' : `Winning digit ${digit} touched by live cursor · requesting immediate Deriv proposal`;
+                            const message = speedBotMode
+                                ? 'SPEED BOT digit 9 trigger · requesting UNDER 8 one-tick proposal'
+                                : hybridBotMode
+                                    ? `Hybrid AI entry digit ${digit} confirmed · requesting UNDER 7 two-tick proposal`
+                                    : `Green Over 3 digit ${digit} touched by live cursor · requesting immediate Deriv proposal`;
                             setSniperStatus(message);
                             setSignal(message);
                             log(message);
                             requestProposalRef.current();
-                        } else if (!pendingProposal.current && !openTrade.current && !currentDigitWins) {
-                            const message = `Live cursor ${digit} landed on a BLACK / losing digit for ${current.contractType}; ignored. Waiting for a green winning digit.`;
+                        } else if (!pendingProposal.current && !openTrade.current && !currentEntryQualifies) {
+                            const message = hybridBotMode
+                                ? `Live cursor ${digit} is not a Hybrid entry digit (8 or 9); ignored. Waiting for 8 or 9.`
+                                : `Live cursor ${digit} landed on a BLACK / losing digit for ${current.contractType}; ignored. Waiting for a green digit (4–9 for Over 3).`;
                             setSniperStatus(message);
                             setSignal(message);
                         } else if (!pendingProposal.current && !openTrade.current) {
-                            setSniperStatus(`Live cursor ${digit} is in the GREEN winning set · waiting for a fresh entry transition · ${current.duration} ${current.durationUnit === 't' ? 'ticks' : current.durationUnit}`);
+                            setSniperStatus(hybridBotMode
+                                ? `Hybrid entry digit ${digit} confirmed · Under 7 / 2 ticks`
+                                : `Live cursor ${digit} is in the GREEN winning set · waiting for a fresh entry transition · ${current.duration} ${current.durationUnit === 't' ? 'ticks' : current.durationUnit}`);
                         }
                     } else {
                         requestProposalRef.current();
