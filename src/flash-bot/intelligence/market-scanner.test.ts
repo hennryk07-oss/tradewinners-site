@@ -22,7 +22,7 @@ describe('Deriv volatility market scanner', () => {
     expect(contractRequests).toHaveLength(2);
     contractRequests.forEach((request, index) => scanner.handleMessage({
       msg_type: 'contracts_for', req_id: request.req_id,
-      contracts_for: { available: index === 0 ? [{ contract_type: 'DIGITOVER', barriers: 1 }] : [{ contract_type: 'CALL', barriers: 1 }] },
+      contracts_for: { available: index === 0 ? [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] : [{ contract_type: 'CALL', barriers: 1 }] },
     }, send));
     expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(['R_10']);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.connection).toBe('UNAVAILABLE');
@@ -40,7 +40,7 @@ describe('Deriv volatility market scanner', () => {
     }, send);
     sent.filter(item => item.contracts_for).forEach(request => scanner.handleMessage({
       msg_type: 'contracts_for', req_id: request.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] },
     }, send));
     expect(sent.filter(item => item.ticks)).toHaveLength(13);
 
@@ -77,7 +77,7 @@ describe('Deriv volatility market scanner', () => {
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({
       msg_type: 'contracts_for', req_id: contractRequest?.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] },
     }, send);
     const historyRequest = sent.find(item => item.ticks_history);
     expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 300, end: 'latest', style: 'ticks' });
@@ -108,7 +108,7 @@ describe('Deriv volatility market scanner', () => {
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({
       msg_type: 'contracts_for', req_id: contractRequest?.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] },
     }, send);
     const historyRequest = sent.find(item => item.ticks_history);
     scanner.handleMessage({
@@ -136,7 +136,7 @@ describe('historical warm-up fallback', () => {
       active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] }, send);
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER' }] } }, send);
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
     const historyRequest = sent.find(item => item.ticks_history);
     scanner.handleMessage({ msg_type: 'error', req_id: historyRequest?.req_id,
       error: { message: 'Historical data unavailable' } }, send);
@@ -159,7 +159,7 @@ describe('historical precision fallback', () => {
       active_symbols: [{ underlying_symbol: 'R_10' }] }, send);
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER' }] } }, send);
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
     const historyRequest = sent.find(item => item.ticks_history);
     const prices = Array.from({ length: 30 }, (_, index) => 100 + (3 + (index % 7)) / 100);
     const times = Array.from({ length: 30 }, (_, index) => index + 1);
@@ -188,7 +188,7 @@ describe('Smart Trader Over 3 scanner configuration', () => {
     const contractRequest = sent.find(item => item.contracts_for);
     scanner.handleMessage({
       msg_type: 'contracts_for', req_id: contractRequest?.req_id,
-      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] },
     }, send);
 
     let opportunity: any;
