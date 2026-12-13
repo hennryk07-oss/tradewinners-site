@@ -30,7 +30,7 @@ const SCAN_WATCHDOG_PULSE_MS = 1000;
  * Account-scoped execution lifecycle for the five digit-combination strategies.
  * All entries require Deriv market/contract verification, fresh streamed
  * proposals, account reconciliation and risk gates. Evidence-based strategies
- * retain their holdout gate; Hybrid Under 7 uses its explicit live digit-9 trigger.
+ * retain their holdout gate; Hybrid Under 7 uses its explicit live digit-8-or-9 trigger.
  */
 export class DigitComboBotSession {
     private readonly strategyId: DigitComboStrategyId;
@@ -120,7 +120,7 @@ export class DigitComboBotSession {
         this.lastProposalAt = 0;
         this.phase = 'SCANNING';
         this.reason = this.strategyId === 'over2-under7'
-            ? 'Waiting for a fresh live cursor digit 9 on a Deriv-verified market; the Under 7 proposal and account risk will be checked before purchase.'
+            ? 'Waiting for a fresh live cursor digit 8 or 9 on a Deriv-verified market; the Under 7 proposal and account risk will be checked before purchase.'
             : 'Background analysis is checking Deriv-verified markets and fresh strategy-specific proposals.';
         this.unqualifiedScanElapsedMs = 0;
         this.scanner.start(this.send);
@@ -280,7 +280,7 @@ export class DigitComboBotSession {
             this.phase = 'SCANNING';
             if (!checked) this.reason = 'Discovering active Deriv volatility markets and checking this bot’s exact contract legs.';
             else if (!verified.length) this.reason = 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
-            else if (cursorUnder7) this.reason = 'Under 7 is waiting for a fresh live digit 9 on a market where Deriv has verified the Under 7 contract.';
+            else if (cursorUnder7) this.reason = 'Under 7 is waiting for a fresh live digit 8 or 9 on a market where Deriv has verified the Under 7 contract.';
             else this.reason = `Both contract legs are verified on ${verified.length} market(s). Building the minimum 100-tick evidence window in the background; strongest current sample: ${bestSamples}.`;
             return;
         }
@@ -288,13 +288,13 @@ export class DigitComboBotSession {
         const latest = samples[samples.length - 1];
         const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
         const triggeredContractType: DigitComboContractType | undefined = cursorUnder7 && latest &&
-            Number.isFinite(ageSeconds) && ageSeconds >= -2 && ageSeconds <= 2 && latest.digit === 9
+            Number.isFinite(ageSeconds) && ageSeconds >= -2 && ageSeconds <= 2 && (latest.digit === 8 || latest.digit === 9)
                 ? 'DIGITUNDER' : undefined;
         if (cursorUnder7 && !triggeredContractType) {
             this.phase = 'SCANNING';
             this.reason = !latest || ageSeconds < -2 || ageSeconds > 2
                 ? 'Under 7 is waiting for a fresh live cursor tick; stale ticks cannot trigger execution.'
-                : 'Hybrid Under 7 is waiting for cursor confirmation digit 9.';
+                : 'Hybrid Under 7 is waiting for cursor confirmation digit 8 or 9.';
             return;
         }
         const signalKey = cursorUnder7 && latest ? market.symbol + ':' + latest.epoch + ':' + latest.digit : null;
@@ -322,7 +322,7 @@ export class DigitComboBotSession {
         if (signalKey) this.lastCursorSignalKey = signalKey;
         this.selectedMarket = market.symbol; this.lastProposalAt = Date.now(); this.phase = 'REQUESTING_QUOTES';
         this.reason = triggeredContractType
-            ? 'Hybrid AI confirmed live digit 9; requesting a fresh two-tick Digit Under 7 quote.'
+            ? 'Hybrid AI confirmed live digit ' + latest.digit + '; requesting a fresh two-tick Digit Under 7 quote.'
             : 'Requesting streamed quotes for both exact digit-combination contract legs.';
         if (!sent.every(request => this.send(request))) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
@@ -351,7 +351,7 @@ export class DigitComboBotSession {
         const evaluation = evaluateDigitComboStrategy(this.strategyId, this.scanner.getSamples(pending.symbol), pending.quotes, {
             symbol: pending.symbol, stake: this.config.stake, currency: this.currency,
             ...(pending.duration ? { duration: pending.duration } : {}),
-            ...(pending.signalDigit === 9 ? { triggeredContractType: 'DIGITUNDER' as const } : {}),
+            ...((pending.signalDigit === 8 || pending.signalDigit === 9) ? { triggeredContractType: 'DIGITUNDER' as const } : {}),
         });
         const candidate = evaluation.candidate;
         if (!candidate) {
