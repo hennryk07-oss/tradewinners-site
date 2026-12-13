@@ -122,9 +122,40 @@ function App() {
         if (!urlParams.has('code') && !urlParams.has('error')) return;
 
         const handleCallback = async () => {
+            let postOAuthReturnTo: string | null = null;
             const agentPaymentAuthorizationPending = sessionStorage.getItem('seven7_agent_payment_auth_pending') === '1';
             const paymentAuthorizationPending = sessionStorage.getItem('seven7_payment_auth_pending') === '1' || localStorage.getItem('seven7_payment_auth_pending') === '1';
             const smartTraderAuthorizationPending = sessionStorage.getItem('tw_smarttrader_oauth_pending') === '1';
+            const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
+            const allowedBotRoutes = new Set([
+                '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
+                '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
+                '/classic-bot', '/sniper-digit-match',
+            ]);
+            const requestedBotReturnTo = smartTraderAuthorizationPending
+                ? '/smart-trader'
+                : strategyReturnTo && allowedBotRoutes.has(strategyReturnTo) ? strategyReturnTo : null;
+            const readStoredMode = (key: string, property?: string): 'demo' | 'real' | null => {
+                try {
+                    const raw = localStorage.getItem(key);
+                    if (!raw) return null;
+                    const value = property ? JSON.parse(raw)?.[property] : (() => {
+                        try { return JSON.parse(raw); } catch { return raw; }
+                    })();
+                    return value === 'demo' || value === 'real' ? value : null;
+                } catch { return null; }
+            };
+            const routeAccountMode = requestedBotReturnTo === '/even-odd'
+                ? readStoredMode('seven7_even_odd_account_mode')
+                : requestedBotReturnTo === '/diamond-even'
+                    ? readStoredMode('seven7_diamond_even_account_mode')
+                    : requestedBotReturnTo === '/spin-bot'
+                        ? readStoredMode('seven7_spin_bot_settings', 'accountMode')
+                        : requestedBotReturnTo === '/only-up-only-down-robot'
+                            ? readStoredMode('seven7_over3_settings', 'accountMode')
+                            : null;
+            const preferredAccountType = routeAccountMode
+                || (localStorage.getItem('account_type') === 'real' ? 'real' : 'demo');
             try {
                 const authInfo = await handleOAuthCallback(window.location.href, agentPaymentAuthorizationPending ? {
                     clientId: DERIV_APP_ID,
@@ -198,50 +229,53 @@ function App() {
 
                 if (accounts && accounts.length > 0) {
                     DerivWSAccountsService.storeAccounts(accounts);
-                    const firstAccount = accounts.find(account => account.account_type === 'demo') || accounts[0];
-                    localStorage.setItem('active_loginid', firstAccount.account_id);
-                    const isDemo = firstAccount.account_type === 'demo' || firstAccount.account_id.startsWith('VRT') || firstAccount.account_id.startsWith('VRTC');
+                    const preferredAccount = accounts.find(account =>
+                        account.account_id === localStorage.getItem('active_loginid') &&
+                        account.account_type === preferredAccountType
+                    ) || accounts.find(account => account.account_type === preferredAccountType)
+                      || accounts.find(account => account.account_id === localStorage.getItem('active_loginid'))
+                      || accounts[0];
+                    localStorage.setItem('active_loginid', preferredAccount.account_id);
+                    const isDemo = preferredAccount.account_type === 'demo' || preferredAccount.account_id.startsWith('VRT') || preferredAccount.account_id.startsWith('VRTC');
                     localStorage.setItem('account_type', isDemo ? 'demo' : 'real');
 
                     if (smartTraderAuthorizationPending) {
+                        const grantedScopes = String(authInfo.scope || '').split(/[ ,]+/).filter(Boolean);
+                        if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting Smart Trader.');
                         sessionStorage.removeItem('tw_smarttrader_oauth_pending');
                         sessionStorage.removeItem('tw_smarttrader_auth_error');
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
-                        window.history.replaceState({}, '', '/');
-                        window.dispatchEvent(new PopStateEvent('popstate'));
+                        postOAuthReturnTo = '/smart-trader';
                         window.dispatchEvent(new Event('tw-smarttrader-authorized'));
                         return;
                     }
 
-                    const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
                     const primeReturnTo = sessionStorage.getItem('seven7_prime_return_to');
-                    if (strategyReturnTo === '/even-odd' || strategyReturnTo === '/diamond-even' || strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot' || strategyReturnTo === '/spin-bot' || strategyReturnTo === '/airplane-bot' || strategyReturnTo === '/only-up-only-down-robot' || strategyReturnTo === '/robot-bot' || strategyReturnTo === '/classic-bot') {
+                    if (requestedBotReturnTo) {
                         const grantedScopes = String(authInfo.scope || '').split(/[ ,]+/).filter(Boolean);
                         if (!grantedScopes.includes('trade')) throw new Error('Deriv trade permission was not granted. Reconnect and approve the Trade scope before starting the selected bot.');
-                        if (strategyReturnTo === '/diamond-even') localStorage.setItem('seven7_diamond_even_trade_authorized', '1');
-                        else if (strategyReturnTo === '/even-odd') localStorage.setItem('seven7_even_odd_trade_authorized', '1');
-                        else if (strategyReturnTo === '/spin-bot') localStorage.setItem('seven7_spin_bot_trade_authorized', '1');
-                        else if (strategyReturnTo === '/airplane-bot') localStorage.setItem('seven7_airplane_bot_trade_authorized', '1');
+                        if (requestedBotReturnTo === '/diamond-even') localStorage.setItem('seven7_diamond_even_trade_authorized', '1');
+                        else if (requestedBotReturnTo === '/even-odd') localStorage.setItem('seven7_even_odd_trade_authorized', '1');
+                        else if (requestedBotReturnTo === '/spin-bot') localStorage.setItem('seven7_spin_bot_trade_authorized', '1');
                     }
                     sessionStorage.removeItem('seven7_strategy_return_to');
                     sessionStorage.removeItem('seven7_prime_return_to');
-                    if (!strategyReturnTo && !primeReturnTo) {
+                    if (!requestedBotReturnTo && !primeReturnTo) {
                         const { api_base } = await import('@/external/bot-skeleton');
                         await api_base.init(true);
                     }
-                    window.history.replaceState({}, '', (strategyReturnTo === '/bots/sniper-direct' || strategyReturnTo === '/speed-bot' || strategyReturnTo === '/spin-bot' || strategyReturnTo === '/airplane-bot' || strategyReturnTo === '/only-up-only-down-robot' || strategyReturnTo === '/robot-bot' || strategyReturnTo === '/classic-bot') ? strategyReturnTo : '/');
-                    window.dispatchEvent(new PopStateEvent('popstate'));
+                    if (requestedBotReturnTo) postOAuthReturnTo = requestedBotReturnTo;
                     window.dispatchEvent(new Event('seven7-deriv-authorized'));
                 } else {
                     throw new Error('Deriv did not return any active trading accounts for this application.');
                 }
             } catch (error) {
                 const failedStrategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
-                if (failedStrategyReturnTo === '/bots/sniper-direct' || failedStrategyReturnTo === '/speed-bot' || failedStrategyReturnTo === '/spin-bot' || failedStrategyReturnTo === '/airplane-bot' || failedStrategyReturnTo === '/only-up-only-down-robot' || failedStrategyReturnTo === '/robot-bot' || failedStrategyReturnTo === '/classic-bot') {
+                if (failedStrategyReturnTo && allowedBotRoutes.has(failedStrategyReturnTo)) {
+                    postOAuthReturnTo = failedStrategyReturnTo;
+                    sessionStorage.setItem('seven7_deriv_auth_error', error instanceof Error ? error.message : 'Deriv authorization failed.');
                     sessionStorage.removeItem('seven7_strategy_return_to');
-                    window.history.replaceState({}, '', failedStrategyReturnTo);
-                    window.dispatchEvent(new PopStateEvent('popstate'));
                 }
                 if (sessionStorage.getItem('seven7_strategy_return_to') === '/even-odd') {
                     localStorage.removeItem('seven7_even_odd_trade_authorized');
@@ -262,8 +296,7 @@ function App() {
                 if (smartTraderAuthorizationPending) {
                     sessionStorage.removeItem('tw_smarttrader_oauth_pending');
                     sessionStorage.setItem('tw_smarttrader_auth_error', error instanceof Error ? error.message : 'SmartTrader authorization failed.');
-                    window.history.replaceState({}, '', '/');
-                    window.dispatchEvent(new PopStateEvent('popstate'));
+                    postOAuthReturnTo = '/smart-trader';
                     window.dispatchEvent(new Event('tw-smarttrader-auth-failed'));
                 }
                 if (sessionStorage.getItem('seven7_agent_payment_auth_pending') === '1') {
@@ -297,6 +330,7 @@ function App() {
                 if (!agentPaymentAuthorizationPending) {
                     cleanupUrl(smartTraderAuthorizationPending ? getSmartTraderRedirectUri() : window.location.origin);
                 }
+                if (postOAuthReturnTo) window.location.replace(postOAuthReturnTo);
             }
         };
 
