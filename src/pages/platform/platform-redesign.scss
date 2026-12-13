@@ -882,3 +882,38 @@
   .s7-home .s7-bot-card{transition:none}
   .s7-home .s7-bot-card:hover{transform:none}
 }
+
+
+/* Restore the original full bot-card information and make the APK cue visible
+   directly on every card, without replacing the existing bot artwork/routes. */
+.s7-home .s7-bot-card .s7-bot-copy{min-height:0;margin:0 0 10px}
+.s7-home .s7-bot-card .s7-bot-copy>p,
+.s7-home .s7-bot-card .s7-bot-copy>span,
+.s7-home .s7-bot-card .s7-feature-list{display:block!important}
+.s7-home .s7-bot-card .s7-bot-copy>p{margin:0 0 5px;color:var(--card-accent,#16a085);font-size:8px;font-weight:900;letter-spacing:.09em}
+.s7-home .s7-bot-card .s7-bot-copy>span{margin-top:6px;color:#526780;font-size:11px;line-height:1.55}
+.s7-home .s7-bot-card .s7-feature-list{margin:10px 0 0;padding:0;list-style:none}
+.s7-home .s7-bot-card .s7-feature-list li{display:flex;gap:7px;margin:5px 0;color:#38516c;font-size:10px;line-height:1.4}
+.s7-home .s7-bot-card .s7-feature-list li i{color:#08a88a;font-style:normal;font-weight:900}
+.s7-home .s7-bot-card .s7-new-sticker{
+  position:absolute;z-index:3;top:49px;right:12px;
+  padding:5px 9px;border:1px solid #fff;border-radius:999px;
+  background:linear-gradient(110deg,#ffcf45,#ff7a36);color:#54240c;
+  box-shadow:0 4px 12px #07162935;font-size:9px;font-weight:1000;letter-spacing:.08em;
+  transform:rotate(5deg);pointer-events:none;
+}
+.s7-home .s7-bot-card .s7-card-apk-link{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  width:100%;min-height:31px;margin-top:7px;padding:5px 8px;
+  border:1px dashed #7d9ce9;border-radius:8px;
+  background:linear-gradient(100deg,#f0edff,#eaf4ff);
+  color:#4b39a7;font-size:9px;font-weight:1000;letter-spacing:.05em;cursor:pointer;
+}
+.s7-home .s7-bot-card .s7-card-apk-link span{color:#687a96;font-size:8px;font-weight:800}
+.s7-home .s7-bot-card .s7-card-apk-link:hover{border-style:solid;background:linear-gradient(100deg,#e5ddff,#dcecff)}
+@media(max-width:560px){
+ .s7-home .s7-bot-card .s7-bot-copy>span{font-size:10px}
+ .s7-home .s7-bot-card .s7-feature-list li{font-size:9px}
+ .s7-home .s7-bot-card .s7-new-sticker{top:43px;right:8px;padding:4px 7px;font-size:8px}
+ .s7-home .s7-bot-card .s7-card-apk-link{font-size:8px;min-height:29px}
+}
