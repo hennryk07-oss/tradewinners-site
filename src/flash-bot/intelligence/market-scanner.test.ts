@@ -172,3 +172,43 @@ describe('historical precision fallback', () => {
     expect(market?.sampleCount).toBe(30);
   });
 });
+
+
+describe('Smart Trader Over 3 scanner configuration', () => {
+  test('requires the Over 3 winning set and validated two-tick evidence before selecting a market', async () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1 }] },
+    }, send);
+
+    let opportunity: any;
+    scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
+    // A losing digit (3) must never be emitted as an Over 3 entry.
+    scanner.handleMessage({
+      msg_type: 'tick', tick: { symbol: 'R_10', quote: 100.03, epoch: 1, pip_size: 0.01 },
+    }, send);
+    for (let index = 0; index < 1100; index++) {
+      const digit = 4 + (index % 6);
+      scanner.handleMessage({
+        msg_type: 'tick',
+        tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 2, pip_size: 0.01 },
+      }, send);
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(opportunity).toBeDefined();
+    expect(opportunity.symbol).toBe('R_10');
+    expect(opportunity.digit).toBeGreaterThan(3);
+    expect(opportunity.evidence[2].validated).toBe(true);
+    expect(opportunity.evidence[1].validated).toBe(true);
+  });
+});
