@@ -60,7 +60,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         session.stop();
     });
 
-    it('requests only Under 7 on a fresh live digit 9 without waiting for the 100-tick holdout', () => {
+    it.each([8, 9])('requests only Under 7 on a fresh live digit %s without waiting for the 100-tick holdout', entryDigit => {
         const { session, sent } = setup(true, 'over2-under7');
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
@@ -77,7 +77,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
                 { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'ticks-sub' },
-            tick: { symbol: 'R_10', quote: 100.09, epoch: now, pip_size: 2 } });
+            tick: { symbol: 'R_10', quote: Number((100 + entryDigit / 100).toFixed(2)), epoch: now, pip_size: 2 } });
         const requests = sent.filter(item => item.proposal === 1);
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({
