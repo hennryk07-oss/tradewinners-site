@@ -144,7 +144,7 @@ export function evaluateDigitComboStrategy(
         const latest = clean[clean.length - 1];
         const age = latest ? now - latest.epoch : Infinity;
         if (!latest || (latest.digit !== 8 && latest.digit !== 9) || !Number.isFinite(age) || age < -2 || age > 2) {
-            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live entry digit 8 or 9 is required for Hybrid Under 7.' }], reason: 'No current digit 8-or-9 entry signal; stand aside.' };
+            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live entry digit 8 or 9 is required for Hybrid Under 7.' }], reason: 'No current digit 8 or 9 entry signal; stand aside.' };
         }
     }
     const split = Math.floor(clean.length * 0.8);
