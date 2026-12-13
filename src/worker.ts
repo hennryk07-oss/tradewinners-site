@@ -1,13 +1,14 @@
 interface D1Result<T = Record<string, unknown>> { results?: T[]; success?: boolean; meta?: Record<string, unknown> }
 interface D1Statement { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1Database { prepare(sql: string): D1Statement }
-interface Env { TELEGRAM_BOT_TOKEN?: string; SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string; TELEGRAM_WEBHOOK_SECRET?: string; DARAJA_ENV?: string; DARAJA_CONSUMER_KEY?: string; DARAJA_CONSUMER_SECRET?: string; DARAJA_SHORTCODE?: string; DARAJA_PASSKEY?: string; DARAJA_TRANSACTION_TYPE?: string; SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } }; ODD_MASTER_WORKERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
+interface Env { SEVEN7_SESSION_SECRET?: string; SEVEN7_BOOTSTRAP_SECRET?: string; SEVEN7_EMAIL_WEBHOOK_URL?: string; SEVEN7_EMAIL_WEBHOOK_SECRET?: string; TELEGRAM_BOT_TOKEN?: string; SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?: string; TELEGRAM_WEBHOOK_SECRET?: string; DARAJA_ENV?: string; DARAJA_CONSUMER_KEY?: string; DARAJA_CONSUMER_SECRET?: string; DARAJA_SHORTCODE?: string; DARAJA_PASSKEY?: string; DARAJA_TRANSACTION_TYPE?: string; SMART_TRADER_OWNER_ACCESS_CODE?: string; PYTHON_RISK_ENGINE_URL?: string; TRADEWINNERS_ENGINE_API_KEY?: string; ASSETS: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database; PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; EVEN_ODD_PYTHON: { fetch(request: Request): Promise<Response> }; BOT_CONTROLLERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } }; ODD_MASTER_WORKERS: { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } } }
 import { hasSmartTraderAccess, smartTraderCustomerAccessApi } from './smart-trader/customer-access';
 import { checkInternalEngine, summarizePlatformHealth, type EngineHealthState } from './trading/platform-health';
 import { vipBotAccessApi, guardVipWorkspace } from './smart-trader/vip-bot-access';
 import { darajaLifetimeApi } from './payments/daraja-lifetime';
 import { classicBotContractGuardApi } from './trading/classic-bot-contract-guard';
 import { telegramWebhook } from './telegram/webhook';
+import { handleSeven7MemberApi } from './seven7/member-api';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
@@ -766,7 +767,8 @@ export default {
   if (flashPythonResponse) return flashPythonResponse;
   const pythonResponse = await pythonShadowApi(request, env, url);
   if (pythonResponse) return pythonResponse;
-  if (url.pathname.startsWith('/api/seven7/')) return json({ error: 'SEVEN 7 account login and email services have been retired.' }, 410);
+  const memberApiResponse = await handleSeven7MemberApi(request, env, url);
+  if (memberApiResponse) return memberApiResponse;
   const tradingResponse = await tradingApi(request, env, url);
   if (tradingResponse) return tradingResponse;
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
