@@ -162,10 +162,12 @@ const Platform = () => {
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
    <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
     <div className="s7-bot-card-top"><span className={'s7-access-tag '+(bot.tier==='FREE'?'is-free':'is-vip')}>{bot.priceUsd===null?'FREE ACCESS':`LIFETIME · ${bot.priceUsd} USD`}</span><span className="s7-card-number">0{index+1}</span></div>
+    <span className="s7-new-sticker">NEW ✦</span>
     <BotArtwork bot={bot}/>
     <div className="s7-bot-copy"><p>{bot.eyebrow}</p><h3>{bot.title}</h3><span>{bot.description}</span></div>
     <ul className="s7-feature-list">{bot.features.map(feature=><li key={feature}><i>✓</i>{feature}</li>)}</ul>
     <button type="button" className="s7-start-button" onClick={()=>setSelectedBot(bot)}><span>Explore Bot</span><b>↗</b></button>
+    <button type="button" className="s7-card-apk-link" onClick={()=>setApkComingSoonOpen(true)} aria-label={bot.title+' Android APK coming soon'}>👇 BOT APK <span>COMING SOON</span></button>
    </article>)}</div>
   </section>
 
