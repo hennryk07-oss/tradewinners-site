@@ -15,6 +15,7 @@ export type MarketSnapshot = {
   latestEpoch: number;
   score: number;
   regime: MarketRegime;
+  evidence: Record<1 | 2, DurationEvidence> | null;
   selected: boolean;
   sampleCount: number;
   historicalCount: number;
@@ -430,6 +431,7 @@ export class VolatilityMarketScanner {
       latestEpoch: market.latestEpoch,
       score: market.score,
       regime: market.regime,
+      evidence: market.evidence,
       selected: market.definition.symbol === this.selectedSymbol,
       sampleCount: market.samples.length,
       historicalCount: market.historicalCount,
