@@ -25,8 +25,9 @@ describe('Deriv volatility market scanner', () => {
       msg_type: 'contracts_for', req_id: request.req_id,
       contracts_for: { available: index === 0 ? [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] : [{ contract_type: 'CALL', barriers: 1 }] },
     }, send));
-    expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(['R_10']);
-    expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.connection).toBe('UNAVAILABLE');
+    expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(['R_10', 'R_25']);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.connection).toBe('VERIFYING');
+    expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.contractSupported).toBe(false);
     scanner.stop(send);
     expect(sent).toContainEqual({ forget_all: 'ticks' });
   });
@@ -193,8 +194,33 @@ describe('Smart Trader Over 3 scanner configuration', () => {
       msg_type: 'contracts_for', req_id: contractRequest?.req_id,
       contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '1t' }] },
     }, send);
-    expect(sent.filter(item => item.ticks)).toHaveLength(0);
-    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.connection).toBe('UNAVAILABLE');
+    expect(sent.filter(item => item.ticks)).toHaveLength(1);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.connection).toBe('VERIFYING');
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.contractSupported).toBe(false);
+  });
+
+
+  test('subscribes all 13 active indices for AI analysis even when no index offers Over 3', () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: DEFAULT_MARKET_REGISTRY.map(item => ({ underlying_symbol: item.symbol, pip_size: 0.01 })),
+    }, send);
+    const contractRequests = sent.filter(item => item.contracts_for);
+    expect(contractRequests).toHaveLength(13);
+    expect(sent.filter(item => item.ticks)).toHaveLength(13);
+    expect(sent.filter(item => item.ticks_history)).toHaveLength(13);
+    contractRequests.forEach(request => scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: request.req_id,
+      contracts_for: { available: [{ contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' }] },
+    }, send));
+    expect(scanner.snapshot()).toHaveLength(13);
+    expect(scanner.snapshot().every(item => item.contractSupported === false)).toBe(true);
+    expect(scanner.snapshot().every(item => item.connection === 'VERIFYING')).toBe(true);
   });
 
   test('requires the Over 3 winning set and validated two-tick evidence before selecting a market', async () => {

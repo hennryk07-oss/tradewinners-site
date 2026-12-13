@@ -51,6 +51,7 @@ type MarketState = {
   contractSupported: boolean;
   emittedEpoch: number;
   subscriptionId?: string;
+  tickSubscribeRequested: boolean;
   pipSize?: number | null;
 };
 
@@ -77,8 +78,8 @@ function availableContracts(response: any): any[] {
 
 /**
  * Deriv-backed market scanner. Registry symbols are candidates, never trusted:
- * active_symbols and contracts_for must both confirm a market before ticks are
- * subscribed. Each market owns an independent history and signal state.
+ * active_symbols confirms a market for analysis; contracts_for separately
+ * confirms whether the fixed strategy may trade it. Each market owns its own state.
  */
 export class VolatilityMarketScanner {
   private registry: MarketDefinition[];
@@ -110,7 +111,7 @@ export class VolatilityMarketScanner {
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
       definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null,
-      contractSupported: false, emittedEpoch: 0, pipSize: null,
+      contractSupported: false, emittedEpoch: 0, tickSubscribeRequested: false, pipSize: null,
     }));
   }
 
@@ -158,6 +159,7 @@ export class VolatilityMarketScanner {
     }
     this.markets.forEach(market => {
       market.subscriptionId = undefined;
+      market.tickSubscribeRequested = false;
       if (market.connection !== 'UNAVAILABLE') market.connection = 'OFFLINE';
       market.score = 0;
       market.regime = 'INSUFFICIENT';
@@ -176,6 +178,30 @@ export class VolatilityMarketScanner {
     const until = this.marketCooldowns.get(symbol) || 0;
     if (until <= Date.now()) { this.marketCooldowns.delete(symbol); return false; }
     return true;
+  }
+
+  /** Start data collection for every active index; contract checks only gate trading. */
+  private startMarketFeed(market: MarketState, send: Send): void {
+    const symbol = market.definition.symbol;
+    if (market.historyStatus === 'NOT_REQUESTED') {
+      const historyReqId = ++this.requestSequence;
+      this.historyRequests.set(historyReqId, symbol);
+      market.historyStatus = 'PENDING';
+      market.historyError = null;
+      market.historyRequestedAt = Date.now();
+      if (!send({ ticks_history: symbol, count: HISTORICAL_TICK_WINDOW, end: 'latest', style: 'ticks', req_id: historyReqId })) {
+        this.historyRequests.delete(historyReqId);
+        market.historyStatus = 'FAILED';
+        market.historyRequestedAt = null;
+        market.historyError = 'Could not send historical request; continuing with live ticks.';
+      }
+    }
+    if (!market.tickSubscribeRequested) {
+      market.tickSubscribeRequested = true;
+      const subscribed = send({ ticks: symbol, subscribe: 1 });
+      market.connection = subscribed ? 'VERIFYING' : 'UNAVAILABLE';
+      if (!subscribed) market.tickSubscribeRequested = false;
+    }
   }
 
   private ingestSamples(market: MarketState, incoming: TickSample[]): void {
@@ -198,7 +224,11 @@ export class VolatilityMarketScanner {
         this.analysisTimers.delete(symbol);
         if (!this.active) return;
         const current = this.markets.get(symbol);
-        if (!current || current.samples.length < 100) return;
+        if (!current) return;
+        if (current.samples.length < 100) {
+          this.updateListener?.(this.buildUpdate());
+          return;
+        }
         const regime = analyzeRegime(current.samples);
         const evidence = {
           1: evaluateDurationOutOfSample(current.samples, 1, this.barrier),
@@ -215,7 +245,7 @@ export class VolatilityMarketScanner {
 
   private buildUpdate(): ScannerUpdate {
     const candidates = [...this.markets.values()]
-      .filter(item => item.connection === 'SUBSCRIBED' && item.samples.length >= HISTORICAL_TICK_WINDOW &&
+      .filter(item => item.connection === 'SUBSCRIBED' && item.contractSupported && item.samples.length >= HISTORICAL_TICK_WINDOW &&
         item.lastDigit !== null && isEligibleDigit(item.lastDigit, this.barrier) && item.regime === 'FAVOURABLE' &&
         item.evidence !== null && item.evidence[this.requiredDuration].validated && item.score >= MINIMUM_SIGNAL_SCORE &&
         !this.isCoolingDown(item.definition.symbol))
@@ -272,7 +302,7 @@ export class VolatilityMarketScanner {
         this.contractsTimers.delete(Number(data.req_id));
         this.contractsRequests.delete(Number(data.req_id));
         const failedMarket = this.markets.get(failedSymbol);
-        if (failedMarket) failedMarket.connection = 'UNAVAILABLE';
+        if (failedMarket) failedMarket.contractSupported = false;
       } else if (!failedHistorySymbol && Number(data.req_id) === this.activeSymbolsRequestId) {
         if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
         this.activeSymbolsTimer = null;
@@ -303,7 +333,7 @@ export class VolatilityMarketScanner {
           this.contractsRequests.delete(reqId);
           this.contractsTimers.delete(reqId);
           const pendingMarket = this.markets.get(pendingSymbol);
-          if (pendingMarket) pendingMarket.connection = 'UNAVAILABLE';
+          if (pendingMarket) pendingMarket.contractSupported = false;
           this.updateListener?.(this.buildUpdate());
         }, 15000);
         this.contractsTimers.set(reqId, timeout);
@@ -311,8 +341,10 @@ export class VolatilityMarketScanner {
           clearTimeout(timeout);
           this.contractsTimers.delete(reqId);
           this.contractsRequests.delete(reqId);
-          market.connection = 'UNAVAILABLE';
+          market.contractSupported = false;
         }
+        // AI analysis begins immediately; contract availability is a separate trade gate.
+        this.startMarketFeed(market, send);
       });
       return { markets: this.snapshot() };
     }
@@ -373,23 +405,8 @@ export class VolatilityMarketScanner {
           minTicks <= this.requiredDuration && this.requiredDuration <= maxTicks;
       });
       market.contractSupported = supported;
-      if (!supported) {
-        market.connection = 'UNAVAILABLE';
-      } else if (!market.subscriptionId) {
-        const historyReqId = ++this.requestSequence;
-        this.historyRequests.set(historyReqId, contractSymbol);
-        market.historyStatus = 'PENDING';
-        market.historyError = null;
-        market.historyRequestedAt = Date.now();
-        if (!send({ ticks_history: contractSymbol, count: HISTORICAL_TICK_WINDOW, end: 'latest', style: 'ticks', req_id: historyReqId })) {
-          this.historyRequests.delete(historyReqId);
-          market.historyStatus = 'FAILED';
-          market.historyRequestedAt = null;
-          market.historyError = 'Could not send historical request; continuing with live ticks.';
-        }
-        const subscribed = send({ ticks: contractSymbol, subscribe: 1 });
-        market.connection = subscribed ? 'VERIFYING' : 'UNAVAILABLE';
-      }
+      // Feed is already running independently of this contract-eligibility result.
+      this.startMarketFeed(market, send);
       return { markets: this.snapshot() };
     }
 

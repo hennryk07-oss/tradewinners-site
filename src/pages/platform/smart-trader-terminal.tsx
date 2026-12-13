@@ -346,7 +346,7 @@ const SmartTrader = () => {
             const opportunity = update.opportunity;
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
             const monitorMarket = update.markets
-                .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= 300 &&
+                .filter(item => item.connection === 'SUBSCRIBED' && item.contractSupported && item.sampleCount >= 300 &&
                     item.regime === 'FAVOURABLE' && item.evidence?.[2]?.validated && item.score >= 50)
                 .sort((a, b) => b.score - a.score)[0];
             const targetSymbol = opportunity?.symbol || monitorMarket?.symbol;
@@ -1240,7 +1240,7 @@ const SmartTrader = () => {
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
                     <div className='smart-trader__ticket-head'><span>{speedBotMode ? 'SB' : 'ST'}</span><div><small>TRADE SETTINGS</small><h2>{speedBotMode ? 'SPEED BOT ticket' : 'SmartTrader Diamond ticket'}</h2></div></div>
-                    {!speedBotMode && <p className='smart-trader__quote-status'>FIXED CONTRACT · DIGIT OVER 3 · 2 TICKS · BACKGROUND SCAN: {scannerMarkets.filter(item => item.contractSupported).length}/13 CONTRACTS VERIFIED</p>}
+                    {!speedBotMode && <p className='smart-trader__quote-status'>FIXED CONTRACT · DIGIT OVER 3 · 2 TICKS · AI LIVE FEEDS: {scannerMarkets.filter(item => item.connection === 'SUBSCRIBED').length}/13 · AI ANALYSED: {scannerMarkets.filter(item => item.sampleCount >= 100).length}/13 · TRADE CONTRACTS VERIFIED: {scannerMarkets.filter(item => item.contractSupported).length}/13</p>}
                     {speedBotMode && <p className='smart-trader__quote-status'>FIXED ENTRY · DIGIT 9 → UNDER 8 · 1 TICK</p>}
                     <label>BASE STAKE ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
                     {!speedBotMode && <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('Martingale manually switched ' + (enabled ? 'ON · 1.5× after a loss.' : 'OFF · fixed base stake.')); }} /><small>{martingaleEnabled ? 'ON · next stake increases 1.5× after a loss' : 'OFF · fixed base stake'}</small></label>}
