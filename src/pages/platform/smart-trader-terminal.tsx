@@ -701,7 +701,7 @@ const SmartTrader = () => {
                 if (!speedBotMode && (
                     echo.contract_type !== current.contractType ||
                     String(echo.barrier) !== String(current.barrier) ||
-                    Number(echo.duration) !== 1 ||
+                    Number(echo.duration) !== 2 ||
                     echo.duration_unit !== 't' ||
                     echo.underlying_symbol !== current.symbol
                 )) {
