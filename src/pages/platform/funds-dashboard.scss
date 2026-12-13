@@ -31,3 +31,16 @@
 .seven-funds__security h2{margin:1px 0 6px;color:#211d55;font-size:15px}
 .seven-funds__security p{margin:0;color:#747c91;font-size:11px;line-height:1.75}
 @media(max-width:720px){.seven-funds__intro{display:flex;flex-direction:column;align-items:flex-start}.seven-funds__secure-pill{white-space:normal}.seven-funds__security{padding:16px}}
+
+.seven-funds--private{display:grid;align-content:start;min-height:100vh;padding-bottom:50px}
+.seven-funds__owner-login{max-width:520px;margin:70px auto;padding:34px}
+.seven-funds__owner-login h1{font-size:clamp(34px,5vw,48px)}
+.seven-funds__owner-login form{display:grid;gap:10px;margin-top:22px}
+.seven-funds__owner-login label,.seven-funds__account-select span{display:block;color:#59617a;font-size:10px;font-weight:800}
+.seven-funds__owner-login input,.seven-funds__account-select select{width:100%;box-sizing:border-box;border:1px solid #dfe4ec;border-radius:9px;padding:13px;background:#fff;color:#252740;font:inherit;font-size:12px}
+.seven-funds__account-select{display:grid;gap:7px;min-width:220px}
+.seven-funds__account-strip>button,.seven-funds__section-title>button{border:0;border-radius:10px;padding:13px 16px;background:#211d55;color:#fff;font-size:10px;font-weight:850;cursor:pointer}
+.seven-funds__section-title>button:disabled{opacity:.55;cursor:not-allowed}
+.seven-funds__transactions{padding:30px 0}
+.seven-funds__transactions .seven-funds__empty{padding:18px;border:1px dashed #dfe4ec;border-radius:12px}
+@media(max-width:720px){.seven-funds__owner-login{margin:35px auto;padding:22px}.seven-funds__account-select{min-width:0;width:100%}.seven-funds__account-strip>button{width:100%}}
