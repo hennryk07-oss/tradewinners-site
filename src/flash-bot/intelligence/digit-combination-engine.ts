@@ -112,7 +112,7 @@ export function buildDigitComboProposalRequests(
 
 /**
  * By default, compares strategy legs using a chronological, untouched final
- * 20% holdout and the streamed proposal payout. Hybrid's fresh digit-9 setup
+ * 20% holdout and the streamed proposal payout. Hybrid's fresh digit-8-or-9 setup
  * is evaluated against historical digit-9-to-next-tick transitions; it cannot
  * bypass the evidence or payout-adjusted edge gate. This evaluator never buys.
  */
@@ -135,7 +135,7 @@ export function evaluateDigitComboStrategy(
     }
     if (!cursorTriggered && clean.length < 100) return { strategyId, requests, candidate: null, rejected: [{ leg: 'all', reason: 'Insufficient valid digit observations.' }], reason: 'Insufficient valid history; stand aside.' };
     if (cursorTriggered && (strategyId !== 'over2-under7' || input.triggeredContractType !== 'DIGITUNDER')) {
-        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Only Hybrid Under 7 may use the digit-9 arming signal.' }], reason: 'Cursor trigger is not enabled for this strategy.' };
+        return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Only Hybrid Under 7 may use the digit-8-or-9 arming signal.' }], reason: 'Cursor trigger is not enabled for this strategy.' };
     }
     if (cursorTriggered && !DIGIT_COMBO_LEGS[strategyId].some(leg => leg.contractType === input.triggeredContractType)) {
         return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'Cursor trigger does not map to an allowed contract leg.' }], reason: 'Invalid cursor-triggered contract; stand aside.' };
@@ -144,8 +144,8 @@ export function evaluateDigitComboStrategy(
     if (cursorTriggered) {
         const latest = clean[clean.length - 1];
         const age = latest ? now - latest.epoch : Infinity;
-        if (!latest || latest.digit !== 9 || !Number.isFinite(age) || age < -2 || age > 2) {
-            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live digit 9 is required for the Hybrid Under 7 cursor trigger.' }], reason: 'No current digit 9 trigger; stand aside.' };
+        if (!latest || (latest.digit !== 8 && latest.digit !== 9) || !Number.isFinite(age) || age < -2 || age > 2) {
+            return { strategyId, requests, candidate: null, rejected: [{ leg: 'trigger', reason: 'A fresh live digit 8 or 9 is required for the Hybrid Under 7 cursor trigger.' }], reason: 'No current digit 8-or-9 trigger; stand aside.' };
         }
     }
     const split = Math.floor(clean.length * 0.8);
