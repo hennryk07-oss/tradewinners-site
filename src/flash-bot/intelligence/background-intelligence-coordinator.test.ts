@@ -20,7 +20,7 @@ describe('shared background intelligence coordinator', () => {
         expect(result.metrics.dataIntegrity).toBe(1);
         expect(result.edge.tradeAuthorization).toBe(false);
         expect(result.marketRegime.sampleSize).toBe(120);
-        expect(result.marketRegime.label).toBe('STABLE / OBSERVE');
+        expect(result.marketRegime.label).toBe('STAND ASIDE');
         expect(result.edge.status).toBe('AWAITING_LIVE_PROPOSAL');
         expect(result.paritySniperAnalysis).toBeUndefined();
     });
