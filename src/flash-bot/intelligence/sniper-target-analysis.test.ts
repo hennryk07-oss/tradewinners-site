@@ -17,7 +17,7 @@ describe('Sniper Target Analysis', () => {
   test('rejects digits other than the configured entry trigger 2', () => {
     const result = analyzeSniperTarget(market({ lastDigit: 7 }), { quote: 100.07, digit: 7, epoch: 1000 }, 1000);
     expect(result.approved).toBe(false);
-    expect(result.reason).toMatch(/entry trigger/);
+    expect(result.reason).toMatch(/entry trigger/i);
   });
 
   test('rejects stale ticks and unverified markets', () => {
