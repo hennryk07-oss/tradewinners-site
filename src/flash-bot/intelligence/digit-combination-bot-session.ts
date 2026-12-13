@@ -30,7 +30,7 @@ const SCAN_WATCHDOG_PULSE_MS = 1000;
  * Account-scoped execution lifecycle for the five digit-combination strategies.
  * All entries require Deriv market/contract verification, fresh streamed
  * proposals, account reconciliation and risk gates. Evidence-based strategies
- * retain their holdout gate; Hybrid AI uses a fresh live digit-8-or-9 entry signal for Under 7.
+ * retain their holdout gate; Hybrid AI uses a fresh live digit-0-or-1 entry signal for Over 2.
  */
 export class DigitComboBotSession {
     private readonly strategyId: DigitComboStrategyId;
@@ -261,11 +261,11 @@ export class DigitComboBotSession {
     }
 
     private tryProposals(liveSymbol: string): void {
-        const hybridUnder7Signal = this.strategyId === 'over2-under7';
+        const hybridOver2Signal = this.strategyId === 'over2-under7';
         const cooldownMs = hybridUnder7Signal ? 500 : 12000;
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.contract || Date.now() - this.lastProposalAt < cooldownMs) return;
         const legs = DIGIT_COMBO_LEGS[this.strategyId];
-        const requiredLegs = hybridUnder7Signal ? legs.filter(leg => leg.contractType === 'DIGITUNDER') : legs;
+        const requiredLegs = hybridUnder7Signal ? legs.filter(leg => leg.contractType === 'DIGITOVER') : legs;
         const allMarkets = this.scanner.snapshot();
         const markets = allMarkets.filter(m =>
             m.connection === 'SUBSCRIBED' &&
@@ -279,8 +279,8 @@ export class DigitComboBotSession {
             const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
             if (!checked) this.reason = 'Discovering active Deriv volatility markets and checking this bot’s exact contract legs.';
-            else if (!verified.length) this.reason = hybridUnder7Signal ? 'Deriv has not verified the Digit Under 7 contract on a checked market yet.' : 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
-            else if (hybridUnder7Signal) this.reason = 'Hybrid AI is waiting for a fresh digit 8 or 9 entry signal on a market where Deriv has verified Under 7.';
+            else if (!verified.length) this.reason = hybridUnder7Signal ? 'Deriv has not verified the Digit Over 2 contract on a checked market yet.' : 'Deriv has not confirmed both contract legs on any checked volatility market yet. Unsupported markets are being skipped.';
+            else if (hybridUnder7Signal) this.reason = 'Hybrid AI is waiting for a fresh digit 0 or 1 entry signal on a market where Deriv has verified Over 2.';
             else this.reason = `Both contract legs are verified on ${verified.length} market(s). Building the minimum 100-tick evidence window in the background; strongest current sample: ${bestSamples}.`;
             return;
         }
@@ -288,13 +288,13 @@ export class DigitComboBotSession {
         const latest = samples[samples.length - 1];
         const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
         const triggeredContractType: DigitComboContractType | undefined = hybridUnder7Signal && latest &&
-            Number.isFinite(ageSeconds) && ageSeconds >= -2 && ageSeconds <= 2 && (latest.digit === 8 || latest.digit === 9)
+            Number.isFinite(ageSeconds) && ageSeconds >= -2 && ageSeconds <= 2 && (latest.digit === 0 || latest.digit === 1)
                 ? 'DIGITUNDER' : undefined;
         if (hybridUnder7Signal && !triggeredContractType) {
             this.phase = 'SCANNING';
             this.reason = !latest || ageSeconds < -2 || ageSeconds > 2
                 ? 'Hybrid AI is waiting for a fresh live signal; stale ticks cannot trigger execution.'
-                : 'Hybrid AI is waiting for entry signal digit 8 or 9.';
+                : 'Hybrid AI is waiting for entry signal digit 0 or 1.';
             return;
         }
         const signalKey = hybridUnder7Signal && latest ? market.symbol + ':' + latest.epoch + ':' + latest.digit : null;
@@ -302,9 +302,9 @@ export class DigitComboBotSession {
         const duration: 1 | 2 = triggeredContractType ? 2 : 1;
         const requests = buildDigitComboProposalRequests(this.strategyId, { symbol: market.symbol, stake: this.config.stake, currency: this.currency, duration })
             .filter(request => !triggeredContractType || request.contract_type === triggeredContractType);
-        if (triggeredContractType && (requests.length !== 1 || requests[0].contract_type !== 'DIGITUNDER' || String(requests[0].barrier) !== '7' || Number(requests[0].duration) !== 2)) {
+        if (triggeredContractType && (requests.length !== 1 || requests[0].contract_type !== 'DIGITOVER' || String(requests[0].barrier) !== '2' || Number(requests[0].duration) !== 2)) {
             this.active = false; this.scanner.stop(this.send); this.phase = 'STOPPED';
-            this.reason = 'Hybrid AI contract firewall blocked anything other than the fixed two-tick Digit Under 7 proposal.';
+            this.reason = 'Hybrid AI contract firewall blocked anything other than the fixed two-tick Digit Over 2 proposal.';
             return;
         }
         const ids = new Map<number, DigitComboContractType>();
@@ -322,8 +322,8 @@ export class DigitComboBotSession {
         if (signalKey) this.lastCursorSignalKey = signalKey;
         this.selectedMarket = market.symbol; this.lastProposalAt = Date.now(); this.phase = 'REQUESTING_QUOTES';
         this.reason = triggeredContractType
-            ? 'Hybrid AI entry digit 8 or 9 confirmed; requesting a fresh two-tick Digit Under 7 quote.'
-            : hybridUnder7Signal ? 'Requesting the fresh streamed Digit Under 7 quote for the confirmed 8-or-9 entry tick.' : 'Requesting streamed quotes for both exact digit-combination contract legs.';
+            ? 'Hybrid AI entry digit 0 or 1 confirmed; requesting a fresh two-tick Digit Over 2 quote.'
+            : hybridUnder7Signal ? 'Requesting the fresh streamed Digit Over 2 quote for the confirmed 0-or-1 entry tick.' : 'Requesting streamed quotes for both exact digit-combination contract legs.';
         if (!sent.every(request => this.send(request))) {
             if (this.proposalTimeout) { clearTimeout(this.proposalTimeout); this.proposalTimeout = null; }
             this.forget(this.pending); this.pending = null; this.phase = 'SCANNING';
@@ -351,7 +351,7 @@ export class DigitComboBotSession {
         const evaluation = evaluateDigitComboStrategy(this.strategyId, this.scanner.getSamples(pending.symbol), pending.quotes, {
             symbol: pending.symbol, stake: this.config.stake, currency: this.currency,
             ...(pending.duration ? { duration: pending.duration } : {}),
-            ...(pending.signalDigit === 8 || pending.signalDigit === 9 ? { triggeredContractType: 'DIGITUNDER' as const } : {}),
+            ...(pending.signalDigit === 0 || pending.signalDigit === 1 ? { triggeredContractType: 'DIGITOVER' as const } : {}),
         });
         const candidate = evaluation.candidate;
         if (!candidate) {
@@ -361,16 +361,16 @@ export class DigitComboBotSession {
         if (pending.signalDigit !== undefined && pending.signalEpoch !== undefined) {
             const liveSamples = this.scanner.getSamples(pending.symbol);
             const latest = liveSamples[liveSamples.length - 1];
-            const proposalSpotTime = Number(pending.quotes.DIGITUNDER?.spot_time);
+            const proposalSpotTime = Number(pending.quotes.DIGITOVER?.spot_time);
             const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
             if (!latest || latest.digit !== pending.signalDigit || latest.epoch !== pending.signalEpoch ||
-                (latest.digit !== 8 && latest.digit !== 9) || ageSeconds < -2 || ageSeconds > 2 ||
+                (latest.digit !== 0 && latest.digit !== 1) || ageSeconds < -2 || ageSeconds > 2 ||
                 !Number.isFinite(proposalSpotTime) || proposalSpotTime !== pending.signalEpoch ||
-                candidate.leg.contractType !== 'DIGITUNDER' || candidate.leg.barrier !== '7') {
-                this.reason = 'Hybrid Under 7 final check failed: entry signal digit 8 or 9 or its exact tick-matched Deriv quote is no longer current. No purchase was sent.';
+                candidate.leg.contractType !== 'DIGITOVER' || candidate.leg.barrier !== '2') {
+                this.reason = 'Hybrid Over 2 final check failed: entry signal digit 0 or 1 or its exact tick-matched Deriv quote is no longer current. No purchase was sent.';
                 this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; return;
             }
-            this.reason = 'Hybrid AI digit 8-or-9 entry signal and tick-matched two-tick Under 7 proposal validated; checking account risk.';
+            this.reason = 'Hybrid AI digit 0-or-1 entry signal and tick-matched two-tick Over 2 proposal validated; checking account risk.';
         }
         if (!this.active || !this.portfolioReady || this.contract) {
             this.reason = 'Execution state changed before purchase; no contract was bought.';
