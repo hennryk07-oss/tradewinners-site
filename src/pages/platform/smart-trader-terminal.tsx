@@ -10,7 +10,6 @@ import {
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
     buildSmartTraderProposal,
-    isSmartTraderGreenEntryDigit,
     validateSmartTraderProposal,
     hasReachedProfitTarget,
     type SmartTraderOptions,
