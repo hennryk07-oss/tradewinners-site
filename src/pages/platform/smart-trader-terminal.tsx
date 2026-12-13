@@ -1039,6 +1039,7 @@ const SmartTrader = () => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
         setConnecting(true);
         sessionStorage.setItem('tw_smarttrader_oauth_pending', '1');
+        sessionStorage.setItem('tw_smarttrader_return_to', speedBotMode ? '/speed-bot' : '/smart-trader');
         try {
             await initiateLogin({
                 clientId: SMART_TRADER_APP_ID,
@@ -1049,6 +1050,7 @@ const SmartTrader = () => {
             });
         } catch (e) {
             sessionStorage.removeItem('tw_smarttrader_oauth_pending');
+            sessionStorage.removeItem('tw_smarttrader_return_to');
             setConnecting(false);
             setError(e instanceof Error ? e.message : 'Unable to start Deriv login.');
         }
