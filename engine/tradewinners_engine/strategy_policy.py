@@ -15,12 +15,14 @@ def validate_execution_strategy(
     """Enforce the bot-specific contract at the trusted execution boundary."""
     if strategy_id == "smart-trader":
         valid = (
-            (contract_type == "DIGITOVER" and barrier == 3)
-            or (contract_type == "DIGITUNDER" and barrier == 4)
-        ) and duration == 1 and duration_unit == "t"
+            contract_type == "DIGITOVER"
+            and barrier == 3
+            and duration == 2
+            and duration_unit == "t"
+        )
         if not valid:
             raise ValueError(
-                "Smart Trader allows only DIGITOVER barrier 3 or DIGITUNDER barrier 4 for 1 tick."
+                "Smart Trader allows only DIGITOVER barrier 3 for 2 ticks."
             )
         return
 

@@ -34,8 +34,8 @@ export type ApprovedOpportunity = {
   quote: number;
   epoch: number;
   score: number;
-  contractType: 'DIGITOVER' | 'DIGITUNDER';
-  barrier: 3 | 4;
+  contractType: 'DIGITOVER';
+  barrier: 3;
   evidence: DurationEvidence;
 };
 export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
@@ -297,16 +297,14 @@ export class VolatilityMarketScanner {
   }
 
   private buildUpdate(): ScannerUpdate {
-    // Smart Trader selects one direction from the current live digit, then requires
-    // independent one-tick holdout evidence for that exact contract. Digit ranking
-    // and repetition diagnostics contribute to the candidate score, not certainty.
+    // Smart Trader is fixed to Over 3 for two ticks. Only a fresh live digit 2
+    // can select a candidate; out-of-sample two-tick evidence, regime, repetition,
+    // and proposal validation remain mandatory.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
-        const selectedEvidence = item.lastDigit !== null && item.lastDigit <= 3
-          ? item.underEvidence
-          : item.evidence?.[1] ?? null;
+        const selectedEvidence = item.lastDigit === 2 ? item.evidence?.[2] ?? null : null;
         const digitRank = item.lastDigit === null ? null :
           item.digitIntelligence?.digitPickerRanking.find(candidate => candidate.digit === item.lastDigit);
         const patterns = item.digitIntelligence?.repetitionPatterns;
@@ -337,8 +335,7 @@ export class VolatilityMarketScanner {
     if (best) this.selectedSymbol = best.definition.symbol;
     if (best && best.lastLiveTickKey && best.emittedTickKey !== best.lastLiveTickKey) {
       best.emittedTickKey = best.lastLiveTickKey;
-      const isUnder = Number(best.lastDigit) <= 3;
-      const selectedEvidence = isUnder ? best.underEvidence : best.evidence?.[1] ?? null;
+      const selectedEvidence = best.lastDigit === 2 ? best.evidence?.[2] ?? null : null;
       if (!selectedEvidence?.validated) return { markets: this.snapshot() };
       opportunity = {
         symbol: best.definition.symbol,
@@ -346,8 +343,8 @@ export class VolatilityMarketScanner {
         quote: Number(best.latestQuote),
         epoch: best.latestEpoch,
         score: best.score,
-        contractType: isUnder ? 'DIGITUNDER' : 'DIGITOVER',
-        barrier: isUnder ? 4 : 3,
+        contractType: 'DIGITOVER',
+        barrier: 3,
         evidence: selectedEvidence,
       };
     } else if (!best) {
@@ -484,7 +481,7 @@ export class VolatilityMarketScanner {
       this.contractsRequests.delete(Number(data.req_id));
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
-      // Smart Trader one-tick mode requires both directional contract families.
+      // Smart Trader two-tick mode requires the fixed DIGITOVER contract family.
       // Exact barriers and quote terms are still checked on the live proposal echo.
       const available = availableContracts(data);
       const supports = (contractType: 'DIGITOVER' | 'DIGITUNDER') => available.some(item => {
