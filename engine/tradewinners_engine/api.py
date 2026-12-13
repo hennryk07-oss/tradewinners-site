@@ -12,6 +12,7 @@ from .deriv import DerivDemoRequest, fetch_deriv_reconciliation_preview, inspect
 from .sniper_analysis import analyze_sniper_ticks
 from .orchestrator import TradingOrchestrator
 from .models import SessionState
+from .strategy_policy import validate_execution_strategy
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -455,16 +456,13 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
     """Risk-check, journal, and submit one BUY for the explicitly selected Deriv account."""
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
-    if request.strategy_id == "smart-trader" and (
-        request.contract_type != "DIGITOVER" or request.barrier != 3 or
-        request.duration != 2 or request.duration_unit != "t"
-    ):
-        raise HTTPException(status_code=422, detail="Smart Trader is locked to DIGITOVER barrier 3 for 2 ticks.")
-    if request.strategy_id == "speed-bot" and (
-        request.contract_type != "DIGITUNDER" or request.barrier != 8 or
-        request.duration != 1 or request.duration_unit != "t"
-    ):
-        raise HTTPException(status_code=422, detail="Speed Bot is locked to DIGITUNDER barrier 8 for 1 tick.")
+    try:
+        validate_execution_strategy(
+            request.strategy_id, request.contract_type, request.barrier,
+            request.duration, request.duration_unit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     def before_buy(snapshot: dict):
         context = order_ledger.risk_context(request.account_id, account_type=account_type)
