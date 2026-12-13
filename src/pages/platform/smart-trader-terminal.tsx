@@ -334,13 +334,29 @@ const SmartTrader = () => {
                 setScannerMarkets(update.markets);
             }
             const opportunity = update.opportunity;
-            if (!opportunity || !running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
+            if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
+            const monitorMarket = update.markets
+                .filter(item => item.connection === 'SUBSCRIBED' && item.sampleCount >= 300 &&
+                    item.regime === 'FAVOURABLE' && item.evidence?.[2]?.validated && item.score >= 50)
+                .sort((a, b) => b.score - a.score)[0];
+            const targetSymbol = opportunity?.symbol || monitorMarket?.symbol;
+            if (!targetSymbol) return;
+            const marketSamples = scanner.getSamples(targetSymbol);
+            const latest = marketSamples[marketSamples.length - 1];
+            if (!latest) return;
+            if (targetSymbol !== marketRef.current) {
+                marketRef.current = targetSymbol;
+                setMarket(targetSymbol);
+                samples.current = marketSamples.filter(item => Number.isFinite(Number(item.quote))).slice(-600).map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
+                setTickCount(samples.current.length);
+                setLatestQuote(Number(latest.quote).toFixed(2));
+                setLastDigit(String(latest.digit));
+                setChartValues(marketSamples.slice(-90).map(item => Number(item.quote)).filter(Number.isFinite));
+            }
+            if (!opportunity || latest.epoch !== opportunity.epoch || latest.digit <= 3) return;
             const current = latestOptions.current;
             if (!current) return;
-            const marketSamples = scanner.getSamples(opportunity.symbol);
-            const latest = marketSamples[marketSamples.length - 1];
-            if (!latest || latest.epoch !== opportunity.epoch || latest.digit <= 3) return;
-            const nextOptions: SmartTraderOptions = {
+            latestOptions.current = {
                 ...current,
                 symbol: opportunity.symbol,
                 contractType: 'DIGITOVER',
@@ -348,14 +364,6 @@ const SmartTrader = () => {
                 duration: 2,
                 durationUnit: 't',
             };
-            latestOptions.current = nextOptions;
-            marketRef.current = opportunity.symbol;
-            setMarket(opportunity.symbol);
-            samples.current = marketSamples.filter(item => Number.isFinite(Number(item.quote))).slice(-600).map(item => ({ quote: Number(item.quote), digit: item.digit, epoch: item.epoch }));
-            setTickCount(samples.current.length);
-            setLatestQuote(latest.quote.toFixed(2));
-            setLastDigit(String(latest.digit));
-            setChartValues(marketSamples.slice(-90).map(item => item.quote));
             sniperReady.current = true;
             setSniperStatus('Over 3 setup qualified · requesting a fresh two-tick quote');
             setSignal('Scanner selected ' + opportunity.symbol + ' from 13 verified volatility indices.');
