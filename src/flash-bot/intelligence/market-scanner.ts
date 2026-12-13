@@ -224,7 +224,11 @@ export class VolatilityMarketScanner {
         this.analysisTimers.delete(symbol);
         if (!this.active) return;
         const current = this.markets.get(symbol);
-        if (!current || current.samples.length < 100) return;
+        if (!current) return;
+        if (current.samples.length < 100) {
+          this.updateListener?.(this.buildUpdate());
+          return;
+        }
         const regime = analyzeRegime(current.samples);
         const evidence = {
           1: evaluateDurationOutOfSample(current.samples, 1, this.barrier),
