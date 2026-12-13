@@ -75,6 +75,7 @@ const MemberPortal = () => {
    <button className="seven7-auth-secondary" disabled={busy} onClick={signOut}>Sign out</button>
   </>
  ) : (
+ <>
  <h1>{mode==='verify'?'Verify your email':mode==='register'?'Create your account':mode==='login_code'?'Enter your security code':mode==='reset_request'?'Forgot password':mode==='reset_confirm'?'Set a new password':'Sign in'}</h1>
  <p className="seven7-auth-sub">{mode==='verify'?'Confirm your email address with the code sent to your inbox.':mode==='register'?'Create your secure SEVEN 7 profile. All required fields must be completed.':mode==='login_code'?'For your protection, enter the six-digit one-time code sent after your password was accepted.':mode==='reset_request'?'Enter your account email to receive a secure reset code.':mode==='reset_confirm'?'Enter the reset code and choose a new strong password.':'Sign in with your email and password. A separate email security code is required.'}</p>
  {mode!=='verify'&&mode!=='login_code'&&mode!=='reset_confirm'&&<div className="seven7-auth-switch"><button className={mode==='login'?'is-active':''} onClick={()=>setMode('login')}>Sign in</button><button className={mode==='register'?'is-active':''} onClick={()=>setMode('register')}>Register</button></div>}
@@ -90,6 +91,7 @@ const MemberPortal = () => {
  {mode==='login'&&<button type="button" className="seven7-auth-secondary" onClick={()=>setMode('reset_request')}>Forgot password?</button>}
  {(mode==='verify'||mode==='login_code'||mode==='reset_confirm')&&<button className="seven7-auth-secondary" disabled={busy} onClick={()=>{setMode('login');setCode('');setMessage('Please sign in again to request a fresh security code.')}}>Back to sign in</button>}
  <p className="seven7-auth-legal">Passwords are securely hashed. Login codes expire after 10 minutes. SEVEN 7 never asks for your Deriv password or private Deriv API token.</p>
+ </>
  </>}
  {message&&<div className="seven7-auth-message">{message}</div>}{error&&<div className="seven7-auth-error" role="alert">{error}</div>}
  </section><footer>SEVEN 7 · Secure member access · Trading involves risk</footer></main>;
