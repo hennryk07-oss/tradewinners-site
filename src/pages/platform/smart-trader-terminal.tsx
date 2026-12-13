@@ -661,11 +661,8 @@ const SmartTrader = () => {
                             : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && previousDigit === 2);
                         const targetTouched = speedBotMode ? currentDigitWins : currentDigitWins && (previousDigit === null || !previousDigitWins);
                         const liveTickAge = Date.now() / 1000 - sample.epoch;
-                        const analysis = hybridAIAnalysis.current;
-                        // Entry follows the actual contract's green winning set. The background
-                        // AI remains diagnostic; it must not veto a valid fresh green digit merely
-                        // because its separate market-regime score is conservative.
-                        // Strong-signal qualification is enforced before purchase; background layers never override the fixed Over 3 contract.
+                        // Only a fresh digit 2 can arm this fixed Over 3 entry. A separate
+                        // strong-signal gate rejects weak regime, integrity, or repetition conditions.
                         const freshLiveGreenDigit = liveTickAge >= -2 && liveTickAge <= 2;
                         if (targetTouched && currentDigitWins && freshLiveGreenDigit && !pendingProposal.current && pendingBuyId.current === 0 && !openTrade.current && portfolioClearRef.current && cooldownUntil.current <= Date.now()) {
                             // Trigger on the exact live tick that touches the user's selected digit.
