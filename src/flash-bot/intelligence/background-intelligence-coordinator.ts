@@ -3,6 +3,7 @@ import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } fr
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot, type HybridAIAnalysisOptions } from './hybrid-ai-engine';
 import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { runBackgroundAIPrediction, type BackgroundAIPredictionSnapshot } from './background-ai-prediction-engine';
+import { analyzeMarketRegime, type RegimeMetrics } from '@/services/market-regime-intelligence.service';
 
 export type BackgroundIntelligenceOptions = HybridAIAnalysisOptions & {
     strategyId: string;
@@ -16,6 +17,8 @@ export type BackgroundIntelligenceSnapshot = {
     backgroundDigitAnalysis: BackgroundDigitProcessorSnapshot;
     paritySniperAnalysis?: DiamondParitySniperSnapshot;
     aiPrediction: BackgroundAIPredictionSnapshot;
+    /** Descriptive regime telemetry only; never authorizes or blocks execution. */
+    marketRegime: RegimeMetrics;
     metrics: {
         processedSamples: number;
         discardedSamples: number;
@@ -34,8 +37,8 @@ export type BackgroundIntelligenceSnapshot = {
  * Shared, synchronous, bounded background intelligence coordinator.
  * It consumes the already-validated Deriv tick stream and never places orders,
  * changes a strategy, overrides risk controls, or blocks the execution path.
- * Proposal-specific edge is intentionally left to the owning strategy's
- * payout-aware evaluator; descriptive digit frequencies are not an edge.
+ * Regime and digit statistics are descriptive only. Proposal-specific edge is
+ * evaluated by the owning strategy against live payout and validated evidence.
  */
 export function runBackgroundIntelligence(
     samples: TickSample[],
@@ -47,12 +50,18 @@ export function runBackgroundIntelligence(
         ? runDiamondParitySniperAnalysis(samples)
         : undefined;
     const aiPrediction = runBackgroundAIPrediction(samples);
+    const marketRegime = analyzeMarketRegime(samples.map(sample => ({
+        quote: sample.quote,
+        digit: sample.digit,
+        epoch: sample.epoch,
+    })));
 
     return {
         hybridAIAnalysis,
         backgroundDigitAnalysis,
         ...(paritySniperAnalysis ? { paritySniperAnalysis } : {}),
         aiPrediction,
+        marketRegime,
         metrics: {
             processedSamples: backgroundDigitAnalysis.processedSamples,
             discardedSamples: backgroundDigitAnalysis.discardedSamples,
