@@ -6,7 +6,7 @@ const market = (overrides: Partial<MarketSnapshot> = {}): MarketSnapshot => ({
   lastDigit: 7, latestEpoch: 1000, score: 75, regime: 'FAVOURABLE',
   evidence: { 1: { validated: true } as any, 2: { validated: true } as any },
   selected: true, sampleCount: 500, historicalCount: 300, historyStatus: 'LOADED',
-  historyError: null, contractSupported: true, digitIntelligence: null, ...overrides,
+  historyError: null, contractSupported: true, contractCheckComplete: true, digitIntelligence: null, ...overrides,
 });
 
 describe('Sniper Target Analysis', () => {
