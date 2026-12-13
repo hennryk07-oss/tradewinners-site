@@ -367,7 +367,7 @@ export class DigitComboBotSession {
                 (latest.digit !== 8 && latest.digit !== 9) || ageSeconds < -2 || ageSeconds > 2 ||
                 !Number.isFinite(proposalSpotTime) || proposalSpotTime !== pending.signalEpoch ||
                 candidate.leg.contractType !== 'DIGITUNDER' || candidate.leg.barrier !== '7') {
-                this.reason = 'Hybrid Under 7 final check failed: digit 9 or its exact tick-matched Deriv quote is no longer current. No purchase was sent.';
+                this.reason = 'Hybrid Under 7 final check failed: digit 8 or 9 or its exact tick-matched Deriv quote is no longer current. No purchase was sent.';
                 this.forget(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; return;
             }
             this.reason = 'Hybrid AI digit 9 confirmation and tick-matched two-tick Under 7 proposal validated; checking account risk.';
