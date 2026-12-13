@@ -187,6 +187,14 @@ A repeated idempotency key never sends a second BUY. A confirmed broker rejectio
 The Python endpoint and UI integration are code changes only. They do not deploy the Python FastAPI service, provision a free host, configure Worker secrets, or prove a live trade. Before enabling Python execution, deploy the service on a Python-capable host with persistent SQLite storage, configure `PYTHON_RISK_ENGINE_URL` and `TRADEWINNERS_ENGINE_API_KEY` in Cloudflare and the matching engine secret, then verify Demo end-to-end. Only after Demo verification should Real be deliberately selected and tested with a minimal acceptable stake. No profitability is guaranteed.
 
 
+## Smart Trader Over 3 execution lock
+
+The authenticated Worker execution route requires an explicit strategy identity. Smart Trader requests are rejected unless the contract is exactly `DIGITOVER`, barrier `3`, duration `2`, duration unit `t`; Speed Bot retains its separate `DIGITUNDER`, barrier `8`, one-tick contract. The Worker checks the request before forwarding it, and the Python execution API repeats the same policy check before opening a Deriv execution session.
+
+Python also validates the proposal's `echo_req` against the requested contract, market, stake, currency, barrier and duration, and rejects missing/stale proposal timestamps or expired quotes before claiming and submitting a BUY. The order ledger still atomically claims idempotency and journals uncertain outcomes as UNKNOWN; no automatic second BUY is permitted.
+
+Smart Trader's 13-market scanner now uses the central per-symbol tick store and a bounded, coalescing background-analysis queue. A live Over 3 tick is eligible only after the two-tick out-of-sample evidence and favourable-regime checks pass, in addition to Deriv contract availability and tick freshness. The Smart Trader session trade-count cap has been removed; existing stake, account, daily-loss and execution-integrity checks remain. These statistics describe historical observations and do not guarantee future outcomes.
+
 ## SEVEN 7 Sniper Digit Match — local TypeScript and Deriv execution
 
 The Sniper Matches browser workflow no longer calls the FastAPI Python analysis, session-coordination, execution, or settlement endpoints. Its Cloudflare Worker proxy routes under `/api/sniper-digit-match/python-*` have been removed.
