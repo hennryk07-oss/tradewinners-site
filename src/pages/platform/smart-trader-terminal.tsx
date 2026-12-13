@@ -10,6 +10,7 @@ import {
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
     buildSmartTraderProposal,
+    isSmartTraderGreenEntryDigit,
     validateSmartTraderProposal,
     hasReachedProfitTarget,
     type SmartTraderOptions,
@@ -600,8 +601,12 @@ const SmartTrader = () => {
                     const current = latestOptions.current;
                     const digitContracts = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'];
                     if (current && digitContracts.includes(current.contractType)) {
-                        const currentDigitWins = speedBotMode ? isFreshDigitStrike({ digit, epoch: sample.epoch, previousEpoch: speedTriggerEpoch.current, nowEpoch: Date.now() / 1000 }) : isWinningDigitForContract(current.contractType, digit, current.barrier);
-                        const previousDigitWins = previousDigit !== null && isWinningDigitForContract(current.contractType, previousDigit, current.barrier);
+                        const currentDigitWins = speedBotMode
+                            ? isFreshDigitStrike({ digit, epoch: sample.epoch, previousEpoch: speedTriggerEpoch.current, nowEpoch: Date.now() / 1000 })
+                            : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && isSmartTraderGreenEntryDigit(digit);
+                        const previousDigitWins = previousDigit !== null && (speedBotMode
+                            ? false
+                            : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && isSmartTraderGreenEntryDigit(previousDigit));
                         const targetTouched = speedBotMode ? currentDigitWins : currentDigitWins && (previousDigit === null || !previousDigitWins);
                         const liveTickAge = Date.now() / 1000 - sample.epoch;
                         const analysis = hybridAIAnalysis.current;
@@ -680,7 +685,7 @@ const SmartTrader = () => {
                 if (isDigitContract) {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
-                        : isWinningDigitForContract(current.contractType, latestLiveSample.digit, current.barrier)));
+                        : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && isSmartTraderGreenEntryDigit(latestLiveSample.digit)));
                     if (!speedBotMode) {
                         const finalSniperCheck = evaluateHybridAIBackground(samples.current, {
                             connected: true,
