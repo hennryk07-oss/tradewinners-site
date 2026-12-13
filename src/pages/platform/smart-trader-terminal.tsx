@@ -292,9 +292,6 @@ const SmartTrader = () => {
                 stop(riskBlock);
                 return;
             }
-        } else if (tradeCount >= Math.max(1, Number(maxTrades) || 1)) {
-            stop('Maximum trade count reached. Automation stopped.');
-            return;
         }
         const id = ++reqId.current;
         try {
@@ -760,6 +757,7 @@ const SmartTrader = () => {
                         method: 'POST',
                         headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
                         body: JSON.stringify({
+                            strategy_id: current.contractType === 'DIGITUNDER' && String(current.barrier) === '7' ? 'hybrid-ai-under7' : 'smart-trader-over3',
                             account_id: selectedAccount.account_id,
                             symbol: current.symbol,
                             contract_type: current.contractType,
@@ -1230,7 +1228,7 @@ const SmartTrader = () => {
                     {!speedBotMode && recoveryEnabled && <label>RECOVERY LEVEL<select value={recoveryLevel} disabled={isRunning} onChange={e => setRecoveryLevel(e.target.value)}><option value='1'>Level 1 · 1 loss</option><option value='2'>Level 2 · 2 losses</option><option value='3'>Level 3 · 3 losses</option></select></label>}
                     <label>{speedBotMode ? 'TARGET PROFIT:' : 'FIXED SESSION PROFIT TARGET'} ({currency}) · {speedBotMode ? 'STOP BOT WHEN REACHED' : 'OPTIONAL'}<input type='number' min='0.01' step='0.01' disabled={isRunning} placeholder='Enter target amount' value={takeProfit} onChange={e => setTakeProfit(e.target.value)} /></label>
                     <label>STOP LOSS LIMIT ({currency})<input type='number' min='0.01' step='0.01' disabled={speedBotMode && isRunning} placeholder='Recommended safety limit' value={stopLoss} onChange={e => setStopLoss(e.target.value)} /></label>
-                    <label>{speedBotMode ? 'MAXIMUM SEQUENTIAL STRIKES' : 'MAXIMUM TRADES PER SESSION'}<input type='number' min='1' max='100' step='1' disabled={speedBotMode && isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>
+                    {speedBotMode && <label>MAXIMUM SEQUENTIAL STRIKES<input type='number' min='1' max='100' step='1' disabled={isRunning} value={maxTrades} onChange={e => setMaxTrades(e.target.value)} /></label>}
                 </div>
             </div>
             <div className='diamond-dashboard__run-controls'>

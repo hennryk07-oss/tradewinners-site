@@ -68,16 +68,72 @@ def proposal_payload(*, symbol: str, contract_type: str, stake: float,
     return payload
 
 
-async def _receive_req(ws: Any, req_id: int) -> dict[str, Any]:
-    for _ in range(10):
-        raw = await asyncio.wait_for(ws.recv(), timeout=12)
+async def _receive_req(ws: Any, req_id: int, timeout: float = 8.0) -> dict[str, Any]:
+    """Wait for one matching response within a single bounded deadline."""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            raise DerivConnectionError("Deriv response timed out; no further request was sent.")
+        raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
         message = json.loads(raw)
         if message.get("req_id") == req_id:
             if message.get("error"):
                 code = message["error"].get("code", "APIError")
                 raise DerivConnectionError(f"Deriv rejected the request ({code}).")
             return message
-    raise DerivConnectionError("Deriv did not return a matching response.")
+
+
+def validate_execution_proposal(message: dict[str, Any], *, symbol: str,
+                                 contract_type: str, stake: float, currency: str,
+                                 duration: int, duration_unit: str,
+                                 barrier: int | None, now_epoch: float | None = None) -> dict[str, Any]:
+    """Fail closed unless Deriv echoes the exact contract and returns a fresh quote."""
+    echo = message.get("echo_req")
+    quote = message.get("proposal")
+    if not isinstance(echo, dict) or not isinstance(quote, dict):
+        raise DerivConnectionError("Deriv proposal omitted its request echo or quote.")
+    expected = {
+        "contract_type": contract_type,
+        "underlying_symbol": symbol,
+        "currency": currency,
+        "duration": duration,
+        "duration_unit": duration_unit,
+        "basis": "stake",
+    }
+    for key, value in expected.items():
+        if echo.get(key) != value:
+            raise DerivConnectionError(f"Deriv proposal echo did not match the required {key}.")
+    echoed_amount = echo.get("amount")
+    if isinstance(echoed_amount, bool) or not isinstance(echoed_amount, (int, float)) or not math.isclose(float(echoed_amount), float(stake), rel_tol=0, abs_tol=1e-8):
+        raise DerivConnectionError("Deriv proposal echo did not match the requested stake.")
+    if barrier is not None:
+        try:
+            if int(echo.get("barrier")) != barrier:
+                raise DerivConnectionError("Deriv proposal echo did not match the locked barrier.")
+        except (TypeError, ValueError):
+            raise DerivConnectionError("Deriv proposal omitted the locked barrier.") from None
+    proposal_id = quote.get("id")
+    ask_price = quote.get("ask_price")
+    payout = quote.get("payout")
+    if not isinstance(proposal_id, (str, int)) or not str(proposal_id):
+        raise DerivConnectionError("Deriv did not return a valid fresh proposal ID.")
+    if isinstance(ask_price, bool) or not isinstance(ask_price, (int, float)) or not math.isfinite(float(ask_price)):
+        raise DerivConnectionError("Deriv returned an invalid proposal price.")
+    if not math.isclose(float(ask_price), float(stake), rel_tol=0, abs_tol=1e-8):
+        raise DerivConnectionError("Deriv proposal price did not match the requested stake.")
+    if isinstance(payout, bool) or not isinstance(payout, (int, float)) or not math.isfinite(float(payout)) or float(payout) <= float(ask_price):
+        raise DerivConnectionError("Deriv returned an invalid proposal payout.")
+    now = time.time() if now_epoch is None else now_epoch
+    spot_time = quote.get("spot_time")
+    if isinstance(spot_time, bool) or not isinstance(spot_time, (int, float)) or not math.isfinite(float(spot_time)):
+        raise DerivConnectionError("Deriv proposal omitted a valid market timestamp.")
+    if float(spot_time) > now + 2 or now - float(spot_time) > 5:
+        raise DerivConnectionError("Deriv proposal quote is stale.")
+    valid_to = quote.get("valid_to")
+    if valid_to is not None and (not isinstance(valid_to, (int, float)) or float(valid_to) <= now):
+        raise DerivConnectionError("Deriv proposal has expired.")
+    return quote
 
 
 async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: str,
@@ -350,9 +406,10 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
     """
     if account_type not in {"demo", "real"}:
         raise DerivConnectionError("Account type must be demo or real.")
+    execution_started = time.perf_counter()
     headers = {"Authorization": f"Bearer {access_token}", "Deriv-App-ID": app_id,
                "Accept": "application/json"}
-    timeout = httpx.Timeout(12.0, connect=6.0)
+    timeout = httpx.Timeout(10.0, connect=5.0)
     try:
         async with httpx.AsyncClient(base_url="https://api.derivws.com", headers=headers,
                                      timeout=timeout, follow_redirects=False) as client:
@@ -386,19 +443,21 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
             balance = float(balance_data.get("balance", 0))
             if not math.isfinite(balance) or balance <= 0:
                 raise DerivConnectionError("The selected account has no available balance.")
+            proposal_started = time.perf_counter()
             await ws.send(json.dumps(proposal_payload(
                 symbol=symbol, contract_type=contract_type, stake=stake,
                 currency=currency, duration=duration, duration_unit=duration_unit, barrier=barrier,
             )))
             proposal_message = await _receive_req(ws, 2)
-            quote = proposal_message.get("proposal", {})
-            proposal_id = quote.get("id")
-            ask_price = quote.get("ask_price")
-            if not isinstance(proposal_id, (str, int)) or not str(proposal_id):
-                raise DerivConnectionError("Deriv did not return a valid fresh proposal.")
-            if not isinstance(ask_price, (int, float)) or isinstance(ask_price, bool) or not math.isfinite(float(ask_price)):
-                raise DerivConnectionError("Deriv returned an invalid proposal price.")
-            if float(ask_price) > balance:
+            proposal_latency_ms = round((time.perf_counter() - proposal_started) * 1000, 2)
+            quote = validate_execution_proposal(
+                proposal_message, symbol=symbol, contract_type=contract_type,
+                stake=stake, currency=currency, duration=duration,
+                duration_unit=duration_unit, barrier=barrier,
+            )
+            proposal_id = quote["id"]
+            ask_price = float(quote["ask_price"])
+            if ask_price > balance:
                 raise DerivConnectionError("The fresh proposal price exceeds the selected account balance.")
             snapshot = {"account_id": account_id, "account_type": account_type,
                         "currency": currency, "balance": balance,
@@ -413,15 +472,22 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
                         "message": "This idempotency key already has a journaled order; no second BUY was sent."}
             order_id = claim["order_id"]
             try:
+                buy_started = time.perf_counter()
                 await ws.send(json.dumps({"buy": str(proposal_id), "price": float(ask_price), "req_id": 3}))
                 buy_message = await _receive_req(ws, 3)
                 buy = buy_message.get("buy", {})
                 contract_id = buy.get("contract_id")
                 if not contract_id:
                     raise asyncio.TimeoutError("Deriv returned no contract identifier.")
+                buy_latency_ms = round((time.perf_counter() - buy_started) * 1000, 2)
                 saved = on_open(order_id, str(contract_id))
                 return {
                     "order_submitted": True, "order": saved,
+                    "latency_ms": {
+                        "proposal": proposal_latency_ms,
+                        "buy_confirmation": buy_latency_ms,
+                        "total": round((time.perf_counter() - execution_started) * 1000, 2),
+                    },
                     "account_id": account_id, "account_type": account_type,
                     "contract_id": str(contract_id), "transaction_id": buy.get("transaction_id"),
                     "buy_price": buy.get("buy_price"), "payout": buy.get("payout"),
@@ -435,10 +501,12 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
                     return {"order_submitted": False, "order": saved, "message": reason}
                 saved = on_failure(order_id, "UNKNOWN", reason)
                 return {"order_submitted": False, "order": saved,
+                        "latency_ms": {"proposal": proposal_latency_ms, "total": round((time.perf_counter() - execution_started) * 1000, 2)},
                         "message": "BUY outcome is unknown. The order will not be retried automatically; reconcile with Deriv."}
             except (asyncio.TimeoutError, websockets.WebSocketException, OSError) as exc:
                 saved = on_failure(order_id, "UNKNOWN", type(exc).__name__)
                 return {"order_submitted": False, "order": saved,
+                        "latency_ms": {"proposal": proposal_latency_ms, "total": round((time.perf_counter() - execution_started) * 1000, 2)},
                         "message": "BUY outcome is unknown. The order will not be retried automatically; reconcile with Deriv."}
     except DerivConnectionError:
         raise

@@ -1,7 +1,7 @@
 import asyncio
 import secrets
 from fastapi import Depends, FastAPI, Header, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from .order_ledger import OrderIntent, OrderLedger, IdempotencyConflict
@@ -444,9 +444,29 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+DERIV_EXECUTION_LOCKS: dict[str, asyncio.Lock] = {}
+
+
 class DerivExecutionRequest(DerivDemoRequest):
+    # Independent Python-side strategy lock: invalid contracts never reach proposal or BUY.
+    strategy_id: Literal["smart-trader-over3", "hybrid-ai-under7"]
+    contract_type: Literal["DIGITOVER", "DIGITUNDER"]
+    duration: Literal[2]
+    duration_unit: Literal["t"]
+    barrier: Literal[3, 7]
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+
+    @model_validator(mode="after")
+    def validate_strategy_contract(self):
+        expected = {
+            "smart-trader-over3": ("DIGITOVER", 3, 2, "t"),
+            "hybrid-ai-under7": ("DIGITUNDER", 7, 2, "t"),
+        }[self.strategy_id]
+        actual = (self.contract_type, self.barrier, self.duration, self.duration_unit)
+        if actual != expected:
+            raise ValueError("The selected bot strategy does not match its locked Deriv contract.")
+        return self
 
 
 @app.post("/v1/deriv/{account_type}/execute", dependencies=[Depends(require_api_key)])
@@ -498,20 +518,25 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
             return order_ledger.record_rejected(order_id, reason)
         return order_ledger.record_unknown(order_id, reason)
 
-    try:
-        return await execute_deriv_order(
-            access_token=request.access_token.get_secret_value(),
-            account_id=request.account_id, app_id=settings.deriv_app_id,
-            account_type=account_type, symbol=request.symbol,
-            contract_type=request.contract_type, stake=request.stake,
-            duration=request.duration, duration_unit=request.duration_unit,
-            barrier=request.barrier, before_buy=before_buy,
-            on_open=on_open, on_failure=on_failure,
-        )
-    except (ValueError, IdempotencyConflict) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except DerivConnectionError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    # Serialize proposal/BUY submission per selected account. This prevents
+    # overlapping purchases without imposing a daily or open-position trade cap.
+    lock_key = account_type + ":" + request.account_id
+    execution_lock = DERIV_EXECUTION_LOCKS.setdefault(lock_key, asyncio.Lock())
+    async with execution_lock:
+        try:
+            return await execute_deriv_order(
+                access_token=request.access_token.get_secret_value(),
+                account_id=request.account_id, app_id=settings.deriv_app_id,
+                account_type=account_type, symbol=request.symbol,
+                contract_type=request.contract_type, stake=request.stake,
+                duration=request.duration, duration_unit=request.duration_unit,
+                barrier=request.barrier, before_buy=before_buy,
+                on_open=on_open, on_failure=on_failure,
+            )
+        except (ValueError, IdempotencyConflict) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except DerivConnectionError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 SPEED_BURST_LOCKS: dict[str, asyncio.Lock] = {}
