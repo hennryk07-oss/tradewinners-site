@@ -5,11 +5,15 @@ const tick = (digit: number, epoch = 1000) => ({ digit, epoch, quote: 123.45 });
 describe('Telegram strategy adapters', () => {
   const safe = { hasOpenContract: false };
 
-  test('Hybrid AI only signals Under 7 after a fresh digit 9', () => {
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(9), 1000, safe)).toMatchObject({
-      status: 'signal', contractType: 'DIGITUNDER', barrier: 7, triggerDigit: 9,
-    });
-    expect(evaluateTelegramStrategy('hybrid-ai', tick(8), 1000, safe).status).toBe('wait');
+  test('Hybrid AI signals two-tick Under 7 after a fresh digit 8 or 9', () => {
+    for (const digit of [8, 9]) {
+      expect(evaluateTelegramStrategy('hybrid-ai', tick(digit), 1000, safe)).toMatchObject({
+        status: 'signal', contractType: 'DIGITUNDER', barrier: 7, duration: 2, triggerDigit: digit,
+      });
+    }
+    for (const digit of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      expect(evaluateTelegramStrategy('hybrid-ai', tick(digit), 1000, safe).status).toBe('wait');
+    }
   });
 
   test('Flash AI only signals Over 2 after digit 1 or 0', () => {
