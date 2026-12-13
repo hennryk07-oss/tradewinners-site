@@ -6,6 +6,12 @@ on:
       - '.github/workflows/build-android-apks.yml'
   workflow_dispatch:
   push:
+    branches:
+      - main
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android-apks.yml'
+  push:
     tags:
       - "android-v*"
 permissions:
@@ -57,6 +63,15 @@ jobs:
           path: release-apks/*
           if-no-files-found: error
           retention-days: 30
+      - name: Publish APK release for main builds
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v1.0.0
+          target_commitish: main
+          name: SEVEN 7 Android v1.0.0
+          make_latest: true
+          files: release-apks/*
       - name: Publish APK release for tagged builds
         if: startsWith(github.ref, 'refs/tags/android-v')
         uses: softprops/action-gh-release@v2
