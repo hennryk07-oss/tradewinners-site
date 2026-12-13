@@ -86,7 +86,7 @@ const SmartTrader = () => {
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
-    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1));
+    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY.filter(item => !item.symbol.startsWith('1HZ')), 3, 1));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
     const buyRequestStartedAt = useRef(0);
@@ -656,10 +656,10 @@ const SmartTrader = () => {
                     if (current && digitContracts.includes(current.contractType)) {
                         const currentDigitWins = speedBotMode
                             ? isFreshDigitStrike({ digit, epoch: sample.epoch, previousEpoch: speedTriggerEpoch.current, nowEpoch: Date.now() / 1000 })
-                            : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && isSmartTraderGreenEntryDigit(digit);
+                            : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && digit === 2;
                         const previousDigitWins = previousDigit !== null && (speedBotMode
                             ? isWinningDigitForContract(current.contractType, previousDigit, current.barrier)
-                            : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && isSmartTraderGreenEntryDigit(previousDigit));
+                            : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && previousDigit === 2);
                         const targetTouched = speedBotMode ? currentDigitWins : currentDigitWins && (previousDigit === null || !previousDigitWins);
                         const liveTickAge = Date.now() / 1000 - sample.epoch;
                         const analysis = hybridAIAnalysis.current;
@@ -673,17 +673,17 @@ const SmartTrader = () => {
                             // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
                             if (speedBotMode) { speedTriggerEpoch.current = sample.epoch; setSpeedAiVisible(false); }
-                            const message = speedBotMode ? 'SPEED BOT digit 9 trigger · requesting UNDER 8 one-tick proposal' : `Winning digit ${digit} touched by live cursor · requesting immediate Deriv proposal`;
+                            const message = speedBotMode ? 'SPEED BOT digit 9 trigger · requesting UNDER 8 one-tick proposal' : `Smart Trader entry digit 2 confirmed · requesting two-tick Over 3 Deriv proposal`;
                             setSniperStatus(message);
                             setSignal(message);
                             log(message);
                             requestProposalRef.current();
                         } else if (!pendingProposal.current && !openTrade.current && !currentDigitWins) {
-                            const message = `Live cursor ${digit} landed on a BLACK / losing digit for ${current.contractType}; ignored. Waiting for a green winning digit.`;
+                            const message = `Live cursor ${digit} is not the Smart Trader entry digit 2; ignored. Waiting for a fresh qualifying tick.`;
                             setSniperStatus(message);
                             setSignal(message);
                         } else if (!pendingProposal.current && !openTrade.current) {
-                            setSniperStatus(`Live cursor ${digit} is in the GREEN winning set · waiting for a fresh entry transition · ${current.duration} ${current.durationUnit === 't' ? 'ticks' : current.durationUnit}`);
+                            setSniperStatus(`Live cursor ${digit} confirmed · waiting for a fresh entry transition · ${current.duration} ${current.durationUnit === 't' ? 'ticks' : current.durationUnit}`);
                         }
                     } else {
                         requestProposalRef.current();
@@ -723,8 +723,8 @@ const SmartTrader = () => {
                         latestDigit: latestLiveSample?.digit ?? null,
                         latestEpoch: latestLiveSample?.epoch ?? null,
                         requestedAt: sniperProposalRequestedAt.current,
-                        contractType: current.contractType as 'DIGITOVER' | 'DIGITUNDER',
-                        barrier: Number(current.barrier) as 3 | 4,
+                        contractType: current.contractType as 'DIGITOVER',
+                        barrier: Number(current.barrier) as 3,
                     });
                     if (!timingDecision.accepted) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
@@ -741,7 +741,7 @@ const SmartTrader = () => {
                 if (isDigitContract) {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
-                        : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && isSmartTraderGreenEntryDigit(latestLiveSample.digit)));
+                        : current.contractType === 'DIGITOVER' && Number(current.barrier) === 3 && latestLiveSample.digit === 2));
                     if (!speedBotMode) {
                         const finalSniperCheck = evaluateHybridAIBackground(samples.current, {
                             connected: true,
@@ -1186,7 +1186,7 @@ const SmartTrader = () => {
             contractType: 'DIGITOVER',
             currency,
             stake: amount,
-            duration: 1,
+            duration: 2,
             durationUnit: 't',
             barrier: '3',
         };
