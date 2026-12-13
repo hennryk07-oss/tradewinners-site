@@ -84,6 +84,7 @@ const SmartTrader = () => {
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
     const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
+    const scannerStatusSignature = useRef('');
     const [scannerMarkets, setScannerMarkets] = useState<MarketSnapshot[]>([]);
     const integrityGuard = useRef(new TradeIntegrityGuard());
     const running = useRef(false);
@@ -327,9 +328,13 @@ const SmartTrader = () => {
         if (speedBotMode) return;
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
+            const statusSignature = update.markets.map(item => item.symbol + ':' + item.connection + ':' + String(item.contractSupported)).join('|');
+            if (statusSignature !== scannerStatusSignature.current) {
+                scannerStatusSignature.current = statusSignature;
+                setScannerMarkets(update.markets);
+            }
             const opportunity = update.opportunity;
             if (!opportunity || !running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
-            setScannerMarkets(update.markets);
             const current = latestOptions.current;
             if (!current) return;
             const marketSamples = scanner.getSamples(opportunity.symbol);
@@ -1068,6 +1073,7 @@ const SmartTrader = () => {
             setSpeedAiVisible(true);
             setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…');
         } else {
+            scannerStatusSignature.current = '';
             setScannerMarkets(volatilityScanner.current.snapshot());
             volatilityScanner.current.start(send);
             if (!volatilityScanner.current.isActive) {
