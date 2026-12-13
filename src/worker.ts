@@ -542,6 +542,11 @@ async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Re
 }
 
 async function tradingApi(request: Request, env: Env, url: URL): Promise<Response | null> {
+ if (url.pathname !== '/api/trading/health') {
+  const member = await getSeven7MemberId(request,env);
+  if (!member) return json({ error: 'Sign in to your SEVEN 7 member account to use trading services.' },401);
+ }
+
  if (!url.pathname.startsWith('/api/trading/')) return null;
  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': url.origin, 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
  const origin = request.headers.get('Origin');
@@ -555,6 +560,10 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
    const botAccountId = request.method === 'GET' ? url.searchParams.get('account_id') : botBody?.account_id;
    if (!validAccountId(botAccountId)) return json({ error: 'A valid Deriv account_id is required.' }, 400);
    if (request.method === 'POST' && !origin) return json({ error: 'Origin header is required.' }, 403);
+   const member = await getSeven7MemberId(request,env);
+   if (!member) return json({ error: 'Sign in to SEVEN 7 before starting a bot.' },401);
+   const paid = await env.TRADING_DB.prepare("SELECT 1 AS ok FROM seven7_bot_entitlements WHERE customer_id=? AND bot_key='smart-trader' AND revoked_at IS NULL").bind(member.id).first<{ok:number}>();
+   if (member.role !== 'admin' && !paid && !await hasSmartTraderAccess(request,env,false)) return json({ error: 'Smart Trader access requires a verified purchase.' },403);
    const verified = await verifyDerivAccount(request, botAccountId);
    if (!verified) return json({ error: 'Deriv account authorization failed.' }, 401);
    if (verified.account_type !== 'demo') return json({ error: 'The background bot controller is restricted to demo accounts.' }, 403);
@@ -676,6 +685,29 @@ async function tradingApi(request: Request, env: Env, url: URL): Promise<Respons
 }
 
 
+async function guardSeven7Workspace(request: Request, env: Env, url: URL): Promise<Response | null> {
+ const path=url.pathname;
+ const bot = path==='/smart-trader' ? (url.searchParams.get('bot')==='hybrid'?'hybrid-ai':'smart-trader')
+  : path==='/even-odd'?'flash-ai'
+  : path==='/robot-bot'||path==='/speed-bot'?'speed-bot'
+  : path==='/classic-bot'?'classic-bot'
+  : path==='/spin-bot'?'spin-bot'
+  : path==='/diamond-even'?'hybrid-ai'
+  : path==='/only-up-only-down-robot'?'ai-bot'
+  : path==='/sniper-digit-match'?'speed-bot'
+  : null;
+ if(!bot) return null;
+ const member=await getSeven7MemberId(request,env);
+ if(!member) return Response.redirect(url.origin+'/member?next='+encodeURIComponent(path+url.search),302);
+ if(member.role==='admin') return null;
+ const paidBot=bot==='smart-trader'||bot==='ai-bot';
+ if(!paidBot) return null;
+ const entitlement=await env.TRADING_DB.prepare('SELECT 1 AS ok FROM seven7_bot_entitlements WHERE customer_id=? AND bot_key=? AND revoked_at IS NULL').bind(member.id,bot).first<{ok:number}>();
+ const legacy=bot==='smart-trader'&&await hasSmartTraderAccess(request,env,false);
+ if(!entitlement&&!legacy) return Response.redirect(url.origin+'/member?locked='+encodeURIComponent(bot),302);
+ return null;
+}
+
 async function seven7PromotionApi(request: Request, env: Env, url: URL): Promise<Response | null> {
  if (url.pathname !== '/api/seven7/promotion') return null;
  if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
@@ -743,6 +775,8 @@ export default {
   if (vipAccessResponse) return vipAccessResponse;
   const vipWorkspaceGuard = await guardVipWorkspace(request, env, url);
   if (vipWorkspaceGuard) return vipWorkspaceGuard;
+  const workspaceGuard = await guardSeven7Workspace(request,env,url);
+  if (workspaceGuard) return workspaceGuard;
   const promotionResponse = await seven7PromotionApi(request, env, url);
   if (promotionResponse) return promotionResponse;
   const customerAccessResponse = await smartTraderCustomerAccessApi(request, env, url, hasDiamondOwnerAccess(request, env));
