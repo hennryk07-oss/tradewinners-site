@@ -1,5 +1,6 @@
 import {
     analyzeDigitCandidates,
+    isSmartTraderGreenEntryDigit,
     analyzeSmartTrader,
     buildSmartTraderProposal,
     hasReachedProfitTarget,
@@ -9,6 +10,13 @@ import {
 } from './smart-trader-engine';
 
 describe('Smart Trader contract guards', () => {
+    it('allows only green Over 3 entry digits 4–9 and ignores black digits 0–3', () => {
+        for (const digit of [4, 5, 6, 7, 8, 9]) expect(isSmartTraderGreenEntryDigit(digit)).toBe(true);
+        for (const digit of [0, 1, 2, 3]) expect(isSmartTraderGreenEntryDigit(digit)).toBe(false);
+        expect(isSmartTraderGreenEntryDigit(-1)).toBe(false);
+        expect(isSmartTraderGreenEntryDigit(10)).toBe(false);
+        expect(isSmartTraderGreenEntryDigit(4.5)).toBe(false);
+    });
     it('stops only when net session profit reaches the configured fixed-currency target', () => {
         expect(hasReachedProfitTarget(0.99, 1)).toBe(false);
         expect(hasReachedProfitTarget(1, 1)).toBe(true);
