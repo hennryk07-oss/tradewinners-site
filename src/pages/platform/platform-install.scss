@@ -47,3 +47,14 @@
 @media(max-width:760px) { .tw-bot-card { padding:13px 12px 14px; } .tw-bot-emblem { height:126px;margin:16px 0 14px; } .tw-bot-emblem>span { width:60px;height:60px;font-size:31px; } .tw-vip-modal { padding:24px 20px; } }
 
 .tw-bot-access-note { display:block;margin-top:9px;color:#8793a4;font-size:8px;font-weight:800;letter-spacing:.025em; }
+
+
+/* Android APK downloads */
+.s7-android-suite{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:0 0 22px;padding:22px 24px;border:1px solid #8b9cff55;border-radius:18px;background:linear-gradient(110deg,#18294a,#22204a 62%,#142c3a);box-shadow:0 14px 34px #060b1d55}
+.s7-android-suite>div>span{font-size:9px;font-weight:900;letter-spacing:.16em;color:#8de7c4}
+.s7-android-suite h3{margin:7px 0 5px;color:#f5f7ff;font-size:20px}
+.s7-android-suite p{margin:0;color:#bac8e4;font-size:12px;line-height:1.55}
+.s7-android-suite__download{display:inline-flex;align-items:center;justify-content:center;gap:14px;flex-shrink:0;padding:13px 17px;border-radius:10px;background:linear-gradient(110deg,#75e8c2,#9cb7ff);color:#101a34;text-decoration:none;font-size:12px;font-weight:900}
+.s7-access-options a.s7-access-option{color:inherit;text-decoration:none}
+.s7-access-options a.s7-access-option:focus-visible,.s7-android-suite__download:focus-visible{outline:3px solid #8de7c4;outline-offset:3px}
+@media(max-width:620px){.s7-android-suite{align-items:flex-start;flex-direction:column}.s7-android-suite__download{width:100%;box-sizing:border-box}}
