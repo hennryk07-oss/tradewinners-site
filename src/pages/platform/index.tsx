@@ -172,7 +172,7 @@ const Platform = () => {
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark">7</span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
    <button className="s7-menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><span aria-hidden="true">🛖</span></button>
-   <nav className={'s7-nav '+(menuOpen?'is-open':'')} aria-label="Main navigation"><a href="#home" onClick={()=>setMenuOpen(false)}>Home</a><a href="#bots" onClick={()=>setMenuOpen(false)}>Trading bots</a><a href="#christmas" onClick={()=>setMenuOpen(false)}>Christmas offers</a><a href="#support" onClick={()=>setMenuOpen(false)}>Support</a><Link to="/funds" onClick={()=>setMenuOpen(false)}>Funds history</Link>{isAdmin?<Link to="/smart-trader-admin" onClick={()=>setMenuOpen(false)}>Admin centre</Link>:<button type="button" className="s7-nav-owner" onClick={()=>{setOwnerLoginError('');setOwnerLoginOpen(true);setMenuOpen(false);}}>Owner sign in</button>}</nav>
+   <nav className={'s7-nav '+(menuOpen?'is-open':'')} aria-label="Main navigation"><a href="#home" onClick={()=>setMenuOpen(false)}>Home</a><a href="#bots" onClick={()=>setMenuOpen(false)}>Trading bots</a><a href="#christmas" onClick={()=>setMenuOpen(false)}>Christmas offers</a><a href="#support" onClick={()=>setMenuOpen(false)}>Support</a><Link to="/funds" className="s7-wallet-nav-link" onClick={()=>setMenuOpen(false)}>SEVEN 7 Wallet</Link>{isAdmin?<Link to="/smart-trader-admin" onClick={()=>setMenuOpen(false)}>Admin centre</Link>:<button type="button" className="s7-nav-owner" onClick={()=>{setOwnerLoginError('');setOwnerLoginOpen(true);setMenuOpen(false);}}>Owner sign in</button>}</nav>
    <a className="s7-header-cta" href="#bots">Explore bots <span>↗</span></a>
   </header>
 
@@ -184,6 +184,12 @@ const Platform = () => {
   </section>
 
   <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Seven dedicated workspaces</b><small>Each with its own dashboard</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
+
+  <section className="s7-wallet-entry" aria-label="SEVEN 7 personal Deriv wallet">
+   <div className="s7-wallet-entry__visual" aria-hidden="true"><span>▣</span><i>✦</i></div>
+   <div className="s7-wallet-entry__copy"><p className="s7-eyebrow">YOUR PERSONAL ACCOUNT CENTRE</p><h2>SEVEN 7 <em>Wallet</em></h2><p>Connect your personal Deriv account, view your live balance, open positions and recent account statement — all from your SEVEN 7 dashboard.</p><div className="s7-wallet-entry__meta"><span>✓ Personal Deriv account</span><span>✓ Secure account connection</span><span>✓ Live balance refresh</span></div></div>
+   <Link to="/funds" className="s7-wallet-entry__button">Open SEVEN 7 Wallet <b>↗</b></Link>
+  </section>
 
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>

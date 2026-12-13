@@ -989,3 +989,15 @@
  .s7-home .s7-access-option-icon{width:48px;height:48px}
 }
 @media(prefers-reduced-motion:reduce){.s7-home .s7-bot-card{transition:none}}
+
+
+/* Personal Deriv wallet entry on the homepage */
+.s7-wallet-nav-link{color:#078f79!important}
+.s7-wallet-entry{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:112px minmax(0,1fr) auto;align-items:center;gap:25px;margin:34px clamp(20px,7vw,110px) 8px;padding:28px 32px;border:1px solid #cdeee3;border-radius:22px;background:radial-gradient(ellipse at 8% 50%,#d9fff0 0%,transparent 45%),linear-gradient(115deg,#f8fffc,#f4f6ff);box-shadow:0 18px 45px #143b3010}
+.s7-wallet-entry__visual{position:relative;width:94px;height:94px;display:grid;place-items:center;border-radius:27px;background:linear-gradient(145deg,#16c99c,#087d83);color:#fff;box-shadow:0 15px 32px #0da98935}
+.s7-wallet-entry__visual span{font-size:48px;font-weight:900}.s7-wallet-entry__visual i{position:absolute;top:10px;right:13px;color:#ffe5a5;font-size:19px;font-style:normal}
+.s7-wallet-entry__copy .s7-eyebrow{margin:0 0 8px}.s7-wallet-entry__copy h2{margin:0;color:#142e47;font:900 clamp(25px,3vw,36px)/1.08 Manrope;letter-spacing:-.055em}.s7-wallet-entry__copy h2 em{color:#0ba989;font-style:normal}.s7-wallet-entry__copy>p:not(.s7-eyebrow){max-width:660px;margin:10px 0;color:#718197;font-size:11px;line-height:1.75}
+.s7-wallet-entry__meta{display:flex;flex-wrap:wrap;gap:8px 17px;margin-top:12px}.s7-wallet-entry__meta span{color:#16836e;font-size:9px;font-weight:800}
+.s7-wallet-entry__button{display:inline-flex;align-items:center;justify-content:center;gap:20px;min-height:48px;padding:0 18px;border-radius:11px;background:linear-gradient(110deg,#12b98f,#087f83);color:#fff!important;font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 10px 22px #12a87930}.s7-wallet-entry__button b{font-size:17px}
+@media(max-width:760px){.s7-wallet-entry{grid-template-columns:68px minmax(0,1fr);gap:15px;margin:22px 16px 8px;padding:20px}.s7-wallet-entry__visual{width:64px;height:64px;border-radius:19px}.s7-wallet-entry__visual span{font-size:34px}.s7-wallet-entry__visual i{top:5px;right:8px;font-size:13px}.s7-wallet-entry__button{grid-column:1/-1;width:100%;box-sizing:border-box}.s7-wallet-entry__meta{gap:7px 12px}}
+@media(max-width:430px){.s7-wallet-entry{margin-left:12px;margin-right:12px;padding:16px}.s7-wallet-entry__copy>p:not(.s7-eyebrow){font-size:10px}}
