@@ -420,3 +420,38 @@ def test_risk_context_counts_open_exposure_from_positions_opened_before_today(tm
     assert context["trades_today"] == 0
     assert context["open_trades"] == 1
     assert context["open_exposure"] == pytest.approx(1.25)
+
+
+
+def test_rejected_submission_does_not_consume_daily_trade_allowance(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    rejected, _ = ledger.prepare(intent(idempotency_key="rejected-order-0001"))
+    assert ledger.claim_submission(rejected["order_id"])
+    ledger.record_rejected(rejected["order_id"], "Deriv rejected the proposal")
+
+    context = ledger.risk_context("VRTC123456")
+    assert context["trades_today"] == 0
+    assert context["open_trades"] == 0
+    assert context["open_exposure"] == 0
+
+
+def test_broker_risk_context_excludes_rejected_local_submissions(tmp_path):
+    ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
+    rejected, _ = ledger.prepare(intent(idempotency_key="rejected-broker-0001"))
+    assert ledger.claim_submission(rejected["order_id"])
+    ledger.record_rejected(rejected["order_id"], "Deriv rejected the proposal")
+
+    now = datetime.now(timezone.utc)
+    now_epoch = int(now.timestamp())
+    day_start_epoch = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    ledger.import_broker_reconciliation({
+        "account_id": "VRTC123456", "account_type": "demo",
+        "date_from": day_start_epoch, "date_to": now_epoch + 300,
+        "fetched_at": now_epoch, "profit_table_complete": True,
+        "open_contracts": [], "closed_trades": [],
+    })
+
+    context = ledger.broker_risk_context("VRTC123456", account_type="demo", as_of=now)
+    assert context["eligible"] is True
+    assert context["trades_today"] == 0
+    assert context["open_trades"] == 0
