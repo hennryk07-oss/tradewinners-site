@@ -301,15 +301,6 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
       await env.TRADING_DB.prepare('INSERT INTO trading_accounts (account_id,account_type,currency,member_id) VALUES (?,?,?,?) ON CONFLICT(account_id) DO UPDATE SET member_id=excluded.member_id,account_type=excluded.account_type,currency=excluded.currency').bind(accountId,verified.account_type,verified.currency,member.id).run();
       return json({ ok: true, account_type: verified.account_type, linked: true });
     }
-    const resetMember=url.pathname.match(/^\/api\/seven7\/admin\/members\/([0-9a-f-]{36})\/send-password-reset$/i);
-    if(resetMember&&post){
-      if(member.role!=='admin')return json({error:'Administrator access required.'},403);
-      const target=await env.TRADING_DB.prepare("SELECT id,email,phone,gender,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE id=? AND role='member'").bind(resetMember[1]).first<Member>();
-      if(!target||!target.email_verified)return json({error:'Verified member account not found.'},404);
-      await issueOtp(env,target,'reset_password');
-      await env.TRADING_DB.prepare('DELETE FROM seven7_sessions WHERE member_id=?').bind(target.id).run();
-      return json({ok:true,message:'Password-reset code emailed. Administrators cannot view or set member passwords.'});
-    }
     if (url.pathname === '/api/seven7/admin/members' && method === 'GET') {
       if (member.role !== 'admin') return json({ error: 'Administrator access required.' },403);
       const result = await env.TRADING_DB.prepare(`SELECT m.id,m.email,m.full_name,m.phone,m.gender,m.email_verified,m.membership_status,m.created_at,m.last_seen_at,
