@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "rsbuild dev --port 4003",
     "build": "rsbuild build",
-    "test": "jest",
+    "test": "jest && node --test telegram-standalone/classic-bot-engine.test.mjs",
     "type-check": "tsc --noEmit",
     "generate:brand-css": "node scripts/generate-brand-css.js",
     "prebuild": "node scripts/generate-brand-css.js"
