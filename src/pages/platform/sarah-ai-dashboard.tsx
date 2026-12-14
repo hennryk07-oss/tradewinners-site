@@ -40,9 +40,8 @@ export default function SarahAIDashboard(){
  const [balance,setBalance]=useState<number|null>(null),[currency,setCurrency]=useState('USD');
  const [portfolioClear,setPortfolioClear]=useState(false),[stake,setStake]=useState('1.00'),[duration,setDuration]=useState('30');
  const [openTrade,setOpenTrade]=useState<OpenTrade|null>(null);
- const [signals,setSignals]=useState<Record<string,Signal>>({});
  const [aiBusy,setAiBusy]=useState(false),[aiStatus,setAiStatus]=useState('WAITING FOR DERIV DATA');
- const [aiVisible,setAiVisible]=useState(false),[selectedSignal,setSelectedSignal]=useState<Signal|null>(null);
+ const [selectedSignal,setSelectedSignal]=useState<Signal|null>(null);
  const [scanPulse,setScanPulse]=useState(0);
  const [message,setMessage]=useState('Connect your Deriv account to load live prices and trade.');
  const [toast,setToast]=useState('');
@@ -148,9 +147,6 @@ export default function SarahAIDashboard(){
  const price=ticks[symbol]?.quote??current?.close;
  const fresh=!!feedTimes.current[symbol]&&Date.now()-feedTimes.current[symbol]<30000;
  useEffect(()=>{
-  const next:Record<string,Signal>={};
-  Object.entries(candles).forEach(([m,rows])=>{const closed=rows.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000));const found=patterns(closed.slice(-3))[0];if(found)next[m]={...found,market:m};});
-  setSignals(next);
   setScanPulse(v=>v+1);
   if(connected){const liveMarkets=Object.keys(candles).filter(m=>feedTimes.current[m]&&Date.now()-feedTimes.current[m]<30000).length;setAiStatus(liveMarkets?`FETCHING LIVE DERIV DATA · ${liveMarkets}/${Object.keys(MARKETS).length} MARKETS`:'WAITING FOR LIVE DERIV CANDLES');}
  },[candles,connected]);
@@ -201,7 +197,6 @@ export default function SarahAIDashboard(){
   setTimeout(()=>{setAiBusy(false);if(!candidates.length){setSelectedSignal(null);setAiStatus('LIVE SCAN ACTIVE · WAITING FOR A CONFIRMED SETUP');setMessage('Sarah checked the latest completed Deriv candles. No trade was placed. Live scanning continues.');return;}
    const best=candidates[0];setSelectedSignal(best);setSymbol(best.market||symbol);setAiStatus('SIGNAL READY · '+best.dir+' · '+best.score+'/100');setMessage('Sarah found '+best.name+'. Review the signal, then press EXECUTE AI SIGNAL. No order has been placed.');},0);
  };
- const ranked=Object.entries(signals).sort((a,b)=>b[1].score-a[1].score).slice(0,5);
  return <main className="s7s">
  <header className="s7s-head"><div className="s7s-logo">7</div><div className="s7s-brand"><b>SEVEN 7</b><span>SARAH AI DASHBOARD</span></div><span className="s7s-sim" style={{color:connected?'#047857':'#b45309',borderColor:connected?'#059669':'#d9770666'}}>{connected?'● DERIV LIVE':'● DERIV NOT CONNECTED'}</span><div className="s7s-balance"><small>{account?.account_type.toUpperCase()||accountMode.toUpperCase()} ACCOUNT BALANCE</small><b>{balance===null?'—':money(balance)+' '+currency}</b></div></header>
  <div className="s7s-wrap">
