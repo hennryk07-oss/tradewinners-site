@@ -332,15 +332,6 @@ const FundsDashboard = () => {
                 ) : <p className='seven-funds__empty'>No open positions were returned for this account.</p>}
             </section>
 
-            <section className='seven-funds__transactions'>
-                <div className='seven-funds__section-title'><div><span>ACCOUNT STATEMENT</span><h2>Recent transactions and trades</h2></div><small>Latest 25 records · Deriv statement</small></div>
-                {transactions.length ? (
-                    <div className='seven-funds__table-wrap'><table><thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Amount</th><th>Balance</th></tr></thead><tbody>
-                        {transactions.map((item, index) => <tr key={String(item.transaction_id || index)}><td>{dateLabel(item.transaction_time)}</td><td>{item.action_type || '—'}</td><td>{item.longcode || item.description || '—'}</td><td>{money(item.amount, item.currency)}</td><td>{money(item.balance, item.currency)}</td></tr>)}
-                    </tbody></table></div>
-                ) : <p className='seven-funds__empty'>No statement records are currently available. Connect or refresh your account to retrieve them.</p>}
-            </section>
-
             <section className='seven-funds__actions' aria-label='Official Deriv cashier actions'>
                 <article className='seven-funds__action-card seven-funds__action-card--deposit'>
                     <div className='seven-funds__action-icon seven-funds__action-icon--deposit' aria-hidden='true'>↓</div>
@@ -356,6 +347,28 @@ const FundsDashboard = () => {
                     <p>Start your withdrawal in Deriv's official Cashier and follow its account verification and eligible payout-method instructions.</p>
                     <a className='seven-funds__cashier-link seven-funds__cashier-link--withdraw' href={DERIV_WITHDRAW_URL}>REVIEW SECURE WITHDRAWAL STEPS <span aria-hidden='true'>→</span></a>
                 </article>
+            </section>
+
+            <section className='seven-funds__transactions'>
+                <div className='seven-funds__section-title'><div><span>ACCOUNT STATEMENT</span><h2>Recent transactions and trades</h2></div><small>Latest 25 records · Deriv statement</small></div>
+                {transactions.length ? (
+                    <div className='seven-funds__table-wrap'><table><thead><tr><th>Date</th><th>Type / Result</th><th>Description</th><th>Amount</th><th>Balance</th></tr></thead><tbody>
+                        {transactions.map((item, index) => {
+                            const action = String(item.action_type || '—');
+                            const amount = Number(item.amount);
+                            const isClosedTrade = /^(sell|payout)$/i.test(action.trim());
+                            const isWin = isClosedTrade && Number.isFinite(amount) && amount > 0;
+                            const isLoss = isClosedTrade && Number.isFinite(amount) && amount <= 0;
+                            return <tr key={String(item.transaction_id || index)}>
+                                <td>{dateLabel(item.transaction_time)}</td>
+                                <td><span className={isWin ? 'seven-funds__trade-result seven-funds__trade-result--win' : isLoss ? 'seven-funds__trade-result seven-funds__trade-result--loss' : 'seven-funds__trade-result'}>{isWin ? '🏆 WIN' : isLoss ? 'LOSS' : action}</span></td>
+                                <td>{item.longcode || item.description || '—'}</td>
+                                <td><span className={Number.isFinite(amount) && amount > 0 ? 'seven-funds__amount seven-funds__amount--positive' : Number.isFinite(amount) && amount < 0 ? 'seven-funds__amount seven-funds__amount--negative' : ''}>{money(item.amount, item.currency)}</span></td>
+                                <td>{money(item.balance, item.currency)}</td>
+                            </tr>;
+                        })}
+                    </tbody></table></div>
+                ) : <p className='seven-funds__empty'>No statement records are currently available. Connect or refresh your account to retrieve them.</p>}
             </section>
 
             <section className='seven-funds__security'>
