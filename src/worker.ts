@@ -12,6 +12,7 @@ import { handleSeven7MemberApi } from './seven7/member-api';
 import { androidApkDownloadApi } from './downloads/android-apk';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
+const PYTHON_ANALYSIS_ORIGIN = 'https://seven7-python-analysis.onrender.com';
 const TRADING_EVENT_TYPES = new Set(['session_started','session_stopped','emergency_stop','signal_generated','signal_rejected','proposal_requested','proposal_received','buy_submitted','buy_confirmed','buy_failed','contract_settled','target_profit_reached','reconciliation_started','reconciliation_completed','connection_lost','connection_restored','risk_limit_reached','engine_status']);
 const json = (body: unknown, status = 200, extraHeaders: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extraHeaders } });
 const validAccountId = (value: unknown): value is string => typeof value === 'string' && /^[A-Z0-9]{3,32}$/.test(value);
@@ -65,7 +66,7 @@ async function aiBotPythonBackgroundApi(request: Request, env: Env, url: URL): P
   }
  }
  try {
-  const upstream = await env.PYTHON_ENGINE.fetch(new Request('https://python-engine.internal/v1/ai-bot/observe', {
+  const upstream = await fetch(new Request(`${PYTHON_ANALYSIS_ORIGIN}/v1/ai-bot/observe`, {
    method: 'POST',
    headers: { 'content-type': 'application/json', accept: 'application/json' },
    body: JSON.stringify({ symbol: body.symbol, ticks: body.ticks }),
@@ -438,7 +439,7 @@ async function flashPythonShadowApi(request: Request, env: Env, url: URL): Promi
   return json({ error: 'Invalid Flash AI Python observation.' }, 400);
  }
  try {
-  const upstream = await env.PYTHON_ENGINE.fetch(new Request('https://python-engine/v1/flash-ai/observe', {
+  const upstream = await fetch(new Request(`${PYTHON_ANALYSIS_ORIGIN}/v1/flash-ai/observe`, {
    method: 'POST', headers: { 'content-type': 'application/json', 'accept': 'application/json' }, body: JSON.stringify(body),
   }));
   const responseBody = await upstream.text();
@@ -534,7 +535,7 @@ async function pythonShadowApi(request: Request, env: Env, url: URL): Promise<Re
   return json({ error: 'Invalid Python shadow-engine observation.' }, 400);
  }
  try {
-  const upstream = await env.PYTHON_ENGINE.fetch(new Request('https://python-engine/v1/smart-trader/observe', {
+  const upstream = await fetch(new Request(`${PYTHON_ANALYSIS_ORIGIN}/v1/smart-trader/observe`, {
    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   }));
   return new Response(upstream.body, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
