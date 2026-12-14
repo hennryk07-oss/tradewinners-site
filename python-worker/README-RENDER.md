@@ -3,12 +3,17 @@
 This Blueprint deploys the existing FastAPI observer from `python-worker/` as a
 separate Render web service named `seven7-python-analysis`.
 
-## What this first Render deployment does
+## What this Render service does
 
-- Hosts the bounded Python observer endpoints for Smart Trader, Flash AI, and AI Bot.
+- Hosts bounded Python observer endpoints for Smart Trader, Flash AI, and AI Bot.
 - Uses NumPy and Pandas for descriptive return, rolling-mean, and volatility calculations.
 - Exposes `GET /health` for Render health checks.
-- Does not store Deriv access tokens, persist an order ledger, approve trades, or submit Deriv BUY requests.
+- Exposes `GET /v1/market-data/observe-live?symbol=R_100` to fetch exactly 30
+  recent public Deriv ticks and run read-only market analysis.
+- Uses Deriv's public WebSocket market-data endpoint; no Deriv account token or
+  account authentication is used for this read-only tick test.
+- Does not store Deriv access tokens, persist an order ledger, approve trades,
+  or submit Deriv BUY requests.
 - Does not change Sarah AI's existing TypeScript analysis or execution path.
 
 ## Deploy
@@ -26,12 +31,16 @@ ledger at this service.
 
 ## Observer endpoints
 
+- `GET /v1/market-data/observe-live?symbol=R_100` — fetches 30 real public ticks
+  once and returns the ticks plus descriptive analysis.
 - `POST /v1/ai-bot/observe`
 - `POST /v1/smart-trader/observe`
 - `POST /v1/flash-ai/observe`
 
 These endpoints return descriptive telemetry only. Their outputs are not trade
-instructions. Digit-frequency statistics do not predict the next digit.
+instructions. Digit-frequency statistics do not predict the next digit. The live
+market-data endpoint makes one request per call; it does not run a background
+loop or subscribe continuously.
 
 ## Next integration gate
 
