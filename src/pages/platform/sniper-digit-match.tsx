@@ -7,6 +7,7 @@ import { SNIPER_MARKETS } from '@/sniper-digit-match/engine';
 import { analyzeSniperMarket, chooseInitialSniperDirection, nextSniperDirectionAfterSettlement, type SniperDirection, type SniperIndicatorSnapshot } from '@/sniper-digit-match/rise-fall-auto-switcher';
 import './sniper-digit-match.scss';
 import './smart-trader.scss';
+import './bot-result-fade.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
@@ -661,7 +662,7 @@ function SpeedBotAutoRiseFallContent() {
         </div>}
         {stage === 'buy' && <div className='speed-bot-dashboard__purchasing'><i />PURCHASING…</div>}
         {stage === 'contract' && <div className='speed-bot-dashboard__purchasing is-confirmed'>PURCHASE CONFIRMED · MONITORING TRADE</div>}
-        {lastResult && <div className={'speed-bot-dashboard__result ' + (lastResult === 'WIN' ? 'is-win' : 'is-loss')}>
+        {lastResult && <div className={'speed-bot-dashboard__result seven7-result-fade ' + (lastResult === 'WIN' ? 'is-win' : 'is-loss')}>
           {lastResult === 'WIN' ? '🏆 WIN' : 'LOSS'}
         </div>}
         {!running && stage === 'idle' && !lastResult && <p className='speed-bot-dashboard__waiting'>Press START to begin the live direction scan</p>}
