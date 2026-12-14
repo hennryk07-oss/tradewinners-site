@@ -841,5 +841,5 @@ export default {
 
 
 export { BotController } from './trading/bot-controller';
-export { EdgeRateLimiter } from './security/edge-rate-limiter';
+export { EdgeRateLimiter };
 export { OddMasterBackgroundWorker } from './ai-odd-master/background-worker';
