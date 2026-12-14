@@ -1001,3 +1001,11 @@
 .s7-wallet-entry__button{display:inline-flex;align-items:center;justify-content:center;gap:20px;min-height:48px;padding:0 18px;border-radius:11px;background:linear-gradient(110deg,#12b98f,#087f83);color:#fff!important;font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 10px 22px #12a87930}.s7-wallet-entry__button b{font-size:17px}
 @media(max-width:760px){.s7-wallet-entry{grid-template-columns:68px minmax(0,1fr);gap:15px;margin:22px 16px 8px;padding:20px}.s7-wallet-entry__visual{width:64px;height:64px;border-radius:19px}.s7-wallet-entry__visual span{font-size:34px}.s7-wallet-entry__visual i{top:5px;right:8px;font-size:13px}.s7-wallet-entry__button{grid-column:1/-1;width:100%;box-sizing:border-box}.s7-wallet-entry__meta{gap:7px 12px}}
 @media(max-width:430px){.s7-wallet-entry{margin-left:12px;margin-right:12px;padding:16px}.s7-wallet-entry__copy>p:not(.s7-eyebrow){font-size:10px}}
+
+
+/* Sarah AI homepage performance benchmark card: target is explicitly not a verified result. */
+.s7-home .s7-highlights{grid-template-columns:repeat(4,minmax(0,1fr))}
+.s7-home .s7-highlights .s7-sarah-target-card>span{background:linear-gradient(145deg,#fff0cf,#ffe0a0);color:#98620a}
+.s7-home .s7-highlights .s7-sarah-target-card b{color:#91600b}
+.s7-home .s7-highlights .s7-sarah-target-card small{max-width:230px;line-height:1.45}
+@media(max-width:760px){.s7-home .s7-highlights{grid-template-columns:1fr}}
