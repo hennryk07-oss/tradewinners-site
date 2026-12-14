@@ -15,6 +15,29 @@ import './styles/index.scss';
 
 applyReact19DomPolyfills();
 
+// Register a small offline shell. Trading/API responses are never cached.
+if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    });
+}
+document.documentElement.classList.add('seven7-copy-guard');
+const connectivityNotice = document.createElement('div');
+connectivityNotice.className = 'seven7-connectivity-notice';
+connectivityNotice.setAttribute('role', 'status');
+connectivityNotice.setAttribute('aria-live', 'polite');
+connectivityNotice.hidden = navigator.onLine;
+document.body.appendChild(connectivityNotice);
+const updateConnectivityNotice = () => {
+    connectivityNotice.hidden = navigator.onLine;
+    connectivityNotice.textContent = navigator.onLine
+        ? 'Connection restored. Recheck your Deriv account and trade status before continuing.'
+        : 'You are offline. Cached pages may be available; trading and account actions are paused until connection returns.';
+};
+updateConnectivityNotice();
+window.addEventListener('online', updateConnectivityNotice);
+window.addEventListener('offline', updateConnectivityNotice);
+
 // Configure MobX to handle multiple instances in production builds
 configure({ isolateGlobalState: true });
 

@@ -21,3 +21,18 @@ body {
         }
     }
 }
+
+
+/* Discourage casual copying while preserving text entry and code selection. */
+.seven7-copy-guard #root { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.seven7-copy-guard #root input,
+.seven7-copy-guard #root textarea,
+.seven7-copy-guard #root select,
+.seven7-copy-guard #root [contenteditable="true"],
+.seven7-copy-guard #root pre,
+.seven7-copy-guard #root code { -webkit-user-select: text; user-select: text; }
+.seven7-connectivity-notice {
+ position:fixed; z-index:100000; inset:0 0 auto; padding:10px 14px;
+ color:#fff; background:#8a3b12; font:500 13px/1.4 system-ui,sans-serif; text-align:center;
+}
+.seven7-connectivity-notice[hidden] { display:none; }
