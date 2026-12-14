@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from math import isfinite, sqrt
+from math import isfinite
 from typing import Any
+
+import numpy as np
+import pandas as pd
 
 
 def analyze_market(ticks: list[dict[str, Any]], contract_type: str) -> dict[str, Any]:
@@ -22,17 +25,12 @@ def analyze_market(ticks: list[dict[str, Any]], contract_type: str) -> dict[str,
     if any(not isfinite(value) or value <= 0 for value in quotes):
         raise ValueError("quotes must be finite positive numbers")
 
-    short_window = quotes[-10:]
-    long_window = quotes[-30:]
-    short_mean = sum(short_window) / len(short_window)
-    long_mean = sum(long_window) / len(long_window)
-    returns = [
-        (quotes[index] - quotes[index - 1]) / quotes[index - 1]
-        for index in range(len(quotes) - 20, len(quotes))
-    ]
-    mean_return = sum(returns) / len(returns)
-    variance = sum((value - mean_return) ** 2 for value in returns) / len(returns)
-    volatility = sqrt(variance)
+    quote_series = pd.Series(quotes, dtype="float64")
+    short_mean = float(quote_series.tail(10).mean())
+    long_mean = float(quote_series.tail(30).mean())
+    returns = quote_series.pct_change().dropna().tail(20).to_numpy(dtype="float64")
+    mean_return = float(np.mean(returns))
+    volatility = float(np.std(returns, ddof=0))
     relative_spread = abs(short_mean - long_mean) / long_mean
 
     if volatility > 0.002:
