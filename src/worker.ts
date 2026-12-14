@@ -792,7 +792,8 @@ export default {
    const isScriptOrStyle = /\.(?:js|mjs|css)$/.test(assetPath);
    // Rsbuild content-hashed assets are safe to cache for a year. HTML and
    // unhashed executable files stay uncached so deployments cannot serve stale code.
-   const hasContentHash = /(?:^|[.-])[a-f0-9]{8,}(?:[.-]|$)/i.test(assetPath);
+   const assetName = assetPath.slice(assetPath.lastIndexOf('/') + 1);
+   const hasContentHash = /(?:^|[.-])[a-f0-9]{8,}(?:[.-]|$)/i.test(assetName);
    if (isHtml || (isScriptOrStyle && !hasContentHash)) {
     headers.set('cache-control','no-store, no-cache, must-revalidate');
     headers.set('cdn-cache-control','no-store');
