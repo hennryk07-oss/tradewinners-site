@@ -172,3 +172,20 @@
     overflow: visible;
   }
 }
+
+
+/* Android WebView/Chrome: keep vertical swipes available to the document even
+   when the live SmartChart owns pointer gestures. Horizontal chart gestures
+   remain available outside the vertical page-scroll axis. */
+.s7xt-real-chart,
+.s7xt-real-chart * {
+  touch-action: pan-y pinch-zoom !important;
+}
+.s7xt-chartstage,
+.s7xt-chartstage * {
+  touch-action: pan-y pinch-zoom !important;
+}
+.s7xt {
+  overscroll-behavior-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
