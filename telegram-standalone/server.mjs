@@ -900,7 +900,7 @@ async function handleUpdate(update) {
   else if (command === "/selected") {
     const saved = await readPrefs(chatId);
     const bot = bots.find(item => item[1] === saved.strategyId);
-    await reply(chatId, bot ? `Saved strategy: ${bot[0]}\nUpdated: ${saved.row.updated_at}\nStatus: SELECTED ONLY — automated execution is not enabled.` : "No strategy selected yet. Use /bots to choose one.");
+    const session = await getContinuousState(chatId);\n    await reply(chatId, bot ? `Saved strategy: ${bot[0]}\nUpdated: ${saved.row.updated_at}\nContinuous session: ${session.status.toUpperCase()}\nSession P/L: ${(session.pnl >= 0 ? "+" : "") + session.pnl.toFixed(2)} USD\nUse /tradingstatus for details.` : "No strategy selected yet. Use /bots to choose one.");
   } else if (command === "/stake") {
     const amountText = text.split(/\s+/)[1] || "";
     const amount = Number(amountText);
