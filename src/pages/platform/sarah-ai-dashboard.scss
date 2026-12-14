@@ -38,3 +38,11 @@
 .s7s-ticket select{width:100%;margin:5px 0 12px;background:#ffffffd9;border:1.5px solid #0c2d4826;border-radius:10px;padding:10px 11px;color:var(--s7ink);font:inherit;min-width:0}
 .s7s-buttons button:disabled,.s7s-analyze:disabled{opacity:.48;cursor:not-allowed;filter:grayscale(.2)}
 .s7s-ticket .s7s-buttons button{min-width:0}
+
+/* Sarah dashboard simplification: focus the screen on the live chart, trade ticket and Sarah AI. */
+.s7s-main{grid-template-columns:minmax(0,1fr) 360px;align-items:start}
+.s7s-chart{height:560px;min-height:420px}
+.s7s-left>.s7s-card:first-child{width:100%}
+.s7s-ticket select{display:block}
+@media(max-width:1060px){.s7s-main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.s7s-chart{height:440px;min-height:360px}}
