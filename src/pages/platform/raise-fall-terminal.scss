@@ -65,3 +65,40 @@
 .s7rf-indicator-track i{display:block;height:100%;min-width:2px;border-radius:5px;background:#22c99b}
 .s7rf-status{white-space:normal}
 @media(max-width:700px){.s7rf-real-chart{height:470px;min-height:380px}.s7rf-indicators{grid-template-columns:1fr}.s7rf-real-signal{top:8px;right:8px;padding:7px 9px}}
+
+
+/* SEVEN 7 pro terminal layout: original design, familiar multi-panel workflow. */
+.s7rf-title h1 em{color:#35d6ae;font-style:normal}
+.s7rf-layout{grid-template-columns:220px minmax(0,1fr) 258px;gap:12px;align-items:start}
+.s7rf-side{max-height:calc(100vh - 96px);overflow:auto;scrollbar-width:thin}
+.s7rf-watchlist{display:grid;gap:5px;max-height:340px;overflow:auto}
+.s7rf-watchlist button{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;padding:9px 8px;border:1px solid #203b52;border-radius:8px;background:#0a1c2d;color:#a9bfd1;text-align:left;cursor:pointer}
+.s7rf-watchlist button span{font-size:10px;line-height:1.35}
+.s7rf-watchlist button b{font-size:9px;color:#dceafa;white-space:nowrap}
+.s7rf-watchlist button.active{border-color:#23c99b;background:#10352f;color:#fff}
+.s7rf-direction{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.s7rf-direction button{padding:10px;border:1px solid #2c4960;border-radius:8px;background:#10283d;color:#c3d5e4;font-weight:900;cursor:pointer}
+.s7rf-direction button.active.buy{background:#0c9d70;border-color:#21d39c;color:white}
+.s7rf-direction button.active.sell{background:#c63851;border-color:#fa6576;color:white}
+.s7rf-ticket{position:sticky;top:12px;display:flex;flex-direction:column;gap:10px;min-width:0;padding:16px;border:1px solid #20394f;border-radius:15px;background:#0c2034}
+.s7rf-ticket-head{display:grid;gap:6px;padding-bottom:12px;border-bottom:1px solid #20394f}
+.s7rf-ticket-head small,.s7rf-ticket-value small{font-size:9px;font-weight:900;letter-spacing:.12em;color:#87a4bb}
+.s7rf-ticket-head b{font:900 18px Manrope;color:#fff}
+.s7rf-ticket-head span{font-size:10px;color:#9bb2c5;line-height:1.5}
+.s7rf-ticket-value{display:grid;gap:5px;padding:12px;border:1px solid #28465e;border-radius:10px;background:#102a40}
+.s7rf-ticket-value strong{font:900 25px Manrope;color:#fff}
+.s7rf-order{min-height:54px;border:0;border-radius:10px;color:white;font:900 16px Manrope;cursor:pointer}
+.s7rf-order.buy{background:linear-gradient(110deg,#0da86f,#1bd99a)}
+.s7rf-order.sell{background:linear-gradient(110deg,#c52f4a,#fa5b6e)}
+.s7rf-order:disabled{opacity:.42;cursor:not-allowed}
+.s7rf-sarah-ticket{display:grid;gap:9px;padding:12px;border:1px solid #3b5c83;border-radius:10px;background:linear-gradient(130deg,#172f54,#172c45)}
+.s7rf-sarah-ticket div{display:grid;gap:4px}
+.s7rf-sarah-ticket b{font:900 12px Manrope;color:#c4baff}
+.s7rf-sarah-ticket small{font-size:9px;color:#afc3d6;line-height:1.5}
+.s7rf-sarah-ticket button{padding:12px;border:0;border-radius:8px;background:linear-gradient(110deg,#a38cff,#64a2ff);color:#101e42;font-size:10px;font-weight:900;cursor:pointer}
+.s7rf-sarah-ticket button:disabled{opacity:.4;cursor:not-allowed}
+.s7rf-ticket-foot{font-size:9px;color:#7894aa;line-height:1.6}
+.s7rf-ticket .s7rf-status{margin-top:0}
+.s7rf-ticket .s7rf-result{margin-top:0}
+@media(max-width:1120px){.s7rf-layout{grid-template-columns:200px minmax(0,1fr)}.s7rf-ticket{position:static;grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.s7rf-ticket-head,.s7rf-ticket-value,.s7rf-sarah-ticket,.s7rf-ticket-foot{grid-column:1/-1}}
+@media(max-width:760px){.s7rf-layout{grid-template-columns:minmax(0,1fr)}.s7rf-side{position:static;max-height:none}.s7rf-watchlist{grid-template-columns:repeat(2,minmax(0,1fr));max-height:260px}.s7rf-ticket{grid-column:auto;display:flex}.s7rf-title{align-items:flex-start}.s7rf-main{padding:10px}}
