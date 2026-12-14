@@ -1,7 +1,8 @@
 type GuardianStatus = "online" | "degraded" | "offline" | "not_configured";
 type GuardianRow = { component:string; status:GuardianStatus; issue_code:string|null; details_json:string; consecutive_failures:number; last_seen_at:string; updated_at:string };
 type GuardianEvent = { component:string; status:GuardianStatus; issue_code:string|null; details_json:string; created_at:string };
-type GuardianDB = { prepare(sql:string): { bind(...values:unknown[]):any; first<T=Record<string,unknown>>():Promise<T|null>; all<T=Record<string,unknown>>():Promise<{results?:T[]}>; run():Promise<unknown> } };
+type GuardianStatement = { bind(...values:unknown[]):GuardianStatement; first<T=Record<string,unknown>>():Promise<T|null>; all<T=Record<string,unknown>>():Promise<{results?:T[]}>; run():Promise<unknown> };
+type GuardianDB = { prepare(sql:string):GuardianStatement };
 type GuardianEnv = {
  TRADING_DB:GuardianDB; PYTHON_ENGINE?:{fetch(request:Request):Promise<Response>}; EVEN_ODD_PYTHON?:{fetch(request:Request):Promise<Response>};
  EDGE_RATE_LIMITER?:unknown; BOT_CONTROLLERS?:unknown; CF_VERSION_METADATA?:{id:string;timestamp:string};
