@@ -120,7 +120,7 @@ export async function handleTelegramDerivCallback(request: Request, env: Env): P
     const accounts = Array.isArray(accountPayload.data) ? accountPayload.data.filter(a => a && /^[A-Z0-9]{3,32}$/.test(a.account_id) && (a.account_type === "demo" || a.account_type === "real") && typeof a.currency === "string") : [];
     if (!accountResponse.ok || accounts.length === 0) throw new Error("No Deriv trading account was returned for this authorization.");
     const token = await encrypt(tokenPayload.access_token, secret);
-    const expires = new Date(Date.now() + Math.max(60, Math.min(tokenPayload.expires_in, 86400)) * 1000).toISOString();
+    const expires = new Date(Date.now() + Math.max(60, tokenPayload.expires_in) * 1000).toISOString();
     await env.TRADING_DB.prepare("DELETE FROM telegram_deriv_accounts WHERE chat_id=?").bind(pending.chat_id).run();
     for (const account of accounts) {
       await env.TRADING_DB.prepare(`INSERT INTO telegram_deriv_accounts (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at)
