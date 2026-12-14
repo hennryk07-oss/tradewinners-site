@@ -111,3 +111,22 @@ html:has(.s7s),body:has(.s7s),#root:has(.s7s){height:auto!important;min-height:1
 .s7s-wrap,.s7s-main,.s7s-left,.s7s-right,.s7s-card,.s7s-ai{height:auto;max-height:none;overflow:visible;touch-action:pan-y;}
 .s7s-native-chart{touch-action:pan-y;}
 @media(max-width:760px){.s7s{padding-bottom:44px!important}.s7s-wrap{padding-bottom:30px!important}.s7s-main{grid-template-columns:minmax(0,1fr)!important}.s7s-left,.s7s-right{overflow:visible!important;min-width:0}.s7s-native-chart,.s7s-native-chart-loading{height:420px;min-height:340px}}
+
+/* Embedded advanced chart and automatic completed-candle pattern feed. */
+.s7s-chart-local-label{display:inline-flex;align-items:center;padding:8px 12px;border-radius:8px;background:#b7f7e1;color:#063c32;font-size:10px;font-weight:900;white-space:nowrap}
+.s7s-live-patterns{padding:13px 15px;background:#071b2b;color:#dbeafe;border-top:1px solid #31516a}
+.s7s-live-patterns-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px}
+.s7s-live-patterns-head>b{font-size:10px;letter-spacing:1.2px;color:#e0f2fe}
+.s7s-live-patterns-head>span{font-size:9px;font-weight:900;letter-spacing:.8px;color:#fbbf24}
+.s7s-live-patterns-head>span.is-live{color:#6ee7b7}
+.s7s-live-pattern-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.s7s-live-pattern{display:flex;align-items:center;gap:9px;min-width:0;padding:10px;border:1px solid #35536a;border-radius:10px;background:#102b40}
+.s7s-pattern-icon{flex:0 0 28px;width:28px;height:28px;display:grid;place-items:center;border-radius:8px;background:#24475f;color:#7dd3fc;font-size:17px;font-weight:900}
+.s7s-pattern-copy{flex:1;min-width:0}
+.s7s-pattern-copy>b,.s7s-pattern-copy>small{display:block}
+.s7s-pattern-copy>b{font-size:11px;color:#f8fafc}
+.s7s-pattern-copy>small{margin-top:3px;font-size:9px;line-height:1.35;color:#a9c7dd;overflow-wrap:anywhere}
+.s7s-live-pattern>strong{flex:0 0 auto;font-size:10px;white-space:nowrap}
+.s7s-pattern-empty{margin:0;padding:13px;border:1px dashed #45647b;border-radius:9px;color:#b8cddd;font-size:11px;line-height:1.5}
+.s7s-pattern-note{display:block;margin-top:9px;color:#8daec5;font-size:9px;line-height:1.45}
+@media(max-width:700px){.s7s-live-pattern-list{grid-template-columns:1fr}.s7s-chart-local-label{width:100%;justify-content:center}}
