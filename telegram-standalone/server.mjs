@@ -652,6 +652,11 @@ async function runContinuousSmartTrader(chatId, sessionId) {
           continuous_last_proposal_price: askPrice
         }, ["running"]);
         if (!marked) throw new Error("Session lock changed before BUY. No purchase was sent.");
+        const finalGate = await getContinuousState(chatId);
+        if (finalGate.sessionId !== sessionId || finalGate.stopRequested || finalGate.status !== "buy_sent") {
+          await finishContinuousSession(chatId, sessionId, "stopped", "Stop requested immediately before purchase.", pnl, trades);
+          return;
+        }
         const buyReqId = 73003;
         const buyWait = waitForDerivMessage(ws, m => m.msg_type === "buy" && Number(m.req_id) === buyReqId, 12000);
         buyAttempted = true;
@@ -783,7 +788,6 @@ async function stopContinuousSmartTrader(chatId) {
   }
   await updateContinuous(chatId, state.sessionId, {
     continuous_stop_requested: 1,
-    continuous_status: "stopping",
     continuous_reason: "Stop requested by user."
   }, ["running","buy_sent","contract_open","stopping"]);
   await reply(chatId, "🛑 Stop requested. No new purchase will be started. If a contract is already open, it will be tracked to settlement first.");
