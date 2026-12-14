@@ -7,6 +7,7 @@ const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || "";
 const PUBLIC_URL = (process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || "").replace(/\/+$/, "");
 const WORKER_URL = (process.env.SEVEN7_WORKER_URL || "https://seven7platform.site").replace(/\/+$/, "");
 const APP_ID = process.env.DERIV_APP_ID || "351cxvdGd2hNjSeFppaO4";
+const DERIV_REDIRECT_URI = "https://seven7platform.site/callback";
 const ENCRYPTION_SECRET = process.env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY || "";
 const ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const DATABASE_ID = process.env.CLOUDFLARE_D1_DATABASE_ID || "574a0904-25a1-48ee-bacc-47bca41b2964";
@@ -151,7 +152,7 @@ async function createDerivLink(chatId) {
     [sha256(state).toString("hex"), String(chatId), encrypted.ciphertext, encrypted.iv, expires]);
   const auth = new URL("https://auth.deriv.com/oauth2/auth");
   auth.search = new URLSearchParams({
-    response_type: "code", client_id: APP_ID, redirect_uri: `${PUBLIC_URL}/callback`,
+    response_type: "code", client_id: APP_ID, redirect_uri: DERIV_REDIRECT_URI,
     state, code_challenge: challenge, code_challenge_method: "S256", scope: "trade account_manage"
   }).toString();
   return auth.toString();
@@ -178,7 +179,7 @@ async function finishDerivCallback(url) {
     const verifier = decrypt(pending.verifier_ciphertext, pending.verifier_iv);
     const tokenResponse = await fetch("https://auth.deriv.com/oauth2/token", {
       method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-      body: new URLSearchParams({ grant_type: "authorization_code", client_id: APP_ID, code, code_verifier: verifier, redirect_uri: `${PUBLIC_URL}/callback` }).toString(),
+      body: new URLSearchParams({ grant_type: "authorization_code", client_id: APP_ID, code, code_verifier: verifier, redirect_uri: DERIV_REDIRECT_URI }).toString(),
       signal: AbortSignal.timeout(12000)
     });
     const tokenPayload = await tokenResponse.json();
@@ -190,7 +191,7 @@ async function finishDerivCallback(url) {
     const accounts = Array.isArray(accountPayload.data) ? accountPayload.data.filter(a => a && /^[A-Z0-9]{3,32}$/.test(a.account_id) && ["demo","real"].includes(a.account_type) && typeof a.currency === "string") : [];
     if (!accountsResponse.ok || !accounts.length) throw new Error("No Deriv accounts returned");
     const encryptedToken = encrypt(tokenPayload.access_token);
-    const expires = new Date(Date.now() + Math.max(60, Math.min(tokenPayload.expires_in, 86400)) * 1000).toISOString();
+    const expires = new Date(Date.now() + Math.max(60, tokenPayload.expires_in) * 1000).toISOString();
     await d1("DELETE FROM telegram_deriv_accounts WHERE chat_id = ?", [pending.chat_id]);
     for (const account of accounts) {
       await d1("INSERT INTO telegram_deriv_accounts (chat_id,account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at,updated_at) VALUES (?,?,?,?,NULLIF(?, ''),?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
