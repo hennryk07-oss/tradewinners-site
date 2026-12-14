@@ -181,7 +181,7 @@ const Platform = () => {
    <div className="s7-hero-footer"><span>SEVEN 7 · TRADEWINNERS</span><span>MADE FOR CLARITY. BUILT FOR CONTROL.</span></div>
   </section>
 
-  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Five dedicated workspaces</b><small>Each with its own dashboard</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div></section>
+  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Five dedicated workspaces</b><small>Each with its own dashboard</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div><div className="s7-sarah-target-card"><span>✧</span><p><b>SARAH AI · 89% TARGET</b><small>Performance goal only · actual settled results are shown in Sarah</small></p></div></section>
 
   <section className="s7-wallet-entry" aria-label="SEVEN 7 personal Deriv wallet">
    <div className="s7-wallet-entry__visual" aria-hidden="true"><span>▣</span><i>✦</i></div>
