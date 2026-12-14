@@ -42,3 +42,8 @@ The response contains sanitized current component status and the latest 50 secur
 - Bot execution paths receive a high rate-limit ceiling; live market-data GET paths are not rate-limited by the Worker middleware.
 - Cloudflare DDoS protection is provided by the platform. Bot Fight Mode was not enabled because the zone API did not expose a compatible setting.
 - This is layered defence, not a promise that bypass is impossible. Keep secrets private, use unique owner credentials, and review security events.
+
+
+## Edge rate limiting storage
+
+Request counters are stored atomically in the existing `TRADING_DB` D1 database. Client IPs are SHA-256 hashed with the policy group before storage; raw IP addresses are not persisted. Old counters are pruned by the five-minute Guardian schedule. This design does not allocate an additional Durable Object namespace.
