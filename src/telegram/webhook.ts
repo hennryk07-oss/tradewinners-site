@@ -119,6 +119,34 @@ async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: num
   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "The first Telegram execution-connection test is DEMO-only. Select a DEMO account with /account before continuing. No trade was placed." });
   return;
  }
+ if (bot[1] === "smart-trader") {
+  const stake = typeof saved.settings.stake === "number" ? saved.settings.stake : 0.35;
+  const market = typeof saved.settings.market === "string" ? saved.settings.market : "R_100";
+  if (!Number.isFinite(stake) || stake < 0.35 || stake > 1000) {
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Smart Trader stake must be between 0.35 and 1000 USD. Set /stake 1.00, then run /preflight again. No trade was placed." });
+   return;
+  }
+  if (!telegramMarkets.includes(market as typeof telegramMarkets[number])) {
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Smart Trader market is not supported. Set /market to one of the listed Deriv volatility markets, then run /preflight again. No trade was placed." });
+   return;
+  }
+  if (credentials.currency !== "USD") {
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Smart Trader Telegram stake preferences are currently denominated in USD. Link a USD DEMO account before running this preflight. No trade was placed." });
+   return;
+  }
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text:
+   `DEMO Smart Trader configuration preflight passed.
+Website strategy: Digit Over 3 (DIGITOVER)
+Live entry trigger: final digit 2
+Contract duration: 2 ticks
+Account: ${credentials.account_id} (DEMO, ${credentials.currency})
+Market: ${market}
+Stake: ${stake.toFixed(2)} USD
+
+This matches the existing Smart Trader website rule: wait for a live final digit 2, then request the two-tick Digit Over 3 contract. This preflight validates the saved settings and strategy mapping only. It does not read market ticks, request a quote, buy a contract, or start automated trading. Use the website's explicit Smart Trader action to trade. No trade was placed.`
+  });
+  return;
+ }
  if (bot[1] === "spin-bot") {
   const { prediction, digit } = saved.settings;
   const stake = typeof saved.settings.stake === "number" ? saved.settings.stake : 0.35;
