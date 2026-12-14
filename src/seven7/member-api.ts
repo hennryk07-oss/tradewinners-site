@@ -25,6 +25,8 @@ const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), value => v
 const sha256 = async (value: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
 const safeEqual = (a: string, b: string) => { if (a.length !== b.length) return false; let result = 0; for (let i = 0; i < a.length; i++) result |= a.charCodeAt(i) ^ b.charCodeAt(i); return result === 0; };
 const normalizeEmail = (value: unknown) => typeof value === 'string' ? value.trim().toLowerCase() : '';
+// Explicit owner identity. Promotion happens only after successful password authentication.
+const OWNER_ADMIN_EMAIL = 'kipronokigen67@gmail.com';
 const validEmail = (value: string) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const normalizePhone = (value: unknown) => { if (typeof value !== 'string') return ''; const compact = value.trim().replace(/[\s()-]/g, ''); if (/^0[17]\d{8}$/.test(compact)) return `+254${compact.slice(1)}`; if (/^254[17]\d{8}$/.test(compact)) return `+${compact}`; if (/^\+[1-9]\d{7,14}$/.test(compact)) return compact; return ''; };
 const readBody = async (request: Request) => { try { const raw = await request.text(); if (raw.length > 12000) return null; const body = JSON.parse(raw); return body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : null; } catch { return null; } };
@@ -233,9 +235,16 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
       const salt = member ? Uint8Array.from(atob(member.password_salt.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)) : new Uint8Array(16);
       const calculated = await passwordHash(password,salt);
       if (!member || !safeEqual(calculated,member.password_hash)) return json({ error: 'Invalid email or password.' },401);
-      if (!member.email_verified) await env.TRADING_DB.prepare("UPDATE seven7_members SET email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(member.id).run();
+      // The configured owner email receives the admin role only after its existing password is verified.
+      // This never grants access from an email-only request or from client-side state.
+      const isOwner = email === OWNER_ADMIN_EMAIL;
+      if (isOwner && member.role !== 'admin') {
+        await env.TRADING_DB.prepare("UPDATE seven7_members SET role='admin',email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(member.id).run();
+      } else if (!member.email_verified) {
+        await env.TRADING_DB.prepare("UPDATE seven7_members SET email_verified=1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(member.id).run();
+      }
       const token = await createSession(env,member.id);
-      return json({ ok: true, member: memberView({ ...member, email_verified: 1 }) },200,{ 'set-cookie': cookieHeader(token,SESSION_SECONDS) });
+      return json({ ok: true, member: memberView({ ...member, role: isOwner ? 'admin' : member.role, email_verified: 1 }) },200,{ 'set-cookie': cookieHeader(token,SESSION_SECONDS) });
     }
     if (url.pathname === '/api/seven7/login/verify' && post) {
       const body = await readBody(request), email = normalizeEmail(body?.email), code = String(body?.code || '');
