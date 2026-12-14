@@ -33,7 +33,7 @@ const readNetwork = (online: boolean): NetworkSnapshot => {
     const rawType = connection?.type?.toLowerCase();
     const connectionLabel = rawType === 'wifi' ? 'Wi-Fi' : rawType === 'cellular' ? 'Mobile data' : rawType === 'ethernet' ? 'Ethernet' : effectiveType ? effectiveType.toUpperCase() + ' estimate' : 'Network';
 
-    let quality: 1 | 2 | 3 | 4 = 4;
+    let quality: 0 | 1 | 2 | 3 | 4 = effectiveType || downlink !== undefined || rtt !== undefined ? 4 : 0;
     if (effectiveType === 'slow-2g' || effectiveType === '2g' || (rtt !== undefined && rtt >= 1000) || (downlink !== undefined && downlink < 0.15)) {
         quality = 1;
     } else if (effectiveType === '3g' || (rtt !== undefined && rtt >= 500) || (downlink !== undefined && downlink < 0.7)) {
@@ -41,7 +41,7 @@ const readNetwork = (online: boolean): NetworkSnapshot => {
     } else if ((rtt !== undefined && rtt >= 250) || (downlink !== undefined && downlink < 2)) {
         quality = 3;
     }
-    const qualityLabel = quality === 1 ? 'Weak' : quality === 2 ? 'Fair' : quality === 3 ? 'Good' : 'Strong';
+    const qualityLabel = quality === 0 ? 'Not measured' : quality === 1 ? 'Weak' : quality === 2 ? 'Fair' : quality === 3 ? 'Good' : 'Strong';
     const details = [
         connectionLabel,
         qualityLabel + ' estimated connection',
@@ -81,7 +81,7 @@ const NetworkStatus = () => {
             data-testid='dt_network_status'
             tooltipContent={snapshot.details + '. Signal bars are an estimate; the browser does not expose actual SIM or Wi-Fi radio strength.'}
         >
-            <span className={'app-footer__network-indicator-bars app-footer__network-indicator-bars--' + snapshot.quality} role='img' aria-label={label}>
+            <span className={'app-footer__network-indicator-bars app-footer__network-indicator-bars--' + snapshot.quality + (!snapshot.online ? ' is-offline' : '')} role='img' aria-label={label}>
                 {[1, 2, 3, 4].map(level => (
                     <i key={level} className={level <= snapshot.quality ? 'is-active' : ''} />
                 ))}
