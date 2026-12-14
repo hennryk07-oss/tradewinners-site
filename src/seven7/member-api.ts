@@ -171,7 +171,7 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
       const existing = await env.TRADING_DB.prepare('SELECT id,email_verified FROM seven7_members WHERE email=?').bind(email).first<{id:string;email_verified:number}>();
       if (existing) return json({ error: existing.email_verified ? 'An account already exists for this email. Please log in.' : 'An account already exists. Use resend verification.' }, 409);
       const salt = randomBytes(16), id = crypto.randomUUID();
-      await env.TRADING_DB.prepare("INSERT INTO seven7_members (id,email,full_name,phone,gender,password_salt,password_hash,email_notifications,terms_accepted_at,terms_version) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id,email,fullName,String(phone).trim(),gender,b64(salt),await passwordHash(password,salt),body?.email_notifications === true ? 1 : 0,new Date().toISOString(),'2026-11-21').run();
+      await env.TRADING_DB.prepare("INSERT INTO seven7_members (id,email,full_name,phone,gender,password_salt,password_hash,email_notifications,terms_accepted_at,terms_version) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id,email,fullName,String(phone).trim(),gender,b64(salt),await passwordHash(password,salt),body?.email_notifications === true ? 1 : 0,new Date().toISOString(),'2026-12-14').run();
       const member = await env.TRADING_DB.prepare('SELECT id,email,phone,gender,role,email_verified,email_notifications,membership_status FROM seven7_members WHERE id=?').bind(id).first<Member>();
       try { await issueOtp(env, member!, 'verify_email'); }
       catch { return json({ error: 'Your account was saved, but the verification email could not be sent. Use resend verification after email service is configured.' }, 503); }
