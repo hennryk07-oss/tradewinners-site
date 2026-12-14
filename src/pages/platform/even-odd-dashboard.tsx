@@ -5,6 +5,7 @@ import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-ac
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import './even-odd-dashboard.scss';
+import './bot-result-fade.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
@@ -466,7 +467,7 @@ export default function EvenOddDashboard() {
         </section>
         <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={stopRequested}>{stopRequested && snapshot.phase === 'OPEN_CONTRACT' ? 'STOP REQUESTED · SETTLING' : stopRequested && snapshot.phase === 'BUYING' ? 'STOP REQUESTED · CHECKING' : '□ STOP BOT'}</button></div>
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
-        {tradeOutcome && <div key={tradeOutcome.contractId} className={'seven-even-odd__trade-outcome ' + tradeOutcome.kind} role="status" aria-live="polite"><strong>{tradeOutcome.kind === 'win' ? '🏆 WIN' : '✕ LOSS'}</strong><span>{tradeOutcome.pnl > 0 ? '+' : '−'}{currency} {Math.abs(tradeOutcome.pnl).toFixed(2)}</span></div>}
+        {tradeOutcome && <div key={tradeOutcome.contractId} className={'seven-even-odd__trade-outcome seven7-result-fade ' + tradeOutcome.kind} role="status" aria-live="polite"><strong>{tradeOutcome.kind === 'win' ? '🏆 WIN' : '✕ LOSS'}</strong><span>{tradeOutcome.pnl > 0 ? '+' : '−'}{currency} {Math.abs(tradeOutcome.pnl).toFixed(2)}</span></div>}
         <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
           <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
           <div className="seven-even-odd__signal-readout">
