@@ -127,3 +127,48 @@
 .s7xt-indicator{min-width:0}
 @media(max-width:900px){.s7xt-chart-fallback{height:420px}}
 @media(max-width:560px){.s7xt-chart-fallback{height:360px;min-height:360px}.s7xt-indicators{grid-template-columns:repeat(2,minmax(0,1fr))}.s7xt-layout{padding-bottom:28px}}
+
+
+/* Expert Terminal: keep the document as the only vertical scroll container.
+   Avoid nested/sticky panels trapping touch scroll on phones and small laptops. */
+.s7xt {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible;
+  overscroll-behavior-y: auto;
+  touch-action: pan-y;
+}
+.s7xt-layout {
+  align-items: start;
+  min-height: 0;
+}
+.s7xt-side,
+.s7xt-ticket {
+  position: static;
+  top: auto;
+  max-height: none;
+  height: auto;
+  overflow: visible;
+  align-self: start;
+}
+.s7xt-watchlist {
+  max-height: none;
+  overflow: visible;
+}
+.s7xt-real-chart-wrap,
+.s7xt-real-chart {
+  touch-action: pan-y pinch-zoom;
+}
+@media (max-width: 760px) {
+  .s7xt-side,
+  .s7xt-ticket {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .s7xt-watchlist {
+    max-height: none;
+    overflow: visible;
+  }
+}
