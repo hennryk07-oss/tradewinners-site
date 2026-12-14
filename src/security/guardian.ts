@@ -25,10 +25,10 @@ export async function runSecurityGuardian(env:GuardianEnv):Promise<void>{
  ];
  const checkedAt=new Date().toISOString();
  for(const check of checks){
-  const previous=await env.TRADING_DB.prepare("SELECT status,consecutive_failures FROM security_guardian_status WHERE component=?").bind(check.component).first<{status:GuardianStatus;consecutive_failures:number}>();
+  const previous=await env.TRADING_DB.prepare("SELECT status,issue_code,consecutive_failures FROM security_guardian_status WHERE component=?").bind(check.component).first<{status:GuardianStatus;issue_code:string|null;consecutive_failures:number}>();
   const failures=check.status==="online"?0:Math.min(100000,(Number(previous?.consecutive_failures)||0)+1);
   await env.TRADING_DB.prepare(`INSERT INTO security_guardian_status(component,status,issue_code,details_json,consecutive_failures,last_seen_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(component) DO UPDATE SET status=excluded.status,issue_code=excluded.issue_code,details_json=excluded.details_json,consecutive_failures=excluded.consecutive_failures,last_seen_at=excluded.last_seen_at,updated_at=excluded.updated_at`).bind(check.component,check.status,check.issue,JSON.stringify({summary:check.details}),failures,checkedAt,checkedAt).run();
-  if(!previous||previous.status!==check.status||check.status!=="online")await env.TRADING_DB.prepare("INSERT INTO security_guardian_events(id,component,status,issue_code,details_json,created_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),check.component,check.status,check.issue,JSON.stringify({summary:check.details}),checkedAt).run();
+  if(!previous||previous.status!==check.status||previous.issue_code!==check.issue)await env.TRADING_DB.prepare("INSERT INTO security_guardian_events(id,component,status,issue_code,details_json,created_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),check.component,check.status,check.issue,JSON.stringify({summary:check.details}),checkedAt).run();
  }
 }
 export async function securityGuardianApi(request:Request,env:GuardianEnv,url:URL,ownerAuthorized:boolean):Promise<Response|null>{
