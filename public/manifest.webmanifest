@@ -1,0 +1,10 @@
+{
+  "name": "SEVEN 7 Trading Platform",
+  "short_name": "SEVEN 7",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101426",
+  "theme_color": "#4f46e5",
+  "description": "SEVEN 7 trading platform. Trading requires an active internet connection."
+}
