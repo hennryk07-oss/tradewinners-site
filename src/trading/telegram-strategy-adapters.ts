@@ -9,7 +9,7 @@ export type TelegramTick = {
 };
 
 export type TelegramStrategyDecision =
-  | { status: 'signal'; strategyId: TelegramStrategyId; contractType: 'DIGITUNDER' | 'DIGITOVER'; barrier: 2 | 8; duration: 1 | 2; durationUnit: 't'; triggerDigit: number; rationale: string }
+  | { status: 'signal'; strategyId: TelegramStrategyId; contractType: 'DIGITUNDER' | 'DIGITOVER'; barrier: 2 | 7 | 8; duration: 1 | 2; durationUnit: 't'; triggerDigit: number; rationale: string }
   | { status: 'wait'; reason: string }
   | { status: 'manual_only'; reason: string }
   | { status: 'not_implemented'; strategyId: TelegramStrategyId; reason: string };
@@ -20,21 +20,15 @@ const STRATEGIES = new Set<TelegramStrategyId>([
 ]);
 
 /**
- * Stateless UI adapter only. Classic Bot's stateful market scanner, 1/4/7
- * rotation and one-shot recovery policy live in telegram-standalone/classic-bot-engine.mjs.
- * This adapter intentionally fails closed unless the caller supplies the
- * current entry digit and (after a loss) the recovery contract chosen by that engine.
+ * Pure, fail-closed strategy adapter for the first Telegram runner milestone.
+ * It translates only strategy rules that have been explicitly verified in the
+ * existing product. It never places orders or infers a strategy for unknown bots.
  */
 export function evaluateTelegramStrategy(
   strategyId: string,
   tick: TelegramTick,
   nowEpoch: number,
-  options: {
-    hasOpenContract: boolean;
-    lastExecutedEpoch?: number | null;
-    classicEntryDigit?: 1 | 4 | 7;
-    classicRecoveryContractType?: 'DIGITUNDER' | 'DIGITOVER' | null;
-  },
+  options: { hasOpenContract: boolean; lastExecutedEpoch?: number | null },
 ): TelegramStrategyDecision {
   if (!STRATEGIES.has(strategyId as TelegramStrategyId)) {
     return { status: 'wait', reason: 'Unknown strategy; no order is permitted.' };
@@ -64,20 +58,24 @@ export function evaluateTelegramStrategy(
     return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 1, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Fresh live entry digit 1 or 0 confirmed; execute the verified Over 2 contract.' };
   }
   if (id === 'classic-bot') {
-    if (options.classicRecoveryContractType) {
-      const contractType = options.classicRecoveryContractType;
+    const classicOptions = options as typeof options & {
+      classicEntryDigit?: 1 | 4 | 7;
+      classicRecoveryContractType?: 'DIGITUNDER' | 'DIGITOVER' | null;
+    };
+    if (classicOptions.classicRecoveryContractType) {
+      const contractType = classicOptions.classicRecoveryContractType;
       return {
         status: 'signal', strategyId: id, contractType,
         barrier: contractType === 'DIGITUNDER' ? 8 : 2,
         duration: 2, durationUnit: 't', triggerDigit: tick.digit,
-        rationale: 'One immediate post-loss recovery selected by the Classic Bot recovery engine.',
+        rationale: 'Classic Bot recovery engine selected one post-loss contract from recent observations.',
       };
     }
-    const entryDigit = options.classicEntryDigit ?? 1;
-    if (tick.digit === entryDigit) {
-      return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 2, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Website Classic Bot rotating entry digit ' + entryDigit + ' confirmed for two-tick Over 2.' };
+    const entryDigit = classicOptions.classicEntryDigit;
+    if (entryDigit !== undefined && tick.digit === entryDigit && [1, 4, 7].includes(tick.digit)) {
+      return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 2, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Website Classic Bot rotating entry digit ' + entryDigit + ' confirmed for Over 2.' };
     }
-    return { status: 'wait', reason: 'Classic Bot is waiting for its current rotating entry digit (' + entryDigit + ').' };
+    return { status: 'wait', reason: 'Classic Bot is waiting for the current rotating entry digit and its live 30-tick warm-up.' };
   }
   if (id === 'hybrid-ai' || id === 'flash-ai') {
     return { status: 'wait', reason: "The latest live digit does not match this bot's confirmed entry rule." };
