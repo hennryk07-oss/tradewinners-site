@@ -121,8 +121,26 @@ async function settings(chatId) {
   const prediction = ["EVEN","ODD","OVER","UNDER","RISE","FALL"].includes(saved.settings.prediction) ? saved.settings.prediction : "not set";
   const digit = Number.isInteger(saved.settings.digit) && saved.settings.digit >= 0 && saved.settings.digit <= 9 ? saved.settings.digit : 5;
   const entryDigit = Number.isInteger(saved.settings.entryDigit) && saved.settings.entryDigit >= 0 && saved.settings.entryDigit <= 9 ? saved.settings.entryDigit : 5;
-  await reply(chatId,
-    `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] || "Not selected"}\nStake: ${stake.toFixed(2)} USD\nMarket: ${market}\nSpin prediction: ${prediction}\nDigit barrier (OVER/UNDER): ${digit}\nEntry digit preference (not an auto-trigger): ${entryDigit}\n\nChange stake: /stake 1.00\nChange market: /market R_100\nSpin commands: /prediction EVEN|ODD|OVER|UNDER|RISE|FALL, /digit 5, /entrydigit 5\n\nSpin Bot requires an explicit prediction and manual spin confirmation on the website. Telegram settings and preflight do not place trades.`
+  await replyStyled(chatId,
+    `<b>💎 SEVEN 7 • MY SETTINGS</b>
+━━━━━━━━━━━━━━━━
+🤖 <b>Selected bot:</b> ${bot?.[0] || "Not selected"}
+💰 <b>Stake:</b> $${stake.toFixed(2)} USD
+📊 <b>Market:</b> ${market}
+🎯 <b>Spin prediction:</b> ${prediction}
+🔢 <b>Barrier digit:</b> ${digit}
+✨ <b>Entry digit preference:</b> ${entryDigit} (display only)
+
+⚙️ <b>QUICK COMMANDS</b>
+<code>/stake 1.00</code>
+<code>/market R_100</code>
+<code>/prediction UNDER</code>
+<code>/digit 5</code>
+<code>/entrydigit 5</code>
+
+<i>Settings and preflight do not place trades. Spin Bot requires explicit manual confirmation on the website.</i>
+━━━━━━━━━━━━━━━━
+✨ seven7platform.site`
   );
 }
 async function accountStatus(chatId) {
