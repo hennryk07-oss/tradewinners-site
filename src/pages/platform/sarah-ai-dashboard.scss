@@ -103,3 +103,11 @@
 .s7s-open-deriv-tv{display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:8px;background:#b7f7e1;color:#063c32;text-decoration:none;font-size:10px;font-weight:900;white-space:nowrap}
 .s7s-chart-disclaimer{padding:8px 12px;background:#e8f4fb;color:#34566d;font-size:10px;line-height:1.5}
 @media(max-width:700px){.s7s-tradingview-chart{height:500px;min-height:400px}.s7s-open-deriv-tv{width:100%}}
+
+
+/* Keep Sarah's page vertically scrollable on Android even inside the app shell. */
+html:has(.s7s),body:has(.s7s),#root:has(.s7s){height:auto!important;min-height:100%!important;max-height:none!important;overflow-x:hidden!important;overflow-y:auto!important;}
+.s7s{position:relative!important;height:auto!important;max-height:none!important;min-height:100vh;min-height:100dvh;overflow:visible!important;touch-action:pan-y!important;}
+.s7s-wrap,.s7s-main,.s7s-left,.s7s-right,.s7s-card,.s7s-ai{height:auto;max-height:none;overflow:visible;touch-action:pan-y;}
+.s7s-native-chart{touch-action:pan-y;}
+@media(max-width:760px){.s7s{padding-bottom:44px!important}.s7s-wrap{padding-bottom:30px!important}.s7s-main{grid-template-columns:minmax(0,1fr)!important}.s7s-left,.s7s-right{overflow:visible!important;min-width:0}.s7s-native-chart,.s7s-native-chart-loading{height:420px;min-height:340px}}
