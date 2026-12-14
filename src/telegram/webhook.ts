@@ -19,7 +19,7 @@ const bots = [
  ["Classic Bot","classic-bot"],["Spin Bot","spin-bot"],["Speed Bot","speed-bot"],["AI Bot","ai-bot"],
 ] as const;
 const telegramMarkets = ["R_10","R_25","R_50","R_75","R_100","1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V"] as const;
-type TelegramPreferences = { stake?: number; market?: string };
+type TelegramPreferences = { stake?: number; market?: string; prediction?: "EVEN" | "ODD" | "OVER" | "UNDER" | "RISE" | "FALL"; digit?: number; entryDigit?: number };
 async function readTelegramPreferences(env: TelegramEnv, chatId: number): Promise<{ strategyId: string | null; settings: TelegramPreferences }> {
  const row = await env.TRADING_DB.prepare("SELECT strategy_id, settings_json FROM telegram_bot_preferences WHERE chat_id = ?")
   .bind(String(chatId)).first() as { strategy_id: string; settings_json: string } | null;
@@ -102,6 +102,35 @@ async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: num
  }
  if (credentials.account_type !== "demo") {
   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "The first Telegram execution-connection test is DEMO-only. Select a DEMO account with /account before continuing. No trade was placed." });
+  return;
+ }
+ if (bot[1] === "spin-bot") {
+  const { prediction, digit } = saved.settings;
+  const stake = typeof saved.settings.stake === "number" ? saved.settings.stake : 0.35;
+  const market = typeof saved.settings.market === "string" ? saved.settings.market : "R_100";
+  const validPredictions = ["EVEN", "ODD", "OVER", "UNDER", "RISE", "FALL"] as const;
+  if (!prediction || !validPredictions.includes(prediction)) {
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Spin Bot strategy is not configured. Set /prediction EVEN, ODD, OVER, UNDER, RISE, or FALL, then run /preflight again. No trade was placed." });
+   return;
+  }
+  if ((prediction === "OVER" || prediction === "UNDER") && (!Number.isInteger(digit) || digit! < 0 || digit! > 9)) {
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Spin Bot OVER/UNDER requires a barrier digit from 0 to 9. Set /digit 5, then run /preflight again. No trade was placed." });
+   return;
+  }
+  if (!Number.isFinite(stake) || stake < 0.35 || stake > 1000 || !telegramMarkets.includes(market as typeof telegramMarkets[number])) {
+   await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Spin Bot stake or market is outside the supported Telegram limits. Set a stake from 0.35 to 1000 USD and a supported market. No trade was placed." });
+   return;
+  }
+  const contractMap: Record<typeof prediction, string> = {
+   EVEN: "DIGITEVEN", ODD: "DIGITODD", OVER: "DIGITOVER", UNDER: "DIGITUNDER", RISE: "CALL", FALL: "PUT",
+  };
+  const contract = contractMap[prediction];
+  const barrierText = prediction === "OVER" || prediction === "UNDER" ? ` (barrier ${digit})` : "";
+  const triggerText = Number.isInteger(saved.settings.entryDigit) && saved.settings.entryDigit! >= 0 && saved.settings.entryDigit! <= 9
+   ? `\nOptional entry trigger: final digit ${saved.settings.entryDigit}` : "";
+  await telegramCall(token, "sendMessage", { chat_id: chatId, text:
+   `DEMO Spin Bot configuration preflight passed.\nStrategy: ${prediction} → ${contract}${barrierText}\nAccount: ${credentials.account_id} (DEMO, ${credentials.currency})\nMarket: ${market}\nStake: ${stake.toFixed(2)} USD${triggerText}\n\nThis validates the website-to-Telegram strategy mapping and saved settings only. It does not request a live quote, buy a contract, or start automated trading. Use the website's explicit Spin action to trade. No trade was placed.`
+  });
   return;
  }
  if (bot[1] !== "hybrid-ai") {
