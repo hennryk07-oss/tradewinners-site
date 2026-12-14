@@ -356,12 +356,146 @@ async function smartTraderMarketCheck(chatId) {
   }
 }
 
+
+
+// One-shot, explicitly confirmed DEMO execution test. The confirmation nonce is
+// stored in the existing preferences row and atomically consumed before any BUY.
+async function requestSmartTraderDemoTrade(chatId) {
+  const saved = await readPrefs(chatId);
+  if (saved.strategyId !== "smart-trader") {
+    await reply(chatId, "Select Smart Trader first with /bots. No trade was placed.");
+    return;
+  }
+  const linked = await d1("SELECT account_id,account_type,currency,expires_at FROM telegram_deriv_links WHERE chat_id = ?", [String(chatId)]);
+  const account = linked.results?.[0];
+  if (!account || Date.parse(account.expires_at) <= Date.now()) {
+    await reply(chatId, "Deriv authorization is missing or expired. Send /account to reconnect. No trade was placed.");
+    return;
+  }
+  if (account.account_id !== "DOT93349209" || account.account_type !== "demo" || account.currency !== "USD") {
+    await reply(chatId, "This one-time test is locked to DEMO USD account DOT93349209. Select that DEMO account with /account. No trade was placed.");
+    return;
+  }
+  const nonce = randomBytes(18).toString("base64url");
+  const expires = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const result = await d1(
+    "UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_nonce', ?, '$.pending_demo_trade_expires_at', ?), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'smart-trader' AND COALESCE(json_extract(settings_json,'$.demo_trade_test_used'),0) = 0 AND COALESCE(json_extract(settings_json,'$.pending_demo_trade_status'),'') != 'executing'",
+    [nonce, expires, String(chatId)]
+  );
+  if (Number(result.meta?.changes || 0) !== 1) {
+    await reply(chatId, "The one-time DEMO test has already been used or another test is pending. No trade was placed.");
+    return;
+  }
+  await telegram("sendMessage", {
+    chat_id: chatId,
+    text: "⚠️ CONFIRM ONE DEMO TRADE\n━━━━━━━━━━━━━━━━\nAccount: DOT93349209 (DEMO, USD)\nMarket: R_100\nStrategy: Digit Over 3 (DIGITOVER)\nEntry trigger: wait for a live final digit 2\nDuration: 2 ticks\nStake: $1.00 USD\n\nPress Confirm only if you authorize this single DEMO purchase. This is not a live account. One confirmation only; no repeat or automated trading. The request expires in 5 minutes.",
+    reply_markup: { inline_keyboard: [[{ text: "✅ CONFIRM ONE $1 DEMO TRADE", callback_data: "smartdemo:" + nonce }], [{ text: "Cancel", callback_data: "smartdemo-cancel:" + nonce }]] }
+  });
+}
+
+async function finishSmartTraderDemoTrade(chatId, nonce) {
+  let ws;
+  let buyAttempted = false;
+  let contractId = null;
+  const now = new Date().toISOString();
+  const consumed = await d1(
+    "UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_nonce', '', '$.pending_demo_trade_status', 'executing', '$.pending_demo_trade_started_at', ?), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'smart-trader' AND json_extract(settings_json,'$.pending_demo_trade_nonce') = ? AND json_extract(settings_json,'$.pending_demo_trade_expires_at') > ? AND COALESCE(json_extract(settings_json,'$.demo_trade_test_used'),0) = 0",
+    [now, String(chatId), nonce, now]
+  );
+  if (Number(consumed.meta?.changes || 0) !== 1) {
+    await reply(chatId, "This confirmation is invalid, expired, already used, or cancelled. No trade was placed.");
+    return;
+  }
+  try {
+    const saved = await readPrefs(chatId);
+    if (saved.strategyId !== "smart-trader") throw new Error("Smart Trader is no longer selected.");
+    const linked = await d1("SELECT account_id,account_type,currency,token_ciphertext,token_iv,expires_at FROM telegram_deriv_links WHERE chat_id = ?", [String(chatId)]);
+    const account = linked.results?.[0];
+    if (!account || account.account_id !== "DOT93349209" || account.account_type !== "demo" || account.currency !== "USD" || Date.parse(account.expires_at) <= Date.now()) {
+      throw new Error("The approved DEMO account is no longer linked. No BUY request was sent.");
+    }
+    const accessToken = decrypt(account.token_ciphertext, account.token_iv);
+    if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) throw new Error("Saved Deriv authorization is invalid.");
+    await reply(chatId, "Confirmation accepted. Waiting for the Smart Trader live entry trigger (final digit 2) on R_100. No purchase has been sent yet.");
+    ws = await openDerivSocket(accessToken, account.account_id);
+    const tickReqId = 72001;
+    const tickWait = waitForDerivMessage(ws, message => message.msg_type === "tick" && lastDigitFromTick(message.tick) === 2, 35000);
+    ws.send(JSON.stringify({ ticks: "R_100", subscribe: 1, req_id: tickReqId }));
+    await tickWait;
+    const proposalReqId = 72002;
+    const proposalWait = waitForDerivMessage(ws, message => message.msg_type === "proposal" && Number(message.req_id) === proposalReqId, 12000);
+    ws.send(JSON.stringify({
+      proposal: 1, amount: 1.00, basis: "stake", contract_type: "DIGITOVER",
+      barrier: "3", currency: "USD", duration: 2, duration_unit: "t",
+      underlying_symbol: "R_100", req_id: proposalReqId
+    }));
+    const proposalMessage = await proposalWait;
+    const proposal = proposalMessage.proposal || {};
+    const askPrice = Number(proposal.ask_price);
+    const payout = Number(proposal.payout);
+    const echoed = proposalMessage.echo_req || {};
+    const returnedType = String(proposal.contract_type || echoed.contract_type || "");
+    const returnedMarket = String(proposal.underlying_symbol || proposal.symbol || echoed.underlying_symbol || "");
+    const returnedBarrier = String(proposal.barrier ?? echoed.barrier ?? "");
+    const returnedDuration = Number(proposal.duration ?? echoed.duration);
+    const returnedUnit = String(proposal.duration_unit || echoed.duration_unit || "");
+    if (!proposal.id || returnedType !== "DIGITOVER" || returnedMarket !== "R_100" ||
+        returnedBarrier !== "3" || returnedDuration !== 2 || returnedUnit !== "t" ||
+        !Number.isFinite(askPrice) || askPrice <= 0 || askPrice > 1.00 ||
+        !Number.isFinite(payout) || payout <= 0) {
+      throw new Error("Deriv did not return a matching proposal within the $1.00 stake cap. No BUY request was sent.");
+    }
+    const markUsed = await d1(
+      "UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.demo_trade_test_used', 1, '$.pending_demo_trade_status', 'buy_sent'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'smart-trader' AND json_extract(settings_json,'$.pending_demo_trade_status') = 'executing'",
+      [String(chatId)]
+    );
+    if (Number(markUsed.meta?.changes || 0) !== 1) throw new Error("The one-shot execution lock could not be secured. No BUY request was sent.");
+    const buyReqId = 72003;
+    const buyWait = waitForDerivMessage(ws, message => message.msg_type === "buy" && Number(message.req_id) === buyReqId, 12000);
+    buyAttempted = true;
+    ws.send(JSON.stringify({ buy: proposal.id, price: askPrice, req_id: buyReqId }));
+    const buyMessage = await buyWait;
+    contractId = String(buyMessage.buy?.contract_id || "");
+    if (!/^\d{1,24}$/.test(contractId)) throw new Error("Deriv accepted a BUY response without a valid contract ID. Check the DEMO account before taking any further action.");
+    await d1("UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_status', 'contract_open', '$.demo_trade_contract_id', ?), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ?", [contractId, String(chatId)]);
+    await reply(chatId, "✅ DEMO contract purchased.\nContract ID: " + contractId + "\nPurchase price: $" + Number(buyMessage.buy.buy_price ?? askPrice).toFixed(2) + " USD\nTracking the two-tick contract to settlement.");
+    const settleReqId = 72004;
+    const settleWait = waitForDerivMessage(ws, message =>
+      message.msg_type === "proposal_open_contract" &&
+      String(message.proposal_open_contract?.contract_id || "") === contractId &&
+      Number(message.proposal_open_contract?.is_sold) === 1, 30000);
+    ws.send(JSON.stringify({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1, req_id: settleReqId }));
+    const settledMessage = await settleWait;
+    const settled = settledMessage.proposal_open_contract || {};
+    const profit = Number(settled.profit);
+    const status = String(settled.status || (profit > 0 ? "won" : profit < 0 ? "lost" : "settled"));
+    await d1("UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_status', 'settled', '$.demo_trade_result', ?, '$.demo_trade_profit', ?), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ?", [status, Number.isFinite(profit) ? profit : 0, String(chatId)]);
+    await reply(chatId, "🏁 DEMO TRADE SETTLED\n━━━━━━━━━━━━━━━━\nContract: " + contractId + "\nResult: " + status.toUpperCase() + "\nProfit/Loss: " + (Number.isFinite(profit) ? (profit >= 0 ? "+" : "") + profit.toFixed(2) : "not returned") + " USD\n\nOne-time DEMO test complete. No further trades will be submitted by this test.");
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "The DEMO test failed.";
+    if (buyAttempted) {
+      await d1("UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_status', 'buy_outcome_unknown'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ?", [String(chatId)]).catch(() => {});
+      await reply(chatId, "⚠️ BUY REQUEST OUTCOME NEEDS CHECKING\n" + detail + "\n" + (contractId ? "Contract ID: " + contractId + "\n" : "") + "Do not retry. Check Deriv DEMO account DOT93349209 and its open contracts/history.");
+    } else {
+      await d1("UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_nonce', '', '$.pending_demo_trade_status', 'prebuy_failed'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ?", [String(chatId)]).catch(() => {});
+      await reply(chatId, "⚠️ DEMO test stopped before purchase.\n" + detail + "\nNo BUY request was sent and no contract was purchased. You may request a fresh confirmation if needed.");
+    }
+  } finally {
+    try { ws?.close(); } catch {}
+  }
+}
+
 async function handleUpdate(update) {
   const chat = update.message?.chat || update.callback_query?.message?.chat;
   const chatId = chat?.id;
   if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return;
   const incomingText = (update.message?.text || "").trim();
   const incomingCommand = incomingText.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+  if (incomingCommand === "/demotrade") {
+    try { await requestSmartTraderDemoTrade(chatId); }
+    catch { await reply(chatId, "Could not prepare the one-time DEMO confirmation. No BUY request was sent."); }
+    return;
+  }
   if (incomingCommand === "/marketcheck") {
     try { await smartTraderMarketCheck(chatId); }
     catch { await reply(chatId, "Smart Trader DEMO market check failed safely. No BUY request was sent. Retry /marketcheck."); }
@@ -380,6 +514,16 @@ async function handleUpdate(update) {
     const query = update.callback_query;
     await telegram("answerCallbackQuery", { callback_query_id: query.id });
     const data = query.data || "";
+    if (data.startsWith("smartdemo:")) {
+      await finishSmartTraderDemoTrade(chatId, data.slice("smartdemo:".length));
+      return;
+    }
+    if (data.startsWith("smartdemo-cancel:")) {
+      const nonce = data.slice("smartdemo-cancel:".length);
+      await d1("UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_nonce', '', '$.pending_demo_trade_status', 'cancelled') WHERE chat_id = ? AND json_extract(settings_json, '$.pending_demo_trade_nonce') = ?", [String(chatId), nonce]);
+      await reply(chatId, "DEMO test cancelled. No BUY request was sent.");
+      return;
+    }
     if (data.startsWith("bot:")) {
       const bot = bots.find(item => item[1] === data.slice(4));
       if (!bot) return;
@@ -405,7 +549,7 @@ async function handleUpdate(update) {
   if (command === "/start" || command === "/bots") {
     await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
-    await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. These commands only save settings; they do not place trades.");
+    await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. These commands only save settings; they do not place trades.");
   } else if (command === "/account") await accountStatus(chatId);
   else if (command === "/settings") await settings(chatId);
   else if (command === "/selected") {
