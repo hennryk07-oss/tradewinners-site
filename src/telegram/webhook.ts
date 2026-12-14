@@ -331,7 +331,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
    method: "sendMessage",
    chat_id: chatId,
    parse_mode: "HTML",
-   text: "<b>💎 WELCOME TO SEVEN 7</b>\\n<i>Official Trading Assistant</i>\\n━━━━━━━━━━━━━━━━\\n🤖 Choose your preferred bot below.\\n🔐 Connect your Deriv account securely.\\n\\n<i>Bot selection does not start a trade.</i>\\n✨ seven7platform.site",
+   text: "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site",
    reply_markup: keyboard,
   });
  }
@@ -375,7 +375,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
     .bind(String(chatId)).first() as { strategy_id: string; updated_at: string } | null;
    const bot = bots.find((item) => item[1] === saved?.strategy_id);
    await telegramCall(token, "sendMessage", { chat_id: chatId, text: bot
-    ? `Saved strategy: ${bot[0]}\\nUpdated: ${saved?.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled yet.`
+    ? `Saved strategy: ${bot[0]}\nUpdated: ${saved?.updated_at}\nStatus: SELECTED ONLY — automated execution is not enabled yet.`
     : "No strategy selected yet. Use /bots to choose one." });
   }
   else if (command === "/settings") await sendSettings(token, env, chatId as number);
