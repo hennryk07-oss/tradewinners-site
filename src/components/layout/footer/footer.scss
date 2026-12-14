@@ -155,3 +155,7 @@
     .app-footer__network-indicator { gap: 0.35rem; padding: 0 0.35rem; }
     .app-footer__network-indicator-label { font-size: 0.95rem; }
 }
+
+/* Unknown browser metrics stay neutral; only a confirmed offline state is red. */
+.app-footer__network-indicator-bars--0 i { background: var(--text-disabled); opacity: .5; }
+.app-footer__network-indicator-bars--0.is-offline i { background: $color-red; opacity: 1; }
