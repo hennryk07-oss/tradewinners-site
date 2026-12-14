@@ -46,3 +46,32 @@
 .s7s-ticket select{display:block}
 @media(max-width:1060px){.s7s-main{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.s7s-chart{height:440px;min-height:360px}}
+
+
+/* Sarah's live Deriv scanner: animation is driven by real feed readiness, never fake prices. */
+.s7s-sarah-orbit{position:relative;width:154px;height:154px;display:grid;place-items:center;isolation:isolate}
+.s7s-orbit-ring{position:absolute;inset:7px;border:1px solid #0284c7;border-radius:50%;opacity:.5}
+.s7s-orbit-ring.ring-one{border-style:dashed;animation:s7s-orbit-spin 12s linear infinite}
+.s7s-orbit-ring.ring-two{inset:19px;border-color:#0d9488;animation:s7s-orbit-spin 8s linear infinite reverse}
+.s7s-sarah-robot{position:relative;width:88px;height:76px;border:3px solid #075985;border-radius:25px 25px 29px 29px;background:linear-gradient(145deg,#f0f9ff,#7dd3fc 65%,#0284c7);box-shadow:inset 0 4px 12px #fff,0 10px 24px #0369a155;display:grid;place-items:center;z-index:2}
+.s7s-sarah-robot:before{content:"";position:absolute;left:50%;top:-13px;width:3px;height:13px;background:#075985;transform:translateX(-50%)}
+.s7s-sarah-robot:after{content:"";position:absolute;top:-19px;left:calc(50% - 5px);width:10px;height:10px;border-radius:50%;background:#22d3ee;box-shadow:0 0 12px #06b6d4}
+.s7s-sarah-robot .robot-eyes{display:flex;gap:20px;margin-top:2px}
+.s7s-sarah-robot .robot-eyes i{width:10px;height:13px;border-radius:50%;background:#075985;box-shadow:0 0 8px #0ea5e9}
+.s7s-sarah-robot .robot-mouth{position:absolute;bottom:15px;width:22px;height:5px;border-bottom:2px solid #075985;border-radius:50%}
+.s7s-scan-line{display:none;position:absolute;z-index:3;left:5px;right:5px;top:12px;height:2px;background:#22d3ee;box-shadow:0 0 12px 3px #22d3ee;opacity:.85}
+.s7s-ai.scanning .s7s-scan-line{display:block;animation:s7s-scan-sweep 2.2s ease-in-out infinite}
+.s7s-ai.scanning .s7s-sarah-robot{animation:s7s-robot-pulse 2.4s ease-in-out infinite}
+.s7s-ai.scanning .s7s-orbit-ring.ring-one{border-color:#06b6d4;opacity:.95}
+.s7s-aicopy .s7s-scan-meta{display:block;margin-top:7px;font-size:9px;letter-spacing:1px;color:#0e7490;font-weight:800}
+.s7s-aicopy span.live{background:#d1fae5;color:#047857}
+.s7s-signal-ready{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border:1px solid #0d948855;border-radius:12px;background:#ecfdf5}
+.s7s-signal-ready b{font-size:11px;color:#0c2d48}
+.s7s-signal-ready strong{font-size:12px}
+.s7s-signal-ready button{border:0;border-radius:9px;padding:9px 12px;background:#0369a1;color:#fff;font-size:10px;font-weight:900}
+.s7s-signal-ready button:disabled{opacity:.45}
+@keyframes s7s-orbit-spin{to{transform:rotate(360deg)}}
+@keyframes s7s-scan-sweep{0%{transform:translateY(0);opacity:.15}50%{opacity:1}100%{transform:translateY(52px);opacity:.15}}
+@keyframes s7s-robot-pulse{0%,100%{transform:translateY(0);box-shadow:inset 0 4px 12px #fff,0 10px 24px #0369a155}50%{transform:translateY(-4px);box-shadow:inset 0 4px 12px #fff,0 0 32px #06b6d488}}
+@media(max-width:900px){.s7s-sarah-orbit{width:144px;height:144px}}
+@media(prefers-reduced-motion:reduce){.s7s-orbit-ring,.s7s-sarah-robot,.s7s-scan-line{animation:none!important}}

@@ -40,9 +40,9 @@ export default function SarahAIDashboard(){
  const [balance,setBalance]=useState<number|null>(null),[currency,setCurrency]=useState('USD');
  const [portfolioClear,setPortfolioClear]=useState(false),[stake,setStake]=useState('1.00'),[duration,setDuration]=useState('30');
  const [openTrade,setOpenTrade]=useState<OpenTrade|null>(null);
- const [signals,setSignals]=useState<Record<string,Signal>>({});
  const [aiBusy,setAiBusy]=useState(false),[aiStatus,setAiStatus]=useState('WAITING FOR DERIV DATA');
- const [aiVisible,setAiVisible]=useState(false),[selectedSignal,setSelectedSignal]=useState<Signal|null>(null);
+ const [selectedSignal,setSelectedSignal]=useState<Signal|null>(null);
+ const [scanPulse,setScanPulse]=useState(0);
  const [message,setMessage]=useState('Connect your Deriv account to load live prices and trade.');
  const [toast,setToast]=useState('');
  const [feedAt,setFeedAt]=useState(0);
@@ -92,7 +92,7 @@ export default function SarahAIDashboard(){
      const list=msg.portfolio.contracts;
      const clear=Array.isArray(list)&&list.length===0;
      portfolioRef.current=clear;setPortfolioClear(clear);
-     if(Array.isArray(list)&&list.length){openRef.current=true;tradeLock.current=true;setAiBusy(false);setMessage('Deriv reports an existing open contract. New trades are blocked until it settles.');}
+     if(Array.isArray(list)&&list.length){openRef.current=true;tradeLock.current=true;setAiBusy(false);setMessage('Deriv reports an existing open contract. New trades are blocked until it settles.');list.forEach((contract:any)=>{if(contract.contract_id){try{send({proposal_open_contract:1,contract_id:Number(contract.contract_id),subscribe:1});}catch{}}});}
      else if(clear&&openTradeRef.current){openRef.current=true;portfolioRef.current=false;setPortfolioClear(false);setMessage('Waiting for Deriv to confirm settlement of the active contract.');}
      else if(clear){openRef.current=false;openTradeRef.current=null;setOpenTrade(null);tradeLock.current=false;setMessage('Deriv portfolio clear. Ready for the next confirmed order.');}
     }
@@ -147,10 +147,9 @@ export default function SarahAIDashboard(){
  const price=ticks[symbol]?.quote??current?.close;
  const fresh=!!feedTimes.current[symbol]&&Date.now()-feedTimes.current[symbol]<30000;
  useEffect(()=>{
-  const next:Record<string,Signal>={};
-  Object.entries(candles).forEach(([m,rows])=>{const closed=rows.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000));const found=patterns(closed.slice(-3))[0];if(found)next[m]=found;});
-  setSignals(next);
- },[candles]);
+  setScanPulse(v=>v+1);
+  if(connected){const liveMarkets=Object.keys(candles).filter(m=>feedTimes.current[m]&&Date.now()-feedTimes.current[m]<30000).length;setAiStatus(liveMarkets?`FETCHING LIVE DERIV DATA · ${liveMarkets}/${Object.keys(MARKETS).length} MARKETS`:'WAITING FOR LIVE DERIV CANDLES');}
+ },[candles,connected]);
  useEffect(()=>{
   const cv=canvas.current;if(!cv)return;const w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;
   const ctx=cv.getContext('2d');if(!ctx)return;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
@@ -195,10 +194,9 @@ export default function SarahAIDashboard(){
    const score=Math.min(99,found.score+8+8);
    return[{...found,score,market:sym,why:found.why+' · EMA 12/26 trend confirms · RSI 14 '+rsi.toFixed(1)+' confirms momentum'}];
   }).sort((a,b)=>b.score-a.score);
-  setTimeout(()=>{setAiBusy(false);if(!candidates.length){setSelectedSignal(null);setAiStatus('SCAN COMPLETE · NO QUALIFIED SETUP');setMessage('No qualifying setup in the fresh Deriv candles. No order was sent.');return;}
+  setTimeout(()=>{setAiBusy(false);if(!candidates.length){setSelectedSignal(null);setAiStatus('LIVE SCAN ACTIVE · WAITING FOR A CONFIRMED SETUP');setMessage('Sarah checked the latest completed Deriv candles. No trade was placed. Live scanning continues.');return;}
    const best=candidates[0];setSelectedSignal(best);setSymbol(best.market||symbol);setAiStatus('SIGNAL READY · '+best.dir+' · '+best.score+'/100');setMessage('Sarah found '+best.name+'. Review the signal, then press EXECUTE AI SIGNAL. No order has been placed.');},0);
  };
- const ranked=Object.entries(signals).sort((a,b)=>b[1].score-a[1].score).slice(0,5);
  return <main className="s7s">
  <header className="s7s-head"><div className="s7s-logo">7</div><div className="s7s-brand"><b>SEVEN 7</b><span>SARAH AI DASHBOARD</span></div><span className="s7s-sim" style={{color:connected?'#047857':'#b45309',borderColor:connected?'#059669':'#d9770666'}}>{connected?'● DERIV LIVE':'● DERIV NOT CONNECTED'}</span><div className="s7s-balance"><small>{account?.account_type.toUpperCase()||accountMode.toUpperCase()} ACCOUNT BALANCE</small><b>{balance===null?'—':money(balance)+' '+currency}</b></div></header>
  <div className="s7s-wrap">
@@ -206,6 +204,6 @@ export default function SarahAIDashboard(){
  <article className="s7s-card"><div className="s7s-cardhead"><b>{MARKETS[symbol]} · {symbol}</b><span>{fresh?'● LIVE DERIV OHLC':'WAITING FOR LIVE FEED'}</span></div><canvas ref={canvas} className="s7s-chart"/><div className="s7s-ohlc"><span>O <b>{current?money(current.open,3):'—'}</b></span><span>H <b>{current?money(current.high,3):'—'}</b></span><span>L <b>{current?money(current.low,3):'—'}</b></span><span>C <b>{current?money(current.close,3):'—'}</b></span><span>Feed <b>{feedAt?new Date(feedAt).toLocaleTimeString():'—'}</b></span></div></article>
  </div>
  <aside className="s7s-right"><article className="s7s-card"><div className="s7s-cardhead"><b>Deriv Account & Manual Trade</b><span>{account?.account_id||'Not connected'}</span></div><div className="s7s-ticket"><small>ACCOUNT TYPE</small><select value={accountMode} disabled={connected||connecting} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select><small>MARKET</small><select value={symbol} disabled={!!openTrade} onChange={e=>{setSymbol(e.target.value);setSelectedSignal(null);}}>{Object.entries(MARKETS).map(([code,name])=><option key={code} value={code}>{name} · {code}</option>)}</select><div className="s7s-fields"><label>Stake ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label><label>Duration (seconds)<input type="number" min="15" max="3600" step="1" value={duration} onChange={e=>setDuration(e.target.value)}/></label></div><div className="s7s-payout"><span>Selected market</span><b>{symbol}</b></div><div className="s7s-buttons"><button disabled={!connected||connecting||!!openTrade||!portfolioClear||!fresh||aiBusy} onClick={()=>placeTrade('CALL','MANUAL')}>▲ CALL<small>Buy Higher</small></button><button disabled={!connected||connecting||!!openTrade||!portfolioClear||!fresh||aiBusy} onClick={()=>placeTrade('PUT','MANUAL')}>▼ PUT<small>Buy Lower</small></button></div><p className="s7s-message">{message}</p><div className="s7s-buttons"><button style={{background:connected?'linear-gradient(160deg,#e11d48,#9f1239)':'linear-gradient(160deg,#0ea5e9,#0369a1)'}} onClick={()=>connected?disconnect():void connect()} disabled={connecting}>{connecting?'CONNECTING…':connected?'DISCONNECT DERIV':'CONNECT DERIV'}</button></div></div></article></aside></section>
- <section className="s7s-ai"><div className="s7s-aihero"><div className="s7s-face">🤖</div><div className="s7s-aicopy"><b>SARAH AI</b><p>Analyzes completed candles received directly from Deriv. Review every signal before placing an order.</p><span>{aiStatus}</span></div><button className="s7s-analyze" onClick={analyze} disabled={!connected||aiBusy||!fresh}>{aiBusy?'ANALYZING…':<>✦ AI ANALYZE<small>SCAN LIVE DERIV CANDLES</small></>}</button></div>{aiVisible&&<div className="s7s-results"><b>LIVE DERIV PATTERN CANDIDATES</b>{ranked.map(([s,x],i)=><div className={'s7s-candidate '+(s===symbol?'winner':'')} key={s}><i>{i+1}</i><span><b>{x.name} · {MARKETS[s]}</b><small>{x.why}</small></span><strong className={x.dir==='CALL'?'up':'dn'}>{x.dir}</strong><b>{x.score}</b></div>)}{selectedSignal&&<div className="s7s-payout"><span>Sarah signal: {selectedSignal.name} · {selectedSignal.dir} · {selectedSignal.score}/100</span><button disabled={!connected||!portfolioClear||!!openTrade||!fresh||aiBusy} onClick={()=>placeTrade(selectedSignal.dir,'AI')}>EXECUTE AI SIGNAL</button></div>}<p>Analysis only: no order is placed until you press EXECUTE AI SIGNAL. Signals are estimates, not guarantees.</p></div>}</section>
+ <section className={'s7s-ai '+(connected&&fresh?'scanning':'')}><div className="s7s-aihero"><div className="s7s-sarah-orbit" aria-label="Sarah AI live market scanner"><div className="s7s-orbit-ring ring-one"/><div className="s7s-orbit-ring ring-two"/><div className="s7s-sarah-robot"><i className="robot-antenna"/><div className="robot-eyes"><i/><i/></div><div className="robot-mouth"/></div><div className="s7s-scan-line"/></div><div className="s7s-aicopy"><b>SARAH AI</b><p>Live market intelligence · reading real Deriv ticks and completed candles.</p><span className={connected&&fresh?'live':''}>{connected?(fresh?aiStatus:'WAITING FOR FRESH DERIV DATA'):'CONNECT DERIV TO START LIVE SCANNING'}</span><small className="s7s-scan-meta">{connected&&fresh?'LIVE FEED CONNECTED · SCAN '+scanPulse:'NO MARKET DATA IS SIMULATED'}</small>{selectedSignal&&<div className="s7s-signal-ready"><b>{selectedSignal.name} · {selectedSignal.market}</b><strong className={selectedSignal.dir==='CALL'?'up':'dn'}>{selectedSignal.dir} · {selectedSignal.score}/100</strong><button disabled={!connected||!portfolioClear||!!openTrade||!fresh||aiBusy} onClick={()=>placeTrade(selectedSignal.dir,'AI')}>EXECUTE AI SIGNAL</button></div>}</div><button className="s7s-analyze" onClick={analyze} disabled={!connected||aiBusy||!fresh}>{aiBusy?'ANALYZING…':<>✦ ANALYZE LIVE<small>DERIV MARKET DATA</small></>}</button></div></section>
  </div>{toast&&<div className="s7s-toast">{toast}</div>}<footer className="s7s-footer">SEVEN 7 · Live market prices, account balance, orders and settlement are supplied by Deriv. Orders require your action; real-account orders require a separate confirmation. Trading can result in loss.</footer></main>;
 }
