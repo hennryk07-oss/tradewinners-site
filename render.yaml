@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: seven7-python-analysis
+    runtime: python
+    plan: free
+    rootDir: python-worker
+    buildCommand: pip install -r requirements-render.txt
+    startCommand: PYTHONPATH=src uvicorn worker:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: PYTHONUNBUFFERED
+        value: "1"
