@@ -60,3 +60,27 @@
     .profitmax-whatsapp { min-height:54px; padding:9px 12px; border-radius:14px; }
     .profitmax-whatsapp .profitmax-support-copy strong { font-size:11px; }
 }
+
+
+/* Mobile-only network indicator. Shared Layout covers homepage and bot workspaces. */
+.seven7-mobile-network-status { display: none; }
+@media (max-width: 767px) {
+    .seven7-mobile-network-status {
+        display: flex;
+        position: fixed;
+        top: calc(5.8rem + env(safe-area-inset-top, 0px));
+        right: max(0.7rem, env(safe-area-inset-right, 0px));
+        z-index: 11000;
+        align-items: center;
+        min-height: 2.8rem;
+        padding: 0.25rem 0.65rem;
+        border: 1px solid var(--general-section-1);
+        border-radius: 999px;
+        background: var(--general-main-1);
+        box-shadow: 0 3px 14px rgba(0,0,0,.18);
+    }
+    .seven7-mobile-network-status .app-footer__network-indicator {
+        min-height: 2.2rem;
+        padding: 0;
+    }
+}

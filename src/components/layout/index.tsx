@@ -8,6 +8,7 @@ import { useStore } from '@/hooks/useStore';
 import { useDevice } from '@deriv-com/ui';
 import { crypto_currencies_display_order, fiat_currencies_display_order } from '../shared';
 import Footer from './footer';
+import NetworkStatus from './footer/NetworkStatus';
 import AppHeader from './header';
 import Body from './main-body';
 import './layout.scss';
@@ -150,6 +151,7 @@ const Layout = observer(() => {
             })}
         >
             {!isCallbackPage && <AppHeader isAuthenticating={isAuthenticating || !isInitialAuthCheckComplete} />}
+            {!isCallbackPage && <div className='seven7-mobile-network-status'><NetworkStatus /></div>}
             <Body>
                 <Outlet />
             </Body>
