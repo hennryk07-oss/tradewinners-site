@@ -14,21 +14,40 @@ type Contract='CALL'|'PUT';
 type Unit='t'|'s'|'m';type Signal={side:'BUY'|'SELL'|'WAIT';confidence:number;reason:string;pattern:string;contract:Contract};
 const ema=(v:number[],p:number)=>{if(v.length<p)return null;const k=2/(p+1);let x=v.slice(0,p).reduce((a,b)=>a+b,0)/p;for(const n of v.slice(p))x=n*k+x*(1-k);return x;};
 const rsi=(v:number[])=>{let up=0,down=0;for(let i=Math.max(1,v.length-14);i<v.length;i++){const d=v[i]-v[i-1];if(d>0)up+=d;else down-=d;}return down===0?100:100-100/(1+up/down);};
+type CandlePattern={name:string;direction:-1|0|1};
+function detectCandlePattern(cs:Candle[]):CandlePattern{
+ const n=cs.length,last=cs[n-1],prev=cs[n-2],third=cs[n-3];
+ if(!last||!prev)return{name:'Waiting for candle pattern',direction:0};
+ const shape=(c:Candle)=>{const body=Math.abs(c.close-c.open),range=Math.max(0,c.high-c.low),upper=c.high-Math.max(c.open,c.close),lower=Math.min(c.open,c.close)-c.low;return{body,range,upper,lower};};
+ const a=shape(last),b=shape(prev);
+ const up=last.close>last.open,down=last.close<last.open,prevUp=prev.close>prev.open,prevDown=prev.close<prev.open;
+ if(a.range>0&&a.body<=a.range*.1)return{name:'Doji',direction:0};
+ if(prevDown&&up&&last.open<=prev.close&&last.close>=(prev.open+prev.close)/2&&last.close<prev.open)return{name:'Piercing line',direction:1};
+ if(prevUp&&down&&last.open>=prev.close&&last.close<=(prev.open+prev.close)/2&&last.close>prev.open)return{name:'Dark cloud cover',direction:-1};
+ if(prevDown&&up&&last.open<=prev.close&&last.close>=prev.open)return{name:'Bullish engulfing',direction:1};
+ if(prevUp&&down&&last.open>=prev.close&&last.close<=prev.open)return{name:'Bearish engulfing',direction:-1};
+ if(third){
+  const c=shape(third),middleSmall=b.range>0&&b.body<=b.range*.35;
+  if(third.close<third.open&&middleSmall&&up&&last.close>(third.open+third.close)/2)return{name:'Morning star',direction:1};
+  if(third.close>third.open&&middleSmall&&down&&last.close<(third.open+third.close)/2)return{name:'Evening star',direction:-1};
+ }
+ if(a.range>0&&a.lower>=Math.max(a.body*2,a.range*.45)&&a.upper<=Math.max(a.body*.8,a.range*.12)&&last.close>=last.low+a.range*.6)return{name:'Hammer',direction:1};
+ if(a.range>0&&a.upper>=Math.max(a.body*2,a.range*.45)&&a.lower<=Math.max(a.body*.8,a.range*.12)&&last.close<=last.low+a.range*.4)return{name:'Shooting star',direction:-1};
+ if(up)return{name:'Bullish candle',direction:1};
+ if(down)return{name:'Bearish candle',direction:-1};
+ return{name:'Neutral candle',direction:0};
+}
 function analyze(cs:Candle[],_ds:number[],_selected:Contract):Signal{
  const last=cs[cs.length-1],prev=cs[cs.length-2],closes=cs.map(c=>c.close);
- if(cs.length<35||!last||!prev)return{side:'WAIT',confidence:0,reason:'Need at least 35 live Deriv candles before Sarah can confirm a setup.',pattern:'Insufficient candle history',contract:'CALL'};
- const fast=ema(closes,12),slow=ema(closes,26);
- const macdSeries:number[]=[];
+ if(cs.length<35||!last||!prev)return{side:'WAIT',confidence:0,reason:'Need 35 completed/live Deriv candles before Sarah can assess a setup.',pattern:'Insufficient candle history',contract:'CALL'};
+ const fast=ema(closes,12),slow=ema(closes,26),macdSeries:number[]=[];
  for(let i=26;i<=closes.length;i++){const f=ema(closes.slice(0,i),12),sl=ema(closes.slice(0,i),26);if(f!==null&&sl!==null)macdSeries.push(f-sl);}
  const macdLine=fast!==null&&slow!==null?fast-slow:0,macdSignal=ema(macdSeries,9),histogram=macdSignal===null?0:macdLine-macdSignal;
- const bop=last.high===last.low?0:(last.close-last.open)/(last.high-last.low),r=rsi(closes);
- const candleUp=last.close>last.open,candleDown=last.close<last.open;
- const bull=Number(fast!==null&&slow!==null&&fast>slow)+Number(histogram>0)+Number(r>52)+Number(bop>.18)+Number(candleUp);
- const bear=Number(fast!==null&&slow!==null&&fast<slow)+Number(histogram<0)+Number(r<48)+Number(bop<-.18)+Number(candleDown);
- const side:Signal['side']=bull>=4&&candleUp?'BUY':bear>=4&&candleDown?'SELL':'WAIT';
- const pattern=last.close>last.open&&prev.close<prev.open&&last.close>prev.open?'Bullish engulfing':last.close<last.open&&prev.close>prev.open&&last.close<prev.open?'Bearish engulfing':candleUp?'Bullish candle':candleDown?'Bearish candle':'Doji / flat candle';
- const confirmations=Math.max(bull,bear);
- return{side,confidence:confirmations*20,reason:'EMA 12/26 + MACD histogram + RSI 14 + Balance of Power + current candle direction: '+confirmations+'/5 confirmations.',pattern,contract:side==='SELL'?'PUT':'CALL'};
+ const bop=last.high===last.low?0:(last.close-last.open)/(last.high-last.low),relativeStrength=rsi(closes),pattern=detectCandlePattern(cs);
+ const bull=Number(fast!==null&&slow!==null&&fast>slow)+Number(histogram>0)+Number(relativeStrength>52)+Number(bop>.18)+Number(pattern.direction===1);
+ const bear=Number(fast!==null&&slow!==null&&fast<slow)+Number(histogram<0)+Number(relativeStrength<48)+Number(bop<-.18)+Number(pattern.direction===-1);
+ const side:Signal['side']=bull>=4?'BUY':bear>=4?'SELL':'WAIT',confirmations=Math.max(bull,bear);
+ return{side,confidence:confirmations*20,reason:'EMA 12/26 + MACD 12/26/9 + RSI 14 + Balance of Power + candlestick pattern: '+confirmations+'/5 confirmations.',pattern:pattern.name,contract:side==='SELL'?'PUT':'CALL'};
 }
 function SarahChart({symbol,granularity,signal,candles}:{symbol:string;granularity:number;signal:Signal|null;candles:Candle[]}){
  const {adapterInitialized,chartData,getQuotes,subscribeQuotes,unsubscribeQuotes}=useSmartChartAdaptor();
