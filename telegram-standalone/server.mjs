@@ -82,7 +82,7 @@ async function replyStyled(chatId, text, reply_markup) {
 function tradingPanelKeyboard(saved, status) {
   const stake = Number(saved.settings.stake ?? 0.35);
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
-  const active = ["running","stopping","buy_sent","contract_open"].includes(status);
+  const active = ["running","stopping","buy_sent","contract_open","buy_outcome_unknown"].includes(status);
   const stakeButtons = [0.35,1,2,5,10,20].map(amount => ({
     text: (stake === amount ? "✓ " : "") + "$" + amount.toFixed(2),
     callback_data: "panel:stake:" + amount
@@ -958,8 +958,10 @@ async function handleUpdate(update) {
     }
     if (data === "panel:run") {
       await refreshTradingPanel(chatId, "Starting a new DEMO session…");
-      try { await startContinuousSmartTrader(chatId); }
-      catch { await reply(chatId, "Could not start safely. No purchase was sent."); }
+      try {
+        await startContinuousSmartTrader(chatId);
+        await refreshTradingPanel(chatId);
+      } catch { await reply(chatId, "Could not start safely. No purchase was sent."); }
       return;
     }
     if (data === "panel:stop") {
