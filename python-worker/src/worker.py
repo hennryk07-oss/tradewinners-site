@@ -1,18 +1,25 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
-from workers import asgi
+
+try:
+    # Cloudflare Python Workers adapter; optional when this same FastAPI app
+    # runs under Uvicorn on Render.
+    from workers import asgi
+except ImportError:  # pragma: no cover - exercised by the Render runtime
+    asgi = None
 
 from observer import analyze_observation
 from ai_bot_engines import analyze_ai_bot_tick
 
 app = FastAPI(
     title="TradeWinners Python Background Engine",
-    version="0.1.0",
+    version="0.2.0",
     docs_url=None,
     redoc_url=None,
 )
-Default = asgi.entrypoint(app)
+if asgi is not None:
+    Default = asgi.entrypoint(app)
 
 
 class Tick(BaseModel):
