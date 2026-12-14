@@ -10,7 +10,7 @@ const APP_ID=process.env.NEXT_PUBLIC_DERIV_APP_ID||'351cxvdGd2hNjSeFppaO4';
 const MARKETS=['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V'];
 const MARKET_LABELS:Record<string,string>={R_10:'Volatility 10 Index',R_25:'Volatility 25 Index',R_50:'Volatility 50 Index',R_75:'Volatility 75 Index',R_100:'Volatility 100 Index','1HZ10V':'Volatility 10 (1s) Index','1HZ15V':'Volatility 15 (1s) Index','1HZ25V':'Volatility 25 (1s) Index','1HZ30V':'Volatility 30 (1s) Index','1HZ50V':'Volatility 50 (1s) Index','1HZ75V':'Volatility 75 (1s) Index','1HZ90V':'Volatility 90 (1s) Index','1HZ100V':'Volatility 100 (1s) Index'};
 type Candle={epoch:number;open:number;high:number;low:number;close:number};
-const marketLabelForChart=(symbol:string)=>symbol.replaceAll('_',' ');
+const marketLabelForChart=(symbol:string)=>symbol.replace(/_/g,' ');
 type Contract='CALL'|'PUT';
 type Unit='t'|'s'|'m';type Signal={side:'BUY'|'SELL'|'WAIT';confidence:number;reason:string;pattern:string;contract:Contract};
 const ema=(v:number[],p:number)=>{if(v.length<p)return null;const k=2/(p+1);let x=v.slice(0,p).reduce((a,b)=>a+b,0)/p;for(const n of v.slice(p))x=n*k+x*(1-k);return x;};
