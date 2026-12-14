@@ -252,7 +252,7 @@ async function handleUpdate(update) {
       const bot = bots.find(item => item[1] === data.slice(4));
       if (!bot) return;
       await saveBot(chatId, bot[1]);
-      await replyStyled(chatId, `<b>${bot[0]} selected successfully</b> ✅\\n━━━━━━━━━━━━━━━━\\nYour preferred strategy has been saved.\\n\\nUse <code>/selected</code> to view your bot.\\nUse <code>/account</code> to link Deriv securely.\\n\\n<i>Selection does not start trading.</i>`);
+      await replyStyled(chatId, `<b>${bot[0]} selected successfully</b> ✅\n━━━━━━━━━━━━━━━━\nYour preferred strategy has been saved.\n\nUse <code>/selected</code> to view your bot.\nUse <code>/account</code> to link Deriv securely.\n\n<i>Selection does not start trading.</i>`);
     } else if (data.startsWith("account:")) {
       const accountId = data.slice(8);
       const result = await d1("SELECT account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at FROM telegram_deriv_accounts WHERE chat_id = ? AND account_id = ?", [String(chatId), accountId]);
@@ -271,7 +271,7 @@ async function handleUpdate(update) {
   const text = (update.message?.text || "").trim();
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (command === "/start" || command === "/bots") {
-    await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\\n<i>Official Trading Assistant</i>\\n━━━━━━━━━━━━━━━━\\n🤖 Choose your preferred bot below.\\n🔐 Connect your Deriv account securely.\\n\\n<i>Bot selection does not start a trade.</i>\\n✨ seven7platform.site", keyboard);
+    await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
     await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. These commands only save settings; they do not place trades.");
   } else if (command === "/account") await accountStatus(chatId);
