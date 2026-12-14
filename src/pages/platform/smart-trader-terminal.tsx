@@ -165,6 +165,7 @@ const SmartTrader = () => {
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState('');
     const [contractConfirmation, setContractConfirmation] = useState<ContractConfirmation | null>(null);
+    const [settlementFading, setSettlementFading] = useState(false);
     const [speedExecutionStatus, setSpeedExecutionStatus] = useState('Waiting for a fresh digit 9 trigger…');
     const [speedAiVisible, setSpeedAiVisible] = useState(false);
     const [targetCompleteOpen, setTargetCompleteOpen] = useState(false);
@@ -182,6 +183,20 @@ const SmartTrader = () => {
     balanceRef.current = balance;
     takeProfitRef.current = takeProfit;
     stopLossRef.current = stopLoss;
+
+    useEffect(() => {
+        if (!contractConfirmation?.outcome) {
+            setSettlementFading(false);
+            return;
+        }
+        setSettlementFading(false);
+        const fadeTimer = window.setTimeout(() => setSettlementFading(true), 3000);
+        const dismissTimer = window.setTimeout(() => setContractConfirmation(null), 3700);
+        return () => {
+            window.clearTimeout(fadeTimer);
+            window.clearTimeout(dismissTimer);
+        };
+    }, [contractConfirmation?.reference, contractConfirmation?.outcome]);
 
     useEffect(() => {
         if (cooldownSeconds <= 0) return;
@@ -1389,7 +1404,7 @@ const SmartTrader = () => {
             </section>
             {speedBotMode && <section className='speed-bot-market-prices' style={{ margin: '24px auto', maxWidth: 760, padding: 16, borderRadius: 14, background: '#fff', color: '#17233a', border: '1px solid #e2e8f0', opacity: marketPickerOpen ? 1 : .94, transition: 'opacity .35s ease' }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}><div><small style={{ fontWeight: 900, letterSpacing: 1 }}>VOLATILITY INDEX</small><h2 style={{ margin: '5px 0', fontSize: 18 }}>{MARKETS.find(item => item.value === market)?.label || market}</h2><small>{market} · LIVE PRICE: {marketPrices[market] || latestQuote}</small></div><button type='button' onClick={() => setMarketPickerOpen(value => !value)} style={{ border: 0, borderRadius: 9, padding: '10px 14px', background: '#edf3ff', color: '#214b8d', fontWeight: 900 }}>{marketPickerOpen ? 'HIDE INDICES' : 'CHANGE MARKET'}</button></div>{marketPickerOpen && <div style={{ marginTop: 14, animation: 'speedBotPickerFade .35s ease' }}><label style={{ display: 'grid', gap: 7, fontSize: 12, fontWeight: 900 }}>CHOOSE A VOLATILITY INDEX<select value={market} disabled={isRunning} onChange={e => { setMarket(e.target.value); setMarketPickerOpen(false); }} style={{ width: '100%', minHeight: 44, border: '1px solid #d8e0ec', borderRadius: 9, padding: '9px 12px', background: '#fff', color: '#17233a' }}>{SPEED_BOT_MARKETS.map(item => <option key={item.value} value={item.value}>{item.label} · {item.value}</option>)}</select></label><p style={{ margin: '8px 0 0', color: '#64748b', fontSize: 11 }}>Select a market before starting. The picker fades away after selection; use CHANGE MARKET to reopen it.</p></div>}</section>}
             <Link className='diamond-dashboard__back' to='/'>← Back to SEVEN 7 homepage</Link>
-            {contractConfirmation && !speedBotMode && <div className={'diamond-bot__confirm-backdrop' + (contractConfirmation.outcome ? ' has-settled ' + contractConfirmation.outcome : '')} role='dialog' aria-modal='true' aria-label='Contract confirmation'>
+            {contractConfirmation && !speedBotMode && <div className={'diamond-bot__confirm-backdrop' + (contractConfirmation.outcome ? ' has-settled ' + contractConfirmation.outcome : '') + (settlementFading ? ' is-fading' : '')} role='dialog' aria-modal='true' aria-label='Contract confirmation'>
                 <section className={'diamond-bot__confirm' + (contractConfirmation.outcome ? ' is-' + contractConfirmation.outcome : '')}>
                     <button className='diamond-bot__confirm-close' type='button' onClick={() => setContractConfirmation(null)} aria-label='Close contract confirmation'>×</button>
                     <h2>Contract Confirmation</h2>
