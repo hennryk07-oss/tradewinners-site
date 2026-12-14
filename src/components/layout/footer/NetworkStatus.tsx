@@ -1,30 +1,92 @@
-import { useMemo } from 'react';
-import clsx from 'clsx';
-import useNetworkStatus from '@/hooks/useNetworkStatus';
-import { localize } from '@deriv-com/translations';
+import { useEffect, useState } from 'react';
 import { Tooltip } from '@deriv-com/ui';
+import useNavigatorOnline from '@/hooks/useNavigatorOnline';
 
-const statusConfigs = () => ({
-    blinking: {
-        className: 'app-footer__network-status-online app-footer__network-status-blinking',
-        tooltip: localize('Connecting to server'),
-    },
-    offline: { className: 'app-footer__network-status-offline', tooltip: 'Offline' },
-    online: { className: 'app-footer__network-status-online', tooltip: 'Online' },
-});
+type ConnectionInfo = {
+    effectiveType?: string;
+    downlink?: number;
+    rtt?: number;
+    type?: string;
+    addEventListener?: (event: string, callback: () => void) => void;
+    removeEventListener?: (event: string, callback: () => void) => void;
+};
+
+type NetworkSnapshot = {
+    online: boolean;
+    quality: 0 | 1 | 2 | 3 | 4;
+    qualityLabel: string;
+    connectionLabel: string;
+    details: string;
+};
+
+const readNetwork = (online: boolean): NetworkSnapshot => {
+    if (!online) {
+        return { online: false, quality: 0, qualityLabel: 'Offline', connectionLabel: 'No connection', details: 'Your device reports that it is offline. Trading and account actions need an active connection.' };
+    }
+
+    const connection = (navigator as Navigator & { connection?: ConnectionInfo; mozConnection?: ConnectionInfo; webkitConnection?: ConnectionInfo }).connection
+        || (navigator as Navigator & { mozConnection?: ConnectionInfo }).mozConnection
+        || (navigator as Navigator & { webkitConnection?: ConnectionInfo }).webkitConnection;
+    const effectiveType = connection?.effectiveType?.toLowerCase();
+    const downlink = typeof connection?.downlink === 'number' ? connection.downlink : undefined;
+    const rtt = typeof connection?.rtt === 'number' ? connection.rtt : undefined;
+    const rawType = connection?.type?.toLowerCase();
+    const connectionLabel = rawType === 'wifi' ? 'Wi-Fi' : rawType === 'cellular' ? 'Mobile data' : rawType === 'ethernet' ? 'Ethernet' : effectiveType ? effectiveType.toUpperCase() + ' estimate' : 'Network';
+
+    let quality: 1 | 2 | 3 | 4 = 4;
+    if (effectiveType === 'slow-2g' || effectiveType === '2g' || (rtt !== undefined && rtt >= 1000) || (downlink !== undefined && downlink < 0.15)) {
+        quality = 1;
+    } else if (effectiveType === '3g' || (rtt !== undefined && rtt >= 500) || (downlink !== undefined && downlink < 0.7)) {
+        quality = 2;
+    } else if ((rtt !== undefined && rtt >= 250) || (downlink !== undefined && downlink < 2)) {
+        quality = 3;
+    }
+    const qualityLabel = quality === 1 ? 'Weak' : quality === 2 ? 'Fair' : quality === 3 ? 'Good' : 'Strong';
+    const details = [
+        connectionLabel,
+        qualityLabel + ' estimated connection',
+        rtt !== undefined ? 'browser-estimated latency ' + Math.round(rtt) + ' ms' : '',
+        downlink !== undefined ? 'estimated downlink ' + downlink.toFixed(1) + ' Mbps' : '',
+    ].filter(Boolean).join(' · ');
+    return { online: true, quality, qualityLabel, connectionLabel, details };
+};
 
 const NetworkStatus = () => {
-    const status = useNetworkStatus();
-    const { className, tooltip } = useMemo(() => statusConfigs()[status], [status]);
+    const online = useNavigatorOnline();
+    const [snapshot, setSnapshot] = useState<NetworkSnapshot>(() => readNetwork(online));
 
+    useEffect(() => {
+        const connection = (navigator as Navigator & { connection?: ConnectionInfo }).connection;
+        const refresh = () => setSnapshot(readNetwork(navigator.onLine));
+        refresh();
+        window.addEventListener('online', refresh);
+        window.addEventListener('offline', refresh);
+        window.addEventListener('focus', refresh);
+        connection?.addEventListener?.('change', refresh);
+        return () => {
+            window.removeEventListener('online', refresh);
+            window.removeEventListener('offline', refresh);
+            window.removeEventListener('focus', refresh);
+            connection?.removeEventListener?.('change', refresh);
+        };
+    }, [online]);
+
+    const label = snapshot.online
+        ? snapshot.connectionLabel + ' · ' + snapshot.qualityLabel
+        : 'Offline';
     return (
         <Tooltip
             as='div'
-            className='app-footer__icon'
+            className='app-footer__network-indicator'
             data-testid='dt_network_status'
-            tooltipContent={localize('Network status: {{status}}', { status: tooltip })}
+            tooltipContent={snapshot.details + '. Signal bars are an estimate; the browser does not expose actual SIM or Wi-Fi radio strength.'}
         >
-            <div className={clsx('app-footer__network-status', className)} data-testid='dt_circle' />
+            <span className={'app-footer__network-indicator-bars app-footer__network-indicator-bars--' + snapshot.quality} role='img' aria-label={label}>
+                {[1, 2, 3, 4].map(level => (
+                    <i key={level} className={level <= snapshot.quality ? 'is-active' : ''} />
+                ))}
+            </span>
+            <span className='app-footer__network-indicator-label'>{label}</span>
         </Tooltip>
     );
 };
