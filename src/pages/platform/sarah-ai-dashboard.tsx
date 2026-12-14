@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './sarah-ai-dashboard.scss';
@@ -7,7 +7,6 @@ type Candle = { time:number; open:number; high:number; low:number; close:number 
 type Side = 'CALL'|'PUT';
 type Signal = { name:string; dir:Side; score:number; why:string; candleTime:number; createdAt:number; market?:string };
 type OpenTrade = { id:string; sym:string; dir:Side; stake:number; entry:number; source:'AI'|'MANUAL'; started:number };
-type Trade = OpenTrade & { exit:number; profit:number; result:'WIN'|'LOSS'|'DRAW'; closed:number };
 const MARKETS:Record<string,string> = {
  R_10:'Volatility 10', R_25:'Volatility 25', R_50:'Volatility 50', R_75:'Volatility 75', R_100:'Volatility 100'
 };
@@ -40,7 +39,7 @@ export default function SarahAIDashboard(){
  const [connected,setConnected]=useState(false),[connecting,setConnecting]=useState(false);
  const [balance,setBalance]=useState<number|null>(null),[currency,setCurrency]=useState('USD');
  const [portfolioClear,setPortfolioClear]=useState(false),[stake,setStake]=useState('1.00'),[duration,setDuration]=useState('30');
- const [openTrade,setOpenTrade]=useState<OpenTrade|null>(null),[history,setHistory]=useState<Trade[]>([]);
+ const [openTrade,setOpenTrade]=useState<OpenTrade|null>(null);
  const [signals,setSignals]=useState<Record<string,Signal>>({});
  const [aiBusy,setAiBusy]=useState(false),[aiStatus,setAiStatus]=useState('WAITING FOR DERIV DATA');
  const [aiVisible,setAiVisible]=useState(false),[selectedSignal,setSelectedSignal]=useState<Signal|null>(null);
@@ -130,12 +129,10 @@ export default function SarahAIDashboard(){
      const p=msg.proposal_open_contract;
      if(p.is_sold){
       openRef.current=false;setOpenTrade(null);
-      const profit=Number(p.profit)||0,entry=Number(p.entry_spot)||openTradeRef.current?.entry||0,exit=Number(p.exit_spot)||0,prior=openTradeRef.current;
-      const trade:Trade={id:String(p.contract_id),sym:String(p.underlying||prior?.sym||symbol),dir:p.contract_type==='CALL'?'CALL':'PUT',stake:Number(p.buy_price)||prior?.stake||0,entry,exit,profit,result:profit>0?'WIN':profit<0?'LOSS':'DRAW',source:prior?.source||'MANUAL',started:Number(p.date_start||0)*1000,closed:Date.now()};
-      openTradeRef.current=null;setHistory(old=>[trade,...old.filter(x=>x.id!==trade.id)].slice(0,50));
-      setBalance(Number(p.balance_after??balance??0));setPortfolioClear(false);portfolioRef.current=false;
-      setMessage('Deriv settled contract #'+p.contract_id+' · '+trade.result+' · '+(profit>=0?'+':'')+money(profit)+' '+currency);
-      notify('Deriv settlement: '+trade.result+' '+(profit>=0?'+':'')+money(profit)+' '+currency);
+      const profit=Number(p.profit)||0;
+      openTradeRef.current=null;setBalance(Number(p.balance_after??balance??0));setPortfolioClear(false);portfolioRef.current=false;
+      setMessage('Deriv settled contract #'+p.contract_id+' · '+(profit>0?'WIN':profit<0?'LOSS':'DRAW')+' · '+(profit>=0?'+':'')+money(profit)+' '+currency);
+      notify('Deriv settlement: '+(profit>0?'WIN':profit<0?'LOSS':'DRAW')+' '+(profit>=0?'+':'')+money(profit)+' '+currency);
       try{send({portfolio:1});}catch{}
      }
     }
@@ -146,7 +143,6 @@ export default function SarahAIDashboard(){
  },[connecting,connected,send,notify,symbol,balance,currency]);
  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);if(toastTimer.current)clearTimeout(toastTimer.current);wsRef.current?.close();},[]);
  const marketCandles=candles[symbol]||[];
- const completed=useMemo(()=>marketCandles.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000)),[marketCandles]);
  const current=marketCandles[marketCandles.length-1];
  const price=ticks[symbol]?.quote??current?.close;
  const fresh=!!feedTimes.current[symbol]&&Date.now()-feedTimes.current[symbol]<30000;
@@ -202,7 +198,6 @@ export default function SarahAIDashboard(){
   setTimeout(()=>{setAiBusy(false);if(!candidates.length){setSelectedSignal(null);setAiStatus('SCAN COMPLETE · NO QUALIFIED SETUP');setMessage('No qualifying setup in the fresh Deriv candles. No order was sent.');return;}
    const best=candidates[0];setSelectedSignal(best);setSymbol(best.market||symbol);setAiStatus('SIGNAL READY · '+best.dir+' · '+best.score+'/100');setMessage('Sarah found '+best.name+'. Review the signal, then press EXECUTE AI SIGNAL. No order has been placed.');},0);
  };
- const total=history.length,wins=history.filter(x=>x.result==='WIN').length,losses=history.filter(x=>x.result==='LOSS').length,pnl=history.reduce((a,x)=>a+x.profit,0);
  const ranked=Object.entries(signals).sort((a,b)=>b[1].score-a[1].score).slice(0,5);
  return <main className="s7s">
  <header className="s7s-head"><div className="s7s-logo">7</div><div className="s7s-brand"><b>SEVEN 7</b><span>SARAH AI DASHBOARD</span></div><span className="s7s-sim" style={{color:connected?'#047857':'#b45309',borderColor:connected?'#059669':'#d9770666'}}>{connected?'● DERIV LIVE':'● DERIV NOT CONNECTED'}</span><div className="s7s-balance"><small>{account?.account_type.toUpperCase()||accountMode.toUpperCase()} ACCOUNT BALANCE</small><b>{balance===null?'—':money(balance)+' '+currency}</b></div></header>
