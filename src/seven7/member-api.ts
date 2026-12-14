@@ -9,7 +9,14 @@ type MemberEnv = {
 };
 type Member = { id: string; email: string; full_name?: string; phone: string; gender?: string; role: 'member' | 'admin'; email_verified: number; email_notifications: number; membership_status: string };
 const COOKIE = 'seven7_session';
-const strongPassword = (value: unknown): value is string => typeof value === 'string' && value.length >= 12 && value.length <= 128 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value);
+const strongPassword = (value: unknown): value is string => {
+  if (typeof value !== 'string' || value.length < 12 || value.length > 128) return false;
+  if (!/[a-z]/.test(value) || !/[A-Z]/.test(value) || !/\d/.test(value) || !/[^A-Za-z0-9]/.test(value)) return false;
+  const normalized = value.toLowerCase();
+  const common = new Set(['password123!','password1234!','qwerty123456!','welcome12345!','admin123456!','letmein123456!','123456789012!']);
+  if (common.has(normalized) || /(.)\1{5,}/.test(normalized) || /^(?:123456|abcdef|qwerty)/i.test(normalized)) return false;
+  return true;
+};
 const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const json = (body: unknown, status = 200, headers?: HeadersInit) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...Object.fromEntries(new Headers(headers).entries()) } });
 const randomBytes = (length: number) => { const bytes = new Uint8Array(length); crypto.getRandomValues(bytes); return bytes; };
@@ -165,11 +172,11 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     if (url.pathname === '/api/seven7/register' && post) {
       const body = await readBody(request), email = normalizeEmail(body?.email), fullName = typeof body?.full_name === 'string' ? body.full_name.trim() : '', phone = normalizePhone(body?.phone), password = body?.password, gender = body?.gender;
       const validGenders = ['woman','man','non_binary','prefer_not_to_say','self_described'];
-      if (!validEmail(email) || fullName.length < 2 || fullName.length > 100 || !phone || typeof password !== 'string' || password.length < 12 || password.length > 128 || typeof gender !== 'string' || !validGenders.includes(gender) || body?.terms_accepted !== true) return json({ error: 'Enter valid registration details, choose a gender option, and accept the SEVEN 7 Terms and Conditions.' }, 400);
+      if (!validEmail(email) || fullName.length < 2 || fullName.length > 100 || !phone || !strongPassword(password) || typeof gender !== 'string' || !validGenders.includes(gender) || body?.terms_accepted !== true) return json({ error: 'Use a strong password of 12–128 characters with uppercase and lowercase letters, a number and a symbol. Avoid common or easily guessed passwords. Also check your registration details and accept the SEVEN 7 Terms and Conditions.' }, 400);
       if (!await rateAllowed(env, request, `register:${email}`, 3)) return json({ error: 'Too many registration attempts. Try again later.' }, 429);
       if (!env.SEVEN7_SESSION_SECRET || env.SEVEN7_SESSION_SECRET.length < 32) return json({ error: 'Account security is temporarily unavailable. Please try again later.' }, 503);
       const existing = await env.TRADING_DB.prepare('SELECT id,email_verified FROM seven7_members WHERE email=?').bind(email).first<{id:string;email_verified:number}>();
-      if (existing) return json({ error: existing.email_verified ? 'An account already exists for this email. Please log in.' : 'An account already exists. Use resend verification.' }, 409);
+      if (existing) return json({ error: 'This email is already registered. Sign in with your existing password, or choose Forgot password if you cannot remember it.' }, 409);
       const salt = randomBytes(16), id = crypto.randomUUID();
       await env.TRADING_DB.prepare("INSERT INTO seven7_members (id,email,full_name,phone,gender,password_salt,password_hash,email_verified,email_notifications,terms_accepted_at,terms_version) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id,email,fullName,phone,gender,b64(salt),await passwordHash(password,salt),1,body?.email_notifications === true ? 1 : 0,new Date().toISOString(),'2026-12-14').run();
       return json({ ok: true, message: 'Your SEVEN 7 account has been created. Sign in using your email and password.' }, 201);
