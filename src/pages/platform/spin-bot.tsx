@@ -307,8 +307,8 @@ export default function SpinBot() {
           setIsSpinning(false);
           playResultSound(won);
           if (message.subscription?.id) ws.send(JSON.stringify({ forget: message.subscription.id }));
-          if (won && autoRunRef.current && digit !== null) {
-            // A fresh tick search starts only after Deriv confirms a win; losses never trigger recovery trades.
+          if (autoRunRef.current) {
+            // Resume only after Deriv confirms settlement, whether the result was a win or a loss.
             window.setTimeout(() => { if (autoRunRef.current) startSearchRef.current(); }, 900);
           } else {
             autoRunRef.current = false;
