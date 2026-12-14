@@ -89,6 +89,7 @@ export default function SarahAIDashboard(){
  const pending=useRef<{kind:'proposal'|'buy';id:number;side:Side;source:'AI'|'MANUAL';market:string;stake:number;entry:number}|null>(null);
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null),tradeLock=useRef(false),openRef=useRef(false),portfolioRef=useRef(false);
  const reconnectTimer=useRef<ReturnType<typeof setTimeout>|null>(null),heartbeat=useRef<ReturnType<typeof setInterval>|null>(null),manualDisconnect=useRef(false),reconnectFn=useRef<()=>void>(()=>{});
+ const autoConnectAttempted=useRef(false);
  const accountModeRef=useRef(accountMode),lastGranularityRef=useRef(chartGranularity);
  useEffect(()=>{accountModeRef.current=accountMode;},[accountMode]);
  const notify=useCallback((s:string)=>{setToast(s);if(toastTimer.current)clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),3500);},[]);
@@ -187,7 +188,7 @@ export default function SarahAIDashboard(){
   }catch(e){setMessage(e instanceof Error?e.message:'Could not connect to Deriv.');setConnecting(false);}
  },[connecting,connected,send,notify,symbol,balance,currency,chartGranularity]);
  useEffect(()=>{reconnectFn.current=()=>{void connect();};},[connect]);
- useEffect(()=>{if(getAuthInfo()?.access_token)void connect();},[connect]);
+ useEffect(()=>{if(!autoConnectAttempted.current&&getAuthInfo()?.access_token){autoConnectAttempted.current=true;void connect();}},[connect]);
  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);if(toastTimer.current)clearTimeout(toastTimer.current);if(reconnectTimer.current)clearTimeout(reconnectTimer.current);if(heartbeat.current)clearInterval(heartbeat.current);manualDisconnect.current=true;wsRef.current?.close();},[]);
  useEffect(()=>{if(!connected||lastGranularityRef.current===chartGranularity){lastGranularityRef.current=chartGranularity;return;}try{Object.entries(subs.current).forEach(([market,id])=>{send({forget:id});delete subs.current[market];});Object.keys(MARKETS).forEach(m=>{const id=send({ticks_history:m,count:180,end:'latest',style:'candles',granularity:chartGranularity,subscribe:1});reqMarkets.current[id]=m;});lastGranularityRef.current=chartGranularity;setMessage('Reloading real Deriv OHLC history for the selected timeframe…');}catch(e){setMessage(e instanceof Error?e.message:'Could not update Deriv candle timeframe.');}},[chartGranularity,connected,send]);
  const marketCandles=candles[symbol]||[];
