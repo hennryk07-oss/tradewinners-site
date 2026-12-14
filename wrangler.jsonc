@@ -3,6 +3,8 @@
   "name": "tradewinners-site",
   "main": "./src/worker.ts",
   "compatibility_date": "2026-11-17",
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "previews": {},
   "assets": {
     "directory": "./dist",
@@ -29,6 +31,10 @@
         "class_name": "BotController"
       },
       {
+        "name": "EDGE_RATE_LIMITER",
+        "class_name": "EdgeRateLimiter"
+      },
+      {
         "name": "ODD_MASTER_WORKERS",
         "class_name": "OddMasterBackgroundWorker"
       }
@@ -45,6 +51,12 @@
       "tag": "v2-odd-master-background-worker",
       "new_sqlite_classes": [
         "OddMasterBackgroundWorker"
+      ]
+    },
+    {
+      "tag": "v3-edge-rate-limiter",
+      "new_sqlite_classes": [
+        "EdgeRateLimiter"
       ]
     }
   ],
