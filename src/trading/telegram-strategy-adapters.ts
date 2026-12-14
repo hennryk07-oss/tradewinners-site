@@ -28,7 +28,12 @@ export function evaluateTelegramStrategy(
   strategyId: string,
   tick: TelegramTick,
   nowEpoch: number,
-  options: { hasOpenContract: boolean; lastExecutedEpoch?: number | null },
+  options: {
+    hasOpenContract: boolean;
+    lastExecutedEpoch?: number | null;
+    classicEntryDigit?: 1 | 4 | 7;
+    classicRecoveryContractType?: 'DIGITUNDER' | 'DIGITOVER' | null;
+  },
 ): TelegramStrategyDecision {
   if (!STRATEGIES.has(strategyId as TelegramStrategyId)) {
     return { status: 'wait', reason: 'Unknown strategy; no order is permitted.' };
@@ -58,12 +63,8 @@ export function evaluateTelegramStrategy(
     return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 1, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Fresh live entry digit 1 or 0 confirmed; execute the verified Over 2 contract.' };
   }
   if (id === 'classic-bot') {
-    const classicOptions = options as typeof options & {
-      classicEntryDigit?: 1 | 4 | 7;
-      classicRecoveryContractType?: 'DIGITUNDER' | 'DIGITOVER' | null;
-    };
-    if (classicOptions.classicRecoveryContractType) {
-      const contractType = classicOptions.classicRecoveryContractType;
+    if (options.classicRecoveryContractType) {
+      const contractType = options.classicRecoveryContractType;
       return {
         status: 'signal', strategyId: id, contractType,
         barrier: contractType === 'DIGITUNDER' ? 8 : 2,
@@ -71,7 +72,7 @@ export function evaluateTelegramStrategy(
         rationale: 'Classic Bot recovery engine selected one post-loss contract from recent observations.',
       };
     }
-    const entryDigit = classicOptions.classicEntryDigit;
+    const entryDigit = options.classicEntryDigit;
     if (entryDigit !== undefined && tick.digit === entryDigit && [1, 4, 7].includes(tick.digit)) {
       return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 2, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Website Classic Bot rotating entry digit ' + entryDigit + ' confirmed for Over 2.' };
     }
