@@ -1,6 +1,12 @@
+import asyncio
+import json
+import re
+from math import isfinite
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
+
+import websockets
 
 try:
     # Cloudflare Python Workers adapter; optional when this same FastAPI app
@@ -11,6 +17,11 @@ except ImportError:  # pragma: no cover - exercised by the Render runtime
 
 from observer import analyze_observation
 from ai_bot_engines import analyze_ai_bot_tick
+from market_analysis import analyze_market
+
+DERIV_PUBLIC_WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public"
+LIVE_TICK_COUNT = 30
+
 
 app = FastAPI(
     title="TradeWinners Python Background Engine",
@@ -60,6 +71,81 @@ def health():
         "status": "healthy",
         "role": "shadow_observer",
         "execution_authority": "none",
+    }
+
+
+@app.get("/v1/market-data/observe-live")
+async def observe_live_market(symbol: str = "R_100"):
+    """Fetch one bounded batch of public Deriv ticks and analyse it read-only."""
+    if not re.fullmatch(r"[A-Z0-9_]{2,30}", symbol):
+        raise HTTPException(status_code=422, detail="symbol must contain 2-30 uppercase letters, digits, or underscores")
+
+    request = {
+        "ticks_history": symbol,
+        "count": LIVE_TICK_COUNT,
+        "end": "latest",
+        "style": "ticks",
+        "req_id": 701,
+    }
+
+    try:
+        async with websockets.connect(
+            DERIV_PUBLIC_WS_URL,
+            open_timeout=8,
+            close_timeout=3,
+            max_size=1_000_000,
+        ) as socket:
+            await socket.send(json.dumps(request))
+            raw_response = await asyncio.wait_for(socket.recv(), timeout=12)
+        response = json.loads(raw_response)
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(status_code=504, detail="Deriv did not return tick history before the timeout") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Could not connect to Deriv public market data") from exc
+
+    if response.get("error"):
+        message = response["error"].get("message", "Deriv rejected the market-data request")
+        raise HTTPException(status_code=502, detail=message)
+
+    history = response.get("history") or {}
+    prices = history.get("prices") or []
+    times = history.get("times") or []
+    pip_size = response.get("pip_size")
+
+    if response.get("msg_type") != "history" or not isinstance(pip_size, (int, float)):
+        raise HTTPException(status_code=502, detail="Deriv returned an unexpected tick-history response")
+    if not 0 <= int(pip_size) <= 10 or len(prices) != len(times) or len(prices) < LIVE_TICK_COUNT:
+        raise HTTPException(status_code=502, detail="Deriv returned fewer than 30 complete ticks")
+
+    precision = int(pip_size)
+    ticks = []
+    for quote, epoch in zip(prices, times):
+        quote_value = float(quote)
+        if not isfinite(quote_value) or quote_value <= 0:
+            continue
+        displayed_quote = f"{quote_value:.{precision}f}"
+        digit = int(displayed_quote.replace(".", "")[-1])
+        ticks.append({"quote": quote_value, "digit": digit, "epoch": int(epoch)})
+
+    if len(ticks) < LIVE_TICK_COUNT:
+        raise HTTPException(status_code=502, detail="Deriv returned invalid tick values")
+
+    ticks = ticks[-LIVE_TICK_COUNT:]
+    digit_counts = [sum(1 for tick in ticks if tick["digit"] == digit) for digit in range(10)]
+    analysis = analyze_market(ticks, "DIGITOVER")
+
+    return {
+        "status": "observed",
+        "source": "Deriv public WebSocket",
+        "symbol": symbol,
+        "sample_count": len(ticks),
+        "pip_size": precision,
+        "ticks": ticks,
+        "last_digit_counts": digit_counts,
+        "market_analysis": analysis,
+        "execution_authority": "none",
+        "trade_decision": "not_authorized",
+        "message": "Fetched real public market ticks and completed read-only analysis. No account was accessed and no trade was placed.",
     }
 
 
