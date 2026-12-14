@@ -5,7 +5,7 @@ type GuardianStatement = { bind(...values:unknown[]):GuardianStatement; first<T=
 type GuardianDB = { prepare(sql:string):GuardianStatement };
 type GuardianEnv = {
  TRADING_DB:GuardianDB; PYTHON_ENGINE?:{fetch(request:Request):Promise<Response>}; EVEN_ODD_PYTHON?:{fetch(request:Request):Promise<Response>};
- EDGE_RATE_LIMITER?:unknown; BOT_CONTROLLERS?:unknown; CF_VERSION_METADATA?:{id:string;timestamp:string};
+ BOT_CONTROLLERS?:unknown; CF_VERSION_METADATA?:{id:string;timestamp:string};
  TELEGRAM_BOT_TOKEN?:string; TELEGRAM_WEBHOOK_SECRET?:string; SEVEN7_SESSION_SECRET?:string; SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?:string;
  SEVEN7_EMAIL_WEBHOOK_URL?:string; SEVEN7_EMAIL_WEBHOOK_SECRET?:string; SEVEN7_SECURITY_ALERT_EMAIL?:string;
 };
@@ -33,10 +33,11 @@ async function sendGuardianAlert(env:GuardianEnv,component:string,status:Guardia
 }
 export async function runSecurityGuardian(env:GuardianEnv):Promise<void>{
  try{await env.TRADING_DB.prepare("SELECT 1 AS ok").first();}catch{return;}
+ try{await env.TRADING_DB.prepare("DELETE FROM edge_rate_limit_windows WHERE window_start < ?").bind(Math.floor(Date.now()/1000)-86400).run();}catch{/* Rate-limit cleanup is best-effort; request enforcement remains atomic in D1. */}
  const [risk,parity]=await Promise.all([bindingHealth(env.PYTHON_ENGINE,"python-engine"),bindingHealth(env.EVEN_ODD_PYTHON,"even-odd-python")]);
  const checks:Array<{component:string;status:GuardianStatus;issue:string|null;details:string}>=[
-  {component:"homepage_guardian",status:env.EDGE_RATE_LIMITER?"online":"not_configured",issue:env.EDGE_RATE_LIMITER?null:"EDGE_RATE_LIMITER_MISSING",details:env.EDGE_RATE_LIMITER?"Edge request guard binding is present. Cloudflare zone settings are configured separately.":"Edge rate limiter binding is missing."},
-  {component:"api_guardian",status:env.EDGE_RATE_LIMITER?"online":"not_configured",issue:env.EDGE_RATE_LIMITER?null:"API_RATE_LIMITER_MISSING",details:env.EDGE_RATE_LIMITER?"API origin checks, bounded request sizes and targeted rate limits are active in this Worker version.":"API protection binding is missing."},
+  {component:"homepage_guardian",status:"online",issue:null,details:"D1-backed edge request guard is available. Cloudflare zone settings are configured separately."},
+  {component:"api_guardian",status:"online",issue:null,details:"API origin checks, bounded request sizes and D1-backed targeted rate limits are active in this Worker version."},
   {component:"bot_guardian",status:env.BOT_CONTROLLERS?"online":"not_configured",issue:env.BOT_CONTROLLERS?null:"BOT_CONTROLLER_BINDING_MISSING",details:env.BOT_CONTROLLERS?"Bot controller binding is present; strategies and individual account sessions are not altered.":"Bot controller binding is unavailable."},
   {component:"deriv_guardian",status:env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?"online":"degraded",issue:env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?null:"DERIV_ENCRYPTION_KEY_MISSING",details:env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?"Deriv encryption key is present; cryptographic validity is not tested here.":"Deriv token encryption key is missing."},
   {component:"python_guardian",...risk},
