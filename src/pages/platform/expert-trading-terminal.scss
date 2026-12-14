@@ -113,3 +113,17 @@
 .s7xt-history-row span b{font-size:10px;color:#e8f3fb}
 .s7xt-history-row strong{font-size:10px;text-align:right}
 .s7xt-history-row .positive{color:#2bd49d}.s7xt-history-row .negative{color:#ff6b7b}.s7xt-history-row .neutral{color:#e2c27c}
+
+
+/* Keep the terminal in normal document flow so the whole workspace scrolls on mobile and desktop. */
+.s7xt{min-height:100vh;min-height:100dvh;overflow:visible}
+.s7xt-layout{align-items:start;min-height:0}
+.s7xt-main,.s7xt-ticket{min-width:0;align-self:start}
+.s7xt-chart-fallback{position:relative;width:100%;height:500px;min-height:360px;overflow:hidden;border:1px solid #203b52;border-radius:12px;background:linear-gradient(180deg,#0a1d2e,#071522)}
+.s7xt-chart-fallback svg{display:block;width:100%;height:100%}
+.s7xt-chart-fallback-caption{position:absolute;left:12px;bottom:10px;padding:6px 9px;border:1px solid #29475e;border-radius:7px;background:#071827e8;color:#8ca9bd;font-size:9px;font-weight:800;letter-spacing:.08em}
+.s7xt-chart-loading{height:100%;min-height:360px;display:grid;place-items:center;padding:20px;color:#9ab4c8;font-size:12px;text-align:center}
+.s7xt-indicators{grid-template-columns:repeat(4,minmax(0,1fr))}
+.s7xt-indicator{min-width:0}
+@media(max-width:900px){.s7xt-chart-fallback{height:420px}}
+@media(max-width:560px){.s7xt-chart-fallback{height:360px;min-height:360px}.s7xt-indicators{grid-template-columns:repeat(2,minmax(0,1fr))}.s7xt-layout{padding-bottom:28px}}
