@@ -148,7 +148,7 @@ export default function SarahAIDashboard(){
  const fresh=!!feedTimes.current[symbol]&&Date.now()-feedTimes.current[symbol]<30000;
  useEffect(()=>{
   const next:Record<string,Signal>={};
-  Object.entries(candles).forEach(([m,rows])=>{const closed=rows.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000));const found=patterns(closed.slice(-15))[0];if(found)next[m]=found;});
+  Object.entries(candles).forEach(([m,rows])=>{const closed=rows.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000));const found=patterns(closed.slice(-3))[0];if(found)next[m]=found;});
   setSignals(next);
  },[candles]);
  useEffect(()=>{
@@ -164,7 +164,7 @@ export default function SarahAIDashboard(){
  const placeTrade=(dir:Side,source:'AI'|'MANUAL')=>{
   const targetMarket=source==='AI'&&selectedSignal?.market?selectedSignal.market:symbol;
   const targetPrice=ticks[targetMarket]?.quote??candles[targetMarket]?.[candles[targetMarket].length-1]?.close;
-  if(source==='AI'&&(!selectedSignal||Date.now()-selectedSignal.createdAt>15000||((candles[targetMarket]||[]).filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000)).slice(-1)[0]?.time!==selectedSignal.candleTime))){setMessage('Sarah signal expired. Analyze the latest completed Deriv candle again.');return;}
+  if(source==='AI'&&(!selectedSignal||Date.now()-selectedSignal.createdAt>60000||((candles[targetMarket]||[]).filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000)).slice(-1)[0]?.time!==selectedSignal.candleTime))){setMessage('Sarah signal expired after 60 seconds or a new completed candle. Analyze again before executing.');return;}
   if(!connected||!account||account.account_type!==accountMode){setMessage('Connect the selected '+accountMode.toUpperCase()+' Deriv account first.');return;}
   if(!feedTimes.current[targetMarket]||Date.now()-feedTimes.current[targetMarket]>30000||targetPrice===undefined){setMessage('Trade blocked: selected market feed is stale or unavailable.');return;}
   if(!portfolioRef.current||openRef.current||openTrade){setMessage('Trade blocked: waiting for Deriv to confirm that no contract is open.');return;}
@@ -183,7 +183,7 @@ export default function SarahAIDashboard(){
   const candidates=Object.entries(candles).flatMap(([sym,rows])=>{
    const closed=rows.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000));
    if(closed.length<35||!feedTimes.current[sym]||Date.now()-feedTimes.current[sym]>30000)return[];
-   const found=patterns(closed.slice(-15))[0];if(!found)return[];
+   const found=patterns(closed.slice(-3))[0];if(!found)return[];
    const closes=closed.map(c=>c.close);
    const ema=(values:number[],period:number)=>{const k=2/(period+1);let value=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(const n of values.slice(period))value=n*k+value*(1-k);return value;};
    const fast=ema(closes,12),slow=ema(closes,26);
