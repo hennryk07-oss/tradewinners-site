@@ -300,7 +300,7 @@ async function smartTraderMarketCheck(chatId) {
     }
     const tickReqId = 71002;
     const tickWait = waitForDerivMessage(ws, message => {
-      if (message.msg_type !== "tick" || Number(message.req_id) !== tickReqId) return false;
+      if (message.msg_type !== "tick") return false;
       return lastDigitFromTick(message.tick) === 2;
     }, 35000);
     ws.send(JSON.stringify({ ticks: market, subscribe: 1, req_id: tickReqId }));
@@ -319,8 +319,14 @@ async function smartTraderMarketCheck(chatId) {
     const proposal = proposalMessage.proposal || {};
     const askPrice = Number(proposal.ask_price);
     const payout = Number(proposal.payout);
-    if (!proposal.id || String(proposal.contract_type || "") !== "DIGITOVER" ||
-        String(proposal.underlying_symbol || proposal.symbol || market) !== market ||
+    const echoed = proposalMessage.echo_req || {};
+    const returnedType = String(proposal.contract_type || echoed.contract_type || "");
+    const returnedMarket = String(proposal.underlying_symbol || proposal.symbol || echoed.underlying_symbol || market);
+    const returnedBarrier = String(proposal.barrier ?? echoed.barrier ?? "");
+    const returnedDuration = Number(proposal.duration ?? echoed.duration);
+    const returnedDurationUnit = String(proposal.duration_unit || echoed.duration_unit || "");
+    if (!proposal.id || returnedType !== "DIGITOVER" || returnedMarket !== market ||
+        returnedBarrier !== "3" || returnedDuration !== 2 || returnedDurationUnit !== "t" ||
         !Number.isFinite(askPrice) || askPrice <= 0 || !Number.isFinite(payout) || payout <= 0) {
       throw new Error("Deriv returned an incomplete or mismatched Digit Over 3 quote.");
     }
