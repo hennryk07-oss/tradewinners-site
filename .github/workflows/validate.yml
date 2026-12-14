@@ -25,6 +25,8 @@ jobs:
         run: npm ci
       - name: Check standalone Telegram service syntax
         run: node --check telegram-standalone/server.mjs
+      - name: Test Classic Bot Telegram strategy parity (no trades)
+        run: npm run test:telegram-classic
       - name: Type-check
         run: npm run type-check
       - name: Run tests

@@ -9,7 +9,7 @@ export type TelegramTick = {
 };
 
 export type TelegramStrategyDecision =
-  | { status: 'signal'; strategyId: TelegramStrategyId; contractType: 'DIGITUNDER' | 'DIGITOVER'; barrier: 2 | 7; duration: 1 | 2; durationUnit: 't'; triggerDigit: number; rationale: string }
+  | { status: 'signal'; strategyId: TelegramStrategyId; contractType: 'DIGITUNDER' | 'DIGITOVER'; barrier: 2 | 7 | 8; duration: 1 | 2; durationUnit: 't'; triggerDigit: number; rationale: string }
   | { status: 'wait'; reason: string }
   | { status: 'manual_only'; reason: string }
   | { status: 'not_implemented'; strategyId: TelegramStrategyId; reason: string };
@@ -57,10 +57,27 @@ export function evaluateTelegramStrategy(
   if (id === 'flash-ai' && (tick.digit === 1 || tick.digit === 0)) {
     return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 1, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Fresh live entry digit 1 or 0 confirmed; execute the verified Over 2 contract.' };
   }
-  if (id === 'classic-bot' && tick.digit >= 3 && tick.digit <= 9) {
-    return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 1, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Fresh live entry digit 3–9 confirmed for Classic Over 2.' };
+  if (id === 'classic-bot') {
+    const classicOptions = options as typeof options & {
+      classicEntryDigit?: 1 | 4 | 7;
+      classicRecoveryContractType?: 'DIGITUNDER' | 'DIGITOVER' | null;
+    };
+    if (classicOptions.classicRecoveryContractType) {
+      const contractType = classicOptions.classicRecoveryContractType;
+      return {
+        status: 'signal', strategyId: id, contractType,
+        barrier: contractType === 'DIGITUNDER' ? 8 : 2,
+        duration: 2, durationUnit: 't', triggerDigit: tick.digit,
+        rationale: 'Classic Bot recovery engine selected one post-loss contract from recent observations.',
+      };
+    }
+    const entryDigit = classicOptions.classicEntryDigit;
+    if (entryDigit !== undefined && tick.digit === entryDigit && [1, 4, 7].includes(tick.digit)) {
+      return { status: 'signal', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 2, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Website Classic Bot rotating entry digit ' + entryDigit + ' confirmed for Over 2.' };
+    }
+    return { status: 'wait', reason: 'Classic Bot is waiting for the current rotating entry digit and its live 30-tick warm-up.' };
   }
-  if (id === 'hybrid-ai' || id === 'flash-ai' || id === 'classic-bot') {
+  if (id === 'hybrid-ai' || id === 'flash-ai') {
     return { status: 'wait', reason: "The latest live digit does not match this bot's confirmed entry rule." };
   }
   return {
