@@ -52,6 +52,7 @@ const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
 const ClassicBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/classic-bot-dashboard'));
 const ExpertTradingTerminal = lazyWithChunkRecovery(() => import('../pages/platform/expert-trading-terminal'));
+const SarahAIDashboard = lazyWithChunkRecovery(() => import('../pages/platform/sarah-ai-dashboard'));
 const Seven7Member = lazyWithChunkRecovery(() => import('../pages/platform/seven7-member'));
 const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7-admin'));
 
@@ -108,6 +109,7 @@ const router = createBrowserRouter(
             <Route path='sniper-digit-match' element={<SniperDigitMatch />} />
             <Route path='classic-bot' element={<ClassicBotDashboard />} />
             <Route path='trading' element={<ExpertTradingTerminal />} />
+            <Route path='sarah-ai' element={<SarahAIDashboard />} />
             <Route path='raise-fall' element={<Navigate to='/trading' replace />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
