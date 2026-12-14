@@ -77,6 +77,23 @@ function DerivCandlestickChart({symbol,granularity,signal,candles}:{symbol:strin
 export default function ExpertTradingTerminal(){
  const [market,setMarket]=useState('1HZ25V'),[candles,setCandles]=useState<Candle[]>([]),[digits,setDigits]=useState<number[]>([]),[duration,setDuration]=useState(1),[unit,setUnit]=useState<Unit>('s'),[stake,setStake]=useState('2.98'),[granularity,setGranularity]=useState(60),[status,setStatus]=useState('Connect your Deriv account to load live candles.'),[connected,setConnected]=useState(false),[account,setAccount]=useState<DerivAccount|null>(null),[accountMode,setAccountMode]=useState<'demo'|'real'>('demo'),[portfolioClear,setPortfolioClear]=useState(false),[busy,setBusy]=useState(false),[signal,setSignal]=useState<Signal|null>(null),[lastTrade,setLastTrade]=useState('No trades this session'),[tradeHistory,setTradeHistory]=useState<Array<{id:string;side:string;stake:string;result:string;time:number}>>([]),[balance,setBalance]=useState('—'),[currency,setCurrency]=useState('USD'),[martingaleEnabled,setMartingaleEnabled]=useState(false),[martingaleStep,setMartingaleStep]=useState(0);
  const wsRef=useRef<WebSocket|null>(null),req=useRef(10),pending=useRef<'proposal'|'buy'|null>(null),pendingReq=useRef<number|null>(null),pendingTimer=useRef<number|null>(null),tradeBusy=useRef(false),contractTypeRef=useRef<Contract>('CALL'),candlesRef=useRef<Candle[]>([]),digitsRef=useRef<number[]>([]),candleSub=useRef<string|null>(null),tickSub=useRef<string|null>(null),baseStake=useRef(2.98),stakeRef=useRef('2.98'),martingaleRef=useRef(false),martingaleStepRef=useRef(0);
+ // This route is hosted inside the shared Deriv app shell. On some Android
+ // browsers an ancestor can retain a viewport-sized scroll lock even when the
+ // terminal panels themselves have overflow:visible. Temporarily make the
+ // document and route ancestors the single vertical scroll surface.
+ useEffect(()=>{
+  const nodes=[document.documentElement,document.body,document.getElementById('root'),document.querySelector('.layout'),document.querySelector('.main-body')].filter(Boolean) as HTMLElement[];
+  const saved=nodes.map(node=>({node,style:node.getAttribute('style')}));
+  for(const node of nodes){
+   node.style.setProperty('height','auto','important');
+   node.style.setProperty('min-height','100%','important');
+   node.style.setProperty('overflow-y','auto','important');
+   node.style.setProperty('overflow-x','hidden','important');
+   node.style.setProperty('overscroll-behavior-y','auto','important');
+   node.style.setProperty('touch-action','pan-y','important');
+  }
+  return()=>{for(const item of saved){if(item.style===null)item.node.removeAttribute('style');else item.node.setAttribute('style',item.style);}};
+ },[]);
  useEffect(()=>{candlesRef.current=candles;},[candles]);useEffect(()=>{digitsRef.current=digits;},[digits]);useEffect(()=>{martingaleRef.current=martingaleEnabled;},[martingaleEnabled]);useEffect(()=>{stakeRef.current=stake;},[stake]);useEffect(()=>{martingaleStepRef.current=martingaleStep;},[martingaleStep]);useEffect(()=>{
   let active=true;let started=false;
   const poll=async()=>{
