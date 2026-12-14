@@ -31,10 +31,6 @@
         "class_name": "BotController"
       },
       {
-        "name": "EDGE_RATE_LIMITER",
-        "class_name": "EdgeRateLimiter"
-      },
-      {
         "name": "ODD_MASTER_WORKERS",
         "class_name": "OddMasterBackgroundWorker"
       }
@@ -53,12 +49,6 @@
         "OddMasterBackgroundWorker"
       ]
     },
-    {
-      "tag": "v3-edge-rate-limiter",
-      "new_sqlite_classes": [
-        "EdgeRateLimiter"
-      ]
-    }
   ],
   "services": [
     {
