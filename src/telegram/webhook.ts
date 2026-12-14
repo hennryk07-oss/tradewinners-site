@@ -15,8 +15,8 @@ type TelegramUpdate = {
  callback_query?: { id?: string; data?: string; message?: { chat?: { id?: number; type?: string } } };
 };
 const bots = [
- ["Smart Trader","smart-trader"],["Diamond","diamond"],["Hybrid AI","hybrid-ai"],["Flash AI","flash-ai"],
- ["Classic Bot","classic-bot"],["Spin Bot","spin-bot"],["Speed Bot","speed-bot"],["AI Bot","ai-bot"],
+ ["Smart Trader","smart-trader","📈"],["Diamond","diamond","💎"],["Hybrid AI","hybrid-ai","🧠"],["Flash AI","flash-ai","⚡"],
+ ["Classic Bot","classic-bot","🎯"],["Spin Bot","spin-bot","🎡"],["Speed Bot","speed-bot","🚀"],["AI Bot","ai-bot","🤖"],
 ] as const;
 const telegramMarkets = ["R_10","R_25","R_50","R_75","R_100","1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V"] as const;
 type TelegramPreferences = { stake?: number; market?: string; prediction?: "EVEN" | "ODD" | "OVER" | "UNDER" | "RISE" | "FALL"; digit?: number; entryDigit?: number };
@@ -45,7 +45,7 @@ async function sendSettings(token: string, env: TelegramEnv, chatId: number): Pr
  });
 }
 const keyboard = { inline_keyboard: [
- ...bots.map((item) => [{ text: item[0], callback_data: `bot:${item[1]}` }]),
+ ...bots.map((item) => [{ text: `${item[2]} ${item[0]}`, callback_data: `bot:${item[1]}` }]),
  [{ text: "Help", callback_data: "help" }, { text: "Settings", callback_data: "settings" }],
 ] };
 function safeEqual(a: string, b: string): boolean {
@@ -335,7 +335,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
       .bind(String(chatId), bot[1]).run();
      await telegramCall(token, "sendMessage", {
       chat_id: chatId,
-      text: `${bot[0]} selected and saved. This records your preferred strategy; it does not start trading. Use /selected to check it. Link your Deriv account with /account when ready.`,
+      parse_mode: "HTML", text: `<b>${bot[0]} selected successfully</b> ✅\n━━━━━━━━━━━━━━━━\nYour preferred strategy has been saved.\n\nUse <code>/selected</code> to view your bot.\nUse <code>/account</code> to link Deriv securely.\n\n<i>Selection does not start trading.</i>`,
      });
     }
    } else if (data === "help") {
