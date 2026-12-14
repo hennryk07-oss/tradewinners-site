@@ -787,7 +787,26 @@ export default {
   const isPaymentApi = url.pathname.startsWith('/api/payment-agent') || url.pathname.startsWith('/api/payment-agents') || url.pathname.startsWith('/api/wallet');
   if (!isPaymentApi) {
    const response = await env.ASSETS.fetch(request), headers = new Headers(response.headers);
-   if (url.pathname === '/' || url.pathname.endsWith('.html') || /\.(?:js|mjs|css)$/.test(url.pathname)) { headers.set('cache-control','no-store, no-cache, must-revalidate'); headers.set('cdn-cache-control','no-store'); }
+   const assetPath = url.pathname;
+   const isHtml = assetPath === '/' || assetPath.endsWith('.html');
+   const isScriptOrStyle = /\.(?:js|mjs|css)$/.test(assetPath);
+   // Rsbuild content-hashed assets are safe to cache for a year. HTML and
+   // unhashed executable files stay uncached so deployments cannot serve stale code.
+   const hasContentHash = /(?:^|[.-])[a-f0-9]{8,}(?:[.-]|$)/i.test(assetPath);
+   if (isHtml || (isScriptOrStyle && !hasContentHash)) {
+    headers.set('cache-control','no-store, no-cache, must-revalidate');
+    headers.set('cdn-cache-control','no-store');
+   } else if (hasContentHash) {
+    headers.set('cache-control','public, max-age=31536000, immutable');
+    headers.delete('cdn-cache-control');
+   } else if (/\.(?:svg|png|jpe?g|webp|avif|gif|ico|woff2?|ttf|otf)$/.test(assetPath)) {
+    // Non-fingerprinted media gets a bounded cache lifetime, not immutable caching.
+    headers.set('cache-control','public, max-age=86400, stale-while-revalidate=604800');
+    headers.delete('cdn-cache-control');
+   } else {
+    headers.set('cache-control','public, max-age=3600, stale-while-revalidate=86400');
+    headers.delete('cdn-cache-control');
+   }
    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }
   const origin = request.headers.get('Origin');
