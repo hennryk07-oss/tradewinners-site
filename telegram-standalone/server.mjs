@@ -122,7 +122,7 @@ async function settings(chatId) {
   const digit = Number.isInteger(saved.settings.digit) && saved.settings.digit >= 0 && saved.settings.digit <= 9 ? saved.settings.digit : 5;
   const entryDigit = Number.isInteger(saved.settings.entryDigit) && saved.settings.entryDigit >= 0 && saved.settings.entryDigit <= 9 ? saved.settings.entryDigit : 5;
   await reply(chatId,
-    `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] || "Not selected"}\nStake: ${stake.toFixed(2)} USD\nMarket: ${market}\nSpin prediction: ${prediction}\nDigit barrier (OVER/UNDER): ${digit}\nEntry digit (optional trigger): ${entryDigit}\n\nChange stake: /stake 1.00\nChange market: /market R_100\nSpin commands: /prediction EVEN|ODD|OVER|UNDER|RISE|FALL, /digit 5, /entrydigit 5\n\nSpin Bot requires an explicit prediction and manual spin confirmation on the website. Telegram settings and preflight do not place trades.`
+    `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] || "Not selected"}\nStake: ${stake.toFixed(2)} USD\nMarket: ${market}\nSpin prediction: ${prediction}\nDigit barrier (OVER/UNDER): ${digit}\nEntry digit preference (not an auto-trigger): ${entryDigit}\n\nChange stake: /stake 1.00\nChange market: /market R_100\nSpin commands: /prediction EVEN|ODD|OVER|UNDER|RISE|FALL, /digit 5, /entrydigit 5\n\nSpin Bot requires an explicit prediction and manual spin confirmation on the website. Telegram settings and preflight do not place trades.`
   );
 }
 async function accountStatus(chatId) {
