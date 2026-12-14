@@ -10,6 +10,7 @@ import { classicBotContractGuardApi } from './trading/classic-bot-contract-guard
 import { telegramWebhook } from './telegram/webhook';
 import { handleSeven7MemberApi } from './seven7/member-api';
 import { androidApkDownloadApi } from './downloads/android-apk';
+import { runSecurityGuardian, securityGuardianApi } from './security/guardian';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const PYTHON_ANALYSIS_ORIGIN = 'https://seven7-python-analysis.onrender.com';
@@ -693,8 +694,13 @@ async function seven7PromotionApi(request: Request, env: Env, url: URL): Promise
 }
 
 export default {
+ async scheduled(_controller: { scheduledTime: number; cron: string }, env: Env): Promise<void> {
+  await runSecurityGuardian(env);
+ },
  async fetch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
+  const guardianResponse = await securityGuardianApi(request, env, url, hasDiamondOwnerAccess(request, env));
+  if (guardianResponse) return guardianResponse;
   const androidApkResponse = await androidApkDownloadApi(request, url);
   if (androidApkResponse) return androidApkResponse;
   if (url.pathname === '/api/deriv/live-ticks') {
