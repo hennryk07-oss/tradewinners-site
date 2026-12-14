@@ -509,13 +509,16 @@ async function getContinuousState(chatId) {
   };
 }
 async function updateContinuous(chatId, sessionId, fields, allowedStatuses = null) {
-  const current = await getContinuousState(chatId);
-  if (!sessionId || current.sessionId !== sessionId) return false;
-  if (allowedStatuses && !allowedStatuses.includes(current.status)) return false;
-  const next = { ...current.saved.settings, ...fields };
+  if (!sessionId || !fields || typeof fields !== "object" || !Object.keys(fields).length) return false;
+  const statusClause = allowedStatuses?.length
+    ? " AND json_extract(settings_json,'$.continuous_status') IN (" + allowedStatuses.map(() => "?").join(",") + ")"
+    : "";
+  const buyGuard = fields.continuous_status === "buy_sent"
+    ? " AND COALESCE(json_extract(settings_json,'$.continuous_stop_requested'),0) = 0"
+    : "";
   const result = await d1(
-    "UPDATE telegram_bot_preferences SET settings_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'smart-trader' AND json_extract(settings_json,'$.continuous_session_id') = ?",
-    [JSON.stringify(next), String(chatId), sessionId]
+    "UPDATE telegram_bot_preferences SET settings_json = json_patch(COALESCE(settings_json,'{}'), ?), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'smart-trader' AND json_extract(settings_json,'$.continuous_session_id') = ?" + statusClause + buyGuard,
+    [JSON.stringify(fields), String(chatId), sessionId, ...(allowedStatuses || [])]
   );
   return Number(result.meta?.changes || 0) === 1;
 }
