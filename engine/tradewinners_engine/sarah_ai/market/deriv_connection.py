@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 import websockets
@@ -138,11 +137,12 @@ class DerivPublicMarketConnection:
         if not _SYMBOL.fullmatch(symbol):
             raise ValueError("Invalid Deriv market symbol")
         message = await self._request({"ticks": symbol, "subscribe": 1})
-        return parse_tick(message).__dict__ if hasattr(parse_tick(message), "__dict__") else {
-            "symbol": parse_tick(message).symbol,
-            "quote": parse_tick(message).quote,
-            "epoch": parse_tick(message).epoch,
-            "tick_id": parse_tick(message).tick_id,
+        tick = parse_tick(message)
+        return {
+            "symbol": tick.symbol,
+            "quote": tick.quote,
+            "epoch": tick.epoch,
+            "tick_id": tick.tick_id,
             "subscription_id": message.get("subscription", {}).get("id"),
         }
 
