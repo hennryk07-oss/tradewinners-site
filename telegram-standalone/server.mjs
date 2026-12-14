@@ -23,6 +23,7 @@ const markets = ["R_10","R_25","R_50","R_75","R_100","1HZ10V","1HZ15V","1HZ25V",
 const keyboard = {
   inline_keyboard: [
     ...bots.map(([name, id, icon]) => [{ text: `${icon} ${name}`, callback_data: `bot:${id}` }]),
+    [{ text: "💎 Trading Panel", callback_data: "panel:open" }],
     [{ text: "Help", callback_data: "help" }, { text: "Settings", callback_data: "settings" }]
   ]
 };
@@ -77,6 +78,72 @@ async function reply(chatId, text, reply_markup) {
 }
 async function replyStyled(chatId, text, reply_markup) {
   await telegram("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", ...(reply_markup ? { reply_markup } : {}) });
+}
+function tradingPanelKeyboard(saved, status) {
+  const stake = Number(saved.settings.stake ?? 0.35);
+  const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
+  const active = ["running","stopping","buy_sent","contract_open","buy_outcome_unknown"].includes(status);
+  const stakeButtons = [0.35,1,2,5,10,20].map(amount => ({
+    text: (stake === amount ? "✓ " : "") + "$" + amount.toFixed(2),
+    callback_data: "panel:stake:" + amount
+  }));
+  const stakeRows = [stakeButtons.slice(0,3), stakeButtons.slice(3,6)];
+  return { inline_keyboard: [
+    ...stakeRows,
+    [{ text: "✏️ Custom stake", callback_data: "panel:custom" }],
+    ...markets.reduce((rows, item, i) => {
+      if (i % 3 === 0) rows.push([]);
+      rows[rows.length - 1].push({ text: (market === item ? "✓ " : "") + item, callback_data: "panel:market:" + item });
+      return rows;
+    }, []),
+    [{ text: active ? "▶ RUNNING" : "▶ RUN SMART TRADER", callback_data: active ? "panel:refresh" : "panel:run" }],
+    [{ text: "■ STOP SESSION", callback_data: "panel:stop" }, { text: "↻ REFRESH", callback_data: "panel:refresh" }]
+  ] };
+}
+function tradingPanelText(saved, status, pnl = 0, trades = 0, highlight = "") {
+  const stake = Number(saved.settings.stake ?? 0.35);
+  const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
+  return "💎 SEVEN 7 · SMART TRADER PANEL\n━━━━━━━━━━━━━━━━\n" +
+    "Account: DEMO · USD\nMarket: " + market + "\nStake: $" + stake.toFixed(2) +
+    "\nSession: " + status.toUpperCase() + "\nTrades: " + trades + "/10\nSession P/L: " +
+    (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD" +
+    (highlight ? "\n\n" + highlight : "") +
+    "\n\nChoose stake and market, then press RUN.\nRUN starts DEMO trading; STOP prevents new purchases.";
+}
+async function refreshTradingPanel(chatId, highlight = "") {
+  const saved = await readPrefs(chatId);
+  const state = await getContinuousState(chatId);
+  const messageId = Number(saved.settings.panel_message_id);
+  if (!Number.isSafeInteger(messageId) || messageId <= 0) return;
+  await telegram("editMessageText", {
+    chat_id: chatId, message_id: messageId,
+    text: tradingPanelText(saved, state.status, state.pnl, state.trades, highlight),
+    reply_markup: tradingPanelKeyboard(saved, state.status)
+  }).catch(() => {});
+}
+async function sendTradingPanel(chatId) {
+  const saved = await readPrefs(chatId);
+  if (!saved.strategyId) {
+    await reply(chatId, "Choose Smart Trader from /bots first. Opening the panel does not start trading.");
+    return;
+  }
+  if (saved.strategyId !== "smart-trader") {
+    await reply(chatId, "The interactive RUN panel is currently available for Smart Trader DEMO only. Other bots remain selection-only.");
+    return;
+  }
+  const state = await getContinuousState(chatId);
+  const message = await telegram("sendMessage", {
+    chat_id: chatId,
+    text: tradingPanelText(saved, state.status, state.pnl, state.trades),
+    reply_markup: tradingPanelKeyboard(saved, state.status)
+  });
+  await saveSetting(chatId, "panel_message_id", message.message_id);
+}
+async function showPanelTradeResult(chatId, profit, pnl, trades) {
+  const label = profit >= 0 ? "🟢 WIN" : "🔴 LOSS";
+  await refreshTradingPanel(chatId, label + " · " + (profit >= 0 ? "+" : "") + profit.toFixed(2) +
+    " USD\nSession: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD · " + trades + "/10 trades");
+  setTimeout(() => { void refreshTradingPanel(chatId); }, 2600);
 }
 async function forwardControlCommand(update) {
   if (!WEBHOOK_SECRET || WEBHOOK_SECRET.length < 32) return false;
@@ -567,6 +634,7 @@ async function finishContinuousSession(chatId, sessionId, status, reason, pnl, t
     "💎 SMART TRADER · " + label + "\n━━━━━━━━━━━━━━━━\nReason: " + reason +
     "\nSettled trades: " + trades + "/" + CONTINUOUS_MAX_TRADES +
     "\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD\n\nNo further purchases will be submitted.");
+  await refreshTradingPanel(chatId);
 }
 async function runContinuousSmartTrader(chatId, sessionId) {
   let pnl = 0;
@@ -692,6 +760,7 @@ async function runContinuousSmartTrader(chatId, sessionId) {
           continuous_last_result: String(settled.status || "settled"),
           continuous_last_profit: profit
         }, ["contract_open"]);
+        await showPanelTradeResult(chatId, profit, pnl, trades);
         await reply(chatId, (profit >= 0 ? "🏆 WIN" : "🔴 LOSS") + " · DEMO SETTLED\nContract: " + contractId +
           "\nTrade P/L: " + (profit >= 0 ? "+" : "") + profit.toFixed(2) + " USD\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) +
           " USD\nTrades: " + trades + "/" + CONTINUOUS_MAX_TRADES);
@@ -863,6 +932,44 @@ async function handleUpdate(update) {
       await finishSmartTraderDemoTrade(chatId, data.slice("smartdemo:".length));
       return;
     }
+    if (data === "panel:open") { await sendTradingPanel(chatId); return; }
+    if (data === "panel:refresh") { await refreshTradingPanel(chatId); return; }
+    if (data === "panel:custom") {
+      await saveSetting(chatId, "awaiting_custom_stake", 1);
+      await reply(chatId, "Enter your custom DEMO stake in USD (minimum $0.35, maximum $30.00). This only saves the amount; it does not start trading.");
+      return;
+    }
+    if (data.startsWith("panel:stake:")) {
+      const amount = Number(data.slice("panel:stake:".length));
+      if (!Number.isFinite(amount) || amount < 0.35 || amount > 30) {
+        await reply(chatId, "Stake must be between $0.35 and $30.00.");
+        return;
+      }
+      await saveSetting(chatId, "stake", Math.round(amount * 100) / 100);
+      await refreshTradingPanel(chatId, "Stake saved: $" + amount.toFixed(2));
+      return;
+    }
+    if (data.startsWith("panel:market:")) {
+      const market = data.slice("panel:market:".length);
+      if (!markets.includes(market)) return;
+      await saveSetting(chatId, "market", market);
+      await refreshTradingPanel(chatId, "Market saved: " + market);
+      return;
+    }
+    if (data === "panel:run") {
+      await refreshTradingPanel(chatId, "Starting a new DEMO session…");
+      try {
+        await startContinuousSmartTrader(chatId);
+        await refreshTradingPanel(chatId);
+      } catch { await reply(chatId, "Could not start safely. No purchase was sent."); }
+      return;
+    }
+    if (data === "panel:stop") {
+      try { await stopContinuousSmartTrader(chatId); }
+      catch { await reply(chatId, "Could not request stop. Check session status."); }
+      await refreshTradingPanel(chatId, "Stop requested. Any open contract will settle first.");
+      return;
+    }
     if (data.startsWith("smartdemo-cancel:")) {
       const nonce = data.slice("smartdemo-cancel:".length);
       await d1("UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_nonce', '', '$.pending_demo_trade_status', 'cancelled') WHERE chat_id = ? AND json_extract(settings_json, '$.pending_demo_trade_nonce') = ?", [String(chatId), nonce]);
@@ -891,6 +998,19 @@ async function handleUpdate(update) {
   }
   const text = (update.message?.text || "").trim();
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+  const prefsBeforeCommand = await readPrefs(chatId);
+  if (Number(prefsBeforeCommand.settings.awaiting_custom_stake) === 1 && !command.startsWith("/")) {
+    const amount = Number(text);
+    await saveSetting(chatId, "awaiting_custom_stake", 0);
+    if (!Number.isFinite(amount) || amount < 0.35 || amount > 30) {
+      await reply(chatId, "Invalid custom stake. Enter an amount from $0.35 to $30.00. No trade was started.");
+    } else {
+      await saveSetting(chatId, "stake", Math.round(amount * 100) / 100);
+      await reply(chatId, "Stake saved: $" + amount.toFixed(2) + " USD. No trade was started.");
+      await refreshTradingPanel(chatId);
+    }
+    return;
+  }
   if (command === "/start" || command === "/bots") {
     await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
