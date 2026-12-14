@@ -39,9 +39,24 @@ async function sendSettings(token: string, env: TelegramEnv, chatId: number): Pr
  const { strategyId, settings } = await readTelegramPreferences(env, chatId);
  const bot = bots.find((item) => item[1] === strategyId);
  const stake = typeof settings.stake === "number" && Number.isFinite(settings.stake) ? settings.stake : 0.35;
-   const market = typeof settings.market === "string" && telegramMarkets.includes(settings.market as typeof telegramMarkets[number]) ? settings.market : "R_100";
- await telegramCall(token, "sendMessage", { chat_id: chatId,
-  text: `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] ?? "Not selected"}\nStake: $${stake.toFixed(2)} USD\nMarket: ${market}\n\nChange stake: /stake 1.00\nChange market: /market R_100\n\nAvailable markets: ${telegramMarkets.join(", ")}\n\nThese preferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
+ const market = typeof settings.market === "string" && telegramMarkets.includes(settings.market as typeof telegramMarkets[number]) ? settings.market : "R_100";
+ await telegramCall(token, "sendMessage", { chat_id: chatId, parse_mode: "HTML",
+  text: `<b>💎 SEVEN 7 • MY SETTINGS</b>
+━━━━━━━━━━━━━━━━
+🤖 <b>Selected bot:</b> ${bot?.[0] ?? "Not selected"}
+💰 <b>Stake:</b> $${stake.toFixed(2)} USD
+📊 <b>Market:</b> ${market}
+
+⚙️ <b>QUICK COMMANDS</b>
+<code>/stake 1.00</code> — change stake
+<code>/market R_100</code> — change market
+
+🌐 <b>AVAILABLE MARKETS</b>
+${telegramMarkets.join(", ")}
+
+<i>Preferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.</i>
+━━━━━━━━━━━━━━━━
+✨ seven7platform.site`
  });
 }
 const keyboard = { inline_keyboard: [
@@ -63,8 +78,8 @@ async function telegramCall(token: string, method: string, payload: Record<strin
 }
 async function sendMenu(token: string, chatId: number): Promise<void> {
  await telegramCall(token, "sendMessage", {
-  chat_id: chatId,
-  text: "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.",
+  chat_id: chatId, parse_mode: "HTML",
+  text: "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site",
   reply_markup: keyboard,
  });
 }
