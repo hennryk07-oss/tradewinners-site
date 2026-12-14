@@ -8,10 +8,11 @@
   "scripts": {
     "dev": "rsbuild dev --port 4003",
     "build": "rsbuild build",
-    "test": "jest && node --test telegram-standalone/classic-bot-engine.test.mjs",
+    "test": "jest",
     "type-check": "tsc --noEmit",
     "generate:brand-css": "node scripts/generate-brand-css.js",
-    "prebuild": "node scripts/generate-brand-css.js"
+    "prebuild": "node scripts/generate-brand-css.js",
+    "test:telegram-classic": "node --test telegram-standalone/classic-bot-engine.test.mjs"
   },
   "dependencies": {
     "@deriv-com/quill-ui": "1.18.1",
