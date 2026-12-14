@@ -5,7 +5,7 @@ import './sarah-ai-dashboard.scss';
 
 type Candle = { time:number; open:number; high:number; low:number; close:number };
 type Side = 'CALL'|'PUT';
-type Signal = { name:string; dir:Side; score:number; why:string; candleTime:number; createdAt:number };
+type Signal = { name:string; dir:Side; score:number; why:string; candleTime:number; createdAt:number; market?:string };
 type OpenTrade = { id:string; sym:string; dir:Side; stake:number; entry:number; source:'AI'|'MANUAL'; started:number };
 type Trade = OpenTrade & { exit:number; profit:number; result:'WIN'|'LOSS'|'DRAW'; closed:number };
 const MARKETS:Record<string,string> = {
@@ -51,14 +51,14 @@ export default function SarahAIDashboard(){
  const wsRef=useRef<WebSocket|null>(null),reqRef=useRef(10),feedTimes=useRef<Record<string,number>>({});
  const reqMarkets=useRef<Record<number,string>>({}),subs=useRef<Record<string,string>>({}),subMarkets=useRef<Record<string,string>>({});
  const openTradeRef=useRef<OpenTrade|null>(null);
- const pending=useRef<{kind:'proposal'|'buy';id:number;side:Side;source:'AI'|'MANUAL';market:string;stake:number}|null>(null);
+ const pending=useRef<{kind:'proposal'|'buy';id:number;side:Side;source:'AI'|'MANUAL';market:string;stake:number;entry:number}|null>(null);
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null),tradeLock=useRef(false),openRef=useRef(false),portfolioRef=useRef(false);
  const accountModeRef=useRef(accountMode);
  useEffect(()=>{accountModeRef.current=accountMode;},[accountMode]);
  const notify=useCallback((s:string)=>{setToast(s);if(toastTimer.current)clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),3500);},[]);
  const send=useCallback((payload:Record<string,unknown>)=>{const ws=wsRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Deriv connection is not ready.');const id=++reqRef.current;ws.send(JSON.stringify({...payload,req_id:id}));return id;},[]);
  const clearPending=()=>{if(timer.current)clearTimeout(timer.current);timer.current=null;pending.current=null;tradeLock.current=false;setAiBusy(false);};
- const disconnect=useCallback(()=>{clearPending();wsRef.current?.close();wsRef.current=null;setConnected(false);setConnecting(false);setAccount(null);setBalance(null);setPortfolioClear(false);portfolioRef.current=false;openRef.current=false;setOpenTrade(null);setCandles({});setTicks({});setFeedAt(0);setMessage('Deriv disconnected.');},[]);
+ const disconnect=useCallback(()=>{clearPending();wsRef.current?.close();wsRef.current=null;setConnected(false);setConnecting(false);setAccount(null);setBalance(null);setPortfolioClear(false);portfolioRef.current=false;openRef.current=false;setOpenTrade(null);openTradeRef.current=null;setCandles({});setTicks({});setFeedAt(0);setMessage('Deriv disconnected.');},[]);
  const connect=useCallback(async()=>{
   if(connecting||connected)return;
   setConnecting(true);setMessage('Connecting securely to your selected Deriv account…');
@@ -74,7 +74,7 @@ export default function SarahAIDashboard(){
    const ws=new WebSocket(url);wsRef.current=ws;
    ws.onopen=()=>{
     if(wsRef.current!==ws)return;
-    setAccount(chosen);setConnected(true);setMessage('Deriv account connected. Loading broker candles, ticks, balance and portfolio…');
+    setAccount(chosen);setConnected(true);setConnecting(false);setMessage('Deriv account connected. Loading broker candles, ticks, balance and portfolio…');
     ws.send(JSON.stringify({balance:1,subscribe:1,req_id:++reqRef.current}));
     ws.send(JSON.stringify({portfolio:1,req_id:++reqRef.current}));
     Object.keys(MARKETS).forEach(m=>{const id=++reqRef.current;reqMarkets.current[id]=m;ws.send(JSON.stringify({ticks_history:m,count:180,end:'latest',style:'candles',granularity:GRANULARITY,subscribe:1,req_id:id}));ws.send(JSON.stringify({ticks:m,subscribe:1,req_id:++reqRef.current}));});
@@ -120,7 +120,7 @@ export default function SarahAIDashboard(){
     }
     if(msg.msg_type==='buy'&&msg.buy&&pending.current?.kind==='buy'&&reqId===pending.current.id){
      const p=pending.current;clearPending();openRef.current=true;portfolioRef.current=false;setPortfolioClear(false);
-     const trade:OpenTrade={id:String(msg.buy.contract_id),sym:p.market,dir:p.side,stake:p.stake,entry:Number(msg.buy.buy_price??p.stake),source:p.source,started:Date.now()};
+     const trade:OpenTrade={id:String(msg.buy.contract_id),sym:p.market,dir:p.side,stake:p.stake,entry:Number(msg.buy.entry_spot??p.entry),source:p.source,started:Date.now()};
      openTradeRef.current=trade;setOpenTrade(trade);
      setMessage('Broker confirmed contract #'+trade.id+'. Monitoring Deriv settlement.');notify('Deriv confirmed '+p.side+' · contract #'+trade.id);
      send({proposal_open_contract:1,contract_id:Number(msg.buy.contract_id),subscribe:1});
@@ -165,8 +165,11 @@ export default function SarahAIDashboard(){
  },[marketCandles,price,connected]);
  useEffect(()=>{const onResize=()=>setCandles(v=>({...v}));window.addEventListener('resize',onResize);return()=>window.removeEventListener('resize',onResize);},[]);
  const placeTrade=(dir:Side,source:'AI'|'MANUAL')=>{
+  const targetMarket=source==='AI'&&selectedSignal?.market?selectedSignal.market:symbol;
+  const targetPrice=ticks[targetMarket]?.quote??candles[targetMarket]?.[candles[targetMarket].length-1]?.close;
+  if(source==='AI'&&(!selectedSignal||Date.now()-selectedSignal.createdAt>15000||((candles[targetMarket]||[]).filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000)).slice(-1)[0]?.time!==selectedSignal.candleTime))){setMessage('Sarah signal expired. Analyze the latest completed Deriv candle again.');return;}
   if(!connected||!account||account.account_type!==accountMode){setMessage('Connect the selected '+accountMode.toUpperCase()+' Deriv account first.');return;}
-  if(!fresh||price===undefined){setMessage('Trade blocked: selected market feed is stale or unavailable.');return;}
+  if(!feedTimes.current[targetMarket]||Date.now()-feedTimes.current[targetMarket]>30000||targetPrice===undefined){setMessage('Trade blocked: selected market feed is stale or unavailable.');return;}
   if(!portfolioRef.current||openRef.current||openTrade){setMessage('Trade blocked: waiting for Deriv to confirm that no contract is open.');return;}
   const amount=Number(stake),seconds=Number(duration);
   if(!Number.isFinite(amount)||amount<0.35){setMessage('Minimum stake is 0.35 '+currency+'.');return;}
@@ -174,7 +177,7 @@ export default function SarahAIDashboard(){
   if(accountMode==='real'&&!window.confirm('REAL ACCOUNT ORDER: this trade risks real money. Confirm this one '+dir+' order on '+MARKETS[symbol]+' for '+money(amount)+' '+currency+'?'))return;
   if(tradeLock.current)return;
   tradeLock.current=true;setAiBusy(true);
-  try{const id=send({proposal:1,amount,basis:'stake',contract_type:dir,currency,underlying_symbol:symbol,duration:seconds,duration_unit:'s'});pending.current={kind:'proposal',id,side:dir,source,market:symbol,stake:amount};setMessage('Requesting a live Deriv '+dir+' proposal…');timer.current=setTimeout(()=>{if(pending.current?.id===id){clearPending();setMessage('Deriv proposal timed out. No order was confirmed; check the account before retrying.');}},12000);}
+  try{const id=send({proposal:1,amount,basis:'stake',contract_type:dir,currency,underlying_symbol:targetMarket,duration:seconds,duration_unit:'s'});pending.current={kind:'proposal',id,side:dir,source,market:targetMarket,stake:amount,entry:targetPrice};setMessage('Requesting a live Deriv '+dir+' proposal…');timer.current=setTimeout(()=>{if(pending.current?.id===id){clearPending();setMessage('Deriv proposal timed out. No order was confirmed; check the account before retrying.');}},12000);}
   catch(e){clearPending();setMessage(e instanceof Error?e.message:'Could not request a Deriv proposal.');}
  };
  const analyze=()=>{
@@ -186,10 +189,10 @@ export default function SarahAIDashboard(){
    const found=patterns(closed.slice(-15))[0];if(!found)return[];
    const closes=closed.map(c=>c.close),fast=closes.slice(-9).reduce((a,b)=>a+b,0)/9,slow=closes.slice(-21).reduce((a,b)=>a+b,0)/Math.min(21,closes.length);
    const trendAgree=(found.dir==='CALL')===(fast>slow),score=Math.max(0,Math.min(99,found.score+(trendAgree?12:-15)));
-   return[{...found,score,why:found.why+(trendAgree?' · short trend confirms':' · trend confirmation is mixed')}];
+   return[{...found,score,market:sym,why:found.why+(trendAgree?' · short trend confirms':' · trend confirmation is mixed')}];
   }).sort((a,b)=>b.score-a.score);
   setTimeout(()=>{setAiBusy(false);if(!candidates.length){setSelectedSignal(null);setAiStatus('SCAN COMPLETE · NO QUALIFIED SETUP');setMessage('No qualifying setup in the fresh Deriv candles. No order was sent.');return;}
-   const best=candidates[0];setSelectedSignal(best);setSymbol(Object.keys(candles).find(m=>signals[m]===best)||symbol);setAiStatus('SIGNAL READY · '+best.dir+' · '+best.score+'/100');setMessage('Sarah found '+best.name+'. Review the signal, then press EXECUTE AI SIGNAL. No order has been placed.');},0);
+   const best=candidates[0];setSelectedSignal(best);setSymbol(best.market||symbol);setAiStatus('SIGNAL READY · '+best.dir+' · '+best.score+'/100');setMessage('Sarah found '+best.name+'. Review the signal, then press EXECUTE AI SIGNAL. No order has been placed.');},0);
  };
  const total=history.length,wins=history.filter(x=>x.result==='WIN').length,losses=history.filter(x=>x.result==='LOSS').length,pnl=history.reduce((a,x)=>a+x.profit,0);
  const ranked=Object.entries(signals).sort((a,b)=>b[1].score-a[1].score).slice(0,5);
