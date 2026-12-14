@@ -112,3 +112,46 @@
         opacity: 0.2;
     }
 }
+
+
+/* SEVEN 7 estimated mobile/Wi-Fi network quality indicator. */
+.app-footer__network-indicator {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    min-height: 2.4rem;
+    padding: 0 0.65rem;
+    color: var(--text-prominent);
+    font-size: 1.1rem;
+    white-space: nowrap;
+}
+.app-footer__network-indicator-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 1.55rem;
+    width: 1.55rem;
+}
+.app-footer__network-indicator-bars i {
+    display: block;
+    flex: 1 1 0;
+    min-width: 2px;
+    border-radius: 2px 2px 0 0;
+    height: 28%;
+    background: var(--text-disabled);
+    opacity: 0.5;
+}
+.app-footer__network-indicator-bars i:nth-child(2) { height: 48%; }
+.app-footer__network-indicator-bars i:nth-child(3) { height: 72%; }
+.app-footer__network-indicator-bars i:nth-child(4) { height: 100%; }
+.app-footer__network-indicator-bars--0 i { background: $color-red; opacity: 1; }
+.app-footer__network-indicator-bars--1 i.is-active { background: $color-red; opacity: 1; }
+.app-footer__network-indicator-bars--2 i.is-active { background: #d89a24; opacity: 1; }
+.app-footer__network-indicator-bars--3 i.is-active,
+.app-footer__network-indicator-bars--4 i.is-active { background: $color-green-1; opacity: 1; }
+.app-footer__network-indicator-label { font-size: 1.05rem; line-height: 1.2; }
+@media (max-width: 480px) {
+    .app-footer__network-indicator { gap: 0.35rem; padding: 0 0.35rem; }
+    .app-footer__network-indicator-label { font-size: 0.95rem; }
+}
