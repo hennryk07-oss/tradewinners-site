@@ -15,8 +15,8 @@ type TelegramUpdate = {
  callback_query?: { id?: string; data?: string; message?: { chat?: { id?: number; type?: string } } };
 };
 const bots = [
- ["Smart Trader","smart-trader"],["Diamond","diamond"],["Hybrid AI","hybrid-ai"],["Flash AI","flash-ai"],
- ["Classic Bot","classic-bot"],["Spin Bot","spin-bot"],["Speed Bot","speed-bot"],["AI Bot","ai-bot"],
+ ["Smart Trader","smart-trader","📈"],["Diamond","diamond","💎"],["Hybrid AI","hybrid-ai","🧠"],["Flash AI","flash-ai","⚡"],
+ ["Classic Bot","classic-bot","🎯"],["Spin Bot","spin-bot","🎡"],["Speed Bot","speed-bot","🚀"],["AI Bot","ai-bot","🤖"],
 ] as const;
 const telegramMarkets = ["R_10","R_25","R_50","R_75","R_100","1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V"] as const;
 type TelegramPreferences = { stake?: number; market?: string; prediction?: "EVEN" | "ODD" | "OVER" | "UNDER" | "RISE" | "FALL"; digit?: number; entryDigit?: number };
@@ -39,13 +39,28 @@ async function sendSettings(token: string, env: TelegramEnv, chatId: number): Pr
  const { strategyId, settings } = await readTelegramPreferences(env, chatId);
  const bot = bots.find((item) => item[1] === strategyId);
  const stake = typeof settings.stake === "number" && Number.isFinite(settings.stake) ? settings.stake : 0.35;
-   const market = typeof settings.market === "string" && telegramMarkets.includes(settings.market as typeof telegramMarkets[number]) ? settings.market : "R_100";
- await telegramCall(token, "sendMessage", { chat_id: chatId,
-  text: `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] ?? "Not selected"}\nStake: $${stake.toFixed(2)} USD\nMarket: ${market}\n\nChange stake: /stake 1.00\nChange market: /market R_100\n\nAvailable markets: ${telegramMarkets.join(", ")}\n\nThese preferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
+ const market = typeof settings.market === "string" && telegramMarkets.includes(settings.market as typeof telegramMarkets[number]) ? settings.market : "R_100";
+ await telegramCall(token, "sendMessage", { chat_id: chatId, parse_mode: "HTML",
+  text: `<b>💎 SEVEN 7 • MY SETTINGS</b>
+━━━━━━━━━━━━━━━━
+🤖 <b>Selected bot:</b> ${bot?.[0] ?? "Not selected"}
+💰 <b>Stake:</b> $${stake.toFixed(2)} USD
+📊 <b>Market:</b> ${market}
+
+⚙️ <b>QUICK COMMANDS</b>
+<code>/stake 1.00</code> — change stake
+<code>/market R_100</code> — change market
+
+🌐 <b>AVAILABLE MARKETS</b>
+${telegramMarkets.join(", ")}
+
+<i>Preferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.</i>
+━━━━━━━━━━━━━━━━
+✨ seven7platform.site`
  });
 }
 const keyboard = { inline_keyboard: [
- ...bots.map((item) => [{ text: item[0], callback_data: `bot:${item[1]}` }]),
+ ...bots.map((item) => [{ text: `${item[2]} ${item[0]}`, callback_data: `bot:${item[1]}` }]),
  [{ text: "Help", callback_data: "help" }, { text: "Settings", callback_data: "settings" }],
 ] };
 function safeEqual(a: string, b: string): boolean {
@@ -63,8 +78,8 @@ async function telegramCall(token: string, method: string, payload: Record<strin
 }
 async function sendMenu(token: string, chatId: number): Promise<void> {
  await telegramCall(token, "sendMessage", {
-  chat_id: chatId,
-  text: "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.",
+  chat_id: chatId, parse_mode: "HTML",
+  text: "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site",
   reply_markup: keyboard,
  });
 }
@@ -315,7 +330,8 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   return Response.json({
    method: "sendMessage",
    chat_id: chatId,
-   text: "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.",
+   parse_mode: "HTML",
+   text: "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site",
    reply_markup: keyboard,
   });
  }
@@ -335,7 +351,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
       .bind(String(chatId), bot[1]).run();
      await telegramCall(token, "sendMessage", {
       chat_id: chatId,
-      text: `${bot[0]} selected and saved. This records your preferred strategy; it does not start trading. Use /selected to check it. Link your Deriv account with /account when ready.`,
+      parse_mode: "HTML", text: `<b>${bot[0]} selected successfully</b> ✅\n━━━━━━━━━━━━━━━━\nYour preferred strategy has been saved.\n\nUse <code>/selected</code> to view your bot.\nUse <code>/account</code> to link Deriv securely.\n\n<i>Selection does not start trading.</i>`,
      });
     }
    } else if (data === "help") {
@@ -359,7 +375,7 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
     .bind(String(chatId)).first() as { strategy_id: string; updated_at: string } | null;
    const bot = bots.find((item) => item[1] === saved?.strategy_id);
    await telegramCall(token, "sendMessage", { chat_id: chatId, text: bot
-    ? `Saved strategy: ${bot[0]}\\nUpdated: ${saved?.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled yet.`
+    ? `Saved strategy: ${bot[0]}\nUpdated: ${saved?.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled yet.`
     : "No strategy selected yet. Use /bots to choose one." });
   }
   else if (command === "/settings") await sendSettings(token, env, chatId as number);

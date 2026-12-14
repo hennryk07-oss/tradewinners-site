@@ -16,13 +16,13 @@ const D1_URL = ACCOUNT_ID && DATABASE_ID
   ? `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/d1/database/${DATABASE_ID}/query`
   : "";
 const bots = [
-  ["Smart Trader", "smart-trader"], ["Diamond", "diamond"], ["Hybrid AI", "hybrid-ai"], ["Flash AI", "flash-ai"],
-  ["Classic Bot", "classic-bot"], ["Spin Bot", "spin-bot"], ["Speed Bot", "speed-bot"], ["AI Bot", "ai-bot"]
+  ["Smart Trader", "smart-trader", "📈"], ["Diamond", "diamond", "💎"], ["Hybrid AI", "hybrid-ai", "🧠"], ["Flash AI", "flash-ai", "⚡"],
+  ["Classic Bot", "classic-bot", "🎯"], ["Spin Bot", "spin-bot", "🎡"], ["Speed Bot", "speed-bot", "🚀"], ["AI Bot", "ai-bot", "🤖"]
 ];
 const markets = ["R_10","R_25","R_50","R_75","R_100","1HZ10V","1HZ15V","1HZ25V","1HZ30V","1HZ50V","1HZ75V","1HZ90V","1HZ100V"];
 const keyboard = {
   inline_keyboard: [
-    ...bots.map(([name, id]) => [{ text: name, callback_data: `bot:${id}` }]),
+    ...bots.map(([name, id, icon]) => [{ text: `${icon} ${name}`, callback_data: `bot:${id}` }]),
     [{ text: "Help", callback_data: "help" }, { text: "Settings", callback_data: "settings" }]
   ]
 };
@@ -75,6 +75,9 @@ async function telegram(method, payload) {
 async function reply(chatId, text, reply_markup) {
   await telegram("sendMessage", { chat_id: chatId, text, ...(reply_markup ? { reply_markup } : {}) });
 }
+async function replyStyled(chatId, text, reply_markup) {
+  await telegram("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", ...(reply_markup ? { reply_markup } : {}) });
+}
 async function forwardControlCommand(update) {
   if (!WEBHOOK_SECRET || WEBHOOK_SECRET.length < 32) return false;
   let target;
@@ -121,8 +124,26 @@ async function settings(chatId) {
   const prediction = ["EVEN","ODD","OVER","UNDER","RISE","FALL"].includes(saved.settings.prediction) ? saved.settings.prediction : "not set";
   const digit = Number.isInteger(saved.settings.digit) && saved.settings.digit >= 0 && saved.settings.digit <= 9 ? saved.settings.digit : 5;
   const entryDigit = Number.isInteger(saved.settings.entryDigit) && saved.settings.entryDigit >= 0 && saved.settings.entryDigit <= 9 ? saved.settings.entryDigit : 5;
-  await reply(chatId,
-    `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] || "Not selected"}\nStake: ${stake.toFixed(2)} USD\nMarket: ${market}\nSpin prediction: ${prediction}\nDigit barrier (OVER/UNDER): ${digit}\nEntry digit preference (not an auto-trigger): ${entryDigit}\n\nChange stake: /stake 1.00\nChange market: /market R_100\nSpin commands: /prediction EVEN|ODD|OVER|UNDER|RISE|FALL, /digit 5, /entrydigit 5\n\nSpin Bot requires an explicit prediction and manual spin confirmation on the website. Telegram settings and preflight do not place trades.`
+  await replyStyled(chatId,
+    `<b>💎 SEVEN 7 • MY SETTINGS</b>
+━━━━━━━━━━━━━━━━
+🤖 <b>Selected bot:</b> ${bot?.[0] || "Not selected"}
+💰 <b>Stake:</b> $${stake.toFixed(2)} USD
+📊 <b>Market:</b> ${market}
+🎯 <b>Spin prediction:</b> ${prediction}
+🔢 <b>Barrier digit:</b> ${digit}
+✨ <b>Entry digit preference:</b> ${entryDigit} (display only)
+
+⚙️ <b>QUICK COMMANDS</b>
+<code>/stake 1.00</code>
+<code>/market R_100</code>
+<code>/prediction UNDER</code>
+<code>/digit 5</code>
+<code>/entrydigit 5</code>
+
+<i>Settings and preflight do not place trades. Spin Bot requires explicit manual confirmation on the website.</i>
+━━━━━━━━━━━━━━━━
+✨ seven7platform.site`
   );
 }
 async function accountStatus(chatId) {
@@ -231,7 +252,7 @@ async function handleUpdate(update) {
       const bot = bots.find(item => item[1] === data.slice(4));
       if (!bot) return;
       await saveBot(chatId, bot[1]);
-      await reply(chatId, `${bot[0]} selected and saved. This records your preferred strategy; it does not start trading. Use /selected to check it. Link your Deriv account with /account when ready.`);
+      await replyStyled(chatId, `<b>${bot[0]} selected successfully</b> ✅\n━━━━━━━━━━━━━━━━\nYour preferred strategy has been saved.\n\nUse <code>/selected</code> to view your bot.\nUse <code>/account</code> to link Deriv securely.\n\n<i>Selection does not start trading.</i>`);
     } else if (data.startsWith("account:")) {
       const accountId = data.slice(8);
       const result = await d1("SELECT account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at FROM telegram_deriv_accounts WHERE chat_id = ? AND account_id = ?", [String(chatId), accountId]);
@@ -250,7 +271,7 @@ async function handleUpdate(update) {
   const text = (update.message?.text || "").trim();
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (command === "/start" || command === "/bots") {
-    await reply(chatId, "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.", keyboard);
+    await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
     await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. These commands only save settings; they do not place trades.");
   } else if (command === "/account") await accountStatus(chatId);
