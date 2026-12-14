@@ -178,7 +178,7 @@ export default function SarahAIDashboard(){
  };
  const analyze=()=>{
   if(!connected||!fresh){setMessage('Connect Deriv and wait for fresh live candles before Sarah analyzes.');return;}
-  setAiBusy(true);setAiVisible(true);setAiStatus('ANALYZING COMPLETED DERIV CANDLES…');
+  setAiBusy(true);setAiStatus('ANALYZING COMPLETED DERIV CANDLES…');
   const candidates=Object.entries(candles).flatMap(([sym,rows])=>{
    const closed=rows.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000));
    if(closed.length<35||!feedTimes.current[sym]||Date.now()-feedTimes.current[sym]>30000)return[];
