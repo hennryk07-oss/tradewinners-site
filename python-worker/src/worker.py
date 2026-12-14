@@ -6,7 +6,6 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 
-import websockets
 
 try:
     # Cloudflare Python Workers adapter; optional when this same FastAPI app
@@ -89,6 +88,7 @@ async def observe_live_market(symbol: str = "R_100"):
     }
 
     try:
+        import websockets
         async with websockets.connect(
             DERIV_PUBLIC_WS_URL,
             open_timeout=8,
