@@ -49,7 +49,8 @@ export default function SarahAIDashboard(){
  const [feedAt,setFeedAt]=useState(0);
  const canvas=useRef<HTMLCanvasElement|null>(null),toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const wsRef=useRef<WebSocket|null>(null),reqRef=useRef(10),feedTimes=useRef<Record<string,number>>({});
- const reqMarkets=useRef<Record<number,string>>({}),subs=useRef<Record<string,string>>({});
+ const reqMarkets=useRef<Record<number,string>>({}),subs=useRef<Record<string,string>>({}),subMarkets=useRef<Record<string,string>>({});
+ const openTradeRef=useRef<OpenTrade|null>(null);
  const pending=useRef<{kind:'proposal'|'buy';id:number;side:Side;source:'AI'|'MANUAL';market:string;stake:number}|null>(null);
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null),tradeLock=useRef(false),openRef=useRef(false),portfolioRef=useRef(false);
  const accountModeRef=useRef(accountMode);
@@ -76,7 +77,7 @@ export default function SarahAIDashboard(){
     setAccount(chosen);setConnected(true);setMessage('Deriv account connected. Loading broker candles, ticks, balance and portfolio…');
     ws.send(JSON.stringify({balance:1,subscribe:1,req_id:++reqRef.current}));
     ws.send(JSON.stringify({portfolio:1,req_id:++reqRef.current}));
-    Object.keys(MARKETS).forEach(m=>{const id=++reqRef.current;reqMarkets.current[id]=m;ws.send(JSON.stringify({ticks_history:m,count:180,end:'latest',style:'candles',granularity:GRANULARITY,subscribe:1,req_id:id}));});
+    Object.keys(MARKETS).forEach(m=>{const id=++reqRef.current;reqMarkets.current[id]=m;ws.send(JSON.stringify({ticks_history:m,count:180,end:'latest',style:'candles',granularity:GRANULARITY,subscribe:1,req_id:id}));ws.send(JSON.stringify({ticks:m,subscribe:1,req_id:++reqRef.current}));});
    };
    ws.onmessage=(event)=>{
     if(wsRef.current!==ws)return;
@@ -98,12 +99,12 @@ export default function SarahAIDashboard(){
     if(msg.msg_type==='candles'&&Array.isArray(msg.candles)){
      const market=reqMarkets.current[reqId]||String(msg.echo_req?.ticks_history||'');
      if(!market)return;
-     if(msg.subscription?.id)subs.current[market]=String(msg.subscription.id);
+     if(msg.subscription?.id){subs.current[market]=String(msg.subscription.id);subMarkets.current[String(msg.subscription.id)]=market;}
      const rows=msg.candles.map((c:any)=>({time:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter((c:Candle)=>[c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)).sort((a:Candle,b:Candle)=>a.time-b.time);
      setCandles(old=>({...old,[market]:rows.slice(-240)}));feedTimes.current[market]=Date.now();setFeedAt(Date.now());
     }
     if(msg.msg_type==='ohlc'&&msg.ohlc){
-     const c=msg.ohlc,market=String(c.symbol||msg.echo_req?.ticks_history||'');
+     const c=msg.ohlc,market=String(c.symbol||subMarkets.current[String(msg.subscription?.id)]||msg.echo_req?.ticks_history||'');
      if(!MARKETS[market])return;
      const row={time:Number(c.open_time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)};
      if(![row.time,row.open,row.high,row.low,row.close].every(Number.isFinite))return;
@@ -111,7 +112,7 @@ export default function SarahAIDashboard(){
      feedTimes.current[market]=Date.now();setFeedAt(Date.now());
     }
     if(msg.msg_type==='tick'&&msg.tick){
-     const t=msg.tick,m=String(t.symbol||'');if(MARKETS[m])setTicks(old=>({...old,[m]:{quote:Number(t.quote),epoch:Number(t.epoch)}}));
+     const t=msg.tick,m=String(t.symbol||'');if(MARKETS[m]&&Number.isFinite(Number(t.quote))){setTicks(old=>({...old,[m]:{quote:Number(t.quote),epoch:Number(t.epoch)}}));feedTimes.current[m]=Date.now();setFeedAt(Date.now());}
     }
     if(msg.msg_type==='proposal'&&msg.proposal&&pending.current?.kind==='proposal'&&reqId===pending.current.id){
      if(timer.current)clearTimeout(timer.current);
@@ -120,7 +121,7 @@ export default function SarahAIDashboard(){
     if(msg.msg_type==='buy'&&msg.buy&&pending.current?.kind==='buy'&&reqId===pending.current.id){
      const p=pending.current;clearPending();openRef.current=true;portfolioRef.current=false;setPortfolioClear(false);
      const trade:OpenTrade={id:String(msg.buy.contract_id),sym:p.market,dir:p.side,stake:p.stake,entry:Number(msg.buy.buy_price??p.stake),source:p.source,started:Date.now()};
-     setOpenTrade(trade);setHistory(old=>[{...trade,entry:Number(msg.buy.entry_spot??0),exit:0,profit:0,result:'DRAW',closed:0},...old].slice(0,50));
+     openTradeRef.current=trade;setOpenTrade(trade);
      setMessage('Broker confirmed contract #'+trade.id+'. Monitoring Deriv settlement.');notify('Deriv confirmed '+p.side+' · contract #'+trade.id);
      send({proposal_open_contract:1,contract_id:Number(msg.buy.contract_id),subscribe:1});
     }
@@ -128,9 +129,9 @@ export default function SarahAIDashboard(){
      const p=msg.proposal_open_contract;
      if(p.is_sold){
       openRef.current=false;setOpenTrade(null);
-      const profit=Number(p.profit)||0,entry=Number(p.entry_spot)||0,exit=Number(p.exit_spot)||0;
-      const trade:Trade={id:String(p.contract_id),sym:String(p.underlying||symbol),dir:p.contract_type==='CALL'?'CALL':'PUT',stake:Number(p.buy_price)||0,entry,exit,profit,result:profit>0?'WIN':profit<0?'LOSS':'DRAW',source:'MANUAL',started:Number(p.date_start||0)*1000,closed:Date.now()};
-      setHistory(old=>[trade,...old.filter(x=>x.id!==trade.id)].slice(0,50));
+      const profit=Number(p.profit)||0,entry=Number(p.entry_spot)||openTradeRef.current?.entry||0,exit=Number(p.exit_spot)||0,prior=openTradeRef.current;
+      const trade:Trade={id:String(p.contract_id),sym:String(p.underlying||prior?.sym||symbol),dir:p.contract_type==='CALL'?'CALL':'PUT',stake:Number(p.buy_price)||prior?.stake||0,entry,exit,profit,result:profit>0?'WIN':profit<0?'LOSS':'DRAW',source:prior?.source||'MANUAL',started:Number(p.date_start||0)*1000,closed:Date.now()};
+      openTradeRef.current=null;setHistory(old=>[trade,...old.filter(x=>x.id!==trade.id)].slice(0,50));
       setBalance(Number(p.balance_after??balance??0));setPortfolioClear(false);portfolioRef.current=false;
       setMessage('Deriv settled contract #'+p.contract_id+' · '+trade.result+' · '+(profit>=0?'+':'')+money(profit)+' '+currency);
       notify('Deriv settlement: '+trade.result+' '+(profit>=0?'+':'')+money(profit)+' '+currency);
