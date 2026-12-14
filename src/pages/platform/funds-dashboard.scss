@@ -93,3 +93,11 @@
 .seven-funds__cashier-controls button{min-height:44px}
 .seven-funds__cashier-controls .seven-funds__cashier-cancel{background:#e9eef2;color:#344356}
 @media(max-width:720px){.seven-funds__nav-action{padding:8px 0!important}.seven-funds__cashier-controls{flex-direction:column}.seven-funds__cashier-controls button{width:100%}}
+
+/* Clear trade outcomes and transaction amount colours. */
+.seven-funds__trade-result{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border-radius:999px;background:#eef2f6;color:#526174;font-size:10px;font-weight:900;letter-spacing:.04em}
+.seven-funds__trade-result--win{background:#e1f8eb;color:#087b45;border:1px solid #b9ebce}
+.seven-funds__trade-result--loss{background:#fff0f0;color:#c62835;border:1px solid #f4c5c8}
+.seven-funds__amount{font-weight:850;font-variant-numeric:tabular-nums}
+.seven-funds__amount--positive{color:#07834f}
+.seven-funds__amount--negative{color:#d12e3c}
