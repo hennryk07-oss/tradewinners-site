@@ -94,6 +94,7 @@ export default function SarahAIDashboard(){
      const clear=Array.isArray(list)&&list.length===0;
      portfolioRef.current=clear;setPortfolioClear(clear);
      if(Array.isArray(list)&&list.length){openRef.current=true;tradeLock.current=true;setAiBusy(false);setMessage('Deriv reports an existing open contract. New trades are blocked until it settles.');}
+     else if(clear&&openTradeRef.current){openRef.current=true;portfolioRef.current=false;setPortfolioClear(false);setMessage('Waiting for Deriv to confirm settlement of the active contract.');}
      else if(clear){openRef.current=false;openTradeRef.current=null;setOpenTrade(null);tradeLock.current=false;setMessage('Deriv portfolio clear. Ready for the next confirmed order.');}
     }
     if(msg.msg_type==='candles'&&Array.isArray(msg.candles)){
@@ -187,9 +188,16 @@ export default function SarahAIDashboard(){
    const closed=rows.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000));
    if(closed.length<35||!feedTimes.current[sym]||Date.now()-feedTimes.current[sym]>30000)return[];
    const found=patterns(closed.slice(-15))[0];if(!found)return[];
-   const closes=closed.map(c=>c.close),fast=closes.slice(-9).reduce((a,b)=>a+b,0)/9,slow=closes.slice(-21).reduce((a,b)=>a+b,0)/Math.min(21,closes.length);
-   const trendAgree=(found.dir==='CALL')===(fast>slow),score=Math.max(0,Math.min(99,found.score+(trendAgree?12:-15)));
-   return[{...found,score,market:sym,why:found.why+(trendAgree?' · short trend confirms':' · trend confirmation is mixed')}];
+   const closes=closed.map(c=>c.close);
+   const ema=(values:number[],period:number)=>{const k=2/(period+1);let value=values.slice(0,period).reduce((a,b)=>a+b,0)/period;for(const n of values.slice(period))value=n*k+value*(1-k);return value;};
+   const fast=ema(closes,12),slow=ema(closes,26);
+   let gains=0,losses=0;for(let i=closes.length-14;i<closes.length;i++){const delta=closes[i]-closes[i-1];if(delta>0)gains+=delta;else losses-=delta;}
+   const rsi=losses===0?100:100-100/(1+gains/losses);
+   const trendAgree=found.dir==='CALL'?fast>slow:fast<slow;
+   const momentumAgree=found.dir==='CALL'?rsi>=52:rsi<=48;
+   if(!trendAgree||!momentumAgree)return[];
+   const score=Math.min(99,found.score+8+8);
+   return[{...found,score,market:sym,why:found.why+' · EMA 12/26 trend confirms · RSI 14 '+rsi.toFixed(1)+' confirms momentum'}];
   }).sort((a,b)=>b.score-a.score);
   setTimeout(()=>{setAiBusy(false);if(!candidates.length){setSelectedSignal(null);setAiStatus('SCAN COMPLETE · NO QUALIFIED SETUP');setMessage('No qualifying setup in the fresh Deriv candles. No order was sent.');return;}
    const best=candidates[0];setSelectedSignal(best);setSymbol(best.market||symbol);setAiStatus('SIGNAL READY · '+best.dir+' · '+best.score+'/100');setMessage('Sarah found '+best.name+'. Review the signal, then press EXECUTE AI SIGNAL. No order has been placed.');},0);
