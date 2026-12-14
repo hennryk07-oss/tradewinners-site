@@ -51,7 +51,7 @@ const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platfor
 const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/robot-bot-dashboard'));
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
 const ClassicBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/classic-bot-dashboard'));
-const RaiseFallTerminal = lazyWithChunkRecovery(() => import('../pages/platform/raise-fall-terminal'));
+const ExpertTradingTerminal = lazyWithChunkRecovery(() => import('../pages/platform/expert-trading-terminal'));
 const Seven7Member = lazyWithChunkRecovery(() => import('../pages/platform/seven7-member'));
 const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7-admin'));
 
@@ -107,7 +107,8 @@ const router = createBrowserRouter(
             <Route path='airplane-bot' element={<Navigate to='/' replace />} />
             <Route path='sniper-digit-match' element={<SniperDigitMatch />} />
             <Route path='classic-bot' element={<ClassicBotDashboard />} />
-            <Route path='raise-fall' element={<RaiseFallTerminal />} />
+            <Route path='trading' element={<ExpertTradingTerminal />} />
+            <Route path='raise-fall' element={<Navigate to='/trading' replace />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
             <Route path='bot' element={<AppRoot />} />
@@ -134,7 +135,7 @@ function App() {
             const allowedBotRoutes = new Set([
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
                 '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
-                '/classic-bot', '/sniper-digit-match', '/raise-fall', '/funds',
+                '/classic-bot', '/sniper-digit-match', '/trading', '/raise-fall', '/funds',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
                 ? (smartTraderReturnTo && allowedBotRoutes.has(smartTraderReturnTo) ? smartTraderReturnTo : '/smart-trader')
