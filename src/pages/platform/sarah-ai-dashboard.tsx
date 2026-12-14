@@ -1,76 +1,209 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
+import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import './sarah-ai-dashboard.scss';
 
 type Candle = { time:number; open:number; high:number; low:number; close:number };
-type Market = { name:string; base:number; volatility:number };
-type Signal = { name:string; dir:'CALL'|'PUT'; score:number; why:string };
-type Position = { id:number; sym:string; dir:'CALL'|'PUT'; stake:number; duration:number; entry:number; current:number; expires:number; source:'AI'|'MANUAL' };
-type Trade = Position & { exit:number; profit:number; result:'WIN'|'LOSS'|'DRAW' };
-const MARKETS:Record<string,Market> = {
- R_10:{name:'Volatility 10',base:700,volatility:.14}, R_25:{name:'Volatility 25',base:1850,volatility:.22},
- R_50:{name:'Volatility 50',base:480,volatility:.30}, R_75:{name:'Volatility 75',base:9650,volatility:.40},
- R_100:{name:'Volatility 100',base:1240,volatility:.55},
+type Side = 'CALL'|'PUT';
+type Signal = { name:string; dir:Side; score:number; why:string; candleTime:number; createdAt:number };
+type OpenTrade = { id:string; sym:string; dir:Side; stake:number; entry:number; source:'AI'|'MANUAL'; started:number };
+type Trade = OpenTrade & { exit:number; profit:number; result:'WIN'|'LOSS'|'DRAW'; closed:number };
+const MARKETS:Record<string,string> = {
+ R_10:'Volatility 10', R_25:'Volatility 25', R_50:'Volatility 50', R_75:'Volatility 75', R_100:'Volatility 100'
 };
-const PAYOUT=.85, START=10000, money=(n:number,d=2)=>Number(n).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+const APP_ID=process.env.NEXT_PUBLIC_DERIV_APP_ID||'351cxvdGd2hNjSeFppaO4';
+const GRANULARITY=60;
+const money=(n:number,d=2)=>Number(n).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
 const body=(c:Candle)=>Math.abs(c.close-c.open), up=(c:Candle)=>c.close>c.open;
 function patterns(cs:Candle[]):Signal[]{
  const found:Signal[]=[];
  for(let i=Math.max(2,cs.length-8);i<cs.length;i++){
   const c=cs[i],p=cs[i-1],p2=cs[i-2],b=body(c),r=c.high-c.low;
   if(r<=0)continue;
-  const add=(name:string,dir:'CALL'|'PUT',score:number,why:string)=>found.push({name,dir,score,why});
-  if(up(c)&&!up(p)&&c.close>p.open&&c.open<=p.close&&b>body(p)*1.1)add('Bullish Engulfing','CALL',80,'Current bullish body engulfs the previous bearish body');
-  if(!up(c)&&up(p)&&c.close<p.open&&c.open>=p.close&&b>body(p)*1.1)add('Bearish Engulfing','PUT',80,'Current bearish body engulfs the previous bullish body');
+  const add=(name:string,dir:Side,score:number,why:string)=>found.push({name,dir,score,why,candleTime:c.time,createdAt:Date.now()});
+  if(up(c)&&!up(p)&&c.close>p.open&&c.open<=p.close&&b>body(p)*1.1)add('Bullish Engulfing','CALL',80,'Completed bullish candle engulfs the previous bearish candle');
+  if(!up(c)&&up(p)&&c.close<p.open&&c.open>=p.close&&b>body(p)*1.1)add('Bearish Engulfing','PUT',80,'Completed bearish candle engulfs the previous bullish candle');
   const lower=Math.min(c.open,c.close)-c.low,upper=c.high-Math.max(c.open,c.close);
-  if(lower>b*2&&upper<b*.8)add('Hammer / Bull Pin','CALL',70,'Long lower wick suggests downside rejection');
-  if(upper>b*2&&lower<b*.8)add('Shooting Star / Bear Pin','PUT',70,'Long upper wick suggests upside rejection');
+  if(lower>b*2&&upper<b*.8)add('Hammer / Bull Pin','CALL',70,'Long lower wick shows downside rejection');
+  if(upper>b*2&&lower<b*.8)add('Shooting Star / Bear Pin','PUT',70,'Long upper wick shows upside rejection');
   if(!up(p2)&&!up(p)&&up(c)&&c.close>(p2.open+p2.close)/2)add('Morning Star','CALL',88,'Three-candle bullish reversal structure');
   if(up(p2)&&!up(p)&&!up(c)&&c.close<(p2.open+p2.close)/2)add('Evening Star','PUT',88,'Three-candle bearish reversal structure');
-  if(Math.abs(p.low-c.low)<r*.05&&!up(p)&&up(c))add('Tweezer Bottom','CALL',62,'Two candles reject a similar low');
-  if(Math.abs(p.high-c.high)<r*.05&&up(p)&&!up(c))add('Tweezer Top','PUT',62,'Two candles reject a similar high');
  }
  return found.sort((a,b)=>b.score-a.score);
 }
-function makeSeed(m:Market):Candle[]{let p=m.base;const out:Candle[]=[];const now=Math.floor(Date.now()/10000)*10-1800;for(let i=0;i<180;i++){const o=p;p=Math.max(1,p+(Math.random()-.5)*m.base*m.volatility/100);out.push({time:now+i*10,open:o,high:Math.max(o,p)+Math.random()*m.base*.0002,low:Math.min(o,p)-Math.random()*m.base*.0002,close:p});}return out;}
 export default function SarahAIDashboard(){
- const [symbol,setSymbol]=useState('R_100'),[candles,setCandles]=useState<Record<string,Candle[]>>(()=>Object.fromEntries(Object.entries(MARKETS).map(([s,m])=>[s,makeSeed(m)])));
- const [balance,setBalance]=useState(START),[stake,setStake]=useState('50'),[duration,setDuration]=useState('30');
- const [positions,setPositions]=useState<Position[]>([]),[history,setHistory]=useState<Trade[]>([]),[signals,setSignals]=useState<Record<string,Signal>>({});
- const [aiBusy,setAiBusy]=useState(false),[aiStatus,setAiStatus]=useState('SCANNING · STANDBY'),[aiVisible,setAiVisible]=useState(false),[summary,setSummary]=useState('Virtual execution only — no real funds involved.');
- const [message,setMessage]=useState('Virtual execution only — no real funds involved.'),[toast,setToast]=useState('');
- const [aiCount,setAiCount]=useState(0),[peak,setPeak]=useState(START),[drawdown,setDrawdown]=useState(0);
- const canvas=useRef<HTMLCanvasElement|null>(null),toastTimer=useRef<number|undefined>(undefined);
- const price=useMemo(()=>Object.fromEntries(Object.entries(candles).map(([s,cs])=>[s,cs[cs.length-1]?.close||MARKETS[s].base])),[candles]);
- const notify=useCallback((s:string)=>{setToast(s);window.clearTimeout(toastTimer.current);toastTimer.current=window.setTimeout(()=>setToast(''),3000);},[]);
- const addPosition=useCallback((dir:'CALL'|'PUT',source:'AI'|'MANUAL',sym:string,amount:number,seconds:number)=>{
-  if(!Number.isFinite(amount)||amount<1){setMessage('Rejected: minimum virtual stake is 1.00 USD.');return false;}
-  if(amount>balance){setMessage('Rejected: insufficient virtual balance.');return false;}
-  if(!Number.isFinite(seconds)||seconds<5||seconds>300){setMessage('Rejected: duration must be 5–300 seconds.');return false;}
-  if(positions.length>=10){setMessage('Rejected: maximum 10 concurrent virtual contracts.');return false;}
-  const p:Position={id:Date.now()+Math.floor(Math.random()*1000),sym,dir,stake:amount,duration:seconds,entry:price[sym],current:price[sym],expires:Date.now()+seconds*1000,source};
-  setBalance(v=>v-amount);setPositions(v=>[...v,p]);if(source==='AI')setAiCount(v=>v+1);
-  setMessage('Virtual contract opened: '+dir+' · '+MARKETS[sym].name+' · #'+p.id);notify((source==='AI'?'Sarah AI':'Manual')+' virtual '+dir+' opened.');return true;
- },[balance,positions.length,price,notify]);
- useEffect(()=>{const timer=window.setInterval(()=>{
-  setCandles(old=>{const next={...old};for(const [sym,m] of Object.entries(MARKETS)){const list=[...old[sym]],last={...list[list.length-1]};const drift=(Math.random()-.5)*m.base*m.volatility/100;const p=Math.max(1,last.close+drift);last.high=Math.max(last.high,p);last.low=Math.min(last.low,p);last.close=p;list[list.length-1]=last;if(Math.floor(Date.now()/10000)*10>last.time){list.push({time:Math.floor(Date.now()/10000)*10,open:p,high:p,low:p,close:p});}if(list.length>400)list.shift();next[sym]=list;}return next;});
- },1000);return()=>window.clearInterval(timer);},[]);
- useEffect(()=>{const t=window.setInterval(()=>{setPositions(old=>{const still:Position[]=[],settled:Trade[]=[];for(const p of old){const current=price[p.sym]??p.current;if(Date.now()<p.expires){still.push({...p,current});continue;}const win=p.dir==='CALL'?current>p.entry:current<p.entry;const result=current===p.entry?'DRAW':win?'WIN':'LOSS';const profit=result==='DRAW'?0:win?Number((p.stake*PAYOUT).toFixed(2)):-p.stake;settled.push({...p,current,exit:current,profit,result});}if(settled.length){setHistory(h=>[...settled.reverse(),...h].slice(0,100));setBalance(b=>{const returned=settled.reduce((a,p)=>a+(p.result==='WIN'?p.stake+p.profit:p.result==='DRAW'?p.stake:0),0);const n=b+returned;setPeak(pk=>{const top=Math.max(pk,n);setDrawdown(dd=>Math.max(dd,top-n));return top;});return n;});settled.forEach(p=>notify('Virtual contract #'+p.id+' settled: '+p.result+' '+(p.profit>=0?'+':'')+money(p.profit)+' USD'));}return still;});},250);return()=>window.clearInterval(t);},[price,notify]);
- useEffect(()=>{const next:Record<string,Signal>={};for(const [s,cs] of Object.entries(candles)){const found=patterns(cs.slice(0,-1));if(found[0])next[s]=found[0];}setSignals(next);},[candles]);
- useEffect(()=>{const cv=canvas.current;if(!cv)return;const w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;const ctx=cv.getContext('2d');if(!ctx)return;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);const cs=(candles[symbol]||[]).slice(-80);if(!cs.length)return;let hi=Math.max(...cs.map(c=>c.high)),lo=Math.min(...cs.map(c=>c.low));const span=hi-lo||1,Y=(v:number)=>12+(1-(v-lo)/span)*(h-28),right=66,cw=(w-right)/cs.length,bw=Math.max(2,cw*.62);ctx.font='10px Segoe UI';for(let i=0;i<=5;i++){const y=12+i*(h-28)/5;ctx.strokeStyle='rgba(12,45,72,.13)';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w-right,y);ctx.stroke();ctx.fillStyle='#33566f';ctx.fillText(money(hi-span*i/5),w-right+5,y+3);}cs.forEach((c,i)=>{const x=i*cw+cw/2,color=c.close>=c.open?'#059669':'#e11d48';ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,Y(c.high));ctx.lineTo(x,Y(c.low));ctx.stroke();ctx.fillRect(x-bw/2,Math.min(Y(c.open),Y(c.close)),bw,Math.max(1.2,Math.abs(Y(c.close)-Y(c.open))));});const p=price[symbol];const y=Y(p);ctx.setLineDash([4,4]);ctx.strokeStyle='#0369a1';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w-right,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#0369a1';ctx.fillRect(w-right+2,y-9,62,18);ctx.fillStyle='#fff';ctx.fillText(money(p),w-right+6,y+3);},[candles,symbol,price]);
- useEffect(()=>{const resize=()=>setCandles(v=>({...v}));window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[]);
- const analyze=()=>{if(aiBusy)return;setAiBusy(true);setAiVisible(true);setAiStatus('SCANNING ALL MARKETS…');const candidates=Object.entries(MARKETS).flatMap(([sym,m])=>{const cs=(candles[sym]||[]).slice(0,-1),found=patterns(cs.slice(-15));if(cs.length<15||!found[0])return[];const closes=cs.map(c=>c.close),fast=closes.slice(-9).reduce((a,b)=>a+b,0)/9,slow=closes.slice(-21).reduce((a,b)=>a+b,0)/Math.min(21,closes.length),agree=(found[0].dir==='CALL')===(fast>slow);return[{sym,name:found[0].name,dir:found[0].dir,score:Math.max(0,Math.min(99,Math.round(found[0].score+(agree?12:-10)))),why:found[0].why+(agree?' · short trend agrees':' · trend confirmation is mixed')}];}).sort((a,b)=>b.score-a.score);
- setTimeout(()=>{setAiBusy(false);if(!candidates.length){setAiStatus('SCAN COMPLETE · NO SETUP');setSummary('No trade executed: no qualifying recent pattern was found. Sarah waits for another setup.');return;}const best=candidates[0];if(best.score>=70){const ok=addPosition(best.dir,'AI',best.sym,Number(stake)||50,Number(duration)||30);setAiStatus(ok?'EXECUTED · '+best.dir+' · '+MARKETS[best.sym].name:'BLOCKED · CHECK SETTINGS');setSummary(ok?'Sarah selected '+best.dir+' on '+MARKETS[best.sym].name+' — '+best.name+' ('+best.score+'/100). Virtual stake '+money(Number(stake)||50)+' USD for '+(Number(duration)||30)+' seconds. '+best.why+'.':'No virtual trade opened. Check your stake, duration and virtual balance.');if(ok&&best.sym!==symbol)setSymbol(best.sym);}else{setAiStatus('SCAN COMPLETE · BELOW THRESHOLD');setSummary('No execution: strongest setup '+best.name+' scored '+best.score+'/100, below the 70-point threshold. Sarah does not force weak trades.');}},650);
+ const [symbol,setSymbol]=useState('R_100');
+ const [candles,setCandles]=useState<Record<string,Candle[]>>({});
+ const [ticks,setTicks]=useState<Record<string,{quote:number;epoch:number}>>({});
+ const [accountMode,setAccountMode]=useState<'demo'|'real'>('demo');
+ const [account,setAccount]=useState<DerivAccount|null>(null);
+ const [connected,setConnected]=useState(false),[connecting,setConnecting]=useState(false);
+ const [balance,setBalance]=useState<number|null>(null),[currency,setCurrency]=useState('USD');
+ const [portfolioClear,setPortfolioClear]=useState(false),[stake,setStake]=useState('1.00'),[duration,setDuration]=useState('30');
+ const [openTrade,setOpenTrade]=useState<OpenTrade|null>(null),[history,setHistory]=useState<Trade[]>([]);
+ const [signals,setSignals]=useState<Record<string,Signal>>({});
+ const [aiBusy,setAiBusy]=useState(false),[aiStatus,setAiStatus]=useState('WAITING FOR DERIV DATA');
+ const [aiVisible,setAiVisible]=useState(false),[selectedSignal,setSelectedSignal]=useState<Signal|null>(null);
+ const [message,setMessage]=useState('Connect your Deriv account to load live prices and trade.');
+ const [toast,setToast]=useState('');
+ const [feedAt,setFeedAt]=useState(0);
+ const canvas=useRef<HTMLCanvasElement|null>(null),toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ const wsRef=useRef<WebSocket|null>(null),reqRef=useRef(10),feedTimes=useRef<Record<string,number>>({});
+ const reqMarkets=useRef<Record<number,string>>({}),subs=useRef<Record<string,string>>({});
+ const pending=useRef<{kind:'proposal'|'buy';id:number;side:Side;source:'AI'|'MANUAL';market:string;stake:number}|null>(null);
+ const timer=useRef<ReturnType<typeof setTimeout>|null>(null),tradeLock=useRef(false),openRef=useRef(false),portfolioRef=useRef(false);
+ const accountModeRef=useRef(accountMode);
+ useEffect(()=>{accountModeRef.current=accountMode;},[accountMode]);
+ const notify=useCallback((s:string)=>{setToast(s);if(toastTimer.current)clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),3500);},[]);
+ const send=useCallback((payload:Record<string,unknown>)=>{const ws=wsRef.current;if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error('Deriv connection is not ready.');const id=++reqRef.current;ws.send(JSON.stringify({...payload,req_id:id}));return id;},[]);
+ const clearPending=()=>{if(timer.current)clearTimeout(timer.current);timer.current=null;pending.current=null;tradeLock.current=false;setAiBusy(false);};
+ const disconnect=useCallback(()=>{clearPending();wsRef.current?.close();wsRef.current=null;setConnected(false);setConnecting(false);setAccount(null);setBalance(null);setPortfolioClear(false);portfolioRef.current=false;openRef.current=false;setOpenTrade(null);setCandles({});setTicks({});setFeedAt(0);setMessage('Deriv disconnected.');},[]);
+ const connect=useCallback(async()=>{
+  if(connecting||connected)return;
+  setConnecting(true);setMessage('Connecting securely to your selected Deriv account…');
+  try{
+   let auth=getAuthInfo();
+   if(!auth?.access_token){sessionStorage.setItem('seven7_strategy_return_to','/sarah-ai');await initiateLogin({clientId:APP_ID,redirectUri:window.location.origin,scopes:'trade'});return;}
+   if(auth.expires_at&&Date.now()>=auth.expires_at*1000-30000){if(!auth.refresh_token)throw new Error('Deriv authorization expired. Reconnect your account.');auth=await refreshAccessToken(auth.refresh_token,APP_ID);}
+   const accounts=await DerivWSAccountsService.fetchAccountsList(auth.access_token);
+   const active=localStorage.getItem('active_loginid');
+   const chosen=accounts.find(a=>a.account_type===accountModeRef.current&&a.account_id===active)||accounts.find(a=>a.account_type===accountModeRef.current);
+   if(!chosen)throw new Error('No authorized '+accountModeRef.current.toUpperCase()+' account was found. Authorize that account in Deriv first.');
+   const url=await DerivWSAccountsService.fetchOTPWebSocketURL(auth.access_token,chosen.account_id);
+   const ws=new WebSocket(url);wsRef.current=ws;
+   ws.onopen=()=>{
+    if(wsRef.current!==ws)return;
+    setAccount(chosen);setConnected(true);setMessage('Deriv account connected. Loading broker candles, ticks, balance and portfolio…');
+    ws.send(JSON.stringify({balance:1,subscribe:1,req_id:++reqRef.current}));
+    ws.send(JSON.stringify({portfolio:1,req_id:++reqRef.current}));
+    Object.keys(MARKETS).forEach(m=>{const id=++reqRef.current;reqMarkets.current[id]=m;ws.send(JSON.stringify({ticks_history:m,count:180,end:'latest',style:'candles',granularity:GRANULARITY,subscribe:1,req_id:id}));});
+   };
+   ws.onmessage=(event)=>{
+    if(wsRef.current!==ws)return;
+    let msg:any;try{msg=JSON.parse(String(event.data));}catch{return;}
+    const reqId=Number(msg.req_id);
+    if(msg.error){
+     if(pending.current&&reqId===pending.current.id){const wasBuy=pending.current.kind==='buy';clearPending();setMessage('Deriv rejected the '+(wasBuy?'purchase':'proposal')+': '+(msg.error.message||'unknown error'));if(wasBuy){setMessage('Deriv returned an order error. Check contract history before retrying.');try{send({portfolio:1});}catch{}}}
+     else setMessage('Deriv response: '+(msg.error.message||'request failed'));
+     return;
+    }
+    if(msg.msg_type==='balance'&&msg.balance){setBalance(Number(msg.balance.balance));setCurrency(msg.balance.currency||chosen.currency||'USD');}
+    if(msg.msg_type==='portfolio'&&msg.portfolio){
+     const list=msg.portfolio.contracts;
+     const clear=Array.isArray(list)&&list.length===0;
+     portfolioRef.current=clear;setPortfolioClear(clear);
+     if(Array.isArray(list)&&list.length){openRef.current=true;setMessage('Deriv reports an existing open contract. New trades are blocked until it settles.');}
+     else if(clear){openRef.current=false;setMessage('Deriv portfolio clear. Waiting for fresh market feed.');}
+    }
+    if(msg.msg_type==='candles'&&Array.isArray(msg.candles)){
+     const market=reqMarkets.current[reqId]||String(msg.echo_req?.ticks_history||'');
+     if(!market)return;
+     if(msg.subscription?.id)subs.current[market]=String(msg.subscription.id);
+     const rows=msg.candles.map((c:any)=>({time:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter((c:Candle)=>[c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)).sort((a:Candle,b:Candle)=>a.time-b.time);
+     setCandles(old=>({...old,[market]:rows.slice(-240)}));feedTimes.current[market]=Date.now();setFeedAt(Date.now());
+    }
+    if(msg.msg_type==='ohlc'&&msg.ohlc){
+     const c=msg.ohlc,market=String(c.symbol||msg.echo_req?.ticks_history||'');
+     if(!MARKETS[market])return;
+     const row={time:Number(c.open_time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)};
+     if(![row.time,row.open,row.high,row.low,row.close].every(Number.isFinite))return;
+     setCandles(old=>({...old,[market]:[...(old[market]||[]).filter(x=>x.time!==row.time),row].sort((a,b)=>a.time-b.time).slice(-240)}));
+     feedTimes.current[market]=Date.now();setFeedAt(Date.now());
+    }
+    if(msg.msg_type==='tick'&&msg.tick){
+     const t=msg.tick,m=String(t.symbol||'');if(MARKETS[m])setTicks(old=>({...old,[m]:{quote:Number(t.quote),epoch:Number(t.epoch)}}));
+    }
+    if(msg.msg_type==='proposal'&&msg.proposal&&pending.current?.kind==='proposal'&&reqId===pending.current.id){
+     if(timer.current)clearTimeout(timer.current);
+     const p=pending.current;try{const id=send({buy:msg.proposal.id,price:Number(msg.proposal.ask_price)});pending.current={...p,kind:'buy',id};setMessage('Deriv returned a valid quote. Waiting for broker purchase confirmation…');timer.current=setTimeout(()=>{if(pending.current?.id===id){pending.current=null;timer.current=null;tradeLock.current=true;setAiBusy(false);setMessage('Buy confirmation timed out. Order status is uncertain; trading remains locked. Check Deriv contract history and reconnect before retrying.');try{send({portfolio:1});}catch{}}},15000);}catch(e){clearPending();setMessage(e instanceof Error?e.message:'Could not send the Deriv buy request.');}
+    }
+    if(msg.msg_type==='buy'&&msg.buy&&pending.current?.kind==='buy'&&reqId===pending.current.id){
+     const p=pending.current;clearPending();openRef.current=true;portfolioRef.current=false;setPortfolioClear(false);
+     const trade:OpenTrade={id:String(msg.buy.contract_id),sym:p.market,dir:p.side,stake:p.stake,entry:Number(msg.buy.buy_price??p.stake),source:p.source,started:Date.now()};
+     setOpenTrade(trade);setHistory(old=>[{...trade,entry:Number(msg.buy.entry_spot??0),exit:0,profit:0,result:'DRAW',closed:0},...old].slice(0,50));
+     setMessage('Broker confirmed contract #'+trade.id+'. Monitoring Deriv settlement.');notify('Deriv confirmed '+p.side+' · contract #'+trade.id);
+     send({proposal_open_contract:1,contract_id:Number(msg.buy.contract_id),subscribe:1});
+    }
+    if(msg.msg_type==='proposal_open_contract'&&msg.proposal_open_contract){
+     const p=msg.proposal_open_contract;
+     if(p.is_sold){
+      openRef.current=false;setOpenTrade(null);
+      const profit=Number(p.profit)||0,entry=Number(p.entry_spot)||0,exit=Number(p.exit_spot)||0;
+      const trade:Trade={id:String(p.contract_id),sym:String(p.underlying||symbol),dir:p.contract_type==='CALL'?'CALL':'PUT',stake:Number(p.buy_price)||0,entry,exit,profit,result:profit>0?'WIN':profit<0?'LOSS':'DRAW',source:'MANUAL',started:Number(p.date_start||0)*1000,closed:Date.now()};
+      setHistory(old=>[trade,...old.filter(x=>x.id!==trade.id)].slice(0,50));
+      setBalance(Number(p.balance_after??balance??0));setPortfolioClear(false);portfolioRef.current=false;
+      setMessage('Deriv settled contract #'+p.contract_id+' · '+trade.result+' · '+(profit>=0?'+':'')+money(profit)+' '+currency);
+      notify('Deriv settlement: '+trade.result+' '+(profit>=0?'+':'')+money(profit)+' '+currency);
+      try{send({portfolio:1});}catch{}
+     }
+    }
+   };
+   ws.onerror=()=>setMessage('Deriv WebSocket error. Reconnect to continue.');
+   ws.onclose=()=>{if(wsRef.current===ws){wsRef.current=null;setConnected(false);setConnecting(false);setPortfolioClear(false);portfolioRef.current=false;setMessage('Deriv disconnected.');}};
+  }catch(e){setMessage(e instanceof Error?e.message:'Could not connect to Deriv.');setConnecting(false);}
+ },[connecting,connected,send,notify,symbol,balance,currency]);
+ useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);if(toastTimer.current)clearTimeout(toastTimer.current);wsRef.current?.close();},[]);
+ const marketCandles=candles[symbol]||[];
+ const completed=useMemo(()=>marketCandles.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000)),[marketCandles]);
+ const current=marketCandles[marketCandles.length-1];
+ const price=ticks[symbol]?.quote??current?.close;
+ const fresh=!!feedTimes.current[symbol]&&Date.now()-feedTimes.current[symbol]<30000;
+ useEffect(()=>{
+  const next:Record<string,Signal>={};
+  Object.entries(candles).forEach(([m,rows])=>{const closed=rows.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000));const found=patterns(closed.slice(-15))[0];if(found)next[m]=found;});
+  setSignals(next);
+ },[candles]);
+ useEffect(()=>{
+  const cv=canvas.current;if(!cv)return;const w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;
+  const ctx=cv.getContext('2d');if(!ctx)return;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+  const cs=marketCandles.slice(-80);if(!cs.length){ctx.fillStyle='#33566f';ctx.font='14px Segoe UI';ctx.fillText(connected?'Waiting for Deriv candles…':'Connect Deriv to load live candles',18,32);return;}
+  const hi=Math.max(...cs.map(c=>c.high)),lo=Math.min(...cs.map(c=>c.low)),span=hi-lo||1,Y=(v:number)=>12+(1-(v-lo)/span)*(h-28),right=76,cw=(w-right)/cs.length,bw=Math.max(2,cw*.62);
+  ctx.font='10px Segoe UI';for(let i=0;i<=5;i++){const y=12+i*(h-28)/5;ctx.strokeStyle='rgba(12,45,72,.13)';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w-right,y);ctx.stroke();ctx.fillStyle='#33566f';ctx.fillText(money(hi-span*i/5,2),w-right+5,y+3);}
+  cs.forEach((c,i)=>{const x=i*cw+cw/2,color=c.close>=c.open?'#059669':'#e11d48';ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,Y(c.high));ctx.lineTo(x,Y(c.low));ctx.stroke();ctx.fillRect(x-bw/2,Math.min(Y(c.open),Y(c.close)),bw,Math.max(1.2,Math.abs(Y(c.close)-Y(c.open))));});
+  if(price!==undefined&&Number.isFinite(price)){const y=Y(price);ctx.setLineDash([4,4]);ctx.strokeStyle='#0369a1';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w-right,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#0369a1';ctx.fillRect(w-right+2,y-9,72,18);ctx.fillStyle='#fff';ctx.fillText(money(price,2),w-right+5,y+3);}
+ },[marketCandles,price,connected]);
+ useEffect(()=>{const onResize=()=>setCandles(v=>({...v}));window.addEventListener('resize',onResize);return()=>window.removeEventListener('resize',onResize);},[]);
+ const placeTrade=(dir:Side,source:'AI'|'MANUAL')=>{
+  if(!connected||!account||account.account_type!==accountMode){setMessage('Connect the selected '+accountMode.toUpperCase()+' Deriv account first.');return;}
+  if(!fresh||price===undefined){setMessage('Trade blocked: selected market feed is stale or unavailable.');return;}
+  if(!portfolioRef.current||openRef.current||openTrade){setMessage('Trade blocked: waiting for Deriv to confirm that no contract is open.');return;}
+  const amount=Number(stake),seconds=Number(duration);
+  if(!Number.isFinite(amount)||amount<0.35){setMessage('Minimum stake is 0.35 '+currency+'.');return;}
+  if(!Number.isInteger(seconds)||seconds<15||seconds>3600){setMessage('Duration must be 15–3600 seconds.');return;}
+  if(accountMode==='real'&&!window.confirm('REAL ACCOUNT ORDER: this trade risks real money. Confirm this one '+dir+' order on '+MARKETS[symbol]+' for '+money(amount)+' '+currency+'?'))return;
+  if(tradeLock.current)return;
+  tradeLock.current=true;setAiBusy(true);
+  try{const id=send({proposal:1,amount,basis:'stake',contract_type:dir,currency,underlying_symbol:symbol,duration:seconds,duration_unit:'s'});pending.current={kind:'proposal',id,side:dir,source,market:symbol,stake:amount};setMessage('Requesting a live Deriv '+dir+' proposal…');timer.current=setTimeout(()=>{if(pending.current?.id===id){clearPending();setMessage('Deriv proposal timed out. No order was confirmed; check the account before retrying.');}},12000);}
+  catch(e){clearPending();setMessage(e instanceof Error?e.message:'Could not request a Deriv proposal.');}
+ };
+ const analyze=()=>{
+  if(!connected||!fresh){setMessage('Connect Deriv and wait for fresh live candles before Sarah analyzes.');return;}
+  setAiBusy(true);setAiVisible(true);setAiStatus('ANALYZING COMPLETED DERIV CANDLES…');
+  const candidates=Object.entries(candles).flatMap(([sym,rows])=>{
+   const closed=rows.filter(c=>c.time+GRANULARITY<=Math.floor(Date.now()/1000));
+   if(closed.length<35||!feedTimes.current[sym]||Date.now()-feedTimes.current[sym]>30000)return[];
+   const found=patterns(closed.slice(-15))[0];if(!found)return[];
+   const closes=closed.map(c=>c.close),fast=closes.slice(-9).reduce((a,b)=>a+b,0)/9,slow=closes.slice(-21).reduce((a,b)=>a+b,0)/Math.min(21,closes.length);
+   const trendAgree=(found.dir==='CALL')===(fast>slow),score=Math.max(0,Math.min(99,found.score+(trendAgree?12:-15)));
+   return[{...found,score,why:found.why+(trendAgree?' · short trend confirms':' · trend confirmation is mixed')}];
+  }).sort((a,b)=>b.score-a.score);
+  setTimeout(()=>{setAiBusy(false);if(!candidates.length){setSelectedSignal(null);setAiStatus('SCAN COMPLETE · NO QUALIFIED SETUP');setMessage('No qualifying setup in the fresh Deriv candles. No order was sent.');return;}
+   const best=candidates[0];setSelectedSignal(best);setSymbol(Object.keys(candles).find(m=>signals[m]===best)||symbol);setAiStatus('SIGNAL READY · '+best.dir+' · '+best.score+'/100');setMessage('Sarah found '+best.name+'. Review the signal, then press EXECUTE AI SIGNAL. No order has been placed.');},0);
  };
  const total=history.length,wins=history.filter(x=>x.result==='WIN').length,losses=history.filter(x=>x.result==='LOSS').length,pnl=history.reduce((a,x)=>a+x.profit,0);
- const openStake=positions.reduce((a,p)=>a+p.stake,0),current=candles[symbol]?.[candles[symbol].length-1];
- return <main className="s7s"><header className="s7s-head"><div className="s7s-logo">7</div><div className="s7s-brand"><b>SEVEN 7</b><span>SARAH AI DASHBOARD</span></div><span className="s7s-sim">⚠ SIMULATION · VIRTUAL FUNDS</span><div className="s7s-balance"><small>SIMULATED BALANCE</small><b>{money(balance)} USD</b></div></header><div className="s7s-wrap">
- <section className="s7s-stats">{[['Today P/L',(pnl>=0?'+':'')+money(pnl)],['Trades',String(total)],['Win Rate',total?(wins/total*100).toFixed(0)+'%':'—'],['Open Contracts',String(positions.length)],['AI Executions',String(aiCount)]].map(([k,v])=><div className="s7s-stat" key={k}><small>{k}</small><b className={k==='Today P/L'?(pnl>=0?'up':'dn'):''}>{v}</b></div>)}</section>
- <section className="s7s-markets">{Object.entries(MARKETS).map(([s,m])=>{const p=price[s],first=candles[s]?.[0]?.open||p,change=(p-first)/first*100,signal=signals[s];return <button key={s} className={'s7s-market '+(s===symbol?'active':'')} onClick={()=>setSymbol(s)}><small>{m.name}</small><b>{money(p)}</b><span className={change>=0?'up':'dn'}>{change>=0?'+':''}{change.toFixed(2)}% session</span>{signal&&<i className={signal.dir==='CALL'?'call':'put'}/>}</button>;})}</section>
- <section className="s7s-main"><div className="s7s-left"><article className="s7s-card"><div className="s7s-cardhead"><b>{MARKETS[symbol].name}</b><span>LIVE SIMULATED FEED</span></div><canvas ref={canvas} className="s7s-chart"/><div className="s7s-ohlc"><span>O <b>{money(current?.open||0,3)}</b></span><span>H <b>{money(current?.high||0,3)}</b></span><span>L <b>{money(current?.low||0,3)}</b></span><span>C <b>{money(current?.close||0,3)}</b></span><span>Next candle <b>{10-Math.floor(Date.now()/1000)%10}s</b></span></div></article>
- <article className="s7s-card"><div className="s7s-cardhead"><b>Open Positions</b><span>Exposure {money(openStake)} USD</span></div>{positions.length?positions.map(p=><div className="s7s-position" key={p.id}><b className={p.dir==='CALL'?'up':'dn'}>{p.dir}</b><span>#{p.id} · {MARKETS[p.sym].name}<small>Entry {money(p.entry,3)} · stake {money(p.stake)} · {p.source}</small></span><strong>{Math.max(0,Math.ceil((p.expires-Date.now())/1000))}s</strong></div>):<p className="s7s-empty">No open contracts.</p>}</article>
- <article className="s7s-card"><div className="s7s-cardhead"><b>Settled Trades</b></div><div className="s7s-tablewrap"><table><thead><tr><th>#</th><th>Market</th><th>Dir</th><th>Source</th><th>Entry</th><th>Exit</th><th>Stake</th><th>P/L</th><th>Result</th></tr></thead><tbody>{history.length?history.map(p=><tr key={p.id}><td>#{p.id}</td><td>{MARKETS[p.sym].name}</td><td>{p.dir}</td><td>{p.source}</td><td>{money(p.entry,3)}</td><td>{money(p.exit,3)}</td><td>{money(p.stake)}</td><td className={p.profit>=0?'up':'dn'}>{p.profit>=0?'+':''}{money(p.profit)}</td><td className={p.result==='WIN'?'up':p.result==='LOSS'?'dn':''}>{p.result}</td></tr>):<tr><td colSpan={9} className="s7s-empty">No settled contracts yet.</td></tr>}</tbody></table></div></article></div>
- <aside className="s7s-right"><article className="s7s-card"><div className="s7s-cardhead"><b>Manual Trade</b><span>{MARKETS[symbol].name}</span></div><div className="s7s-ticket"><small>SIM PRICE</small><strong>{money(price[symbol],3)}</strong><div className="s7s-fields"><label>Stake (USD)<input type="number" min="1" step="1" value={stake} onChange={e=>setStake(e.target.value)}/></label><label>Duration (s)<input type="number" min="5" max="300" step="5" value={duration} onChange={e=>setDuration(e.target.value)}/></label></div><div className="s7s-payout"><span>Payout on win</span><b>stake + 85%</b></div><div className="s7s-buttons"><button onClick={()=>addPosition('CALL','MANUAL',symbol,Number(stake),Number(duration))}>▲ CALL<small>Higher</small></button><button onClick={()=>addPosition('PUT','MANUAL',symbol,Number(stake),Number(duration))}>▼ PUT<small>Lower</small></button></div><p className="s7s-message">{message}</p></div></article>
- <article className="s7s-card"><div className="s7s-cardhead"><b>Session Stats</b></div><div className="s7s-session"><div><small>Wins</small><b className="up">{wins}</b></div><div><small>Losses</small><b className="dn">{losses}</b></div><div><small>Best trade</small><b>{history.filter(x=>x.profit>0).length?money(Math.max(...history.map(x=>x.profit))):'—'}</b></div><div><small>Max drawdown</small><b className="dn">{money(drawdown)}</b></div></div></article></aside></section>
- <section className="s7s-ai"><div className="s7s-aihero"><div className="s7s-face">🤖</div><div className="s7s-aicopy"><b>SARAH AI</b><p>Continuously scanning all 5 simulated volatility markets for the strongest candlestick patterns.</p><span>{aiStatus}</span></div><button className="s7s-analyze" onClick={analyze} disabled={aiBusy}>{aiBusy?'SARAH IS ANALYSING…':<>✦ AI ANALYZE<br/>& EXECUTE<small>TAP — SARAH PICKS & TRADES</small></>}</button></div>{aiVisible&&<div className="s7s-results"><b>STRONGEST PATTERN CANDIDATES — RANKED BY SCORE</b>{Object.entries(signals).sort((a,b)=>b[1].score-a[1].score).slice(0,5).map(([s,x],i)=><div className={'s7s-candidate '+(!i?'winner':'')} key={s}><i>{i+1}</i><span><b>{x.name} · {MARKETS[s].name}</b><small>{x.why}</small></span><strong className={x.dir==='CALL'?'up':'dn'}>{x.dir}</strong><b>{x.score}</b>{!i&&<em>TOP SETUP</em>}</div>)}<p>{summary}</p></div>}</section>
- </div>{toast&&<div className="s7s-toast">{toast}</div>}<footer className="s7s-footer">SEVEN 7 · Sarah AI simulation. All prices, trades, balances and results on this page are generated locally for practice only. No Deriv connection or real funds are used.</footer></main>;
+ const ranked=Object.entries(signals).sort((a,b)=>b[1].score-a[1].score).slice(0,5);
+ return <main className="s7s">
+ <header className="s7s-head"><div className="s7s-logo">7</div><div className="s7s-brand"><b>SEVEN 7</b><span>SARAH AI DASHBOARD</span></div><span className="s7s-sim" style={{color:connected?'#047857':'#b45309',borderColor:connected?'#059669':'#d9770666'}}>{connected?'● DERIV LIVE':'● DERIV NOT CONNECTED'}</span><div className="s7s-balance"><small>{account?.account_type.toUpperCase()||accountMode.toUpperCase()} ACCOUNT BALANCE</small><b>{balance===null?'—':money(balance)+' '+currency}</b></div></header>
+ <div className="s7s-wrap">
+ <section className="s7s-stats">{[['Today P/L',(pnl>=0?'+':'')+money(pnl)+' '+currency],['Settled Trades',String(total)],['Win Rate',total?(wins/total*100).toFixed(0)+'%':'—'],['Open Contracts',openTrade?'1':'—'],['Account',account?.account_type.toUpperCase()||'NOT CONNECTED']].map(([k,v])=><div className="s7s-stat" key={k}><small>{k}</small><b className={k==='Today P/L'?(pnl>=0?'up':'dn'):''}>{v}</b></div>)}</section>
+ <section className="s7s-markets">{Object.entries(MARKETS).map(([s,name])=>{const p=ticks[s]?.quote??candles[s]?.[candles[s].length-1]?.close,first=candles[s]?.[0]?.open,change=p!==undefined&&first?(p-first)/first*100:null;return <button key={s} className={'s7s-market '+(s===symbol?'active':'')} onClick={()=>{setSymbol(s);setSelectedSignal(null);}}><small>{name}</small><b>{p===undefined?'—':money(p,3)}</b><span className={change===null?'':change>=0?'up':'dn'}>{change===null?'WAITING FOR FEED':(change>=0?'+':'')+change.toFixed(2)+'% session'}</span></button>;})}</section>
+ <section className="s7s-main"><div className="s7s-left">
+ <article className="s7s-card"><div className="s7s-cardhead"><b>{MARKETS[symbol]} · {symbol}</b><span>{fresh?'● LIVE DERIV OHLC':'WAITING FOR LIVE FEED'}</span></div><canvas ref={canvas} className="s7s-chart"/><div className="s7s-ohlc"><span>O <b>{current?money(current.open,3):'—'}</b></span><span>H <b>{current?money(current.high,3):'—'}</b></span><span>L <b>{current?money(current.low,3):'—'}</b></span><span>C <b>{current?money(current.close,3):'—'}</b></span><span>Feed <b>{feedAt?new Date(feedAt).toLocaleTimeString():'—'}</b></span></div></article>
+ <article className="s7s-card"><div className="s7s-cardhead"><b>Open Positions</b><span>{openTrade?'Broker contract #'+openTrade.id:'No confirmed Sarah order'}</span></div>{openTrade?<div className="s7s-position"><b className={openTrade.dir==='CALL'?'up':'dn'}>{openTrade.dir}</b><span>#{openTrade.id} · {MARKETS[openTrade.sym]}<small>Stake {money(openTrade.stake)} · {openTrade.source} · Broker monitoring</small></span><strong>OPEN</strong></div>:<p className="s7s-empty">No confirmed open contract.</p>}</article>
+ <article className="s7s-card"><div className="s7s-cardhead"><b>Deriv Settled Trades</b><span>Broker-confirmed history · this session</span></div><div className="s7s-tablewrap"><table><thead><tr><th>Contract</th><th>Market</th><th>Dir</th><th>Source</th><th>Entry</th><th>Exit</th><th>Stake</th><th>P/L</th><th>Result</th></tr></thead><tbody>{history.length?history.map(p=><tr key={p.id}><td>#{p.id}</td><td>{MARKETS[p.sym]||p.sym}</td><td>{p.dir}</td><td>{p.source}</td><td>{money(p.entry,3)}</td><td>{money(p.exit,3)}</td><td>{money(p.stake)}</td><td className={p.profit>=0?'up':'dn'}>{p.profit>=0?'+':''}{money(p.profit)}</td><td className={p.result==='WIN'?'up':p.result==='LOSS'?'dn':''}>{p.result}</td></tr>):<tr><td colSpan={9} className="s7s-empty">No broker-settled trades this session.</td></tr>}</tbody></table></div></article>
+ </div>
+ <aside className="s7s-right"><article className="s7s-card"><div className="s7s-cardhead"><b>Deriv Account & Manual Trade</b><span>{account?.account_id||'Not connected'}</span></div><div className="s7s-ticket"><small>ACCOUNT TYPE</small><select value={accountMode} disabled={connected||connecting} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select><div className="s7s-fields"><label>Stake ({currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={e=>setStake(e.target.value)}/></label><label>Duration (seconds)<input type="number" min="15" max="3600" step="1" value={duration} onChange={e=>setDuration(e.target.value)}/></label></div><div className="s7s-payout"><span>Selected market</span><b>{symbol}</b></div><div className="s7s-buttons"><button disabled={!connected||connecting||!!openTrade||!portfolioClear||!fresh||aiBusy} onClick={()=>placeTrade('CALL','MANUAL')}>▲ CALL<small>Buy Higher</small></button><button disabled={!connected||connecting||!!openTrade||!portfolioClear||!fresh||aiBusy} onClick={()=>placeTrade('PUT','MANUAL')}>▼ PUT<small>Buy Lower</small></button></div><p className="s7s-message">{message}</p><div className="s7s-buttons"><button style={{background:connected?'linear-gradient(160deg,#e11d48,#9f1239)':'linear-gradient(160deg,#0ea5e9,#0369a1)'}} onClick={()=>connected?disconnect():void connect()} disabled={connecting}>{connecting?'CONNECTING…':connected?'DISCONNECT DERIV':'CONNECT DERIV'}</button></div></div></article>
+ <article className="s7s-card"><div className="s7s-cardhead"><b>Session Stats</b></div><div className="s7s-session"><div><small>Wins</small><b className="up">{wins}</b></div><div><small>Losses</small><b className="dn">{losses}</b></div><div><small>Net P/L</small><b className={pnl>=0?'up':'dn'}>{money(pnl)}</b></div><div><small>Account</small><b>{account?.account_type.toUpperCase()||'—'}</b></div></div></article></aside></section>
+ <section className="s7s-ai"><div className="s7s-aihero"><div className="s7s-face">🤖</div><div className="s7s-aicopy"><b>SARAH AI</b><p>Analyzes completed candles received directly from Deriv. Review every signal before placing an order.</p><span>{aiStatus}</span></div><button className="s7s-analyze" onClick={analyze} disabled={!connected||aiBusy||!fresh}>{aiBusy?'ANALYZING…':<>✦ AI ANALYZE<small>SCAN LIVE DERIV CANDLES</small></>}</button></div>{aiVisible&&<div className="s7s-results"><b>LIVE DERIV PATTERN CANDIDATES</b>{ranked.map(([s,x],i)=><div className={'s7s-candidate '+(s===symbol?'winner':'')} key={s}><i>{i+1}</i><span><b>{x.name} · {MARKETS[s]}</b><small>{x.why}</small></span><strong className={x.dir==='CALL'?'up':'dn'}>{x.dir}</strong><b>{x.score}</b></div>)}{selectedSignal&&<div className="s7s-payout"><span>Sarah signal: {selectedSignal.name} · {selectedSignal.dir} · {selectedSignal.score}/100</span><button disabled={!connected||!portfolioClear||!!openTrade||!fresh||aiBusy} onClick={()=>placeTrade(selectedSignal.dir,'AI')}>EXECUTE AI SIGNAL</button></div>}<p>Analysis only: no order is placed until you press EXECUTE AI SIGNAL. Signals are estimates, not guarantees.</p></div>}</section>
+ </div>{toast&&<div className="s7s-toast">{toast}</div>}<footer className="s7s-footer">SEVEN 7 · Live market prices, account balance, orders and settlement are supplied by Deriv. Orders require your action; real-account orders require a separate confirmation. Trading can result in loss.</footer></main>;
 }
