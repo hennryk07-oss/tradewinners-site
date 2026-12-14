@@ -118,8 +118,11 @@ async function settings(chatId) {
   const bot = bots.find((item) => item[1] === saved.strategyId);
   const stake = typeof saved.settings.stake === "number" && Number.isFinite(saved.settings.stake) ? saved.settings.stake : 0.35;
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
+  const prediction = ["EVEN","ODD","OVER","UNDER","RISE","FALL"].includes(saved.settings.prediction) ? saved.settings.prediction : "not set";
+  const digit = Number.isInteger(saved.settings.digit) && saved.settings.digit >= 0 && saved.settings.digit <= 9 ? saved.settings.digit : 5;
+  const entryDigit = Number.isInteger(saved.settings.entryDigit) && saved.settings.entryDigit >= 0 && saved.settings.entryDigit <= 9 ? saved.settings.entryDigit : 5;
   await reply(chatId,
-    `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] || "Not selected"}\nStake: $${stake.toFixed(2)} USD\nMarket: ${market}\n\nChange stake: /stake 1.00\nChange market: /market R_100\n\nAvailable markets: ${markets.join(", ")}\n\nPreferences are saved only. They do not start a bot or place trades. Minimum stake: $0.35 USD.`
+    `SEVEN 7 Telegram preferences\nSelected bot: ${bot?.[0] || "Not selected"}\nStake: ${stake.toFixed(2)} USD\nMarket: ${market}\nSpin prediction: ${prediction}\nDigit barrier (OVER/UNDER): ${digit}\nEntry digit (optional trigger): ${entryDigit}\n\nChange stake: /stake 1.00\nChange market: /market R_100\nSpin commands: /prediction EVEN|ODD|OVER|UNDER|RISE|FALL, /digit 5, /entrydigit 5\n\nSpin Bot requires an explicit prediction and manual spin confirmation on the website. Telegram settings and preflight do not place trades.`
   );
 }
 async function accountStatus(chatId) {
@@ -249,7 +252,7 @@ async function handleUpdate(update) {
   if (command === "/start" || command === "/bots") {
     await reply(chatId, "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.", keyboard);
   } else if (command === "/help") {
-    await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 to set stake, /market R_100 to set market, and /selected to view your saved bot. These commands do not place trades.");
+    await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. These commands only save settings; they do not place trades.");
   } else if (command === "/account") await accountStatus(chatId);
   else if (command === "/settings") await settings(chatId);
   else if (command === "/selected") {
@@ -267,6 +270,17 @@ async function handleUpdate(update) {
     if (!markets.includes(market)) await reply(chatId, `Invalid market. Choose one of: ${markets.join(", ")}. No trade was placed.`);
     else if (!await saveSetting(chatId, "market", market)) await reply(chatId, "Choose a bot from /bots before saving preferences. No trade was placed.");
     else await reply(chatId, `Market preference saved: ${market}. This does not start trading.`);
+  } else if (command === "/prediction") {
+    const prediction = (text.split(/\s+/)[1] || "").toUpperCase();
+    if (!["EVEN","ODD","OVER","UNDER","RISE","FALL"].includes(prediction)) await reply(chatId, "Choose EVEN, ODD, OVER, UNDER, RISE, or FALL. Example: /prediction UNDER. No trade was placed.");
+    else if (!await saveSetting(chatId, "prediction", prediction)) await reply(chatId, "Choose a bot from /bots before saving preferences. No trade was placed.");
+    else await reply(chatId, `Spin prediction saved: ${prediction}. Set /digit 5 for OVER/UNDER if needed. This does not start trading.`);
+  } else if (command === "/digit" || command === "/entrydigit") {
+    const rawDigit = text.split(/\s+/)[1] || "";
+    const digit = Number(rawDigit);
+    if (!/^[0-9]$/.test(rawDigit)) await reply(chatId, "Enter one digit from 0 to 9, for example /digit 5. No trade was placed.");
+    else if (!await saveSetting(chatId, command === "/digit" ? "digit" : "entryDigit", digit)) await reply(chatId, "Choose a bot from /bots before saving preferences. No trade was placed.");
+    else await reply(chatId, `${command === "/digit" ? "Contract barrier" : "Optional entry trigger"} saved: ${digit}. This does not start trading.`);
   } else if (["/preflight","/startbot","/stopbot","/emergency","/status"].includes(command)) {
     await reply(chatId, "This command is not enabled in the standalone service yet. No trade was placed. Account linking and preference commands remain available.");
   } else {
