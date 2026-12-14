@@ -86,7 +86,7 @@ export default function SarahAIDashboard(){
  const wsRef=useRef<WebSocket|null>(null),reqRef=useRef(10),feedTimes=useRef<Record<string,number>>({});
  const reqMarkets=useRef<Record<number,string>>({}),subs=useRef<Record<string,string>>({}),subMarkets=useRef<Record<string,string>>({});
  const openTradeRef=useRef<OpenTrade|null>(null);
- const pending=useRef<{kind:'proposal'|'buy';id:number;side:Side;source:'AI'|'MANUAL';market:string;stake:number;entry:number}|null>(null);
+ const pending=useRef<{kind:'proposal'|'buy';id:number;side:Side;source:'AI'|'MANUAL'|'RANDOM';market:string;stake:number;entry:number}|null>(null);
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null),tradeLock=useRef(false),openRef=useRef(false),portfolioRef=useRef(false);
  const reconnectTimer=useRef<ReturnType<typeof setTimeout>|null>(null),heartbeat=useRef<ReturnType<typeof setInterval>|null>(null),manualDisconnect=useRef(false),reconnectFn=useRef<()=>void>(()=>{});
  const autoConnectAttempted=useRef(false);
