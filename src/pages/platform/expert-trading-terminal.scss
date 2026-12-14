@@ -189,3 +189,38 @@
   overscroll-behavior-y: auto !important;
   -webkit-overflow-scrolling: touch;
 }
+
+/* Rebuilt CALL/PUT dashboard: remove legacy Sarah AI visual language. */
+.s7xt-rebuilt .s7xt-brand span{letter-spacing:.18em}
+.s7xt-rebuilt .s7xt-layout{grid-template-columns:220px minmax(0,1fr) 250px;gap:14px}
+.s7xt-rebuilt .s7xt-controls{display:flex;flex-direction:column;gap:10px}
+.s7xt-rebuilt .s7xt-controls label{margin-top:5px}
+.s7xt-rebuilt .s7xt-real-chart{height:540px;min-height:380px}
+.s7xt-rebuilt .s7xt-analysis-actions{display:flex;align-items:center;gap:12px;margin-top:14px}
+.s7xt-rebuilt .s7xt-analysis-actions span{color:#8da8bc;font-size:10px}
+.s7xt-rebuilt .s7xt-analyze{min-height:48px;padding:0 22px;border:0;border-radius:9px;background:linear-gradient(110deg,#8069f6,#5e9cff);color:#fff;font:900 12px Manrope;cursor:pointer}
+.s7xt-rebuilt .s7xt-analyze:disabled{opacity:.45;cursor:not-allowed}
+.s7xt-rebuilt .s7xt-signal-card{display:grid;gap:12px;margin-top:14px;padding:16px;border:1px solid #3a5268;border-radius:12px;background:#0b2033}
+.s7xt-rebuilt .s7xt-signal-card.positive{border-color:#16c895}
+.s7xt-rebuilt .s7xt-signal-card.negative{border-color:#ed566b}
+.s7xt-rebuilt .s7xt-signal-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.s7xt-rebuilt .s7xt-signal-top small,.s7xt-rebuilt .s7xt-signal-grid small{font-size:9px;font-weight:900;letter-spacing:.12em;color:#8ca8bd}
+.s7xt-rebuilt .s7xt-signal-top h2{margin:5px 0 0;font:900 20px Manrope;color:#fff}
+.s7xt-rebuilt .s7xt-signal-top>strong{font:900 24px Manrope;color:#dceaff}
+.s7xt-rebuilt .s7xt-signal-card.positive .s7xt-signal-top>strong{color:#2bd9a5}
+.s7xt-rebuilt .s7xt-signal-card.negative .s7xt-signal-top>strong{color:#ff7182}
+.s7xt-rebuilt .s7xt-signal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.s7xt-rebuilt .s7xt-signal-grid>div{display:grid;gap:5px;padding:10px;border-radius:8px;background:#102a40;min-width:0}
+.s7xt-rebuilt .s7xt-signal-grid b{font-size:11px;color:#e8f3fc;overflow-wrap:anywhere}
+.s7xt-rebuilt .s7xt-signal-card p{margin:0;color:#a9bfd1;font-size:11px;line-height:1.6}
+.s7xt-rebuilt .s7xt-execute{min-height:52px;border:0;border-radius:9px;color:#fff;font:900 14px Manrope;cursor:pointer}
+.s7xt-rebuilt .s7xt-execute.buy{background:linear-gradient(110deg,#0da86f,#1bd99a)}
+.s7xt-rebuilt .s7xt-execute.sell{background:linear-gradient(110deg,#c52f4a,#fa5b6e)}
+.s7xt-rebuilt .s7xt-execute:disabled{opacity:.42;cursor:not-allowed}
+.s7xt-rebuilt .s7xt-expiry{color:#829db3;font-size:9px}
+.s7xt-rebuilt .s7xt-ticket{position:static;max-height:none;overflow:visible}
+.s7xt-rebuilt .s7xt-ticket-head b{font-size:15px}
+.s7xt-rebuilt .s7xt-status{margin-top:12px}
+@media(max-width:1120px){.s7xt-rebuilt .s7xt-layout{grid-template-columns:200px minmax(0,1fr)}.s7xt-rebuilt .s7xt-ticket{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.s7xt-rebuilt .s7xt-ticket-head,.s7xt-rebuilt .s7xt-ticket-value,.s7xt-rebuilt .s7xt-history,.s7xt-rebuilt .s7xt-ticket-foot{grid-column:1/-1}}
+@media(max-width:760px){.s7xt-rebuilt .s7xt-layout{grid-template-columns:minmax(0,1fr)}.s7xt-rebuilt .s7xt-ticket{grid-column:auto;display:flex}.s7xt-rebuilt .s7xt-real-chart{height:390px;min-height:340px}}
+@media(max-width:560px){.s7xt-rebuilt .s7xt-analysis-actions{align-items:flex-start;flex-direction:column}.s7xt-rebuilt .s7xt-signal-grid{grid-template-columns:1fr 1fr}.s7xt-rebuilt .s7xt-real-chart{height:340px;min-height:300px}}
