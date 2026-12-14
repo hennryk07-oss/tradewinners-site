@@ -247,12 +247,32 @@ function waitForDerivMessage(ws, predicate, timeoutMs) {
     ws.addEventListener("close", onClose, { once: true });
   });
 }
-async function openDerivSocket() {
-  const ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + encodeURIComponent(APP_ID));
+async function openDerivSocket(accessToken, accountId) {
+  const otpResponse = await fetch(
+    `https://api.derivws.com/trading/v1/options/accounts/${encodeURIComponent(accountId)}/otp`,
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" },
+      signal: AbortSignal.timeout(12000)
+    }
+  );
+  const otpPayload = await otpResponse.json().catch(() => null);
+  const socketUrl = otpPayload?.data?.url;
+  if (!otpResponse.ok || typeof socketUrl !== "string" ||
+      !socketUrl.startsWith("wss://api.derivws.com/trading/v1/options/ws/") ||
+      !/[?&]otp=[^&]+/.test(socketUrl)) {
+    const apiMessage = otpPayload?.errors?.[0]?.message;
+    throw new Error(typeof apiMessage === "string" ? `Deriv WebSocket authorization failed: ${apiMessage.slice(0, 140)}` : `Deriv OTP request failed (HTTP ${otpResponse.status}).`);
+  }
+  const ws = new WebSocket(socketUrl);
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => { ws.close(); reject(new Error("Deriv connection timed out.")); }, 10000);
     ws.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
-    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("Could not connect to Deriv.")); }, { once: true });
+    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("Could not connect to the authenticated Deriv WebSocket.")); }, { once: true });
+    ws.addEventListener("close", event => {
+      clearTimeout(timer);
+      reject(new Error(`Deriv WebSocket closed before connecting (code ${event.code}).`));
+    }, { once: true });
   });
   return ws;
 }
@@ -289,15 +309,7 @@ async function smartTraderMarketCheck(chatId) {
     }
     const accessToken = decrypt(account.token_ciphertext, account.token_iv);
     if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) throw new Error("Saved Deriv authorization is invalid.");
-    ws = await openDerivSocket();
-    const authReqId = 71001;
-    const authWait = waitForDerivMessage(ws, message => message.msg_type === "authorize" && Number(message.req_id) === authReqId, 12000);
-    ws.send(JSON.stringify({ authorize: accessToken, req_id: authReqId }));
-    const authMessage = await authWait;
-    const auth = authMessage.authorize || {};
-    if (String(auth.loginid || "") !== String(account.account_id) || Number(auth.is_virtual) !== 1 || String(auth.currency || "") !== "USD") {
-      throw new Error("Deriv authorization did not confirm the linked USD DEMO account.");
-    }
+    ws = await openDerivSocket(accessToken, account.account_id);
     const tickReqId = 71002;
     const tickWait = waitForDerivMessage(ws, message => {
       if (message.msg_type !== "tick") return false;
