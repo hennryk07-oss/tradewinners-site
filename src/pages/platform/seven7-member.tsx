@@ -26,10 +26,11 @@ const MemberPortal = () => {
  const [message,setMessage] = useState('');
  const [error,setError] = useState('');
  const [busy,setBusy] = useState(false);
- useEffect(() => { request('/api/seven7/me').then(async data => { setMember(data.member); if (data.member?.role === 'admin') navigate('/admin'); else { const stats=await request('/api/seven7/dashboard'); setDashboard(stats); } }).catch(() => undefined); }, [navigate]);
+ const [isAdminPreview,setIsAdminPreview] = useState(false);
+ useEffect(() => { const previewRequested = new URLSearchParams(window.location.search).get('testRegistration') === '1'; request('/api/seven7/me').then(async data => { setMember(data.member); if (data.member?.role === 'admin' && previewRequested) { setIsAdminPreview(true); setMode('register'); } else if (data.member?.role === 'admin') navigate('/admin'); else { if (previewRequested) navigate('/member'); const stats=await request('/api/seven7/dashboard'); setDashboard(stats); } }).catch(() => { if (previewRequested) navigate('/member'); }); }, [navigate]);
  const run = async (task:()=>Promise<void>) => { setBusy(true);setError('');setMessage('');try{await task()}catch(e){setError(e instanceof Error?e.message:'Something went wrong.')}finally{setBusy(false)} };
  const submitLogin = () => run(async()=>{await request('/api/seven7/login',{email,password});setMode('login_code');setCode('');setMessage('A secure six-digit code has been sent to your registered email.')});
- const submitRegister = () => run(async()=>{if(password!==confirmPassword) throw new Error('Passwords do not match.'); await request('/api/seven7/register',{email,full_name:fullName,phone,gender,password,terms_accepted:terms,email_notifications:notifications});setMode('verify');setMessage('Registration received. A six-digit email verification code has been sent.')});
+ const submitRegister = () => run(async()=>{if(isAdminPreview){setMessage('Preview only: no account was created and no registration data was sent.');return;}if(password!==confirmPassword) throw new Error('Passwords do not match.'); await request('/api/seven7/register',{email,full_name:fullName,phone,gender,password,terms_accepted:terms,email_notifications:notifications});setMode('verify');setMessage('Registration received. A six-digit email verification code has been sent.')});
  const submitResetRequest = () => run(async()=>{await request('/api/seven7/password-reset/request',{email});setMode('reset_confirm');setCode('');setMessage('If the account exists, a password reset code has been sent to the registered email.');});
  const submitResetConfirm = () => run(async()=>{if(password!==confirmPassword) throw new Error('Passwords do not match.');await request('/api/seven7/password-reset/confirm',{email,code,password});setMode('login');setPassword('');setConfirmPassword('');setCode('');setMessage('Password updated. Sign in with your new password.');});
  const submitVerify = () => run(async()=>{await request('/api/seven7/verify-email',{email,code});setMode('login');setCode('');setPassword('');setMessage('Email verified. Now sign in with your password; a separate login security code will be sent.')});
@@ -38,7 +39,8 @@ const MemberPortal = () => {
  const signOut = () => run(async()=>{await request('/api/seven7/logout',{});setMember(null);setMode('login');setPassword('');setCode('');setMessage('You are signed out.')});
  return <main className="seven7-auth-page"><header><Link to="/" className="seven7-auth-brand">SEVEN <b>7</b></Link><Link to="/" className="seven7-auth-back">Back to platform</Link></header><section className="seven7-auth-card">
  <div className="seven7-auth-kicker">SEVEN 7 · MEMBER ACCESS</div>
- {member ? (
+ {isAdminPreview&&<div className="seven7-auth-message" role="status"><strong>ADMIN TEST PREVIEW</strong><br/>You are viewing the new-member registration form. This is a safe preview: submitting will not create an account or change your admin profile.</div>}
+ {member && !isAdminPreview ? (
   <>
    <h1>Welcome, {member.full_name || member.email}</h1>
    <p className="seven7-auth-sub">{member.email}</p>
