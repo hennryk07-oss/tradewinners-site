@@ -5,7 +5,7 @@ services:
     plan: free
     rootDir: python-worker
     buildCommand: pip install -r requirements-render.txt
-    startCommand: uvicorn worker:app --host 0.0.0.0 --port $PORT
+    startCommand: PYTHONPATH=src uvicorn worker:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
