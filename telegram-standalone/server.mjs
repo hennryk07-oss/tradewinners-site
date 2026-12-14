@@ -749,8 +749,8 @@ async function startContinuousSmartTrader(chatId) {
   }
   const stake = Number(saved.settings.stake ?? 0.35);
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
-  if (!Number.isFinite(stake) || stake < 0.35 || stake > 1000 || !markets.includes(market)) {
-    await reply(chatId, "Invalid settings. Set /stake to at least 0.35 USD and /market to a supported market. No trade was placed.");
+  if (!Number.isFinite(stake) || stake < 0.35 || stake > CONTINUOUS_MAX_LOSS || !markets.includes(market)) {
+    await reply(chatId, "Invalid settings. For the $30 session-loss limit, continuous stake must be from $0.35 to $30.00. Set /stake and /market again. No trade was placed.");
     return;
   }
   const linked = await d1("SELECT account_id,account_type,currency,expires_at FROM telegram_deriv_links WHERE chat_id = ?", [String(chatId)]);
