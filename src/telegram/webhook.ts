@@ -330,7 +330,8 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   return Response.json({
    method: "sendMessage",
    chat_id: chatId,
-   text: "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.",
+   parse_mode: "HTML",
+   text: "<b>💎 WELCOME TO SEVEN 7</b>\\n<i>Official Trading Assistant</i>\\n━━━━━━━━━━━━━━━━\\n🤖 Choose your preferred bot below.\\n🔐 Connect your Deriv account securely.\\n\\n<i>Bot selection does not start a trade.</i>\\n✨ seven7platform.site",
    reply_markup: keyboard,
   });
  }
