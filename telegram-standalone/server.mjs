@@ -485,12 +485,357 @@ async function finishSmartTraderDemoTrade(chatId, nonce) {
   }
 }
 
+
+
+// Continuous Smart Trader is a separate, DEMO-only session. It never resumes
+// after a process restart; an interrupted or ambiguous BUY requires manual review.
+const continuousSessions = new Map();
+const CONTINUOUS_MAX_LOSS = 30;
+const CONTINUOUS_TARGET = 5;
+const CONTINUOUS_MAX_TRADES = 10;
+const CONTINUOUS_ACCOUNT = "DOT93349209";
+
+async function getContinuousState(chatId) {
+  const saved = await readPrefs(chatId);
+  const s = saved.settings || {};
+  return {
+    saved,
+    sessionId: typeof s.continuous_session_id === "string" ? s.continuous_session_id : "",
+    status: typeof s.continuous_status === "string" ? s.continuous_status : "idle",
+    stopRequested: Number(s.continuous_stop_requested) === 1,
+    pnl: Number.isFinite(Number(s.continuous_pnl)) ? Number(s.continuous_pnl) : 0,
+    trades: Number.isInteger(Number(s.continuous_trades)) ? Number(s.continuous_trades) : 0,
+    reason: typeof s.continuous_reason === "string" ? s.continuous_reason : ""
+  };
+}
+async function updateContinuous(chatId, sessionId, fields, allowedStatuses = null) {
+  if (!sessionId || !fields || typeof fields !== "object" || !Object.keys(fields).length) return false;
+  const statusClause = allowedStatuses?.length
+    ? " AND json_extract(settings_json,'$.continuous_status') IN (" + allowedStatuses.map(() => "?").join(",") + ")"
+    : "";
+  const buyGuard = fields.continuous_status === "buy_sent"
+    ? " AND COALESCE(json_extract(settings_json,'$.continuous_stop_requested'),0) = 0"
+    : "";
+  const result = await d1(
+    "UPDATE telegram_bot_preferences SET settings_json = json_patch(COALESCE(settings_json,'{}'), ?), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'smart-trader' AND json_extract(settings_json,'$.continuous_session_id') = ?" + statusClause + buyGuard,
+    [JSON.stringify(fields), String(chatId), sessionId, ...(allowedStatuses || [])]
+  );
+  return Number(result.meta?.changes || 0) === 1;
+}
+async function waitForContinuousTrigger(ws, chatId, sessionId, market, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    let finished = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      clearInterval(poll);
+      ws.removeEventListener("message", onMessage);
+      ws.removeEventListener("error", onError);
+      ws.removeEventListener("close", onClose);
+    };
+    const finish = value => { if (finished) return; finished = true; cleanup(); resolve(value); };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    const poll = setInterval(async () => {
+      try {
+        const state = await getContinuousState(chatId);
+        if (state.sessionId !== sessionId || state.stopRequested || !["running","stopping"].includes(state.status)) finish(null);
+      } catch { finish(null); }
+    }, 1500);
+    const onMessage = event => {
+      let message;
+      try { message = JSON.parse(String(event.data)); } catch { return; }
+      if (message?.error) { cleanup(); reject(new Error(String(message.error.message || "Deriv rejected the tick request.").slice(0, 160))); return; }
+      if (message.msg_type === "tick" && message.tick?.symbol === market && lastDigitFromTick(message.tick) === 2) finish(message.tick);
+    };
+    const onError = () => { cleanup(); reject(new Error("Deriv WebSocket connection failed while monitoring ticks.")); };
+    const onClose = () => { cleanup(); reject(new Error("Deriv WebSocket closed while monitoring ticks.")); };
+    ws.addEventListener("message", onMessage);
+    ws.addEventListener("error", onError, { once: true });
+    ws.addEventListener("close", onClose, { once: true });
+    ws.send(JSON.stringify({ ticks: market, subscribe: 1, req_id: 73001 }));
+  });
+}
+async function finishContinuousSession(chatId, sessionId, status, reason, pnl, trades) {
+  await updateContinuous(chatId, sessionId, {
+    continuous_status: status,
+    continuous_reason: reason,
+    continuous_pnl: Number(pnl.toFixed(2)),
+    continuous_trades: trades,
+    continuous_stop_requested: 1
+  });
+  const label = status === "completed" ? "SESSION COMPLETED" : status === "interrupted" ? "SESSION INTERRUPTED" : "SESSION STOPPED";
+  await reply(chatId,
+    "💎 SMART TRADER · " + label + "\n━━━━━━━━━━━━━━━━\nReason: " + reason +
+    "\nSettled trades: " + trades + "/" + CONTINUOUS_MAX_TRADES +
+    "\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD\n\nNo further purchases will be submitted.");
+}
+async function runContinuousSmartTrader(chatId, sessionId) {
+  let pnl = 0;
+  let trades = 0;
+  let outcomeUnknown = false;
+  try {
+    let state = await getContinuousState(chatId);
+    if (state.sessionId !== sessionId || state.status !== "running") return;
+    const saved = state.saved;
+    const stake = Number(saved.settings.stake ?? 0.35);
+    const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
+    const linked = await d1("SELECT account_id,account_type,currency,token_ciphertext,token_iv,expires_at FROM telegram_deriv_links WHERE chat_id = ?", [String(chatId)]);
+    const account = linked.results?.[0];
+    if (!account || account.account_id !== CONTINUOUS_ACCOUNT || account.account_type !== "demo" || account.currency !== "USD" || Date.parse(account.expires_at) <= Date.now()) {
+      throw new Error("Reconnect the approved USD DEMO account DOT93349209 with /account. No purchase was sent.");
+    }
+    const accessToken = decrypt(account.token_ciphertext, account.token_iv);
+    if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) throw new Error("Saved Deriv authorization is invalid.");
+    await reply(chatId, "🟢 SMART TRADER CONTINUOUS DEMO STARTED\n━━━━━━━━━━━━━━━━\nAccount: " + account.account_id + " (DEMO, USD)\nMarket: " + market + "\nStake: $" + stake.toFixed(2) + "\nEntry: live final digit 2\nContract: Digit Over 3 · 2 ticks\nSession target: +$5.00\nMaximum session loss: -$30.00\nMaximum purchases: 10\n\nOne open contract at a time. Use /stoptrading to stop new purchases. This session will NOT resume after a service restart.");
+    while (trades < CONTINUOUS_MAX_TRADES) {
+      state = await getContinuousState(chatId);
+      if (state.sessionId !== sessionId || state.stopRequested || state.status !== "running") {
+        await finishContinuousSession(chatId, sessionId, "stopped", "Stop requested by user.", pnl, trades);
+        return;
+      }
+      const remainingLoss = CONTINUOUS_MAX_LOSS + pnl;
+      if (pnl >= CONTINUOUS_TARGET) {
+        await finishContinuousSession(chatId, sessionId, "completed", "Profit target of +$5.00 reached.", pnl, trades);
+        return;
+      }
+      if (remainingLoss <= 0) {
+        await finishContinuousSession(chatId, sessionId, "completed", "Maximum session loss of -$30.00 reached.", pnl, trades);
+        return;
+      }
+      if (stake > remainingLoss) {
+        await finishContinuousSession(chatId, sessionId, "completed", "Selected stake exceeds the remaining $"+remainingLoss.toFixed(2)+" loss budget. Reduce /stake before starting another session.", pnl, trades);
+        return;
+      }
+      let ws;
+      let buyAttempted = false;
+      let contractId = "";
+      try {
+        ws = await openDerivSocket(accessToken, account.account_id);
+        const tick = await waitForContinuousTrigger(ws, chatId, sessionId, market);
+        if (!tick) {
+          const latest = await getContinuousState(chatId);
+          if (latest.sessionId !== sessionId || latest.stopRequested || latest.status !== "running") {
+            await finishContinuousSession(chatId, sessionId, "stopped", "Stop requested while waiting for the entry trigger.", pnl, trades);
+            return;
+          }
+          continue;
+        }
+        state = await getContinuousState(chatId);
+        if (state.sessionId !== sessionId || state.stopRequested || state.status !== "running") {
+          await finishContinuousSession(chatId, sessionId, "stopped", "Stop requested before proposal validation.", pnl, trades);
+          return;
+        }
+        const proposalReqId = 73002;
+        const proposalWait = waitForDerivMessage(ws, m => m.msg_type === "proposal" && Number(m.req_id) === proposalReqId, 12000);
+        ws.send(JSON.stringify({
+          proposal: 1, amount: Math.round(stake * 100) / 100, basis: "stake",
+          contract_type: "DIGITOVER", barrier: "3", currency: "USD",
+          duration: 2, duration_unit: "t", underlying_symbol: market, req_id: proposalReqId
+        }));
+        const proposalMessage = await proposalWait;
+        const proposal = proposalMessage.proposal || {};
+        const askPrice = Number(proposal.ask_price);
+        const echoed = proposalMessage.echo_req || {};
+        const type = String(proposal.contract_type || echoed.contract_type || "");
+        const symbol = String(proposal.underlying_symbol || proposal.symbol || echoed.underlying_symbol || "");
+        const barrier = String(proposal.barrier ?? echoed.barrier ?? "");
+        const duration = Number(proposal.duration ?? echoed.duration);
+        const unit = String(proposal.duration_unit || echoed.duration_unit || "");
+        if (!proposal.id || type !== "DIGITOVER" || symbol !== market || barrier !== "3" || duration !== 2 || unit !== "t" ||
+            !Number.isFinite(askPrice) || askPrice <= 0 || askPrice > stake || askPrice > remainingLoss) {
+          throw new Error("Deriv returned a mismatched quote or a price above the requested stake/remaining loss budget. No BUY was sent.");
+        }
+        const beforeBuy = await getContinuousState(chatId);
+        if (beforeBuy.sessionId !== sessionId || beforeBuy.stopRequested || beforeBuy.status !== "running") {
+          await finishContinuousSession(chatId, sessionId, "stopped", "Stop requested before purchase.", pnl, trades);
+          return;
+        }
+        const marked = await updateContinuous(chatId, sessionId, {
+          continuous_status: "buy_sent",
+          continuous_last_buy_at: new Date().toISOString(),
+          continuous_last_proposal_price: askPrice
+        }, ["running"]);
+        if (!marked) throw new Error("Session lock changed before BUY. No purchase was sent.");
+        const finalGate = await getContinuousState(chatId);
+        if (finalGate.sessionId !== sessionId || finalGate.stopRequested || finalGate.status !== "buy_sent") {
+          await finishContinuousSession(chatId, sessionId, "stopped", "Stop requested immediately before purchase.", pnl, trades);
+          return;
+        }
+        const buyReqId = 73003;
+        const buyWait = waitForDerivMessage(ws, m => m.msg_type === "buy" && Number(m.req_id) === buyReqId, 12000);
+        buyAttempted = true;
+        ws.send(JSON.stringify({ buy: proposal.id, price: askPrice, req_id: buyReqId }));
+        const buyMessage = await buyWait;
+        contractId = String(buyMessage.buy?.contract_id || "");
+        if (!/^\d{1,24}$/.test(contractId)) throw new Error("BUY response did not contain a valid contract ID. Check Deriv before retrying.");
+        await updateContinuous(chatId, sessionId, {
+          continuous_status: "contract_open",
+          continuous_contract_id: contractId
+        }, ["buy_sent"]);
+        await reply(chatId, "✅ DEMO CONTRACT PURCHASED\nContract: " + contractId + "\nStake: $" + Number(buyMessage.buy.buy_price ?? askPrice).toFixed(2) + " USD\nTracking settlement before another purchase.");
+        const settleReqId = 73004;
+        const settleWait = waitForDerivMessage(ws, m =>
+          m.msg_type === "proposal_open_contract" &&
+          String(m.proposal_open_contract?.contract_id || "") === contractId &&
+          Number(m.proposal_open_contract?.is_sold) === 1, 45000);
+        ws.send(JSON.stringify({ proposal_open_contract: 1, contract_id: Number(contractId), subscribe: 1, req_id: settleReqId }));
+        const settlementMessage = await settleWait;
+        const settled = settlementMessage.proposal_open_contract || {};
+        const profit = Number(settled.profit);
+        if (!Number.isFinite(profit)) throw new Error("Deriv settlement did not include a valid profit value.");
+        pnl = Number((pnl + profit).toFixed(2));
+        trades += 1;
+        await updateContinuous(chatId, sessionId, {
+          continuous_status: "running",
+          continuous_contract_id: "",
+          continuous_pnl: pnl,
+          continuous_trades: trades,
+          continuous_last_result: String(settled.status || "settled"),
+          continuous_last_profit: profit
+        }, ["contract_open"]);
+        await reply(chatId, (profit >= 0 ? "🏆 WIN" : "🔴 LOSS") + " · DEMO SETTLED\nContract: " + contractId +
+          "\nTrade P/L: " + (profit >= 0 ? "+" : "") + profit.toFixed(2) + " USD\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) +
+          " USD\nTrades: " + trades + "/" + CONTINUOUS_MAX_TRADES);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "Continuous session error.";
+        if (buyAttempted) {
+          outcomeUnknown = true;
+          await updateContinuous(chatId, sessionId, {
+            continuous_status: "buy_outcome_unknown",
+            continuous_reason: detail,
+            continuous_stop_requested: 1
+          }).catch(() => {});
+          await reply(chatId, "⚠️ BUY OUTCOME NEEDS MANUAL CHECK\n" + detail +
+            (contractId ? "\nContract: " + contractId : "") +
+            "\nNo further purchases will be made. Check the DEMO account's open contracts and history before starting another session.");
+          return;
+        }
+        throw error;
+      } finally {
+        try { ws?.close(); } catch {}
+      }
+      if (pnl >= CONTINUOUS_TARGET) {
+        await finishContinuousSession(chatId, sessionId, "completed", "Profit target of +$5.00 reached.", pnl, trades);
+        return;
+      }
+      if (pnl <= -CONTINUOUS_MAX_LOSS) {
+        await finishContinuousSession(chatId, sessionId, "completed", "Maximum session loss of -$30.00 reached.", pnl, trades);
+        return;
+      }
+      const latest = await getContinuousState(chatId);
+      if (latest.stopRequested || latest.status !== "running") {
+        await finishContinuousSession(chatId, sessionId, "stopped", "Stop requested. Current contract settled before stopping.", pnl, trades);
+        return;
+      }
+    }
+    await finishContinuousSession(chatId, sessionId, "completed", "Maximum of 10 settled trades reached.", pnl, trades);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Continuous session failed safely.";
+    if (!outcomeUnknown) await finishContinuousSession(chatId, sessionId, "interrupted", detail + " No further purchases will be made.", pnl, trades).catch(() => {});
+    await reply(chatId, "⚠️ SMART TRADER SESSION STOPPED SAFELY\n" + detail + "\nNo additional BUY requests will be sent.");
+  } finally {
+    continuousSessions.delete(String(chatId));
+  }
+}
+async function startContinuousSmartTrader(chatId) {
+  const saved = await readPrefs(chatId);
+  if (saved.strategyId !== "smart-trader") {
+    await reply(chatId, "Select Smart Trader first with /bots. No trade was placed.");
+    return;
+  }
+  const existing = await getContinuousState(chatId);
+  if (["running","stopping","buy_sent","contract_open","buy_outcome_unknown"].includes(existing.status)) {
+    await reply(chatId, "A Smart Trader session is already active or needs manual review. Use /tradingstatus or /stoptrading. No new session was started.");
+    return;
+  }
+  const stake = Number(saved.settings.stake ?? 0.35);
+  const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
+  if (!Number.isFinite(stake) || stake < 0.35 || stake > CONTINUOUS_MAX_LOSS || !markets.includes(market)) {
+    await reply(chatId, "Invalid settings. For the $30 session-loss limit, continuous stake must be from $0.35 to $30.00. Set /stake and /market again. No trade was placed.");
+    return;
+  }
+  const linked = await d1("SELECT account_id,account_type,currency,expires_at FROM telegram_deriv_links WHERE chat_id = ?", [String(chatId)]);
+  const account = linked.results?.[0];
+  if (!account || account.account_id !== CONTINUOUS_ACCOUNT || account.account_type !== "demo" || account.currency !== "USD" || Date.parse(account.expires_at) <= Date.now()) {
+    await reply(chatId, "Continuous trading is restricted to your approved USD DEMO account DOT93349209. Use /account to reconnect and select that account. No trade was placed.");
+    return;
+  }
+  const sessionId = randomBytes(18).toString("base64url");
+  const settingsValue = {
+    ...saved.settings,
+    continuous_session_id: sessionId,
+    continuous_status: "running",
+    continuous_stop_requested: 0,
+    continuous_started_at: new Date().toISOString(),
+    continuous_pnl: 0,
+    continuous_trades: 0,
+    continuous_reason: ""
+  };
+  const result = await d1(
+    "UPDATE telegram_bot_preferences SET settings_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'smart-trader' AND COALESCE(json_extract(settings_json,'$.continuous_status'),'idle') NOT IN ('running','stopping','buy_sent','contract_open','buy_outcome_unknown')",
+    [JSON.stringify(settingsValue), String(chatId)]
+  );
+  if (Number(result.meta?.changes || 0) !== 1) {
+    await reply(chatId, "A session is already active or requires manual review. No new session was started.");
+    return;
+  }
+  continuousSessions.set(String(chatId), sessionId);
+  void runContinuousSmartTrader(chatId, sessionId);
+}
+async function stopContinuousSmartTrader(chatId) {
+  const state = await getContinuousState(chatId);
+  if (!state.sessionId || !["running","stopping","buy_sent","contract_open"].includes(state.status)) {
+    await reply(chatId, state.status === "buy_outcome_unknown"
+      ? "The last BUY outcome is unknown. Do not restart yet; check the Deriv DEMO account's open contracts and history."
+      : "No active Smart Trader continuous session was found.");
+    return;
+  }
+  await updateContinuous(chatId, state.sessionId, {
+    continuous_stop_requested: 1,
+    continuous_reason: "Stop requested by user."
+  }, ["running","buy_sent","contract_open","stopping"]);
+  await reply(chatId, "🛑 Stop requested. No new purchase will be started. If a contract is already open, it will be tracked to settlement first.");
+}
+async function continuousTradingStatus(chatId) {
+  const state = await getContinuousState(chatId);
+  await reply(chatId, "💎 SMART TRADER · SESSION STATUS\n━━━━━━━━━━━━━━━━\nStatus: " + state.status.toUpperCase() +
+    "\nSettled trades: " + state.trades + "/" + CONTINUOUS_MAX_TRADES +
+    "\nSession P/L: " + (state.pnl >= 0 ? "+" : "") + state.pnl.toFixed(2) + " USD" +
+    "\nProfit target: +$5.00\nMaximum loss: -$30.00\n" +
+    (state.reason ? "\nReason: " + state.reason : "") +
+    (state.status === "buy_outcome_unknown" ? "\n\n⚠️ Check Deriv account history before restarting." : ""));
+}
+async function interruptContinuousSessionsOnStartup() {
+  try {
+    const active = await d1(
+      "SELECT chat_id,settings_json FROM telegram_bot_preferences WHERE json_extract(settings_json,'$.continuous_status') IN ('running','stopping','buy_sent','contract_open')"
+    );
+    for (const row of active.results || []) {
+      let s = {};
+      try { s = JSON.parse(row.settings_json || "{}"); } catch {}
+      const prior = s.continuous_status;
+      s.continuous_status = prior === "buy_sent" || prior === "contract_open" ? "buy_outcome_unknown" : "interrupted";
+      s.continuous_stop_requested = 1;
+      s.continuous_reason = "Render restarted. Session was not resumed automatically.";
+      await d1("UPDATE telegram_bot_preferences SET settings_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ?",
+        [JSON.stringify(s), String(row.chat_id)]);
+      await reply(row.chat_id, prior === "buy_sent" || prior === "contract_open"
+        ? "⚠️ SMART TRADER SESSION INTERRUPTED\nA service restart occurred during a purchase or open contract. No automatic restart is allowed. Check Deriv DEMO open contracts/history before starting again."
+        : "ℹ️ SMART TRADER SESSION STOPPED\nRender restarted, so the session was not resumed. No automatic purchases will be made.");
+    }
+  } catch (error) {
+    console.error("Continuous session recovery check failed", error instanceof Error ? error.message : "unknown error");
+  }
+}
+
 async function handleUpdate(update) {
   const chat = update.message?.chat || update.callback_query?.message?.chat;
   const chatId = chat?.id;
   if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return;
   const incomingText = (update.message?.text || "").trim();
   const incomingCommand = incomingText.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+  if (incomingCommand === "/starttrading") { try { await startContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not start Smart Trader safely. No purchase was sent."); } return; }
+  if (incomingCommand === "/stoptrading") { try { await stopContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not request stop. Check /tradingstatus; no new session was started."); } return; }
+  if (incomingCommand === "/tradingstatus") { try { await continuousTradingStatus(chatId); } catch { await reply(chatId, "Could not read the trading session status."); } return; }
   if (incomingCommand === "/demotrade") {
     try { await requestSmartTraderDemoTrade(chatId); }
     catch { await reply(chatId, "Could not prepare the one-time DEMO confirmation. No BUY request was sent."); }
@@ -541,7 +886,7 @@ async function handleUpdate(update) {
         [String(chatId), row.account_id, row.account_type, row.currency, row.balance, row.token_ciphertext, row.token_iv, row.expires_at]);
       await reply(chatId, `Selected Deriv account: ${row.account_id} (${String(row.account_type).toUpperCase()}, ${row.currency}).\n\nThis selection does not start a bot or place trades.`);
     } else if (data === "settings") await settings(chatId);
-    else if (data === "help") await reply(chatId, "Commands: /start, /bots, /account, /settings, /selected, /stake, /market. Account linking and preferences do not place trades. Automated execution is not enabled by these commands.");
+    else if (data === "help") await reply(chatId, "Commands: /start, /bots, /account, /settings, /selected, /stake, /market, /starttrading, /stoptrading, /tradingstatus. /starttrading explicitly starts Smart Trader DEMO execution; /stoptrading requests a safe stop. Other preference commands do not place trades.");
     return;
   }
   const text = (update.message?.text || "").trim();
@@ -549,13 +894,14 @@ async function handleUpdate(update) {
   if (command === "/start" || command === "/bots") {
     await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
-    await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. These commands only save settings; they do not place trades.");
+    await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
   } else if (command === "/account") await accountStatus(chatId);
   else if (command === "/settings") await settings(chatId);
   else if (command === "/selected") {
     const saved = await readPrefs(chatId);
     const bot = bots.find(item => item[1] === saved.strategyId);
-    await reply(chatId, bot ? `Saved strategy: ${bot[0]}\nUpdated: ${saved.row.updated_at}\nStatus: SELECTED ONLY — automated execution is not enabled.` : "No strategy selected yet. Use /bots to choose one.");
+    const session = await getContinuousState(chatId);
+    await reply(chatId, bot ? `Saved strategy: ${bot[0]}\nUpdated: ${saved.row.updated_at}\nContinuous session: ${session.status.toUpperCase()}\nSession P/L: ${(session.pnl >= 0 ? "+" : "") + session.pnl.toFixed(2)} USD\nUse /tradingstatus for details.` : "No strategy selected yet. Use /bots to choose one.");
   } else if (command === "/stake") {
     const amountText = text.split(/\s+/)[1] || "";
     const amount = Number(amountText);
@@ -635,6 +981,7 @@ server.listen(PORT, "0.0.0.0", async () => {
         drop_pending_updates: false
       });
       console.log("Telegram webhook registered on standalone service");
+      await interruptContinuousSessionsOnStartup();
     } catch {
       console.error("Telegram webhook registration failed; check service environment configuration");
     }
