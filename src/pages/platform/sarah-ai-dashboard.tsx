@@ -75,7 +75,7 @@ export default function SarahAIDashboard(){
     if(wsRef.current!==ws)return;
     setAccount(chosen);setConnected(true);setConnecting(false);setMessage('Deriv account connected. Loading broker candles, ticks, balance and portfolio…');
     ws.send(JSON.stringify({balance:1,subscribe:1,req_id:++reqRef.current}));
-    ws.send(JSON.stringify({portfolio:1,subscribe:1,req_id:++reqRef.current}));
+    ws.send(JSON.stringify({portfolio:1,req_id:++reqRef.current}));
     Object.keys(MARKETS).forEach(m=>{const id=++reqRef.current;reqMarkets.current[id]=m;ws.send(JSON.stringify({ticks_history:m,count:180,end:'latest',style:'candles',granularity:GRANULARITY,subscribe:1,req_id:id}));ws.send(JSON.stringify({ticks:m,subscribe:1,req_id:++reqRef.current}));});
    };
    ws.onmessage=(event)=>{
