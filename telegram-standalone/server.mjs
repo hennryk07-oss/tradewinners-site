@@ -83,10 +83,13 @@ function tradingPanelKeyboard(saved, status) {
   const stake = Number(saved.settings.stake ?? 0.35);
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
   const active = ["running","stopping","buy_sent","contract_open"].includes(status);
+  const stakeButtons = [0.35,1,2,5,10,20].map(amount => ({
+    text: (stake === amount ? "✓ " : "") + "$" + amount.toFixed(2),
+    callback_data: "panel:stake:" + amount
+  }));
+  const stakeRows = [stakeButtons.slice(0,3), stakeButtons.slice(3,6)];
   return { inline_keyboard: [
-    ...[0.35,1,2,5,10,20].map((amount, i) => i % 3 === 0
-      ? [{ text: (stake === amount ? "✓ " : "") + "$" + amount.toFixed(2), callback_data: "panel:stake:" + amount }]
-      : null).filter(Boolean),
+    ...stakeRows,
     [{ text: "✏️ Custom stake", callback_data: "panel:custom" }],
     ...markets.reduce((rows, item, i) => {
       if (i % 3 === 0) rows.push([]);
@@ -631,6 +634,7 @@ async function finishContinuousSession(chatId, sessionId, status, reason, pnl, t
     "💎 SMART TRADER · " + label + "\n━━━━━━━━━━━━━━━━\nReason: " + reason +
     "\nSettled trades: " + trades + "/" + CONTINUOUS_MAX_TRADES +
     "\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD\n\nNo further purchases will be submitted.");
+  await refreshTradingPanel(chatId);
 }
 async function runContinuousSmartTrader(chatId, sessionId) {
   let pnl = 0;
