@@ -318,7 +318,15 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
         FROM seven7_members m LEFT JOIN trading_accounts a ON a.member_id=m.id
         LEFT JOIN trade_executions t ON t.account_id=a.account_id AND t.strategy_id='smart-trader-diamond' AND t.currency='USD'
         WHERE m.role='member' GROUP BY m.id ORDER BY m.created_at DESC LIMIT 250`).all();
-      return json({ members: result.results || [], performance_source: 'SEVEN 7 recorded client events; not a complete Deriv statement' });
+      const accountRows = await env.TRADING_DB.prepare(`SELECT member_id,account_id,account_type,currency FROM trading_accounts WHERE member_id IS NOT NULL ORDER BY account_type,account_id`).all<{member_id:string;account_id:string;account_type:string;currency:string}>();
+      const accountsByMember = new Map<string,Array<{account_id:string;account_type:string;currency:string}>>();
+      for (const account of accountRows.results || []) {
+        const list = accountsByMember.get(account.member_id) || [];
+        list.push({account_id:account.account_id,account_type:account.account_type,currency:account.currency});
+        accountsByMember.set(account.member_id,list);
+      }
+      const members = (result.results || []).map((row:any) => ({...row,accounts:accountsByMember.get(row.id)||[]}));
+      return json({ members, performance_source: 'SEVEN 7 recorded client events; not a complete Deriv statement', account_source: 'Currently linked Deriv account records in SEVEN 7' });
     }
     if (url.pathname === '/api/seven7/admin/payment-requests' && method === 'GET') {
       if (member.role !== 'admin') return json({ error: 'Administrator access required.' },403);
