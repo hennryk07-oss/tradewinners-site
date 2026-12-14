@@ -229,12 +229,132 @@ async function finishDerivCallback(url) {
     return { status: 502, text: "Deriv account linking could not be completed." };
   }
 }
+
+function waitForDerivMessage(ws, predicate, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => { clearTimeout(timer); ws.removeEventListener("message", onMessage); ws.removeEventListener("error", onError); ws.removeEventListener("close", onClose); };
+    const timer = setTimeout(() => { cleanup(); reject(new Error("Deriv request timed out.")); }, timeoutMs);
+    const onMessage = event => {
+      let message;
+      try { message = JSON.parse(String(event.data)); } catch { return; }
+      if (message?.error) { cleanup(); reject(new Error(String(message.error.message || "Deriv rejected the request.").slice(0, 180))); return; }
+      if (predicate(message)) { cleanup(); resolve(message); }
+    };
+    const onError = () => { cleanup(); reject(new Error("Deriv WebSocket connection failed.")); };
+    const onClose = () => { cleanup(); reject(new Error("Deriv WebSocket connection closed.")); };
+    ws.addEventListener("message", onMessage);
+    ws.addEventListener("error", onError, { once: true });
+    ws.addEventListener("close", onClose, { once: true });
+  });
+}
+async function openDerivSocket() {
+  const ws = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=" + encodeURIComponent(APP_ID));
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { ws.close(); reject(new Error("Deriv connection timed out.")); }, 10000);
+    ws.addEventListener("open", () => { clearTimeout(timer); resolve(); }, { once: true });
+    ws.addEventListener("error", () => { clearTimeout(timer); reject(new Error("Could not connect to Deriv.")); }, { once: true });
+  });
+  return ws;
+}
+function lastDigitFromTick(tick) {
+  const quote = Number(tick?.quote);
+  const pipSize = Number(tick?.pip_size);
+  if (!Number.isFinite(quote) || !Number.isInteger(pipSize) || pipSize < 0 || pipSize > 10) return null;
+  const digits = quote.toFixed(pipSize).replace(".", "").replace(/[^0-9]/g, "");
+  return digits ? Number(digits.slice(-1)) : null;
+}
+async function smartTraderMarketCheck(chatId) {
+  let ws;
+  try {
+    const saved = await readPrefs(chatId);
+    if (saved.strategyId !== "smart-trader") {
+      await reply(chatId, "Select Smart Trader first with /bots. This DEMO market check does not place a trade.");
+      return;
+    }
+    const stake = typeof saved.settings.stake === "number" ? saved.settings.stake : 0.35;
+    const market = typeof saved.settings.market === "string" ? saved.settings.market : "R_100";
+    if (!Number.isFinite(stake) || stake < 0.35 || stake > 1000 || !markets.includes(market)) {
+      await reply(chatId, "Smart Trader settings are invalid. Set a stake from $0.35 to $1,000 and a supported market, then retry /marketcheck. No trade was placed.");
+      return;
+    }
+    const linked = await d1("SELECT account_id,account_type,currency,token_ciphertext,token_iv,expires_at FROM telegram_deriv_links WHERE chat_id = ?", [String(chatId)]);
+    const account = linked.results?.[0];
+    if (!account || Date.parse(account.expires_at) <= Date.now()) {
+      await reply(chatId, "Your Deriv authorization is missing or expired. Send /account to reconnect. No trade was placed.");
+      return;
+    }
+    if (account.account_type !== "demo" || account.currency !== "USD") {
+      await reply(chatId, "This market check is restricted to a USD DEMO account. Select your DEMO USD account with /account. No trade was placed.");
+      return;
+    }
+    const accessToken = decrypt(account.token_ciphertext, account.token_iv);
+    if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) throw new Error("Saved Deriv authorization is invalid.");
+    ws = await openDerivSocket();
+    const authReqId = 71001;
+    const authWait = waitForDerivMessage(ws, message => message.msg_type === "authorize" && Number(message.req_id) === authReqId, 12000);
+    ws.send(JSON.stringify({ authorize: accessToken, req_id: authReqId }));
+    const authMessage = await authWait;
+    const auth = authMessage.authorize || {};
+    if (String(auth.loginid || "") !== String(account.account_id) || Number(auth.is_virtual) !== 1 || String(auth.currency || "") !== "USD") {
+      throw new Error("Deriv authorization did not confirm the linked USD DEMO account.");
+    }
+    const tickReqId = 71002;
+    const tickWait = waitForDerivMessage(ws, message => {
+      if (message.msg_type !== "tick") return false;
+      return lastDigitFromTick(message.tick) === 2;
+    }, 35000);
+    ws.send(JSON.stringify({ ticks: market, subscribe: 1, req_id: tickReqId }));
+    const tickMessage = await tickWait;
+    const tick = tickMessage.tick;
+    const quote = Number(tick.quote);
+    const tickDigit = lastDigitFromTick(tick);
+    const proposalReqId = 71003;
+    const proposalWait = waitForDerivMessage(ws, message => message.msg_type === "proposal" && Number(message.req_id) === proposalReqId, 12000);
+    ws.send(JSON.stringify({
+      proposal: 1, amount: Math.round(stake * 100) / 100, basis: "stake",
+      contract_type: "DIGITOVER", barrier: "3", currency: "USD",
+      duration: 2, duration_unit: "t", underlying_symbol: market, req_id: proposalReqId
+    }));
+    const proposalMessage = await proposalWait;
+    const proposal = proposalMessage.proposal || {};
+    const askPrice = Number(proposal.ask_price);
+    const payout = Number(proposal.payout);
+    const echoed = proposalMessage.echo_req || {};
+    const returnedType = String(proposal.contract_type || echoed.contract_type || "");
+    const returnedMarket = String(proposal.underlying_symbol || proposal.symbol || echoed.underlying_symbol || market);
+    const returnedBarrier = String(proposal.barrier ?? echoed.barrier ?? "");
+    const returnedDuration = Number(proposal.duration ?? echoed.duration);
+    const returnedDurationUnit = String(proposal.duration_unit || echoed.duration_unit || "");
+    if (!proposal.id || returnedType !== "DIGITOVER" || returnedMarket !== market ||
+        returnedBarrier !== "3" || returnedDuration !== 2 || returnedDurationUnit !== "t" ||
+        !Number.isFinite(askPrice) || askPrice <= 0 || !Number.isFinite(payout) || payout <= 0) {
+      throw new Error("Deriv returned an incomplete or mismatched Digit Over 3 quote.");
+    }
+    await reply(chatId,
+      "💎 SMART TRADER · DEMO MARKET CHECK PASSED\n━━━━━━━━━━━━━━━━\nAccount: " + account.account_id + " (DEMO, USD)\nMarket: " + market +
+      "\nLive Deriv quote: " + quote.toFixed(Number(tick.pip_size)) + "\nEntry trigger: final digit " + tickDigit + " ✓\nContract: Digit Over 3 (DIGITOVER)\nDuration: 2 ticks\nStake: $" +
+      stake.toFixed(2) + " USD\nProposal price: $" + askPrice.toFixed(2) + " USD\nPotential payout: $" + payout.toFixed(2) +
+      " USD\n\nDeriv live ticks were received and a matching proposal was returned. The proposal was NOT purchased. No BUY request was sent, no contract was opened, and automated trading remains disabled.");
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "The live Deriv check failed.";
+    await reply(chatId, "⚠️ SMART TRADER DEMO MARKET CHECK NOT COMPLETED\n" + detail +
+      "\n\nNo BUY request was sent and no contract was purchased. You can safely retry /marketcheck.");
+  } finally {
+    try { ws?.close(); } catch {}
+  }
+}
+
 async function handleUpdate(update) {
   const chat = update.message?.chat || update.callback_query?.message?.chat;
   const chatId = chat?.id;
   if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return;
   const incomingText = (update.message?.text || "").trim();
   const incomingCommand = incomingText.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+  if (incomingCommand === "/marketcheck") {
+    try { await smartTraderMarketCheck(chatId); }
+    catch { await reply(chatId, "Smart Trader DEMO market check failed safely. No BUY request was sent. Retry /marketcheck."); }
+    return;
+  }
   if (["/preflight", "/startbot", "/stopbot", "/emergency", "/status"].includes(incomingCommand)) {
     try {
       const forwarded = await forwardControlCommand(update);
@@ -273,7 +393,7 @@ async function handleUpdate(update) {
   if (command === "/start" || command === "/bots") {
     await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
-    await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. These commands only save settings; they do not place trades.");
+    await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. These commands only save settings; they do not place trades.");
   } else if (command === "/account") await accountStatus(chatId);
   else if (command === "/settings") await settings(chatId);
   else if (command === "/selected") {
