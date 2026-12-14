@@ -165,16 +165,6 @@ export default function SarahAIDashboard(){
   setScanPulse(v=>v+1);
   if(connected){const liveMarkets=Object.keys(candles).filter(m=>feedTimes.current[m]&&Date.now()-feedTimes.current[m]<30000).length;setAiStatus(liveMarkets?`FETCHING LIVE DERIV DATA · ${liveMarkets}/${Object.keys(MARKETS).length} MARKETS`:'WAITING FOR LIVE DERIV CANDLES');}
  },[candles,connected]);
- useEffect(()=>{
-  const cv=canvas.current;if(!cv)return;const w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;cv.width=w*dpr;cv.height=h*dpr;
-  const ctx=cv.getContext('2d');if(!ctx)return;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
-  const cs=marketCandles.slice(-80);if(!cs.length){ctx.fillStyle='#33566f';ctx.font='14px Segoe UI';ctx.fillText(connected?'Waiting for Deriv candles…':'Connect Deriv to load live candles',18,32);return;}
-  const hi=Math.max(...cs.map(c=>c.high)),lo=Math.min(...cs.map(c=>c.low)),span=hi-lo||1,Y=(v:number)=>12+(1-(v-lo)/span)*(h-28),right=76,cw=(w-right)/cs.length,bw=Math.max(2,cw*.62);
-  ctx.font='10px Segoe UI';for(let i=0;i<=5;i++){const y=12+i*(h-28)/5;ctx.strokeStyle='rgba(12,45,72,.13)';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w-right,y);ctx.stroke();ctx.fillStyle='#33566f';ctx.fillText(money(hi-span*i/5,2),w-right+5,y+3);}
-  cs.forEach((c,i)=>{const x=i*cw+cw/2,color=c.close>=c.open?'#059669':'#e11d48';ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,Y(c.high));ctx.lineTo(x,Y(c.low));ctx.stroke();ctx.fillRect(x-bw/2,Math.min(Y(c.open),Y(c.close)),bw,Math.max(1.2,Math.abs(Y(c.close)-Y(c.open))));});
-  if(price!==undefined&&Number.isFinite(price)){const y=Y(price);ctx.setLineDash([4,4]);ctx.strokeStyle='#0369a1';ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w-right,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#0369a1';ctx.fillRect(w-right+2,y-9,72,18);ctx.fillStyle='#fff';ctx.fillText(money(price,2),w-right+5,y+3);}
- },[marketCandles,price,connected]);
- useEffect(()=>{const onResize=()=>setCandles(v=>({...v}));window.addEventListener('resize',onResize);return()=>window.removeEventListener('resize',onResize);},[]);
  const placeTrade=(dir:Side,source:'AI'|'MANUAL')=>{
   const targetMarket=source==='AI'&&selectedSignal?.market?selectedSignal.market:symbol;
   const targetPrice=ticks[targetMarket]?.quote??candles[targetMarket]?.[candles[targetMarket].length-1]?.close;
