@@ -75,6 +75,9 @@ async function telegram(method, payload) {
 async function reply(chatId, text, reply_markup) {
   await telegram("sendMessage", { chat_id: chatId, text, ...(reply_markup ? { reply_markup } : {}) });
 }
+async function replyStyled(chatId, text, reply_markup) {
+  await telegram("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", ...(reply_markup ? { reply_markup } : {}) });
+}
 async function forwardControlCommand(update) {
   if (!WEBHOOK_SECRET || WEBHOOK_SECRET.length < 32) return false;
   let target;
@@ -268,7 +271,7 @@ async function handleUpdate(update) {
   const text = (update.message?.text || "").trim();
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (command === "/start" || command === "/bots") {
-    await reply(chatId, "Welcome to SEVEN 7 Official Trading Assistant. Choose a bot below.\n\nYour Deriv account can be linked securely. Bot selection does not start a trade.", keyboard);
+    await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\\n<i>Official Trading Assistant</i>\\n━━━━━━━━━━━━━━━━\\n🤖 Choose your preferred bot below.\\n🔐 Connect your Deriv account securely.\\n\\n<i>Bot selection does not start a trade.</i>\\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
     await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. These commands only save settings; they do not place trades.");
   } else if (command === "/account") await accountStatus(chatId);
