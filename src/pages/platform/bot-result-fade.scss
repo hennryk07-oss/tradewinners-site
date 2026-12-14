@@ -1,0 +1,17 @@
+/* Temporary settled-trade feedback: preserve the trade ledger and counters while clearing the visual alert. */
+.seven7-result-fade {
+  animation: seven7-result-fade-out 3.6s ease forwards;
+  will-change: opacity, transform;
+}
+
+@keyframes seven7-result-fade-out {
+  0%, 68% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-6px); visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seven7-result-fade {
+    animation-duration: 1ms;
+    animation-delay: 3.5s;
+  }
+}

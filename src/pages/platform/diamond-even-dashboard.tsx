@@ -4,6 +4,7 @@ import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
 import './diamond-even-dashboard.scss';
+import './bot-result-fade.scss';
 import TargetProfitCelebration from './target-profit-celebration';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
@@ -362,7 +363,7 @@ export default function DiamondEvenDashboard() {
           </section>
           <div className="seven-diamond-even__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
-        {settlementNotice && <div key={settlementNotice.id} className="seven-diamond-even__win-banner" aria-live="polite"><strong>🏆 WIN +{currency} {settlementNotice.pnl.toFixed(2)}</strong><span>Trade settled successfully</span></div>}
+        {settlementNotice && <div key={settlementNotice.id} className="seven-diamond-even__win-banner seven7-result-fade" aria-live="polite"><strong>🏆 WIN +{currency} {settlementNotice.pnl.toFixed(2)}</strong><span>Trade settled successfully</span></div>}
         <div className="seven-diamond-even__run-controls"><button type="button" className="seven-diamond-even__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-diamond-even__stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>□ STOP BOT</button>{snapshot.consecutiveLosses >= 2 && !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId && <button type="button" className="seven-diamond-even__start" onClick={resetLossLock} disabled={!tradeAuthorized || !snapshot.connected || !snapshot.portfolioReady}>ACKNOWLEDGE &amp; RESET LOSS LOCK</button>}</div>
         {error && <div className="seven-diamond-even__error" role="alert">{error}</div>}
         <section className="seven-diamond-even__white-panel">
