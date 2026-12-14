@@ -83,6 +83,7 @@ function tradingPanelKeyboard(saved, status) {
   const stake = Number(saved.settings.stake ?? 0.35);
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
   const active = ["running","stopping","buy_sent","contract_open","buy_outcome_unknown"].includes(status);
+  const supportsRun = saved.strategyId === "smart-trader";
   const stakeButtons = [0.35,1,2,5,10,20].map(amount => ({
     text: (stake === amount ? "✓ " : "") + "$" + amount.toFixed(2),
     callback_data: "panel:stake:" + amount
@@ -96,19 +97,23 @@ function tradingPanelKeyboard(saved, status) {
       rows[rows.length - 1].push({ text: (market === item ? "✓ " : "") + item, callback_data: "panel:market:" + item });
       return rows;
     }, []),
-    [{ text: active ? "▶ RUNNING" : "▶ RUN SMART TRADER", callback_data: active ? "panel:refresh" : "panel:run" }],
+    [{ text: active ? "▶ RUNNING" : supportsRun ? "▶ RUN SMART TRADER · DEMO" : "⏳ EXECUTION NOT ENABLED", callback_data: active ? "panel:refresh" : supportsRun ? "panel:run" : "panel:unsupported" }],
     [{ text: "■ STOP SESSION", callback_data: "panel:stop" }, { text: "↻ REFRESH", callback_data: "panel:refresh" }]
   ] };
 }
 function tradingPanelText(saved, status, pnl = 0, trades = 0, highlight = "") {
   const stake = Number(saved.settings.stake ?? 0.35);
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
-  return "💎 SEVEN 7 · SMART TRADER PANEL\n━━━━━━━━━━━━━━━━\n" +
-    "Account: DEMO · USD\nMarket: " + market + "\nStake: $" + stake.toFixed(2) +
-    "\nSession: " + status.toUpperCase() + "\nTrades: " + trades + "/10\nSession P/L: " +
-    (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD" +
+  const bot = bots.find(item => item[1] === saved.strategyId);
+  const botName = bot?.[0] || "No bot selected";
+  const smartTrader = saved.strategyId === "smart-trader";
+  const sessionStatus = smartTrader ? status.toUpperCase() : "CONFIGURATION ONLY";
+  return "💎 SEVEN 7 · BOT CONTROL PANEL\n━━━━━━━━━━━━━━━━\n" +
+    "Bot: " + botName + "\nAccount: linked Deriv account · check /account\nMarket: " + market + "\nStake: $" + stake.toFixed(2) +
+    "\nSession: " + sessionStatus +
+    (smartTrader ? "\nTrades: " + trades + "/10\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD" : "\nExecution: not enabled for this bot yet") +
     (highlight ? "\n\n" + highlight : "") +
-    "\n\nChoose stake and market, then press RUN.\nRUN starts DEMO trading; STOP prevents new purchases.";
+    (smartTrader ? "\n\nChoose stake and market, then press RUN. RUN starts the existing DEMO-only Smart Trader session." : "\n\nYou can configure stake and market here. Trading stays disabled until this bot's own strategy adapter is implemented and tested.");
 }
 async function refreshTradingPanel(chatId, highlight = "") {
   const saved = await readPrefs(chatId);
@@ -124,14 +129,12 @@ async function refreshTradingPanel(chatId, highlight = "") {
 async function sendTradingPanel(chatId) {
   const saved = await readPrefs(chatId);
   if (!saved.strategyId) {
-    await reply(chatId, "Choose Smart Trader from /bots first. Opening the panel does not start trading.");
+    await reply(chatId, "Choose a bot from /bots first. Opening the panel does not start trading.");
     return;
   }
-  if (saved.strategyId !== "smart-trader") {
-    await reply(chatId, "The interactive RUN panel is currently available for Smart Trader DEMO only. Other bots remain selection-only.");
-    return;
-  }
-  const state = await getContinuousState(chatId);
+  const state = saved.strategyId === "smart-trader"
+    ? await getContinuousState(chatId)
+    : { status: "idle", pnl: 0, trades: 0 };
   const message = await telegram("sendMessage", {
     chat_id: chatId,
     text: tradingPanelText(saved, state.status, state.pnl, state.trades),
@@ -934,6 +937,12 @@ async function handleUpdate(update) {
     }
     if (data === "panel:open") { await sendTradingPanel(chatId); return; }
     if (data === "panel:refresh") { await refreshTradingPanel(chatId); return; }
+    if (data === "panel:unsupported") {
+      const saved = await readPrefs(chatId);
+      const bot = bots.find(item => item[1] === saved.strategyId);
+      await reply(chatId, (bot?.[0] || "This bot") + " is not authorized for Telegram execution yet. Its strategy must be mapped to the website bot and tested before any BUY request is enabled. Your settings remain saved; no trade was placed.");
+      return;
+    }
     if (data === "panel:custom") {
       await saveSetting(chatId, "awaiting_custom_stake", 1);
       await reply(chatId, "Enter your custom DEMO stake in USD (minimum $0.35, maximum $30.00). This only saves the amount; it does not start trading.");
@@ -957,6 +966,11 @@ async function handleUpdate(update) {
       return;
     }
     if (data === "panel:run") {
+      const selected = await readPrefs(chatId);
+      if (selected.strategyId !== "smart-trader") {
+        await reply(chatId, "This bot does not have an approved Telegram execution adapter yet. No BUY request was sent.");
+        return;
+      }
       await refreshTradingPanel(chatId, "Starting a new DEMO session…");
       try {
         await startContinuousSmartTrader(chatId);
@@ -993,7 +1007,7 @@ async function handleUpdate(update) {
         [String(chatId), row.account_id, row.account_type, row.currency, row.balance, row.token_ciphertext, row.token_iv, row.expires_at]);
       await reply(chatId, `Selected Deriv account: ${row.account_id} (${String(row.account_type).toUpperCase()}, ${row.currency}).\n\nThis selection does not start a bot or place trades.`);
     } else if (data === "settings") await settings(chatId);
-    else if (data === "help") await reply(chatId, "Commands: /start, /bots, /account, /settings, /selected, /stake, /market, /starttrading, /stoptrading, /tradingstatus. /starttrading explicitly starts Smart Trader DEMO execution; /stoptrading requests a safe stop. Other preference commands do not place trades.");
+    else if (data === "help") await reply(chatId, "Commands: /start, /bots, /panel, /account, /settings, /selected, /stake, /market, /starttrading, /stoptrading, /tradingstatus. /starttrading explicitly starts Smart Trader DEMO execution; /stoptrading requests a safe stop. Other preference commands do not place trades.");
     return;
   }
   const text = (update.message?.text || "").trim();
@@ -1011,10 +1025,12 @@ async function handleUpdate(update) {
     }
     return;
   }
-  if (command === "/start" || command === "/bots") {
+  if (command === "/panel") {
+    await sendTradingPanel(chatId);
+  } else if (command === "/start" || command === "/bots") {
     await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
-    await reply(chatId, "Use /start or /bots to choose a bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
+    await reply(chatId, "Use /start or /bots to choose a bot, /panel to configure the selected bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
   } else if (command === "/account") await accountStatus(chatId);
   else if (command === "/settings") await settings(chatId);
   else if (command === "/selected") {
