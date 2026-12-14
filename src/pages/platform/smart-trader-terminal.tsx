@@ -84,6 +84,9 @@ const SmartTrader = () => {
     const reconnectAttempts = useRef(0);
     const reqId = useRef(20);
     const samples = useRef<SmartTraderTick[]>([]);
+    // Render Python observer is optional, read-only telemetry; never part of the order path.
+    const pythonShadowInFlight = useRef(false);
+    const pythonShadowLastAttemptAt = useRef(0);
     const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
@@ -639,6 +642,36 @@ const SmartTrader = () => {
                 previousLiveDigit.current = digit;
                 const sample = { quote, digit, epoch: tickEpoch };
                 samples.current = [...samples.current, sample].slice(-600);
+                // Send a bounded, read-only snapshot to the Render Python observer at most once
+                // every 15 seconds while Smart Trader is running. This never gates or delays BUY.
+                if (!speedBotMode && running.current && tickSymbol === marketRef.current &&
+                    samples.current.length >= 30 && !pythonShadowInFlight.current &&
+                    Date.now() - pythonShadowLastAttemptAt.current >= 15000) {
+                    const selectedAccount = accountRef.current;
+                    const options = latestOptions.current;
+                    if (selectedAccount && options) {
+                        pythonShadowLastAttemptAt.current = Date.now();
+                        pythonShadowInFlight.current = true;
+                        const observation = {
+                            strategy_id: 'smart-trader-diamond',
+                            account_type: selectedAccount.account_type,
+                            symbol: tickSymbol,
+                            contract_type: options.contractType,
+                            currency: currencyRef.current,
+                            stake: options.stake,
+                            ticks: samples.current.slice(-120),
+                        };
+                        void fetch('/api/smart-trader/python-shadow', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'content-type': 'application/json' },
+                            body: JSON.stringify(observation),
+                            signal: AbortSignal.timeout(2500),
+                        }).catch(() => undefined).finally(() => {
+                            pythonShadowInFlight.current = false;
+                        });
+                    }
+                }
                 if (speedBotMode) runSpeedBotBackgroundEngines(sample, samples.current, pip);
                 const activeOptions = latestOptions.current;
                 const backgroundSnapshot = speedBotMode ? null : runBackgroundIntelligence(samples.current, {
