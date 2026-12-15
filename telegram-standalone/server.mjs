@@ -1200,6 +1200,10 @@ async function handleUpdate(update) {
     const query = update.callback_query;
     await telegram("answerCallbackQuery", { callback_query_id: query.id });
     const data = query.data || "";
+    if (data.startsWith("bot:") || data.startsWith("panel:") || data.startsWith("smartdemo:") || data.startsWith("smartdemo-cancel:")) {
+      await reply(chatId, "Telegram trading-bot controls have been retired. This assistant now supports SEVEN 7 Deriv promotions, education and verified results information. No trade was placed.");
+      return;
+    }
     if (data.startsWith("smartdemo:")) {
       await finishSmartTraderDemoTrade(chatId, data.slice("smartdemo:".length));
       return;
