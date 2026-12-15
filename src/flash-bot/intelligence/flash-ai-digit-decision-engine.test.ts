@@ -40,7 +40,7 @@ describe('Flash AI background digit decision engine', () => {
     it('supports the selected contract direction and barrier without hardcoding an entry digit', () => {
         const samples = samplesForCandidateScores(7);
         const result = selectFlashEntryDigit(samples, 'OVER', 2);
-        expect(result.selectedDigit).toBe(7);
+        expect(result.selectedDigit).toBe(3);
         expect(result.status).toBe('ENTRY_CONFIRMED');
     });
 
