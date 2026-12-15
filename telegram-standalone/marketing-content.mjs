@@ -55,6 +55,48 @@ const POSTS = [
     title: "A BETTER WAY TO REVIEW YOUR WEEK",
     body: "Review decisions, not just outcomes. Record the market, contract, stake, reason for entry and result. Include losing trades in your review. A balanced record helps you see risk and avoid drawing conclusions from a few outcomes.",
     footer: "Learn consistently. Results vary and losses are possible."
+  },
+  {
+    type: "BOT SPOTLIGHT",
+    title: "SMART TRADER · EXPLORE THE WORKSPACE",
+    body: "Explore the SEVEN 7 Smart Trader workspace, review its available settings and understand the selected market and contract before you begin. Check account mode and practise carefully on Demo. Availability and results depend on your configuration and market conditions.",
+    footer: "Explore the platform and Android options at seven7platform.site."
+  },
+  {
+    type: "BOT SPOTLIGHT",
+    title: "HYBRID AI · OVER 2 STRATEGY",
+    body: "Hybrid AI is configured around a two-tick Over 2 contract with a fresh prediction signal digit of 1 or 0 as its trigger. Learn the entry rules and contract conditions before use. A strategy trigger is not a prediction of a guaranteed outcome.",
+    footer: "Read the guide and check app availability at seven7platform.site."
+  },
+  {
+    type: "BOT SPOTLIGHT",
+    title: "FLASH AI · DOUBLE 9 CONFIRMATION",
+    body: "Flash AI waits for a live last digit 9, then checks for the next consecutive live 9 before requesting a one-tick Under 8 contract. Understand the confirmation rule, stake and market settings first. Outcomes remain uncertain.",
+    footer: "Explore SEVEN 7 and its Android options at seven7platform.site."
+  },
+  {
+    type: "BOT SPOTLIGHT",
+    title: "CLASSIC BOT · DIGIT DIFFERS 9",
+    body: "Classic Bot is configured to wait for a fresh live last digit 9 before requesting a one-tick Digit Differs 9 contract. Review the contract barrier, stake and risk controls. The trigger does not guarantee a winning contract.",
+    footer: "Explore the platform and Android options at seven7platform.site."
+  },
+  {
+    type: "BOT SPOTLIGHT",
+    title: "SPIN BOT · LEARN THE CONTRACT RULES",
+    body: "Spin Bot lets you choose supported contract types and volatility markets, then review the actual settled contract result. Understand each contract, stake and risk setting before using it. Past outcomes do not predict future results.",
+    footer: "Explore SEVEN 7 at seven7platform.site."
+  },
+  {
+    type: "ANDROID APP",
+    title: "TAKE SEVEN 7 ON ANDROID",
+    body: "Visit the official SEVEN 7 website to check the Android app options currently available for your chosen bot. Use only the download links shown on the platform, and install apps from sources you trust.",
+    footer: "Official app options: seven7platform.site · Open the Trading Bots section."
+  },
+  {
+    type: "SUPPORT",
+    title: "NEED HELP WITH SEVEN 7?",
+    body: "Have a question about the platform, bot guides or Android installation? Contact SEVEN 7 support on WhatsApp. Never share your Deriv password, one-time codes or private account credentials with anyone.",
+    footer: "WhatsApp support: +254 743 529 614"
   }
 ];
 
@@ -136,7 +178,9 @@ function captionFor(post) {
     "",
     `<i>${escapeXml(post.footer)}</i>`,
     "",
-    '<a href="https://seven7platform.site">seven7platform.site</a>',
+    '<a href="https://seven7platform.site">🌐 seven7platform.site</a>',
+    '<a href="https://seven7platform.site/#bots">📲 Official Android app options</a>',
+    '<a href="https://wa.me/254743529614">💬 WhatsApp support: +254 743 529 614</a>',
     '<i>Trading involves risk. Educational content only; no guaranteed outcomes.</i>'
   ].join("\n");
 }
