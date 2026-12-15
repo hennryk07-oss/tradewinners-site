@@ -66,3 +66,24 @@ No account ID, chat ID, member name, email, token, or other personal identifier 
 The Render bot supports `/reconcile_demo` after a user has linked and selected a Deriv Options Demo account. It requests the authenticated account's Deriv `profit_table` over the account-scoped Options WebSocket, paginates up to 1,000 closed contracts, validates that every row includes a contract ID, buy price, payout, profit, currency, market, purchase time and settlement time, then upserts the verified rows into D1 with `source='deriv-broker-reconciled'`.
 
 The sync is intentionally user-triggered and Demo-only in this release. It does not place or close trades. If a page is incomplete, a record lacks required broker fields, or pagination exceeds the safety limit, the run fails closed before writing the snapshot. The D1 unique key on (account_id, contract_id) makes repeated syncs idempotent. The channel publisher remains independently disabled; consent alone never turns it on. Verify the exact Deriv response fields against a real Demo account before enabling any scheduled sync or channel publishing.
+
+
+## Daily education and promotion content
+
+The optional daily content publisher generates a SEVEN 7-branded 1200×675 PNG card and caption from a curated seven-day rotation of Deriv digit-market education, platform information and risk-management lessons. It targets 09:00 Africa/Nairobi by default and stores a date-keyed delivery record in D1 to avoid repeat daily posts.
+
+Configure these Render environment variables after the feature is merged and the channel permissions are verified:
+
+- `TELEGRAM_CONTENT_ENABLED=true`
+- `TELEGRAM_CONTENT_CHANNEL_ID=@Seven7_OfficialResults` (or the channel's numeric ID)
+- `TELEGRAM_CONTENT_HOUR=9` (optional; 0–23, Africa/Nairobi)
+
+The bot must be an administrator of the target channel with permission to post photos. The existing Telegram token and Cloudflare D1 credentials are reused.
+
+Channel administrators can use these commands in a private chat with the bot:
+
+- `/content_preview` sends a preview image to the administrator only.
+- `/content_publish` publishes today's post immediately; a D1 date key prevents a second post for the same day.
+- `/content_status` reports today's delivery status.
+
+This first content release uses curated, deterministic copy and Sharp-rendered graphics; it does not call an AI image or text API. It deliberately does not invent live signals or predictions. Automated signal announcements require a separately validated live signal source. The daily timer runs inside the Render web service, so a free instance that spins down cannot guarantee exact-time delivery; use an always-on instance or a durable external scheduler for reliable daily timing. This publisher is separate from the broker-verified results publisher, which remains independently controlled by `TELEGRAM_RESULTS_ENABLED`.
