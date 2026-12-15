@@ -1,0 +1,12 @@
+[package]
+name = "seven7-digit-core"
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+description = "Bounded, deterministic digit-market observation engine for SEVEN 7"
+
+[lib]
+name = "seven7_digit_core"
+path = "src/lib.rs"
+
+[dependencies]
