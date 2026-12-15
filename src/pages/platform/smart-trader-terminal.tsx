@@ -447,8 +447,8 @@ const SmartTrader = () => {
                 setScannerEntryPoint(null);
                 scannerEntryTimer.current = null;
             }, 900);
-            setSniperStatus('Digit 2 entry confirmed · requesting a fresh three-tick Deriv quote');
-            setSignal('Entry digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · Over 3 · 3 ticks · validating fresh Deriv quote.');
+            setSniperStatus('Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh three-tick Deriv quote');
+            setSignal('Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · Over 3 barrier · 3 ticks · validating fresh Deriv quote.');
             requestProposalRef.current();
         });
         return () => {
