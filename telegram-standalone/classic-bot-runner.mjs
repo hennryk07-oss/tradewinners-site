@@ -108,6 +108,7 @@ export async function runClassicBotSession({
   const rotation = new ClassicBotEntryRotation();
   const scanner = new ClassicBotMarketScanner(CLASSIC_MARKETS);
   const lastExecutedEpoch = new Map();
+  const notify = async message => { try { await notify( message); } catch {} };
   let balance = account.balance === null || account.balance === undefined || account.balance === "" ? null : Number(account.balance);
   if (balance !== null && !Number.isFinite(balance)) balance = null;
 
@@ -121,7 +122,7 @@ export async function runClassicBotSession({
       classic_contract_id: "",
     }, ["running", "stopping", "contract_open", "buy_sent"]);
     const label = status === "completed" ? "SESSION COMPLETED" : status === "stopped" ? "SESSION STOPPED" : "SESSION INTERRUPTED";
-    await reply(chatId,
+    await notify(
       "🎯 CLASSIC BOT · " + label + "\n━━━━━━━━━━━━━━━━\nReason: " + reason +
       "\nSettled trades: " + settledTrades + "/" + MAX_TRADES +
       "\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD\n\nNo further purchases will be sent.");
@@ -177,7 +178,7 @@ export async function runClassicBotSession({
     for (const symbol of CLASSIC_MARKETS) {
       if (availableMarkets.has(symbol)) ws.send(JSON.stringify({ ticks: symbol, subscribe: 1, req_id: ++reqId }));
     }
-    await reply(chatId,
+    await notify(
       "🟢 CLASSIC BOT · DEMO SESSION STARTED\n━━━━━━━━━━━━━━━━\nAccount: " + account.account_id +
       " (DEMO, USD)\nSelected market: " + selectedMarket +
       "\nScanner: all " + availableMarkets.size + " supported markets\nStake: $" + stake.toFixed(2) +
@@ -230,7 +231,7 @@ export async function runClassicBotSession({
         maxStake: stake, balance,
       });
       if (!proposalValid || Date.now() - signalCreatedAt > 1800) {
-        await reply(chatId, "ℹ️ CLASSIC BOT · ENTRY SKIPPED\nThe live tick or proposal became stale or did not match the exact Over 2 / Under 8 contract. No BUY was sent.");
+        await notify( "ℹ️ CLASSIC BOT · ENTRY SKIPPED\nThe live tick or proposal became stale or did not match the exact Over 2 / Under 8 contract. No BUY was sent.");
         continue;
       }
       const beforeBuy = await loadState();
@@ -250,7 +251,7 @@ export async function runClassicBotSession({
       if (!finalBuyGate || finalBuyGate.classic_session_id !== sessionId ||
           finalBuyGate.classic_stop_requested || finalBuyGate.classic_status !== "buy_sent") {
         await updateState({ classic_status: "stopped", classic_reason: "Stop requested before the Deriv BUY request.", classic_stop_requested: 1 }, ["buy_sent"]);
-        await reply(chatId, "🛑 CLASSIC BOT STOPPED BEFORE PURCHASE. No BUY request was sent.");
+        await notify( "🛑 CLASSIC BOT STOPPED BEFORE PURCHASE. No BUY request was sent.");
         return;
       }
       const buyReqId = ++reqId;
@@ -261,7 +262,7 @@ export async function runClassicBotSession({
       try { buyMessage = await buyWait; }
       catch (error) {
         await updateState({ classic_status: "buy_outcome_unknown", classic_reason: String(error.message || error), classic_stop_requested: 1 }, ["buy_sent"]);
-        await reply(chatId, "⚠️ CLASSIC BOT · BUY NEEDS MANUAL CHECK\nDeriv did not confirm the purchase response. No retry will be attempted. Check your DEMO account's open contracts and history before restarting.");
+        await notify( "⚠️ CLASSIC BOT · BUY NEEDS MANUAL CHECK\nDeriv did not confirm the purchase response. No retry will be attempted. Check your DEMO account's open contracts and history before restarting.");
         return;
       }
       const buy = buyMessage.buy || {};
@@ -269,13 +270,13 @@ export async function runClassicBotSession({
       const confirmationValid = validateClassicBotBuyConfirmation({ signal, buy, hasProposal: true });
       if (!confirmationValid || !/^\d{1,24}$/.test(id)) {
         await updateState({ classic_status: "buy_outcome_unknown", classic_reason: "BUY confirmation did not match the approved signal.", classic_stop_requested: 1 }, ["buy_sent"]);
-        await reply(chatId, "⚠️ CLASSIC BOT · BUY CONFIRMATION NEEDS REVIEW\nDeriv returned a purchase response that did not match the approved contract. No further purchases will be sent. Check Deriv history.");
+        await notify( "⚠️ CLASSIC BOT · BUY CONFIRMATION NEEDS REVIEW\nDeriv returned a purchase response that did not match the approved contract. No further purchases will be sent. Check Deriv history.");
         return;
       }
       contractId = id;
       buyAttempted = false;
       await updateState({ classic_status: "contract_open", classic_contract_id: id }, ["buy_sent"]);
-      await reply(chatId, "✅ CLASSIC BOT · DEMO CONTRACT PURCHASED\nContract: " + id +
+      await notify( "✅ CLASSIC BOT · DEMO CONTRACT PURCHASED\nContract: " + id +
         "\nMarket: " + signal.symbol + "\nContract: " + signal.contractType + " · barrier " + signal.barrier +
         "\nStake: $" + Number(buy.buy_price ?? askPrice).toFixed(2) + " USD\nTracking settlement; no second purchase will be made while this contract is open.");
 
@@ -290,7 +291,7 @@ export async function runClassicBotSession({
       try { settlementMessage = await settleWait; }
       catch (error) {
         await updateState({ classic_status: "buy_outcome_unknown", classic_reason: "Contract settlement could not be confirmed: " + String(error.message || error), classic_contract_id: id, classic_stop_requested: 1 }, ["contract_open", "stopping"]);
-        await reply(chatId, "⚠️ CLASSIC BOT · SETTLEMENT NEEDS MANUAL CHECK\nContract " + id + " was purchased, but settlement was not confirmed. No further purchases will be made. Check Deriv contract history.");
+        await notify( "⚠️ CLASSIC BOT · SETTLEMENT NEEDS MANUAL CHECK\nContract " + id + " was purchased, but settlement was not confirmed. No further purchases will be made. Check Deriv contract history.");
         return;
       }
       const settled = settlementMessage.proposal_open_contract || {};
@@ -299,7 +300,7 @@ export async function runClassicBotSession({
       const profit = Number(settled.profit);
       if (reportedType !== signal.contractType || reportedBarrier !== signal.barrier || !Number.isFinite(profit)) {
         await updateState({ classic_status: "buy_outcome_unknown", classic_reason: "Settlement details did not match the purchased contract.", classic_contract_id: id, classic_stop_requested: 1 }, ["contract_open", "stopping"]);
-        await reply(chatId, "⚠️ CLASSIC BOT · SETTLEMENT MISMATCH\nContract " + id + " needs manual review. No further purchases will be made.");
+        await notify( "⚠️ CLASSIC BOT · SETTLEMENT MISMATCH\nContract " + id + " needs manual review. No further purchases will be made.");
         return;
       }
 
@@ -313,7 +314,7 @@ export async function runClassicBotSession({
         consecutiveLosses += 1;
         if (recoveryMode) {
           await updateState({ classic_status: "completed", classic_pnl: pnl, classic_trades: settledTrades, classic_contract_id: "", classic_reason: "The single recovery contract also lost.", classic_stop_requested: 1 }, ["contract_open", "stopping"]);
-          await reply(chatId, "🔴 CLASSIC BOT · RECOVERY LOSS\nTrade P/L: " + profit.toFixed(2) + " USD\nSession P/L: " + pnl.toFixed(2) + " USD\nAutomatic recovery stopped. Review the session before restarting.");
+          await notify( "🔴 CLASSIC BOT · RECOVERY LOSS\nTrade P/L: " + profit.toFixed(2) + " USD\nSession P/L: " + pnl.toFixed(2) + " USD\nAutomatic recovery stopped. Review the session before restarting.");
           return;
         }
         recoveryMode = true;
@@ -329,7 +330,7 @@ export async function runClassicBotSession({
         classic_pnl: pnl, classic_trades: settledTrades,
         classic_last_result: result, classic_last_profit: profit,
       }, ["contract_open", "stopping"]);
-      await reply(chatId, (result === "WIN" ? "🏆 CLASSIC BOT · WIN" : "🔴 CLASSIC BOT · LOSS") +
+      await notify( (result === "WIN" ? "🏆 CLASSIC BOT · WIN" : "🔴 CLASSIC BOT · LOSS") +
         " · DEMO SETTLED\nContract: " + id +
         "\nTrade P/L: " + (profit >= 0 ? "+" : "") + profit.toFixed(2) + " USD" +
         "\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD" +
@@ -344,20 +345,20 @@ export async function runClassicBotSession({
       if (pnl <= -(stake * 3)) { await finish("completed", "Maximum session loss reached."); return; }
       if (consecutiveLosses >= MAX_CONSECUTIVE_LOSSES) { await finish("completed", "Two consecutive losses reached the session risk limit."); return; }
       if (settledTrades >= MAX_TRADES) { await finish("completed", "Maximum of 10 settled trades reached."); return; }
-      if (recoveryMode) await reply(chatId, "⚡ CLASSIC BOT · IMMEDIATE RECOVERY ARMED\nMarket: " + recoveryMarket + "\nThe next fresh tick on this market will select Under 8 or Over 2 from the latest 80 observations. Only one recovery purchase is allowed.");
+      if (recoveryMode) await notify( "⚡ CLASSIC BOT · IMMEDIATE RECOVERY ARMED\nMarket: " + recoveryMarket + "\nThe next fresh tick on this market will select Under 8 or Over 2 from the latest 80 observations. Only one recovery purchase is allowed.");
     }
     await finish("completed", "Maximum of 10 settled trades reached.");
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Classic Bot session failed safely.";
     if (buyAttempted) {
       await updateState({ classic_status: "buy_outcome_unknown", classic_reason: detail, classic_stop_requested: 1 }, ["buy_sent"]);
-      await reply(chatId, "⚠️ CLASSIC BOT · BUY OUTCOME UNKNOWN\n" + detail + "\nNo retry or further purchase will be made. Check Deriv account history before restarting.");
+      await notify( "⚠️ CLASSIC BOT · BUY OUTCOME UNKNOWN\n" + detail + "\nNo retry or further purchase will be made. Check Deriv account history before restarting.");
     } else if (contractId) {
       await updateState({ classic_status: "buy_outcome_unknown", classic_reason: detail, classic_contract_id: contractId, classic_stop_requested: 1 }, ["contract_open", "stopping"]);
-      await reply(chatId, "⚠️ CLASSIC BOT · CONTRACT NEEDS REVIEW\n" + detail + "\nContract: " + contractId + "\nNo further purchases will be made.");
+      await notify( "⚠️ CLASSIC BOT · CONTRACT NEEDS REVIEW\n" + detail + "\nContract: " + contractId + "\nNo further purchases will be made.");
     } else {
       await finish("interrupted", detail).catch(() => {});
-      await reply(chatId, "⚠️ CLASSIC BOT SESSION STOPPED SAFELY\n" + detail + "\nNo BUY request was sent.");
+      await notify( "⚠️ CLASSIC BOT SESSION STOPPED SAFELY\n" + detail + "\nNo BUY request was sent.");
     }
   } finally {
     tickStream?.close();
