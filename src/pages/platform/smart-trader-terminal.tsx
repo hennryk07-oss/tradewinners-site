@@ -14,7 +14,7 @@ import {
     hasReachedProfitTarget,
     type SmartTraderOptions,
     type SmartTraderTick,
-} from '@/flash-bot/intelligence/smart-trader-engine';
+} from '@/flash-bot/intelligence/smart-trader-contract-adapter';
 import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligence/speed-bot-execution-engine';
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
