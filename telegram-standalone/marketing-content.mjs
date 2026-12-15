@@ -72,7 +72,7 @@ async function generatePostImage(post) {
   try {
     const result = await runWorkersAI(AI_IMAGE_MODEL, {
       prompt: `16:9 horizontal professional social media campaign graphic for SEVEN 7. ${post.imagePrompt}. Premium deep navy, luminous gold and electric blue accents, clean editorial composition, elegant abstract market-chart motifs only, no real trading interface, no numerical performance claims, no profit promises, no fake numbers, no watermark. Leave clear negative space for overlay text.`,
-      width: 1200, height: 675, num_steps: 4
+      steps: 4
     });
     if (typeof result.image === "string" && result.image.length > 1000) return sharp(Buffer.from(result.image, "base64")).png().toBuffer();
   } catch (error) {
