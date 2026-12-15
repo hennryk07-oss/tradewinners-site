@@ -10,6 +10,7 @@ import {
   validateClassicBotProposal,
   validateClassicBotBuyConfirmation
 } from "./classic-bot-engine.mjs";
+import { runClassicBotSession } from "./classic-bot-runner.mjs";
 
 test("Classic Bot base strategy rotates 1, 4, 7 after each pair of wins", () => {
   const rotation = new ClassicBotEntryRotation();
@@ -79,4 +80,32 @@ test("buy confirmation requires the exact contract and barrier", () => {
   assert.equal(validateClassicBotBuyConfirmation({signal,buy:{contract_id:12345,contract_type:"DIGITOVER",barrier:2},hasProposal:true}),false);
   assert.equal(validateClassicBotBuyConfirmation({signal,buy:{contract_id:12345,contract_type:"DIGITUNDER",barrier:8},hasProposal:false}),false);
   assert.equal(CLASSIC_BASE_CONTRACT.duration,2);
+});
+
+test("Classic Telegram runner rejects REAL accounts before opening Deriv or sending BUY", async () => {
+  let socketOpens = 0;
+  const replies = [];
+  const updates = [];
+  await runClassicBotSession({
+    chatId: 77,
+    sessionId: "classic-session-test",
+    deps: {
+      readPrefs: async () => ({ strategyId: "classic-bot", settings: { stake: 1, market: "1HZ25V" } }),
+      readAccount: async () => ({
+        account_id: "VRTC123456", account_type: "real", currency: "USD",
+        expires_at: new Date(Date.now() + 60000).toISOString(),
+        token_ciphertext: "ciphertext", token_iv: "iv"
+      }),
+      decrypt: () => "test-token-never-used",
+      openDerivSocket: async () => { socketOpens += 1; throw new Error("must not open"); },
+      updateState: async (_chatId, _sessionId, fields) => { updates.push(fields); return true; },
+      getState: async () => ({ sessionId: "classic-session-test", status: "running", stopRequested: false }),
+      reply: async (_chatId, message) => { replies.push(message); },
+      refreshPanel: async () => {},
+      markets: CLASSIC_MARKETS
+    }
+  });
+  assert.equal(socketOpens, 0);
+  assert.ok(updates.some(fields => fields.classic_status === "interrupted"));
+  assert.ok(replies.some(message => message.includes("DEMO-only")));
 });
