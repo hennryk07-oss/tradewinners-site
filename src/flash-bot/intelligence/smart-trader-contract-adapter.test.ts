@@ -98,7 +98,7 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
     expiredEngine.arm(signal);
     expect(expiredEngine.validateProposal({
       symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
-      requestedAt: 1_000, nowMs: 2_801,
+      requestedAt: 2_000, nowMs: 2_801,
     }).reason).toMatch(/1.8-second/);
   });
 
