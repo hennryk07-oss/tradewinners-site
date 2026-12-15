@@ -2,6 +2,7 @@ import type { TickSample } from '../engine';
 import { STRATEGY_REGISTRY, type StrategyId } from './strategy-registry';
 import { checkStrategyContractAvailability } from './strategy-market-availability';
 import { CentralTickDataStore, extractFinalDigit, type TickQuality } from '@/trading/central-tick-intelligence';
+import { sharedMarketFeed, type SharedMarketFeedClient, type SharedMarketFeedEvent } from '@/trading/shared-market-feed-client';
 
 export type StrategyMarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
 export type StrategyMarketSnapshot = {
@@ -87,13 +88,16 @@ export class StrategyMarketScanner {
     private active = false;
     private readonly loadHistory: boolean;
     private readonly historyCount: number;
+    private readonly sharedFeed: SharedMarketFeedClient | null;
+    private readonly unsubscribeSharedFeed = new Map<string, () => void>();
 
-    constructor(strategyId: StrategyId, symbols: string[], durationTicks = STRATEGY_REGISTRY[strategyId].defaultDurationTicks, options: { loadHistory?: boolean; historyCount?: number } = {}) {
+    constructor(strategyId: StrategyId, symbols: string[], durationTicks = STRATEGY_REGISTRY[strategyId].defaultDurationTicks, options: { loadHistory?: boolean; historyCount?: number; sharedFeed?: SharedMarketFeedClient | null } = {}) {
         if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Strategy duration must be a positive whole number of ticks.');
         this.strategyId = strategyId;
         this.durationTicks = durationTicks;
         this.loadHistory = options.loadHistory !== false;
         this.historyCount = Number.isInteger(options.historyCount) ? Math.max(60, Math.min(MAX_SAMPLES, Number(options.historyCount))) : HISTORY_COUNT;
+        this.sharedFeed = options.sharedFeed === undefined ? null : options.sharedFeed;
         this.symbols = [...new Set(symbols.map(symbol => symbol.trim()).filter(symbol => /^[A-Z0-9_]+$/.test(symbol)))].slice(0, 13);
         this.symbols.forEach(symbol => this.markets.set(symbol, {
             symbol, connection: 'OFFLINE', samples: [], latestQuote: null, latestEpoch: null, pipSize: null,
@@ -181,6 +185,12 @@ export class StrategyMarketScanner {
         for (const market of this.markets.values()) {
             if (market.connection !== 'VERIFYING' || market.subscriptionRequestedAt === null ||
                 now - market.subscriptionRequestedAt < DISCOVERY_TIMEOUT_MS) continue;
+            if (this.sharedFeed) {
+                market.connection = 'UNAVAILABLE';
+                market.reason = 'Shared Deriv tick stream did not deliver a fresh tick before the deadline. Market skipped; no order was sent.';
+                market.subscriptionRequestedAt = null;
+                continue;
+            }
             if (market.subscriptionAttempts < MAX_SCAN_REQUEST_ATTEMPTS &&
                 send({ ticks: market.symbol, subscribe: 1 })) {
                 market.subscriptionAttempts += 1;
@@ -219,6 +229,8 @@ export class StrategyMarketScanner {
         this.contractRequestStartedAt.clear();
         this.contractAttempts.clear();
         this.historyRequests.clear();
+        for (const unsubscribe of this.unsubscribeSharedFeed.values()) unsubscribe();
+        this.unsubscribeSharedFeed.clear();
         this.markets.forEach(market => {
             if (send && market.subscriptionId) send({ forget: market.subscriptionId });
             market.subscriptionId = undefined;
@@ -312,10 +324,11 @@ export class StrategyMarketScanner {
                 market.pipSize = decimalPlacesFromStep(actual.pip ?? actual.pip_size);
                 market.connection = 'VERIFYING';
                 this.requestContractAvailability(symbol, send, now);
-                if (this.strategyId === 'over2' || this.strategyId === 'rise-fall') {
-                    // Flash CALL/PUT price collection starts as soon as Deriv confirms
-                    // the underlying is active; it must not wait for contracts_for.
-                    // The direct Sniper path keeps its shorter bounded warm-up.
+                if (this.sharedFeed) {
+                    this.subscribeSharedFeed(symbol, market);
+                } else if (this.strategyId === 'over2' || this.strategyId === 'rise-fall') {
+                    // Compatibility mode for isolated scanner tests and callers that
+                    // have not yet migrated to the shared public market stream.
                     if (this.loadHistory) {
                         const historyId = ++this.requestSequence;
                         this.historyRequests.set(historyId, symbol);
@@ -362,22 +375,24 @@ export class StrategyMarketScanner {
             }
             if (this.strategyId !== 'over2' && this.strategyId !== 'rise-fall') {
                 if (market.connection === 'UNAVAILABLE') return this.snapshot();
-                const historyId = ++this.requestSequence;
-                this.historyRequests.set(historyId, contractSymbol);
-                market.historyStatus = 'PENDING';
-                market.historyRequestedAt = now;
-                if (!send({ ticks_history: contractSymbol, count: this.historyCount, end: 'latest', style: 'ticks', req_id: historyId })) {
-                    this.historyRequests.delete(historyId);
-                    market.historyStatus = 'FAILED';
-                    market.reason = 'Historical request could not be sent; live ticks can still build evidence.';
-                }
-                if (send({ ticks: contractSymbol, subscribe: 1 })) {
-                    market.connection = 'VERIFYING';
-                    market.subscriptionRequestedAt = now;
-                    market.subscriptionAttempts = 1;
-                } else {
-                    market.connection = 'UNAVAILABLE';
-                    market.reason = 'Could not subscribe to live market ticks.';
+                if (!this.sharedFeed) {
+                    const historyId = ++this.requestSequence;
+                    this.historyRequests.set(historyId, contractSymbol);
+                    market.historyStatus = 'PENDING';
+                    market.historyRequestedAt = now;
+                    if (!send({ ticks_history: contractSymbol, count: this.historyCount, end: 'latest', style: 'ticks', req_id: historyId })) {
+                        this.historyRequests.delete(historyId);
+                        market.historyStatus = 'FAILED';
+                        market.reason = 'Historical request could not be sent; live ticks can still build evidence.';
+                    }
+                    if (send({ ticks: contractSymbol, subscribe: 1 })) {
+                        market.connection = 'VERIFYING';
+                        market.subscriptionRequestedAt = now;
+                        market.subscriptionAttempts = 1;
+                    } else {
+                        market.connection = 'UNAVAILABLE';
+                        market.reason = 'Could not subscribe to live market ticks.';
+                    }
                 }
             }
             return this.snapshot();
@@ -435,6 +450,76 @@ export class StrategyMarketScanner {
             return this.snapshot();
         }
         return null;
+    }
+
+    private subscribeSharedFeed(symbol: string, market: MarketState): void {
+        if (!this.sharedFeed || this.unsubscribeSharedFeed.has(symbol)) return;
+        market.historyStatus = this.loadHistory ? 'PENDING' : 'NOT_REQUESTED';
+        market.subscriptionRequestedAt = Date.now();
+        try {
+            const unsubscribe = this.sharedFeed.subscribe(symbol, event => this.handleSharedFeedEvent(event));
+            this.unsubscribeSharedFeed.set(symbol, unsubscribe);
+        } catch (error) {
+            market.connection = 'UNAVAILABLE';
+            market.historyStatus = 'FAILED';
+            market.subscriptionRequestedAt = null;
+            market.reason = error instanceof Error ? error.message : 'Could not subscribe to the shared Deriv tick stream.';
+        }
+    }
+
+    private handleSharedFeedEvent(event: SharedMarketFeedEvent): void {
+        if (!this.active) return;
+        const market = this.markets.get(event.symbol);
+        if (!market) return;
+        if (event.type === 'status') {
+            if (event.status === 'error' || event.status === 'stopped') {
+                market.connection = 'UNAVAILABLE';
+                market.reason = event.reason || 'Shared Deriv market feed stopped. Market skipped; no order was sent.';
+                market.subscriptionRequestedAt = null;
+            } else if (event.status === 'reconnecting' || event.status === 'connecting') {
+                if (market.connection !== 'UNAVAILABLE') market.connection = 'VERIFYING';
+                market.reason = event.reason || 'Waiting for the shared Deriv tick stream.';
+            }
+            return;
+        }
+        if (event.type === 'history') {
+            const historical = event.ticks.map(tick => ({
+                quote: tick.quote, epoch: tick.epoch, digit: tick.digit,
+            }));
+            if (this.loadHistory && historical.length) {
+                this.ingest(market, historical);
+                market.historyStatus = 'LOADED';
+            } else if (this.loadHistory) {
+                market.historyStatus = 'FAILED';
+            }
+            const latest = event.ticks[event.ticks.length - 1];
+            if (latest) market.pipSize = latest.pip_size;
+            // Historical warm-up is evidence only. It must never set the live
+            // cursor or qualify a market for a fresh entry; wait for a live tick.
+            if (event.status === 'error') {
+                market.connection = 'UNAVAILABLE';
+                market.reason = 'Shared Deriv market stream reported an error.';
+            }
+            return;
+        }
+        const tick = event.tick;
+        const tickAgeSeconds = Math.floor(Date.now() / 1000) - tick.epoch;
+        if (tickAgeSeconds < -1 || tickAgeSeconds > 5) {
+            market.connection = 'VERIFYING';
+            market.reason = 'Shared market tick is stale or from the future. Waiting for a fresh tick; no signal will be evaluated.';
+            return;
+        }
+        const digit = extractLastDecimalDigit(tick.quote, tick.pip_size);
+        if (digit === null || digit !== tick.digit) return;
+        const quality = this.ingest(market, [{ quote: tick.quote, epoch: tick.epoch, digit }], 'live');
+        if (!quality.accepted) return;
+        market.latestQuote = tick.quote;
+        market.latestEpoch = tick.epoch;
+        market.pipSize = tick.pip_size;
+        market.subscriptionRequestedAt = null;
+        market.subscriptionAttempts = 0;
+        market.connection = 'SUBSCRIBED';
+        market.reason = null;
     }
 
     getSamples(symbol: string): TickSample[] {

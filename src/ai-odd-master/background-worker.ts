@@ -21,17 +21,22 @@ type Storage = {
   setAlarm(time: number): Promise<void>;
   deleteAlarm(): Promise<void>;
 };
-type State = { storage: Storage };
+type PublicTick = { quote: number; epoch: number; pip_size: number; digit: number; sequence: number };
+type PublicTickSnapshot = { symbol: string; status: 'connecting'|'live'|'reconnecting'|'error'; ticks: PublicTick[]; updated_at: string; reconnect_attempts: number; sequence: number; error?: string };
+type State = { storage: Storage; acceptWebSocket(socket: Socket, tags?: string[]): void; getWebSockets(tag?: string): Socket[] };
 type D1Statement = { bind(...values: unknown[]): D1Statement; run(): Promise<unknown> };
 type D1Database = { prepare(sql: string): D1Statement };
 type Env = { PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database };
 type Socket = WebSocket;
+declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket };
 
 const SYMBOLS = new Set(['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V']);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const MAX_TICKS = 600;
 const RECONNECT_MS = 5_000;
 const HEARTBEAT_MS = 60_000;
+const MAX_PUBLIC_RECONNECT_ATTEMPTS = 8;
+const PUBLIC_TICK_HEARTBEAT_MS = 10_000;
 const ENGINE_BATCH_SIZE = 25;
 
 /**
@@ -40,6 +45,7 @@ const ENGINE_BATCH_SIZE = 25;
  * This object has no proposal, buy, sell, or execution code.
  */
 export class OddMasterBackgroundWorker {
+  private readonly state: State;
   private readonly storage: Storage;
   private readonly env: Env;
   private socket: Socket | null = null;
@@ -49,6 +55,7 @@ export class OddMasterBackgroundWorker {
   private readonly tickData = new CentralTickDataStore(MAX_TICKS);
 
   constructor(state: State, env: Env) {
+    this.state = state;
     this.storage = state.storage;
     this.env = env;
   }
@@ -60,13 +67,31 @@ export class OddMasterBackgroundWorker {
       if (request.method !== 'GET') return json({ error: 'Method not allowed.' }, 405);
       const symbol = url.searchParams.get('symbol') || '';
       if (!SYMBOLS.has(symbol)) return json({ error: 'Unsupported Deriv market.' }, 400);
-      let snapshot = await this.storage.get<{ symbol: string; status: 'connecting'|'live'|'reconnecting'; ticks: Array<{quote:number;epoch:number;pip_size:number;digit:number}>; updated_at:string; reconnect_attempts:number }>('sarah-public-ticks');
-      if (url.searchParams.get('action') === 'start' && (!snapshot || this.publicTickSocket?.readyState !== WebSocket.OPEN)) {
-        snapshot = snapshot || { symbol, status: 'connecting', ticks: [], updated_at: new Date().toISOString(), reconnect_attempts: 0 };
-        snapshot.status = 'connecting'; await this.storage.put('sarah-public-ticks', snapshot);
+      let snapshot = await this.storage.get<PublicTickSnapshot>('sarah-public-ticks');
+      const isWebSocket = request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
+      if (isWebSocket) {
+        snapshot = snapshot || { symbol, status: 'connecting', ticks: [], updated_at: new Date().toISOString(), reconnect_attempts: 0, sequence: 0 };
+        const pair = new WebSocketPair();
+        const client = pair[0];
+        const server = pair[1];
+        this.state.acceptWebSocket(server, ['public-ticks:' + symbol]);
+        try { server.send(JSON.stringify({ type: 'snapshot', ...snapshot, execution_authority: 'none', orders_submitted: false })); } catch { /* The socket may close before the initial snapshot is sent. */ }
+        if (snapshot.status !== 'live' || this.publicTickSocket?.readyState !== WebSocket.OPEN) {
+          snapshot.status = 'connecting';
+          await this.storage.put('sarah-public-ticks', snapshot);
+          await this.connectPublicTicks(snapshot);
+        }
+        return new Response(null, { status: 101, webSocket: client } as ResponseInit & { webSocket: WebSocket });
+      }
+      if (url.searchParams.get('action') === 'start' && (!snapshot || snapshot.status === 'error' || this.publicTickSocket?.readyState !== WebSocket.OPEN)) {
+        snapshot = snapshot || { symbol, status: 'connecting', ticks: [], updated_at: new Date().toISOString(), reconnect_attempts: 0, sequence: 0 };
+        snapshot.status = 'connecting';
+        snapshot.reconnect_attempts = 0;
+        snapshot.error = undefined;
+        await this.storage.put('sarah-public-ticks', snapshot);
         await this.connectPublicTicks(snapshot);
       }
-      if (!snapshot) snapshot = { symbol, status: 'connecting', ticks: [], updated_at: new Date().toISOString(), reconnect_attempts: 0 };
+      if (!snapshot) snapshot = { symbol, status: 'connecting', ticks: [], updated_at: new Date().toISOString(), reconnect_attempts: 0, sequence: 0 };
       return json({ ...snapshot, latest_tick: snapshot.ticks[snapshot.ticks.length - 1] || null, execution_authority: 'none', orders_submitted: false });
     }
     const action = url.pathname.replace(/^\//, '') || 'status';
@@ -124,10 +149,22 @@ export class OddMasterBackgroundWorker {
   }
 
   async alarm(): Promise<void> {
-    const publicTicks = await this.storage.get<{ symbol: string; status: 'connecting'|'live'|'reconnecting'; ticks: Array<{quote:number;epoch:number;pip_size:number;digit:number}>; updated_at:string; reconnect_attempts:number }>('sarah-public-ticks');
+    const publicTicks = await this.storage.get<PublicTickSnapshot>('sarah-public-ticks');
     if (publicTicks) {
-      if (this.publicTickSocket?.readyState === WebSocket.OPEN) { await this.storage.setAlarm(Date.now() + HEARTBEAT_MS); return; }
+      const latestPublicTick = publicTicks.ticks[publicTicks.ticks.length - 1];
+      const tickAgeSeconds = latestPublicTick ? Math.floor(Date.now() / 1000) - latestPublicTick.epoch : Number.POSITIVE_INFINITY;
+      if (this.publicTickSocket?.readyState === WebSocket.OPEN && publicTicks.status === 'live' && tickAgeSeconds >= 0 && tickAgeSeconds <= 10) {
+        await this.storage.setAlarm(Date.now() + PUBLIC_TICK_HEARTBEAT_MS); return;
+      }
+      if (publicTicks.reconnect_attempts >= MAX_PUBLIC_RECONNECT_ATTEMPTS) {
+        if (this.publicTickSocket) { try { this.publicTickSocket.close(1011, 'Reconnect budget exhausted'); } catch { /* Ignore a closed socket. */ } this.publicTickSocket = null; }
+        publicTicks.status = 'error'; publicTicks.error = 'Public Deriv tick feed stopped after bounded reconnect attempts.'; publicTicks.updated_at = new Date().toISOString();
+        await this.storage.put('sarah-public-ticks', publicTicks);
+        this.broadcastPublicTicks(publicTicks.symbol, { type: 'status', symbol: publicTicks.symbol, status: 'error', reason: publicTicks.error });
+        return;
+      }
       publicTicks.status = 'reconnecting'; publicTicks.reconnect_attempts++; publicTicks.updated_at = new Date().toISOString();
+      if (this.publicTickSocket) { try { this.publicTickSocket.close(1011, 'Reconnect attempt timed out'); } catch { /* Ignore a closed socket. */ } this.publicTickSocket = null; }
       await this.storage.put('sarah-public-ticks', publicTicks); await this.connectPublicTicks(publicTicks); return;
     }
     const current = await this.readState();
@@ -144,45 +181,88 @@ export class OddMasterBackgroundWorker {
     await this.connect(current);
   }
 
-  private async connectPublicTicks(snapshot: { symbol: string; status: 'connecting'|'live'|'reconnecting'; ticks: Array<{quote:number;epoch:number;pip_size:number;digit:number}>; updated_at:string; reconnect_attempts:number }): Promise<void> {
+  private async connectPublicTicks(snapshot: PublicTickSnapshot): Promise<void> {
     try {
       const socket = new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=351cxvdGd2hNjSeFppaO4');
       this.publicTickSocket = socket;
+      void this.storage.setAlarm(Date.now() + 10_000);
       socket.addEventListener('open', () => {
         if (this.publicTickSocket !== socket) return;
-        snapshot.status = 'live'; snapshot.updated_at = new Date().toISOString();
-        void this.storage.put('sarah-public-ticks', snapshot); void this.storage.setAlarm(Date.now() + HEARTBEAT_MS);
+        snapshot.status = 'connecting'; snapshot.error = undefined; snapshot.updated_at = new Date().toISOString();
+        void this.storage.put('sarah-public-ticks', snapshot);
+        this.broadcastPublicTicks(snapshot.symbol, { type: 'status', symbol: snapshot.symbol, status: 'connecting' });
+        void this.storage.setAlarm(Date.now() + PUBLIC_TICK_HEARTBEAT_MS);
         socket.send(JSON.stringify({ ticks_history: snapshot.symbol, count: 300, end: 'latest', style: 'ticks', subscribe: 1, req_id: 7401 }));
       });
       socket.addEventListener('message', event => {
         if (this.publicTickSocket !== socket || typeof event.data !== 'string') return;
         let data: Record<string, any>; try { data = JSON.parse(event.data) as Record<string, any>; } catch { return; }
-        if (data.error) { snapshot.status = 'reconnecting'; snapshot.updated_at = new Date().toISOString(); void this.storage.put('sarah-public-ticks', snapshot); void this.storage.setAlarm(Date.now() + RECONNECT_MS); return; }
+        if (data.error) {
+          snapshot.status = 'reconnecting'; snapshot.error = String(data.error.message || 'Deriv rejected the public tick subscription.');
+          snapshot.updated_at = new Date().toISOString(); void this.storage.put('sarah-public-ticks', snapshot);
+          this.broadcastPublicTicks(snapshot.symbol, { type: 'status', symbol: snapshot.symbol, status: 'reconnecting', reason: snapshot.error });
+          try { socket.close(1011, 'Deriv public feed error'); } catch { /* Close handler schedules bounded reconnect. */ }
+          return;
+        }
         if (data.history && Array.isArray(data.history.prices)) {
           const precision = Number(data.pip_size); if (!Number.isInteger(precision) || precision < 0 || precision > 8) return;
+          let sequence = 0;
           snapshot.ticks = data.history.prices.map((raw: unknown, index: number) => {
             const quote = Number(raw), epoch = Number(data.history.times?.[index]), digit = extractFinalDigit(quote, precision);
-            return digit === null || !Number.isSafeInteger(epoch) ? null : { quote, epoch, pip_size: precision, digit };
-          }).filter((tick: {quote:number;epoch:number;pip_size:number;digit:number}|null): tick is {quote:number;epoch:number;pip_size:number;digit:number} => tick !== null).slice(-300);
-          snapshot.status = 'live'; snapshot.updated_at = new Date().toISOString(); void this.storage.put('sarah-public-ticks', snapshot); return;
+            if (digit === null || !Number.isSafeInteger(epoch) || epoch < 0) return null;
+            sequence += 1;
+            return { quote, epoch, pip_size: precision, digit, sequence };
+          }).filter((tick: PublicTick|null): tick is PublicTick => tick !== null).slice(-300);
+          snapshot.sequence = snapshot.ticks[snapshot.ticks.length - 1]?.sequence ?? 0;
+          snapshot.status = 'live'; snapshot.error = undefined; snapshot.updated_at = new Date().toISOString();
+          void this.storage.put('sarah-public-ticks', snapshot);
+          this.broadcastPublicTicks(snapshot.symbol, { type: 'history', symbol: snapshot.symbol, ticks: snapshot.ticks, status: snapshot.status, sequence: snapshot.sequence });
+          return;
         }
         const tick = data.tick; if (!tick || tick.symbol !== snapshot.symbol) return;
-        const quote = Number(tick.quote), epoch = Number(tick.epoch), precision = Number(tick.pip_size), digit = extractFinalDigit(quote, precision);
+        const quote = Number(tick.quote), epoch = Number(tick.epoch), lastKnownPrecision = snapshot.ticks[snapshot.ticks.length - 1]?.pip_size, precision = Number(tick.pip_size ?? data.pip_size ?? lastKnownPrecision), digit = extractFinalDigit(quote, precision);
         if (digit === null || !Number.isSafeInteger(epoch) || epoch < 0) return;
-        const last = snapshot.ticks[snapshot.ticks.length - 1]; if (last && epoch <= last.epoch) return;
-        snapshot.ticks = [...snapshot.ticks, { quote, epoch, pip_size: precision, digit }].slice(-300);
-        snapshot.status = 'live'; snapshot.updated_at = new Date().toISOString(); void this.storage.put('sarah-public-ticks', snapshot);
+        const last = snapshot.ticks[snapshot.ticks.length - 1];
+        if (last && (epoch < last.epoch || (epoch === last.epoch && quote === last.quote))) return;
+        const sequence = (snapshot.sequence || 0) + 1;
+        const accepted = { quote, epoch, pip_size: precision, digit, sequence };
+        snapshot.ticks = [...snapshot.ticks, accepted].slice(-300);
+        snapshot.sequence = sequence; snapshot.status = 'live'; snapshot.error = undefined; snapshot.reconnect_attempts = 0; snapshot.updated_at = new Date().toISOString();
+        void this.storage.put('sarah-public-ticks', snapshot);
+        this.broadcastPublicTicks(snapshot.symbol, { type: 'tick', symbol: snapshot.symbol, tick: accepted, status: snapshot.status, sequence });
       });
       const reconnect = () => {
         if (this.publicTickSocket !== socket) return;
-        this.publicTickSocket = null; snapshot.status = 'reconnecting'; snapshot.reconnect_attempts++;
-        snapshot.updated_at = new Date().toISOString(); void this.storage.put('sarah-public-ticks', snapshot); void this.storage.setAlarm(Date.now() + RECONNECT_MS);
+        this.publicTickSocket = null; snapshot.status = 'reconnecting'; snapshot.updated_at = new Date().toISOString();
+        void this.storage.put('sarah-public-ticks', snapshot);
+        this.broadcastPublicTicks(snapshot.symbol, { type: 'status', symbol: snapshot.symbol, status: 'reconnecting', reason: 'Deriv public tick stream disconnected; bounded reconnect is scheduled.' });
+        void this.storage.setAlarm(Date.now() + RECONNECT_MS);
       };
       socket.addEventListener('close', reconnect); socket.addEventListener('error', reconnect);
     } catch {
-      snapshot.status = 'reconnecting'; snapshot.reconnect_attempts++; snapshot.updated_at = new Date().toISOString();
-      await this.storage.put('sarah-public-ticks', snapshot); await this.storage.setAlarm(Date.now() + RECONNECT_MS);
+      snapshot.status = 'reconnecting'; snapshot.updated_at = new Date().toISOString();
+      await this.storage.put('sarah-public-ticks', snapshot);
+      this.broadcastPublicTicks(snapshot.symbol, { type: 'status', symbol: snapshot.symbol, status: 'reconnecting', reason: 'Could not open the Deriv public tick stream.' });
+      await this.storage.setAlarm(Date.now() + RECONNECT_MS);
     }
+  }
+
+  private broadcastPublicTicks(symbol: string, message: Record<string, unknown>): void {
+    for (const socket of this.state.getWebSockets('public-ticks:' + symbol)) {
+      try { socket.send(JSON.stringify(message)); } catch { try { socket.close(1011, 'Tick broadcast failed'); } catch { /* Ignore closed clients. */ } }
+    }
+  }
+
+  webSocketMessage(socket: Socket, message: string | ArrayBuffer): void {
+    if (message === 'ping') { try { socket.send('pong'); } catch { /* Ignore closed clients. */ } }
+  }
+
+  webSocketClose(socket: Socket, code: number, reason: string): void {
+    try { socket.close(code, reason); } catch { /* Socket is already closed. */ }
+  }
+
+  webSocketError(socket: Socket): void {
+    try { socket.close(1011, 'Market feed client error'); } catch { /* Socket is already closed. */ }
   }
 
   private async connect(state: EngineState): Promise<void> {

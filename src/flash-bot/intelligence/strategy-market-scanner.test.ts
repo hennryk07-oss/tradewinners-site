@@ -1,5 +1,6 @@
 import { extractLastDecimalDigit, StrategyMarketScanner } from './strategy-market-scanner';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
+import type { SharedMarketFeedClient, SharedMarketFeedEvent } from '@/trading/shared-market-feed-client';
 
 describe('Deriv quote-precision digit extraction', () => {
     it('reads the displayed final decimal digit without losing trailing zeroes', () => {
@@ -240,5 +241,79 @@ describe('SEVEN 7 digit-combination market availability', () => {
         tick(99, 100.19);
         expect(scanner.getSamples('R_10').map(item => item.epoch)).toEqual([100]);
         expect(scanner.getDataDiagnostics('R_10')).toMatchObject({ sampleCount: 1, duplicateCount: 1, outOfOrderCount: 1 });
+    });
+});
+
+
+describe('shared central market feed integration', () => {
+    it('uses one injected shared stream for history and fresh live ticks without opening another tick subscription', () => {
+        const listeners = new Map<string, (event: SharedMarketFeedEvent) => void>();
+        const unsubscribe = jest.fn();
+        const sharedFeed = {
+            subscribe: jest.fn((symbol: string, listener: (event: SharedMarketFeedEvent) => void) => {
+                listeners.set(symbol, listener);
+                return unsubscribe;
+            }),
+        } as unknown as SharedMarketFeedClient;
+        const scanner = new StrategyMarketScanner('over2', ['R_10'], 2, { sharedFeed, loadHistory: true });
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({
+            msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip: 0.01 }],
+        }, send);
+
+        expect(sharedFeed.subscribe).toHaveBeenCalledTimes(1);
+        expect(sent.some(item => item.ticks === 'R_10')).toBe(false);
+        expect(sent.some(item => item.ticks_history === 'R_10')).toBe(false);
+
+        listeners.get('R_10')?.({
+            type: 'history', symbol: 'R_10', status: 'live',
+            ticks: [
+                { quote: 100.01, epoch: 100, pip_size: 2, digit: 1, sequence: 1 },
+                { quote: 100.02, epoch: 101, pip_size: 2, digit: 2, sequence: 2 },
+            ],
+        });
+        expect(scanner.snapshot()[0].sampleCount).toBe(2);
+        expect(scanner.snapshot()[0].latestEpoch).toBeNull();
+
+        const now = Math.floor(Date.now() / 1000);
+        listeners.get('R_10')?.({
+            type: 'tick', symbol: 'R_10', status: 'live',
+            tick: { quote: 100.03, epoch: now, pip_size: 2, digit: 3, sequence: 3 },
+        });
+        expect(scanner.snapshot()[0]).toMatchObject({
+            connection: 'SUBSCRIBED', latestQuote: 100.03, latestEpoch: now, sampleCount: 3,
+        });
+
+        scanner.stop(send);
+        expect(unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not let a stale shared tick update the live market cursor', () => {
+        const listeners = new Map<string, (event: SharedMarketFeedEvent) => void>();
+        const sharedFeed = {
+            subscribe: (symbol: string, listener: (event: SharedMarketFeedEvent) => void) => {
+                listeners.set(symbol, listener);
+                return () => undefined;
+            },
+        } as unknown as SharedMarketFeedClient;
+        const scanner = new StrategyMarketScanner('over2', ['R_10'], 2, { sharedFeed, loadHistory: false });
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({
+            msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip: 0.01 }],
+        }, send);
+        listeners.get('R_10')?.({
+            type: 'tick', symbol: 'R_10', status: 'live',
+            tick: { quote: 100.03, epoch: Math.floor(Date.now() / 1000) - 60, pip_size: 2, digit: 3, sequence: 1 },
+        });
+        expect(scanner.snapshot()[0].latestQuote).toBeNull();
+        expect(scanner.snapshot()[0].connection).toBe('VERIFYING');
     });
 });

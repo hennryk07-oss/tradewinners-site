@@ -1,5 +1,6 @@
 import type { TickSample } from '../engine';
 import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
+import { type SharedMarketFeedClient, type SharedMarketFeedEvent } from '@/trading/shared-market-feed-client';
 // Live entry eligibility requires the fixed contract, conditioned evidence and a fresh trigger tick.
 import { analyzeRegime, evaluateDurationOutOfSample, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
@@ -108,12 +109,16 @@ export class VolatilityMarketScanner {
   private queuedAnalysis = new Set<string>();
   private analysisQueueTimer: ReturnType<typeof setTimeout> | null = null;
   private marketCooldowns = new Map<string, number>();
+  private readonly sharedFeed: SharedMarketFeedClient | null;
+  private readonly unsubscribeSharedFeed = new Map<string, () => void>();
 
   constructor(
     registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
     barrier = 3,
     private readonly requiredDuration: 1 | 2 | 3 = 3,
+    options: { sharedFeed?: SharedMarketFeedClient | null } = {},
   ) {
+    this.sharedFeed = options.sharedFeed ?? null;
     if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit Over barrier must be an integer from 0 to 9.');
     this.registry = normalizeMarketRegistry(registry);
     this.resetMarkets();
@@ -169,12 +174,14 @@ export class VolatilityMarketScanner {
     this.contractsTimers.clear();
     this.contractsRequests.clear();
     this.historyRequests.clear();
+    for (const unsubscribe of this.unsubscribeSharedFeed.values()) unsubscribe();
+    this.unsubscribeSharedFeed.clear();
     this.activeSymbolsRequestId = null;
     if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
     this.activeSymbolsTimer = null;
     if (send) {
       // Also clears subscriptions whose first tick has not yet supplied an ID.
-      send({ forget_all: 'ticks' });
+      if (!this.sharedFeed) send({ forget_all: 'ticks' });
       this.markets.forEach(market => {
         if (market.subscriptionId) send({ forget: market.subscriptionId });
       });
@@ -205,6 +212,23 @@ export class VolatilityMarketScanner {
   /** Start data collection for every active index; contract checks only gate trading. */
   private startMarketFeed(market: MarketState, send: Send): void {
     const symbol = market.definition.symbol;
+    if (this.sharedFeed) {
+      if (this.unsubscribeSharedFeed.has(symbol)) return;
+      market.historyStatus = 'PENDING';
+      market.historyError = null;
+      market.historyRequestedAt = Date.now();
+      market.tickSubscribeRequested = true;
+      try {
+        const unsubscribe = this.sharedFeed.subscribe(symbol, event => this.handleSharedFeedEvent(event));
+        this.unsubscribeSharedFeed.set(symbol, unsubscribe);
+      } catch (error) {
+        market.connection = 'UNAVAILABLE';
+        market.historyStatus = 'FAILED';
+        market.historyRequestedAt = null;
+        market.historyError = error instanceof Error ? error.message : 'Could not subscribe to the shared Deriv market feed.';
+      }
+      return;
+    }
     if (market.historyStatus === 'NOT_REQUESTED') {
       const historyReqId = ++this.requestSequence;
       this.historyRequests.set(historyReqId, symbol);
@@ -245,6 +269,54 @@ export class VolatilityMarketScanner {
     market.latestEpoch = latest.epoch;
     this.scheduleAnalysis(symbol);
     return true;
+  }
+
+  private handleSharedFeedEvent(event: SharedMarketFeedEvent): void {
+    if (!this.active) return;
+    const market = this.markets.get(event.symbol);
+    if (!market) return;
+    if (event.type === 'status') {
+      if (event.status === 'error' || event.status === 'stopped') {
+        market.connection = 'UNAVAILABLE';
+        market.historyStatus = market.historyStatus === 'PENDING' ? 'FAILED' : market.historyStatus;
+        market.historyError = event.reason || 'Shared Deriv feed stopped. Market is skipped.';
+      } else if (event.status === 'connecting' || event.status === 'reconnecting') {
+        if (market.connection !== 'UNAVAILABLE') market.connection = 'VERIFYING';
+      }
+      return;
+    }
+    if (event.type === 'history') {
+      const historical = event.ticks.map(tick => ({
+        quote: tick.quote, epoch: tick.epoch, digit: tick.digit,
+      }));
+      const latest = event.ticks[event.ticks.length - 1];
+      if (latest) market.pipSize = latest.pip_size;
+      market.historicalCount = historical.length;
+      market.historyStatus = historical.length ? 'LOADED' : 'FAILED';
+      market.historyRequestedAt = null;
+      market.historyError = historical.length ? null : 'Shared Deriv feed did not provide a historical warm-up window.';
+      if (historical.length) this.ingestSamples(market, historical, 'history');
+      // History is used for analysis only. It cannot populate lastLiveTickKey.
+      this.updateListener?.(this.buildUpdate());
+      return;
+    }
+    const tick = event.tick;
+    const ageMs = Date.now() - tick.epoch * 1000;
+    if (ageMs < -1000 || ageMs > 2000) {
+      market.connection = 'VERIFYING';
+      market.historyError = 'Shared tick is stale or from the future; waiting for a fresh live tick.';
+      return;
+    }
+    const digits = tick.quote.toFixed(tick.pip_size).replace(/\D/g, '');
+    const digit = digits.length ? Number(digits[digits.length - 1]) : -1;
+    if (!Number.isInteger(digit) || digit < 0 || digit > 9 || digit !== tick.digit) return;
+    market.pipSize = tick.pip_size;
+    market.connection = 'SUBSCRIBED';
+    if (!this.ingestSamples(market, [{ quote: tick.quote, epoch: tick.epoch, digit }], 'live')) return;
+    market.lastLiveTickKey = `${tick.epoch}:${tick.quote}`;
+    market.lastLiveTickAt = Date.now();
+    market.historyError = null;
+    this.updateListener?.(this.buildUpdate());
   }
 
   /** Bounded, coalescing background queue: one pending analysis task per market. */

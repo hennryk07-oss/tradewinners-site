@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
+import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import './diamond-even-dashboard.scss';
 import './bot-result-fade.scss';
 import TargetProfitCelebration from './target-profit-celebration';
@@ -92,7 +93,7 @@ export default function DiamondEvenDashboard() {
       ws.onopen = () => {
         if (socketRef.current !== ws) return;
         reconnectAttemptsRef.current = 0;
-        const session = new StrategyBotSession('differs9', ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', true);
+        const session = new StrategyBotSession('differs9', ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', true, { sharedFeed: sharedMarketFeed });
         sessionRef.current = session;
         session.selectMarket(selectedSymbolRef.current);
         session.setConnected(true);

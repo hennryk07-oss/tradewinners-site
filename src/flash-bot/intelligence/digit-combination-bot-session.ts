@@ -1,6 +1,7 @@
 import type { TickSample } from '../engine';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
+import type { SharedMarketFeedClient } from '@/trading/shared-market-feed-client';
 import { buildDigitComboProposalRequests, evaluateDigitComboStrategy, DIGIT_COMBO_LEGS, type DigitComboProposal, type DigitComboStrategyId, type DigitComboContractType, type DigitComboCandidate } from './digit-combination-engine';
 import { CapitalEfficiencyGuardian } from './execution-controller';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
@@ -70,7 +71,7 @@ export class DigitComboBotSession {
     private hybridMode: 'over1' | 'under7' = 'over1';
     private riskDay = '';
 
-    constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string, allowPurchases = false, connectedAccountType: 'demo' | 'real' = 'demo') {
+    constructor(strategyId: DigitComboStrategyId, socket: WebSocket, onUpdate: (snapshot: StrategyBotSnapshot) => void, accountId: string, allowPurchases = false, connectedAccountType: 'demo' | 'real' = 'demo', options: { sharedFeed?: SharedMarketFeedClient | null } = {}) {
         this.strategyId = strategyId;
         this.accountId = accountId;
         this.connectedAccountType = connectedAccountType;
@@ -83,7 +84,7 @@ export class DigitComboBotSession {
             return true;
         };
         const symbols = DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
-        this.scanner = new StrategyMarketScanner(strategyId, symbols, strategyId === 'over2-under7' ? 2 : 1);
+        this.scanner = new StrategyMarketScanner(strategyId, symbols, strategyId === 'over2-under7' ? 2 : 1, { sharedFeed: options.sharedFeed ?? null });
         this.restoreRisk();
     }
 
