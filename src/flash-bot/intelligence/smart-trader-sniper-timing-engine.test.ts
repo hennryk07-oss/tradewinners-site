@@ -15,6 +15,22 @@ describe('Smart Trader Sniper Timing Engine', () => {
     for (const digit of [0, 1, 2]) expect(new SmartTraderSniperTimingEngine().arm({ ...signal, digit })).toBe(false);
   });
 
+  test('a captured candidate remains available after the timing engine clears its active signal', () => {
+    const engine = new SmartTraderSniperTimingEngine();
+    expect(engine.arm(signal)).toBe(true);
+    const frozenCandidate = engine.snapshot();
+    engine.clear();
+
+    expect(engine.snapshot()).toBeNull();
+    expect(frozenCandidate).toMatchObject({
+      symbol: 'R_100',
+      digit: 7,
+      epoch: 1000,
+      contractType: 'DIGITOVER',
+      barrier: 3,
+    });
+  });
+
   test('accepts a matching fresh signal and fast proposal', () => {
     const engine = new SmartTraderSniperTimingEngine();
     engine.arm(signal);
