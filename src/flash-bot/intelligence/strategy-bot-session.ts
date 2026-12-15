@@ -119,8 +119,7 @@ const MINIMUM_SAMPLES = 100;
 const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 500;
 const EXECUTION_PULSE_MS = 250;
-const DIAMOND_MAX_SCAN_MS = 45_000;
-const MAX_UNQUALIFIED_SCAN_MS = 180_000;
+const MAX_UNQUALIFIED_SCAN_MS = 60_000;
 // Diamond uses its fresh live cursor as the signal; it must not wait for the
 // generic 100-tick historical warm-up before requesting executable quotes.
 const DIAMOND_MINIMUM_SAMPLES = 1;
@@ -198,8 +197,6 @@ export class StrategyBotSession {
     /** Prevent repeated quote requests against the same live Flash CALL/PUT tick. */
     private lastRiseFallSignalKey: string | null = null;
     private nextEntryAllowedAt = 0;
-    /** Elapsed active scan time; pulse-counted so fake clocks and wall-clock changes cannot stall checkpoints. */
-    private diamondScanElapsedMs = 0;
     private unqualifiedScanElapsedMs = 0;
     private riskDayKey = new Date().toISOString().slice(0, 10);
     private dailyResults: number[] = [];
@@ -328,7 +325,6 @@ export class StrategyBotSession {
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
         this.lastProposalAt = 0;
         this.selectedMarket = this.preferredMarket;
-        this.diamondScanElapsedMs = 0;
         this.unqualifiedScanElapsedMs = 0;
         this.active = true;
         this.phase = 'SCANNING';
@@ -567,32 +563,21 @@ export class StrategyBotSession {
                 this.publish();
                 return;
             }
-            if (this.phase === 'SCANNING') {
+            // Count the entire search cycle, including proposal waits. Only an accepted
+            // trade pauses the scan clock; transient phase changes cannot reset the deadline.
+            if (this.phase === 'BUYING' || this.phase === 'OPEN_CONTRACT') {
+                this.unqualifiedScanElapsedMs = 0;
+            } else {
                 this.unqualifiedScanElapsedMs += EXECUTION_PULSE_MS;
                 if (this.unqualifiedScanElapsedMs >= MAX_UNQUALIFIED_SCAN_MS) {
                     this.active = false;
                     this.scanner.stop(this.send);
                     this.stopExecutionClock();
                     this.phase = this.activeContract || this.pairedContracts.size ? 'OPEN_CONTRACT' : 'STOPPED';
-                    this.lastReason = 'No qualified, executable signal appeared within the 3-minute scan window. Bot paused safely; no trade was forced. Review the market or restart to begin a fresh bounded scan.';
+                    this.lastReason = 'No qualified, executable signal appeared within the 60-second scan window. Bot paused safely; no trade was forced. Review the market or restart to begin a fresh bounded scan.';
                     this.publish();
                     return;
                 }
-            } else {
-                this.unqualifiedScanElapsedMs = 0;
-            }
-            // Proposal requests are triggered by newly accepted live ticks in handleMessage().
-            // Do not poll the same scanner snapshot on every 250ms pulse: that can overwrite
-            // the 45-second checkpoint with repetitive discovery text and cannot create a
-            // fresh signal. The timer is reserved for elapsed-time checkpoints only.
-            if (this.sniperParity && (this.diamondScanElapsedMs += EXECUTION_PULSE_MS) >= DIAMOND_MAX_SCAN_MS &&
-                this.phase !== 'BUYING' && this.phase !== 'OPEN_CONTRACT') {
-                // A scan window is a diagnostic checkpoint, not a session stop.
-                // Keep the live feed subscribed and continue waiting for a fresh,
-                // quote-aligned opportunity; never force a purchase to end a scan.
-                this.diamondScanElapsedMs = 0;
-                this.lastReason = 'Diamond completed a 45-second observation window without a qualified entry. Live scanning continues automatically; no trade was forced.';
-                this.publish();
             }
         }, EXECUTION_PULSE_MS);
     }
@@ -1102,7 +1087,6 @@ export class StrategyBotSession {
         if (this.sniperParity) {
             this.nextEntryAllowedAt = Date.now() + (pnl < 0 ? 30_000 : pnl > 0 ? 2_000 : 10_000);
             this.persistCooldown();
-            this.diamondScanElapsedMs = 0;
         }
         this.rollRiskDay();
         this.risk.settled(pnl);
