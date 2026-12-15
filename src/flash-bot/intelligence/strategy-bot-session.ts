@@ -639,6 +639,7 @@ export class StrategyBotSession {
             const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
             if (!checked) this.lastReason = 'Discovering active Deriv volatility markets and checking this strategy’s contract types.';
+            else if (flashDynamicDigitEntry && bestSamples < 60) this.lastReason = `Flash AI background digit engine is collecting a bounded sample (${bestSamples}/60 ticks); it will select its own entry digit and will not force a trade.`;
             else if (requiredManualContract && this.preferredMarket && allMarkets.some(item => item.symbol === this.preferredMarket && item.connection === 'SUBSCRIBED')) {
                 this.lastReason = this.preferredMarket + ': Deriv has not verified the selected manual ' + (requiredManualContract === 'DIGITOVER' ? 'Over' : 'Under') + ' contract for one tick. No substitute contract will be purchased.';
             } else if (!verified.length) this.lastReason = 'Deriv has not confirmed an eligible contract on the checked markets. Unsupported contracts are skipped; no order is sent.';
