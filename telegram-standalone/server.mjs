@@ -1159,7 +1159,7 @@ async function reconcileDemoSettlementsForChat(chatId) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Deriv settlement sync failed.";
     await reply(chatId, "⚠️ DEMO SETTLEMENT SYNC NOT COMPLETED\n" + message +
-      "\nNo partial ledger snapshot was accepted, no trade was placed, and channel publishing remains disabled. Retry /reconcile_demo after checking the Deriv connection.");
+      "\nNo trade was placed. If a D1 write was interrupted, rerun safely; contract-key upserts prevent duplicate ledger rows. Channel publishing remains disabled. Retry /reconcile_demo after checking the Deriv connection.");
     return;
   }
   await reply(chatId,
