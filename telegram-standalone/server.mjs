@@ -1271,7 +1271,10 @@ async function handleUpdate(update) {
     await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
     await reply(chatId, "Use /start or /bots to choose a bot, /panel to configure the selected bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Use /results_on to consent to Demo results sharing, /results_status to check it, or /results_off to revoke consent. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
-  } else if (command === "/results_on") await enableResultsPublishing(chatId);\n  else if (command === "/results_off") await disableResultsPublishing(chatId);\n  else if (command === "/results_status") await resultsPublishingStatus(chatId);\n  else if (command === "/account") await accountStatus(chatId);
+  } else if (command === "/results_on") await enableResultsPublishing(chatId);
+  else if (command === "/results_off") await disableResultsPublishing(chatId);
+  else if (command === "/results_status") await resultsPublishingStatus(chatId);
+  else if (command === "/account") await accountStatus(chatId);
   else if (command === "/settings") await settings(chatId);
   else if (command === "/selected") {
     const saved = await readPrefs(chatId);
