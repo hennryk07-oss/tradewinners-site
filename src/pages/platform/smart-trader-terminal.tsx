@@ -1371,6 +1371,57 @@ const SmartTrader = () => {
                             {scannerEntryPoint && <span className='smart-trader__ai-countdown'>ENTRY {scannerEntryPoint.digit} · {scannerEntryPoint.symbol}</span>}
                         </div>
                     </section>}
+                    {!speedBotMode && <section
+                        className='smart-trader__digit-intelligence'
+                        aria-live='polite'
+                        aria-label='Digit Intelligence and Decision System background status'
+                        style={{ margin: '0 0 18px', padding: '12px 14px', borderRadius: 12, background: 'rgba(13, 24, 48, .94)', border: '1px solid rgba(232, 189, 98, .32)', color: '#f8fafc', boxShadow: '0 8px 22px rgba(8, 15, 32, .12)' }}
+                    >
+                        {(() => {
+                            const connectedMarkets = scannerMarkets.filter(item => item.connection === 'SUBSCRIBED').length;
+                            const receivingMarkets = scannerMarkets.filter(item => item.sampleCount > 0).length;
+                            const intelligenceMarket = scannerMarkets.find(item => item.selected && item.digitIntelligence)
+                                || scannerMarkets.find(item => item.digitIntelligence);
+                            const intelligence = intelligenceMarket?.digitIntelligence ?? null;
+                            const candidates = intelligence?.digitPickerRanking.filter(item => item.digit >= 3 && item.digit <= 9).slice(0, 4) ?? [];
+                            const feedReady = isRunning && receivingMarkets > 0 && !!intelligence;
+                            return <>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                                    <div>
+                                        <strong style={{ display: 'block', fontSize: 12, letterSpacing: '.06em' }}>DIGIT INTELLIGENCE &amp; DECISION SYSTEM</strong>
+                                        <small style={{ color: '#aebbd0', fontSize: 10 }}>BACKGROUND FETCH · VALIDATE · RANK · WALK-FORWARD CHECK</small>
+                                    </div>
+                                    <span style={{ borderRadius: 20, padding: '4px 8px', fontSize: 9, fontWeight: 900, letterSpacing: '.05em', color: feedReady ? '#86efac' : '#fcd48a', background: feedReady ? 'rgba(34,197,94,.12)' : 'rgba(245,158,11,.12)' }}>
+                                        {feedReady ? 'LIVE DATA PROCESSING' : isRunning ? 'WARMING UP' : 'STANDBY'}
+                                    </span>
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8, marginTop: 10 }}>
+                                    <div><small style={{ display: 'block', color: '#9eacc2', fontSize: 9 }}>MARKETS RECEIVING</small><b style={{ fontSize: 14 }}>{receivingMarkets}/13</b></div>
+                                    <div><small style={{ display: 'block', color: '#9eacc2', fontSize: 9 }}>LIVE SUBSCRIPTIONS</small><b style={{ fontSize: 14 }}>{connectedMarkets}</b></div>
+                                    <div><small style={{ display: 'block', color: '#9eacc2', fontSize: 9 }}>VALID TICKS</small><b style={{ fontSize: 14 }}>{intelligence?.digitRecognition.validSamples ?? 0}</b></div>
+                                </div>
+                                <div style={{ marginTop: 9, paddingTop: 8, borderTop: '1px solid rgba(148,163,184,.18)' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                                        <small style={{ color: '#aebbd0', fontSize: 9 }}>FETCHED MARKET</small>
+                                        <b style={{ fontSize: 10 }}>{intelligenceMarket?.symbol ?? 'Waiting for first market ticks'}</b>
+                                        <small style={{ color: '#aebbd0', fontSize: 9 }}>LATEST DIGIT: <b style={{ color: '#fff' }}>{intelligence?.latestDigit ?? '—'}</b></small>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                                        <small style={{ color: '#aebbd0', fontSize: 9 }}>TOP OBSERVED CANDIDATES · DIGITS 3–9</small>
+                                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                                            {candidates.length ? candidates.map(item => <span key={item.digit} style={{ minWidth: 34, textAlign: 'center', padding: '4px 6px', borderRadius: 7, background: 'rgba(232,189,98,.14)', border: '1px solid rgba(232,189,98,.28)', fontSize: 10, fontWeight: 800 }}>{item.digit} <small style={{ color: '#d8c69d', fontSize: 8 }}>#{item.score.toFixed(2)}</small></span>) : <small style={{ color: '#aebbd0', fontSize: 9 }}>Collecting verified Deriv history…</small>}
+                                        </div>
+                                    </div>
+                                    <small style={{ display: 'block', color: '#9eacc2', fontSize: 9, marginTop: 7 }}>
+                                        {intelligence ? `${intelligence.processedSamples} processed observations · ${intelligence.discardedSamples} discarded · ${intelligence.targetSelection.walkForward.observations} chronological checks` : 'No digit ranking is shown until real market observations arrive.'}
+                                    </small>
+                                </div>
+                                <small style={{ display: 'block', color: '#8796ad', fontSize: 8, lineHeight: 1.4, marginTop: 7 }}>
+                                    Rankings describe observed history only; they are not a prediction, live signal, or trade authorization. Trade decisions remain subject to the separate strategy, freshness, and risk gates.
+                                </small>
+                            </>;
+                        })()}
+                    </section>}
                     {!speedBotMode && <section className='smart-trader__chart-wrap'>
                     <div className='smart-trader__section-head'><div><small>LIVE MARKET</small><h2>{MARKETS.find(item => item.value === market)?.label || market}</h2></div><strong>{latestQuote}</strong></div>
                     <div className='smart-trader__live-chart-card'><div className='smart-trader__chart-title'><div><small>DERIV LIVE PRICE CHART</small><h3>{MARKETS.find(item => item.value === market)?.label || market}</h3></div><strong>{latestQuote}</strong></div><div className='smart-trader__chart-canvas'>{chartValues.length > 1 ? <svg viewBox='0 0 720 210' preserveAspectRatio='none' role='img' aria-label='Live Deriv tick price chart'><defs><linearGradient id='seven7-chart-fill' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stopColor='#e8bd62' stopOpacity='.32'/><stop offset='100%' stopColor='#e8bd62' stopOpacity='0'/></linearGradient></defs><polyline points={chartValues.map((value, index) => `${(index / Math.max(chartValues.length - 1, 1)) * 720},${190 - ((value - Math.min(...chartValues)) / Math.max(Math.max(...chartValues) - Math.min(...chartValues), Math.abs(Math.max(...chartValues)) * 0.000001, 0.0000001)) * 170}`).join(' ')} fill='none' stroke='#e8bd62' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round'/></svg> : <div className='smart-trader__chart-empty'>Connect Deriv to load live market ticks and draw the chart.</div>}</div><div className='smart-trader__chart-foot'><span>● LIVE DERIV TICKS</span><span>{chartValues.length} plotted points</span></div></div>
