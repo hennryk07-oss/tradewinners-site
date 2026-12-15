@@ -1069,9 +1069,9 @@ async function handleUpdate(update) {
   if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return;
   const incomingText = (update.message?.text || "").trim();
   const incomingCommand = incomingText.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
-  if (incomingCommand === "/starttrading") { try { await startContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not start Smart Trader safely. No purchase was sent."); } return; }
-  if (incomingCommand === "/stoptrading") { try { await stopContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not request stop. Check /tradingstatus; no new session was started."); } return; }
-  if (incomingCommand === "/tradingstatus") { try { await continuousTradingStatus(chatId); } catch { await reply(chatId, "Could not read the trading session status."); } return; }
+  if (incomingCommand === "/starttrading") { try { const selected = await readPrefs(chatId); if (selected.strategyId === "classic-bot") await startClassicBotSession(chatId); else await startContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not start the selected bot safely. No purchase was sent."); } return; }
+  if (incomingCommand === "/stoptrading") { try { const selected = await readPrefs(chatId); if (selected.strategyId === "classic-bot") await stopClassicBotSession(chatId); else await stopContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not request stop. Check /tradingstatus; no new session was started."); } return; }
+  if (incomingCommand === "/tradingstatus") { try { const selected = await readPrefs(chatId); if (selected.strategyId === "classic-bot") await classicTradingStatus(chatId); else await continuousTradingStatus(chatId); } catch { await reply(chatId, "Could not read the trading session status."); } return; }
   if (incomingCommand === "/demotrade") {
     try { await requestSmartTraderDemoTrade(chatId); }
     catch { await reply(chatId, "Could not prepare the one-time DEMO confirmation. No BUY request was sent."); }
@@ -1131,20 +1131,25 @@ async function handleUpdate(update) {
     }
     if (data === "panel:run") {
       const selected = await readPrefs(chatId);
-      if (selected.strategyId !== "smart-trader") {
+      if (!["smart-trader", "classic-bot"].includes(selected.strategyId)) {
         await reply(chatId, "This bot does not have an approved Telegram execution adapter yet. No BUY request was sent.");
         return;
       }
       await refreshTradingPanel(chatId, "Starting a new DEMO session…");
       try {
-        await startContinuousSmartTrader(chatId);
+        if (selected.strategyId === "classic-bot") await startClassicBotSession(chatId);
+        else await startContinuousSmartTrader(chatId);
         await refreshTradingPanel(chatId);
       } catch { await reply(chatId, "Could not start safely. No purchase was sent."); }
       return;
     }
     if (data === "panel:stop") {
-      try { await stopContinuousSmartTrader(chatId); }
-      catch { await reply(chatId, "Could not request stop. Check session status."); }
+      try {
+        const selected = await readPrefs(chatId);
+        if (selected.strategyId === "classic-bot") await stopClassicBotSession(chatId);
+        else if (selected.strategyId === "smart-trader") await stopContinuousSmartTrader(chatId);
+        else await reply(chatId, "This bot does not have an active Telegram execution session.");
+      } catch { await reply(chatId, "Could not request stop. Check session status."); }
       await refreshTradingPanel(chatId, "Stop requested. Any open contract will settle first.");
       return;
     }
@@ -1282,6 +1287,7 @@ server.listen(PORT, "0.0.0.0", async () => {
       });
       console.log("Telegram webhook registered on standalone service");
       await interruptContinuousSessionsOnStartup();
+      await interruptClassicSessionsOnStartup();
     } catch {
       console.error("Telegram webhook registration failed; check service environment configuration");
     }
