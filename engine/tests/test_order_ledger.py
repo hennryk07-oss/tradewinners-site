@@ -107,29 +107,10 @@ def test_risk_context_rejects_naive_clock(tmp_path):
 
 
 
-def test_demo_and_real_order_history_are_isolated_for_same_account_id(tmp_path):
+def test_new_real_order_intents_are_rejected_during_demo_only_rollout(tmp_path):
     ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
-    demo, _ = ledger.prepare(intent(idempotency_key="demo-order-key-001", account_type="demo"))
-    real, _ = ledger.prepare(intent(idempotency_key="real-order-key-001", account_type="real"))
-    assert demo["account_type"] == "demo"
-    assert real["account_type"] == "real"
-
-    assert ledger.claim_submission(demo["order_id"])
-    ledger.record_open(demo["order_id"], "demo-contract-1")
-    ledger.record_settled(demo["order_id"], {"status": "won", "profit": 0.40})
-
-    assert ledger.claim_submission(real["order_id"])
-    ledger.record_unknown(real["order_id"], "real response lost")
-
-    demo_context = ledger.risk_context("VRTC123456", account_type="demo")
-    real_context = ledger.risk_context("VRTC123456", account_type="real")
-    assert demo_context["trades_today"] == 1
-    assert demo_context["open_trades"] == 0
-    assert demo_context["realized_daily_pnl"] == pytest.approx(0.40)
-    assert real_context["trades_today"] == 1
-    assert real_context["open_trades"] == 1
-    assert real_context["realized_daily_pnl"] == 0
-
+    with pytest.raises(ValueError, match="Real-account order intents are disabled"):
+        ledger.prepare(intent(idempotency_key="real-order-key-001", account_type="real"))
 
 def test_existing_legacy_database_migrates_orders_to_demo(tmp_path):
     import sqlite3
