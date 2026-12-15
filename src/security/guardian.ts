@@ -21,6 +21,7 @@ type GuardianEnv = {
  SEVEN7_EMAIL_WEBHOOK_URL?:string;
  SEVEN7_EMAIL_WEBHOOK_SECRET?:string;
  SEVEN7_SECURITY_ALERT_EMAIL?:string;
+ PYTHON_RISK_ENGINE_URL?:string;
 };
 type Probe = {status:GuardianStatus;issue:string|null;details:string};
 const online = (details:string):Probe => ({status:"online",issue:null,details});
@@ -99,8 +100,31 @@ export async function checkBotSessionHealth(db:GuardianDB):Promise<Probe>{
   const row=await db.prepare("SELECT COUNT(*) AS running, SUM(CASE WHEN last_seen_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') THEN 1 ELSE 0 END) AS fresh FROM seven7_bot_presence WHERE is_running=1").first<{running:number;fresh:number|null}>();
   const running=Number(row?.running||0),fresh=Number(row?.fresh||0),stale=Math.max(0,running-fresh);
   if(stale>0)return {status:"degraded",issue:"BOT_HEARTBEAT_STALE",details:stale+" bot presence record(s) are marked running but have not sent a heartbeat in the last 90 seconds. No account or strategy data is exposed."};
-  return online(running>0?running+" active bot presence heartbeat(s) are fresh.":"No user bot sessions are currently reporting as running.");
+  if(running===0)return notConfigured("No user bot sessions are currently reporting as running; individual bot execution is not verified.","NO_ACTIVE_BOT_SESSIONS");
+  return online(running+" active bot presence heartbeat(s) are fresh.");
  }catch{return {status:"degraded",issue:"BOT_PRESENCE_CHECK_FAILED",details:"Bot presence heartbeat records could not be checked in D1."};}
+}
+
+
+export async function checkExternalPythonRiskEngineHealth(baseUrl:string|undefined):Promise<Probe>{
+ if(!baseUrl)return notConfigured("External Python risk-engine URL is not configured; the separately hosted BUY engine is not verified.","PYTHON_RISK_ENGINE_URL_MISSING");
+ let endpoint:URL;
+ try{endpoint=new URL(baseUrl);}catch{return {status:"degraded",issue:"PYTHON_RISK_ENGINE_URL_INVALID",details:"External Python risk-engine URL is invalid."};}
+ if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password)return {status:"degraded",issue:"PYTHON_RISK_ENGINE_URL_UNSAFE",details:"External Python risk-engine URL must use HTTPS and must not embed credentials."};
+ endpoint.pathname=endpoint.pathname.replace(/\/$/,"")+"/health";
+ endpoint.search="";
+ endpoint.hash="";
+ try{
+  const response=await fetch(endpoint.toString(),{method:"GET",headers:{accept:"application/json"},signal:AbortSignal.timeout(3500)});
+  const raw=await response.text();
+  if(raw.length>4000)return {status:"degraded",issue:"PYTHON_RISK_HEALTH_RESPONSE_TOO_LARGE",details:"External Python risk-engine health response exceeded the allowed size."};
+  let payload:{status?:unknown;python_buy_endpoint?:unknown;execution_unlocked?:unknown};
+  try{payload=JSON.parse(raw) as typeof payload;}catch{return {status:"degraded",issue:"PYTHON_RISK_HEALTH_RESPONSE_INVALID",details:"External Python risk-engine returned invalid health JSON."};}
+  if(!response.ok)return unavailable("External Python risk-engine health endpoint returned HTTP "+response.status+".","PYTHON_RISK_HEALTH_HTTP_ERROR");
+  if(payload.status!=="healthy"||payload.python_buy_endpoint!==true)return {status:"degraded",issue:"PYTHON_RISK_ENGINE_NOT_READY",details:"External Python service responded, but its risk-gated BUY endpoint is not reported ready."};
+  if(payload.execution_unlocked!==true)return {status:"degraded",issue:"PYTHON_RISK_ENGINE_LOCKED",details:"External Python risk engine is reachable but execution remains locked because its API key is not configured."};
+  return online("Separately hosted Python risk engine reports healthy and its authenticated risk-gated BUY endpoint is unlocked. Demo end-to-end execution and persistent-ledger durability still require separate verification.");
+ }catch{return unavailable("External Python risk-engine health check timed out or failed.","PYTHON_RISK_HEALTH_CHECK_FAILED");}
 }
 
 async function sendGuardianAlert(env:GuardianEnv,component:string,status:GuardianStatus,issue:string|null):Promise<boolean>{
@@ -120,7 +144,7 @@ async function sendGuardianAlert(env:GuardianEnv,component:string,status:Guardia
 export async function runSecurityGuardian(env:GuardianEnv):Promise<void>{
  try{await env.TRADING_DB.prepare("SELECT 1 AS ok").first();}catch{return;}
  try{await env.TRADING_DB.prepare("DELETE FROM edge_rate_limit_windows WHERE window_start < ?").bind(Math.floor(Date.now()/1000)-86400).run();}catch{/* Cleanup is best-effort; request enforcement remains atomic in D1. */}
- const [risk,parity,homepage,apiGuard,botController,botSessions,telegram,deriv]=await Promise.all([
+ const [risk,parity,homepage,apiGuard,botController,botSessions,telegram,deriv,externalRisk]=await Promise.all([
   checkBindingHealth(env.PYTHON_ENGINE,"python-engine"),
   checkBindingHealth(env.EVEN_ODD_PYTHON,"even-odd-python"),
   checkHomepageHealth(env.ASSETS),
@@ -128,7 +152,8 @@ export async function runSecurityGuardian(env:GuardianEnv):Promise<void>{
   checkBotControllerHealth(env.BOT_CONTROLLERS),
   checkBotSessionHealth(env.TRADING_DB),
   checkTelegramBotHealth(env.TELEGRAM_BOT_TOKEN,env.TELEGRAM_WEBHOOK_SECRET),
-  checkDerivApiHealth()
+  checkDerivApiHealth(),
+  checkExternalPythonRiskEngineHealth(env.PYTHON_RISK_ENGINE_URL)
  ]);
  const alertConfigured=Boolean(env.SEVEN7_EMAIL_WEBHOOK_URL&&env.SEVEN7_EMAIL_WEBHOOK_SECRET&&env.SEVEN7_SECURITY_ALERT_EMAIL);
  const checks:Array<{component:string;status:GuardianStatus;issue:string|null;details:string}>= [
@@ -139,6 +164,7 @@ export async function runSecurityGuardian(env:GuardianEnv):Promise<void>{
   {component:"deriv_api_guardian",...deriv},
   {component:"deriv_key_guardian",status:env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?"online":"degraded",issue:env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?null:"DERIV_ENCRYPTION_KEY_MISSING",details:env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?"Deriv token encryption key is present; cryptographic correctness is not tested by this monitor.":"Deriv token encryption key is missing."},
   {component:"python_guardian",...risk},
+  {component:"python_risk_execution_guardian",...externalRisk},
   {component:"even_odd_python_guardian",...parity},
   {component:"database_guardian",status:"online",issue:null,details:"D1 read probe succeeded."},
   {component:"telegram_guardian",...telegram},
