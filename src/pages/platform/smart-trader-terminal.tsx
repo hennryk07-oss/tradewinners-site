@@ -1461,7 +1461,13 @@ const SmartTrader = () => {
                             const intelligence = intelligenceMarket?.digitIntelligence ?? null;
                             const candidates = intelligence?.digitPickerRanking.filter(item => item.digit >= 3 && item.digit <= 9).slice(0, 4) ?? [];
                             const feedReady = isRunning && receivingMarkets > 0 && !!intelligence;
-                                <div style={{ marginTop: 9, paddingTop: 8, borderTop: '1px solid rgba(148,163,184,.18)' }}>
+                            return (
+                                <>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                        <div><strong style={{ fontSize: 11, letterSpacing: '.06em' }}>DIGIT INTELLIGENCE &amp; DECISION SYSTEM</strong><small style={{ display: 'block', color: '#aebbd0', fontSize: 9, marginTop: 3 }}>{feedReady ? 'LIVE OBSERVATIONS RECEIVING' : isRunning ? 'WAITING FOR VERIFIED OBSERVATIONS' : 'STANDBY · START SMART TRADER TO FETCH DATA'}</small></div>
+                                        <div style={{ display: 'flex', gap: 10, fontSize: 9, color: '#d7e0ee' }}><span>{connectedMarkets}/13 subscribed</span><span>{receivingMarkets}/13 receiving</span></div>
+                                    </div>
+                                    <div style={{ marginTop: 9, paddingTop: 8, borderTop: '1px solid rgba(148,163,184,.18)' }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                                         <small style={{ color: '#aebbd0', fontSize: 9 }}>FETCHED MARKET</small>
                                         <b style={{ fontSize: 10 }}>{intelligenceMarket?.symbol ?? 'Waiting for first market ticks'}</b>
@@ -1480,7 +1486,8 @@ const SmartTrader = () => {
                                 <small style={{ display: 'block', color: '#8796ad', fontSize: 8, lineHeight: 1.4, marginTop: 7 }}>
                                     Rankings describe observed history only; they are not a prediction, live signal, or trade authorization. Trade decisions remain subject to the separate strategy, freshness, and risk gates.
                                 </small>
-                            </>;
+                                </>
+                            );
                         })()}
                     </section>}
                     {!speedBotMode && <section className='smart-trader__chart-wrap'>
