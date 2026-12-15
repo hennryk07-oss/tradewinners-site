@@ -36,6 +36,7 @@ const MAX_TICKS = 600;
 const RECONNECT_MS = 5_000;
 const HEARTBEAT_MS = 60_000;
 const MAX_PUBLIC_RECONNECT_ATTEMPTS = 8;
+const PUBLIC_TICK_HEARTBEAT_MS = 10_000;
 const ENGINE_BATCH_SIZE = 25;
 
 /**
@@ -150,7 +151,11 @@ export class OddMasterBackgroundWorker {
   async alarm(): Promise<void> {
     const publicTicks = await this.storage.get<PublicTickSnapshot>('sarah-public-ticks');
     if (publicTicks) {
-      if (this.publicTickSocket?.readyState === WebSocket.OPEN) { await this.storage.setAlarm(Date.now() + HEARTBEAT_MS); return; }
+      const latestPublicTick = publicTicks.ticks[publicTicks.ticks.length - 1];
+      const tickAgeSeconds = latestPublicTick ? Math.floor(Date.now() / 1000) - latestPublicTick.epoch : Number.POSITIVE_INFINITY;
+      if (this.publicTickSocket?.readyState === WebSocket.OPEN && publicTicks.status === 'live' && tickAgeSeconds >= 0 && tickAgeSeconds <= 10) {
+        await this.storage.setAlarm(Date.now() + PUBLIC_TICK_HEARTBEAT_MS); return;
+      }
       if (publicTicks.reconnect_attempts >= MAX_PUBLIC_RECONNECT_ATTEMPTS) {
         if (this.publicTickSocket) { try { this.publicTickSocket.close(1011, 'Reconnect budget exhausted'); } catch { /* Ignore a closed socket. */ } this.publicTickSocket = null; }
         publicTicks.status = 'error'; publicTicks.error = 'Public Deriv tick feed stopped after bounded reconnect attempts.'; publicTicks.updated_at = new Date().toISOString();
@@ -183,10 +188,10 @@ export class OddMasterBackgroundWorker {
       void this.storage.setAlarm(Date.now() + 10_000);
       socket.addEventListener('open', () => {
         if (this.publicTickSocket !== socket) return;
-        snapshot.status = 'live'; snapshot.error = undefined; snapshot.reconnect_attempts = 0; snapshot.updated_at = new Date().toISOString();
+        snapshot.status = 'connecting'; snapshot.error = undefined; snapshot.updated_at = new Date().toISOString();
         void this.storage.put('sarah-public-ticks', snapshot);
-        this.broadcastPublicTicks(snapshot.symbol, { type: 'status', symbol: snapshot.symbol, status: 'live' });
-        void this.storage.setAlarm(Date.now() + HEARTBEAT_MS);
+        this.broadcastPublicTicks(snapshot.symbol, { type: 'status', symbol: snapshot.symbol, status: 'connecting' });
+        void this.storage.setAlarm(Date.now() + PUBLIC_TICK_HEARTBEAT_MS);
         socket.send(JSON.stringify({ ticks_history: snapshot.symbol, count: 300, end: 'latest', style: 'ticks', subscribe: 1, req_id: 7401 }));
       });
       socket.addEventListener('message', event => {
@@ -209,7 +214,7 @@ export class OddMasterBackgroundWorker {
             return { quote, epoch, pip_size: precision, digit, sequence };
           }).filter((tick: PublicTick|null): tick is PublicTick => tick !== null).slice(-300);
           snapshot.sequence = snapshot.ticks[snapshot.ticks.length - 1]?.sequence ?? 0;
-          snapshot.status = 'live'; snapshot.error = undefined; snapshot.updated_at = new Date().toISOString();
+          snapshot.status = 'live'; snapshot.error = undefined; snapshot.reconnect_attempts = 0; snapshot.updated_at = new Date().toISOString();
           void this.storage.put('sarah-public-ticks', snapshot);
           this.broadcastPublicTicks(snapshot.symbol, { type: 'history', symbol: snapshot.symbol, ticks: snapshot.ticks, status: snapshot.status, sequence: snapshot.sequence });
           return;
@@ -222,7 +227,7 @@ export class OddMasterBackgroundWorker {
         const sequence = (snapshot.sequence || 0) + 1;
         const accepted = { quote, epoch, pip_size: precision, digit, sequence };
         snapshot.ticks = [...snapshot.ticks, accepted].slice(-300);
-        snapshot.sequence = sequence; snapshot.status = 'live'; snapshot.error = undefined; snapshot.updated_at = new Date().toISOString();
+        snapshot.sequence = sequence; snapshot.status = 'live'; snapshot.error = undefined; snapshot.reconnect_attempts = 0; snapshot.updated_at = new Date().toISOString();
         void this.storage.put('sarah-public-ticks', snapshot);
         this.broadcastPublicTicks(snapshot.symbol, { type: 'tick', symbol: snapshot.symbol, tick: accepted, status: snapshot.status, sequence });
       });
