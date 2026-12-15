@@ -74,3 +74,8 @@ Every bot's strategy output is an **Illustrative strategy evaluation — not a l
 - API execution routes for Sniper Digit Match, strategy execution and Speed Bot reject Real mode at the route boundary.
 - The durable Python order ledger refuses to prepare new Real-account intents. Existing historical Real rows remain readable for audit/reconciliation; this change does not rewrite or delete history.
 - These controls are backend enforcement, not a dashboard toggle. They do not activate automated trading, connect all eight bots, or establish production deployment. Broker-confirmed Demo end-to-end tests remain required before enabling any bot.
+
+
+### Follow-up audit: legacy Robot Bot burst route
+
+The legacy `/v1/deriv/{account_type}/robot-burst` route is also guarded at its API boundary by `require_demo_execution_account`. Real-account requests are rejected before strategy validation, locking, ledger writes, or broker access. This closes a route-level omission found during the post-merge execution endpoint audit.

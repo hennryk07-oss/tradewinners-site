@@ -686,6 +686,7 @@ ROBOT_BURST_LOCKS: dict[str, asyncio.Lock] = {}
 
 @app.post("/v1/deriv/{account_type}/robot-burst", dependencies=[Depends(require_api_key)])
 async def execute_deriv_robot_burst(account_type: str, request: DerivSpeedBurstRequest):
+    require_demo_execution_account(account_type)
     """Execute a bounded, event-triggered UNDER 7 Robot Bot burst without prediction or retry loops."""
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
