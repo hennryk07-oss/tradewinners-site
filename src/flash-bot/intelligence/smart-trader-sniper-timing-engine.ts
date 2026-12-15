@@ -24,8 +24,8 @@ export class SmartTraderSniperTimingEngine {
   arm(signal: SmartTraderSniperSignal): boolean {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
         !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||
-        (signal.contractType === 'DIGITOVER' && (signal.barrier !== 3 || signal.digit !== 2)) ||
-        (!signal.contractType && signal.digit !== 2) ||
+        (signal.contractType === 'DIGITOVER' && (signal.barrier !== 3 || signal.digit < 3 || signal.digit > 9)) ||
+        (!signal.contractType && (signal.digit < 3 || signal.digit > 9)) ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
       this.signal = null;
