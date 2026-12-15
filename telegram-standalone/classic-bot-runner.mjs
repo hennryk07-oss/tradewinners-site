@@ -439,6 +439,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       await reply(chatId, "⚠️ CLASSIC BOT BUY / CONTRACT NEEDS MANUAL CHECK\n" + detail +
         (activeContractId ? "\nContract: " + activeContractId : "") +
         "\nNo further purchases will be made. Check the DEMO account's open contracts and history before restarting.");
+      await refreshPanel(chatId).catch(() => {});
     } else {
       await finishSession("interrupted", detail + " No further purchases will be made.").catch(() => {});
       await reply(chatId, "⚠️ CLASSIC BOT SESSION STOPPED SAFELY\n" + detail + "\nNo additional BUY requests will be sent.");
