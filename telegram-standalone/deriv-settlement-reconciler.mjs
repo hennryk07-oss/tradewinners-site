@@ -19,19 +19,20 @@ function finiteMoney(value) {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
-function normalizeClosedContract(row) {
+function normalizeClosedContract(row, accountCurrency) {
   if (!row || typeof row !== "object") return null;
   const contractId = String(row.contract_id ?? "");
   const stake = finiteMoney(row.buy_price);
   const payout = finiteMoney(row.payout);
-  const profit = finiteMoney(row.profit);
-  const currency = String(row.currency ?? "");
+  const sellPrice = finiteMoney(row.sell_price);
+  const profit = sellPrice === null ? null : Math.round((sellPrice - (stake ?? 0)) * 100) / 100;
+  const currency = String(row.currency ?? accountCurrency ?? "");
   const contractType = String(row.contract_type ?? "");
-  const symbol = String(row.underlying ?? row.symbol ?? row.underlying_symbol ?? "");
+  const symbol = String(row.underlying_symbol ?? row.symbol ?? row.underlying ?? "");
   const openedAt = epochIso(row.purchase_time);
-  const settledAt = epochIso(row.sell_time ?? row.date_expiry ?? row.expiry_time);
+  const settledAt = epochIso(row.sell_time);
   if (!/^\d{5,24}$/.test(contractId) || stake === null || stake <= 0 ||
-      payout === null || profit === null || !/^[A-Z]{3,8}$/.test(currency) ||
+      payout === null || sellPrice === null || profit === null || !/^[A-Z]{3,8}$/.test(currency) ||
       !/^[A-Z0-9_]{2,32}$/.test(symbol) || !contractType ||
       !openedAt || !settledAt || Date.parse(settledAt) < Date.parse(openedAt)) return null;
   const status = profit > 0 ? "won" : profit < 0 ? "lost" : "sold";
@@ -75,7 +76,7 @@ export async function reconcileDemoSettlements({
       if (rows.length < PAGE_SIZE) { complete = true; break; }
     }
     if (!complete) throw new Error("Deriv history exceeds the safe reconciliation page limit; no partial snapshot was written.");
-    const normalized = records.map(normalizeClosedContract);
+    const normalized = records.map(row => normalizeClosedContract(row, currency));
     if (normalized.some(row => row === null)) {
       throw new Error("Deriv returned one or more rows without complete contract, stake, currency, symbol, or settlement fields; no snapshot was written.");
     }
