@@ -1,0 +1,7 @@
+name = "seven7-rust-digit-engine"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-12-15"
+workers_dev = false
+
+[build]
+command = "cargo install -q worker-build@0.8.7 && worker-build --release"
