@@ -776,7 +776,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-dynamic-entry-ticks' },
             tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
         expect(sent.filter(item => item.proposal === 1)).toHaveLength(0);
-        expect(session.getSnapshot().lastReason).toMatch(/collecting a bounded live-digit sample/i);
+        expect(session.getSnapshot().lastReason).toMatch(/background digit engine is collecting a bounded sample/i);
         session.stop();
     });
 
