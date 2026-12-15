@@ -160,7 +160,7 @@ This matches the existing Smart Trader website rule: wait for a live final digit
    });
    await telegramCall(token, "sendMessage", {
     chat_id: chatId,
-    text: preflight.ok ? preflight.text : preflight.message,
+    text: "text" in preflight ? preflight.text : preflight.message,
    });
    return;
   }
