@@ -108,8 +108,8 @@ export async function runClassicBotSession({
   const rotation = new ClassicBotEntryRotation();
   const scanner = new ClassicBotMarketScanner(CLASSIC_MARKETS);
   const lastExecutedEpoch = new Map();
-  let balance = Number(account.balance);
-  if (!Number.isFinite(balance)) balance = null;
+  let balance = account.balance === null || account.balance === undefined || account.balance === "" ? null : Number(account.balance);
+  if (balance !== null && !Number.isFinite(balance)) balance = null;
 
   const finish = async (status, reason) => {
     await updateState({
