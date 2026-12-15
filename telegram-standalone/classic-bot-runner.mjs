@@ -174,7 +174,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     if (!Number.isFinite(stake) || stake < 0.35 || stake > MAX_STAKE) throw new Error("Classic Bot DEMO stake must be between $0.35 and $30.00.");
     if (!Number.isFinite(targetProfit) || targetProfit <= 0 || targetProfit > 1000) throw new Error("Classic Bot take-profit target is invalid.");
     const account = await readAccount(chatId);
-    if (!account || account.account_type !== "demo" || account.currency !== "USD" || Date.parse(account.expires_at) <= Date.now()) {
+    if (!account || account.account_type !== "demo" || account.currency !== "USD" || !Number.isFinite(Date.parse(account.expires_at)) || Date.parse(account.expires_at) <= Date.now()) {
       throw new Error("Link a valid USD DEMO Deriv account with /account. Classic Bot Telegram execution is DEMO-only.");
     }
     const accessToken = decrypt(account.token_ciphertext, account.token_iv);
@@ -327,6 +327,13 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       if (finalGate.sessionId !== sessionId || finalGate.saved?.strategyId !== "classic-bot" || finalGate.stopRequested || finalGate.status !== "buy_sent") {
         await finishSession("stopped", "Stop requested immediately before the BUY request.");
         return;
+      }
+      const immediateTick = latestTicks.get(signal.symbol);
+      if (!immediateTick || immediateTick.epoch !== signal.signalEpoch || immediateTick.digit !== signal.signalDigit ||
+          Date.now() - signal.createdAtMs > 1800) {
+        await updateState(chatId, sessionId, { classic_status: "running" }, ["buy_sent"]);
+        phase = "scanning";
+        continue;
       }
       buyAttempted = true;
       phase = "buy";
