@@ -3,7 +3,7 @@ import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:
 import { runClassicBotSession } from "./classic-bot-runner.mjs";
 import "./results-channel.mjs";
 import { reconcileDemoSettlements } from "./deriv-settlement-reconciler.mjs";
-import { handleMarketingCommand, handleMarketingPhotoUpdate, startMarketingScheduler } from "./marketing-content.mjs";
+import { handleMarketingCommand, handleMarketingPhotoUpdate, publishDaily, startMarketingScheduler } from "./marketing-content.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
@@ -16,6 +16,7 @@ const ENCRYPTION_SECRET = process.env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY || "";
 const ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const DATABASE_ID = process.env.CLOUDFLARE_D1_DATABASE_ID || "574a0904-25a1-48ee-bacc-47bca41b2964";
 const CF_API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
+const MARKETING_CRON_SECRET = process.env.TELEGRAM_MARKETING_CRON_SECRET || "";
 const D1_URL = ACCOUNT_ID && DATABASE_ID
   ? `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/d1/database/${DATABASE_ID}/query`
   : "";
@@ -1380,6 +1381,16 @@ const server = http.createServer(async (req, res) => {
     } catch {
       res.writeHead(503, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
       return res.end("Account linking is temporarily unavailable. Return to Telegram and try /account again.");
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/internal/marketing/publish") {
+    if (!MARKETING_CRON_SECRET || req.headers.authorization !== `Bearer ${MARKETING_CRON_SECRET}`) return json(res, 401, { error: "Unauthorized" });
+    try {
+      const result = await publishDaily();
+      return json(res, result.status === "sent" || result.status === "already_sent" || result.status === "not_due" ? 200 : 503, result);
+    } catch (error) {
+      console.error("External marketing cron failed", error instanceof Error ? error.message : "unknown error");
+      return json(res, 503, { status: "failed" });
     }
   }
   if (req.method === "POST" && url.pathname === "/telegram/webhook") {
