@@ -239,7 +239,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
     );
 
 
-    it('pauses a silent or unqualified scan after three minutes instead of analyzing forever', () => {
+    it('pauses a silent or unqualified scan after 60 seconds instead of analyzing forever', () => {
         jest.useFakeTimers();
         const { session, sent } = setup(true, 'over2-under7');
         try {
@@ -247,7 +247,9 @@ describe('SEVEN 7 digit-combination demo session', () => {
             session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
             session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
             expect(session.start('demo', config).started).toBe(true);
-            jest.advanceTimersByTime(60_000);
+            jest.advanceTimersByTime(30_000);
+            (session as any).phase = 'REQUESTING_QUOTES';
+            jest.advanceTimersByTime(30_000);
             expect(session.getSnapshot().active).toBe(false);
             expect(session.getSnapshot().phase).toBe('STOPPED');
             expect(session.getSnapshot().lastReason).toMatch(/60-second scan window/i);
