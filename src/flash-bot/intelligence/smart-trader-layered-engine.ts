@@ -65,8 +65,8 @@ export function runSmartTraderRepetitionLayer(
   }
   const occurrences = samples.filter(sample => sample.digit === digit).length;
   const recentOccurrences = recent.filter(sample => sample.digit === digit).length;
-  const expiryTransitions = samples.slice(0, Math.max(0, samples.length - 3))
-    .map((sample, index) => ({ entry: sample, expiry: samples[index + 3] }))
+  const expiryTransitions = samples.slice(0, Math.max(0, samples.length - 2))
+    .map((sample, index) => ({ entry: sample, expiry: samples[index + 2] }))
     .filter(pair => pair.entry.digit === digit && !!pair.expiry);
   const expiryWins = expiryTransitions.filter(pair => pair.expiry.digit > 3).length;
   return {
@@ -107,7 +107,7 @@ export function evaluateSmartTraderLayers(input: {
   const base = {
     authorization: 'NONE' as const,
     symbol: input.symbol,
-    durationTicks: 3 as const,
+    durationTicks: 2 as const,
     contractType: 'DIGITOVER' as const,
     contractBarrier: 3 as const,
     marketRegime,
