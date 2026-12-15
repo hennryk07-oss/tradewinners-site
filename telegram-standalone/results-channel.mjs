@@ -145,7 +145,7 @@ async function pollResults() {
         const attempts = Number(item.attempts || 0) + 1;
         const delaySeconds = Math.min(3600, 30 * (2 ** Math.min(attempts, 7)));
         await d1(`UPDATE seven7_results_channel_outbox SET attempts=?,
-          next_attempt_at=datetime('now', ? || ' seconds') WHERE event_key=?`,
+          next_attempt_at=strftime('%Y-%m-%dT%H:%M:%fZ', datetime('now', ? || ' seconds')) WHERE event_key=?`,
           [attempts, String(delaySeconds), item.event_key]).catch(() => {});
       }
     }
