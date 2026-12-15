@@ -15,7 +15,8 @@ The five-minute Guardian checks:
 - Homepage edge and API protection bindings.
 - Bot controller binding (not individual strategies or account sessions).
 - Deriv token encryption-key presence (not key correctness).
-- Private Python risk engine and Even/Odd Python service health.
+- Cloudflare-bound Python observer and Even/Odd Python service health.
+- Separately hosted Python risk/BUY engine health, including whether its authenticated execution endpoint is unlocked. This does not prove Demo execution or persistent-ledger durability.
 - Trading D1 availability.
 - Telegram token and webhook-secret presence (not delivery).
 - Session signing-secret minimum length.
@@ -27,6 +28,7 @@ When a monitored component changes status, the Guardian can send a short email u
 - `SEVEN7_EMAIL_WEBHOOK_URL`
 - `SEVEN7_EMAIL_WEBHOOK_SECRET`
 - `SEVEN7_SECURITY_ALERT_EMAIL`
+- `PYTHON_RISK_ENGINE_URL` (HTTPS base URL for the separately hosted risk engine; health probe only)
 
 The email contains component, status, issue code and time only. It does not contain Deriv tokens, account IDs or customer data.
 
