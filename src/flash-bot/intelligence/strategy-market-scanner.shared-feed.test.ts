@@ -30,9 +30,10 @@ describe('StrategyMarketScanner shared market feed integration', () => {
         expect(sent.some(item => item.contracts_for === 'R_10')).toBe(true);
 
         const emit = listeners.get('R_10')!;
+        const now = Math.floor(Date.now() / 1000);
         emit({
             type: 'history', symbol: 'R_10', status: 'live',
-            ticks: [{ quote: 100.01, epoch: 100, pip_size: 2, digit: 1, sequence: 1 }],
+            ticks: [{ quote: 100.01, epoch: now - 1, pip_size: 2, digit: 1, sequence: 1 }],
         });
         expect(scanner.snapshot()[0]).toMatchObject({
             connection: 'VERIFYING',
@@ -44,12 +45,12 @@ describe('StrategyMarketScanner shared market feed integration', () => {
 
         emit({
             type: 'tick', symbol: 'R_10', status: 'live',
-            tick: { quote: 100.02, epoch: 101, pip_size: 2, digit: 2, sequence: 2 },
+            tick: { quote: 100.02, epoch: now, pip_size: 2, digit: 2, sequence: 2 },
         });
         expect(scanner.snapshot()[0]).toMatchObject({
             connection: 'SUBSCRIBED',
             latestQuote: 100.02,
-            latestEpoch: 101,
+            latestEpoch: now,
             sampleCount: 2,
         });
 
