@@ -1,7 +1,7 @@
 import type { AccountMode, ContractQuote, TradeIntent } from '../contracts';
 
 export type RiskConfig = { maxStake: number; maxSessionLoss: number; maxConcurrentContracts: number };
-function evidenceLowerBound(_quote: ContractQuote, context: RiskContext): number { return (context as RiskContext & { evidenceLowerBound?: number }).evidenceLowerBound ?? 0; }\n\nexport type RiskContext = { accountMode: AccountMode; accountId: string; balance: number; sessionNet: number; openContracts: number; requestedStake: number; now: number };
+export type RiskContext = { accountMode: AccountMode; accountId: string; balance: number; sessionNet: number; openContracts: number; requestedStake: number; now: number; evidenceLowerBound: number };
 
 /** Fail-closed demo-only risk authorization. Fixed stake; no martingale or recovery. */
 export class StrictDemoRiskEngine {
@@ -13,7 +13,7 @@ export class StrictDemoRiskEngine {
     if (context.requestedStake > context.balance) return { approved: false, reason: 'Insufficient demo balance.' };
     if (context.sessionNet <= -Math.abs(this.config.maxSessionLoss)) return { approved: false, reason: 'Session loss limit reached.' };
     if (context.openContracts >= this.config.maxConcurrentContracts) return { approved: false, reason: 'An open contract must settle before another trade.' };
-    if (quote.contractType !== 'DIGITOVER' || quote.barrier !== 3 || quote.askPrice !== context.requestedStake || quote.payout <= quote.askPrice || evidenceExpiresAt <= context.now || quote.validUntil <= context.now || evidenceLowerBound(quote, context) * quote.payout <= quote.askPrice) return { approved: false, reason: 'Proposal, payout or evidence is invalid or expired.' };
+    if (quote.contractType !== 'DIGITOVER' || quote.barrier !== 3 || quote.askPrice !== context.requestedStake || quote.payout <= quote.askPrice || evidenceExpiresAt <= context.now || quote.validUntil <= context.now || context.evidenceLowerBound * quote.payout <= quote.askPrice) return { approved: false, reason: 'Proposal, payout or evidence is invalid or expired.' };
     return { approved: true, reason: 'Strict demo risk checks passed.', stake: context.requestedStake };
   }
 }
