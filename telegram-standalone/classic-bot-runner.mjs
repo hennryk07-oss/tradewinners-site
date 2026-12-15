@@ -16,7 +16,7 @@ function parseMessage(event) {
   try { return JSON.parse(String(event.data)); } catch { return null; }
 }
 
-function waitForMessage(ws, predicate, timeoutMs, label) {
+function waitForMessage(ws, predicate, timeoutMs, label, requestId = null) {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
       clearTimeout(timer);
@@ -28,7 +28,7 @@ function waitForMessage(ws, predicate, timeoutMs, label) {
     const onMessage = event => {
       const message = parseMessage(event);
       if (!message) return;
-      if (message.error && predicate(message)) {
+      if (message.error && (requestId === null || Number(message.req_id) === requestId)) {
         cleanup();
         reject(new Error(String(message.error.message || "Deriv rejected the request.").slice(0, 160)));
         return;
@@ -90,7 +90,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
 
   const request = async (payload, predicate, timeout = 12000, label = "Deriv request") => {
     const id = ++reqId;
-    const wait = waitForMessage(ws, message => Number(message.req_id) === id && predicate(message), timeout, label);
+    const wait = waitForMessage(ws, message => Number(message.req_id) === id && predicate(message), timeout, label, id);
     ws.send(JSON.stringify({ ...payload, req_id: id }));
     return wait;
   };
@@ -197,7 +197,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     // Match the website's independent per-market history and contract-availability scan.
     const historyJobs = supportedMarkets.map(async symbol => {
       const id = ++reqId;
-      const wait = waitForMessage(ws, message => Number(message.req_id) === id && message.msg_type === "history", 12000, symbol + " history");
+      const wait = waitForMessage(ws, message => Number(message.req_id) === id && message.msg_type === "history", 12000, symbol + " history", id);
       ws.send(JSON.stringify({ ticks_history: symbol, count: 500, end: "latest", style: "ticks", req_id: id }));
       const message = await wait;
       const prices = Array.isArray(message.history?.prices) ? message.history.prices : [];
@@ -214,7 +214,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     });
     const contractJobs = supportedMarkets.map(async symbol => {
       const id = ++reqId;
-      const wait = waitForMessage(ws, message => Number(message.req_id) === id && message.msg_type === "contracts_for", 12000, symbol + " contract check");
+      const wait = waitForMessage(ws, message => Number(message.req_id) === id && message.msg_type === "contracts_for", 12000, symbol + " contract check", id);
       ws.send(JSON.stringify({ contracts_for: symbol, req_id: id }));
       const message = await wait;
       const types = (message.contracts_for?.available || []).map(item => String(item.contract_type || ""));
@@ -263,7 +263,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       }
       const proposalStarted = Date.now();
       const proposalId = ++reqId;
-      const proposalWait = waitForMessage(ws, message => Number(message.req_id) === proposalId && message.msg_type === "proposal", 5000, "Classic Bot proposal");
+      const proposalWait = waitForMessage(ws, message => Number(message.req_id) === proposalId && message.msg_type === "proposal", 5000, "Classic Bot proposal", proposalId);
       ws.send(JSON.stringify({
         proposal: 1, amount: tradeStake, basis: "stake",
         contract_type: signal.contractType, barrier: String(signal.barrier),
@@ -310,7 +310,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       buyAttempted = true;
       phase = "buy";
       const buyReqId = ++reqId;
-      const buyWait = waitForMessage(ws, message => Number(message.req_id) === buyReqId && message.msg_type === "buy", 12000, "Classic Bot BUY acknowledgement");
+      const buyWait = waitForMessage(ws, message => Number(message.req_id) === buyReqId && message.msg_type === "buy", 12000, "Classic Bot BUY acknowledgement", buyReqId);
       ws.send(JSON.stringify({ buy: proposal.id, price: ask, req_id: buyReqId }));
       const buyMessage = await buyWait;
       const buy = buyMessage.buy || {};
