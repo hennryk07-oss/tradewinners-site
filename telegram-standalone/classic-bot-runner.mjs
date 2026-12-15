@@ -180,7 +180,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       throw new Error("Saved Deriv authorization is invalid.");
     }
     const state = await getState(chatId);
-    if (state.sessionId !== sessionId || state.status !== "running" || state.stopRequested) throw new Error("Classic Bot session was stopped before connecting.");
+    if (state.sessionId !== sessionId || state.saved?.strategyId !== "classic-bot" || state.status !== "running" || state.stopRequested) throw new Error("Classic Bot session was stopped before connecting.");
 
     ws = await openDerivSocket(accessToken, account.account_id);
     const balanceMessage = await request({ balance: 1 }, message => message.msg_type === "balance", 12000, "live Deriv balance");
