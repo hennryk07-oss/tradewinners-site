@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
+import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
@@ -93,17 +94,18 @@ export default function StrategyTerminal() {
                         marketSymbols: [market],
                         loadHistory: false,
                         riskNamespace: 'sniper-direct',
+                        sharedFeed: sharedMarketFeed,
                     });
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
                 } else if (Object.prototype.hasOwnProperty.call(digitComboEngines, validId)) {
-                    const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id, true, selected.account_type);
+                    const session = new DigitComboBotSession(validId as DigitComboStrategyId, ws, setSnapshot, selected.account_id, true, selected.account_type, { sharedFeed: sharedMarketFeed });
                     digitComboSessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
                 } else {
-                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type);
+                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { sharedFeed: sharedMarketFeed });
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
