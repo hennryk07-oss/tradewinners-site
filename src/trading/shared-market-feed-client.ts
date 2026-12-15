@@ -23,6 +23,7 @@ type StreamState = {
     status: SharedMarketFeedStatus;
     reconnectAttempts: number;
     reconnectTimer: ReturnType<typeof setTimeout> | null;
+    connectTimeout: ReturnType<typeof setTimeout> | null;
 };
 
 const ALLOWED_SYMBOL = /^(R_(10|25|50|75|100)|1HZ(10|15|25|30|50|75|90|100)V)$/;
@@ -48,7 +49,7 @@ export class SharedMarketFeedClient {
         if (!ALLOWED_SYMBOL.test(symbol) || typeof listener !== 'function') throw new Error('A supported Deriv market and listener are required.');
         let state = this.streams.get(symbol);
         if (!state) {
-            state = { socket: null, listeners: new Set(), snapshot: null, status: 'connecting', reconnectAttempts: 0, reconnectTimer: null };
+            state = { socket: null, listeners: new Set(), snapshot: null, status: 'connecting', reconnectAttempts: 0, reconnectTimer: null, connectTimeout: null };
             this.streams.set(symbol, state);
         }
         state.listeners.add(listener);
@@ -64,7 +65,9 @@ export class SharedMarketFeedClient {
             current.listeners.delete(listener);
             if (current.listeners.size) return;
             if (current.reconnectTimer !== null) clearTimeout(current.reconnectTimer);
+            if (current.connectTimeout !== null) clearTimeout(current.connectTimeout);
             current.reconnectTimer = null;
+            current.connectTimeout = null;
             const socket = current.socket;
             current.socket = null;
             current.status = 'stopped';
@@ -90,7 +93,9 @@ export class SharedMarketFeedClient {
             if (!state) continue;
             state.listeners.clear();
             if (state.reconnectTimer !== null) clearTimeout(state.reconnectTimer);
+            if (state.connectTimeout !== null) clearTimeout(state.connectTimeout);
             state.reconnectTimer = null;
+            state.connectTimeout = null;
             const socket = state.socket;
             state.socket = null;
             if (socket && socket.readyState < 2) {
@@ -112,8 +117,16 @@ export class SharedMarketFeedClient {
             return;
         }
         state.socket = socket;
+        state.connectTimeout = setTimeout(() => {
+            if (this.streams.get(symbol) !== state || state.socket !== socket || socket.readyState !== 0) return;
+            state.socket = null;
+            try { socket.close(1000, 'Market feed connection timed out'); } catch { /* Reconnect below is bounded. */ }
+            this.scheduleReconnect(symbol, state, 'Shared market feed connection timed out.');
+        }, 8_000);
         socket.onopen = () => {
             if (this.streams.get(symbol) !== state || state.socket !== socket) return;
+            if (state.connectTimeout !== null) clearTimeout(state.connectTimeout);
+            state.connectTimeout = null;
             state.status = 'connecting';
             this.notify(state, { type: 'status', symbol, status: 'connecting' });
         };
@@ -130,6 +143,8 @@ export class SharedMarketFeedClient {
         socket.onclose = () => {
             if (this.streams.get(symbol) !== state || state.socket !== socket) return;
             state.socket = null;
+            if (state.connectTimeout !== null) clearTimeout(state.connectTimeout);
+            state.connectTimeout = null;
             this.scheduleReconnect(symbol, state, 'Shared market feed disconnected.');
         };
     }
@@ -191,6 +206,8 @@ export class SharedMarketFeedClient {
         if (this.streams.get(symbol) !== state || !state.listeners.size) return;
         state.status = 'reconnecting';
         this.notify(state, { type: 'status', symbol, status: 'reconnecting', reason });
+        if (state.connectTimeout !== null) clearTimeout(state.connectTimeout);
+        state.connectTimeout = null;
         if (state.reconnectTimer !== null) return;
         if (state.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
             state.status = 'error';
