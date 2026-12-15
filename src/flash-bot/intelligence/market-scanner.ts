@@ -115,7 +115,7 @@ export class VolatilityMarketScanner {
   constructor(
     registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
     barrier = 3,
-    private readonly requiredDuration: 1 | 2 | 3 = 3,
+    private readonly requiredDuration: 1 | 2 | 3 = 2,
     options: { sharedFeed?: SharedMarketFeedClient | null } = {},
   ) {
     this.sharedFeed = options.sharedFeed ?? null;
@@ -350,7 +350,7 @@ export class VolatilityMarketScanner {
           const evidence = Object.fromEntries(
             ([3, 4, 5, 6, 7, 8, 9] as const).map(candidateDigit => [
               candidateDigit,
-              evaluateDurationOutOfSample(current.samples, 3, 3, 'DIGITOVER', candidateDigit),
+              evaluateDurationOutOfSample(current.samples, 2, 3, 'DIGITOVER', candidateDigit),
             ]),
           ) as Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence>;
           const underEvidence = evaluateDurationOutOfSample(current.samples, 1, 4, 'DIGITUNDER');
@@ -535,7 +535,7 @@ export class VolatilityMarketScanner {
       this.contractsRequests.delete(Number(data.req_id));
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
-      // Smart Trader requires the fixed three-tick DIGITOVER contract family.
+      // Smart Trader requires the fixed two-tick DIGITOVER contract family.
       // Exact barriers and quote terms are still checked on the live proposal echo.
       const available = availableContracts(data);
       const supports = (contractType: 'DIGITOVER' | 'DIGITUNDER') => available.some(item => {

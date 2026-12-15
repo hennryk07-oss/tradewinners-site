@@ -851,15 +851,21 @@
 .smart-trader__ai-scanner-orbit--anticlockwise{inset:-1px;border-bottom-color:#10a77c;border-left-color:#6ee7b7;animation:smartTraderScannerSpin 3.1s linear infinite reverse}
 .smart-trader__ai-scanner-orbit i{position:absolute;top:10px;left:13px;width:9px;height:9px;border-radius:50%;background:#7c3aed;box-shadow:0 0 14px #8b5cf6}
 .smart-trader__ai-scanner-orbit--anticlockwise i{top:auto;left:auto;right:12px;bottom:10px;background:#10b981;box-shadow:0 0 14px #10b981}
-.smart-trader__ai-scanner-core{z-index:1;display:grid;place-items:center;width:64px;height:64px;border:2px solid #fff;border-radius:50%;background:linear-gradient(145deg,#8b6ce8,#4c279f);box-shadow:0 0 26px #7552ce55;color:#fff;font-size:30px;transform:rotate(-45deg)}
+.smart-trader__ai-scanner-core{z-index:2;display:grid;place-items:center;width:64px;height:64px;border:2px solid #fff;border-radius:50%;background:radial-gradient(circle at 35% 28%,#a78bfa,#6941c6 58%,#35206f);box-shadow:0 0 0 7px #8b5cf61c,0 0 30px #7552ce77;color:#fff;font-size:30px;transform:rotate(-45deg);animation:smartTraderCoreFloat 3s ease-in-out infinite}
+.smart-trader__ai-scanner-candidates{position:absolute;inset:0;z-index:3;pointer-events:none}
+.smart-trader__ai-scanner-candidates i{position:absolute;display:grid;place-items:center;width:20px;height:20px;border:1px solid #ffffff;border-radius:50%;background:#fff;color:#5b3ab0;font-size:9px;font-style:normal;font-weight:950;box-shadow:0 3px 10px #35206f25;animation:smartTraderDigitPulse 2.8s ease-in-out infinite}
+.smart-trader__ai-scanner-candidates i:nth-child(1){top:1px;left:53px;animation-delay:0s}.smart-trader__ai-scanner-candidates i:nth-child(2){top:19px;right:2px;animation-delay:.2s}.smart-trader__ai-scanner-candidates i:nth-child(3){right:0;bottom:22px;animation-delay:.4s}.smart-trader__ai-scanner-candidates i:nth-child(4){bottom:0;left:53px;animation-delay:.6s}.smart-trader__ai-scanner-candidates i:nth-child(5){bottom:22px;left:0;animation-delay:.8s}.smart-trader__ai-scanner-candidates i:nth-child(6){top:19px;left:2px;animation-delay:1s}.smart-trader__ai-scanner-candidates i:nth-child(7){top:53px;right:-5px;animation-delay:1.2s}
+.smart-trader__ai-scanner.is-running .smart-trader__ai-scanner-orbit--clockwise{animation-duration:1.25s}.smart-trader__ai-scanner.is-running .smart-trader__ai-scanner-orbit--anticlockwise{animation-duration:1.8s}.smart-trader__ai-scanner.is-running .smart-trader__ai-scanner-core{animation-duration:1.6s}.smart-trader__ai-scanner.is-running .smart-trader__ai-scanner-candidates i{animation-duration:1.7s}
 .smart-trader__ai-scanner-copy{display:grid;gap:7px;min-width:0}
 .smart-trader__ai-scanner-copy>strong{color:#5b3ab0;font-size:11px;font-weight:950;letter-spacing:.13em}
 .smart-trader__ai-scanner-copy>span{color:#263247;font-size:13px;font-weight:850;line-height:1.4}
 .smart-trader__ai-scanner-copy>small{color:#718096;font-size:10px;line-height:1.4;overflow-wrap:anywhere}
 .smart-trader__ai-countdown{display:inline-flex;width:max-content;max-width:100%;padding:7px 11px;border:1px solid #a7e4ce;border-radius:99px;background:#e9fbf4;color:#087b59;font-size:11px;font-weight:950;letter-spacing:.07em;font-variant-numeric:tabular-nums}
 @keyframes smartTraderScannerSpin{to{transform:rotate(360deg)}}
-@media(max-width:520px){.smart-trader__ai-scanner{gap:12px;min-height:128px;padding:14px}.smart-trader__ai-scanner-visual{flex-basis:94px;height:94px}.smart-trader__ai-scanner-orbit--anticlockwise{inset:-1px}.smart-trader__ai-scanner-core{width:50px;height:50px;font-size:23px}.smart-trader__ai-scanner-copy>strong{font-size:9px}.smart-trader__ai-scanner-copy>span{font-size:11px}.smart-trader__ai-scanner-copy>small{font-size:9px}}
-@media(prefers-reduced-motion:reduce){.smart-trader__ai-scanner-orbit{animation:none!important}}
+@keyframes smartTraderCoreFloat{0%,100%{transform:rotate(-45deg) scale(1);box-shadow:0 0 0 7px #8b5cf61c,0 0 30px #7552ce77}50%{transform:rotate(-45deg) scale(1.07);box-shadow:0 0 0 12px #8b5cf61c,0 0 42px #7552ce99}}
+@keyframes smartTraderDigitPulse{0%,100%{transform:scale(.82);opacity:.65}50%{transform:scale(1.12);opacity:1}}
+@media(max-width:520px){.smart-trader__ai-scanner{gap:12px;min-height:128px;padding:14px}.smart-trader__ai-scanner-visual{flex-basis:94px;height:94px}.smart-trader__ai-scanner-orbit--anticlockwise{inset:-1px}.smart-trader__ai-scanner-core{width:50px;height:50px;font-size:23px}.smart-trader__ai-scanner-candidates i{width:17px;height:17px;font-size:8px}.smart-trader__ai-scanner-candidates i:nth-child(1){top:0;left:39px}.smart-trader__ai-scanner-candidates i:nth-child(2){top:15px;right:0}.smart-trader__ai-scanner-candidates i:nth-child(3){right:-1px;bottom:16px}.smart-trader__ai-scanner-candidates i:nth-child(4){bottom:0;left:39px}.smart-trader__ai-scanner-candidates i:nth-child(5){bottom:16px;left:-1px}.smart-trader__ai-scanner-candidates i:nth-child(6){top:15px;left:0}.smart-trader__ai-scanner-candidates i:nth-child(7){top:40px;right:-5px}.smart-trader__ai-scanner-copy>strong{font-size:9px}.smart-trader__ai-scanner-copy>span{font-size:11px}.smart-trader__ai-scanner-copy>small{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.smart-trader__ai-scanner-orbit,.smart-trader__ai-scanner-core,.smart-trader__ai-scanner-candidates i{animation:none!important}}
 
 
 /* Live digits from each Deriv market snapshot; no synthetic values. */
@@ -874,22 +880,3 @@
 .smart-trader__digit-stream-item.is-selected strong{color:#5b3ab0}
 @media(max-width:700px){.smart-trader__digit-stream{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:420px){.smart-trader__digit-stream{grid-template-columns:repeat(3,minmax(0,1fr))}.smart-trader__digit-stream-item{padding:6px}}
-
-
-/* One-shot, live milestone toast: dual counter-rotating AI orbits. */
-.smart-trader__activity-toast{position:relative;display:flex;align-items:center;gap:12px;width:fit-content;max-width:min(100%,460px);margin:0 auto 12px;padding:9px 14px;border:1px solid #cfc3f5;border-radius:14px;background:linear-gradient(120deg,#171333,#20284a 72%,#123b3a);box-shadow:0 10px 28px #17133326;color:#fff;animation:smartTraderActivityEnter .32s ease-out both;overflow:hidden}
-.smart-trader__activity-orb{position:relative;display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px}
-.smart-trader__activity-orbit{position:absolute;inset:1px;border:1.5px solid transparent;border-radius:50%;pointer-events:none}
-.smart-trader__activity-orbit--clockwise{border-top-color:#c4b5fd;border-right-color:#8b5cf6;animation:smartTraderScannerSpin 1.6s linear infinite}
-.smart-trader__activity-orbit--anticlockwise{inset:-3px;border-bottom-color:#6ee7b7;border-left-color:#10b981;animation:smartTraderScannerSpin 2.2s linear infinite reverse}
-.smart-trader__activity-orbit i{position:absolute;top:4px;left:5px;width:5px;height:5px;border-radius:50%;background:#c4b5fd;box-shadow:0 0 9px #a78bfa}
-.smart-trader__activity-orbit--anticlockwise i{top:auto;left:auto;right:4px;bottom:5px;background:#6ee7b7;box-shadow:0 0 9px #34d399}
-.smart-trader__activity-orb>b{z-index:1;display:grid;place-items:center;width:24px;height:24px;border:1px solid #ffffff70;border-radius:50%;background:linear-gradient(145deg,#8b5cf6,#0f766e);color:#fff;font-size:13px;box-shadow:0 0 15px #8b5cf65c}
-.smart-trader__activity-copy{display:grid;gap:3px;min-width:0}
-.smart-trader__activity-copy small{color:#c4b5fd;font-size:8px;font-weight:900;letter-spacing:.13em}
-.smart-trader__activity-copy strong{color:#fff;font-size:11px;line-height:1.35;animation:smartTraderActivityText .24s ease-out both}
-.smart-trader__activity-copy span{color:#aebbd0;font-size:8px}
-@keyframes smartTraderActivityEnter{from{opacity:0;transform:translateY(7px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes smartTraderActivityText{from{opacity:.2;transform:translateX(5px)}to{opacity:1;transform:translateX(0)}}
-@media(max-width:520px){.smart-trader__activity-toast{max-width:100%;padding:8px 11px}.smart-trader__activity-copy strong{font-size:10px}}
-@media(prefers-reduced-motion:reduce){.smart-trader__activity-orbit{animation:none!important}.smart-trader__activity-toast,.smart-trader__activity-copy strong{animation:none!important}}

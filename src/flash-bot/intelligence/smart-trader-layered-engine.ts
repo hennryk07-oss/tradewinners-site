@@ -19,7 +19,7 @@ export type SmartTraderLayeredEvaluation = {
   decision: 'ILLUSTRATIVE_EVALUATION' | 'NO_QUALIFYING_SETUP';
   authorization: 'NONE';
   symbol: string;
-  durationTicks: 3;
+  durationTicks: 2;
   entryCandidate: SmartTraderEntryDigit | null;
   contractType: 'DIGITOVER';
   contractBarrier: 3;
@@ -65,8 +65,8 @@ export function runSmartTraderRepetitionLayer(
   }
   const occurrences = samples.filter(sample => sample.digit === digit).length;
   const recentOccurrences = recent.filter(sample => sample.digit === digit).length;
-  const expiryTransitions = samples.slice(0, Math.max(0, samples.length - 3))
-    .map((sample, index) => ({ entry: sample, expiry: samples[index + 3] }))
+  const expiryTransitions = samples.slice(0, Math.max(0, samples.length - 2))
+    .map((sample, index) => ({ entry: sample, expiry: samples[index + 2] }))
     .filter(pair => pair.entry.digit === digit && !!pair.expiry);
   const expiryWins = expiryTransitions.filter(pair => pair.expiry.digit > 3).length;
   return {
@@ -77,12 +77,12 @@ export function runSmartTraderRepetitionLayer(
   };
 }
 
-/** Statistical layer evaluates each entry digit against the 3-tick expiry outcome. */
+/** Statistical layer evaluates each entry digit against the 2-tick expiry outcome. */
 export function runSmartTraderStatisticalLayer(
   samples: TickSample[],
   digit: SmartTraderEntryDigit,
 ): DurationEvidence {
-  return evaluateDurationOutOfSample(samples, 3, 3, 'DIGITOVER', digit);
+  return evaluateDurationOutOfSample(samples, 2, 3, 'DIGITOVER', digit);
 }
 
 /** Volatility/index layer is descriptive and never authorizes execution. */
@@ -107,7 +107,7 @@ export function evaluateSmartTraderLayers(input: {
   const base = {
     authorization: 'NONE' as const,
     symbol: input.symbol,
-    durationTicks: 3 as const,
+    durationTicks: 2 as const,
     contractType: 'DIGITOVER' as const,
     contractBarrier: 3 as const,
     marketRegime,
@@ -161,6 +161,6 @@ export function evaluateSmartTraderLayers(input: {
   return {
     ...base, status: 'READY', decision: 'ILLUSTRATIVE_EVALUATION',
     entryCandidate: candidates[0].digit, candidates,
-    reason: 'Candidate ranked from independent 3-tick holdout evidence, repetition statistics, regime status and the fresh proposal break-even threshold. No trade authorization is produced.',
+    reason: 'Candidate ranked from independent 2-tick holdout evidence, repetition statistics, regime status and the fresh proposal break-even threshold. No trade authorization is produced.',
   };
 }

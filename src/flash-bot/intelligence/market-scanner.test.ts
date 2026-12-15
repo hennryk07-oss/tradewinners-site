@@ -192,7 +192,7 @@ describe('historical precision fallback', () => {
 
 describe('Smart Trader 3–9 scanner configuration', () => {
   test('does not qualify a digit-2 tick as an entry candidate', () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3);
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -219,7 +219,7 @@ describe('Smart Trader 3–9 scanner configuration', () => {
   });
 
   test('rejects a market when Deriv only offers one-tick Digit Over contracts', () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3);
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -240,7 +240,7 @@ describe('Smart Trader 3–9 scanner configuration', () => {
 
 
   test('subscribes all 13 active indices for AI analysis even when no index offers Over 3', () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3);
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -262,8 +262,8 @@ describe('Smart Trader 3–9 scanner configuration', () => {
     expect(scanner.snapshot().every(item => item.connection === 'VERIFYING')).toBe(true);
   });
 
-  test('requires candidate-conditioned evidence, a fresh 3–9 candidate and Deriv-confirmed three-tick contract', async () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3);
+  test('requires candidate-conditioned evidence, a fresh 3–9 candidate and Deriv-confirmed two-tick contract', async () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -301,9 +301,9 @@ describe('Smart Trader 3–9 scanner configuration', () => {
 });
 
 
-describe('Smart Trader three-tick Over 3 candidate policy', () => {
+describe('Smart Trader two-tick Over 3 candidate policy', () => {
   test('does not depend on a fixed digit-2 entry condition', async () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3);
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
