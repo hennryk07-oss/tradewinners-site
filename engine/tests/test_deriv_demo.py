@@ -1,6 +1,7 @@
+import asyncio
 import pytest
 from pydantic import ValidationError
-from tradewinners_engine.deriv import DerivDemoRequest, proposal_payload
+from tradewinners_engine.deriv import DerivConnectionError, DerivDemoRequest, execute_deriv_order, proposal_payload
 
 
 def test_demo_request_rejects_unknown_contract_type():
@@ -133,3 +134,18 @@ def test_preflight_d1_risk_context_rejects_unbounded_counts():
             duration_unit="m",
             d1_trades_today=100001,
         )
+
+
+def test_low_level_deriv_buy_rejects_real_account_before_network_access():
+    async def run():
+        with pytest.raises(DerivConnectionError, match="Real-account execution is disabled"):
+            await execute_deriv_order(
+                access_token="temporary-secret-token", account_id="CR123456",
+                app_id="351cxvdGd2hNjSeFppaO4", account_type="real",
+                symbol="R_100", contract_type="DIGITOVER", stake=0.35,
+                duration=1, duration_unit="t", barrier=3,
+                before_buy=lambda snapshot: {"submit": True, "order_id": "never"},
+                on_open=lambda order_id, contract_id: None,
+                on_failure=lambda order_id, state, reason: None,
+            )
+    asyncio.run(run())
