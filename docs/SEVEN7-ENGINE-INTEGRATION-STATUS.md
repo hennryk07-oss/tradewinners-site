@@ -6,7 +6,7 @@ The dashboard is a client interface only. Engine implementations, strategy sessi
 
 ## Existing components to reuse
 
-- Rust descriptive digit core: `engine/rust-digit-core` (currently a native Rust library; not yet compiled or called by the Cloudflare Worker).
+- Rust descriptive digit core: `engine/rust-digit-core`, plus a new Worker-compatible WebAssembly adapter in `engine/rust-digit-worker`. The adapter has no account, proposal or BUY capability; it is not yet deployed or attached to the main Worker.
 - TypeScript digit recognition and statistics: `src/flash-bot/intelligence/digit-match-engine.ts`.
 - Shared background digit ranking and walk-forward diagnostics: `src/flash-bot/intelligence/background-digit-processor.ts`.
 - Shared diagnostic layers: `src/flash-bot/intelligence/background-analysis-layers.ts`.
@@ -35,7 +35,7 @@ The Python intelligence package is shadow-only:
 
 ## Remaining integration gates
 
-1. Compile and benchmark the existing Rust core for a Worker-compatible WASM/service boundary and compare it against TypeScript outputs.
+1. Deploy the Rust Worker through Cloudflare, add its internal Service Binding to the main Worker, and benchmark the Rust/TypeScript parity fixture and representative rolling windows.
 2. Introduce one shared live Deriv tick stream with reconnect, cursor, precision and freshness checks. Do not call historical endpoints inside the tick-to-buy loop.
 3. Add a per-account execution coordinator using the existing D1 idempotency ledger and Durable Object namespace. Do not use the current heartbeat-only BotController as an execution gateway.
 4. Extend the existing Python Deriv adapter only after the strict Demo-only backend policy and durable ledger are verified.
