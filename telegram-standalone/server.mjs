@@ -54,22 +54,32 @@ function decrypt(ciphertext, iv) {
 }
 async function d1(sql, params = []) {
   if (!D1_URL || !CF_API_TOKEN) throw new Error("Cloudflare D1 connection is not configured");
-  const response = await fetch(D1_URL, {
-    method: "POST",
-    headers: { authorization: `Bearer ${CF_API_TOKEN}`, "content-type": "application/json" },
-    body: JSON.stringify({ sql, params: params.map(value => value == null ? "" : String(value)) }),
-    signal: AbortSignal.timeout(12000)
-  });
+  let response;
+  try {
+    response = await fetch(D1_URL, {
+      method: "POST",
+      headers: { authorization: `Bearer ${CF_API_TOKEN}`, "content-type": "application/json" },
+      body: JSON.stringify({ sql, params: params.map(value => value == null ? "" : String(value)) }),
+      signal: AbortSignal.timeout(12000)
+    });
+  } catch (error) {
+    throw new Error("Cloudflare D1 network request failed: " + (error instanceof Error ? error.message : "unknown network error"));
+  }
   const payload = await response.json().catch(() => null);
   if (!response.ok || payload?.success !== true) throw new Error("Cloudflare D1 request failed");
   return payload.result?.[0] || { results: [] };
 }
 async function telegram(method, payload) {
   if (!TOKEN) throw new Error("Telegram bot token is not configured");
-  const response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(10000)
-  });
+  let response;
+  try {
+    response = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000)
+    });
+  } catch (error) {
+    throw new Error("Telegram Bot API network request failed (" + method + "): " + (error instanceof Error ? error.message : "unknown network error"));
+  }
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.ok !== true) throw new Error("Telegram API request failed");
   return result.result;
@@ -160,15 +170,20 @@ async function forwardControlCommand(update) {
     target = new URL("/api/telegram/webhook", WORKER_URL);
     if (target.protocol !== "https:") return false;
   } catch { return false; }
-  const response = await fetch(target, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
-    },
-    body: JSON.stringify(update),
-    signal: AbortSignal.timeout(25000)
-  });
+  let response;
+  try {
+    response = await fetch(target, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET
+      },
+      body: JSON.stringify(update),
+      signal: AbortSignal.timeout(25000)
+    });
+  } catch (error) {
+    throw new Error("Main Cloudflare Telegram controller network request failed: " + (error instanceof Error ? error.message : "unknown network error"));
+  }
   return response.ok;
 }
 async function readPrefs(chatId) {
@@ -1275,7 +1290,7 @@ const server = http.createServer(async (req, res) => {
       await handleUpdate(update);
       return json(res, 200, { ok: true });
     } catch (error) {
-      console.error("Telegram update processing failed", error instanceof Error ? error.message : "unknown error");
+      console.error("Telegram update processing failed", error instanceof Error ? error.stack || error.message : "unknown error");
       return json(res, 200, { ok: true });
     }
   }
