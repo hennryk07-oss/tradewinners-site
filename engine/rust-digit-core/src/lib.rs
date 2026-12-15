@@ -32,6 +32,20 @@ pub struct DigitSnapshot {
     pub observation_status: &'static str,
 }
 
+
+/// Extract the last displayed decimal digit using the market's authoritative precision.
+pub fn extract_final_digit(quote: f64, decimal_places: u32) -> Result<u8, &'static str> {
+    if !quote.is_finite() || quote <= 0.0 || decimal_places > 10 {
+        return Err("quote must be positive and precision must be between 0 and 10");
+    }
+    let normalized = format!("{:.*}", decimal_places as usize, quote);
+    normalized.chars().rev()
+        .find(|character| character.is_ascii_digit())
+        .and_then(|character| character.to_digit(10))
+        .map(|digit| digit as u8)
+        .ok_or("could not extract the final displayed digit")
+}
+
 /// A bounded observation store. It reports descriptive statistics only:
 /// it does not predict the next digit, create trade signals, or place orders.
 pub struct DigitEngine {
