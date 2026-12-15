@@ -1269,8 +1269,6 @@ const SmartTrader = () => {
         pendingProposalId.current = 0;
         pendingBuyId.current = 0;
         sniperReady.current = false;
-        hybridAIAnalysis.current = null;
-        previousLiveDigit.current = null;
         speedTriggerEpoch.current = null;
         running.current = true;
         setIsRunning(true);
@@ -1288,8 +1286,8 @@ const SmartTrader = () => {
         }
         setScannerMarkets([]);
         setScannerEntryPoint(null);
-        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning all 13 volatility indices for live digit 2 · Over 3 · 3 ticks.');
-        setScannerStatus(speedBotMode ? scannerStatus : '13-index AI scanner active · entry digit 2 · Over 3 · 3 ticks');
+        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning all 13 volatility indices for qualified entry candidates 3–9 · Over 3 · 3 ticks.');
+        setScannerStatus(speedBotMode ? scannerStatus : '13-index layered scanner active · candidates 3–9 · Over 3 · 3 ticks');
         setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Over 3 scanner active · three-tick validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
         // Smart Trader waits for a qualified market and fresh live Over 3 digit before requesting a quote.
@@ -1364,7 +1362,7 @@ const SmartTrader = () => {
                         </div>
                         <div className='smart-trader__ai-scanner-copy'>
                             <strong>SEVEN 7 AI SCANNER</strong>
-                            <span>{isRunning ? 'Scanning 13 live Volatility indices · Entry digit 2' : 'Scanner on standby'}</span>
+                            <span>{isRunning ? 'Scanning 13 live Volatility indices · qualified candidates 3–9' : 'Scanner on standby'}</span>
                             <small>{scannerStatus}</small>
                             {scannerEntryPoint && <span className='smart-trader__ai-countdown'>ENTRY {scannerEntryPoint.digit} · {scannerEntryPoint.symbol}</span>}
                         </div>
