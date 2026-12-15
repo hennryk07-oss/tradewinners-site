@@ -65,15 +65,15 @@ export function runSmartTraderRepetitionLayer(
   }
   const occurrences = samples.filter(sample => sample.digit === digit).length;
   const recentOccurrences = recent.filter(sample => sample.digit === digit).length;
-  const transitions = samples.slice(1).filter((sample, index) =>
-    samples[index].digit === digit,
-  );
-  const transitionWins = transitions.filter(sample => sample.digit > 3).length;
+  const expiryTransitions = samples.slice(0, Math.max(0, samples.length - 3))
+    .map((sample, index) => ({ entry: sample, expiry: samples[index + 3] }))
+    .filter(pair => pair.entry.digit === digit && !!pair.expiry);
+  const expiryWins = expiryTransitions.filter(pair => pair.expiry.digit > 3).length;
   return {
     digit, occurrences, recentOccurrences, longestRecentRun: longestRun,
     repetitionRate: recent.length ? recentOccurrences / recent.length : 0,
-    transitionCount: transitions.length,
-    transitionWinRate: transitions.length ? transitionWins / transitions.length : 0,
+    transitionCount: expiryTransitions.length,
+    transitionWinRate: expiryTransitions.length ? expiryWins / expiryTransitions.length : 0,
   };
 }
 
@@ -141,8 +141,11 @@ export function evaluateSmartTraderLayers(input: {
       longestRecentRun: repetition.longestRecentRun,
       repetitionRate: repetition.repetitionRate,
       statistical, breakEvenProbability, expectedNet,
+      patternAgreement: repetition.transitionCount >= 40 && repetition.transitionWinRate >= 0.50,
     };
   }).filter(candidate =>
+    candidate.occurrences >= 40 &&
+    candidate.patternAgreement &&
     candidate.statistical.trainObservations >= 60 &&
     candidate.statistical.validationObservations >= 20 &&
     candidate.statistical.testObservations >= 20 &&
