@@ -57,7 +57,7 @@ describe('Smart Trader contract guards', () => {
             contract_type: 'DIGITOVER',
             barrier: '3',
             underlying_symbol: 'R_50',
-            duration: 2,
+            duration: 3,
             duration_unit: 't',
             amount: 0.35,
             basis: 'stake',
