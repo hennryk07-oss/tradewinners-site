@@ -230,14 +230,53 @@ async function handleMarketingPhotoUpdate(message, reply) {
   const file = await telegram("getFile", { file_id: photo.file_id });
   const filePath = file?.file_path;
   if (typeof filePath !== "string" || !/^photos\/[\w./-]+$/.test(filePath)) throw new Error("Telegram image download path was invalid");
-  const download = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${filePath}`, { signal: AbortSignal.timeout(20000) });
-  if (!download.ok) throw new Error("Could not download the Telegram image");
-  const bytes = Buffer.from(await download.arrayBuffer());
-  if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error("Uploaded image size is invalid");
-  const metadata = await sharp(bytes).metadata();
-  if (!["jpeg", "png", "webp"].includes(metadata.format)) throw new Error("Please upload a JPG, PNG or WebP image");
-  const imageBase64 = bytes.toString("base64");
-  const assessed = await generateCaptionFromScreenshot(imageBase64, metadata.format, message.caption || "");
+
+  // Telegram photo variants can be unusually large or use formats that the vision
+  // endpoint handles inconsistently. Retry transient downloads, then normalize once
+  // to a bounded, orientation-correct JPEG before AI review and channel delivery.
+  let bytes;
+  let downloadError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const download = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${filePath}`, {
+        signal: AbortSignal.timeout(20000),
+        headers: { accept: "image/jpeg,image/png,image/webp" }
+      });
+      if (!download.ok) throw new Error(`Telegram image download failed (HTTP ${download.status})`);
+      bytes = Buffer.from(await download.arrayBuffer());
+      if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error("Uploaded image size is invalid");
+      break;
+    } catch (error) {
+      downloadError = error;
+      if (attempt === 1) throw new Error(`Could not download the Telegram image after retry: ${error instanceof Error ? error.message : "unknown error"}`);
+    }
+  }
+  if (!bytes?.length) throw new Error(downloadError instanceof Error ? downloadError.message : "Uploaded image is empty");
+
+  let normalized;
+  let metadata;
+  try {
+    const source = sharp(bytes, { failOn: "error", limitInputPixels: 40000000, animated: false });
+    metadata = await source.metadata();
+    if (!["jpeg", "png", "webp"].includes(metadata.format)) throw new Error("Unsupported image format");
+    if (!metadata.width || !metadata.height || metadata.width < 160 || metadata.height < 160) {
+      throw new Error("Image is too small to review clearly");
+    }
+    if ((metadata.pages || 1) > 1) throw new Error("Animated images are not supported; send a still JPG or PNG");
+    normalized = await sharp(bytes, { failOn: "error", limitInputPixels: 40000000, animated: false })
+      .rotate()
+      .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 86, mozjpeg: true })
+      .toBuffer();
+    const checked = await sharp(normalized).metadata();
+    if (checked.format !== "jpeg" || !checked.width || !checked.height) throw new Error("Normalized image validation failed");
+  } catch (error) {
+    throw new Error(`Image could not be safely normalized: ${error instanceof Error ? error.message : "invalid image"}`);
+  }
+
+  const imageBase64 = normalized.toString("base64");
+  const assessed = await generateCaptionFromScreenshot(imageBase64, "jpeg", message.caption || "");
   const botLine = assessed.botKey ? `\n🤖 <b>${escapeXml(assessed.botName)}</b>` : "";
   const apkLine = assessed.downloadUrl
     ? `\n📲 <a href="${assessed.downloadUrl}">Download ${escapeXml(assessed.botName)} Android APK</a>`
@@ -247,8 +286,8 @@ async function handleMarketingPhotoUpdate(message, reply) {
   form.set("chat_id", String(CHANNEL_ID));
   form.set("caption", `<b>🚀 SEVEN 7 · ${escapeXml(assessed.title)}</b>${botLine}\n\n${escapeXml(assessed.caption)}\n\n<a href="${SITE_URL}">🌐 seven7platform.site</a>${apkLine}\n<a href="${WHATSAPP_URL}">💬 WhatsApp support</a>${evidenceNote}\n<i>Trading involves risk. No outcome is guaranteed.</i>`);
   form.set("parse_mode", "HTML");
-  // Preserve the submitted screenshot exactly; add context in the caption, never paint over results.
-  form.set("photo", new Blob([bytes], { type: `image/${metadata.format}` }), `seven7-community.${metadata.format}`);
+  // Deliver the same visible image content after safe orientation/size normalization.
+  form.set("photo", new Blob([normalized], { type: "image/jpeg" }), "seven7-community.jpg");
   const sent = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
   const result = await sent.json().catch(() => null);
   if (!sent.ok || result?.ok !== true) throw new Error("Telegram channel rejected the image");

@@ -43,6 +43,7 @@ Do not delete or rotate the existing bot token or encryption key. Keep the old C
 - Bot selection and settings only save preferences; they do not place trades.
 - Automated execution, preflight and controller commands are deliberately not enabled in this first standalone release.
 - The service returns a generic acknowledgement on webhook processing errors so Telegram does not repeatedly redeliver the same update. Inspect Render logs for diagnostics; never log tokens or OAuth codes.
+- Admin-submitted channel images are downloaded with a bounded retry, checked for supported still-image formats and dimensions, orientation-corrected, resized to at most 1600×1600 and normalized to JPEG before AI safety review. Images that fail decoding, validation or AI review are not published. Telegram delivery uses the normalized image; it preserves visible content but may change compression and orientation.
 
 
 ## Public trading-results channel
