@@ -275,8 +275,11 @@ export async function runClassicBotSession({
       }
       contractId = id;
       buyAttempted = false;
-      await updateState({ classic_status: "contract_open", classic_contract_id: id }, ["buy_sent"]);
-      await notify( "✅ CLASSIC BOT · DEMO CONTRACT PURCHASED\nContract: " + id +
+      const contractStateSaved = await updateState({ classic_status: "contract_open", classic_contract_id: id }, ["buy_sent"]);
+      if (!contractStateSaved) {
+        await notify("⚠️ The DEMO purchase is confirmed, but its session record could not be updated. Classic Bot will monitor this contract only and will not start another purchase.");
+      }
+      await notify("✅ CLASSIC BOT · DEMO CONTRACT PURCHASED\nContract: " + id +
         "\nMarket: " + signal.symbol + "\nContract: " + signal.contractType + " · barrier " + signal.barrier +
         "\nStake: $" + Number(buy.buy_price ?? askPrice).toFixed(2) + " USD\nTracking settlement; no second purchase will be made while this contract is open.");
 
@@ -325,12 +328,16 @@ export async function runClassicBotSession({
         recoveryMarket = "";
       }
       lastExecutedEpoch.set(signal.symbol, signal.signalEpoch);
-      await updateState({
+      const settlementStateSaved = await updateState({
         classic_status: "running", classic_contract_id: "",
         classic_pnl: pnl, classic_trades: settledTrades,
         classic_last_result: result, classic_last_profit: profit,
       }, ["contract_open", "stopping"]);
-      await notify( (result === "WIN" ? "🏆 CLASSIC BOT · WIN" : "🔴 CLASSIC BOT · LOSS") +
+      if (!contractStateSaved || !settlementStateSaved) {
+        await notify("⚠️ Settlement was confirmed, but the session record could not be safely updated. Classic Bot is stopping without another purchase. Check Deriv history and /tradingstatus before restarting.");
+        return;
+      }
+      await notify((result === "WIN" ? "🏆 CLASSIC BOT · WIN" : "🔴 CLASSIC BOT · LOSS") +
         " · DEMO SETTLED\nContract: " + id +
         "\nTrade P/L: " + (profit >= 0 ? "+" : "") + profit.toFixed(2) + " USD" +
         "\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD" +
