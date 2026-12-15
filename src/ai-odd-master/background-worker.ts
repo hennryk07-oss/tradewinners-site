@@ -220,7 +220,7 @@ export class OddMasterBackgroundWorker {
           return;
         }
         const tick = data.tick; if (!tick || tick.symbol !== snapshot.symbol) return;
-        const quote = Number(tick.quote), epoch = Number(tick.epoch), precision = Number(tick.pip_size), digit = extractFinalDigit(quote, precision);
+        const quote = Number(tick.quote), epoch = Number(tick.epoch), lastKnownPrecision = snapshot.ticks[snapshot.ticks.length - 1]?.pip_size, precision = Number(tick.pip_size ?? data.pip_size ?? lastKnownPrecision), digit = extractFinalDigit(quote, precision);
         if (digit === null || !Number.isSafeInteger(epoch) || epoch < 0) return;
         const last = snapshot.ticks[snapshot.ticks.length - 1];
         if (last && (epoch < last.epoch || (epoch === last.epoch && quote === last.quote))) return;
