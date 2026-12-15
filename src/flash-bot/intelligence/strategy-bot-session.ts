@@ -4,6 +4,7 @@ import { isFlashOver2TriggerDigit } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
+import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import {
     buildStrategyBuyRequest,
     buildStrategyProposalRequests,
@@ -238,7 +239,7 @@ export class StrategyBotSession {
             ? requestedSymbols
             : strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
         this.preferredMarket = requestedSymbols[0] ?? this.preferredMarket;
-        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory });
+        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory, sharedFeed: sharedMarketFeed });
     }
 
     selectMarket(symbol: string): void {
