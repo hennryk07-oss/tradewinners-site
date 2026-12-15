@@ -164,6 +164,10 @@ const SmartTrader = () => {
     const [speedExecutionStatus, setSpeedExecutionStatus] = useState('Waiting for a fresh digit 9 trigger…');
     const [speedAiVisible, setSpeedAiVisible] = useState(false);
     const [targetCompleteOpen, setTargetCompleteOpen] = useState(false);
+    const [activityToast, setActivityToast] = useState<{ key: string; label: string } | null>(null);
+    const activityQueue = useRef<Array<{ key: string; label: string }>>([]);
+    const activitySeen = useRef<Set<string>>(new Set());
+    const activityTimer = useRef<number | null>(null);
     const marketRef = useRef(market);
     const currencyRef = useRef(currency);
     const balanceRef = useRef(balance);
@@ -178,6 +182,62 @@ const SmartTrader = () => {
     balanceRef.current = balance;
     takeProfitRef.current = takeProfit;
     stopLossRef.current = stopLoss;
+
+    // One-shot status queue driven only by real scanner, analysis and broker milestones.
+    useEffect(() => {
+        if (speedBotMode) return;
+        if (!isRunning) {
+            activityQueue.current = [];
+            activitySeen.current.clear();
+            if (activityTimer.current !== null) window.clearTimeout(activityTimer.current);
+            activityTimer.current = null;
+            setActivityToast(null);
+            return;
+        }
+        const enqueue = (key: string, label: string) => {
+            if (activitySeen.current.has(key)) return;
+            activitySeen.current.add(key);
+            activityQueue.current.push({ key, label });
+        };
+        enqueue('analyzing-market', 'Analyzing market');
+        const intelligenceMarket = scannerMarkets.find(item => item.selected && item.digitIntelligence)
+            || scannerMarkets.find(item => item.digitIntelligence);
+        const intelligence = intelligenceMarket?.digitIntelligence ?? null;
+        if (scannerMarkets.some(item => item.sampleCount > 0)) enqueue('digit-processing', 'Digit processing');
+        if (scannerMarkets.some(item => item.regime !== 'INSUFFICIENT' && item.evidence !== null)) {
+            enqueue('data-analyzing', 'Data analyzing');
+        }
+        if (intelligence && intelligence.digitRecognition.validSamples > 0) {
+            enqueue('digit-recognition-engine', 'Digit recognition engine');
+            enqueue('candidate-picker-engine', 'Candidate digit picker');
+            enqueue('repetition-engine', 'Repetition pattern intelligence');
+            enqueue('parity-engine', 'Parity and transition analysis');
+        }
+        if (intelligence && intelligence.targetSelection.walkForward.observations > 0) {
+            enqueue('walk-forward-engine', 'Statistical walk-forward validator');
+        }
+        if (scannerEntryPoint) enqueue('signal-found', 'Signal found · validating fresh entry');
+        if (signal.includes('Layered 3–9 candidate evaluation passed')) {
+            enqueue('decision-engine', 'Decision and consensus engine approved');
+        }
+        if (signal.includes('Submitting through mandatory Python risk gate')) {
+            enqueue('executing', 'Executing · Python risk gate and Deriv order');
+        }
+        if (signal.includes('Trade open · waiting for settlement')) {
+            enqueue('trade-confirmed', 'Trade executed · Deriv confirmed the contract');
+        }
+        const showNext = () => {
+            const next = activityQueue.current.shift();
+            if (!next) {
+                activityTimer.current = null;
+                setActivityToast(null);
+                return;
+            }
+            setActivityToast(next);
+            activityTimer.current = window.setTimeout(showNext, 1550);
+        };
+        if (activityTimer.current === null && activityQueue.current.length > 0) showNext();
+    }, [speedBotMode, isRunning, scannerMarkets, scannerEntryPoint, signal]);
 
     useEffect(() => {
         if (cooldownSeconds <= 0) return;
@@ -1371,6 +1431,18 @@ const SmartTrader = () => {
                             {scannerEntryPoint && <span className='smart-trader__ai-countdown'>ENTRY {scannerEntryPoint.digit} · {scannerEntryPoint.symbol}</span>}
                         </div>
                     </section>}
+                    {!speedBotMode && activityToast && <div className='smart-trader__activity-toast' role='status' aria-live='polite'>
+                        <div className='smart-trader__activity-orb' aria-hidden='true'>
+                            <span className='smart-trader__activity-orbit smart-trader__activity-orbit--clockwise'><i /></span>
+                            <span className='smart-trader__activity-orbit smart-trader__activity-orbit--anticlockwise'><i /></span>
+                            <b>✦</b>
+                        </div>
+                        <div className='smart-trader__activity-copy'>
+                            <small>SEVEN 7 · BACKGROUND ENGINE</small>
+                            <strong key={activityToast.key}>{activityToast.label}</strong>
+                            <span>Live engine milestone · shown once</span>
+                        </div>
+                    </div>}
                     {!speedBotMode && <section
                         className='smart-trader__digit-intelligence'
                         aria-live='polite'
