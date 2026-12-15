@@ -96,11 +96,6 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     return wait;
   };
 
-  const stateIsRunning = async () => {
-    const state = await getState(chatId);
-    return state.sessionId === sessionId && ACTIVE.includes(state.status) && !state.stopRequested;
-  };
-
   const waitForSignal = preferredMarket => new Promise((resolve, reject) => {
     let done = false;
     const timer = setTimeout(() => finish({ timeout: true }), 5 * 60 * 1000);
@@ -117,7 +112,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     const poll = setInterval(async () => {
       try {
         const state = await getState(chatId);
-        if (state.sessionId !== sessionId || state.stopRequested || !ACTIVE.includes(state.status)) finish(null);
+        if (state.sessionId !== sessionId || state.saved?.strategyId !== "classic-bot" || state.stopRequested || !ACTIVE.includes(state.status)) finish(null);
       } catch { finish(null); }
     }, 1200);
     const onTick = event => {
@@ -235,7 +230,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
 
     while (trades < MAX_TRADES && !stopped) {
       const current = await getState(chatId);
-      if (current.sessionId !== sessionId || current.stopRequested || !ACTIVE.includes(current.status)) {
+      if (current.sessionId !== sessionId || current.saved?.strategyId !== "classic-bot" || current.stopRequested || !ACTIVE.includes(current.status)) {
         await finishSession("stopped", "Stop requested. No new purchase will be started.");
         return;
       }
@@ -260,7 +255,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         continue;
       }
       const beforeProposal = await getState(chatId);
-      if (beforeProposal.sessionId !== sessionId || beforeProposal.stopRequested || beforeProposal.status !== "running") {
+      if (beforeProposal.sessionId !== sessionId || beforeProposal.saved?.strategyId !== "classic-bot" || beforeProposal.stopRequested || beforeProposal.status !== "running") {
         await finishSession("stopped", "Stop requested before proposal validation.");
         return;
       }
@@ -302,7 +297,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         continue;
       }
       const beforeBuy = await getState(chatId);
-      if (beforeBuy.sessionId !== sessionId || beforeBuy.stopRequested || beforeBuy.status !== "running") {
+      if (beforeBuy.sessionId !== sessionId || beforeBuy.saved?.strategyId !== "classic-bot" || beforeBuy.stopRequested || beforeBuy.status !== "running") {
         await finishSession("stopped", "Stop requested before the BUY request.");
         return;
       }
@@ -323,7 +318,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         continue;
       }
       const finalGate = await getState(chatId);
-      if (finalGate.sessionId !== sessionId || finalGate.stopRequested || finalGate.status !== "buy_sent") {
+      if (finalGate.sessionId !== sessionId || finalGate.saved?.strategyId !== "classic-bot" || finalGate.stopRequested || finalGate.status !== "buy_sent") {
         await finishSession("stopped", "Stop requested immediately before the BUY request.");
         return;
       }
@@ -410,7 +405,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
           ". The next fresh tick will select Under 8 or Over 2 from the latest observed digit sample.");
       }
       const afterSettle = await getState(chatId);
-      if (afterSettle.sessionId !== sessionId || afterSettle.stopRequested) {
+      if (afterSettle.sessionId !== sessionId || afterSettle.saved?.strategyId !== "classic-bot" || afterSettle.stopRequested) {
         await finishSession("stopped", "Stop requested. The confirmed contract settled before stopping.");
         return;
       }
