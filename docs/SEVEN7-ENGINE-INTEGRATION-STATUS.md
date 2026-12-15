@@ -46,3 +46,18 @@ The Python intelligence package is shadow-only:
 ## Safety status
 
 This phase adds analytics only. It does not place trades, enable real accounts, modify the eight bot strategies, modify Raise/Fall, or deploy services. The existing Python execution API still contains Demo/Real routes and must be hardened before the platform can claim platform-wide Demo-only enforcement.
+
+
+## Phase 3 shared live tick transport
+
+The existing `ODD_MASTER_WORKERS` Durable Object namespace already owns a per-symbol public Deriv stream under IDs `sarah-public-ticks:<symbol>`. Reuse that feed; do not create a second public WebSocket collector or another Durable Object namespace.
+
+- The existing `GET /api/deriv/live-ticks` route now also proxies a same-origin WebSocket upgrade to the same per-symbol object.
+- `OddMasterBackgroundWorker` broadcasts the initial bounded history, accepted live ticks and connection status to tagged WebSocket subscribers.
+- Each tick includes a monotonically increasing per-stream sequence and the Deriv quote precision.
+- The server validates quote precision and recomputes the last digit before broadcasting.
+- The server rejects duplicate/out-of-order ticks and stops reconnecting after a finite retry budget.
+- `src/trading/shared-market-feed-client.ts` multiplexes listeners onto one browser WebSocket per symbol, validates the Rust/TypeScript digit convention, isolates listener errors and uses bounded reconnects.
+- No D1 schema, new namespace, new dependency, dashboard panel or Rise/Fall strategy change is introduced.
+
+The feed transport is now implemented but not deployed. Bot scanners have not all been switched to this client yet; they will be migrated one by one with their strategy-specific proposal and execution paths preserved.
