@@ -3,7 +3,7 @@ import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:
 import { runClassicBotSession } from "./classic-bot-runner.mjs";
 import "./results-channel.mjs";
 import { reconcileDemoSettlements } from "./deriv-settlement-reconciler.mjs";
-import { handleMarketingCommand, startMarketingScheduler } from "./marketing-content.mjs";
+import { handleMarketingCommand, handleMarketingPhotoUpdate, startMarketingScheduler } from "./marketing-content.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
@@ -1173,6 +1173,7 @@ async function handleUpdate(update) {
   const chat = update.message?.chat || update.callback_query?.message?.chat;
   const chatId = chat?.id;
   if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return;
+  if (update.message?.photo?.length) { try { await handleMarketingPhotoUpdate(update.message, reply); } catch (error) { console.error("SEVEN 7 image intake failed", error instanceof Error ? error.message : "unknown error"); await reply(chatId, "Image processing failed safely. Nothing was published; try a clearer JPG or PNG."); } return; }
   const incomingText = (update.message?.text || "").trim();
   const incomingCommand = incomingText.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
   if (incomingCommand === "/starttrading") { try { const selected = await readPrefs(chatId); if (selected.strategyId === "classic-bot") await startClassicBotSession(chatId); else await startContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not start the selected bot safely. No purchase was sent."); } return; }
