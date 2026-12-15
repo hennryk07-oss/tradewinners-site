@@ -344,10 +344,10 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
   if (!safeEqual(supplied, secret)) return new Response("Unauthorized", { status: 401, headers: { "cache-control": "no-store" } });
   try {
    await telegramCall(token, "setWebhook", {
-    url: `${url.origin}/api/telegram/webhook`,
+    url: "https://seven7-telegram-standalone.onrender.com/telegram/webhook",
     secret_token: secret,
     allowed_updates: ["message", "callback_query"],
-    drop_pending_updates: true,
+    drop_pending_updates: false,
    });
    return Response.json({ ok: true, message: "Telegram webhook registered. Open @SEVEN7_OfficialBot and send /start." }, { headers: { "cache-control": "no-store" } });
   } catch {
@@ -359,95 +359,35 @@ export async function telegramWebhook(request: Request, env: TelegramEnv): Promi
  const supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
  if (!token || !secret) return Response.json({ error: "Telegram webhook is not configured." }, { status: 503 });
  if (!safeEqual(supplied, secret)) return new Response("Unauthorized", { status: 401 });
- let update: TelegramUpdate;
+ // Forward legacy Cloudflare webhook traffic to the Render standalone handler.
+ // This keeps old Telegram webhook URLs working while ensuring every update
+ // uses the current command set and shared D1-backed consent implementation.
+ let raw: string;
  try {
-  const raw = await request.text();
+  raw = await request.text();
   if (raw.length > 64000) return new Response("Payload too large", { status: 413 });
-  update = JSON.parse(raw) as TelegramUpdate;
- } catch { return new Response("Invalid JSON", { status: 400 }); }
- const chat = update.message?.chat ?? update.callback_query?.message?.chat;
- const chatId = chat?.id;
- if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return new Response("OK");
- // Reply to the common menu command through Telegram's webhook response feature.
- // This avoids a second outbound Telegram API request on the hot /start path.
- const incomingCommand = (update.message?.text || "").trim().split(/\s+/, 1)[0].split("@")[0].toLowerCase();
- if (incomingCommand === "/start" || incomingCommand === "/bots") {
-  return Response.json({
-   method: "sendMessage",
-   chat_id: chatId,
-   parse_mode: "HTML",
-   text: "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site",
-   reply_markup: keyboard,
-  });
+ } catch {
+  return new Response("Invalid request body", { status: 400 });
  }
  try {
-  if (update.callback_query?.id) {
-   await telegramCall(token, "answerCallbackQuery", { callback_query_id: update.callback_query.id });
-   const data = update.callback_query.data || "";
-   if (data.startsWith("account:")) {
-    const selected = await telegramDerivSelectAccount(env, chatId as number, data.slice(8));
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: selected ? `Selected Deriv account: ${selected.account_id} (${selected.account_type.toUpperCase()}, ${selected.currency}).\n\nThis selection does not start a bot or place trades. Use /status to inspect the controller.` : "That account choice is invalid or expired. Send /account to reconnect and choose again." });
-   } else if (data.startsWith("bot:")) {
-    const bot = bots.find((item) => item[1] === data.slice(4));
-    if (bot) {
-     await env.TRADING_DB.prepare(`INSERT INTO telegram_bot_preferences (chat_id, strategy_id, settings_json, updated_at)
-      VALUES (?, ?, '{}', strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-      ON CONFLICT(chat_id) DO UPDATE SET strategy_id=excluded.strategy_id, updated_at=excluded.updated_at`)
-      .bind(String(chatId), bot[1]).run();
-     await telegramCall(token, "sendMessage", {
-      chat_id: chatId,
-      parse_mode: "HTML", text: `<b>${bot[0]} selected successfully</b> ✅\n━━━━━━━━━━━━━━━━\nYour preferred strategy has been saved.\n\nUse <code>/selected</code> to view your bot.\nUse <code>/account</code> to link Deriv securely.\n\n<i>Selection does not start trading.</i>`,
-     });
-    }
-   } else if (data === "help") {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start or /bots to view bots, /account to link Deriv, /preflight to check the DEMO engine connection without buying, /startbot and /stopbot for controller monitoring, /status to check it, and /emergency to latch the stop. Preflight and controller monitoring do not execute trades." });
-   } else if (data === "settings") {
-    await sendSettings(token, env, chatId as number);
-   }
-   return new Response("OK");
-  }
-  const command = (update.message?.text || "").trim().split(/\s+/, 1)[0].split("@")[0].toLowerCase();
-  if (command === "/start" || command === "/bots") await sendMenu(token, chatId as number);
-  else if (command === "/help") await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Use /start to open the bot menu, /account to securely link your Deriv account, /settings for preferences, and /preflight to check the DEMO engine connection without buying. Never send your Deriv password or API token in chat." });
-  else if (command === "/account") await sendAccount(token, env, chatId as number, url.origin);
-  else if (command === "/preflight") await preflightSelectedBot(token, env, chatId as number);
-  else if (command === "/startbot") await controlBot(token, env, chatId as number, "start");
-  else if (command === "/stopbot") await controlBot(token, env, chatId as number, "stop");
-  else if (command === "/emergency") await controlBot(token, env, chatId as number, "emergency-stop");
-  else if (command === "/status") await controlBot(token, env, chatId as number, "status");
-  else if (command === "/selected") {
-   const saved = await env.TRADING_DB.prepare("SELECT strategy_id, updated_at FROM telegram_bot_preferences WHERE chat_id = ?")
-    .bind(String(chatId)).first() as { strategy_id: string; updated_at: string } | null;
-   const bot = bots.find((item) => item[1] === saved?.strategy_id);
-   await telegramCall(token, "sendMessage", { chat_id: chatId, text: bot
-    ? `Saved strategy: ${bot[0]}\nUpdated: ${saved?.updated_at}\\nStatus: SELECTED ONLY — automated execution is not enabled yet.`
-    : "No strategy selected yet. Use /bots to choose one." });
-  }
-  else if (command === "/settings") await sendSettings(token, env, chatId as number);
-  else if (command === "/stake") {
-   const amountText = (update.message?.text || "").trim().split(/\s+/)[1] || "";
-   const amount = Number(amountText);
-   if (!amountText || !Number.isFinite(amount) || amount < 0.35 || amount > 1000000) {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Invalid stake. Enter a USD amount of at least 0.35, for example: /stake 1.00. No trade was placed." });
-   } else if (!await updateTelegramPreference(env, chatId as number, "stake", Math.round(amount * 100) / 100)) {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Choose one of the eight bots from /bots before saving preferences. No trade was placed." });
-   } else {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: `Stake preference saved: $${(Math.round(amount * 100) / 100).toFixed(2)} USD. This does not start trading.` });
-   }
-  }
-  else if (command === "/market") {
-   const market = ((update.message?.text || "").trim().split(/\s+/)[1] || "").toUpperCase();
-   if (!telegramMarkets.includes(market as typeof telegramMarkets[number])) {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: `Invalid market. Choose one of: ${telegramMarkets.join(", ")}. No trade was placed.` });
-   } else if (!await updateTelegramPreference(env, chatId as number, "market", market)) {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: "Choose one of the eight bots from /bots before saving preferences. No trade was placed." });
-   } else {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text: `Market preference saved: ${market}. This does not start trading.` });
-   }
-  }
-  else await sendMenu(token, chatId as number);
-  return new Response("OK");
+  const upstream = await fetch("https://seven7-telegram-standalone.onrender.com/telegram/webhook", {
+   method: "POST",
+   headers: {
+    "content-type": "application/json",
+    "X-Telegram-Bot-Api-Secret-Token": secret,
+   },
+   body: raw,
+   signal: AbortSignal.timeout(25000),
+  });
+  const body = await upstream.text();
+  return new Response(body, {
+   status: upstream.status,
+   headers: {
+    "content-type": upstream.headers.get("content-type") || "application/json",
+    "cache-control": "no-store",
+   },
+  });
  } catch {
-  return new Response("Telegram delivery failed", { status: 502 });
+  return new Response("SEVEN 7 Telegram standalone service unavailable", { status: 502 });
  }
 }
