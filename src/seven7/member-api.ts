@@ -278,6 +278,35 @@ export async function handleSeven7MemberApi(request: Request, env: MemberEnv, ur
     }
     const member = await currentMember(request,env);
     if (!member) return json({ error: 'Sign in to continue.' },401);
+    if (url.pathname === '/api/seven7/admin/security-guardian' && method === 'GET') {
+      if (member.role !== 'admin') return json({ error: 'Administrator access required.' },403);
+      const [statusResult,eventResult] = await Promise.all([
+        env.TRADING_DB.prepare('SELECT component,status,issue_code,details_json,consecutive_failures,last_seen_at,updated_at FROM security_guardian_status ORDER BY component').all<{
+          component:string;status:string;issue_code:string|null;details_json:string;consecutive_failures:number;last_seen_at:string;updated_at:string
+        }>(),
+        env.TRADING_DB.prepare('SELECT component,status,issue_code,details_json,created_at FROM security_guardian_events ORDER BY created_at DESC LIMIT 50').all<{
+          component:string;status:string;issue_code:string|null;details_json:string;created_at:string
+        }>()
+      ]);
+      const safeDetails = (raw:string) => {
+        try { const value=JSON.parse(raw||'{}'); return value&&typeof value==='object'&&!Array.isArray(value)?value:{}; }
+        catch { return {}; }
+      };
+      const components=(statusResult.results||[]).map(row=>({
+        component:row.component,status:row.status,issue_code:row.issue_code,
+        details:safeDetails(row.details_json),consecutive_failures:row.consecutive_failures,
+        last_seen_at:row.last_seen_at,updated_at:row.updated_at
+      }));
+      const recentEvents=(eventResult.results||[]).map(row=>({
+        component:row.component,status:row.status,issue_code:row.issue_code,
+        details:safeDetails(row.details_json),created_at:row.created_at
+      }));
+      const status=components.some(row=>row.status==='offline')?'offline':
+        components.some(row=>row.status==='degraded'||row.status==='not_configured')?'degraded':
+        components.length?'operational':'initializing';
+      return json({service:'SEVEN 7 Security Guardian',status,mode:'read_only_monitoring',
+        execution_authority:'none',trading_controls_changed:false,components,recent_events:recentEvents});
+    }
     if (url.pathname === '/api/seven7/bot-presence' && post) {
       if (member.role !== 'admin' && member.membership_status !== 'active') return json({ error: 'Active membership required.' },403);
       const body = await readBody(request), running = body?.is_running === true, accountId = typeof body?.account_id === 'string' && /^[A-Z0-9]{3,32}$/.test(body.account_id) ? body.account_id : null;
