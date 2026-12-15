@@ -1,5 +1,4 @@
 import { StrategyBotSession } from './strategy-bot-session';
-import { isFlashOver2TriggerDigit } from '../engine';
 
 function createSocket() {
     const sent: Record<string, unknown>[] = [];
@@ -40,13 +39,6 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it.each([1, 0])('accepts Flash AI entry confirmation digit %i', digit => {
-        expect(isFlashOver2TriggerDigit(digit)).toBe(true);
-    });
-
-    it.each([2, 3, 4, 5, 6, 7, 8, 9])('rejects Flash AI entry confirmation digit %i', digit => {
-        expect(isFlashOver2TriggerDigit(digit)).toBe(false);
-    });
     it('scans only Volatility 10 (1s) and requests the four fixed Flash AI contracts', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('flash-combo', socket, () => undefined, 'CR-DEMO-FLASH');
@@ -761,9 +753,9 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('Flash AI requests Under 8 immediately on the first fresh live 9 tick', () => {
+    it('Flash AI does not use a fixed entry digit before its background selector is ready', () => {
         const { socket, sent } = createSocket();
-        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-INSTANT-9');
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-DYNAMIC-DIGIT');
         const now = Math.floor(Date.now() / 1000);
         session.selectMarket('1HZ10V');
         session.setConnected(true);
@@ -781,14 +773,12 @@ describe('StrategyBotSession account-mode execution guard', () => {
         const history = sent.find(item => item.ticks_history === '1HZ10V');
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.18], times: [now - 1] } });
 
-        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-instant-nine-ticks' },
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-dynamic-entry-ticks' },
             tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
-        const proposals = sent.filter(item => item.proposal === 1);
-        expect(proposals).toHaveLength(1);
-        expect(proposals[0]).toMatchObject({ contract_type: 'DIGITUNDER', barrier: '8', duration: 1, duration_unit: 't' });
+        expect(sent.filter(item => item.proposal === 1)).toHaveLength(0);
+        expect(session.getSnapshot().lastReason).toMatch(/collecting a bounded live-digit sample/i);
         session.stop();
     });
-
 
     it('pauses an unqualified shared-strategy scan after 60 seconds', () => {
         jest.useFakeTimers();
