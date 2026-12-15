@@ -26,7 +26,8 @@ describe('Smart Trader isolated analysis layers', () => {
       ...[7, 7, 7, 7].map((digit, index) => ({ digit, epoch: 2_000 + index, quote: 100.07 })),
     ];
     const result = runSmartTraderRepetitionLayer(input, 7);
-    expect(result.longestRecentRun).toBe(4);
+    // The final sample in samples(196) is already a 7, so the appended four 7s form a run of five.
+    expect(result.longestRecentRun).toBe(5);
     expect(result.recentOccurrences).toBeGreaterThanOrEqual(4);
   });
 
