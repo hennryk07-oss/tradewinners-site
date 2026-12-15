@@ -148,13 +148,9 @@ def test_existing_legacy_database_migrates_orders_to_demo(tmp_path):
     assert ledger.risk_context("VRTC123456", account_type="demo")["trades_today"] == 0
     assert ledger.risk_context("VRTC123456", account_type="real")["trades_today"] == 0
 
-    # The migrated database must allow the same idempotency key in the other
-    # account mode while continuing to deduplicate within Demo.
-    real, created = ledger.prepare(intent(
-        idempotency_key="legacy-key-0001", account_type="real"
-    ))
-    assert created is True
-    assert real["account_type"] == "real"
+    # Legacy history remains readable, but no new Real-account intents are allowed.
+    with pytest.raises(ValueError, match="Real-account order intents are disabled"):
+        ledger.prepare(intent(idempotency_key="legacy-key-0001", account_type="real"))
     repeated_demo, demo_created = ledger.prepare(intent(
         idempotency_key="legacy-key-0001", account_type="demo",
         signal_id="signal-legacy", proposal_id="proposal-legacy"
