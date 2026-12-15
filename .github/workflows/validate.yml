@@ -67,5 +67,9 @@ jobs:
         uses: actions/checkout@v5
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - name: Test Rust digit core
         run: cargo test --manifest-path engine/rust-digit-core/Cargo.toml
+      - name: Compile Rust digit Worker for WebAssembly
+        run: cargo check --manifest-path engine/rust-digit-worker/Cargo.toml --target wasm32-unknown-unknown
