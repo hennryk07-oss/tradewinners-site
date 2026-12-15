@@ -43,3 +43,19 @@ Do not delete or rotate the existing bot token or encryption key. Keep the old C
 - Bot selection and settings only save preferences; they do not place trades.
 - Automated execution, preflight and controller commands are deliberately not enabled in this first standalone release.
 - The service returns a generic acknowledgement on webhook processing errors so Telegram does not repeatedly redeliver the same update. Inspect Render logs for diagnostics; never log tokens or OAuth codes.
+
+
+## Public trading-results channel
+
+The optional results publisher runs inside this existing Render service. It creates a branded PNG banner from each eligible settlement and posts it to the configured Telegram channel. It does not use an external image-generation API; banners are deterministic graphics rendered from settlement fields.
+
+Configure these Render environment variables only after creating the channel and adding @SEVEN7_OfficialBot as an administrator with permission to post photos:
+
+- `TELEGRAM_RESULTS_ENABLED=true`
+- `TELEGRAM_RESULTS_CHANNEL_ID`: the channel numeric ID (normally starts with `-100`) or its public `@username`
+- `TELEGRAM_RESULTS_ACCOUNT_IDS`: comma-separated Deriv account IDs whose account holders have explicitly consented to public result sharing. The publisher ignores all other accounts. Do not add customer accounts without documented consent.
+- `TELEGRAM_RESULTS_POLL_MS`: optional polling interval; defaults to 30000 ms.
+
+The publisher intentionally accepts only `trade_executions.source='deriv-broker-reconciled'`. The current website journal writes `source='deriv-client-event'` and documents that those browser-reported rows are not independently verified against a complete Deriv statement. Those rows are never published. A broker-reconciliation writer must populate the trusted source before any post can be made. The publisher also starts its history window at first initialization, so it does not backfill old trades.
+
+No account ID, chat ID, member name, email, token, or other personal identifier is included in a channel post. Only allowlisted accounts are eligible. The D1 outbox deduplicates each account/contract pair and retries failed deliveries with backoff. Telegram does not provide an idempotency key for photo sends, so a network timeout after Telegram accepts a photo can still result in a rare duplicate retry.
