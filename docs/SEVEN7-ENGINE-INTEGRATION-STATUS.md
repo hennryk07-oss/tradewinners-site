@@ -1,0 +1,48 @@
+# SEVEN 7 multi-engine integration status
+
+## Architecture boundary
+
+The dashboard is a client interface only. Engine implementations, strategy sessions, risk decisions and broker execution remain in backend/system modules. A bot must not gain execution authority from a dashboard status or an ML prediction.
+
+## Existing components to reuse
+
+- Rust descriptive digit core: `engine/rust-digit-core` (currently a native Rust library; not yet compiled or called by the Cloudflare Worker).
+- TypeScript digit recognition and statistics: `src/flash-bot/intelligence/digit-match-engine.ts`.
+- Shared background digit ranking and walk-forward diagnostics: `src/flash-bot/intelligence/background-digit-processor.ts`.
+- Shared diagnostic layers: `src/flash-bot/intelligence/background-analysis-layers.ts`.
+- Existing Smart Trader timing and target checks: `smart-trader-sniper-timing-engine.ts` and `sniper-target-analysis.ts`.
+- Existing descriptive regime engine: `src/services/market-regime-intelligence.service.ts`.
+- Shared background coordinator: `src/flash-bot/intelligence/background-intelligence-coordinator.ts`.
+- Existing Python risk/order engine and broker adapter: `engine/tradewinners_engine/api.py`, `deriv.py`, and `order_ledger.py`.
+- Existing Python observer: `python-worker/src/worker.py` (read-only, request/response observer; it is not a streaming feed or execution gateway).
+- Existing D1 tables include `execution_intents`, `trading_engine_events`, and `engine_health`.
+
+Do not create another tick feed, database, strategy registry, or broker adapter when an existing component can be extended safely.
+
+## Eight bot identities
+
+The existing Durable Object allow-list contains: Smart Trader, Diamond, Hybrid AI, Flash AI, Classic Bot, Spin Bot, Speed Bot, and AI Bot. This list is a bot identity registry, not proof that every bot is already connected to one shared feed or execution gateway.
+
+## Phase 2 Python intelligence
+
+The Python intelligence package is shadow-only:
+- Rolling digit frequencies, normalized Shannon entropy, Markov transition counts, chi-square goodness-of-fit, Wilson confidence intervals, and bounded rolling windows.
+- Over-barrier historical outcomes use the correct strict comparison: Over 4 means digits 5–9.
+- Optional `ruptures` and `hmmlearn` diagnostics report retrospective change points and latent-state labels; neither produces a next-digit trade signal.
+- Optional River online model uses prequential outcomes and ADWIN drift detection. Drift suspends the shadow model pending manual review.
+- NumPy/SciPy/Pandas/Numba/scikit-learn/River/ruptures/hmmlearn are isolated in an optional analytics dependency group; XGBoost and LightGBM are offline research extras.
+- This service does not sit in the tick-to-buy critical path and cannot authorize a trade.
+
+## Remaining integration gates
+
+1. Compile and benchmark the existing Rust core for a Worker-compatible WASM/service boundary and compare it against TypeScript outputs.
+2. Introduce one shared live Deriv tick stream with reconnect, cursor, precision and freshness checks. Do not call historical endpoints inside the tick-to-buy loop.
+3. Add a per-account execution coordinator using the existing D1 idempotency ledger and Durable Object namespace. Do not use the current heartbeat-only BotController as an execution gateway.
+4. Extend the existing Python Deriv adapter only after the strict Demo-only backend policy and durable ledger are verified.
+5. Register one strategy adapter for each of the eight bots, preserving each existing contract, barrier, duration, trigger and recovery behavior.
+6. Move bot entry points onto the shared gateway one at a time. Do not retire existing paths until the replacement passes broker-confirmed Demo settlement tests.
+7. Run separate end-to-end Demo tests for every bot and verify contract IDs, buy prices, final settlement and ledger reconciliation.
+
+## Safety status
+
+This phase adds analytics only. It does not place trades, enable real accounts, modify the eight bot strategies, modify Raise/Fall, or deploy services. The existing Python execution API still contains Demo/Real routes and must be hardened before the platform can claim platform-wide Demo-only enforcement.
