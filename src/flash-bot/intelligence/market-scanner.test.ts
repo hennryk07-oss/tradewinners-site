@@ -318,7 +318,9 @@ describe('Smart Trader three-tick Over 3 candidate policy', () => {
       scanner.handleMessage({ msg_type: 'tick', tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 0.01 } }, send);
     }
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(opportunity).toBeUndefined();
+    expect(opportunity).toMatchObject({ contractType: 'DIGITOVER', barrier: 3 });
+    expect([3, 4, 5, 6, 7, 8, 9]).toContain(opportunity?.digit);
+    expect(opportunity?.digit).not.toBe(2);
     scanner.stop(send);
   });
 });
