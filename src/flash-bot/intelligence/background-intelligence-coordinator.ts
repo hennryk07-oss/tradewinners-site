@@ -2,6 +2,7 @@ import type { TickSample } from '../engine';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot, type HybridAIAnalysisOptions } from './hybrid-ai-engine';
 import { runDiamondParitySniperAnalysis, type DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import { runDiamondDiffers9Intelligence, type DiamondDiffers9Snapshot } from './diamond-differs9-intelligence';
 import { runBackgroundAIPrediction, type BackgroundAIPredictionSnapshot } from './background-ai-prediction-engine';
 import { analyzeMarketRegime, type RegimeMetrics } from '@/services/market-regime-intelligence.service';
 
@@ -16,6 +17,8 @@ export type BackgroundIntelligenceSnapshot = {
     hybridAIAnalysis: HybridAIAnalysisSnapshot;
     backgroundDigitAnalysis: BackgroundDigitProcessorSnapshot;
     paritySniperAnalysis?: DiamondParitySniperSnapshot;
+    /** Diamond Differs 9 diagnostics; never a proposal or BUY authorization. */
+    diamondDiffers9Analysis?: DiamondDiffers9Snapshot;
     aiPrediction: BackgroundAIPredictionSnapshot;
     /** Descriptive regime telemetry only; never authorizes or blocks execution. */
     marketRegime: RegimeMetrics;
@@ -49,6 +52,9 @@ export function runBackgroundIntelligence(
     const paritySniperAnalysis = options.diamondParity
         ? runDiamondParitySniperAnalysis(samples)
         : undefined;
+    const diamondDiffers9Analysis = options.strategyId === 'differs9'
+        ? runDiamondDiffers9Intelligence(samples)
+        : undefined;
     const aiPrediction = runBackgroundAIPrediction(samples);
     const marketRegime = analyzeMarketRegime(samples.map(sample => ({
         quote: sample.quote,
@@ -60,6 +66,7 @@ export function runBackgroundIntelligence(
         hybridAIAnalysis,
         backgroundDigitAnalysis,
         ...(paritySniperAnalysis ? { paritySniperAnalysis } : {}),
+        ...(diamondDiffers9Analysis ? { diamondDiffers9Analysis } : {}),
         aiPrediction,
         marketRegime,
         metrics: {

@@ -22,6 +22,7 @@ import { type BackgroundDigitProcessorSnapshot } from './background-digit-proces
 import { evaluateHybridAIBackground, type HybridAIAnalysisSnapshot } from './hybrid-ai-engine';
 import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from './background-intelligence-coordinator';
 import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
+import type { DiamondDiffers9Snapshot } from './diamond-differs9-intelligence';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 
@@ -70,6 +71,8 @@ export type StrategyBotSnapshot = {
     backgroundDigitAnalysis?: BackgroundDigitProcessorSnapshot;
     /** Diamond-only private timing and target analysis; never rendered in the dashboard. */
     paritySniperAnalysis?: DiamondParitySniperSnapshot;
+    /** Diamond-only Differs 9 research telemetry; intentionally hidden from the dashboard. */
+    diamondDiffers9Analysis?: DiamondDiffers9Snapshot;
     aiPrediction?: BackgroundIntelligenceSnapshot['aiPrediction'];
     marketPrices?: Array<{ symbol: string; latestQuote: number | null; connection: string }>;
 };
