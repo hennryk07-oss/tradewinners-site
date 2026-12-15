@@ -32,7 +32,7 @@ describe('Deriv volatility market scanner', () => {
     expect(sent).toContainEqual({ forget_all: 'ticks' });
   });
 
-  test('keeps independent histories but blocks entries without digit-2-conditioned out-of-sample edge', async () => {
+  test('keeps independent histories and evaluates candidate-conditioned out-of-sample edge for digits 3–9', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -72,7 +72,10 @@ describe('Deriv volatility market scanner', () => {
     expect(digitPipeline?.digitPickerRanking).toHaveLength(10);
     expect(digitPipeline?.repetitionPatterns).toBeDefined();
     expect(digitPipeline?.targetSelection.walkForward.observations).toBeGreaterThan(0);
-    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.evidence?.[3].validated).toBe(false);
+    const evidence = scanner.snapshot().find(item => item.symbol === 'R_10')?.evidence;
+    expect(Object.keys(evidence || {}).map(Number).sort()).toEqual([3, 4, 5, 6, 7, 8, 9]);
+    expect(evidence?.[4].validated).toBe(true);
+    expect(evidence).not.toHaveProperty('2');
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
     scanner.stop(send);
   });
@@ -187,8 +190,8 @@ describe('historical precision fallback', () => {
 });
 
 
-describe('Smart Trader Over 3 scanner configuration', () => {
-  test('does not trade a fresh digit-2 trigger before historical edge validation', () => {
+describe('Smart Trader 3–9 scanner configuration', () => {
+  test('does not qualify a digit-2 tick as an entry candidate', () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -259,7 +262,7 @@ describe('Smart Trader Over 3 scanner configuration', () => {
     expect(scanner.snapshot().every(item => item.connection === 'VERIFYING')).toBe(true);
   });
 
-  test('requires conditioned evidence, a fresh digit-2 trigger and Deriv-confirmed three-tick contract', async () => {
+  test('requires candidate-conditioned evidence, a fresh 3–9 candidate and Deriv-confirmed three-tick contract', async () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -277,7 +280,7 @@ describe('Smart Trader Over 3 scanner configuration', () => {
 
     let opportunity: any;
     scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
-    // A losing digit (3) must never be emitted as an Over 3 entry.
+    // Candidate digit 3 is evaluated independently; it is not the Over 3 barrier.
     scanner.handleMessage({
       msg_type: 'tick', tick: { symbol: 'R_10', quote: 100.03, epoch: 1, pip_size: 0.01 },
     }, send);
@@ -298,8 +301,8 @@ describe('Smart Trader Over 3 scanner configuration', () => {
 });
 
 
-describe('Smart Trader three-tick Over 3 entry policy', () => {
-  test('does not select an Over 3 entry on digits other than 2', async () => {
+describe('Smart Trader three-tick Over 3 candidate policy', () => {
+  test('does not depend on a fixed digit-2 entry condition', async () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
