@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import re
 import time
 from typing import Any
@@ -85,8 +86,7 @@ async def inspect_deriv_account(*, access_token: str, account_id: str, app_id: s
                                 duration: int, duration_unit: str, barrier: int | None = None,
                                 account_type: str = "demo") -> dict[str, Any]:
     """Short-lived token use only: verifies selected account type, balance and proposal."""
-    if account_type not in {"demo", "real"}:
-        raise DerivConnectionError("Account type must be demo or real.")
+    assert_demo_execution_mode(account_type)
     headers = {"Authorization": f"Bearer {access_token}", "Deriv-App-ID": app_id,
                "Accept": "application/json"}
     timeout = httpx.Timeout(12.0, connect=6.0)
@@ -337,6 +337,15 @@ async def fetch_deriv_reconciliation_preview(*, access_token: str, account_id: s
     except (httpx.HTTPError, websockets.WebSocketException, asyncio.TimeoutError,
             ValueError, KeyError, TypeError):
         raise DerivConnectionError("Deriv reconciliation data could not be retrieved. Reconnect and retry.") from None
+
+
+def assert_demo_execution_mode(account_type: str) -> None:
+    """Fail closed: this release cannot submit real-account BUY orders."""
+    configured_mode = os.getenv("TRADING_EXECUTION_MODE", "demo").strip().lower()
+    if configured_mode != "demo":
+        raise DerivConnectionError("Execution is locked: this rollout is configured for Demo only.")
+    if account_type != "demo":
+        raise DerivConnectionError("Real-account execution is disabled during the SEVEN 7 Demo rollout.")
 
 
 async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str,
