@@ -371,12 +371,14 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       if (!Number.isFinite(profit)) throw new Error("Deriv settlement did not include a valid profit value.");
       const won = String(settled.status || "").toLowerCase() === "won" || profit > 0;
       const lost = String(settled.status || "").toLowerCase() === "lost" || profit < 0;
-      const result = won ? "WON" : lost ? "LOST" : "SETTLED";
+      const result = won ? "WON" : lost ? "LOST" : profit >= 0 ? "WON" : "LOST";
+      const confirmedWin = result === "WON";
+      const confirmedLoss = result === "LOST";
       pnl = Number((pnl + profit).toFixed(2));
       trades += 1;
-      baseRotation.recordOutcome(won);
-      consecutiveLosses = lost ? consecutiveLosses + 1 : 0;
-      if (won) martingaleStep = 0;
+      baseRotation.recordOutcome(confirmedWin);
+      consecutiveLosses = confirmedLoss ? consecutiveLosses + 1 : 0;
+      if (confirmedWin) martingaleStep = 0;
       else if (martingaleEnabled) martingaleStep = Math.min(martingaleStep + 1, 8);
       const wasRecovery = signal.isRecovery;
       contractOpen = false;
@@ -409,11 +411,11 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         await finishSession("completed", "Classic Bot session limit or risk protection reached.");
         return;
       }
-      if (lost && wasRecovery) {
+      if (confirmedLoss && wasRecovery) {
         await finishSession("completed", "The single immediate recovery trade also lost. Automatic recovery stopped.");
         return;
       }
-      recoveryMode = lost && recoveryEnabled && !wasRecovery;
+      recoveryMode = confirmedLoss && recoveryEnabled && !wasRecovery;
       recoveryMarket = recoveryMode ? signal.symbol : "";
       phase = "scanning";
       if (recoveryMode) {
