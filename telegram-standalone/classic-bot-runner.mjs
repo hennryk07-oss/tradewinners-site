@@ -140,8 +140,8 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       phase = "proposal";
       finish(decision);
     };
-    const onError = () => { if (!done) { done = true; clearInterval(poll); ws.removeEventListener("message", onTick); reject(new Error("Deriv WebSocket failed while waiting for a fresh signal.")); } };
-    const onClose = () => { if (!done) { done = true; clearInterval(poll); ws.removeEventListener("message", onTick); reject(new Error("Deriv WebSocket closed while waiting for a fresh signal.")); } };
+    const onError = () => { if (!done) { done = true; clearInterval(poll); ws.removeEventListener("message", onTick); ws.removeEventListener("error", onError); ws.removeEventListener("close", onClose); reject(new Error("Deriv WebSocket failed while waiting for a fresh signal.")); } };
+    const onClose = () => { if (!done) { done = true; clearInterval(poll); ws.removeEventListener("message", onTick); ws.removeEventListener("error", onError); ws.removeEventListener("close", onClose); reject(new Error("Deriv WebSocket closed while waiting for a fresh signal.")); } };
     ws.addEventListener("message", onTick);
     ws.addEventListener("error", onError, { once: true });
     ws.addEventListener("close", onClose, { once: true });
@@ -274,7 +274,14 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         currency: "USD", duration: 2, duration_unit: "t",
         underlying_symbol: signal.symbol, req_id: proposalId,
       }));
-      const proposalMessage = await proposalWait;
+      let proposalMessage;
+      try { proposalMessage = await proposalWait; }
+      catch (error) {
+        phase = "scanning";
+        if (signal.isRecovery) throw new Error("Immediate recovery proposal was rejected or timed out. Recovery stopped safely: " + (error instanceof Error ? error.message : "quote unavailable"));
+        await reply(chatId, "ℹ️ Classic Bot quote was unavailable or late. No BUY was sent; continuing to wait for the next fresh entry digit.");
+        continue;
+      }
       const proposal = normalizedProposal(proposalMessage);
       const ask = Number(proposal.ask_price);
       const payout = Number(proposal.payout);
@@ -310,6 +317,11 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         await updateState(chatId, sessionId, { classic_status: "running" }, ["buy_sent"]);
         phase = "scanning";
         continue;
+      }
+      const finalGate = await getState(chatId);
+      if (finalGate.sessionId !== sessionId || finalGate.stopRequested || finalGate.status !== "buy_sent") {
+        await finishSession("stopped", "Stop requested immediately before the BUY request.");
+        return;
       }
       buyAttempted = true;
       phase = "buy";
