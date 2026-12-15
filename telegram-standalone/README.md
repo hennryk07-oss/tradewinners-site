@@ -53,7 +53,7 @@ Configure these Render environment variables only after creating the channel and
 
 - `TELEGRAM_RESULTS_ENABLED=true`
 - `TELEGRAM_RESULTS_CHANNEL_ID`: the channel numeric ID (normally starts with `-100`) or its public `@username`
-- `TELEGRAM_RESULTS_ACCOUNT_IDS`: comma-separated Deriv account IDs explicitly approved by the owner for public result sharing. The publisher ignores all other accounts.
+- `TELEGRAM_RESULTS_ACCOUNT_IDS`: comma-separated Deriv account IDs whose account holders have explicitly consented to public result sharing. The publisher ignores all other accounts. Do not add customer accounts without documented consent.
 - `TELEGRAM_RESULTS_POLL_MS`: optional polling interval; defaults to 30000 ms.
 
 The publisher intentionally accepts only `trade_executions.source='deriv-broker-reconciled'`. The current website journal writes `source='deriv-client-event'` and documents that those browser-reported rows are not independently verified against a complete Deriv statement. Those rows are never published. A broker-reconciliation writer must populate the trusted source before any post can be made. The publisher also starts its history window at first initialization, so it does not backfill old trades.
