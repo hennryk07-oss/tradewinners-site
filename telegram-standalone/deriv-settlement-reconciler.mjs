@@ -38,7 +38,7 @@ function normalizeClosedContract(row) {
   return { contractId, stake, payout, profit, currency, contractType, symbol, openedAt, settledAt, status };
 }
 
-async function requestProfitPage(ws, offset, page) {
+async function requestProfitPage(ws, offset, page, waitForDerivMessage) {
   const reqId = REQUEST_ID_BASE + page;
   const pending = waitForDerivMessage(ws,
     message => message.msg_type === "profit_table" && Number(message.req_id) === reqId,
