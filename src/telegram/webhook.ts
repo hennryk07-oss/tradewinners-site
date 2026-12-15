@@ -1,3 +1,4 @@
+import { buildClassicBotTelegramPreflight } from '../trading/classic-bot-telegram-preflight';
 import { createTelegramDerivAuthorization, handleTelegramDerivCallback, telegramDerivAccountStatus, telegramDerivControlAccount, telegramDerivExecutionCredentials, telegramDerivSelectAccount } from "./deriv-link";
 interface TelegramD1Statement { bind(...values: unknown[]): TelegramD1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<{ results?: T[]; success?: boolean; meta?: Record<string, unknown> }>; run(): Promise<unknown> }
 export interface TelegramEnv {
@@ -147,6 +148,22 @@ This matches the existing Smart Trader website rule: wait for a live final digit
   });
   return;
  }
+ if (bot[1] === "classic-bot") {
+   const stake = typeof saved.settings.stake === "number" ? saved.settings.stake : 0.35;
+   const market = typeof saved.settings.market === "string" ? saved.settings.market : "R_100";
+   const preflight = buildClassicBotTelegramPreflight({
+    accountId: credentials.account_id,
+    accountType: credentials.account_type,
+    currency: credentials.currency,
+    stake,
+    market,
+   });
+   await telegramCall(token, "sendMessage", {
+    chat_id: chatId,
+    text: preflight.ok ? preflight.text : preflight.message,
+   });
+   return;
+  }
  if (bot[1] === "spin-bot") {
   const { prediction, digit } = saved.settings;
   const stake = typeof saved.settings.stake === "number" ? saved.settings.stake : 0.35;
