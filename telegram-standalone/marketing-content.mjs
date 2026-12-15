@@ -68,22 +68,50 @@ async function generatePostForDate(dateKey) {
     return { ...postForToday(dateKey), imagePrompt: "Premium SEVEN 7 campaign artwork: a stylish adult woman surprised and delighted while looking at her phone displaying a polished SEVEN 7 app concept, with tasteful flowing gold coins, luminous particles and confetti as symbolic effects; if the post names a bot, show that bot’s distinct dashboard identity in the background. Clearly illustrative, never real earnings or payout proof.", dateKey };
   }
 }
+
+function campaignPosterOverlay(post) {
+  const titleLines = wrapWords(post.title || "EXPLORE SEVEN 7", 25).slice(0, 2);
+  const titleSvg = titleLines.map((line, i) =>
+    `<text x="76" y="${300 + i * 74}" fill="#ffffff" font-family="Arial,sans-serif" font-size="61" font-weight="800">${escapeXml(line)}</text>`).join("");
+  const type = String(post.type || "SEVEN 7 PLATFORM").toUpperCase().slice(0, 34);
+  const botLine = /SMART TRADER|DIAMOND|HYBRID AI|FLASH AI|CLASSIC|SPIN BOT|SPEED|AI ROBOT/i.test(post.title || "")
+    ? String(post.title).toUpperCase().slice(0, 40) : "DERIV DIGIT-MARKET TOOLS";
+  return Buffer.from(`<svg width="1200" height="675" viewBox="0 0 1200 675" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="shade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#050b18" stop-opacity=".97"/><stop offset=".54" stop-color="#071225" stop-opacity=".78"/><stop offset="1" stop-color="#071225" stop-opacity="0"/></linearGradient>
+      <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe6a0"/><stop offset="1" stop-color="#c58b2b"/></linearGradient>
+    </defs>
+    <rect width="1200" height="675" fill="url(#shade)"/>
+    <text x="76" y="82" fill="url(#gold)" font-family="Arial,sans-serif" font-size="39" font-weight="800" letter-spacing="5">SEVEN 7</text>
+    <rect x="76" y="124" width="430" height="48" rx="24" fill="#d5a644" fill-opacity=".2" stroke="#e7bf67" stroke-opacity=".8"/>
+    <text x="98" y="156" fill="#ffe3a0" font-family="Arial,sans-serif" font-size="20" font-weight="700" letter-spacing="2">${escapeXml(type)}</text>
+    ${titleSvg}
+    <text x="80" y="478" fill="#dce7f7" font-family="Arial,sans-serif" font-size="23">${escapeXml(botLine)}</text>
+    <rect x="76" y="530" width="365" height="64" rx="32" fill="url(#gold)"/>
+    <text x="258" y="571" text-anchor="middle" fill="#101827" font-family="Arial,sans-serif" font-size="23" font-weight="800">EXPLORE THE PLATFORM</text>
+    <text x="76" y="638" fill="#ffffff" font-family="Arial,sans-serif" font-size="24" font-weight="700">seven7platform.site</text>
+  </svg>`);
+}
+
 async function generatePostImage(post) {
   try {
+    const botName = String(post.title || "").match(/Smart Trader|Diamond|Hybrid AI|Flash AI|Classic Bot|Spin Bot|Speed|AI Robot/i)?.[0] || "";
     const result = await runWorkersAI(AI_IMAGE_MODEL, {
-      prompt: `Create a premium wide landscape campaign visual for SEVEN 7, composed for a 16:9 crop. ${post.imagePrompt}. Visual direction: cinematic commercial photography or exceptionally polished 3D advertising art, rich deep-navy environment, luminous metallic-gold highlights, tasteful electric-blue accents, crisp subject detail, premium lighting, confident uplifting atmosphere. For homepage/hero campaigns, show a stylish adult woman visibly surprised and delighted as she looks at her phone displaying a polished SEVEN 7 app concept; surround her with tasteful flowing gold coins and luminous money-like particles, trophy accents and confetti as symbolic advertising effects, never as proof of earnings. When the post names Smart Trader, Diamond, Hybrid AI, Flash AI, Classic Bot, Spin Bot, Speed or AI Robot, give that specific bot a distinct branded background and dashboard concept. For product visuals, show a sleek believable SEVEN 7 trading-platform homepage or bot-system dashboard on desktop and/or smartphone, with clean cards, charts and navigation but no legible fabricated figures, account balances, broker branding or fake live data. For celebration visuals, show diverse ADULT people joyfully celebrating a personal learning milestone, smiling and raising a trophy, with tasteful confetti and balloons; this is a fictional brand campaign illustration, not a real customer testimonial or proof of trading profits. Never depict cash piles, payout slips, profit figures, guaranteed wins or actual customer identities. No garbled text, no watermark, no unrelated logos. Keep the main subjects central with safe margins for a 16:9 crop.`,
+      prompt: `Create the photographic BACKGROUND for a premium SEVEN 7 social-media advertising poster, landscape 16:9. Campaign: ${post.type}. Headline concept: ${post.title}. ${post.imagePrompt || ""}.
+ART DIRECTION: polished international fintech advertising campaign, rich midnight-navy and electric-blue environment with metallic-gold highlights, dramatic studio/cinematic lighting, premium commercial photography or exceptional photorealistic 3D. Compose the main person/product/dashboard on the RIGHT HALF. Keep the LEFT 48 percent dark, uncluttered negative space for a separate professionally typeset headline overlay. Show a believable SEVEN 7 branded trading-platform experience on phone or desktop; interface can contain abstract charts and clean cards but absolutely no invented readable balances, profit figures, account details, guaranteed outcomes or fake broker data. If campaign is about ${botName || "a named bot"}, make that bot the hero subject and give it a distinct visual environment, not a generic phone advertisement. For people campaigns use adult models only; celebration is symbolic brand storytelling, never a real customer testimonial or evidence of trading profits. Gold particles, tasteful coin-like abstract shapes, trophy accents and confetti may be used as decorative campaign motifs. No logos other than SEVEN 7, no watermarks, no text, no lettering, no UI gibberish. Ensure visual quality like a premium social-media ad agency produced it.`,
       steps: 4
     });
     if (typeof result.image === "string" && result.image.length > 1000) {
-      return sharp(Buffer.from(result.image, "base64"))
+      const background = await sharp(Buffer.from(result.image, "base64"))
         .resize(1200, 675, { fit: "cover", position: "attention" })
-        .png()
-        .toBuffer();
+        .png().toBuffer();
+      return sharp(background).composite([{ input: campaignPosterOverlay(post), top: 0, left: 0 }]).png().toBuffer();
     }
   } catch (error) {
     console.error("Workers AI image generation unavailable; using branded fallback:", error instanceof Error ? error.message : "unknown");
   }
-  return makeBanner(post, post.dateKey || localDateParts().year + "-" + localDateParts().month + "-" + localDateParts().day);
+  const fallback = await makeBanner(post, post.dateKey || localDateParts().year + "-" + localDateParts().month + "-" + localDateParts().day);
+  return sharp(fallback).png().toBuffer();
 }
 const ANDROID_APK_BY_BOT_KEY = {
   "smart-trader": "/downloads/android/SmartTrader.apk",
