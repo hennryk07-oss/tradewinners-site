@@ -15,7 +15,7 @@ export class SmartTraderOver3DecisionEngine {
     if (input.tick.symbol !== input.quote.symbol || input.quote.proposalId !== input.proposalId) return { status: 'rejected', reason: 'Tick, proposal and market do not match.', evaluatedAt: now };
     if (input.quote.contractType !== 'DIGITOVER' || input.quote.barrier !== 3 || input.quote.durationTicks !== 1) return { status: 'rejected', reason: 'Smart Trader accepts only the configured one-tick Over 3 contract.', evaluatedAt: now };
     const timing = this.sniper.evaluate(input.tick, input.evidence, now);
-    if (!timing.eligible) return { status: 'standby', reason: timing.reason, evaluatedAt: now };
+    if (timing.halted) return { status: 'rejected', reason: timing.reason, evaluatedAt: now };\n    if (!timing.eligible) return { status: 'standby', reason: timing.reason, evaluatedAt: now };
     const risk = this.risk.authorize(input.risk, input.quote, input.evidence.expiresAt);
     if (!risk.approved) return { status: 'rejected', reason: risk.reason, evaluatedAt: now };
     const idempotencyKey = ['smart-trader-over3', input.risk.accountId, input.tick.symbol, input.tick.sequence].join(':');
