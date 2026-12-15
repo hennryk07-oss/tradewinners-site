@@ -66,3 +66,11 @@ The feed transport and the existing StrategyMarketScanner integration are implem
 ## Strategy evaluation disclosure (all eight bots)
 
 Every bot's strategy output is an **Illustrative strategy evaluation — not a live signal.** This applies to Smart Trader, Diamond, Hybrid AI, Flash AI, Classic Bot, Spin Bot, Speed Bot and AI Bot, including historical examples, statistical summaries, backtests, pattern matches and confidence displays. Such output is educational/descriptive only; it is not a prediction, trade instruction, broker quote, or authorization to buy a contract. A strategy match must never be presented as a live entry signal. The Telegram strategy adapter therefore labels qualifying rule matches as `illustrative_evaluation`, not `signal`; it has no order-submission capability. Bots without a verified evaluator remain explicitly not implemented rather than receiving invented results.
+
+
+## Phase 4 Demo-only execution hardening
+
+- The Python broker BUY primitive rejects every account type except Deriv Demo before opening an authenticated network session.
+- API execution routes for Sniper Digit Match, strategy execution and Speed Bot reject Real mode at the route boundary.
+- The durable Python order ledger refuses to prepare new Real-account intents. Existing historical Real rows remain readable for audit/reconciliation; this change does not rewrite or delete history.
+- These controls are backend enforcement, not a dashboard toggle. They do not activate automated trading, connect all eight bots, or establish production deployment. Broker-confirmed Demo end-to-end tests remain required before enabling any bot.

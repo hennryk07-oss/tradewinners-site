@@ -348,8 +348,8 @@ async def execute_deriv_order(*, access_token: str, account_id: str, app_id: str
     Callbacks persist/claim the order before the network BUY. An uncertain response is
     journaled UNKNOWN and is never automatically retried.
     """
-    if account_type not in {"demo", "real"}:
-        raise DerivConnectionError("Account type must be demo or real.")
+    if account_type != "demo":
+        raise DerivConnectionError("Real-account execution is disabled during the SEVEN 7 Demo-only rollout.")
     headers = {"Authorization": f"Bearer {access_token}", "Deriv-App-ID": app_id,
                "Accept": "application/json"}
     timeout = httpx.Timeout(12.0, connect=6.0)

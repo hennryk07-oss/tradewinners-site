@@ -59,6 +59,12 @@ def require_api_key(authorization: str | None = Header(default=None)) -> None:
     if not secrets.compare_digest(supplied, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
 
+
+def require_demo_execution_account(account_type: str) -> None:
+    """Hard backend boundary: this rollout permits broker BUYs on Demo accounts only."""
+    if account_type != "demo":
+        raise HTTPException(status_code=403, detail="Real-account execution is disabled during the SEVEN 7 Demo-only rollout.")
+
 @app.get("/health")
 def health() -> dict[str, str | bool]:
     return {
@@ -428,6 +434,7 @@ def update_sniper_session(account_type: str, action: str, request: SniperSession
 @app.post("/v1/sniper-digit-match/execute/{account_type}", dependencies=[Depends(require_api_key)])
 async def execute_sniper_digit_match(account_type: str, request: SniperExecutionRequest):
     """Execute one fresh one-tick DIGITMATCH through the shared risk gate and durable order ledger."""
+    require_demo_execution_account(account_type)
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
     lock_key = account_type + ":" + request.account_id
@@ -508,6 +515,7 @@ class DerivExecutionRequest(DerivDemoRequest):
 @app.post("/v1/deriv/{account_type}/execute", dependencies=[Depends(require_api_key)])
 async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest):
     """Risk-check, journal, and submit one BUY for the explicitly selected Deriv account."""
+    require_demo_execution_account(account_type)
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
     try:
@@ -582,6 +590,7 @@ SPEED_BURST_LOCKS: dict[str, asyncio.Lock] = {}
 @app.post("/v1/deriv/{account_type}/speed-burst", dependencies=[Depends(require_api_key)])
 async def execute_deriv_speed_burst(account_type: str, request: DerivSpeedBurstRequest):
     """Execute a bounded, event-triggered UNDER 8 burst without prediction or retry loops."""
+    require_demo_execution_account(account_type)
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
     if request.contract_type != "DIGITUNDER" or request.barrier != 8 or request.duration != 1 or request.duration_unit != "t":
