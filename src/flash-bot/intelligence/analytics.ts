@@ -3,7 +3,7 @@ import type { TickSample } from '../engine';
 
 export type MarketRegime = 'FAVOURABLE' | 'NEUTRAL' | 'UNFAVOURABLE' | 'INSUFFICIENT';
 export type DurationEvidence = {
-  duration: 1 | 2;
+  duration: 1 | 2 | 3;
   trainObservations: number;
   validationObservations: number;
   testObservations: number;
@@ -89,7 +89,7 @@ function wilsonLowerBound(wins: number, observations: number): number {
  * Digit Over wins above its barrier; Digit Under wins strictly below its barrier.
  */
 export function evaluateDurationOutOfSample(
-  samples: TickSample[], duration: 1 | 2, barrier = 2, contractType: 'DIGITOVER' | 'DIGITUNDER' = 'DIGITOVER',
+  samples: TickSample[], duration: 1 | 2 | 3, barrier = 2, contractType: 'DIGITOVER' | 'DIGITUNDER' = 'DIGITOVER', entryDigit?: number,
 ): DurationEvidence {
   // Chronological 60/20/20 split: train, choose/confirm on validation, then
   // reserve the final untouched segment for the conservative live bound.
@@ -102,7 +102,7 @@ export function evaluateDurationOutOfSample(
     const eligible = (digit: number) => contractType === 'DIGITOVER'
       ? isEligibleDigit(digit, barrier)
       : Number.isInteger(digit) && digit >= 0 && digit < barrier;
-    if (!eligible(samples[i].digit)) continue;
+    if (entryDigit !== undefined ? samples[i].digit !== entryDigit : !eligible(samples[i].digit)) continue;
     const won = eligible(samples[i + duration].digit);
     if (i < trainEnd) { trainObservations++; if (won) trainWins++; }
     else if (i < validationEnd) { validationObservations++; if (won) validationWins++; }
