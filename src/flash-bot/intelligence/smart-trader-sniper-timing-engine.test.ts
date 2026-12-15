@@ -22,6 +22,11 @@ describe('Smart Trader Sniper Timing Engine', () => {
       symbol: 'R_100', latestDigit: 7, latestEpoch: 1000,
       requestedAt: 10_100, nowMs: 10_800,
     })).toMatchObject({ accepted: true, proposalLatencyMs: 700, signalAgeMs: 800 });
+    // Proposal validation does not consume the frozen signal; the caller must
+    // retain it through the final candidate-integrity check before clearing it.
+    expect(engine.snapshot()).toEqual(signal);
+    engine.clear();
+    expect(engine.snapshot()).toBeNull();
   });
 
   test('rejects a changed tick, slow proposal, or expired signal', () => {
