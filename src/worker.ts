@@ -712,9 +712,11 @@ export default {
    if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin.' }, 403);
    const symbol = url.searchParams.get('symbol') || '';
    if (!/^(R_(10|25|50|75|100)|1HZ(10|15|25|30|50|75|90|100)V)$/.test(symbol)) return json({ error: 'Unsupported Deriv market.' }, 400);
-   const action = url.searchParams.get('action') === 'start' ? 'start' : 'snapshot';
+   const isWebSocket = request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
+   const action = isWebSocket ? 'subscribe' : url.searchParams.get('action') === 'start' ? 'start' : 'snapshot';
    const id = env.ODD_MASTER_WORKERS.idFromName('sarah-public-ticks:' + symbol);
-   return env.ODD_MASTER_WORKERS.get(id).fetch(new Request('https://odd-master-background-worker/public-ticks?symbol=' + encodeURIComponent(symbol) + '&action=' + action));
+   const upstreamRequest = new Request('https://odd-master-background-worker/public-ticks?symbol=' + encodeURIComponent(symbol) + '&action=' + action, request);
+   return env.ODD_MASTER_WORKERS.get(id).fetch(upstreamRequest);
   }
   const telegramResponse = await telegramWebhook(request, env);
   if (telegramResponse) return telegramResponse;
