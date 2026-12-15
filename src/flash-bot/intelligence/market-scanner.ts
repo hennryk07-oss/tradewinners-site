@@ -54,7 +54,7 @@ type MarketState = {
   latestEpoch: number;
   score: number;
   regime: MarketRegime;
-  evidence: Record<3, DurationEvidence> | null;
+  evidence: Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence> | null;
   underEvidence: DurationEvidence | null;
   contractSupported: boolean;
   contractCheckComplete: boolean;
