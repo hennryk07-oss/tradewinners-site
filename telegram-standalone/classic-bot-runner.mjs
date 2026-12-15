@@ -103,10 +103,12 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
 
   const waitForSignal = preferredMarket => new Promise((resolve, reject) => {
     let done = false;
+    const timer = setTimeout(() => finish({ timeout: true }), 5 * 60 * 1000);
     const finish = value => {
       if (done) return;
       done = true;
       clearInterval(poll);
+      clearTimeout(timer);
       ws.removeEventListener("message", onTick);
       ws.removeEventListener("error", onError);
       ws.removeEventListener("close", onClose);
@@ -246,8 +248,10 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         return;
       }
       const signal = await waitForSignal(preferredMarket);
-      if (!signal) {
-        await finishSession("stopped", "Stop requested while waiting for the next fresh entry signal.");
+      if (!signal || signal.timeout) {
+        await finishSession("stopped", signal?.timeout
+          ? "No qualifying live entry arrived on " + preferredMarket + " within five minutes. Session paused; no purchase was forced."
+          : "Stop requested while waiting for the next fresh entry signal.");
         return;
       }
       const latest = latestTicks.get(signal.symbol);
