@@ -29,6 +29,8 @@ jobs:
         run: node --check telegram-standalone/results-channel.mjs
       - name: Check broker settlement reconciler syntax
         run: node --check telegram-standalone/deriv-settlement-reconciler.mjs
+      - name: Test broker settlement reconciliation (no trades)
+        run: npm --prefix telegram-standalone run test:reconciler
       - name: Test Classic Bot Telegram strategy parity (no trades)
         run: npm run test:telegram-classic
       - name: Type-check
