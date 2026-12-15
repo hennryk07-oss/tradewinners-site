@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import {
   checkApiGuardHealth,
   checkBotControllerHealth,
+  checkBotSessionHealth,
   checkBindingHealth,
   checkHomepageHealth,
   checkTelegramBotHealth,
@@ -70,6 +71,27 @@ describe('SEVEN 7 Security Guardian probes', () => {
   it('reports a missing bot controller binding instead of assuming it is online', async () => {
     const result = await checkBotControllerHealth(undefined);
     expect(result.status).toBe('not_configured');
+  });
+
+  it('detects stale bot presence heartbeats without exposing account identifiers', async () => {
+    const result = await checkBotSessionHealth({
+      prepare: () => ({
+        first: async () => ({ running: 3, fresh: 2 }),
+      }),
+    } as never);
+    expect(result.status).toBe('degraded');
+    expect(result.issue).toBe('BOT_HEARTBEAT_STALE');
+    expect(result.details).toContain('1 bot presence record');
+  });
+
+  it('does not report a bot-session failure when no bot is running', async () => {
+    const result = await checkBotSessionHealth({
+      prepare: () => ({
+        first: async () => ({ running: 0, fresh: null }),
+      }),
+    } as never);
+    expect(result.status).toBe('online');
+    expect(result.details).toContain('No user bot sessions');
   });
 
   it('checks the Telegram Bot API with getMe without exposing the token', async () => {
