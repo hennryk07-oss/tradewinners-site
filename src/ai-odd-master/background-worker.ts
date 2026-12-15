@@ -214,7 +214,7 @@ export class OddMasterBackgroundWorker {
             return { quote, epoch, pip_size: precision, digit, sequence };
           }).filter((tick: PublicTick|null): tick is PublicTick => tick !== null).slice(-300);
           snapshot.sequence = snapshot.ticks[snapshot.ticks.length - 1]?.sequence ?? 0;
-          snapshot.status = 'live'; snapshot.error = undefined; snapshot.reconnect_attempts = 0; snapshot.updated_at = new Date().toISOString();
+          snapshot.status = 'live'; snapshot.error = undefined; snapshot.updated_at = new Date().toISOString();
           void this.storage.put('sarah-public-ticks', snapshot);
           this.broadcastPublicTicks(snapshot.symbol, { type: 'history', symbol: snapshot.symbol, ticks: snapshot.ticks, status: snapshot.status, sequence: snapshot.sequence });
           return;
