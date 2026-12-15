@@ -1,4 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
+import { SmartTraderSniperTimingEngine } from './smart-trader-sniper-timing-engine';
 import { buildSmartTraderProposal, hasReachedProfitTarget, validateSmartTraderProposal } from './smart-trader-contract-adapter';
 
 const options = {
@@ -54,7 +55,7 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
   };
 
   test('freezes only supported candidate digits 3–9 independently of the Over 3 barrier', () => {
-    const engine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    const engine = new SmartTraderSniperTimingEngine();
     expect(engine.arm(signal)).toBe(true);
     expect(engine.snapshot()).toMatchObject({ digit: 7, contractType: 'DIGITOVER', barrier: 3 });
     expect(engine.arm({ ...signal, digit: 2 })).toBe(false);
