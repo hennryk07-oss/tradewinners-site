@@ -784,7 +784,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
     });
 
 
-    it('pauses an unqualified shared-strategy scan after three minutes', () => {
+    it('pauses an unqualified shared-strategy scan after 60 seconds', () => {
         jest.useFakeTimers();
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('rise-fall', socket, () => undefined, 'CR-DEMO-BOUNDED-SCAN');
@@ -796,7 +796,9 @@ describe('StrategyBotSession account-mode execution guard', () => {
             // Keep the scanner healthy so this specifically exercises the elapsed scan deadline.
             (session as any).scanner.watchdog = jest.fn();
             expect(session.start('demo', config).started).toBe(true);
-            jest.advanceTimersByTime(60_000);
+            jest.advanceTimersByTime(30_000);
+            (session as any).phase = 'REQUESTING_QUOTES';
+            jest.advanceTimersByTime(30_000);
             expect(session.getSnapshot().active).toBe(false);
             expect(session.getSnapshot().phase).toBe('STOPPED');
             expect(session.getSnapshot().lastReason).toMatch(/60-second scan window/i);
