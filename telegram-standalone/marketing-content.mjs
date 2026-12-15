@@ -352,7 +352,7 @@ async function loadOrGeneratePost(dateKey) {
   }
   return generated;
 }
-export async function publishDaily({ force = false } = {}) {
+async function publishDaily({ force = false } = {}) {
   if (busy) return { status: "busy" };
   if (!TOKEN || !CHANNEL_ID || !D1_URL || !API_TOKEN) return { status: "not_configured" };
   busy = true;
