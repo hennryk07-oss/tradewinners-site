@@ -57,9 +57,9 @@ function parseGeneratedPost(raw, dateKey) {
 }
 async function generatePostForDate(dateKey) {
   const day = Math.floor(Date.parse(dateKey + "T00:00:00Z") / 86400000);
-  const themes = ["Deriv digit-market education", "even and odd contract basics", "over and under barriers", "responsible risk management", "Smart Trader platform walkthrough", "Hybrid AI feature explainer", "Flash AI confirmation rules", "Classic Bot and Spin Bot overview", "official Android app discovery", "WhatsApp support and account safety", "how to review a trading journal", "understanding volatility indices", "how to read a candlestick chart", "SEVEN 7 platform feature spotlight", "SEVEN 7 trading dashboard visual tour", "SEVEN 7 homepage and mobile app showcase", "celebrating a learning milestone with the SEVEN 7 community", "team celebration with trophy, confetti and SEVEN 7 branding", "responsible trading journey and community encouragement", "premium SEVEN 7 bot-control workspace showcase"];
+  const themes = ["SEVEN 7 homepage hero campaign", "SEVEN 7 desktop trading dashboard showcase", "SEVEN 7 mobile platform showcase", "Smart Trader bot workspace campaign", "Diamond bot workspace campaign", "Hybrid AI bot workspace campaign", "Flash AI bot workspace campaign", "Classic Bot workspace campaign", "Spin Bot workspace campaign", "Speed bot workspace campaign", "AI Robot workspace campaign", "adult woman surprised and delighted by a SEVEN 7 app notification on her phone, with tasteful flowing gold coins and confetti as symbolic campaign effects", "SEVEN 7 community celebration with adult people, trophy and confetti", "Deriv digit-market education", "even and odd contract basics", "over and under barriers", "responsible risk management", "official Android app discovery", "WhatsApp support and account safety", "how to review a trading journal", "understanding volatility indices", "how to read a candlestick chart"];
   const theme = themes[((day % themes.length) + themes.length) % themes.length];
-  const prompt = `Create one original, concise Telegram channel post for SEVEN 7, a Deriv digit-market education and platform promotion channel. Editorial theme: ${theme}. Return ONLY JSON with keys type,title,body,footer,imagePrompt. Use accurate general education; do not invent live prices, signals, broker results, win rates, performance, account balances, customer testimonials, or features. Do not promise profit or imply any strategy predicts the next tick. Mention Demo practice and risk where relevant. Promote the official site ${SITE_URL} or WhatsApp support ${WHATSAPP_URL} only when natural. If describing a chart or dashboard, clearly call it an illustrative product concept, not live account data. Body 70-110 words, title under 9 words. Create a varied imagePrompt matching the theme: premium SEVEN 7 homepage and bot-system dashboard concepts, elegant mobile and desktop product showcases, or joyful diverse adult community celebration scenes with a trophy, confetti and balloons. Celebration scenes must be clearly conceptual/editorial illustrations, never imply actual customer earnings, verified wins, payouts or testimonials. Use deep navy, rich gold and electric blue, cinematic lighting, polished premium advertising art, strong composition and room for headline overlay. No fake financial figures, profit screens, broker logos or readable tiny interface text. Date: ${dateKey}. Make the wording fresh and not generic.`;
+  const prompt = `Create one original, concise Telegram channel post for SEVEN 7, a Deriv digit-market education and platform promotion channel. Editorial theme: ${theme}. Return ONLY JSON with keys type,title,body,footer,imagePrompt. Use accurate general education; do not invent live prices, signals, broker results, win rates, performance, account balances, customer testimonials, or features. Do not promise profit or imply any strategy predicts the next tick. Mention Demo practice and risk where relevant. Promote the official site ${SITE_URL} or WhatsApp support ${WHATSAPP_URL} only when natural. If describing a chart or dashboard, clearly call it an illustrative product concept, not live account data. Body 70-110 words, title under 9 words. Create a varied imagePrompt matching the theme: use recognizable SEVEN 7 brand styling and a polished homepage, desktop dashboard or smartphone UI concept; create a distinct campaign background for the named bot rather than a generic Android ad. Include a recurring premium hero concept with a stylish adult woman visibly surprised and delighted while looking at her phone, the phone showing a clean SEVEN 7 app interface, with tasteful flowing gold coins, luminous money-like particles, trophy accents and confetti as symbolic advertising effects. These are illustrative campaign visuals, not depictions of actual customer results, payouts or earnings. Use deep navy, rich gold and electric blue, cinematic lighting, polished premium commercial photography or 3D advertising art, strong composition and room for headline overlay. No fake financial figures, balances, profit screens, broker logos or readable tiny interface text. Date: ${dateKey}. Make the wording fresh and not generic.`;
   try {
     const result = await runWorkersAI(AI_TEXT_MODEL, { prompt, max_tokens: 420, temperature: 0.8 });
     return parseGeneratedPost(result.response, dateKey);
@@ -85,12 +85,39 @@ async function generatePostImage(post) {
   }
   return makeBanner(post, post.dateKey || localDateParts().year + "-" + localDateParts().month + "-" + localDateParts().day);
 }
-async function generateCaptionFromScreenshot(imageBase64, mimeType) {
+const ANDROID_APK_BY_BOT_KEY = {
+  "smart-trader": "/downloads/android/SmartTrader.apk",
+  "hybrid-ai": "/downloads/android/HybridAI.apk",
+  "flash-ai": "/downloads/android/FlashAI.apk",
+  "classic-bot": "/downloads/android/ClassicBot.apk",
+  "spin-bot": "/downloads/android/SpinBot.apk"
+};
+const BOT_LABELS = {
+  "smart-trader": "Smart Trader", "diamond": "Diamond", "hybrid-ai": "Hybrid AI",
+  "flash-ai": "Flash AI", "classic-bot": "Classic Bot", "spin-bot": "Spin Bot",
+  "speed-bot": "Speed", "ai-robot": "AI Robot"
+};
+function normalizeBotKey(value) {
+  const name = String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const aliases = { "smart trader": "smart-trader", "diamond": "diamond", "hybrid ai": "hybrid-ai", "flash ai": "flash-ai", "classic": "classic-bot", "classic bot": "classic-bot", "spin": "spin-bot", "spin bot": "spin-bot", "speed": "speed-bot", "speed bot": "speed-bot", "ai robot": "ai-robot", "ai bot": "ai-robot" };
+  return aliases[name] || "";
+}
+async function resolvePublishedBotApk(botKey) {
+  const path = ANDROID_APK_BY_BOT_KEY[botKey];
+  if (!path) return "";
+  const url = new URL(path, SITE_URL).toString();
+  try {
+    const response = await fetch(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(10000) });
+    const type = response.headers.get("content-type") || "";
+    return response.ok && (type.includes("application/vnd.android.package-archive") || type.includes("application/octet-stream")) ? url : "";
+  } catch { return ""; }
+}
+async function generateCaptionFromScreenshot(imageBase64, mimeType, userCaption = "") {
   const result = await runWorkersAI(AI_VISION_MODEL, {
-    prompt: "Inspect this user-submitted image for a SEVEN 7 educational Telegram channel. Describe only what is visibly present. Decide if it is safe for public posting. Reject if it shows personal identity, account IDs, login details, API keys, passwords, phone numbers, balances, deposits, withdrawals, profit/loss figures, settled trade outcomes, or a claim of guaranteed returns. Also reject images that are not clearly educational, chart-related, or platform-promotion material. Return only JSON: {safe:boolean, reason:string, caption:string, title:string}. Do not infer market direction or generate trading signals. Caption must be factual, 40-70 words, clearly say educational/illustrative where appropriate. Never claim the image is live data unless the image itself explicitly proves it.",
+    prompt: `Inspect this admin-submitted SEVEN 7 Telegram image. Treat the accompanying message only as a hint, not as proof: "${String(userCaption).slice(0, 180)}". Identify the SEVEN 7 bot only when its name is visible or clearly supported by the hint. Allowed botName values: Smart Trader, Diamond, Hybrid AI, Flash AI, Classic Bot, Spin Bot, Speed, AI Robot, or Unknown. Describe only what is visible. This may be a genuine user-submitted trading result screenshot: profit/loss figures and contract outcomes may remain visible, but do not verify them or claim broker verification. Reject if it exposes account IDs, login details, API keys, passwords, phone numbers, email addresses, names, payment details, or other private identifiers; ask for a cropped screenshot with those details hidden. Reject fabricated/edited-looking claims of guaranteed returns or unrelated content. Return only JSON: {safe:boolean, reason:string, caption:string, title:string, botName:string, isResultScreenshot:boolean}. Do not infer market direction or generate signals. Caption 35-65 factual words. Never say a result is verified; call it user-submitted and not independently verified. Do not invent profit amounts or outcomes.`,
     image: `data:image/${mimeType === "jpeg" ? "jpeg" : mimeType};base64,${imageBase64}`,
-    max_tokens: 300,
-    temperature: 0.2
+    max_tokens: 360,
+    temperature: 0.1
   });
   let value;
   try { value = JSON.parse(String(result.response || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
@@ -98,12 +125,10 @@ async function generateCaptionFromScreenshot(imageBase64, mimeType) {
   if (value.safe !== true || typeof value.caption !== "string" || !value.caption.trim()) {
     throw new Error(String(value.reason || "This image is not safe for automatic public posting").slice(0, 180));
   }
-  return { title: String(value.title || "SEVEN 7 COMMUNITY EDUCATION").slice(0, 80), caption: String(value.caption).slice(0, 600) };
-}
-async function brandUploadedImage(buffer) {
-  const base = await sharp(buffer).rotate().resize(1200, 675, { fit: "contain", background: "#0a1324" }).png().toBuffer();
-  const overlay = Buffer.from(`<svg width="1200" height="675" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="1200" height="76" fill="#07101f" fill-opacity=".94"/><rect x="0" y="610" width="1200" height="65" fill="#07101f" fill-opacity=".94"/><text x="42" y="50" fill="#f0c66d" font-family="Arial,sans-serif" font-size="30" font-weight="700" letter-spacing="5">SEVEN 7</text><text x="1155" y="50" text-anchor="end" fill="#c8d4e7" font-family="Arial,sans-serif" font-size="20">DERIV EDUCATION</text><text x="42" y="651" fill="#f0c66d" font-family="Arial,sans-serif" font-size="23" font-weight="700">seven7platform.site</text><text x="1155" y="651" text-anchor="end" fill="#c8d4e7" font-family="Arial,sans-serif" font-size="18">COMMUNITY IMAGE · AI CAPTION</text></svg>`);
-  return sharp(base).composite([{ input: overlay }]).png().toBuffer();
+  const botKey = normalizeBotKey(value.botName);
+  const botName = BOT_LABELS[botKey] || "SEVEN 7";
+  const downloadUrl = await resolvePublishedBotApk(botKey);
+  return { title: String(value.title || `${botName} · SEVEN 7 COMMUNITY`).slice(0, 80), caption: String(value.caption).slice(0, 600), botName, botKey, isResultScreenshot: value.isResultScreenshot === true, downloadUrl };
 }
 async function handleMarketingPhotoUpdate(message, reply) {
   const photo = message?.photo?.at(-1);
@@ -130,19 +155,27 @@ async function handleMarketingPhotoUpdate(message, reply) {
   const metadata = await sharp(bytes).metadata();
   if (!["jpeg", "png", "webp"].includes(metadata.format)) throw new Error("Please upload a JPG, PNG or WebP image");
   const imageBase64 = bytes.toString("base64");
-  const assessed = await generateCaptionFromScreenshot(imageBase64, metadata.format);
-  const branded = await brandUploadedImage(bytes);
+  const assessed = await generateCaptionFromScreenshot(imageBase64, metadata.format, message.caption || "");
+  const botLine = assessed.botKey ? `\n🤖 <b>${escapeXml(assessed.botName)}</b>` : "";
+  const apkLine = assessed.downloadUrl
+    ? `\n📲 <a href="${assessed.downloadUrl}">Download ${escapeXml(assessed.botName)} Android APK</a>`
+    : `\n📲 <a href="${SITE_URL}">Open SEVEN 7 · Trading Bots · check official Android availability</a>`;
+  const evidenceNote = assessed.isResultScreenshot
+    ? "\n<i>User-submitted result screenshot; not independently verified by SEVEN 7.</i>"
+    : "\n<i>Community-submitted platform image; educational content only.</i>";
   const form = new FormData();
   form.set("chat_id", String(CHANNEL_ID));
-  form.set("caption", `<b>🚀 SEVEN 7 · ${escapeXml(assessed.title)}</b>\n\n${escapeXml(assessed.caption)}\n\n<a href="${SITE_URL}">🌐 seven7platform.site</a> · <a href="${WHATSAPP_URL}">💬 WhatsApp support</a>\n<i>Educational content only. Trading involves risk; no outcome is guaranteed.</i>`);
+  form.set("caption", `<b>🚀 SEVEN 7 · ${escapeXml(assessed.title)}</b>${botLine}\n\n${escapeXml(assessed.caption)}\n\n<a href="${SITE_URL}">🌐 seven7platform.site</a>${apkLine}\n<a href="${WHATSAPP_URL}">💬 WhatsApp support</a>${evidenceNote}\n<i>Trading involves risk. No outcome is guaranteed.</i>`);
   form.set("parse_mode", "HTML");
-  form.set("photo", new Blob([branded], { type: "image/png" }), "seven7-community.png");
+  // Preserve the submitted screenshot exactly; add context in the caption, never paint over results.
+  form.set("photo", new Blob([bytes], { type: `image/${metadata.format}` }), `seven7-community.${metadata.format}`);
   const sent = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
   const result = await sent.json().catch(() => null);
   if (!sent.ok || result?.ok !== true) throw new Error("Telegram channel rejected the image");
-  await reply(message.chat.id, "✅ Your image was checked, branded and published to the SEVEN 7 channel automatically. The original chart content was preserved; no trading result or signal was added.");
+  await reply(message.chat.id, "✅ Your screenshot was checked and published with a SEVEN 7 caption. The original image was preserved. Result figures are labelled user-submitted, not independently verified; the bot's APK link is included only when its download is confirmed live.");
   return true;
 }
+
 
 const POSTS = [
   {
