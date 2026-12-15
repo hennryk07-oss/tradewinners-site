@@ -216,15 +216,15 @@ const SmartTrader = () => {
         if (intelligence && intelligence.targetSelection.walkForward.observations > 0) {
             enqueue('walk-forward-engine', 'Statistical walk-forward validator');
         }
-        if (scannerEntryPoint) enqueue('signal-found', 'Signal found · validating fresh entry');
+        if (scannerEntryPoint) enqueue(`signal-found:${scannerEntryPoint.symbol}:${scannerEntryPoint.digit}:${scannerEntryPoint.quote}:${tradeCount}`, 'Signal found · validating fresh entry');
         if (signal.includes('Layered 3–9 candidate evaluation passed')) {
-            enqueue('decision-engine', 'Decision and consensus engine approved');
+            enqueue(`decision-engine:${tradeCount}`, 'Decision and consensus engine approved');
         }
         if (signal.includes('Submitting through mandatory Python risk gate')) {
-            enqueue('executing', 'Executing · Python risk gate and Deriv order');
+            enqueue(`executing:${tradeCount}`, 'Executing · awaiting Python risk authorization');
         }
         if (signal.includes('Trade open · waiting for settlement')) {
-            enqueue('trade-confirmed', 'Trade executed · Deriv confirmed the contract');
+            enqueue(`trade-confirmed:${tradeCount}`, 'Trade executed · Deriv confirmed the contract');
         }
         const showNext = () => {
             const next = activityQueue.current.shift();
@@ -237,7 +237,7 @@ const SmartTrader = () => {
             activityTimer.current = window.setTimeout(showNext, 1550);
         };
         if (activityTimer.current === null && activityQueue.current.length > 0) showNext();
-    }, [speedBotMode, isRunning, scannerMarkets, scannerEntryPoint, signal]);
+    }, [speedBotMode, isRunning, scannerMarkets, scannerEntryPoint, signal, tradeCount]);
 
     useEffect(() => () => {
         if (activityTimer.current !== null) window.clearTimeout(activityTimer.current);
