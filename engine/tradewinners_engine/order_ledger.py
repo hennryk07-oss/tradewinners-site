@@ -262,6 +262,8 @@ class OrderLedger:
         )
 
     def prepare(self, intent: OrderIntent) -> tuple[dict[str, Any], bool]:
+        if intent.account_type != "demo":
+            raise ValueError("Real-account order intents are disabled during the SEVEN 7 Demo-only rollout.")
         payload = self._request_data(intent)
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         now, order_id = _now(), str(uuid.uuid4())
