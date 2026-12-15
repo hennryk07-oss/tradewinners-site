@@ -333,6 +333,24 @@ async function ensureTable() {
     sent_at TEXT,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
   )`);
+  await d1(`CREATE TABLE IF NOT EXISTS seven7_marketing_content_drafts (
+    publish_date TEXT PRIMARY KEY,
+    post_json TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  )`);
+}
+async function loadOrGeneratePost(dateKey) {
+  const cached = await d1("SELECT post_json FROM seven7_marketing_content_drafts WHERE publish_date=?", [dateKey]);
+  if (cached.results?.[0]?.post_json) {
+    try { return JSON.parse(cached.results[0].post_json); } catch {}
+  }
+  const generated = await generatePostForDate(dateKey);
+  await d1("INSERT OR IGNORE INTO seven7_marketing_content_drafts (publish_date,post_json) VALUES (?,?)", [dateKey, JSON.stringify(generated)]);
+  const stored = await d1("SELECT post_json FROM seven7_marketing_content_drafts WHERE publish_date=?", [dateKey]);
+  if (stored.results?.[0]?.post_json) {
+    try { return JSON.parse(stored.results[0].post_json); } catch {}
+  }
+  return generated;
 }
 export async function publishDaily({ force = false } = {}) {
   if (busy) return { status: "busy" };
@@ -343,7 +361,9 @@ export async function publishDaily({ force = false } = {}) {
     const now = localDateParts();
     const dateKey = `${now.year}-${now.month}-${now.day}`;
     if (!force && Number(now.hour) < PUBLISH_HOUR) return { status: "not_due", dateKey };
-    const post = await generatePostForDate(dateKey);
+    const sentRow = await d1("SELECT delivery_status FROM seven7_marketing_content_posts WHERE publish_date=?", [dateKey]);
+    if (sentRow.results?.[0]?.delivery_status === "sent") return { status: "already_sent", dateKey };
+    const post = await loadOrGeneratePost(dateKey);
     await d1(`INSERT OR IGNORE INTO seven7_marketing_content_posts
       (publish_date,content_type,post_title,delivery_status) VALUES (?,?,?,'pending')`,
       [dateKey, post.type, post.title]);
@@ -376,7 +396,7 @@ export async function handleMarketingCommand({ chatId, userId, command, reply })
   }
   const now = localDateParts();
   const dateKey = `${now.year}-${now.month}-${now.day}`;
-  const post = await generatePostForDate(dateKey);
+  const post = await loadOrGeneratePost(dateKey);
   if (command === "/content_preview") {
     const photo = await generatePostImage(post);
     const form = new FormData();
