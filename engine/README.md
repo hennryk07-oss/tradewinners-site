@@ -210,3 +210,20 @@ Sniper now:
 The Python Sniper endpoints and analysis module are legacy server-side code and are not part of the active Sniper request path. The shared Python risk/execution service remains available to other supported bots; this change does not remove or reconfigure it.
 
 Local historical rankings and forward-test statistics are diagnostics, not calibrated probabilities or guarantees. Direct browser execution does not provide the former Python service's independent account-wide ledger checks. Keep Sniper in Demo and verify a broker-confirmed Demo purchase and settlement before considering any further rollout.
+
+
+## SEVEN 7 shadow intelligence package
+
+The authenticated `POST /v1/intelligence/shadow` endpoint accepts a bounded, ordered batch of tick digits and returns descriptive digit statistics, Over-barrier historical outcomes, Wilson confidence intervals, chi-square diagnostics, Markov transitions, and optional change-point/HMM diagnostics. It is a shadow-analysis endpoint only: it has no order submission code and always returns `execution_authority: none`.
+
+Install optional analytics dependencies with:
+
+    pip install -e '.[intelligence]'
+
+The optional intelligence group includes NumPy, SciPy, Pandas, Numba, scikit-learn, River, ruptures and hmmlearn. Offline research dependencies are separate:
+
+    pip install -e '.[research]'
+
+XGBoost and LightGBM are research-only extras. Neither online nor offline model output is an execution authorization. The River adapter evaluates predictions prequentially and latches a shadow-model suspension when ADWIN detects drift. The current API replays only the supplied bounded batch; persistent online learning state is not claimed until a durable model-state store is connected.
+
+These diagnostics are deliberately outside the tick-to-buy critical path. A timeout or missing optional dependency must never delay or force a trade.

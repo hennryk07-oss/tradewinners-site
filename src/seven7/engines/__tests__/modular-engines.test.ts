@@ -2,7 +2,8 @@ import { DigitProcessor, pickDigitCandidates, processTick, recognizeLastDigit } 
 import { SniperTimingEngine } from '../analysis/sniper-engine';
 import { StrictDemoRiskEngine } from '../risk/strict-demo-risk-engine';
 import { SmartTraderOver3DecisionEngine } from '../decision/smart-trader-over3-decision';
-import { ExecutionGate } from '../execution/execution-gate';\nimport { evaluateOver3Predictions } from '../analysis/predictive-evidence-engine';
+import { ExecutionGate } from '../execution/execution-gate';
+import { evaluateOver3Predictions } from '../analysis/predictive-evidence-engine';
 import type { ContractQuote, PredictiveEvidence, Tick } from '../contracts';
 
 const now = 1_800_000_000_000;
@@ -28,7 +29,15 @@ describe('SEVEN 7 isolated modular engines', () => {
   test('candidate picker does not produce candidates before minimum observations', () => {
     expect(pickDigitCandidates({ symbol: 'R_100', count: 5, lastDigit: 5, frequencies: [1,0,0,0,0,4,0,0,0,0], observedAt: now, valid: true })).toEqual([]);
   });
-  test('Over 3 evidence requires fresh out-of-sample predictions and sufficient sample size', () => {\n    const observations = Array.from({ length: 500 }, (_, index) => ({ predictedWinProbability: 0.7, predictedAt: now - 1000, trainingCutoffAt: now - 2000, outcomeAt: now - 500, actualDigit: index < 350 ? 5 : 2, modelVersion: 'model-v1' }));\n    const result = evaluateOver3Predictions(observations, now);\n    expect(result?.sampleSize).toBe(500);\n    expect(result?.outOfSample).toBe(true);\n    expect(result?.lowerConfidenceBound).toBeGreaterThan(0.5);\n    expect(evaluateOver3Predictions(observations.map(item => ({ ...item, trainingCutoffAt: now })), now)).toBeNull();\n  });\n  test('sniper evaluates a fresh tick once and rejects duplicate tick', () => {
+  test('Over 3 evidence requires fresh out-of-sample predictions and sufficient sample size', () => {
+    const observations = Array.from({ length: 500 }, (_, index) => ({ predictedWinProbability: 0.7, predictedAt: now - 1000, trainingCutoffAt: now - 2000, outcomeAt: now - 500, actualDigit: index < 350 ? 5 : 2, modelVersion: 'model-v1' }));
+    const result = evaluateOver3Predictions(observations, now);
+    expect(result?.sampleSize).toBe(500);
+    expect(result?.outOfSample).toBe(true);
+    expect(result?.lowerConfidenceBound).toBeGreaterThan(0.5);
+    expect(evaluateOver3Predictions(observations.map(item => ({ ...item, trainingCutoffAt: now })), now)).toBeNull();
+  });
+  test('sniper evaluates a fresh tick once and rejects duplicate tick', () => {
     const sniper = new SniperTimingEngine();
     expect(sniper.evaluate(tick, evidence, now).eligible).toBe(true);
     expect(sniper.evaluate(tick, evidence, now).eligible).toBe(false);

@@ -518,7 +518,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         }
     });
 
-    it('continues Diamond live scanning after each 45-second observation window', () => {
+    it('continues Diamond scanning after proposal timeout and stops at the 60-second scan deadline', () => {
         jest.useFakeTimers();
         try {
             const { socket, sent } = createSocket();
@@ -539,15 +539,21 @@ describe('StrategyBotSession account-mode execution guard', () => {
             const history = sent.find(item => item.ticks_history === 'R_10');
             session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2, history: { prices: [100.01], times: [now - 1] } });
             session.handleMessage({ msg_type: 'tick', subscription: { id: 'diamond-scan-ticks' }, tick: { symbol: 'R_10', quote: 100.01, epoch: now, pip_size: 2 } });
-            expect(session.getSnapshot().active).toBe(true);
-            jest.advanceTimersByTime(45_250);
+
+            jest.advanceTimersByTime(8_250);
             expect(session.getSnapshot().active).toBe(true);
             expect(session.getSnapshot().phase).toBe('SCANNING');
-            expect(session.getSnapshot().lastReason).toMatch(/45-second.*scanning continues automatically/i);
+            expect(session.getSnapshot().lastReason).toMatch(/proposal timed out after 8 seconds.*scanning will continue/i);
+
             jest.advanceTimersByTime(45_250);
             expect(session.getSnapshot().active).toBe(true);
             expect(session.getSnapshot().phase).toBe('SCANNING');
             expect(sent.some(item => 'buy' in item)).toBe(false);
+
+            jest.advanceTimersByTime(6_750);
+            expect(session.getSnapshot().active).toBe(false);
+            expect(session.getSnapshot().phase).toBe('STOPPED');
+            expect(session.getSnapshot().lastReason).toMatch(/60-second scan window.*no trade was forced/i);
             session.stop();
         } finally {
             jest.useRealTimers();
