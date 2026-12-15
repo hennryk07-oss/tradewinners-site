@@ -80,7 +80,7 @@ async function telegramCall(token: string, method: string, payload: Record<strin
 async function sendMenu(token: string, chatId: number): Promise<void> {
  await telegramCall(token, "sendMessage", {
   chat_id: chatId, parse_mode: "HTML",
-  text: "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site",
+  text: "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<b>All eight bots:</b> Illustrative strategy evaluation — not a live signal.\n<i>Evaluations are educational only, not predictions, trade instructions, or authorization to place orders. Bot selection does not start a trade.</i>\n✨ seven7platform.site",
   reply_markup: keyboard,
  });
 }

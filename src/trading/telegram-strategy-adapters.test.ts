@@ -5,10 +5,10 @@ const tick = (digit: number, epoch = 1000) => ({ digit, epoch, quote: 123.45 });
 describe('Telegram strategy adapters', () => {
   const safe = { hasOpenContract: false };
 
-  test('Hybrid AI only signals two-tick Over 2 after a fresh digit 1 or 0', () => {
+  test('Hybrid AI only produces illustrative evaluations two-tick Over 2 after a fresh digit 1 or 0', () => {
     for (const digit of [1, 0]) {
       expect(evaluateTelegramStrategy('hybrid-ai', tick(digit), 1000, safe)).toMatchObject({
-        status: 'signal', contractType: 'DIGITOVER', barrier: 2, duration: 2, triggerDigit: digit,
+        status: 'illustrative_evaluation', contractType: 'DIGITOVER', barrier: 2, duration: 2, triggerDigit: digit,
       });
     }
     expect(evaluateTelegramStrategy('hybrid-ai', tick(8), 1000, safe).status).toBe('wait');
@@ -17,7 +17,7 @@ describe('Telegram strategy adapters', () => {
   test('Flash AI only signals Over 2 after digit 1 or 0', () => {
     for (const digit of [1, 0]) {
       expect(evaluateTelegramStrategy('flash-ai', tick(digit), 1000, safe)).toMatchObject({
-        status: 'signal', contractType: 'DIGITOVER', barrier: 2, triggerDigit: digit,
+        status: 'illustrative_evaluation', contractType: 'DIGITOVER', barrier: 2, triggerDigit: digit,
       });
     }
     expect(evaluateTelegramStrategy('flash-ai', tick(8), 1000, safe).status).toBe('wait');
@@ -28,7 +28,7 @@ describe('Telegram strategy adapters', () => {
       expect(evaluateTelegramStrategy('classic-bot', tick(entryDigit), 1000, {
         ...safe, classicEntryDigit: entryDigit,
       })).toMatchObject({
-        status: 'signal', contractType: 'DIGITOVER', barrier: 2, triggerDigit: entryDigit,
+        status: 'illustrative_evaluation', contractType: 'DIGITOVER', barrier: 2, triggerDigit: entryDigit,
       });
     }
     expect(evaluateTelegramStrategy('classic-bot', tick(3), 1000, {
@@ -39,7 +39,7 @@ describe('Telegram strategy adapters', () => {
     }).status).toBe('wait');
   });
 
-  test('never signals on stale, duplicate, invalid, or open-contract ticks', () => {
+  test('never produces evaluations on stale, duplicate, invalid, or open-contract ticks', () => {
     expect(evaluateTelegramStrategy('hybrid-ai', tick(1, 990), 1000, safe).status).toBe('wait');
     expect(evaluateTelegramStrategy('hybrid-ai', tick(0), 1000, { ...safe, lastExecutedEpoch: 1000 }).status).toBe('wait');
     expect(evaluateTelegramStrategy('hybrid-ai', tick(1), 1000, { hasOpenContract: true }).status).toBe('wait');
