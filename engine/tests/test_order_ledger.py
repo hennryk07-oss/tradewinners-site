@@ -356,33 +356,19 @@ def test_fresh_broker_closed_contract_resolves_matching_local_open_exposure(tmp_
     assert context["realized_daily_pnl"] == pytest.approx(0.4)
 
 
-def test_same_idempotency_key_is_independent_between_demo_and_real(tmp_path):
+def test_same_idempotency_key_is_scoped_to_demo_during_rollout(tmp_path):
     ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
     demo, demo_created = ledger.prepare(intent(
         idempotency_key="shared-account-key-001", account_type="demo"
     ))
-    real, real_created = ledger.prepare(intent(
-        idempotency_key="shared-account-key-001", account_type="real"
-    ))
-
     assert demo_created is True
-    assert real_created is True
-    assert demo["order_id"] != real["order_id"]
-    assert demo["account_type"] == "demo"
-    assert real["account_type"] == "real"
-
-    repeated_demo, demo_recreated = ledger.prepare(intent(
+    with pytest.raises(ValueError, match="Real-account order intents are disabled"):
+        ledger.prepare(intent(idempotency_key="shared-account-key-001", account_type="real"))
+    repeated, created = ledger.prepare(intent(
         idempotency_key="shared-account-key-001", account_type="demo"
     ))
-    repeated_real, real_recreated = ledger.prepare(intent(
-        idempotency_key="shared-account-key-001", account_type="real"
-    ))
-    assert demo_recreated is False
-    assert real_recreated is False
-    assert repeated_demo["order_id"] == demo["order_id"]
-    assert repeated_real["order_id"] == real["order_id"]
-
-
+    assert created is False
+    assert repeated["order_id"] == demo["order_id"]
 def test_risk_context_counts_open_exposure_from_positions_opened_before_today(tmp_path):
     ledger = OrderLedger(str(tmp_path / "orders.sqlite3"))
     order, _ = ledger.prepare(intent(idempotency_key="old-open-exposure-001", stake=1.25))
