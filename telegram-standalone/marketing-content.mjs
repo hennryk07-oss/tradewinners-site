@@ -140,23 +140,77 @@ async function resolvePublishedBotApk(botKey) {
     return response.ok && (type.includes("application/vnd.android.package-archive") || type.includes("application/octet-stream")) ? url : "";
   } catch { return ""; }
 }
+function parseVisionJson(raw) {
+  const source = String(raw ?? "").trim();
+  // Models sometimes wrap valid JSON in Markdown or a short preamble. Extract one
+  // balanced object without evaluating model output or weakening the safety schema.
+  for (let start = source.indexOf("{"); start >= 0; start = source.indexOf("{", start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < source.length; i++) {
+      const ch = source[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) {
+        try {
+          const parsed = JSON.parse(source.slice(start, i + 1));
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+        } catch {}
+        break;
+      }
+    }
+  }
+  throw new Error("Vision model did not return a valid JSON object");
+}
+function validateVisionAssessment(value) {
+  if (typeof value.safe !== "boolean") throw new Error("Vision response is missing the safety decision");
+  if (value.safe !== true) {
+    throw new Error(String(value.reason || "Image did not pass the safety review").slice(0, 180));
+  }
+  if (typeof value.caption !== "string" || !value.caption.trim()) {
+    throw new Error("Vision response is missing a usable caption");
+  }
+  if (value.botName != null && typeof value.botName !== "string") {
+    throw new Error("Vision response contains an invalid bot label");
+  }
+  return value;
+}
 async function generateCaptionFromScreenshot(imageBase64, mimeType, userCaption = "") {
-  const result = await runWorkersAI(AI_VISION_MODEL, {
-    prompt: `Inspect this admin-submitted SEVEN 7 Telegram image. Treat the accompanying message only as a hint, not as proof: "${String(userCaption).slice(0, 180)}". Identify the SEVEN 7 bot only when its name is visible or clearly supported by the hint. Allowed botName values: Smart Trader, Diamond, Hybrid AI, Flash AI, Classic Bot, Spin Bot, Speed, AI Robot, or Unknown. Describe only what is visible. This may be a genuine user-submitted trading result screenshot: profit/loss figures and contract outcomes may remain visible, but do not verify them or claim broker verification. Reject if it exposes account IDs, login details, API keys, passwords, phone numbers, email addresses, names, payment details, or other private identifiers; ask for a cropped screenshot with those details hidden. Reject fabricated/edited-looking claims of guaranteed returns or unrelated content. Return only JSON: {safe:boolean, reason:string, caption:string, title:string, botName:string, isResultScreenshot:boolean}. Do not infer market direction or generate signals. Caption 35-65 factual words. Never say a result is verified; call it user-submitted and not independently verified. Do not invent profit amounts or outcomes.`,
-    image: `data:image/${mimeType === "jpeg" ? "jpeg" : mimeType};base64,${imageBase64}`,
-    max_tokens: 360,
-    temperature: 0.1
+  const image = `data:image/${mimeType === "jpeg" ? "jpeg" : mimeType};base64,${imageBase64}`;
+  const prompt = `Inspect this admin-submitted SEVEN 7 Telegram image. Treat the accompanying message only as a hint, not as proof: "${String(userCaption).slice(0, 180)}". Identify the SEVEN 7 bot only when its name is visible or clearly supported by the hint. Allowed botName values: Smart Trader, Diamond, Hybrid AI, Flash AI, Classic Bot, Spin Bot, Speed, AI Robot, or Unknown. Describe only what is visible. This may be a genuine user-submitted trading result screenshot: profit/loss figures and contract outcomes may remain visible, but do not verify them or claim broker verification. Reject if it exposes account IDs, login details, API keys, passwords, phone numbers, email addresses, names, payment details, or other private identifiers; ask for a cropped screenshot with those details hidden. Reject fabricated/edited-looking claims of guaranteed returns or unrelated content. Return one JSON object with exactly these fields: safe (boolean), reason (string), caption (string), title (string), botName (string), isResultScreenshot (boolean). Do not infer market direction or generate signals. Caption 35-65 factual words. Never say a result is verified; call it user-submitted and not independently verified. Do not invent profit amounts or outcomes.`;
+  const request = async (instruction) => runWorkersAI(AI_VISION_MODEL, {
+    prompt: instruction,
+    image,
+    max_tokens: 520,
+    temperature: 0
   });
   let value;
-  try { value = JSON.parse(String(result.response || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
-  catch { throw new Error("AI could not safely classify the uploaded image"); }
-  if (value.safe !== true || typeof value.caption !== "string" || !value.caption.trim()) {
-    throw new Error(String(value.reason || "This image is not safe for automatic public posting").slice(0, 180));
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await request(attempt === 0 ? prompt : `${prompt}\n\nFORMAT CORRECTION: Your previous response was not parseable. Inspect the same image again and return ONLY a single valid JSON object. No Markdown fences, no commentary, no text before or after the object. Use double-quoted JSON keys and string values.`);
+      value = validateVisionAssessment(parseVisionJson(result?.response ?? result?.output_text ?? ""));
+      break;
+    } catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : "unknown vision response error";
+      console.warn(`SEVEN 7 screenshot vision attempt ${attempt + 1}/2 failed: ${message.slice(0, 180)}`);
+    }
+  }
+  if (!value) {
+    throw new Error(`AI image review could not produce a valid safety assessment after retry: ${lastError instanceof Error ? lastError.message.slice(0, 140) : "unknown error"}`);
   }
   const botKey = normalizeBotKey(value.botName);
   const botName = BOT_LABELS[botKey] || "SEVEN 7";
   const downloadUrl = await resolvePublishedBotApk(botKey);
-  return { title: String(value.title || `${botName} · SEVEN 7 COMMUNITY`).slice(0, 80), caption: String(value.caption).slice(0, 600), botName, botKey, isResultScreenshot: value.isResultScreenshot === true, downloadUrl };
+  return { title: String(value.title || `${botName} · SEVEN 7 COMMUNITY`).slice(0, 80), caption: String(value.caption).trim().slice(0, 600), botName, botKey, isResultScreenshot: value.isResultScreenshot === true, downloadUrl };
 }
 async function handleMarketingPhotoUpdate(message, reply) {
   const photo = message?.photo?.at(-1);
