@@ -87,7 +87,7 @@ const SmartTrader = () => {
     // Render Python observer is optional, read-only telemetry; never part of the order path.
     const pythonShadowInFlight = useRef(false);
     const pythonShadowLastAttemptAt = useRef(0);
-    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
+    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
     const buyRequestStartedAt = useRef(0);
@@ -387,7 +387,7 @@ const SmartTrader = () => {
                     update.markets.slice().sort((a, b) =>
                         b.latestEpoch - a.latestEpoch || b.sampleCount - a.sampleCount
                     )[0];
-                const scanPrefix = '13-index AI scan · live feeds ' + liveFeeds + '/13 · Over 3 · 2-tick support ' + tradableMarkets + '/13';
+                const scanPrefix = '13-index AI scan · live feeds ' + liveFeeds + '/13 · Over 3 · 3-tick support ' + tradableMarkets + '/13';
                 if (!focusMarket) {
                     setScannerStatus(scanPrefix + ' · waiting for live Deriv market snapshots');
                 } else {
@@ -396,11 +396,13 @@ const SmartTrader = () => {
                     if (focusMarket.connection !== 'SUBSCRIBED') {
                         detail = 'connecting live tick feed · ' + focusMarket.connection.toLowerCase();
                     } else if (!focusMarket.contractCheckComplete) {
-                        detail = 'verifying Deriv Over 3 two-tick availability';
+                        detail = 'verifying Deriv Over 3 three-tick availability';
                     } else if (!focusMarket.contractSupported) {
-                        detail = 'Deriv does not offer the required two-tick Over 3 contract on this index';
+                        detail = 'Deriv does not offer the required three-tick Over 3 contract on this index';
                     } else {
-                        detail = 'live feed ready · waiting for the next fresh digit 2 · Over 3 / 2 ticks';
+                        detail = focusMarket.evidence?.[3]?.validated
+                            ? 'validated digit-2-conditioned three-tick evidence · waiting for fresh digit 2'
+                            : 'waiting for sufficient out-of-sample digit-2 → three-tick Over 3 evidence';
                     }
                     setScannerStatus(scanPrefix + ' · ' + focus + ' · ' + detail);
                 }
@@ -436,7 +438,7 @@ const SmartTrader = () => {
             setChartValues(scanner.getSamples(opportunity.symbol).slice(-90)
                 .map(item => Number(item.quote)).filter(Number.isFinite));
             latestOptions.current = { ...current, symbol: opportunity.symbol,
-                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 2, durationUnit: 't' };
+                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 3, durationUnit: 't' };
             sniperReady.current = true;
             if (scannerEntryTimer.current !== null) window.clearTimeout(scannerEntryTimer.current);
             setScannerEntryPoint({ symbol: opportunity.symbol, digit: latestTick.digit, quote: Number(latestTick.quote) });
@@ -444,8 +446,8 @@ const SmartTrader = () => {
                 setScannerEntryPoint(null);
                 scannerEntryTimer.current = null;
             }, 900);
-            setSniperStatus('Digit 2 entry confirmed · requesting a fresh two-tick Deriv quote');
-            setSignal('Entry digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · Over 3 · 2 ticks · validating fresh Deriv quote.');
+            setSniperStatus('Digit 2 entry confirmed · requesting a fresh three-tick Deriv quote');
+            setSignal('Entry digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · Over 3 · 3 ticks · validating fresh Deriv quote.');
             requestProposalRef.current();
         });
         return () => {
@@ -737,14 +739,14 @@ const SmartTrader = () => {
                 if (!speedBotMode && (
                     echo.contract_type !== current.contractType ||
                     String(echo.barrier) !== String(current.barrier) ||
-                    Number(echo.duration) !== 2 ||
+                    Number(echo.duration) !== 3 ||
                     echo.duration_unit !== 't' ||
                     echo.underlying_symbol !== current.symbol
                 )) {
                     if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
                     proposalSubscriptionId.current = null;
                     sniperReady.current = false;
-                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier 3, selected standard Volatility index, 2 ticks.');
+                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier 3, selected standard Volatility index, 3 ticks.');
                     return;
                 }
                 const proposal = { ...data.proposal, contract_type: echo.contract_type || current.contractType, underlying_symbol: echo.underlying_symbol || current.symbol, barrier: echo.barrier ?? current.barrier, duration: echo.duration ?? Number(current.duration), duration_unit: echo.duration_unit || current.durationUnit };
