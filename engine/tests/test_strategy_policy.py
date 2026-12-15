@@ -61,3 +61,18 @@ def test_robot_bot_rejects_contracts_outside_one_tick_under_seven(
         validate_execution_strategy(
             "robot-bot", contract_type, barrier, duration, duration_unit
         )
+
+
+def test_over4_accepts_only_one_tick_digit_over_four():
+    validate_execution_strategy("over-4", "DIGITOVER", 4, 1, "t")
+
+
+@pytest.mark.parametrize("contract_type,barrier,duration,unit", [
+    ("DIGITOVER", 3, 1, "t"),
+    ("DIGITUNDER", 4, 1, "t"),
+    ("DIGITOVER", 4, 2, "t"),
+    ("DIGITOVER", 4, 1, "s"),
+])
+def test_over4_rejects_contracts_outside_its_locked_policy(contract_type, barrier, duration, unit):
+    with pytest.raises(ValueError, match="Over 4 is locked"):
+        validate_execution_strategy("over-4", contract_type, barrier, duration, unit)
