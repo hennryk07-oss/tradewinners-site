@@ -619,7 +619,7 @@ async function startClassicBot(chatId) {
   }
   const linked = await d1("SELECT account_id,account_type,currency,expires_at FROM telegram_deriv_links WHERE chat_id = ?", [String(chatId)]);
   const account = linked.results?.[0];
-  if (!account || account.account_type !== "demo" || account.currency !== "USD" || Date.parse(account.expires_at) <= Date.now()) {
+  if (!account || account.account_type !== "demo" || account.currency !== "USD" || !Number.isFinite(Date.parse(account.expires_at)) || Date.parse(account.expires_at) <= Date.now()) {
     await reply(chatId, "Classic Bot Telegram execution is DEMO-only. Link a valid USD DEMO account with /account. No trade was placed.");
     return;
   }
