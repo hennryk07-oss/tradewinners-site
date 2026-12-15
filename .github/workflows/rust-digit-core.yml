@@ -31,4 +31,4 @@ jobs:
         with:
           workspaces: engine/rust-digit-core
       - name: Run tests
-        run: cargo test --locked
+        run: cargo test
