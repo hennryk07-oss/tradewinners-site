@@ -10,9 +10,9 @@ import {
 } from './smart-trader-engine';
 
 describe('Smart Trader contract guards', () => {
-    it('allows only live digit 2 as the Over 3 entry trigger', () => {
-        expect(isSmartTraderGreenEntryDigit(2)).toBe(true);
-        for (const digit of [0, 1, 3, 4, 5, 6, 7, 8, 9]) expect(isSmartTraderGreenEntryDigit(digit)).toBe(false);
+    it('allows only live candidate digits 3–9 and rejects 0–2', () => {
+        for (const digit of [3, 4, 5, 6, 7, 8, 9]) expect(isSmartTraderGreenEntryDigit(digit)).toBe(true);
+        for (const digit of [0, 1, 2]) expect(isSmartTraderGreenEntryDigit(digit)).toBe(false);
         expect(isSmartTraderGreenEntryDigit(-1)).toBe(false);
         expect(isSmartTraderGreenEntryDigit(10)).toBe(false);
         expect(isSmartTraderGreenEntryDigit(4.5)).toBe(false);

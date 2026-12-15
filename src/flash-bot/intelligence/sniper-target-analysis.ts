@@ -5,9 +5,9 @@ export type SniperTargetTick = TickSample;
 export type SniperTargetDecision = { approved: boolean; reason: string };
 
 /**
- * Smart Trader's entry trigger is a fresh live digit 2. It is distinct from
- * DIGITOVER 3's expiry winning set (digits 4–9). Proposal integrity, exact
- * two-tick terms, account reconciliation and Python risk checks remain required.
+ * Smart Trader accepts a fresh live entry candidate from digits 3–9. The
+ * candidate digit is independent of the DIGITOVER contract barrier (3).
+ * Proposal integrity, contract verification and Python risk checks remain required.
  */
 export function analyzeSniperTarget(
   market: MarketSnapshot | undefined,
@@ -23,8 +23,8 @@ export function analyzeSniperTarget(
   if (market.connection !== 'SUBSCRIBED' || !market.contractCheckComplete || !market.contractSupported) {
     return { approved: false, reason: 'Deriv market subscription or two-tick contract verification is incomplete.' };
   }
-  if (tick.digit !== 2 || market.lastDigit !== 2) {
-    return { approved: false, reason: 'Entry trigger requires the exact live digit 2.' };
+  if (!Number.isInteger(tick.digit) || tick.digit < 3 || tick.digit > 9 || market.lastDigit !== tick.digit) {
+    return { approved: false, reason: 'Entry candidate must be the matching fresh live digit 3–9.' };
   }
   if (typeof tick.quote !== 'number' || !Number.isFinite(tick.quote) || tick.quote <= 0) {
     return { approved: false, reason: 'Latest Deriv quote is invalid.' };
@@ -36,5 +36,5 @@ export function analyzeSniperTarget(
   if (ageSeconds < -2 || ageSeconds > 2) {
     return { approved: false, reason: 'Latest Deriv tick is stale.' };
   }
-  return { approved: true, reason: 'Fresh digit-2 entry confirmed; exact Over 3 proposal and account-risk checks remain mandatory.' };
+  return { approved: true, reason: 'Fresh 3–9 entry candidate confirmed; the Over 3 contract barrier and account-risk checks remain independently mandatory.' };
 }
