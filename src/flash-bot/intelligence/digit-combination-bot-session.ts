@@ -24,7 +24,7 @@ type Pending = {
 };
 type Active = { id: string; symbol: string; contractType: string; subscriptionId?: string };
 const PROPOSAL_TIMEOUT_MS = 5000;
-const MAX_UNQUALIFIED_SCAN_MS = 180_000;
+const MAX_UNQUALIFIED_SCAN_MS = 60_000;
 const SCAN_WATCHDOG_PULSE_MS = 1000;
 
 /**
@@ -257,7 +257,7 @@ export class DigitComboBotSession {
             this.active = false;
             this.scanner.stop(this.send);
             this.phase = this.contract ? 'OPEN_CONTRACT' : 'STOPPED';
-            this.reason = 'No qualified, executable signal appeared within the 3-minute scan window. Bot paused safely; no trade was forced. Review the market or restart to begin a fresh bounded scan.';
+            this.reason = 'No qualified, executable signal appeared within the 60-second scan window. Bot paused safely; no trade was forced. Review the market or restart to begin a fresh bounded scan.';
             this.stopScanWatchdog();
             this.publish();
         }, SCAN_WATCHDOG_PULSE_MS);
