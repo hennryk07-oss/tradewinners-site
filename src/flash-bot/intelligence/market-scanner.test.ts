@@ -78,7 +78,7 @@ describe('Deriv volatility market scanner', () => {
     expect(digitPipeline?.digitPickerRanking).toHaveLength(10);
     expect(digitPipeline?.repetitionPatterns).toBeDefined();
     expect(digitPipeline?.targetSelection.walkForward.observations).toBeGreaterThan(0);
-    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.evidence?.[2].validated).toBe(true);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.evidence?.[3].validated).toBe(true);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.sampleCount).toBe(0);
     scanner.stop(send);
   });
@@ -195,7 +195,7 @@ describe('historical precision fallback', () => {
 
 describe('Smart Trader Over 3 scanner configuration', () => {
   test('selects a fresh digit-2 entry without waiting for historical statistical warm-up', () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
