@@ -61,3 +61,8 @@ The existing `ODD_MASTER_WORKERS` Durable Object namespace already owns a per-sy
 - No D1 schema, new namespace, new dependency, dashboard panel or Rise/Fall strategy change is introduced.
 
 The feed transport and the existing StrategyMarketScanner integration are implemented in the current pull request, but not deployed. The strategy sessions using StrategyMarketScanner now receive bounded shared history and live ticks through one WebSocket per symbol; their account-authenticated socket remains responsible for market discovery, contract availability, proposals and purchases. Historical warm-up cannot set a live entry cursor, stale live ticks are rejected, and feed errors stop that market rather than looping. Other independent bot engines (including Smart Trader and the remaining legacy bot paths) are not yet migrated.
+
+
+## Strategy evaluation disclosure (all eight bots)
+
+Every bot's strategy output is an **Illustrative strategy evaluation — not a live signal.** This applies to Smart Trader, Diamond, Hybrid AI, Flash AI, Classic Bot, Spin Bot, Speed Bot and AI Bot, including historical examples, statistical summaries, backtests, pattern matches and confidence displays. Such output is educational/descriptive only; it is not a prediction, trade instruction, broker quote, or authorization to buy a contract. A strategy match must never be presented as a live entry signal. The Telegram strategy adapter therefore labels qualifying rule matches as `illustrative_evaluation`, not `signal`; it has no order-submission capability. Bots without a verified evaluator remain explicitly not implemented rather than receiving invented results.
