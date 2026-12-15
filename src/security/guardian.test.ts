@@ -5,6 +5,7 @@ import {
   checkBotControllerHealth,
   checkBotSessionHealth,
   checkBindingHealth,
+  checkExternalPythonRiskEngineHealth,
   checkHomepageHealth,
   checkTelegramBotHealth,
   securityGuardianApi,
@@ -90,8 +91,8 @@ describe('SEVEN 7 Security Guardian probes', () => {
         first: async () => ({ running: 0, fresh: null }),
       }),
     } as never);
-    expect(result.status).toBe('online');
-    expect(result.details).toContain('No user bot sessions');
+    expect(result.status).toBe('not_configured');
+    expect(result.issue).toBe('NO_ACTIVE_BOT_SESSIONS');
   });
 
   it('checks the Telegram Bot API with getMe without exposing the token', async () => {
@@ -125,4 +126,26 @@ describe('SEVEN 7 Security Guardian probes', () => {
     }, 'python-engine');
     expect(result.status).toBe('degraded');
   });
+  it('does not treat a missing external Python risk engine as deployed', async () => {
+    const result = await checkExternalPythonRiskEngineHealth(undefined);
+    expect(result.status).toBe('not_configured');
+    expect(result.issue).toBe('PYTHON_RISK_ENGINE_URL_MISSING');
+  });
+
+  it('requires HTTPS for the external Python risk engine', async () => {
+    const result = await checkExternalPythonRiskEngineHealth('http://engine.example');
+    expect(result.status).toBe('degraded');
+    expect(result.issue).toBe('PYTHON_RISK_ENGINE_URL_UNSAFE');
+  });
+
+  it('requires the external risk-gated BUY endpoint and unlocked API key', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(
+      Response.json({status:'healthy',python_buy_endpoint:true,execution_unlocked:false})
+    );
+    const result = await checkExternalPythonRiskEngineHealth('https://engine.example');
+    expect(result.status).toBe('degraded');
+    expect(result.issue).toBe('PYTHON_RISK_ENGINE_LOCKED');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
 });
