@@ -334,7 +334,7 @@ async function ensureTable() {
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
   )`);
 }
-async function publishDaily({ force = false } = {}) {
+export async function publishDaily({ force = false } = {}) {
   if (busy) return { status: "busy" };
   if (!TOKEN || !CHANNEL_ID || !D1_URL || !API_TOKEN) return { status: "not_configured" };
   busy = true;
