@@ -23,6 +23,7 @@ describe('Smart Trader isolated analysis layers', () => {
   test('repetition layer reports per-digit streak and frequency without selecting a trade', () => {
     const input = [
       ...samples(196),
+      { digit: 6, epoch: 1_999, quote: 100.06 },
       ...[7, 7, 7, 7].map((digit, index) => ({ digit, epoch: 2_000 + index, quote: 100.07 })),
     ];
     const result = runSmartTraderRepetitionLayer(input, 7);
