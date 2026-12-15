@@ -47,7 +47,7 @@ settings = Settings()
 order_ledger = OrderLedger(settings.database_path)
 app = FastAPI(
     title="TradeWinners Python Engine", version="0.1.0",
-    description="Risk-first orchestration for explicitly selected demo and real accounts, with idempotent Deriv order execution.",
+    description="Risk-first, idempotent Deriv order execution restricted to Demo accounts for this rollout.",
 )
 
 def require_api_key(authorization: str | None = Header(default=None)) -> None:
@@ -58,6 +58,15 @@ def require_api_key(authorization: str | None = Header(default=None)) -> None:
     supplied = authorization[len("Bearer "):].strip() if authorization and authorization.startswith("Bearer ") else ""
     if not secrets.compare_digest(supplied, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+
+def require_demo_account_type(account_type: str) -> None:
+    """Platform-wide hard gate: this rollout may execute only on Deriv Demo."""
+    if account_type != "demo":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="SEVEN 7 execution is restricted to Deriv Demo accounts. Real-account requests are rejected before broker access.",
+        )
+
 
 @app.get("/health")
 def health() -> dict[str, str | bool]:
@@ -285,7 +294,7 @@ async def preflight_deriv_demo_trade(request: DerivDemoRequest):
         "message": "Demo account and proposal checked. Risk limits evaluated. No order was submitted.",
     }
 
-@app.post("/v1/deriv/preflight/{account_type}", dependencies=[Depends(require_api_key)])
+@app.post("/v1/deriv/preflight/{account_type}", dependencies=[Depends(require_api_key), Depends(require_demo_account_type)])
 async def preflight_deriv_account(account_type: str, request: DerivDemoRequest):
     """Verify the explicitly selected demo or real account and evaluate risk; never buys."""
     if account_type not in {"demo", "real"}:
@@ -402,7 +411,7 @@ class SniperSessionRequest(BaseModel):
     account_id: str = Field(min_length=3, max_length=32, pattern=r"^[A-Z0-9]+$")
 
 
-@app.post("/v1/sniper-digit-match/session/{account_type}/{action}", dependencies=[Depends(require_api_key)])
+@app.post("/v1/sniper-digit-match/session/{account_type}/{action}", dependencies=[Depends(require_api_key), Depends(require_demo_account_type)])
 def update_sniper_session(account_type: str, action: str, request: SniperSessionRequest):
     if account_type not in {"demo", "real"}:
         raise HTTPException(status_code=422, detail="Account type must be demo or real.")
@@ -425,7 +434,7 @@ def update_sniper_session(account_type: str, action: str, request: SniperSession
 
 
 
-@app.post("/v1/sniper-digit-match/execute/{account_type}", dependencies=[Depends(require_api_key)])
+@app.post("/v1/sniper-digit-match/execute/{account_type}", dependencies=[Depends(require_api_key), Depends(require_demo_account_type)])
 async def execute_sniper_digit_match(account_type: str, request: SniperExecutionRequest):
     """Execute one fresh one-tick DIGITMATCH through the shared risk gate and durable order ledger."""
     if account_type not in {"demo", "real"}:
@@ -505,7 +514,7 @@ class DerivExecutionRequest(DerivDemoRequest):
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
 
-@app.post("/v1/deriv/{account_type}/execute", dependencies=[Depends(require_api_key)])
+@app.post("/v1/deriv/{account_type}/execute", dependencies=[Depends(require_api_key), Depends(require_demo_account_type)])
 async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest):
     """Risk-check, journal, and submit one BUY for the explicitly selected Deriv account."""
     if account_type not in {"demo", "real"}:
@@ -579,7 +588,7 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
 
 SPEED_BURST_LOCKS: dict[str, asyncio.Lock] = {}
 
-@app.post("/v1/deriv/{account_type}/speed-burst", dependencies=[Depends(require_api_key)])
+@app.post("/v1/deriv/{account_type}/speed-burst", dependencies=[Depends(require_api_key), Depends(require_demo_account_type)])
 async def execute_deriv_speed_burst(account_type: str, request: DerivSpeedBurstRequest):
     """Execute a bounded, event-triggered UNDER 8 burst without prediction or retry loops."""
     if account_type not in {"demo", "real"}:
@@ -675,7 +684,7 @@ async def execute_deriv_speed_burst(account_type: str, request: DerivSpeedBurstR
 
 ROBOT_BURST_LOCKS: dict[str, asyncio.Lock] = {}
 
-@app.post("/v1/deriv/{account_type}/robot-burst", dependencies=[Depends(require_api_key)])
+@app.post("/v1/deriv/{account_type}/robot-burst", dependencies=[Depends(require_api_key), Depends(require_demo_account_type)])
 async def execute_deriv_robot_burst(account_type: str, request: DerivSpeedBurstRequest):
     """Execute a bounded, event-triggered UNDER 7 Robot Bot burst without prediction or retry loops."""
     if account_type not in {"demo", "real"}:
@@ -771,7 +780,7 @@ async def execute_deriv_robot_burst(account_type: str, request: DerivSpeedBurstR
     }
 
 
-@app.post("/v1/deriv/{account_type}/reconciliation/preview", dependencies=[Depends(require_api_key)])
+@app.post("/v1/deriv/{account_type}/reconciliation/preview", dependencies=[Depends(require_api_key), Depends(require_demo_account_type)])
 async def preview_deriv_reconciliation(account_type: str, request: DerivReconciliationRequest):
     """Read-only broker reconciliation preview for the explicitly selected Demo or Real account."""
     if account_type not in {"demo", "real"}:
@@ -793,7 +802,7 @@ async def preview_deriv_reconciliation(account_type: str, request: DerivReconcil
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
-@app.get("/v1/deriv/{account_type}/reconciliation/summary/{account_id}", dependencies=[Depends(require_api_key)])
+@app.get("/v1/deriv/{account_type}/reconciliation/summary/{account_id}", dependencies=[Depends(require_api_key), Depends(require_demo_account_type)])
 def get_deriv_reconciliation_summary(account_type: str, account_id: str):
     """Return stored broker reconciliation counts for one explicitly selected account."""
     if account_type not in {"demo", "real"}:
