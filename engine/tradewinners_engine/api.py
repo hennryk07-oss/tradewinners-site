@@ -13,6 +13,8 @@ from .sniper_analysis import analyze_sniper_ticks
 from .orchestrator import TradingOrchestrator
 from .models import SessionState
 from .strategy_policy import validate_execution_strategy
+from .intelligence import analyze_digit_sequence, analyze_market_regime
+from .intelligence.online_learning import RiverOnlineShadowModel
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -99,6 +101,56 @@ def analyze_parity(request: ParityAnalysisRequest):
 @app.get("/v1/engines", dependencies=[Depends(require_api_key)])
 def engines():
     return {"engines": [item.model_dump() for item in framework_statuses()]}
+
+class IntelligenceTick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sequence: int = Field(ge=0)
+    epoch: int = Field(ge=0, le=4102444800)
+    digit: int = Field(ge=0, le=9)
+
+
+class IntelligenceShadowRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=2, max_length=30, pattern=r"^[A-Z0-9_]+$")
+    barrier: int = Field(default=4, ge=0, le=8)
+    ticks: list[IntelligenceTick] = Field(min_length=1, max_length=10000)
+
+
+@app.post("/v1/intelligence/shadow", dependencies=[Depends(require_api_key)])
+def intelligence_shadow(request: IntelligenceShadowRequest):
+    """Bounded statistical/ML diagnostics only. Never authorizes or submits trades."""
+    sequences = [tick.sequence for tick in request.ticks]
+    if any(current <= previous for previous, current in zip(sequences, sequences[1:])):
+        raise HTTPException(status_code=422, detail="Tick sequence must be strictly increasing.")
+    epochs = [tick.epoch for tick in request.ticks]
+    if any(current < previous for previous, current in zip(epochs, epochs[1:])):
+        raise HTTPException(status_code=422, detail="Tick epochs must be non-decreasing.")
+    digits = [tick.digit for tick in request.ticks]
+    statistics = analyze_digit_sequence(digits, barrier=request.barrier)
+    regime = analyze_market_regime(digits)
+    online = RiverOnlineShadowModel()
+    # Prequential replay: each outcome is revealed only after its preceding feature window.
+    for index in range(30, len(digits)):
+        history = digits[max(0, index - 100):index]
+        recent = history[-30:]
+        features = {
+            "previous_digit": float(digits[index - 1]),
+            "recent_over_rate": sum(value > request.barrier for value in recent) / max(1, len(recent)),
+            "recent_entropy": statistics["normalized_shannon_entropy"],
+            "window_size": float(len(history)),
+        }
+        online.observe(features, digits[index] > request.barrier)
+    return {
+        "status": "shadow_analysis_complete",
+        "symbol": request.symbol,
+        "statistics": statistics,
+        "regime": regime,
+        "online_model": online.snapshot(),
+        "execution_authority": "none",
+        "trade_decision": "not_authorized",
+        "critical_path": False,
+    }
+
 
 @app.post("/v1/risk/preview", response_model=StakeDecision, dependencies=[Depends(require_api_key)])
 def risk_preview(request: StakeRequest) -> StakeDecision:
