@@ -710,7 +710,7 @@ const SmartTrader = () => {
                             // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
                             if (speedBotMode) { speedTriggerEpoch.current = sample.epoch; setSpeedAiVisible(false); }
-                            const message = speedBotMode ? 'SPEED BOT digit 9 trigger · requesting UNDER 8 one-tick proposal' : `Smart Trader entry digit 2 confirmed · requesting two-tick Over 3 Deriv proposal`;
+                            const message = speedBotMode ? 'SPEED BOT digit 9 trigger · requesting UNDER 8 one-tick proposal' : `Smart Trader entry digit 2 confirmed · requesting three-tick Over 3 Deriv proposal`;
                             setSniperStatus(message);
                             setSignal(message);
                             log(message);
@@ -806,7 +806,7 @@ const SmartTrader = () => {
                 }
                 // Live Over 3 entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
-                setSignal('Live Over 3 two-tick proposal accepted · sending purchase');
+                setSignal('Live Over 3 three-tick proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
@@ -1218,7 +1218,7 @@ const SmartTrader = () => {
             contractType: 'DIGITOVER',
             currency,
             stake: amount,
-            duration: 2,
+            duration: 3,
             durationUnit: 't',
             barrier: '3',
         };
@@ -1293,9 +1293,9 @@ const SmartTrader = () => {
         }
         setScannerMarkets([]);
         setScannerEntryPoint(null);
-        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning all 13 volatility indices for live digit 2 · Over 3 · 2 ticks.');
-        setScannerStatus(speedBotMode ? scannerStatus : '13-index AI scanner active · entry digit 2 · Over 3 · 2 ticks');
-        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Over 3 scanner active · two-tick validation · live Deriv feed');
+        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning all 13 volatility indices for live digit 2 · Over 3 · 3 ticks.');
+        setScannerStatus(speedBotMode ? scannerStatus : '13-index AI scanner active · entry digit 2 · Over 3 · 3 ticks');
+        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Over 3 scanner active · three-tick validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
         // Smart Trader waits for a qualified market and fresh live Over 3 digit before requesting a quote.
     };
