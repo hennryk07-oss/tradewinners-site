@@ -239,6 +239,10 @@ const SmartTrader = () => {
         if (activityTimer.current === null && activityQueue.current.length > 0) showNext();
     }, [speedBotMode, isRunning, scannerMarkets, scannerEntryPoint, signal]);
 
+    useEffect(() => () => {
+        if (activityTimer.current !== null) window.clearTimeout(activityTimer.current);
+    }, []);
+
     useEffect(() => {
         if (cooldownSeconds <= 0) return;
         const timer = window.setInterval(() => setCooldownSeconds(value => Math.max(0, value - 1)), 1000);
@@ -1457,46 +1461,6 @@ const SmartTrader = () => {
                             const intelligence = intelligenceMarket?.digitIntelligence ?? null;
                             const candidates = intelligence?.digitPickerRanking.filter(item => item.digit >= 3 && item.digit <= 9).slice(0, 4) ?? [];
                             const feedReady = isRunning && receivingMarkets > 0 && !!intelligence;
-                            const pipelineSteps = [
-                                { label: '1. Fetch live Deriv ticks', detail: receivingMarkets ? `${receivingMarkets} market streams have observations` : 'Waiting for live market observations', ready: receivingMarkets > 0 },
-                                { label: '2. Validate and normalize ticks', detail: intelligence ? `${intelligence.digitRecognition.validSamples} valid observations · integrity ${(intelligence.digitRecognition.integrity * 100).toFixed(1)}%` : 'Waiting for validated observations', ready: (intelligence?.digitRecognition.validSamples ?? 0) > 0 },
-                                { label: '3. Recognize latest digit', detail: intelligence?.latestDigit !== null && intelligence?.latestDigit !== undefined ? `Latest recognized digit: ${intelligence.latestDigit}` : 'No recognized digit yet', ready: intelligence?.latestDigit !== null && intelligence?.latestDigit !== undefined },
-                                { label: '4. Rank candidate digits 3–9', detail: candidates.length ? `${candidates.length} leading candidates ranked from observed history` : 'Collecting enough observations to rank candidates', ready: candidates.length > 0 },
-                                { label: '5. Calculate repetition and parity patterns', detail: intelligence ? `Longest repeated run: ${intelligence.repetitionPatterns.longestRun} · entropy: ${intelligence.normalizedEntropy.toFixed(3)}` : 'Pattern metrics await valid ticks', ready: !!intelligence },
-                                { label: '6. Run chronological walk-forward checks', detail: intelligence ? `${intelligence.targetSelection.walkForward.observations} historical checks completed` : 'Waiting for a usable history window', ready: (intelligence?.targetSelection.walkForward.observations ?? 0) > 0 },
-                            ];
-                            const activePipelineStep = pipelineSteps.find(step => !step.ready);
-                            return <>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                                    <div>
-                                        <strong style={{ display: 'block', fontSize: 12, letterSpacing: '.06em' }}>DIGIT INTELLIGENCE &amp; DECISION SYSTEM</strong>
-                                        <small style={{ color: '#aebbd0', fontSize: 10 }}>BACKGROUND FETCH · VALIDATE · RANK · WALK-FORWARD CHECK</small>
-                                    </div>
-                                    <span style={{ borderRadius: 20, padding: '4px 8px', fontSize: 9, fontWeight: 900, letterSpacing: '.05em', color: feedReady ? '#86efac' : '#fcd48a', background: feedReady ? 'rgba(34,197,94,.12)' : 'rgba(245,158,11,.12)' }}>
-                                        {feedReady ? 'LIVE DATA PROCESSING' : isRunning ? 'WARMING UP' : 'STANDBY'}
-                                    </span>
-                                </div>
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: 8, marginTop: 10 }}>
-                                    <div><small style={{ display: 'block', color: '#9eacc2', fontSize: 9 }}>MARKETS RECEIVING</small><b style={{ fontSize: 14 }}>{receivingMarkets}/13</b></div>
-                                    <div><small style={{ display: 'block', color: '#9eacc2', fontSize: 9 }}>LIVE SUBSCRIPTIONS</small><b style={{ fontSize: 14 }}>{connectedMarkets}</b></div>
-                                    <div><small style={{ display: 'block', color: '#9eacc2', fontSize: 9 }}>VALID TICKS</small><b style={{ fontSize: 14 }}>{intelligence?.digitRecognition.validSamples ?? 0}</b></div>
-                                </div>
-                                <div style={{ marginTop: 10, paddingTop: 9, borderTop: '1px solid rgba(148,163,184,.18)' }}>
-                                    <small style={{ display: 'block', color: '#d8c69d', fontSize: 9, fontWeight: 800, letterSpacing: '.06em', marginBottom: 6 }}>BACKGROUND PROCESS · ONE STAGE AFTER ANOTHER</small>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 5 }}>
-                                        {pipelineSteps.map((step, index) => <div key={step.label} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '5px 7px', borderRadius: 7, background: step.ready ? 'rgba(34,197,94,.07)' : index === pipelineSteps.findIndex(item => !item.ready) && isRunning ? 'rgba(245,158,11,.09)' : 'rgba(148,163,184,.05)', border: '1px solid ' + (step.ready ? 'rgba(34,197,94,.16)' : 'rgba(148,163,184,.10)') }}>
-                                            <span aria-hidden='true' style={{ flex: '0 0 15px', color: step.ready ? '#86efac' : '#fcd48a', fontSize: 11, fontWeight: 900 }}>{step.ready ? '✓' : '○'}</span>
-                                            <span style={{ minWidth: 0, flex: 1 }}>
-                                                <b style={{ display: 'block', fontSize: 9, color: '#f8fafc' }}>{step.label}</b>
-                                                <small style={{ display: 'block', color: '#9eacc2', fontSize: 8, lineHeight: 1.35 }}>{step.detail}</small>
-                                            </span>
-                                            <small style={{ color: step.ready ? '#86efac' : '#fcd48a', fontSize: 8, fontWeight: 800 }}>{step.ready ? 'DONE' : isRunning ? 'WAITING' : 'IDLE'}</small>
-                                        </div>)}
-                                    </div>
-                                    <small style={{ display: 'block', color: '#8796ad', fontSize: 8, marginTop: 6 }}>
-                                        {activePipelineStep ? `Current stage: ${activePipelineStep.label.replace(/^\\d+\\. /, '')}. The next stage becomes available when its real input is present.` : feedReady ? 'All displayed analysis stages have data and refresh as new Deriv ticks arrive.' : 'Start Smart Trader and connect a Deriv feed to begin this pipeline.'}
-                                    </small>
-                                </div>
                                 <div style={{ marginTop: 9, paddingTop: 8, borderTop: '1px solid rgba(148,163,184,.18)' }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                                         <small style={{ color: '#aebbd0', fontSize: 9 }}>FETCHED MARKET</small>
