@@ -2,9 +2,6 @@ import sharp from "sharp";
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const CHANNEL_ID = process.env.TELEGRAM_RESULTS_CHANNEL_ID || "";
-const ACCOUNT_IDS = (process.env.TELEGRAM_RESULTS_ACCOUNT_IDS || "")
-  .split(",").map(value => value.trim()).filter(value => /^[A-Z0-9]{3,32}$/.test(value));
-const ACCOUNT_SET = new Set(ACCOUNT_IDS);
 const ACCOUNT_URL = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const DATABASE_ID = process.env.CLOUDFLARE_D1_DATABASE_ID || "574a0904-25a1-48ee-bacc-47bca41b2964";
 const API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
@@ -95,9 +92,17 @@ async function publish(trade) {
 }
 
 async function pollResults() {
-  if (busy || !ENABLED || !TOKEN || !CHANNEL_ID || !D1_URL || !API_TOKEN || ACCOUNT_SET.size === 0) return;
+  if (busy || !ENABLED || !TOKEN || !CHANNEL_ID || !D1_URL || !API_TOKEN) return;
   busy = true;
   try {
+    await d1(`CREATE TABLE IF NOT EXISTS telegram_results_channel_consents (
+      chat_id TEXT NOT NULL,
+      account_id TEXT NOT NULL,
+      account_type TEXT NOT NULL CHECK (account_type IN ('demo','real')),
+      consented_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      revoked_at TEXT,
+      PRIMARY KEY (chat_id, account_id)
+    )`);
     await d1(`CREATE TABLE IF NOT EXISTS seven7_results_channel_state (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       initialized_at TEXT NOT NULL
@@ -118,14 +123,18 @@ async function pollResults() {
     const state = await d1("SELECT initialized_at FROM seven7_results_channel_state WHERE id = 1");
     const since = state.results?.[0]?.initialized_at;
     if (!since) return;
-    const placeholders = [...ACCOUNT_SET].map(() => "?").join(",");
-    const rows = await d1(`SELECT t.account_id,t.contract_id,t.contract_type,t.symbol,t.stake,t.profit,t.currency,
-      t.status,t.settled_at,t.strategy_id,a.account_type
-      FROM trade_executions t INNER JOIN trading_accounts a ON a.account_id=t.account_id
-      WHERE t.source='deriv-broker-reconciled'
+    const rows = await d1(`SELECT DISTINCT t.account_id,t.contract_id,t.contract_type,t.symbol,t.stake,t.profit,t.currency,
+      t.status,t.settled_at,a.account_type
+      FROM trade_executions t
+      INNER JOIN trading_accounts a ON a.account_id=t.account_id
+      INNER JOIN telegram_results_channel_consents c ON c.account_id=t.account_id
+        AND c.account_type='demo' AND c.revoked_at IS NULL
+      INNER JOIN telegram_deriv_links l ON l.chat_id=c.chat_id AND l.account_id=c.account_id
+        AND l.account_type='demo' AND l.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
+      WHERE t.source='deriv-broker-reconciled' AND a.account_type='demo'
       AND t.status IN ('won','lost','sold') AND t.profit IS NOT NULL AND t.settled_at IS NOT NULL
-      AND t.settled_at >= ? AND t.account_id IN (${placeholders})
-      ORDER BY t.settled_at ASC LIMIT 100`, [since, ...ACCOUNT_SET]);
+      AND t.settled_at >= ?
+      ORDER BY t.settled_at ASC LIMIT 100`, [since]);
     for (const row of rows.results || []) {
       const key = `${row.account_id}:${row.contract_id}`;
       await d1(`INSERT OR IGNORE INTO seven7_results_channel_outbox
@@ -156,10 +165,10 @@ async function pollResults() {
   }
 }
 
-if (ENABLED && TOKEN && CHANNEL_ID && D1_URL && API_TOKEN && ACCOUNT_SET.size > 0) {
+if (ENABLED && TOKEN && CHANNEL_ID && D1_URL && API_TOKEN) {
   setTimeout(() => { void pollResults(); }, 5000).unref?.();
   setInterval(() => { void pollResults(); }, POLL_MS).unref?.();
   console.log("SEVEN 7 results-channel publisher enabled (broker-reconciled events and account allowlist only)");
 } else {
-  console.log("SEVEN 7 results-channel publisher disabled; configure channel, allowlisted account IDs and enable flag");
+  console.log("SEVEN 7 results-channel publisher disabled; configure channel and enable flag; users opt in through /results_on");
 }

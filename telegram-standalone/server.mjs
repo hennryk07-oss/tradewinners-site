@@ -237,6 +237,54 @@ async function settings(chatId) {
 ✨ seven7platform.site`
   );
 }
+async function ensureResultsConsentTable() {
+  await d1(`CREATE TABLE IF NOT EXISTS telegram_results_channel_consents (
+    chat_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    account_type TEXT NOT NULL CHECK (account_type IN ('demo','real')),
+    consented_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    revoked_at TEXT,
+    PRIMARY KEY (chat_id, account_id)
+  )`);
+}
+async function enableResultsPublishing(chatId) {
+  await ensureResultsConsentTable();
+  const result = await d1("SELECT account_id,account_type,expires_at FROM telegram_deriv_links WHERE chat_id=?", [String(chatId)]);
+  const account = result.results?.[0];
+  if (!account || Date.parse(account.expires_at) <= Date.now()) {
+    await reply(chatId, "Connect Deriv first with /account, then select your Demo Options account. No account ID needs to be entered manually.");
+    return;
+  }
+  if (account.account_type !== "demo") {
+    await reply(chatId, "Public results sharing is currently restricted to your authenticated DEMO Options account. Select Demo with /account first. No Real-account results will be shared.");
+    return;
+  }
+  await d1(`INSERT INTO telegram_results_channel_consents (chat_id,account_id,account_type,consented_at,revoked_at)
+    VALUES (?,?, 'demo', strftime('%Y-%m-%dT%H:%M:%fZ','now'), NULL)
+    ON CONFLICT(chat_id,account_id) DO UPDATE SET account_type='demo',
+      consented_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),revoked_at=NULL`,
+    [String(chatId), account.account_id]);
+  await reply(chatId, "✅ Demo results-sharing consent saved for the currently linked Deriv Options Demo account. You can revoke it anytime with /results_off. No account ID or personal details will be posted. Automatic publishing remains off until broker-verified settlement syncing is ready.");
+}
+async function disableResultsPublishing(chatId) {
+  await ensureResultsConsentTable();
+  await d1("UPDATE telegram_results_channel_consents SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id=? AND revoked_at IS NULL", [String(chatId)]);
+  await reply(chatId, "🛑 Results-sharing consent revoked. Your Demo account will no longer be eligible for new SEVEN 7 channel posts.");
+}
+async function resultsPublishingStatus(chatId) {
+  await ensureResultsConsentTable();
+  const result = await d1(`SELECT c.account_type,c.consented_at,l.expires_at
+    FROM telegram_results_channel_consents c
+    INNER JOIN telegram_deriv_links l ON l.chat_id=c.chat_id AND l.account_id=c.account_id
+    WHERE c.chat_id=? AND c.revoked_at IS NULL AND c.account_type='demo'
+    ORDER BY c.consented_at DESC LIMIT 1`, [String(chatId)]);
+  const row = result.results?.[0];
+  if (!row || Date.parse(row.expires_at) <= Date.now()) {
+    await reply(chatId, "Results sharing is not currently enabled for an active Demo Options link. Use /results_on after connecting and selecting Demo.");
+    return;
+  }
+  await reply(chatId, "✅ Demo results-sharing consent is active. Only broker-verified settled Demo results are eligible. Automatic channel publishing is still waiting for the broker-to-ledger settlement sync.");
+}
 async function accountStatus(chatId) {
   const result = await d1("SELECT account_id, account_type, currency, balance, expires_at FROM telegram_deriv_links WHERE chat_id = ?", [String(chatId)]);
   const row = result.results?.[0];
@@ -1222,8 +1270,8 @@ async function handleUpdate(update) {
   } else if (command === "/start" || command === "/bots") {
     await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
-    await reply(chatId, "Use /start or /bots to choose a bot, /panel to configure the selected bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
-  } else if (command === "/account") await accountStatus(chatId);
+    await reply(chatId, "Use /start or /bots to choose a bot, /panel to configure the selected bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Use /results_on to consent to Demo results sharing, /results_status to check it, or /results_off to revoke consent. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
+  } else if (command === "/results_on") await enableResultsPublishing(chatId);\n  else if (command === "/results_off") await disableResultsPublishing(chatId);\n  else if (command === "/results_status") await resultsPublishingStatus(chatId);\n  else if (command === "/account") await accountStatus(chatId);
   else if (command === "/settings") await settings(chatId);
   else if (command === "/selected") {
     const saved = await readPrefs(chatId);
