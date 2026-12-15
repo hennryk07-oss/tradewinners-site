@@ -1003,7 +1003,9 @@ async function startClassicBotSession(chatId) {
     accessToken,
     openDerivSocket,
     d1,
-    reply,
+    reply: async (targetChatId, message) => {
+      try { await reply(targetChatId, message); } finally { await refreshTradingPanel(targetChatId).catch(() => {}); }
+    },
     loadState: async () => {
       const result = await d1("SELECT settings_json FROM telegram_bot_preferences WHERE chat_id = ? AND strategy_id = 'classic-bot'", [String(chatId)]);
       try { return JSON.parse(result.results?.[0]?.settings_json || "{}"); } catch { return null; }
