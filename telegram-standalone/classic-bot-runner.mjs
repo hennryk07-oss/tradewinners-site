@@ -142,8 +142,8 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       phase = "proposal";
       finish(decision);
     };
-    const onError = () => { if (!done) { done = true; clearInterval(poll); ws.removeEventListener("message", onTick); ws.removeEventListener("error", onError); ws.removeEventListener("close", onClose); reject(new Error("Deriv WebSocket failed while waiting for a fresh signal.")); } };
-    const onClose = () => { if (!done) { done = true; clearInterval(poll); ws.removeEventListener("message", onTick); ws.removeEventListener("error", onError); ws.removeEventListener("close", onClose); reject(new Error("Deriv WebSocket closed while waiting for a fresh signal.")); } };
+    const onError = () => { if (!done) { done = true; clearInterval(poll); clearTimeout(timer); ws.removeEventListener("message", onTick); ws.removeEventListener("error", onError); ws.removeEventListener("close", onClose); reject(new Error("Deriv WebSocket failed while waiting for a fresh signal.")); } };
+    const onClose = () => { if (!done) { done = true; clearInterval(poll); clearTimeout(timer); ws.removeEventListener("message", onTick); ws.removeEventListener("error", onError); ws.removeEventListener("close", onClose); reject(new Error("Deriv WebSocket closed while waiting for a fresh signal.")); } };
     ws.addEventListener("message", onTick);
     ws.addEventListener("error", onError, { once: true });
     ws.addEventListener("close", onClose, { once: true });
