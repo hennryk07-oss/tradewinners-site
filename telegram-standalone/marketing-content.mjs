@@ -13,6 +13,126 @@ const PUBLISH_HOUR = Math.max(0, Math.min(23, Number(process.env.TELEGRAM_CONTEN
 const TIME_ZONE = "Africa/Nairobi";
 let busy = false;
 
+
+const AI_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+const AI_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
+const AI_VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
+const SITE_URL = "https://seven7platform.site";
+const WHATSAPP_URL = "https://wa.me/254743529614";
+const CHANNEL_URL = "https://t.me/Seven7_OfficialResults";
+
+async function runWorkersAI(model, input) {
+  if (!ACCOUNT_ID || !API_TOKEN) throw new Error("Cloudflare Workers AI is not configured");
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/ai/run/${model}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(90000)
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || payload?.success !== true || !payload?.result) {
+    const detail = payload?.errors?.[0]?.message;
+    throw new Error(typeof detail === "string" ? detail.slice(0, 220) : `Workers AI request failed (HTTP ${response.status})`);
+  }
+  return payload.result;
+}
+function parseGeneratedPost(raw, dateKey) {
+  let value;
+  try { value = JSON.parse(String(raw).replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+  catch { throw new Error("AI returned invalid post JSON"); }
+  const clean = input => String(input || "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+  const post = {
+    type: clean(value.type).slice(0, 48) || "SEVEN 7 EDUCATION",
+    title: clean(value.title).slice(0, 90),
+    body: clean(value.body).slice(0, 700),
+    footer: clean(value.footer).slice(0, 180),
+    imagePrompt: clean(value.imagePrompt).slice(0, 900)
+  };
+  if (!post.title || !post.body || !post.imagePrompt) throw new Error("AI post is missing required fields");
+  const risky = /guaranteed profit|100% win|sure win|risk[- ]?free|daily profit|live signal|buy now|deposit now/i;
+  if (risky.test([post.title, post.body, post.footer].join(" "))) throw new Error("AI post failed the marketing safety check");
+  post.dateKey = dateKey;
+  return post;
+}
+async function generatePostForDate(dateKey) {
+  const day = Math.floor(Date.parse(dateKey + "T00:00:00Z") / 86400000);
+  const themes = ["Deriv digit-market education", "even and odd contract basics", "over and under barriers", "responsible risk management", "Smart Trader platform walkthrough", "Hybrid AI feature explainer", "Flash AI confirmation rules", "Classic Bot and Spin Bot overview", "official Android app discovery", "WhatsApp support and account safety", "how to review a trading journal", "understanding volatility indices", "how to read a candlestick chart", "SEVEN 7 platform feature spotlight"];
+  const theme = themes[((day % themes.length) + themes.length) % themes.length];
+  const prompt = `Create one original, concise Telegram channel post for SEVEN 7, a Deriv digit-market education and platform promotion channel. Today's editorial theme: ${theme}. Return ONLY JSON with keys type,title,body,footer,imagePrompt. Use accurate general education; do not invent live prices, signals, broker results, win rates, performance, account balances, or features. Do not promise profit or imply any strategy predicts the next tick. Mention Demo practice and risk where relevant. Promote the official site ${SITE_URL} or WhatsApp support ${WHATSAPP_URL} only when natural. If describing a chart, call it illustrative and not live market data. Body 70-110 words, title under 9 words. Image prompt: premium 16:9 dark navy and gold SEVEN 7 branded educational graphic, no tiny text, no logos other than simple SEVEN 7 wordmark, no false broker dashboard or fake trading results. Date: ${dateKey}. Make the wording fresh and not generic.`;
+  const result = await runWorkersAI(AI_TEXT_MODEL, { prompt, max_tokens: 420, temperature: 0.8 });
+  return parseGeneratedPost(result.response, dateKey);
+}
+async function generatePostImage(post) {
+  try {
+    const result = await runWorkersAI(AI_IMAGE_MODEL, {
+      prompt: `16:9 horizontal professional social media campaign graphic for SEVEN 7. ${post.imagePrompt}. Premium deep navy, luminous gold and electric blue accents, clean editorial composition, elegant abstract market-chart motifs only, no real trading interface, no numerical performance claims, no profit promises, no fake numbers, no watermark. Leave clear negative space for overlay text.`,
+      width: 1200, height: 675, num_steps: 4
+    });
+    if (typeof result.image === "string" && result.image.length > 1000) return Buffer.from(result.image, "base64");
+  } catch (error) {
+    console.error("Workers AI image generation unavailable; using branded fallback:", error instanceof Error ? error.message : "unknown");
+  }
+  return makeBanner(post, post.dateKey || localDateParts().year + "-" + localDateParts().month + "-" + localDateParts().day);
+}
+async function generateCaptionFromScreenshot(imageBase64, mimeType) {
+  const result = await runWorkersAI(AI_VISION_MODEL, {
+    prompt: "Inspect this user-submitted image for a SEVEN 7 educational Telegram channel. Describe only what is visibly present. Decide if it is safe for public posting. Reject if it shows personal identity, account IDs, login details, API keys, passwords, phone numbers, balances, deposits, withdrawals, profit/loss figures, settled trade outcomes, or a claim of guaranteed returns. Also reject images that are not clearly educational, chart-related, or platform-promotion material. Return only JSON: {safe:boolean, reason:string, caption:string, title:string}. Do not infer market direction or generate trading signals. Caption must be factual, 40-70 words, clearly say educational/illustrative where appropriate. Never claim the image is live data unless the image itself explicitly proves it.",
+    image: imageBase64,
+    max_tokens: 300,
+    temperature: 0.2
+  });
+  let value;
+  try { value = JSON.parse(String(result.response || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); }
+  catch { throw new Error("AI could not safely classify the uploaded image"); }
+  if (value.safe !== true || typeof value.caption !== "string" || !value.caption.trim()) {
+    throw new Error(String(value.reason || "This image is not safe for automatic public posting").slice(0, 180));
+  }
+  return { title: String(value.title || "SEVEN 7 COMMUNITY EDUCATION").slice(0, 80), caption: String(value.caption).slice(0, 600) };
+}
+async function brandUploadedImage(buffer) {
+  const base = await sharp(buffer).rotate().resize(1200, 675, { fit: "contain", background: "#0a1324" }).png().toBuffer();
+  const overlay = Buffer.from(`<svg width="1200" height="675" xmlns="http://www.w3.org/2000/svg"><rect x="0" y="0" width="1200" height="76" fill="#07101f" fill-opacity=".94"/><rect x="0" y="610" width="1200" height="65" fill="#07101f" fill-opacity=".94"/><text x="42" y="50" fill="#f0c66d" font-family="Arial,sans-serif" font-size="30" font-weight="700" letter-spacing="5">SEVEN 7</text><text x="1155" y="50" text-anchor="end" fill="#c8d4e7" font-family="Arial,sans-serif" font-size="20">DERIV EDUCATION</text><text x="42" y="651" fill="#f0c66d" font-family="Arial,sans-serif" font-size="23" font-weight="700">seven7platform.site</text><text x="1155" y="651" text-anchor="end" fill="#c8d4e7" font-family="Arial,sans-serif" font-size="18">COMMUNITY IMAGE · AI CAPTION</text></svg>`);
+  return sharp(base).composite([{ input: overlay }]).png().toBuffer();
+}
+async function handleMarketingPhotoUpdate(message, reply) {
+  const photo = message?.photo?.at(-1);
+  if (!photo || !message?.from?.id || !message?.chat?.id) return false;
+  if (!(await isChannelAdmin(message.from.id))) {
+    await reply(message.chat.id, "Only SEVEN 7 channel administrators can submit images for automatic channel publishing.");
+    return true;
+  }
+  if (!ENABLED || !TOKEN || !CHANNEL_ID) {
+    await reply(message.chat.id, "Automatic channel publishing is currently disabled. No image was published.");
+    return true;
+  }
+  if (Number(photo.file_size || 0) > 8 * 1024 * 1024) {
+    await reply(message.chat.id, "Please send an image under 8 MB. Nothing was published.");
+    return true;
+  }
+  const file = await telegram("getFile", { file_id: photo.file_id });
+  const filePath = file?.file_path;
+  if (typeof filePath !== "string" || !/^photos\/[\w./-]+$/.test(filePath)) throw new Error("Telegram image download path was invalid");
+  const download = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${filePath}`, { signal: AbortSignal.timeout(20000) });
+  if (!download.ok) throw new Error("Could not download the Telegram image");
+  const bytes = Buffer.from(await download.arrayBuffer());
+  if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error("Uploaded image size is invalid");
+  const metadata = await sharp(bytes).metadata();
+  if (!["jpeg", "png", "webp"].includes(metadata.format)) throw new Error("Please upload a JPG, PNG or WebP image");
+  const imageBase64 = bytes.toString("base64");
+  const assessed = await generateCaptionFromScreenshot(imageBase64, metadata.format);
+  const branded = await brandUploadedImage(bytes);
+  const form = new FormData();
+  form.set("chat_id", String(CHANNEL_ID));
+  form.set("caption", `<b>🚀 SEVEN 7 · ${escapeXml(assessed.title)}</b>\n\n${escapeXml(assessed.caption)}\n\n<a href="${SITE_URL}">🌐 seven7platform.site</a> · <a href="${WHATSAPP_URL}">💬 WhatsApp support</a>\n<i>Educational content only. Trading involves risk; no outcome is guaranteed.</i>`);
+  form.set("parse_mode", "HTML");
+  form.set("photo", new Blob([branded], { type: "image/png" }), "seven7-community.png");
+  const sent = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(30000) });
+  const result = await sent.json().catch(() => null);
+  if (!sent.ok || result?.ok !== true) throw new Error("Telegram channel rejected the image");
+  await reply(message.chat.id, "✅ Your image was checked, branded and published to the SEVEN 7 channel automatically. The original chart content was preserved; no trading result or signal was added.");
+  return true;
+}
+
 const POSTS = [
   {
     type: "EDUCATION",
@@ -185,7 +305,7 @@ function captionFor(post) {
   ].join("\n");
 }
 async function sendPost(chatId, post, dateKey) {
-  const photo = await makeBanner(post, dateKey);
+  const photo = await generatePostImage(post);
   const form = new FormData();
   form.set("chat_id", String(chatId));
   form.set("caption", captionFor(post));
@@ -218,7 +338,7 @@ async function publishDaily({ force = false } = {}) {
     const now = localDateParts();
     const dateKey = `${now.year}-${now.month}-${now.day}`;
     if (!force && Number(now.hour) < PUBLISH_HOUR) return { status: "not_due", dateKey };
-    const post = postForToday(dateKey);
+    const post = await generatePostForDate(dateKey);
     await d1(`INSERT OR IGNORE INTO seven7_marketing_content_posts
       (publish_date,content_type,post_title,delivery_status) VALUES (?,?,?,'pending')`,
       [dateKey, post.type, post.title]);
@@ -251,9 +371,9 @@ export async function handleMarketingCommand({ chatId, userId, command, reply })
   }
   const now = localDateParts();
   const dateKey = `${now.year}-${now.month}-${now.day}`;
-  const post = postForToday(dateKey);
+  const post = await generatePostForDate(dateKey);
   if (command === "/content_preview") {
-    const photo = await makeBanner(post, dateKey);
+    const photo = await generatePostImage(post);
     const form = new FormData();
     form.set("chat_id", String(chatId));
     form.set("caption", captionFor(post));
@@ -281,6 +401,8 @@ export async function handleMarketingCommand({ chatId, userId, command, reply })
     : "Today's scheduled post has not been published yet.");
   return true;
 }
+export { handleMarketingPhotoUpdate };
+
 export function startMarketingScheduler() {
   if (!ENABLED || !TOKEN || !CHANNEL_ID || !D1_URL || !API_TOKEN) {
     console.log("SEVEN 7 daily content scheduler disabled; configure TELEGRAM_CONTENT_ENABLED, channel ID and D1 access.");
