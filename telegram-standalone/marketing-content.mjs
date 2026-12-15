@@ -73,7 +73,7 @@ async function generatePostImage(post) {
       prompt: `16:9 horizontal professional social media campaign graphic for SEVEN 7. ${post.imagePrompt}. Premium deep navy, luminous gold and electric blue accents, clean editorial composition, elegant abstract market-chart motifs only, no real trading interface, no numerical performance claims, no profit promises, no fake numbers, no watermark. Leave clear negative space for overlay text.`,
       width: 1200, height: 675, num_steps: 4
     });
-    if (typeof result.image === "string" && result.image.length > 1000) return Buffer.from(result.image, "base64");
+    if (typeof result.image === "string" && result.image.length > 1000) return sharp(Buffer.from(result.image, "base64")).png().toBuffer();
   } catch (error) {
     console.error("Workers AI image generation unavailable; using branded fallback:", error instanceof Error ? error.message : "unknown");
   }
@@ -82,7 +82,7 @@ async function generatePostImage(post) {
 async function generateCaptionFromScreenshot(imageBase64, mimeType) {
   const result = await runWorkersAI(AI_VISION_MODEL, {
     prompt: "Inspect this user-submitted image for a SEVEN 7 educational Telegram channel. Describe only what is visibly present. Decide if it is safe for public posting. Reject if it shows personal identity, account IDs, login details, API keys, passwords, phone numbers, balances, deposits, withdrawals, profit/loss figures, settled trade outcomes, or a claim of guaranteed returns. Also reject images that are not clearly educational, chart-related, or platform-promotion material. Return only JSON: {safe:boolean, reason:string, caption:string, title:string}. Do not infer market direction or generate trading signals. Caption must be factual, 40-70 words, clearly say educational/illustrative where appropriate. Never claim the image is live data unless the image itself explicitly proves it.",
-    image: imageBase64,
+    image: `data:image/${mimeType === "jpeg" ? "jpeg" : mimeType};base64,${imageBase64}`,
     max_tokens: 300,
     temperature: 0.2
   });
