@@ -96,53 +96,55 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     return wait;
   };
 
-  const waitForSignal = preferredMarket => new Promise((resolve, reject) => {
+  let activeSignalWaiter = null;
+  const waitForSignal = preferredMarket => new Promise(resolve => {
     let done = false;
-    const timer = setTimeout(() => finish({ timeout: true }), 5 * 60 * 1000);
     const finish = value => {
       if (done) return;
       done = true;
       clearInterval(poll);
       clearTimeout(timer);
-      ws.removeEventListener("message", onTick);
-      ws.removeEventListener("error", onError);
-      ws.removeEventListener("close", onClose);
+      if (activeSignalWaiter?.finish === finish) activeSignalWaiter = null;
       resolve(value);
     };
+    const timer = setTimeout(() => finish({ timeout: true }), 5 * 60 * 1000);
     const poll = setInterval(async () => {
       try {
         const state = await getState(chatId);
         if (state.sessionId !== sessionId || state.saved?.strategyId !== "classic-bot" || state.stopRequested || !ACTIVE.includes(state.status)) finish(null);
       } catch { finish(null); }
     }, 1200);
-    const onTick = event => {
-      const message = parseMessage(event);
-      if (!message || message.msg_type !== "tick" || !message.tick) return;
-      const tick = message.tick;
-      const symbol = String(tick.symbol || "");
-      if (!supportedMarkets.includes(symbol) || symbol !== preferredMarket) return;
-      const epoch = Number(tick.epoch);
-      if (!Number.isSafeInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 5) return;
-      const processed = scanner.processTick(symbol, Number(tick.quote), tick.pip_size, epoch);
-      if (!processed) return;
-      const current = { ...processed, symbol };
-      latestTicks.set(symbol, current);
-      if (phase !== "scanning" || !available.has(symbol)) return;
-      if (recoveryMode && symbol !== recoveryMarket) return;
-      const decision = evaluateClassicBotTick({
-        tick: current, scanner, rotation: baseRotation,
-        recoveryMode, nowEpoch: Date.now() / 1000,
-      });
-      if (decision.status !== "signal") return;
-      phase = "proposal";
-      finish(decision);
-    };
-    const onError = () => { if (!done) { done = true; clearInterval(poll); clearTimeout(timer); ws.removeEventListener("message", onTick); ws.removeEventListener("error", onError); ws.removeEventListener("close", onClose); reject(new Error("Deriv WebSocket failed while waiting for a fresh signal.")); } };
-    const onClose = () => { if (!done) { done = true; clearInterval(poll); clearTimeout(timer); ws.removeEventListener("message", onTick); ws.removeEventListener("error", onError); ws.removeEventListener("close", onClose); reject(new Error("Deriv WebSocket closed while waiting for a fresh signal.")); } };
-    ws.addEventListener("message", onTick);
-    ws.addEventListener("error", onError, { once: true });
-    ws.addEventListener("close", onClose, { once: true });
+    activeSignalWaiter = { preferredMarket, finish };
   });
+
+  // Keep market observations flowing while a proposal is pending so stale
+  // one-tick signals are rejected before BUY, matching the website guard.
+  const onMarketTick = event => {
+    const message = parseMessage(event);
+    if (!message || message.msg_type !== "tick" || !message.tick) return;
+    const tick = message.tick;
+    const symbol = String(tick.symbol || "");
+    if (!supportedMarkets.includes(symbol)) return;
+    const epoch = Number(tick.epoch);
+    if (!Number.isSafeInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 5) return;
+    const processed = scanner.processTick(symbol, Number(tick.quote), tick.pip_size, epoch);
+    if (!processed) return;
+    const current = { ...processed, symbol };
+    latestTicks.set(symbol, current);
+    const waiter = activeSignalWaiter;
+    if (!waiter || phase !== "scanning" || symbol !== waiter.preferredMarket || !available.has(symbol)) return;
+    if (recoveryMode && symbol !== recoveryMarket) return;
+    const decision = evaluateClassicBotTick({
+      tick: current, scanner, rotation: baseRotation,
+      recoveryMode, nowEpoch: Date.now() / 1000,
+    });
+    if (decision.status !== "signal") return;
+    phase = "proposal";
+    waiter.finish(decision);
+  };
+  const onSocketFailure = () => {
+    if (activeSignalWaiter) activeSignalWaiter.finish({ error: true });
+  };
 
   const finishSession = async (status, reason) => {
     stopped = true;
@@ -227,6 +229,9 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     for (const symbol of supportedMarkets) {
       ws.send(JSON.stringify({ ticks: symbol, subscribe: 1, req_id: ++reqId }));
     }
+    ws.addEventListener("message", onMarketTick);
+    ws.addEventListener("error", onSocketFailure);
+    ws.addEventListener("close", onSocketFailure);
 
     while (trades < MAX_TRADES && !stopped) {
       const current = await getState(chatId);
@@ -243,6 +248,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         return;
       }
       const signal = await waitForSignal(preferredMarket);
+      if (signal?.error) throw new Error("Deriv connection ended while waiting for a fresh Classic Bot signal.");
       if (!signal || signal.timeout) {
         await finishSession("stopped", signal?.timeout
           ? "No qualifying live entry arrived on " + preferredMarket + " within five minutes. Session paused; no purchase was forced."
@@ -428,6 +434,9 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       await reply(chatId, "⚠️ CLASSIC BOT SESSION STOPPED SAFELY\n" + detail + "\nNo additional BUY requests will be sent.");
     }
   } finally {
+    try { ws?.removeEventListener("message", onMarketTick); } catch {}
+    try { ws?.removeEventListener("error", onSocketFailure); } catch {}
+    try { ws?.removeEventListener("close", onSocketFailure); } catch {}
     try { ws?.close(); } catch {}
   }
 }
