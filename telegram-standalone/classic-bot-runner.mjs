@@ -246,6 +246,13 @@ export async function runClassicBotSession({
       }, ["running"]);
       if (!marked) throw new Error("Classic Bot session lock changed before BUY. No purchase was sent.");
 
+      const finalBuyGate = await loadState();
+      if (!finalBuyGate || finalBuyGate.classic_session_id !== sessionId ||
+          finalBuyGate.classic_stop_requested || finalBuyGate.classic_status !== "buy_sent") {
+        await updateState({ classic_status: "stopped", classic_reason: "Stop requested before the Deriv BUY request.", classic_stop_requested: 1 }, ["buy_sent"]);
+        await reply(chatId, "🛑 CLASSIC BOT STOPPED BEFORE PURCHASE. No BUY request was sent.");
+        return;
+      }
       const buyReqId = ++reqId;
       const buyWait = waitForMessage(ws, message => Number(message.req_id) === buyReqId && (message.msg_type === "buy" || Boolean(message.error)), 12000);
       buyAttempted = true;
