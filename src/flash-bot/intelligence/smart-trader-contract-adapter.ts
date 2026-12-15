@@ -96,14 +96,35 @@ export function validateSmartTraderProposal(
     options: SmartTraderOptions,
     nowEpoch = Math.floor(Date.now() / 1000),
 ): { valid: boolean; reason: string } {
-    if (!proposal.id || proposal.contract_type !== options.contractType) return { valid: false, reason: 'Proposal contract type does not match the configured contract.' };
+    if (typeof proposal.id !== 'string' || proposal.id.trim().length === 0) return { valid: false, reason: 'Deriv proposal ID is missing.' };
+    if (proposal.contract_type !== options.contractType) return { valid: false, reason: 'Proposal contract type does not match the configured contract.' };
     if (proposal.underlying_symbol !== options.symbol) return { valid: false, reason: 'Proposal market does not match the selected market.' };
-    if (Math.abs(Number(proposal.ask_price) - options.stake) > 0.000001) return { valid: false, reason: 'Proposal stake does not match the configured stake.' };
-    if (!Number.isFinite(Number(proposal.payout)) || Number(proposal.payout) <= options.stake) return { valid: false, reason: 'Proposal payout is invalid or not above the stake.' };
+    if (options.barrier !== undefined && options.barrier !== '' &&
+        proposal.barrier !== undefined && String(proposal.barrier) !== String(options.barrier)) {
+        return { valid: false, reason: 'Proposal barrier does not match the configured contract barrier.' };
+    }
+    if (proposal.duration !== undefined && Number(proposal.duration) !== options.duration) {
+        return { valid: false, reason: 'Proposal duration does not match the configured duration.' };
+    }
+    if (proposal.duration_unit !== undefined && proposal.duration_unit !== options.durationUnit) {
+        return { valid: false, reason: 'Proposal duration unit does not match the configured duration unit.' };
+    }
+    const askPrice = Number(proposal.ask_price);
+    if (!Number.isFinite(askPrice) || askPrice <= 0 || !Number.isFinite(options.stake) ||
+        options.stake <= 0 || Math.abs(askPrice - options.stake) > 0.000001) {
+        return { valid: false, reason: 'Proposal stake is invalid or does not match the configured stake.' };
+    }
+    const payout = Number(proposal.payout);
+    if (!Number.isFinite(payout) || payout <= askPrice) return { valid: false, reason: 'Proposal payout is invalid or not above the stake.' };
     const spotTime = Number(proposal.spot_time);
     const validTo = proposal.valid_to === undefined || proposal.valid_to === null ? null : Number(proposal.valid_to);
-    if (!Number.isFinite(spotTime) || spotTime > nowEpoch + 2 || nowEpoch - spotTime > 5) return { valid: false, reason: 'Proposal market timestamp is stale.' };
-    if (validTo !== null && Number.isFinite(validTo) && validTo <= nowEpoch) return { valid: false, reason: 'Proposal has expired.' };
+    if (!Number.isFinite(nowEpoch) || !Number.isFinite(spotTime) ||
+        spotTime > nowEpoch + 2 || nowEpoch - spotTime > 5) {
+        return { valid: false, reason: 'Proposal market timestamp is stale or invalid.' };
+    }
+    if (validTo !== null && (!Number.isFinite(validTo) || validTo <= nowEpoch)) {
+        return { valid: false, reason: 'Proposal expiry is invalid or has passed.' };
+    }
     return { valid: true, reason: 'Fresh streaming proposal validated.' };
 }
 
