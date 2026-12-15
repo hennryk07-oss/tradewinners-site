@@ -1,5 +1,6 @@
 import http from "node:http";
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { runClassicBotSession } from "./classic-bot-runner.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
@@ -83,7 +84,8 @@ function tradingPanelKeyboard(saved, status) {
   const stake = Number(saved.settings.stake ?? 0.35);
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
   const active = ["running","stopping","buy_sent","contract_open","buy_outcome_unknown"].includes(status);
-  const supportsRun = saved.strategyId === "smart-trader";
+  const supportsRun = saved.strategyId === "smart-trader" || saved.strategyId === "classic-bot";
+  const runLabel = saved.strategyId === "classic-bot" ? "▶ RUN CLASSIC BOT · DEMO" : "▶ RUN SMART TRADER · DEMO";
   const stakeButtons = [0.35,1,2,5,10,20].map(amount => ({
     text: (stake === amount ? "✓ " : "") + "$" + amount.toFixed(2),
     callback_data: "panel:stake:" + amount
@@ -97,7 +99,7 @@ function tradingPanelKeyboard(saved, status) {
       rows[rows.length - 1].push({ text: (market === item ? "✓ " : "") + item, callback_data: "panel:market:" + item });
       return rows;
     }, []),
-    [{ text: active ? "▶ RUNNING" : supportsRun ? "▶ RUN SMART TRADER · DEMO" : "⏳ EXECUTION NOT ENABLED", callback_data: active ? "panel:refresh" : supportsRun ? "panel:run" : "panel:unsupported" }],
+    [{ text: active ? "▶ RUNNING" : supportsRun ? runLabel : "⏳ EXECUTION NOT ENABLED", callback_data: active ? "panel:refresh" : supportsRun ? "panel:run" : "panel:unsupported" }],
     [{ text: "■ STOP SESSION", callback_data: "panel:stop" }, { text: "↻ REFRESH", callback_data: "panel:refresh" }]
   ] };
 }
@@ -107,17 +109,18 @@ function tradingPanelText(saved, status, pnl = 0, trades = 0, highlight = "") {
   const bot = bots.find(item => item[1] === saved.strategyId);
   const botName = bot?.[0] || "No bot selected";
   const smartTrader = saved.strategyId === "smart-trader";
-  const sessionStatus = smartTrader ? status.toUpperCase() : "CONFIGURATION ONLY";
+  const classicBot = saved.strategyId === "classic-bot";
+  const sessionStatus = smartTrader || classicBot ? status.toUpperCase() : "CONFIGURATION ONLY";
   return "💎 SEVEN 7 · BOT CONTROL PANEL\n━━━━━━━━━━━━━━━━\n" +
     "Bot: " + botName + "\nAccount: linked Deriv account · check /account\nMarket: " + market + "\nStake: $" + stake.toFixed(2) +
     "\nSession: " + sessionStatus +
-    (smartTrader ? "\nTrades: " + trades + "/10\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD" : "\nExecution: not enabled for this bot yet") +
+    ((smartTrader || classicBot) ? "\nTrades: " + trades + "/10\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD" : "\nExecution: not enabled for this bot yet") +
     (highlight ? "\n\n" + highlight : "") +
-    (smartTrader ? "\n\nChoose stake and market, then press RUN. RUN starts the existing DEMO-only Smart Trader session." : "\n\nYou can configure stake and market here. Trading stays disabled until this bot's own strategy adapter is implemented and tested.");
+    (smartTrader ? "\n\nChoose stake and market, then press RUN. RUN starts the existing DEMO-only Smart Trader session." : classicBot ? "\n\nChoose stake and market, then press RUN. Classic Bot uses its own website-matched DEMO strategy." : "\n\nYou can configure stake and market here. Trading stays disabled until this bot's own strategy adapter is implemented and tested.");
 }
 async function refreshTradingPanel(chatId, highlight = "") {
   const saved = await readPrefs(chatId);
-  const state = await getContinuousState(chatId);
+  const state = saved.strategyId === "classic-bot" ? await getClassicState(chatId) : await getContinuousState(chatId);
   const messageId = Number(saved.settings.panel_message_id);
   if (!Number.isSafeInteger(messageId) || messageId <= 0) return;
   await telegram("editMessageText", {
@@ -134,7 +137,9 @@ async function sendTradingPanel(chatId) {
   }
   const state = saved.strategyId === "smart-trader"
     ? await getContinuousState(chatId)
-    : { status: "idle", pnl: 0, trades: 0 };
+    : saved.strategyId === "classic-bot"
+      ? await getClassicState(chatId)
+      : { status: "idle", pnl: 0, trades: 0 };
   const message = await telegram("sendMessage", {
     chat_id: chatId,
     text: tradingPanelText(saved, state.status, state.pnl, state.trades),
