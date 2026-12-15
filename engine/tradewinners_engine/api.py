@@ -136,7 +136,7 @@ def intelligence_shadow(request: IntelligenceShadowRequest):
         features = {
             "previous_digit": float(digits[index - 1]),
             "recent_over_rate": sum(value > request.barrier for value in recent) / max(1, len(recent)),
-            "recent_entropy": statistics["normalized_shannon_entropy"],
+            "recent_entropy": analyze_digit_sequence(history, barrier=request.barrier)["normalized_shannon_entropy"],
             "window_size": float(len(history)),
         }
         online.observe(features, digits[index] > request.barrier)
