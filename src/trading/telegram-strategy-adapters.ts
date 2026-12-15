@@ -59,10 +59,10 @@ export function evaluateTelegramStrategy(
     return { status: 'manual_only', reason: 'Spin Bot requires an explicit prediction and manual spin action.' };
   }
   if (id === 'hybrid-ai' && (tick.digit === 1 || tick.digit === 0)) {
-    return { status: 'illustrative_evaluation', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 2, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Fresh live prediction signal digit 1 or 0 confirmed; execute the verified two-tick Over 2 contract.' };
+    return { status: 'illustrative_evaluation', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 2, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Illustrative rule match for a historical/live-data observation: digit 1 or 0; this is not an entry signal or execution instruction.' };
   }
   if (id === 'flash-ai' && (tick.digit === 1 || tick.digit === 0)) {
-    return { status: 'illustrative_evaluation', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 1, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Fresh live entry digit 1 or 0 confirmed; execute the verified Over 2 contract.' };
+    return { status: 'illustrative_evaluation', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 1, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Illustrative rule match for an observed digit 1 or 0; this is not an entry signal or execution instruction.' };
   }
   if (id === 'classic-bot') {
     if (options.classicRecoveryContractType) {
@@ -71,12 +71,12 @@ export function evaluateTelegramStrategy(
         status: 'illustrative_evaluation', strategyId: id, contractType,
         barrier: contractType === 'DIGITUNDER' ? 8 : 2,
         duration: 2, durationUnit: 't', triggerDigit: tick.digit,
-        rationale: 'Classic Bot recovery engine selected one post-loss contract from recent observations.',
+        rationale: 'Illustrative description of the configured recovery rule; no recovery trade is recommended or authorized.',
       };
     }
     const entryDigit = options.classicEntryDigit;
     if (entryDigit !== undefined && tick.digit === entryDigit && [1, 4, 7].includes(tick.digit)) {
-      return { status: 'illustrative_evaluation', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 2, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Website Classic Bot rotating entry digit ' + entryDigit + ' confirmed for Over 2.' };
+      return { status: 'illustrative_evaluation', strategyId: id, contractType: 'DIGITOVER', barrier: 2, duration: 2, durationUnit: 't', triggerDigit: tick.digit, rationale: 'Illustrative match to the configured rotating entry digit ' + entryDigit + '; not a live entry signal.' };
     }
     return { status: 'wait', reason: 'Classic Bot is waiting for the current rotating entry digit and its live 30-tick warm-up.' };
   }
