@@ -1137,6 +1137,15 @@ async function handleUpdate(update) {
     if (data.startsWith("bot:")) {
       const bot = bots.find(item => item[1] === data.slice(4));
       if (!bot) return;
+      const current = await readPrefs(chatId);
+      if (current.strategyId === "classic-bot") {
+        const classicState = await getClassicState(chatId);
+        if (["running","stopping","buy_sent","contract_open"].includes(classicState.status)) {
+          await stopClassicBot(chatId);
+          await reply(chatId, "Classic Bot stop requested. Keep Classic Bot selected until its current contract settles and /classicstatus shows STOPPED. Then choose another bot.");
+          return;
+        }
+      }
       await saveBot(chatId, bot[1]);
       await replyStyled(chatId, `<b>${bot[0]} selected successfully</b> ✅\n━━━━━━━━━━━━━━━━\nYour preferred strategy has been saved.\n\nUse <code>/selected</code> to view your bot.\nUse <code>/account</code> to link Deriv securely.\n\n<i>Selection does not start trading.</i>`);
     } else if (data.startsWith("account:")) {
