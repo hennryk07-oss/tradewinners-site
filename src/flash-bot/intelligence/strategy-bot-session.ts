@@ -4,7 +4,7 @@ import { isFlashOver2TriggerDigit } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
-import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
+import { sharedMarketFeed, type SharedMarketFeedClient } from '@/trading/shared-market-feed-client';
 import {
     buildStrategyBuyRequest,
     buildStrategyProposalRequests,
@@ -217,7 +217,7 @@ export class StrategyBotSession {
         accountType: 'demo' | 'real' = 'demo',
         parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
         sniperParity = false,
-        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string } = {},
+        options: { marketSymbols?: string[]; loadHistory?: boolean; riskNamespace?: string; sharedFeed?: SharedMarketFeedClient | null } = {},
     ) {
         this.strategyId = strategyId;
         this.accountId = accountId;
@@ -239,7 +239,7 @@ export class StrategyBotSession {
             ? requestedSymbols
             : strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
         this.preferredMarket = requestedSymbols[0] ?? this.preferredMarket;
-        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory, sharedFeed: sharedMarketFeed });
+        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory, sharedFeed: strategyId === 'rise-fall' ? null : (options.sharedFeed ?? null) });
     }
 
     selectMarket(symbol: string): void {
