@@ -3,6 +3,7 @@ import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:
 import { runClassicBotSession } from "./classic-bot-runner.mjs";
 import "./results-channel.mjs";
 import { reconcileDemoSettlements } from "./deriv-settlement-reconciler.mjs";
+import { handleMarketingCommand, startMarketingScheduler } from "./marketing-content.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
@@ -1290,6 +1291,7 @@ async function handleUpdate(update) {
   }
   const text = (update.message?.text || "").trim();
   const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+  try { if (await handleMarketingCommand({ chatId, userId: update.message?.from?.id, command, reply })) return; } catch (error) { console.error("Telegram content command failed", error instanceof Error ? error.message : "unknown error"); await reply(chatId, "Content management action failed safely. Check channel permissions and Render logs."); return; }
   const prefsBeforeCommand = await readPrefs(chatId);
   if (Number(prefsBeforeCommand.settings.awaiting_custom_stake) === 1 && !command.startsWith("/")) {
     const amount = Number(text);
@@ -1409,9 +1411,13 @@ server.listen(PORT, "0.0.0.0", async () => {
         { command: "results_on", description: "Opt in to eligible Demo results sharing" },
         { command: "results_status", description: "Check results-sharing consent" },
         { command: "results_off", description: "Revoke results-sharing consent" },
-        { command: "reconcile_demo", description: "Reconcile verified Demo settlements" }
+        { command: "reconcile_demo", description: "Reconcile verified Demo settlements" },
+        { command: "content_preview", description: "Preview today branded channel post" },
+        { command: "content_publish", description: "Publish today channel post now" },
+        { command: "content_status", description: "Check today content publishing status" }
       ] });
       console.log("Telegram webhook registered on standalone service");
+      startMarketingScheduler();
       await interruptContinuousSessionsOnStartup();
       await interruptClassicSessionsOnStartup();
     } catch {
