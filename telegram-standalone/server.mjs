@@ -1,6 +1,7 @@
 import http from "node:http";
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { runClassicBotSession } from "./classic-bot-runner.mjs";
+import "./results-channel.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
