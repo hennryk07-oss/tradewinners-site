@@ -26,9 +26,9 @@ This phase introduces a single public Deriv tick stream per symbol, served by th
 
 ## Current integration boundary
 
-The shared feed is wired into the existing `StrategyBotSession` consumers (Diamond, Flash/Even-Odd, Speed and strategy-terminal sessions) through explicit injection. Digit-combination terminal sessions also receive the shared feed. Existing strategies and their contract rules are unchanged.
+The shared feed is wired into Smart Trader's `VolatilityMarketScanner`, the existing `StrategyBotSession` consumers (Diamond, Flash/Even-Odd, Speed and strategy-terminal sessions), and digit-combination terminal sessions through explicit injection. Existing strategies and their contract rules are unchanged.
 
-Smart Trader's independent multi-market scanner, Classic Bot, Spin Bot and AI Bot still require their own carefully tested migration to this feed or an engine-level adapter. This PR does not claim all eight bots have migrated.
+Classic Bot, Spin Bot and AI Bot still require their own carefully tested migration to this feed or an engine-level adapter. This PR does not claim all eight bots have migrated.
 
 ## Operational note
 
