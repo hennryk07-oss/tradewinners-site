@@ -13,7 +13,7 @@ from .sniper_analysis import analyze_sniper_ticks
 from .orchestrator import TradingOrchestrator
 from .models import SessionState
 from .strategy_policy import validate_execution_strategy
-from .intelligence import analyze_digit_sequence, analyze_market_regime
+from .intelligence import analyze_digit_sequence, analyze_market_regime\nfrom .intelligence.backtesting import walk_forward_over_barrier
 from .intelligence.online_learning import RiverOnlineShadowModel
 
 class Settings(BaseSettings):
@@ -145,7 +145,7 @@ def intelligence_shadow(request: IntelligenceShadowRequest):
         "symbol": request.symbol,
         "statistics": statistics,
         "regime": regime,
-        "online_model": online.snapshot(),
+        "online_model": online.snapshot(),\n        "walk_forward_backtest": walk_forward_over_barrier(digits, barrier=request.barrier),
         "execution_authority": "none",
         "trade_decision": "not_authorized",
         "critical_path": False,
