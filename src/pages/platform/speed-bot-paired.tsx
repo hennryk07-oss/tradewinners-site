@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
+import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import { SNIPER_MARKETS } from '@/sniper-digit-match/engine';
 import './sniper-digit-match.scss';
 import './smart-trader.scss';
@@ -133,7 +134,7 @@ export default function SpeedBotPairedDashboard() {
           selected.account_type,
           'BOTH',
           false,
-          { marketSymbols: [market], loadHistory: false, riskNamespace: 'sniper-direct' },
+          { sharedFeed: sharedMarketFeed, marketSymbols: [market], loadHistory: false, riskNamespace: 'sniper-direct' },
         );
         session.selectMarket(market);
         sessionRef.current = session;
