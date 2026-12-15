@@ -1287,7 +1287,7 @@ const SmartTrader = () => {
             }
         }
         setScannerEntryPoint(null);
-        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning live volatility markets · selecting qualified entry digits 3–9 · Digit Over 3 · 2 ticks.');
+        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning live markets · evaluating independent intelligence layers · selecting candidates 3–9');
         setScannerStatus(speedBotMode ? scannerStatus : 'Layered live scanner active · dynamic candidates 3–9 · Digit Over 3 · 2 ticks');
         setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Sniper timing active · 2-tick quote validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
@@ -1360,9 +1360,10 @@ const SmartTrader = () => {
                             <span className='smart-trader__ai-scanner-orbit smart-trader__ai-scanner-orbit--clockwise'><i /></span>
                             <span className='smart-trader__ai-scanner-orbit smart-trader__ai-scanner-orbit--anticlockwise'><i /></span>
                             <div className='smart-trader__ai-scanner-core'>✦</div>
+                            <div className='smart-trader__ai-scanner-candidates' aria-hidden='true'><i>3</i><i>4</i><i>5</i><i>6</i><i>7</i><i>8</i><i>9</i></div>
                         </div>
                         <div className='smart-trader__ai-scanner-copy'>
-                            <strong>SEVEN 7 AI SCANNER</strong>
+                            <strong>SEVEN 7 LAYERED AI SCANNER</strong>
                             <span>{isRunning ? 'Scanning 13 live Volatility indices · qualified candidates 3–9' : 'Scanner on standby'}</span>
                             <small>{scannerStatus}</small>
                             {scannerEntryPoint && <span className='smart-trader__ai-countdown'>ENTRY {scannerEntryPoint.digit} · {scannerEntryPoint.symbol}</span>}
