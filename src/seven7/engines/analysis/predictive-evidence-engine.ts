@@ -51,7 +51,7 @@ export function evaluateOver3Predictions(
     estimatedWinProbability: p,
     lowerConfidenceBound,
     evaluatedAt: now,
-    expiresAt: Math.min(now + 60_000, latestOutcomeAt + 5 * 60_000),
+    expiresAt: now + 60_000,
     methodology: 'over3-wilson-95-holdout:' + valid[0].modelVersion,
   };
 }
