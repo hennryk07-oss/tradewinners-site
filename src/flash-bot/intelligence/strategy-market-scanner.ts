@@ -493,14 +493,9 @@ export class StrategyMarketScanner {
                 market.historyStatus = 'FAILED';
             }
             const latest = event.ticks[event.ticks.length - 1];
-            if (latest) {
-                market.latestQuote = latest.quote;
-                market.latestEpoch = latest.epoch;
-                market.pipSize = latest.pip_size;
-                market.subscriptionRequestedAt = null;
-                market.subscriptionAttempts = 0;
-                market.connection = 'SUBSCRIBED';
-            }
+            if (latest) market.pipSize = latest.pip_size;
+            // Historical warm-up is evidence only. It must never set the live
+            // cursor or qualify a market for a fresh entry; wait for a live tick.
             if (event.status === 'error') {
                 market.connection = 'UNAVAILABLE';
                 market.reason = 'Shared Deriv market stream reported an error.';
