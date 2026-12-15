@@ -26,10 +26,10 @@ function waitForMessage(ws, predicate, timeoutMs) {
     const onMessage = event => {
       let message;
       try { message = JSON.parse(String(event.data)); } catch { return; }
-      if (message?.error) {
+      if (predicate(message) && message?.error) {
         cleanup();
         reject(new Error(String(message.error.message || "Deriv rejected the request.").slice(0, 160)));
-      } else if (predicate(message)) {
+      } else if (!message?.error && predicate(message)) {
         cleanup();
         resolve(message);
       }
@@ -136,7 +136,7 @@ export async function runClassicBotSession({
     let reqId = 84000;
     const request = async (payload, msgType, timeout = 12000) => {
       const id = ++reqId;
-      const response = waitForMessage(ws, message => message.msg_type === msgType && Number(message.req_id) === id, timeout);
+      const response = waitForMessage(ws, message => Number(message.req_id) === id && (message.msg_type === msgType || Boolean(message.error)), timeout);
       ws.send(JSON.stringify({ ...payload, req_id: id }));
       return response;
     };
@@ -247,7 +247,7 @@ export async function runClassicBotSession({
       if (!marked) throw new Error("Classic Bot session lock changed before BUY. No purchase was sent.");
 
       const buyReqId = ++reqId;
-      const buyWait = waitForMessage(ws, message => message.msg_type === "buy" && Number(message.req_id) === buyReqId, 12000);
+      const buyWait = waitForMessage(ws, message => Number(message.req_id) === buyReqId && (message.msg_type === "buy" || Boolean(message.error)), 12000);
       buyAttempted = true;
       ws.send(JSON.stringify({ buy: proposal.id, price: askPrice, req_id: buyReqId }));
       let buyMessage;
@@ -274,9 +274,10 @@ export async function runClassicBotSession({
 
       const settleReqId = ++reqId;
       const settleWait = waitForMessage(ws, message =>
-        message.msg_type === "proposal_open_contract" &&
+        (message.error && Number(message.req_id) === settleReqId) ||
+        (message.msg_type === "proposal_open_contract" &&
         String(message.proposal_open_contract?.contract_id || "") === id &&
-        (message.proposal_open_contract?.is_sold === true || Number(message.proposal_open_contract?.is_sold) === 1), 60000);
+        (message.proposal_open_contract?.is_sold === true || Number(message.proposal_open_contract?.is_sold) === 1)), 60000);
       ws.send(JSON.stringify({ proposal_open_contract: 1, contract_id: Number(id), subscribe: 1, req_id: settleReqId }));
       let settlementMessage;
       try { settlementMessage = await settleWait; }
