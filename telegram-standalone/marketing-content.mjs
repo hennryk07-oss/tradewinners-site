@@ -16,7 +16,7 @@ let busy = false;
 
 const AI_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const AI_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
-const AI_VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
+const AI_VISION_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 const SITE_URL = "https://seven7platform.site";
 const WHATSAPP_URL = "https://wa.me/254743529614";
 const CHANNEL_URL = "https://t.me/Seven7_OfficialResults";
@@ -59,8 +59,13 @@ async function generatePostForDate(dateKey) {
   const themes = ["Deriv digit-market education", "even and odd contract basics", "over and under barriers", "responsible risk management", "Smart Trader platform walkthrough", "Hybrid AI feature explainer", "Flash AI confirmation rules", "Classic Bot and Spin Bot overview", "official Android app discovery", "WhatsApp support and account safety", "how to review a trading journal", "understanding volatility indices", "how to read a candlestick chart", "SEVEN 7 platform feature spotlight"];
   const theme = themes[((day % themes.length) + themes.length) % themes.length];
   const prompt = `Create one original, concise Telegram channel post for SEVEN 7, a Deriv digit-market education and platform promotion channel. Today's editorial theme: ${theme}. Return ONLY JSON with keys type,title,body,footer,imagePrompt. Use accurate general education; do not invent live prices, signals, broker results, win rates, performance, account balances, or features. Do not promise profit or imply any strategy predicts the next tick. Mention Demo practice and risk where relevant. Promote the official site ${SITE_URL} or WhatsApp support ${WHATSAPP_URL} only when natural. If describing a chart, call it illustrative and not live market data. Body 70-110 words, title under 9 words. Image prompt: premium 16:9 dark navy and gold SEVEN 7 branded educational graphic, no tiny text, no logos other than simple SEVEN 7 wordmark, no false broker dashboard or fake trading results. Date: ${dateKey}. Make the wording fresh and not generic.`;
-  const result = await runWorkersAI(AI_TEXT_MODEL, { prompt, max_tokens: 420, temperature: 0.8 });
-  return parseGeneratedPost(result.response, dateKey);
+  try {
+    const result = await runWorkersAI(AI_TEXT_MODEL, { prompt, max_tokens: 420, temperature: 0.8 });
+    return parseGeneratedPost(result.response, dateKey);
+  } catch (error) {
+    console.error("SEVEN 7 AI text generation unavailable; using verified editorial fallback:", error instanceof Error ? error.message : "unknown");
+    return { ...postForToday(dateKey), imagePrompt: "Premium SEVEN 7 navy and gold Deriv education graphic with abstract digit-market motifs, no trading results or numbers", dateKey };
+  }
 }
 async function generatePostImage(post) {
   try {
