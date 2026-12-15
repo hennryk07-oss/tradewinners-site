@@ -13,6 +13,7 @@ from .sniper_analysis import analyze_sniper_ticks
 from .orchestrator import TradingOrchestrator
 from .models import SessionState
 from .strategy_policy import validate_execution_strategy
+from .modules.risk_gate import authorize_over4_demo
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TRADEWINNERS_", extra="ignore")
@@ -446,7 +447,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
 
 
 class DerivExecutionRequest(DerivDemoRequest):
-    strategy_id: Literal["smart-trader", "speed-bot"]
+    strategy_id: Literal["smart-trader", "speed-bot", "over-4"]
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
@@ -472,6 +473,18 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
         context["trades_today"] = max(context["trades_today"], request.d1_trades_today)
         context["open_trades"] = max(context["open_trades"], request.d1_open_trades)
         context["realized_daily_pnl"] = min(context["realized_daily_pnl"], request.d1_realized_daily_loss)
+        if request.strategy_id == "over-4":
+            strict_decision = authorize_over4_demo(
+                account_type=account_type,
+                balance=snapshot["balance"],
+                requested_stake=request.stake,
+                realized_daily_pnl=context["realized_daily_pnl"],
+                trades_today=context["trades_today"],
+                open_trades=context["open_trades"],
+            )
+            if not strict_decision.approved:
+                raise HTTPException(status_code=409, detail=strict_decision.reason)
+
         decision = evaluate_stake(StakeRequest(
             account=AccountSnapshot(account_id=request.account_id, account_type=account_type,
                                     currency=snapshot["currency"], balance=snapshot["balance"],
