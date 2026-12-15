@@ -251,7 +251,12 @@ export class DigitComboBotSession {
         this.stopScanWatchdog();
         this.scanWatchdog = setInterval(() => {
             if (!this.active) { this.stopScanWatchdog(); return; }
-            if (this.phase !== 'SCANNING') { this.unqualifiedScanElapsedMs = 0; return; }
+            // Proposal waits count toward the same absolute scan budget. Only an
+            // accepted open contract resets it; phase changes cannot restart the clock.
+            if (this.phase === 'BUYING' || this.phase === 'OPEN_CONTRACT') {
+                this.unqualifiedScanElapsedMs = 0;
+                return;
+            }
             this.unqualifiedScanElapsedMs += SCAN_WATCHDOG_PULSE_MS;
             if (this.unqualifiedScanElapsedMs < MAX_UNQUALIFIED_SCAN_MS) return;
             this.active = false;
