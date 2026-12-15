@@ -46,3 +46,71 @@ describe('Smart Trader Deriv contract adapter', () => {
     expect(hasReachedProfitTarget(4, 5)).toBe(false);
   });
 });
+
+describe('Smart Trader Sniper timing and candidate integrity', () => {
+  const signal = {
+    symbol: 'R_100', digit: 7, contractType: 'DIGITOVER' as const,
+    barrier: 3 as const, epoch: 100, createdAt: 1_000,
+  };
+
+  test('freezes only supported candidate digits 3–9 independently of the Over 3 barrier', () => {
+    const engine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    expect(engine.arm(signal)).toBe(true);
+    expect(engine.snapshot()).toMatchObject({ digit: 7, contractType: 'DIGITOVER', barrier: 3 });
+    expect(engine.arm({ ...signal, digit: 2 })).toBe(false);
+    expect(engine.snapshot()).toBeNull();
+    expect(engine.arm({ ...signal, digit: 9 })).toBe(true);
+  });
+
+  test('accepts a matching fresh tick and quote within the bounded timing window', () => {
+    const engine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    engine.arm(signal);
+    expect(engine.validateProposal({
+      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      requestedAt: 1_000, nowMs: 1_250,
+    })).toMatchObject({ accepted: true, proposalLatencyMs: 250, signalAgeMs: 250 });
+  });
+
+  test('rejects a changed market, digit, or tick epoch', () => {
+    const engine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    engine.arm(signal);
+    for (const changed of [
+      { symbol: 'R_50', latestDigit: 7, latestEpoch: 100 },
+      { symbol: 'R_100', latestDigit: 8, latestEpoch: 100 },
+      { symbol: 'R_100', latestDigit: 7, latestEpoch: 101 },
+    ]) {
+      expect(engine.validateProposal({
+        ...changed, requestedAt: 1_000, nowMs: 1_100,
+      }).accepted).toBe(false);
+    }
+  });
+
+  test('rejects slow proposals and expired frozen signals', () => {
+    const slowEngine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    slowEngine.arm(signal);
+    expect(slowEngine.validateProposal({
+      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      requestedAt: 1_000, nowMs: 2_501,
+    }).reason).toMatch(/1.5-second/);
+
+    const expiredEngine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    expiredEngine.arm(signal);
+    expect(expiredEngine.validateProposal({
+      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      requestedAt: 1_000, nowMs: 2_801,
+    }).reason).toMatch(/1.8-second/);
+  });
+
+  test('requires the candidate, contract family, and barrier to remain unchanged', () => {
+    const engine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    engine.arm(signal);
+    expect(engine.validateProposal({
+      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      requestedAt: 1_000, nowMs: 1_100, contractType: 'DIGITOVER', barrier: 3,
+    }).accepted).toBe(true);
+    expect(engine.validateProposal({
+      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      requestedAt: 1_000, nowMs: 1_100, contractType: 'DIGITOVER', barrier: 4 as unknown as 3,
+    }).accepted).toBe(false);
+  });
+});
