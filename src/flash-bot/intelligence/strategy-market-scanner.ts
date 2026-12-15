@@ -503,6 +503,12 @@ export class StrategyMarketScanner {
             return;
         }
         const tick = event.tick;
+        const tickAgeSeconds = Math.floor(Date.now() / 1000) - tick.epoch;
+        if (tickAgeSeconds < -1 || tickAgeSeconds > 5) {
+            market.connection = 'VERIFYING';
+            market.reason = 'Shared market tick is stale or from the future. Waiting for a fresh tick; no signal will be evaluated.';
+            return;
+        }
         const digit = extractLastDecimalDigit(tick.quote, tick.pip_size);
         if (digit === null || digit !== tick.digit) return;
         const quality = this.ingest(market, [{ quote: tick.quote, epoch: tick.epoch, digit }], 'live');
