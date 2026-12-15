@@ -27,6 +27,8 @@ jobs:
         run: node --check telegram-standalone/server.mjs
       - name: Check results-channel publisher syntax
         run: node --check telegram-standalone/results-channel.mjs
+      - name: Check daily marketing publisher syntax
+        run: node --check telegram-standalone/marketing-content.mjs
       - name: Check broker settlement reconciler syntax
         run: node --check telegram-standalone/deriv-settlement-reconciler.mjs
       - name: Test broker settlement reconciliation (no trades)
