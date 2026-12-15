@@ -1,6 +1,5 @@
 import type { TickSample } from '../engine';
 import { isSniperEntryDigit } from '../sniper-engine';
-import { isFlashOver2TriggerDigit } from '../engine';
 import { evaluateMarketRegimeEntryGate, type RegimeTick } from '@/services/market-regime-intelligence.service';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 import { StrategyMarketScanner } from './strategy-market-scanner';
@@ -24,6 +23,7 @@ import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from '
 import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
+import { selectFlashEntryDigit } from './flash-ai-digit-decision-engine';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -624,8 +624,8 @@ export class StrategyBotSession {
         if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
-        const flashImmediateUnder8 = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
-        const minimumSamples = flashImmediateUnder8 ? 1 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const flashDynamicDigitEntry = this.strategyId === 'over2' && this.config.flashMode !== 'PAIRED';
+        const minimumSamples = flashDynamicDigitEntry ? 60 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') : this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 'PAIRED' : undefined;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
@@ -639,6 +639,7 @@ export class StrategyBotSession {
             const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
             if (!checked) this.lastReason = 'Discovering active Deriv volatility markets and checking this strategy’s contract types.';
+            else if (flashDynamicDigitEntry && bestSamples < 60) this.lastReason = `Flash AI background digit engine is collecting a bounded sample (${bestSamples}/60 ticks); it will select its own entry digit and will not force a trade.`;
             else if (requiredManualContract && this.preferredMarket && allMarkets.some(item => item.symbol === this.preferredMarket && item.connection === 'SUBSCRIBED')) {
                 this.lastReason = this.preferredMarket + ': Deriv has not verified the selected manual ' + (requiredManualContract === 'DIGITOVER' ? 'Over' : 'Under') + ' contract for one tick. No substitute contract will be purchased.';
             } else if (!verified.length) this.lastReason = 'Deriv has not confirmed an eligible contract on the checked markets. Unsupported contracts are skipped; no order is sent.';
@@ -688,30 +689,19 @@ export class StrategyBotSession {
                     return;
                 }
             }
-            else if (this.config.flashMode === 'MANUAL') {
-                flashPrediction = { direction: this.config.flashDirection!, barrier: this.config.flashBarrier! };
-                const flashImmediateNineUnder8 = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 8;
-                const under7Digit9Only = flashPrediction.direction === 'UNDER' && flashPrediction.barrier === 7;
-                const confirmed = flashImmediateNineUnder8
-                    ? latest.digit === 9
-                    : under7Digit9Only
-                        ? latest.digit === 9
-                        : flashPrediction.direction === 'UNDER'
-                            ? latest.digit > flashPrediction.barrier!
-                            : latest.digit === 0;
-                if (!confirmed) {
+            else {
+                const direction = this.config.flashMode === 'MANUAL' ? this.config.flashDirection! : 'UNDER';
+                const barrier = this.config.flashMode === 'MANUAL' ? this.config.flashBarrier! : 8;
+                if (this.config.flashMode === 'MANUAL') {
+                    flashPrediction = { direction, barrier };
+                }
+                const digitDecision = selectFlashEntryDigit(samples, direction, barrier);
+                if (digitDecision.status !== 'ENTRY_CONFIRMED') {
                     this.phase = 'SCANNING';
-                    this.lastReason = flashImmediateNineUnder8
-                        ? 'Flash AI Under 8 is waiting for the exact live entry digit 9.'
-                        : under7Digit9Only
-                            ? 'Flash AI Under 7 is waiting for the exact live entry digit 9.'
-                        : flashPrediction.direction === 'UNDER'
-                            ? 'Under ' + flashPrediction.barrier + ' is waiting for an entry digit above that barrier.'
-                            : 'Over ' + flashPrediction.barrier + ' is waiting for digit 0 as entry confirmation.';
+                    this.lastReason = digitDecision.reason;
                     return;
                 }
             }
-            else if (!isFlashOver2TriggerDigit(latest.digit)) { this.phase = 'SCANNING'; this.lastReason = 'Flash AI is waiting for a fresh live entry digit 1 or 0.'; return; }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + (flashPrediction?.direction || this.config.flashMode || 'AUTO');
             if (signalKey === this.lastSniperSignalKey) return;
             this.lastSniperSignalKey = signalKey;

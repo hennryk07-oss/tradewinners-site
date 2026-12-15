@@ -1,0 +1,55 @@
+import { selectFlashEntryDigit } from './flash-ai-digit-decision-engine';
+
+function samplesForCandidateScores(latestDigit: number) {
+    const samples: { digit: number; epoch: number; quote: number }[] = [];
+    let epoch = 1;
+    // Digit 7 has the strongest historical one-tick Under 8 outcomes.
+    for (let repeat = 0; repeat < 8; repeat++) {
+        for (const digit of [3, 4, 5, 6, 7, 8, 9]) {
+            samples.push({ digit, epoch: epoch++, quote: 100 + epoch / 100 });
+            const nextDigit = digit === 7 ? 2 : repeat % 2 === 0 ? 9 : 8;
+            samples.push({ digit: nextDigit, epoch: epoch++, quote: 100 + epoch / 100 });
+        }
+    }
+    samples.push({ digit: latestDigit, epoch: epoch++, quote: 100 + epoch / 100 });
+    return samples;
+}
+
+describe('Flash AI background digit decision engine', () => {
+    it('chooses a candidate digit from 3–9 using prior forward evidence instead of a fixed trigger', () => {
+        const result = selectFlashEntryDigit(samplesForCandidateScores(7), 'UNDER', 8);
+        expect(result.selectedDigit).toBe(7);
+        expect(result.status).toBe('ENTRY_CONFIRMED');
+        expect(result.candidates[0].digit).toBe(7);
+        expect(result.candidates[0].hitRate).toBe(1);
+    });
+
+    it('waits for the engine-selected digit rather than accepting a hardcoded digit', () => {
+        const result = selectFlashEntryDigit(samplesForCandidateScores(9), 'UNDER', 8);
+        expect(result.selectedDigit).toBe(7);
+        expect(result.status).toBe('WAITING_FOR_SELECTED_DIGIT');
+        expect(result.latestDigit).toBe(9);
+    });
+
+    it('does not choose an entry digit before the bounded sample is ready', () => {
+        const result = selectFlashEntryDigit(samplesForCandidateScores(7).slice(0, 30), 'UNDER', 8);
+        expect(result.status).toBe('WARMING_UP');
+        expect(result.selectedDigit).toBeNull();
+    });
+
+    it('supports the selected contract direction and barrier without hardcoding an entry digit', () => {
+        const samples = samplesForCandidateScores(7);
+        const result = selectFlashEntryDigit(samples, 'OVER', 2);
+        expect(result.selectedDigit).toBe(3);
+        expect(result.status).toBe('ENTRY_CONFIRMED');
+    });
+
+    it('stands aside when no candidate has enough forward observations', () => {
+        const samples = Array.from({ length: 60 }, (_, index) => ({
+            digit: index % 2 ? 1 : 2, epoch: index + 1, quote: 100 + index / 100,
+        }));
+        const result = selectFlashEntryDigit(samples, 'UNDER', 8);
+        expect(result.status).toBe('NO_QUALIFYING_DIGIT');
+        expect(result.selectedDigit).toBeNull();
+    });
+});
