@@ -1299,12 +1299,17 @@ async function handleUpdate(update) {
     }
     return;
   }
+  const retiredTradingCommands = new Set(["/panel", "/selected", "/settings", "/stake", "/market", "/prediction", "/digit", "/entrydigit", "/starttrading", "/stoptrading", "/tradingstatus", "/demotrade", "/marketcheck", "/preflight", "/startbot", "/stopbot", "/emergency", "/status"]);
+  if (retiredTradingCommands.has(command)) {
+    await reply(chatId, "Telegram trading-bot controls have been retired. This assistant is now focused on Deriv promotions, education, signal announcements, platform updates and verified results. Visit https://seven7platform.site. No trade was placed.");
+    return;
+  }
   if (command === "/panel") {
     await sendTradingPanel(chatId);
   } else if (command === "/start" || command === "/bots") {
-    await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
+    await replyStyled(chatId, "<b>🚀 WELCOME TO SEVEN 7 DERIV TRADING HUB</b>\\n<i>Official Promotions & Education Channel Assistant</i>\\n━━━━━━━━━━━━━━━━\\n📚 Deriv digit-market education and trading tips\\n📊 Free signal announcements and strategy updates\\n🎨 SEVEN 7 platform news and promotional campaigns\\n🏆 Broker-verified trading results when available\\n\\n🌐 <a href=\"https://seven7platform.site\">seven7platform.site</a>\\n📢 <a href=\"https://t.me/Seven7_OfficialResults\">Official Telegram Channel</a>\\n\\n<i>Trading involves risk. Signals and automation do not guarantee profits.</i>\\n\\nUse /help for channel-assistant commands.");
   } else if (command === "/help") {
-    await reply(chatId, "Use /start or /bots to choose a bot, /panel to configure the selected bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Use /reconcile_demo to manually sync authenticated Demo settlement history into the verified ledger (read-only toward Deriv); use /results_on to consent to Demo results sharing, /results_status to check it, or /results_off to revoke consent. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
+    await reply(chatId, "SEVEN 7 Deriv Trading Hub assistant. This bot now supports channel information and eligible Demo results administration only. Trading-bot selection and execution commands have been retired. Use /results_on, /results_status, /results_off for optional Demo results sharing, or /reconcile_demo to reconcile authenticated Demo settlements. Visit https://seven7platform.site.");
   } else if (command === "/reconcile_demo") await reconcileDemoSettlementsForChat(chatId);
   else if (command === "/results_on") await enableResultsPublishing(chatId);
   else if (command === "/results_off") await disableResultsPublishing(chatId);
@@ -1394,6 +1399,14 @@ server.listen(PORT, "0.0.0.0", async () => {
         allowed_updates: ["message", "callback_query"],
         drop_pending_updates: false
       });
+      await telegram("setMyCommands", { commands: [
+        { command: "start", description: "Open the SEVEN 7 Deriv Trading Hub" },
+        { command: "help", description: "View channel assistant information" },
+        { command: "results_on", description: "Opt in to eligible Demo results sharing" },
+        { command: "results_status", description: "Check results-sharing consent" },
+        { command: "results_off", description: "Revoke results-sharing consent" },
+        { command: "reconcile_demo", description: "Reconcile verified Demo settlements" }
+      ] });
       console.log("Telegram webhook registered on standalone service");
       await interruptContinuousSessionsOnStartup();
       await interruptClassicSessionsOnStartup();
