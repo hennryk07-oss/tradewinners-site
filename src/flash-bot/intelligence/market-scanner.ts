@@ -1,7 +1,7 @@
 import type { TickSample } from '../engine';
 import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
 import { type SharedMarketFeedClient, type SharedMarketFeedEvent } from '@/trading/shared-market-feed-client';
-// Live entry eligibility requires the fixed contract, conditioned evidence and a fresh trigger tick.
+// Live entry eligibility requires validated evidence and a fresh 3–9 candidate tick.
 import { analyzeRegime, evaluateDurationOutOfSample, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
@@ -31,7 +31,7 @@ export type MarketSnapshot = {
 };
 export type ApprovedOpportunity = {
   symbol: string;
-  digit: 2;
+  digit: 3 | 4 | 5 | 6 | 7 | 8 | 9;
   quote: number;
   epoch: number;
   score: number;
@@ -365,14 +365,14 @@ export class VolatilityMarketScanner {
   }
 
   private buildUpdate(): ScannerUpdate {
-    // Entry digit 2 is a trigger, not the contract's expiry winning digit.
-    // Entry requires independently validated digit-2-conditioned, three-tick Over 3 evidence.
+    // Entry candidate is selected dynamically from live digits 3–9; it is not the Over 3 barrier.
+    // The expiry contract barrier remains independently fixed and validated.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
         return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
-          item.contractSupported && item.lastDigit === 2 && item.regime === 'FAVOURABLE' &&
+          item.contractSupported && item.lastDigit !== null && item.lastDigit >= 3 && item.lastDigit <= 9 && item.regime === 'FAVOURABLE' &&
           item.evidence?.[3]?.validated === true && item.score > 0 &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
