@@ -15,7 +15,7 @@ describe('Smart Trader Deriv contract adapter', () => {
   });
   it('rejects invalid stake, duration and digit barrier parameters', () => {
     expect(() => buildSmartTraderProposal({ ...options, stake: 0 })).toThrow(/Stake/);
-    expect(() => buildSmartTraderProposal({ ...options, duration: 0 })).toThrow(/duration/);
+    expect(() => buildSmartTraderProposal({ ...options, duration: 0 })).toThrow(/[Dd]uration/);
     expect(() => buildSmartTraderProposal({ ...options, barrier: '' })).toThrow(/prediction digit/);
   });
   it('validates the exact fresh Deriv proposal and payout', () => {
