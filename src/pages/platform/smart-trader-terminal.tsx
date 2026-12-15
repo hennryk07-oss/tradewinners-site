@@ -725,10 +725,14 @@ const SmartTrader = () => {
                 if (!integrityCheck.valid) { if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current }); proposalSubscriptionId.current = null; setSignal('Trade Integrity discarded this proposal: ' + integrityCheck.reason); return; }
                 const validation = validateSmartTraderProposal(proposal, current);
                 const latestLiveSample = samples.current[samples.current.length - 1];
+                // Capture the immutable candidate before Sniper validation clears its
+                // internal signal. The same frozen candidate must survive every later
+                // pre-purchase check in this proposal lifecycle.
+                const frozenCandidateSignal = speedBotMode ? null : sniperTiming.current.snapshot();
                 if (!speedBotMode) {
                     const askPrice = Number(proposal.ask_price);
                     const payout = Number(proposal.payout);
-                    const frozenCandidate = sniperTiming.current.snapshot()?.digit ?? null;
+                    const frozenCandidate = frozenCandidateSignal?.digit ?? null;
                     const layeredEvaluation = evaluateSmartTraderLayers({
                         symbol: current.symbol,
                         samples: samples.current,
@@ -770,7 +774,7 @@ const SmartTrader = () => {
                 }
                 const isDigitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(current.contractType);
                 if (isDigitContract) {
-                    const frozenCandidateDigit = sniperTiming.current.snapshot()?.digit ?? null;
+                    const frozenCandidateDigit = frozenCandidateSignal?.digit ?? null;
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
                         : frozenCandidateDigit !== null && latestLiveSample.digit === frozenCandidateDigit));
