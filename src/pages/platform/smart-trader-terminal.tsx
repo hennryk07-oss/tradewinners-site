@@ -766,7 +766,9 @@ const SmartTrader = () => {
                         setSniperStatus('Stale or slow quote rejected · waiting for a new live setup');
                         return;
                     }
-                    sniperTiming.current.clear();
+                    // Keep the frozen signal alive until the final candidate-integrity
+                    // check below. Clearing here would make snapshot() return null and
+                    // reject every otherwise-valid Smart Trader proposal.
                 }
                 const isDigitContract = ['DIGITOVER', 'DIGITUNDER', 'DIGITMATCH', 'DIGITDIFF', 'DIGITEVEN', 'DIGITODD'].includes(current.contractType);
                 if (isDigitContract) {
@@ -782,6 +784,7 @@ const SmartTrader = () => {
                     if (!cursorStillGreen || !finalGreenStillFresh) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                         proposalSubscriptionId.current = null;
+                        sniperTiming.current.clear();
                         sniperReady.current = false;
                         setSignal(cursorStillGreen
                             ? 'Live candidate or clean tick history expired before purchase. Proposal discarded; waiting for the next entry.'
@@ -792,6 +795,10 @@ const SmartTrader = () => {
                         return;
                     }
                 }
+                // Candidate digit has now been checked against the still-frozen
+                // Sniper snapshot and the latest clean tick. Clear it only after
+                // that final integrity check, including non-digit contract paths.
+                if (!speedBotMode) sniperTiming.current.clear();
                 if (!validation.valid) {
                     if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                     proposalSubscriptionId.current = null;
