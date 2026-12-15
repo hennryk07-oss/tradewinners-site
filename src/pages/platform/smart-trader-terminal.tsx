@@ -87,7 +87,7 @@ const SmartTrader = () => {
     // Render Python observer is optional, read-only telemetry; never part of the order path.
     const pythonShadowInFlight = useRef(false);
     const pythonShadowLastAttemptAt = useRef(0);
-    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2));
+    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 3));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
     const buyRequestStartedAt = useRef(0);
@@ -387,7 +387,7 @@ const SmartTrader = () => {
                     update.markets.slice().sort((a, b) =>
                         b.latestEpoch - a.latestEpoch || b.sampleCount - a.sampleCount
                     )[0];
-                const scanPrefix = '13-index AI scan · live feeds ' + liveFeeds + '/13 · Over 3 · 2-tick support ' + tradableMarkets + '/13';
+                const scanPrefix = '13-index AI scan · live feeds ' + liveFeeds + '/13 · Over 3 · 3-tick support ' + tradableMarkets + '/13';
                 if (!focusMarket) {
                     setScannerStatus(scanPrefix + ' · waiting for live Deriv market snapshots');
                 } else {
@@ -396,11 +396,13 @@ const SmartTrader = () => {
                     if (focusMarket.connection !== 'SUBSCRIBED') {
                         detail = 'connecting live tick feed · ' + focusMarket.connection.toLowerCase();
                     } else if (!focusMarket.contractCheckComplete) {
-                        detail = 'verifying Deriv Over 3 two-tick availability';
+                        detail = 'verifying Deriv Over 3 three-tick availability';
                     } else if (!focusMarket.contractSupported) {
-                        detail = 'Deriv does not offer the required two-tick Over 3 contract on this index';
+                        detail = 'Deriv does not offer the required three-tick Over 3 contract on this index';
                     } else {
-                        detail = 'live feed ready · waiting for the next fresh digit 2 · Over 3 / 2 ticks';
+                        detail = focusMarket.evidence?.[3]?.validated
+                            ? 'validated digit-2-conditioned three-tick evidence · waiting for fresh digit 2'
+                            : 'waiting for sufficient out-of-sample digit-2 → three-tick Over 3 evidence';
                     }
                     setScannerStatus(scanPrefix + ' · ' + focus + ' · ' + detail);
                 }
@@ -436,7 +438,7 @@ const SmartTrader = () => {
             setChartValues(scanner.getSamples(opportunity.symbol).slice(-90)
                 .map(item => Number(item.quote)).filter(Number.isFinite));
             latestOptions.current = { ...current, symbol: opportunity.symbol,
-                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 2, durationUnit: 't' };
+                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 3, durationUnit: 't' };
             sniperReady.current = true;
             if (scannerEntryTimer.current !== null) window.clearTimeout(scannerEntryTimer.current);
             setScannerEntryPoint({ symbol: opportunity.symbol, digit: latestTick.digit, quote: Number(latestTick.quote) });
@@ -444,8 +446,8 @@ const SmartTrader = () => {
                 setScannerEntryPoint(null);
                 scannerEntryTimer.current = null;
             }, 900);
-            setSniperStatus('Digit 2 entry confirmed · requesting a fresh two-tick Deriv quote');
-            setSignal('Entry digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · Over 3 · 2 ticks · validating fresh Deriv quote.');
+            setSniperStatus('Digit 2 entry confirmed · requesting a fresh three-tick Deriv quote');
+            setSignal('Entry digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · Over 3 · 3 ticks · validating fresh Deriv quote.');
             requestProposalRef.current();
         });
         return () => {
@@ -708,7 +710,7 @@ const SmartTrader = () => {
                             // Deriv still requires a fresh proposal response before a safe BUY.
                             sniperReady.current = true;
                             if (speedBotMode) { speedTriggerEpoch.current = sample.epoch; setSpeedAiVisible(false); }
-                            const message = speedBotMode ? 'SPEED BOT digit 9 trigger · requesting UNDER 8 one-tick proposal' : `Smart Trader entry digit 2 confirmed · requesting two-tick Over 3 Deriv proposal`;
+                            const message = speedBotMode ? 'SPEED BOT digit 9 trigger · requesting UNDER 8 one-tick proposal' : `Smart Trader entry digit 2 confirmed · requesting three-tick Over 3 Deriv proposal`;
                             setSniperStatus(message);
                             setSignal(message);
                             log(message);
@@ -737,14 +739,14 @@ const SmartTrader = () => {
                 if (!speedBotMode && (
                     echo.contract_type !== current.contractType ||
                     String(echo.barrier) !== String(current.barrier) ||
-                    Number(echo.duration) !== 2 ||
+                    Number(echo.duration) !== 3 ||
                     echo.duration_unit !== 't' ||
                     echo.underlying_symbol !== current.symbol
                 )) {
                     if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
                     proposalSubscriptionId.current = null;
                     sniperReady.current = false;
-                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier 3, selected standard Volatility index, 2 ticks.');
+                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier 3, selected standard Volatility index, 3 ticks.');
                     return;
                 }
                 const proposal = { ...data.proposal, contract_type: echo.contract_type || current.contractType, underlying_symbol: echo.underlying_symbol || current.symbol, barrier: echo.barrier ?? current.barrier, duration: echo.duration ?? Number(current.duration), duration_unit: echo.duration_unit || current.durationUnit };
@@ -752,6 +754,24 @@ const SmartTrader = () => {
                 if (!integrityCheck.valid) { if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current }); proposalSubscriptionId.current = null; setSignal('Trade Integrity discarded this proposal: ' + integrityCheck.reason); return; }
                 const validation = validateSmartTraderProposal(proposal, current);
                 const latestLiveSample = samples.current[samples.current.length - 1];
+                if (!speedBotMode) {
+                    const evidence = volatilityScanner.current.getEvidence(current.symbol)?.[3];
+                    const askPrice = Number(proposal.ask_price);
+                    const payout = Number(proposal.payout);
+                    const breakEvenProbability = askPrice > 0 && payout > 0 ? askPrice / payout : Infinity;
+                    // Require the untouched test-set lower confidence bound to beat
+                    // the actual proposal break-even probability by a 3-point margin.
+                    if (!evidence?.validated || !Number.isFinite(breakEvenProbability) ||
+                        evidence.lowerBound <= breakEvenProbability + 0.03) {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
+                        sniperReady.current = false;
+                        sniperTiming.current.clear();
+                        setSignal('No purchase: three-tick digit-2 test evidence does not clear this proposal payout break-even margin.');
+                        setSniperStatus('Payout edge not validated · standing aside');
+                        return;
+                    }
+                }
                 if (!speedBotMode) {
                     const timingDecision = sniperTiming.current.validateProposal({
                         symbol: current.symbol,
@@ -804,7 +824,7 @@ const SmartTrader = () => {
                 }
                 // Live Over 3 entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
-                setSignal('Live Over 3 two-tick proposal accepted · sending purchase');
+                setSignal('Live Over 3 three-tick proposal accepted · sending purchase');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
@@ -1216,7 +1236,7 @@ const SmartTrader = () => {
             contractType: 'DIGITOVER',
             currency,
             stake: amount,
-            duration: 2,
+            duration: 3,
             durationUnit: 't',
             barrier: '3',
         };
@@ -1291,9 +1311,9 @@ const SmartTrader = () => {
         }
         setScannerMarkets([]);
         setScannerEntryPoint(null);
-        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning all 13 volatility indices for live digit 2 · Over 3 · 2 ticks.');
-        setScannerStatus(speedBotMode ? scannerStatus : '13-index AI scanner active · entry digit 2 · Over 3 · 2 ticks');
-        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Over 3 scanner active · two-tick validation · live Deriv feed');
+        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning all 13 volatility indices for live digit 2 · Over 3 · 3 ticks.');
+        setScannerStatus(speedBotMode ? scannerStatus : '13-index AI scanner active · entry digit 2 · Over 3 · 3 ticks');
+        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Over 3 scanner active · three-tick validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
         // Smart Trader waits for a qualified market and fresh live Over 3 digit before requesting a quote.
     };

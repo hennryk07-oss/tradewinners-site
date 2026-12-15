@@ -42,13 +42,13 @@ describe('Smart Trader contract guards', () => {
         expect(request.subscribe).toBe(1);
     });
 
-    it('builds the fixed Smart Trader Over 3 two-tick proposal exactly', () => {
+    it('builds the fixed Smart Trader Over 3 three-tick proposal exactly', () => {
         const request = buildSmartTraderProposal({
             symbol: 'R_50',
             contractType: 'DIGITOVER',
             currency: 'USD',
             stake: 0.35,
-            duration: 2,
+            duration: 3,
             durationUnit: 't',
             barrier: '3',
         });

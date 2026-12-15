@@ -1,6 +1,6 @@
 import type { TickSample } from '../engine';
 import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
-// Live entry eligibility is the configured contract barrier plus a fresh tick.
+// Live entry eligibility requires the fixed contract, conditioned evidence and a fresh trigger tick.
 import { analyzeRegime, evaluateDurationOutOfSample, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
@@ -17,7 +17,7 @@ export type MarketSnapshot = {
   latestEpoch: number;
   score: number;
   regime: MarketRegime;
-  evidence: Record<1 | 2, DurationEvidence> | null;
+  evidence: Record<3, DurationEvidence> | null;
   underEvidence: DurationEvidence | null;
   selected: boolean;
   sampleCount: number;
@@ -53,7 +53,7 @@ type MarketState = {
   latestEpoch: number;
   score: number;
   regime: MarketRegime;
-  evidence: Record<1 | 2, DurationEvidence> | null;
+  evidence: Record<3, DurationEvidence> | null;
   underEvidence: DurationEvidence | null;
   contractSupported: boolean;
   contractCheckComplete: boolean;
@@ -112,7 +112,7 @@ export class VolatilityMarketScanner {
   constructor(
     registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
     barrier = 3,
-    private readonly requiredDuration: 1 | 2 = 2,
+    private readonly requiredDuration: 1 | 2 | 3 = 3,
   ) {
     if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit Over barrier must be an integer from 0 to 9.');
     this.registry = normalizeMarketRegistry(registry);
@@ -276,16 +276,13 @@ export class VolatilityMarketScanner {
         if (current.samples.length >= 100) {
           const regime = analyzeRegime(current.samples);
           const evidence = {
-            1: evaluateDurationOutOfSample(current.samples, 1, 3, 'DIGITOVER'),
-            2: evaluateDurationOutOfSample(current.samples, 2, 3, 'DIGITOVER'),
+            3: evaluateDurationOutOfSample(current.samples, 3, 3, 'DIGITOVER', 2),
           };
           const underEvidence = evaluateDurationOutOfSample(current.samples, 1, 4, 'DIGITUNDER');
           current.regime = regime.regime;
           current.evidence = evidence;
           current.underEvidence = underEvidence;
-          current.score = scoreMarket(regime, this.requiredDuration === 1
-            ? [evidence[1], underEvidence]
-            : [evidence[this.requiredDuration]]);
+          current.score = scoreMarket(regime, [evidence[3]]);
         }
         this.updateListener?.(this.buildUpdate());
       }
@@ -297,14 +294,14 @@ export class VolatilityMarketScanner {
 
   private buildUpdate(): ScannerUpdate {
     // Entry digit 2 is a trigger, not the contract's expiry winning digit.
-    // Background analytics continue independently; execution waits only for a
-    // verified live feed, confirmed two-tick contract support, and a fresh digit-2 tick.
+    // Entry requires independently validated digit-2-conditioned, three-tick Over 3 evidence.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
         return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
-          item.contractSupported && item.lastDigit === 2 &&
+          item.contractSupported && item.lastDigit === 2 && item.regime === 'FAVOURABLE' &&
+          item.evidence?.[3]?.validated === true && item.score > 0 &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
           now - item.lastLiveTickAt <= 2000 &&
@@ -463,7 +460,7 @@ export class VolatilityMarketScanner {
       this.contractsRequests.delete(Number(data.req_id));
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
-      // Smart Trader two-tick mode requires the fixed DIGITOVER contract family.
+      // Smart Trader requires the fixed three-tick DIGITOVER contract family.
       // Exact barriers and quote terms are still checked on the live proposal echo.
       const available = availableContracts(data);
       const supports = (contractType: 'DIGITOVER' | 'DIGITUNDER') => available.some(item => {
@@ -473,9 +470,7 @@ export class VolatilityMarketScanner {
         return minTicks !== null && maxTicks !== null &&
           minTicks <= this.requiredDuration && this.requiredDuration <= maxTicks;
       });
-      const supported = this.requiredDuration === 1
-        ? supports('DIGITOVER') && supports('DIGITUNDER')
-        : supports('DIGITOVER');
+      const supported = supports('DIGITOVER');
       market.contractSupported = supported;
       market.contractCheckComplete = true;
       // Feed is already running independently of this contract-eligibility result.
@@ -506,7 +501,7 @@ export class VolatilityMarketScanner {
     return update;
   }
 
-  getEvidence(symbol: string): Record<1 | 2, DurationEvidence> | null {
+  getEvidence(symbol: string): Record<3, DurationEvidence> | null {
     return this.markets.get(symbol)?.evidence ?? null;
   }
 
