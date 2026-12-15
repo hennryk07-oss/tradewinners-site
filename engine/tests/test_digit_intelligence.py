@@ -49,9 +49,9 @@ def test_regime_engine_is_explicitly_non_executable_when_data_is_short():
 
 def test_walk_forward_backtest_uses_chronological_holdout_and_never_authorizes():
     result = walk_forward_over_barrier(list(range(10)) * 30, barrier=4, splits=5)
-    assert result[\"aggregate_test\"][\"observations\"] > 0
-    assert result[\"aggregate_test\"][\"wins\"] == result[\"aggregate_test\"][\"observations\"] // 2
-    assert result[\"execution_authority\"] == \"none\"
+    assert result["aggregate_test"]["observations"] > 0
+    assert result["aggregate_test"]["wins"] == result["aggregate_test"]["observations"] // 2
+    assert result["execution_authority"] == "none"
 
 
 def test_river_engine_never_returns_trade_authority():
