@@ -1,0 +1,15 @@
+[package]
+name = "seven7-rust-digit-worker"
+version = "0.1.0"
+edition = "2021"
+license = "UNLICENSED"
+description = "Cloudflare Worker adapter for the existing SEVEN 7 Rust digit core"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+worker = "0.8.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+seven7-digit-core = { path = "../rust-digit-core" }
