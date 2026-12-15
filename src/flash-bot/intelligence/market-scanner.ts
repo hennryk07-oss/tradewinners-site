@@ -18,7 +18,7 @@ export type MarketSnapshot = {
   latestEpoch: number;
   score: number;
   regime: MarketRegime;
-  evidence: Record<3, DurationEvidence> | null;
+  evidence: Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence> | null;
   underEvidence: DurationEvidence | null;
   selected: boolean;
   sampleCount: number;
@@ -54,7 +54,7 @@ type MarketState = {
   latestEpoch: number;
   score: number;
   regime: MarketRegime;
-  evidence: Record<3, DurationEvidence> | null;
+  evidence: Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence> | null;
   underEvidence: DurationEvidence | null;
   contractSupported: boolean;
   contractCheckComplete: boolean;
@@ -347,14 +347,17 @@ export class VolatilityMarketScanner {
         });
         if (current.samples.length >= 100) {
           const regime = analyzeRegime(current.samples);
-          const evidence = {
-            3: evaluateDurationOutOfSample(current.samples, 3, 3, 'DIGITOVER', 2),
-          };
+          const evidence = Object.fromEntries(
+            ([3, 4, 5, 6, 7, 8, 9] as const).map(candidateDigit => [
+              candidateDigit,
+              evaluateDurationOutOfSample(current.samples, 3, 3, 'DIGITOVER', candidateDigit),
+            ]),
+          ) as Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence>;
           const underEvidence = evaluateDurationOutOfSample(current.samples, 1, 4, 'DIGITUNDER');
           current.regime = regime.regime;
           current.evidence = evidence;
           current.underEvidence = underEvidence;
-          current.score = scoreMarket(regime, [evidence[3]]);
+          current.score = scoreMarket(regime, Object.values(evidence));
         }
         this.updateListener?.(this.buildUpdate());
       }
@@ -373,7 +376,7 @@ export class VolatilityMarketScanner {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
         return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
           item.contractSupported && item.lastDigit !== null && item.lastDigit >= 3 && item.lastDigit <= 9 && item.regime === 'FAVOURABLE' &&
-          item.evidence?.[3]?.validated === true && item.score > 0 &&
+          item.evidence?.[item.lastDigit as 3 | 4 | 5 | 6 | 7 | 8 | 9]?.validated === true && item.score > 0 &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
           now - item.lastLiveTickAt <= 2000 &&
@@ -573,7 +576,7 @@ export class VolatilityMarketScanner {
     return update;
   }
 
-  getEvidence(symbol: string): Record<3, DurationEvidence> | null {
+  getEvidence(symbol: string): Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence> | null {
     return this.markets.get(symbol)?.evidence ?? null;
   }
 
