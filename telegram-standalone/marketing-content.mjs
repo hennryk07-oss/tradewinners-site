@@ -65,13 +65,13 @@ async function generatePostForDate(dateKey) {
     return parseGeneratedPost(result.response, dateKey);
   } catch (error) {
     console.error("SEVEN 7 AI text generation unavailable; using verified editorial fallback:", error instanceof Error ? error.message : "unknown");
-    return { ...postForToday(dateKey), imagePrompt: "Premium SEVEN 7 navy and gold Deriv education graphic with abstract digit-market motifs, no trading results or numbers", dateKey };
+    return { ...postForToday(dateKey), imagePrompt: "Premium SEVEN 7 campaign artwork: a stylish adult woman surprised and delighted while looking at her phone displaying a polished SEVEN 7 app concept, with tasteful flowing gold coins, luminous particles and confetti as symbolic effects; if the post names a bot, show that bot’s distinct dashboard identity in the background. Clearly illustrative, never real earnings or payout proof.", dateKey };
   }
 }
 async function generatePostImage(post) {
   try {
     const result = await runWorkersAI(AI_IMAGE_MODEL, {
-      prompt: `Create a premium wide landscape campaign visual for SEVEN 7, composed for a 16:9 crop. ${post.imagePrompt}. Visual direction: cinematic commercial photography or exceptionally polished 3D advertising art, rich deep-navy environment, luminous metallic-gold highlights, tasteful electric-blue accents, crisp subject detail, premium lighting, confident uplifting atmosphere. For product visuals, show a sleek believable SEVEN 7 trading-platform homepage or bot-system dashboard on desktop and/or smartphone, with clean cards, charts and navigation but no legible fabricated figures, account balances, broker branding or fake live data. For celebration visuals, show diverse ADULT people joyfully celebrating a personal learning milestone, smiling and raising a trophy, with tasteful confetti and balloons; this is a fictional brand campaign illustration, not a real customer testimonial or proof of trading profits. Never depict cash piles, payout slips, profit figures, guaranteed wins or actual customer identities. No garbled text, no watermark, no unrelated logos. Keep the main subjects central with safe margins for a 16:9 crop.`,
+      prompt: `Create a premium wide landscape campaign visual for SEVEN 7, composed for a 16:9 crop. ${post.imagePrompt}. Visual direction: cinematic commercial photography or exceptionally polished 3D advertising art, rich deep-navy environment, luminous metallic-gold highlights, tasteful electric-blue accents, crisp subject detail, premium lighting, confident uplifting atmosphere. For homepage/hero campaigns, show a stylish adult woman visibly surprised and delighted as she looks at her phone displaying a polished SEVEN 7 app concept; surround her with tasteful flowing gold coins and luminous money-like particles, trophy accents and confetti as symbolic advertising effects, never as proof of earnings. When the post names Smart Trader, Diamond, Hybrid AI, Flash AI, Classic Bot, Spin Bot, Speed or AI Robot, give that specific bot a distinct branded background and dashboard concept. For product visuals, show a sleek believable SEVEN 7 trading-platform homepage or bot-system dashboard on desktop and/or smartphone, with clean cards, charts and navigation but no legible fabricated figures, account balances, broker branding or fake live data. For celebration visuals, show diverse ADULT people joyfully celebrating a personal learning milestone, smiling and raising a trophy, with tasteful confetti and balloons; this is a fictional brand campaign illustration, not a real customer testimonial or proof of trading profits. Never depict cash piles, payout slips, profit figures, guaranteed wins or actual customer identities. No garbled text, no watermark, no unrelated logos. Keep the main subjects central with safe margins for a 16:9 crop.`,
       steps: 4
     });
     if (typeof result.image === "string" && result.image.length > 1000) {
@@ -160,9 +160,7 @@ async function handleMarketingPhotoUpdate(message, reply) {
   const apkLine = assessed.downloadUrl
     ? `\n📲 <a href="${assessed.downloadUrl}">Download ${escapeXml(assessed.botName)} Android APK</a>`
     : `\n📲 <a href="${SITE_URL}">Open SEVEN 7 · Trading Bots · check official Android availability</a>`;
-  const evidenceNote = assessed.isResultScreenshot
-    ? "\n<i>User-submitted result screenshot; not independently verified by SEVEN 7.</i>"
-    : "\n<i>Community-submitted platform image; educational content only.</i>";
+  const evidenceNote = "\n<i>User-submitted screenshot; any trading result shown has not been independently verified by SEVEN 7.</i>";
   const form = new FormData();
   form.set("chat_id", String(CHANNEL_ID));
   form.set("caption", `<b>🚀 SEVEN 7 · ${escapeXml(assessed.title)}</b>${botLine}\n\n${escapeXml(assessed.caption)}\n\n<a href="${SITE_URL}">🌐 seven7platform.site</a>${apkLine}\n<a href="${WHATSAPP_URL}">💬 WhatsApp support</a>${evidenceNote}\n<i>Trading involves risk. No outcome is guaranteed.</i>`);
