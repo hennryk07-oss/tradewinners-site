@@ -563,7 +563,11 @@ export class StrategyBotSession {
                 this.publish();
                 return;
             }
-            if (this.phase === 'SCANNING') {
+            // Count the entire search cycle, including proposal waits. Only an accepted
+            // trade pauses the scan clock; transient phase changes cannot reset the deadline.
+            if (this.phase === 'BUYING' || this.phase === 'OPEN_CONTRACT') {
+                this.unqualifiedScanElapsedMs = 0;
+            } else {
                 this.unqualifiedScanElapsedMs += EXECUTION_PULSE_MS;
                 if (this.unqualifiedScanElapsedMs >= MAX_UNQUALIFIED_SCAN_MS) {
                     this.active = false;
@@ -574,8 +578,6 @@ export class StrategyBotSession {
                     this.publish();
                     return;
                 }
-            } else {
-                this.unqualifiedScanElapsedMs = 0;
             }
         }, EXECUTION_PULSE_MS);
     }
