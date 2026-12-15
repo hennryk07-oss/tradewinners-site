@@ -64,7 +64,7 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
   });
 
   test('accepts a matching fresh tick and quote within the bounded timing window', () => {
-    const engine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    const engine = new SmartTraderSniperTimingEngine();
     engine.arm(signal);
     expect(engine.validateProposal({
       symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
@@ -73,7 +73,7 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
   });
 
   test('rejects a changed market, digit, or tick epoch', () => {
-    const engine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    const engine = new SmartTraderSniperTimingEngine();
     engine.arm(signal);
     for (const changed of [
       { symbol: 'R_50', latestDigit: 7, latestEpoch: 100 },
@@ -87,14 +87,14 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
   });
 
   test('rejects slow proposals and expired frozen signals', () => {
-    const slowEngine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    const slowEngine = new SmartTraderSniperTimingEngine();
     slowEngine.arm(signal);
     expect(slowEngine.validateProposal({
       symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
       requestedAt: 1_000, nowMs: 2_501,
     }).reason).toMatch(/1.5-second/);
 
-    const expiredEngine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    const expiredEngine = new SmartTraderSniperTimingEngine();
     expiredEngine.arm(signal);
     expect(expiredEngine.validateProposal({
       symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
@@ -103,7 +103,7 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
   });
 
   test('requires the candidate, contract family, and barrier to remain unchanged', () => {
-    const engine = new (require('./smart-trader-sniper-timing-engine').SmartTraderSniperTimingEngine)();
+    const engine = new SmartTraderSniperTimingEngine();
     engine.arm(signal);
     expect(engine.validateProposal({
       symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
