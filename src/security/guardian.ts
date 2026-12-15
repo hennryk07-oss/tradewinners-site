@@ -94,6 +94,15 @@ export async function checkDerivApiHealth():Promise<Probe>{
  }catch{return unavailable("Deriv API connectivity probe timed out or failed.","DERIV_API_UNREACHABLE");}
 }
 
+export async function checkBotSessionHealth(db:GuardianDB):Promise<Probe>{
+ try{
+  const row=await db.prepare("SELECT COUNT(*) AS running, SUM(CASE WHEN last_seen_at>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 seconds') THEN 1 ELSE 0 END) AS fresh FROM seven7_bot_presence WHERE is_running=1").first<{running:number;fresh:number|null}>();
+  const running=Number(row?.running||0),fresh=Number(row?.fresh||0),stale=Math.max(0,running-fresh);
+  if(stale>0)return {status:"degraded",issue:"BOT_HEARTBEAT_STALE",details:stale+" bot presence record(s) are marked running but have not sent a heartbeat in the last 90 seconds. No account or strategy data is exposed."};
+  return online(running>0?running+" active bot presence heartbeat(s) are fresh.":"No user bot sessions are currently reporting as running.");
+ }catch{return {status:"degraded",issue:"BOT_PRESENCE_CHECK_FAILED",details:"Bot presence heartbeat records could not be checked in D1."};}
+}
+
 async function sendGuardianAlert(env:GuardianEnv,component:string,status:GuardianStatus,issue:string|null):Promise<boolean>{
  if(!env.SEVEN7_EMAIL_WEBHOOK_URL||!env.SEVEN7_EMAIL_WEBHOOK_SECRET||!env.SEVEN7_SECURITY_ALERT_EMAIL)return false;
  try{
@@ -111,12 +120,13 @@ async function sendGuardianAlert(env:GuardianEnv,component:string,status:Guardia
 export async function runSecurityGuardian(env:GuardianEnv):Promise<void>{
  try{await env.TRADING_DB.prepare("SELECT 1 AS ok").first();}catch{return;}
  try{await env.TRADING_DB.prepare("DELETE FROM edge_rate_limit_windows WHERE window_start < ?").bind(Math.floor(Date.now()/1000)-86400).run();}catch{/* Cleanup is best-effort; request enforcement remains atomic in D1. */}
- const [risk,parity,homepage,apiGuard,botController,telegram,deriv]=await Promise.all([
+ const [risk,parity,homepage,apiGuard,botController,botSessions,telegram,deriv]=await Promise.all([
   checkBindingHealth(env.PYTHON_ENGINE,"python-engine"),
   checkBindingHealth(env.EVEN_ODD_PYTHON,"even-odd-python"),
   checkHomepageHealth(env.ASSETS),
   checkApiGuardHealth(env),
   checkBotControllerHealth(env.BOT_CONTROLLERS),
+  checkBotSessionHealth(env.TRADING_DB),
   checkTelegramBotHealth(env.TELEGRAM_BOT_TOKEN,env.TELEGRAM_WEBHOOK_SECRET),
   checkDerivApiHealth()
  ]);
@@ -124,7 +134,8 @@ export async function runSecurityGuardian(env:GuardianEnv):Promise<void>{
  const checks:Array<{component:string;status:GuardianStatus;issue:string|null;details:string}>= [
   {component:"homepage_guardian",...homepage},
   {component:"api_guardian",...apiGuard},
-  {component:"bot_guardian",...botController},
+  {component:"bot_controller_guardian",...botController},
+  {component:"bot_sessions_guardian",...botSessions},
   {component:"deriv_api_guardian",...deriv},
   {component:"deriv_key_guardian",status:env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?"online":"degraded",issue:env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?null:"DERIV_ENCRYPTION_KEY_MISSING",details:env.SEVEN7_DERIV_TOKEN_ENCRYPTION_KEY?"Deriv token encryption key is present; cryptographic correctness is not tested by this monitor.":"Deriv token encryption key is missing."},
   {component:"python_guardian",...risk},
