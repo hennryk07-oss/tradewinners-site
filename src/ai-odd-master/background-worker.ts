@@ -28,6 +28,7 @@ type D1Statement = { bind(...values: unknown[]): D1Statement; run(): Promise<unk
 type D1Database = { prepare(sql: string): D1Statement };
 type Env = { PYTHON_ENGINE: { fetch(request: Request): Promise<Response> }; TRADING_DB: D1Database };
 type Socket = WebSocket;
+declare const WebSocketPair: new () => { 0: WebSocket; 1: WebSocket };
 
 const SYMBOLS = new Set(['R_10','R_25','R_50','R_75','R_100','1HZ10V','1HZ15V','1HZ25V','1HZ30V','1HZ50V','1HZ75V','1HZ90V','1HZ100V']);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -79,7 +80,7 @@ export class OddMasterBackgroundWorker {
           await this.storage.put('sarah-public-ticks', snapshot);
           await this.connectPublicTicks(snapshot);
         }
-        return new Response(null, { status: 101, webSocket: client });
+        return new Response(null, { status: 101, webSocket: client } as ResponseInit & { webSocket: WebSocket });
       }
       if (url.searchParams.get('action') === 'start' && (!snapshot || snapshot.status === 'error' || this.publicTickSocket?.readyState !== WebSocket.OPEN)) {
         snapshot = snapshot || { symbol, status: 'connecting', ticks: [], updated_at: new Date().toISOString(), reconnect_attempts: 0, sequence: 0 };
