@@ -501,7 +501,7 @@ export class VolatilityMarketScanner {
     return update;
   }
 
-  getEvidence(symbol: string): Record<1 | 2, DurationEvidence> | null {
+  getEvidence(symbol: string): Record<3, DurationEvidence> | null {
     return this.markets.get(symbol)?.evidence ?? null;
   }
 
