@@ -59,3 +59,10 @@ Configure these Render environment variables only after creating the channel and
 The publisher intentionally accepts only `trade_executions.source='deriv-broker-reconciled'`. The current website journal writes `source='deriv-client-event'` and documents that those browser-reported rows are not independently verified against a complete Deriv statement. Those rows are never published. A broker-reconciliation writer must populate the trusted source before any post can be made. The publisher also starts its history window at first initialization, so it does not backfill old trades.
 
 No account ID, chat ID, member name, email, token, or other personal identifier is included in a channel post. Only explicitly opted-in Demo accounts with an active authenticated Deriv link are eligible. The D1 outbox deduplicates each account/contract pair and retries failed deliveries with backoff. Telegram does not provide an idempotency key for photo sends, so a network timeout after Telegram accepts a photo can still result in a rare duplicate retry.
+
+
+## Manual Demo settlement synchronization
+
+The Render bot supports `/reconcile_demo` after a user has linked and selected a Deriv Options Demo account. It requests the authenticated account's Deriv `profit_table` over the account-scoped Options WebSocket, paginates up to 1,000 closed contracts, validates that every row includes a contract ID, buy price, payout, profit, currency, market, purchase time and settlement time, then upserts the verified rows into D1 with `source='deriv-broker-reconciled'`.
+
+The sync is intentionally user-triggered and Demo-only in this release. It does not place or close trades. If a page is incomplete, a record lacks required broker fields, or pagination exceeds the safety limit, the run fails closed before writing the snapshot. The D1 unique key on (account_id, contract_id) makes repeated syncs idempotent. The channel publisher remains independently disabled; consent alone never turns it on. Verify the exact Deriv response fields against a real Demo account before enabling any scheduled sync or channel publishing.

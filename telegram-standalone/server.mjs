@@ -2,6 +2,7 @@ import http from "node:http";
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { runClassicBotSession } from "./classic-bot-runner.mjs";
 import "./results-channel.mjs";
+import { reconcileDemoSettlements } from "./deriv-settlement-reconciler.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
@@ -1134,6 +1135,39 @@ async function interruptClassicSessionsOnStartup() {
   }
 }
 
+async function reconcileDemoSettlementsForChat(chatId) {
+  const linked = await d1(
+    "SELECT account_id,account_type,currency,token_ciphertext,token_iv,expires_at FROM telegram_deriv_links WHERE chat_id = ?",
+    [String(chatId)]
+  );
+  const account = linked.results?.[0];
+  if (!account || Date.parse(account.expires_at) <= Date.now()) {
+    await reply(chatId, "Your Deriv authorization is missing or expired. Send /account to reconnect. No trades will be placed.");
+    return;
+  }
+  if (account.account_type !== "demo") {
+    await reply(chatId, "Settlement synchronization is DEMO-only. Select your Demo Options account with /account. No Real-account history was read.");
+    return;
+  }
+  let result;
+  try {
+    const accessToken = decrypt(account.token_ciphertext, account.token_iv);
+    result = await reconcileDemoSettlements({
+      accountId: account.account_id, accountType: account.account_type, currency: account.currency,
+      accessToken, d1, openDerivSocket, waitForDerivMessage
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Deriv settlement sync failed.";
+    await reply(chatId, "⚠️ DEMO SETTLEMENT SYNC NOT COMPLETED\n" + message +
+      "\nNo trade was placed. If a D1 write was interrupted, rerun safely; contract-key upserts prevent duplicate ledger rows. Channel publishing remains disabled. Retry /reconcile_demo after checking the Deriv connection.");
+    return;
+  }
+  await reply(chatId,
+    "✅ DEMO BROKER SETTLEMENT SYNC COMPLETE\n━━━━━━━━━━━━━━━━\nClosed contracts verified from Deriv: " + result.received +
+    "\nLedger records inserted/updated: " + result.written +
+    "\nSource: authenticated Deriv profit table\nAccount mode: DEMO\n\nNo trades were placed. Telegram channel publishing remains separately disabled until reconciliation tests and publisher checks pass.");
+}
+
 async function handleUpdate(update) {
   const chat = update.message?.chat || update.callback_query?.message?.chat;
   const chatId = chat?.id;
@@ -1270,8 +1304,9 @@ async function handleUpdate(update) {
   } else if (command === "/start" || command === "/bots") {
     await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
-    await reply(chatId, "Use /start or /bots to choose a bot, /panel to configure the selected bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Use /results_on to consent to Demo results sharing, /results_status to check it, or /results_off to revoke consent. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
-  } else if (command === "/results_on") await enableResultsPublishing(chatId);
+    await reply(chatId, "Use /start or /bots to choose a bot, /panel to configure the selected bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Use /reconcile_demo to manually sync authenticated Demo settlement history into the verified ledger (read-only toward Deriv); use /results_on to consent to Demo results sharing, /results_status to check it, or /results_off to revoke consent. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
+  } else if (command === "/reconcile_demo") await reconcileDemoSettlementsForChat(chatId);
+  else if (command === "/results_on") await enableResultsPublishing(chatId);
   else if (command === "/results_off") await disableResultsPublishing(chatId);
   else if (command === "/results_status") await resultsPublishingStatus(chatId);
   else if (command === "/account") await accountStatus(chatId);
