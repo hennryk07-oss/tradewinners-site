@@ -133,3 +133,23 @@ def test_preflight_d1_risk_context_rejects_unbounded_counts():
             duration_unit="m",
             d1_trades_today=100001,
         )
+
+
+def test_real_execution_is_blocked_even_when_real_account_is_requested(monkeypatch):
+    from tradewinners_engine.deriv import assert_demo_execution_mode, DerivConnectionError
+    monkeypatch.setenv("TRADING_EXECUTION_MODE", "demo")
+    with pytest.raises(DerivConnectionError, match="Real-account execution is disabled"):
+        assert_demo_execution_mode("real")
+
+
+def test_demo_execution_mode_is_required(monkeypatch):
+    from tradewinners_engine.deriv import assert_demo_execution_mode, DerivConnectionError
+    monkeypatch.setenv("TRADING_EXECUTION_MODE", "disabled")
+    with pytest.raises(DerivConnectionError, match="configured for Demo only"):
+        assert_demo_execution_mode("demo")
+
+
+def test_demo_execution_mode_allows_only_demo(monkeypatch):
+    from tradewinners_engine.deriv import assert_demo_execution_mode
+    monkeypatch.setenv("TRADING_EXECUTION_MODE", "demo")
+    assert_demo_execution_mode("demo")
