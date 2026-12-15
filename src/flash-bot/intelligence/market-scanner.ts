@@ -1,6 +1,6 @@
 import type { TickSample } from '../engine';
 import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
-// Live entry eligibility is the configured contract barrier plus a fresh tick.
+// Live entry eligibility requires the fixed contract, conditioned evidence and a fresh trigger tick.
 import { analyzeRegime, evaluateDurationOutOfSample, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
@@ -112,7 +112,7 @@ export class VolatilityMarketScanner {
   constructor(
     registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
     barrier = 3,
-    private readonly requiredDuration: 3 = 3,
+    private readonly requiredDuration: 1 | 2 | 3 = 3,
   ) {
     if (!Number.isInteger(barrier) || barrier < 0 || barrier > 9) throw new Error('Digit Over barrier must be an integer from 0 to 9.');
     this.registry = normalizeMarketRegistry(registry);
@@ -460,7 +460,7 @@ export class VolatilityMarketScanner {
       this.contractsRequests.delete(Number(data.req_id));
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
-      // Smart Trader three-tick mode requires the fixed DIGITOVER contract family.
+      // Smart Trader requires the fixed three-tick DIGITOVER contract family.
       // Exact barriers and quote terms are still checked on the live proposal echo.
       const available = availableContracts(data);
       const supports = (contractType: 'DIGITOVER' | 'DIGITUNDER') => available.some(item => {
