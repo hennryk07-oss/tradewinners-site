@@ -75,6 +75,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
   let activeContractId = "";
   let stopped = false;
   let liveBalance = null;
+  let socketFailed = false;
   let reqId = 84000;
   let phase = "scanning";
   let pnl = 0;
@@ -98,6 +99,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
 
   let activeSignalWaiter = null;
   const waitForSignal = preferredMarket => new Promise(resolve => {
+    if (socketFailed) { resolve({ error: true }); return; }
     let done = false;
     const finish = value => {
       if (done) return;
@@ -143,6 +145,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     waiter.finish(decision);
   };
   const onSocketFailure = () => {
+    socketFailed = true;
     if (activeSignalWaiter) activeSignalWaiter.finish({ error: true });
   };
 
