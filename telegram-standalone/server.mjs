@@ -1042,6 +1042,9 @@ async function handleUpdate(update) {
   if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return;
   const incomingText = (update.message?.text || "").trim();
   const incomingCommand = incomingText.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+  if (incomingCommand === "/startclassic") { try { await startClassicBot(chatId); } catch { await reply(chatId, "Could not start Classic Bot safely. No purchase was sent."); } return; }
+  if (incomingCommand === "/stopclassic") { try { await stopClassicBot(chatId); } catch { await reply(chatId, "Could not request Classic Bot stop. Check /classicstatus."); } return; }
+  if (incomingCommand === "/classicstatus") { try { await classicBotStatus(chatId); } catch { await reply(chatId, "Could not read Classic Bot session status."); } return; }
   if (incomingCommand === "/starttrading") { try { await startContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not start Smart Trader safely. No purchase was sent."); } return; }
   if (incomingCommand === "/stoptrading") { try { await stopContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not request stop. Check /tradingstatus; no new session was started."); } return; }
   if (incomingCommand === "/tradingstatus") { try { await continuousTradingStatus(chatId); } catch { await reply(chatId, "Could not read the trading session status."); } return; }
@@ -1104,20 +1107,24 @@ async function handleUpdate(update) {
     }
     if (data === "panel:run") {
       const selected = await readPrefs(chatId);
-      if (selected.strategyId !== "smart-trader") {
+      if (selected.strategyId !== "smart-trader" && selected.strategyId !== "classic-bot") {
         await reply(chatId, "This bot does not have an approved Telegram execution adapter yet. No BUY request was sent.");
         return;
       }
       await refreshTradingPanel(chatId, "Starting a new DEMO session…");
       try {
-        await startContinuousSmartTrader(chatId);
+        if (selected.strategyId === "classic-bot") await startClassicBot(chatId);
+        else await startContinuousSmartTrader(chatId);
         await refreshTradingPanel(chatId);
       } catch { await reply(chatId, "Could not start safely. No purchase was sent."); }
       return;
     }
     if (data === "panel:stop") {
-      try { await stopContinuousSmartTrader(chatId); }
-      catch { await reply(chatId, "Could not request stop. Check session status."); }
+      try {
+        const selected = await readPrefs(chatId);
+        if (selected.strategyId === "classic-bot") await stopClassicBot(chatId);
+        else await stopContinuousSmartTrader(chatId);
+      } catch { await reply(chatId, "Could not request stop. Check session status."); }
       await refreshTradingPanel(chatId, "Stop requested. Any open contract will settle first.");
       return;
     }
@@ -1144,7 +1151,7 @@ async function handleUpdate(update) {
         [String(chatId), row.account_id, row.account_type, row.currency, row.balance, row.token_ciphertext, row.token_iv, row.expires_at]);
       await reply(chatId, `Selected Deriv account: ${row.account_id} (${String(row.account_type).toUpperCase()}, ${row.currency}).\n\nThis selection does not start a bot or place trades.`);
     } else if (data === "settings") await settings(chatId);
-    else if (data === "help") await reply(chatId, "Commands: /start, /bots, /panel, /account, /settings, /selected, /stake, /market, /starttrading, /stoptrading, /tradingstatus. /starttrading explicitly starts Smart Trader DEMO execution; /stoptrading requests a safe stop. Other preference commands do not place trades.");
+    else if (data === "help") await reply(chatId, "Commands: /start, /bots, /panel, /account, /settings, /selected, /stake, /market, /startclassic, /stopclassic, /classicstatus, /starttrading, /stoptrading, /tradingstatus. Classic Bot commands start and stop its DEMO-only runner; Smart Trader commands control Smart Trader DEMO execution.");
     return;
   }
   const text = (update.message?.text || "").trim();
@@ -1167,7 +1174,7 @@ async function handleUpdate(update) {
   } else if (command === "/start" || command === "/bots") {
     await replyStyled(chatId, "<b>💎 WELCOME TO SEVEN 7</b>\n<i>Official Trading Assistant</i>\n━━━━━━━━━━━━━━━━\n🤖 Choose your preferred bot below.\n🔐 Connect your Deriv account securely.\n\n<i>Bot selection does not start a trade.</i>\n✨ seven7platform.site", keyboard);
   } else if (command === "/help") {
-    await reply(chatId, "Use /start or /bots to choose a bot, /panel to configure the selected bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
+    await reply(chatId, "Use /start or /bots to choose a bot, /panel to configure the selected bot, /account to securely link Deriv, /settings to view preferences, /stake 1.00 and /market R_100 to set trade preferences. Classic Bot DEMO runner: /startclassic, /stopclassic, /classicstatus. Smart Trader DEMO live-data and quote validation: /marketcheck (no purchase). One-time explicitly confirmed DEMO execution test: /demotrade. Continuous Smart Trader DEMO: /starttrading, /stoptrading, /tradingstatus. For Spin Bot use /prediction EVEN|ODD|OVER|UNDER|RISE|FALL and /digit 5. Preference commands only save settings; /starttrading is the explicit command that starts Smart Trader DEMO execution.");
   } else if (command === "/account") await accountStatus(chatId);
   else if (command === "/settings") await settings(chatId);
   else if (command === "/selected") {
@@ -1255,6 +1262,7 @@ server.listen(PORT, "0.0.0.0", async () => {
       });
       console.log("Telegram webhook registered on standalone service");
       await interruptContinuousSessionsOnStartup();
+      await interruptClassicSessionsOnStartup();
     } catch {
       console.error("Telegram webhook registration failed; check service environment configuration");
     }
