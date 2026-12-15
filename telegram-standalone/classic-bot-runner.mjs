@@ -74,6 +74,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
   let contractOpen = false;
   let activeContractId = "";
   let stopped = false;
+  let liveBalance = null;
   let reqId = 84000;
   let phase = "scanning";
   let pnl = 0;
@@ -100,7 +101,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     return state.sessionId === sessionId && ACTIVE.includes(state.status) && !state.stopRequested;
   };
 
-  const waitForSignal = () => new Promise((resolve, reject) => {
+  const waitForSignal = preferredMarket => new Promise((resolve, reject) => {
     let done = false;
     const finish = value => {
       if (done) return;
@@ -122,7 +123,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       if (!message || message.msg_type !== "tick" || !message.tick) return;
       const tick = message.tick;
       const symbol = String(tick.symbol || "");
-      if (!supportedMarkets.includes(symbol)) return;
+      if (!supportedMarkets.includes(symbol) || symbol !== preferredMarket) return;
       const epoch = Number(tick.epoch);
       if (!Number.isSafeInteger(epoch) || Math.abs(Date.now() / 1000 - epoch) > 5) return;
       const processed = scanner.processTick(symbol, Number(tick.quote), tick.pip_size, epoch);
@@ -185,6 +186,9 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
     if (state.sessionId !== sessionId || state.status !== "running" || state.stopRequested) throw new Error("Classic Bot session was stopped before connecting.");
 
     ws = await openDerivSocket(accessToken, account.account_id);
+    const balanceMessage = await request({ balance: 1 }, message => message.msg_type === "balance", 12000, "live Deriv balance");
+    liveBalance = Number(balanceMessage.balance?.balance);
+    if (!Number.isFinite(liveBalance) || liveBalance < 0) throw new Error("Deriv did not return a valid live USD balance. No purchase was sent.");
     await reply(chatId, "🟢 CLASSIC BOT · DEMO SESSION STARTED\n━━━━━━━━━━━━━━━━\nAccount: " + account.account_id + " (DEMO, USD)" +
       "\nPreferred market: " + preferredMarket + "\nBase stake: $" + stake.toFixed(2) +
       "\nEntry: rotating digits 1 → 4 → 7 · Digit Over 2 · 2 ticks" +
@@ -241,7 +245,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         await finishSession("completed", "Classic Bot risk protection stopped the session.");
         return;
       }
-      const signal = await waitForSignal();
+      const signal = await waitForSignal(preferredMarket);
       if (!signal) {
         await finishSession("stopped", "Stop requested while waiting for the next fresh entry signal.");
         return;
@@ -257,7 +261,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         return;
       }
       const tradeStake = Number((stake * (martingaleEnabled ? Math.pow(1.5, martingaleStep) : 1)).toFixed(2));
-      if (!Number.isFinite(tradeStake) || tradeStake < 0.35 || tradeStake > MAX_STAKE) {
+      if (!Number.isFinite(tradeStake) || tradeStake < 0.35 || tradeStake > MAX_STAKE || tradeStake > liveBalance) {
         await finishSession("completed", "The next stake exceeds the $30.00 DEMO safety cap.");
         return;
       }
@@ -279,7 +283,7 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
       const valid = validateClassicBotProposal({
         signal, proposal, echo: proposalMessage.echo_req || {},
         latestTick: latestAtProposal || {}, responseAgeMs: age,
-        maxStake: tradeStake, balance: account.balance == null ? null : Number(account.balance),
+        maxStake: tradeStake, balance: liveBalance,
       }) && Date.now() - signal.createdAtMs <= 1800;
       if (!valid || phase !== "proposal") {
         phase = "scanning";
@@ -364,6 +368,10 @@ export async function runClassicBotSession({ chatId, sessionId, deps }) {
         "\nTrade P/L: " + (profit >= 0 ? "+" : "") + profit.toFixed(2) +
         " USD\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) +
         " USD\nSettled trades: " + trades + "/" + MAX_TRADES);
+      const balanceRefresh = await request({ balance: 1 }, message => message.msg_type === "balance", 12000, "updated Deriv balance");
+      const refreshedBalance = Number(balanceRefresh.balance?.balance);
+      if (!Number.isFinite(refreshedBalance) || refreshedBalance < 0) throw new Error("Could not reconcile the updated Deriv balance after settlement.");
+      liveBalance = refreshedBalance;
       await refreshPanel(chatId);
 
       if (pnl >= targetProfit) {
