@@ -69,7 +69,6 @@ export class OddMasterBackgroundWorker {
       const isWebSocket = request.headers.get('Upgrade')?.toLowerCase() === 'websocket';
       if (isWebSocket) {
         snapshot = snapshot || { symbol, status: 'connecting', ticks: [], updated_at: new Date().toISOString(), reconnect_attempts: 0, sequence: 0 };
-        this.state.acceptWebSocket(new WebSocketPair()[1], []);
         const pair = new WebSocketPair();
         const client = pair[0];
         const server = pair[1];
