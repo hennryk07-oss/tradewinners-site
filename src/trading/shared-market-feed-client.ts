@@ -114,7 +114,6 @@ export class SharedMarketFeedClient {
         state.socket = socket;
         socket.onopen = () => {
             if (this.streams.get(symbol) !== state || state.socket !== socket) return;
-            state.reconnectAttempts = 0;
             state.status = 'connecting';
             this.notify(state, { type: 'status', symbol, status: 'connecting' });
         };
@@ -144,6 +143,7 @@ export class SharedMarketFeedClient {
             const sequence = ticks[ticks.length - 1]?.sequence ?? 0;
             const status = this.parseStatus(message.status);
             state.snapshot = { ticks, status, sequence };
+            state.reconnectAttempts = 0;
             state.status = status;
             this.notify(state, { type: 'history', symbol, ticks: ticks.map(tick => ({ ...tick })), status });
             this.notify(state, { type: 'status', symbol, status });
@@ -156,6 +156,7 @@ export class SharedMarketFeedClient {
             if (previous && (tick.sequence <= previous.sequence || tick.epoch < previous.epoch)) return;
             const ticks = [...(state.snapshot?.ticks ?? []), tick].slice(-MAX_HISTORY);
             state.snapshot = { ticks, status: 'live', sequence: tick.sequence };
+            state.reconnectAttempts = 0;
             state.status = 'live';
             this.notify(state, { type: 'tick', symbol, tick: { ...tick }, status: 'live' });
             return;
