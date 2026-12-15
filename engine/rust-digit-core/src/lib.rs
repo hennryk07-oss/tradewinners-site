@@ -172,6 +172,24 @@ mod tests {
     }
 
     #[test]
+    fn digit_extraction_matches_shared_cross_language_fixtures() {
+        for line in include_str!("../fixtures/digit-parity.csv").lines() {
+            let mut fields = line.split(',');
+            let quote: f64 = fields.next().unwrap().parse().unwrap();
+            let precision: u32 = fields.next().unwrap().parse().unwrap();
+            let expected: u8 = fields.next().unwrap().parse().unwrap();
+            assert_eq!(extract_final_digit(quote, precision).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_digit_extraction_inputs() {
+        assert!(extract_final_digit(f64::NAN, 2).is_err());
+        assert!(extract_final_digit(1.0, 11).is_err());
+        assert!(extract_final_digit(0.0, 2).is_err());
+    }
+
+    #[test]
     fn rejects_invalid_duplicate_and_out_of_order_ticks() {
         let mut engine = DigitEngine::new(4).unwrap();
         assert_eq!(engine.ingest(tick(0, 1.2, 2)), IngestResult::Invalid);
