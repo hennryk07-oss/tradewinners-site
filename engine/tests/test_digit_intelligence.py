@@ -1,6 +1,6 @@
 from tradewinners_engine.intelligence.digit_statistics import analyze_digit_sequence, wilson_interval
 from tradewinners_engine.intelligence.market_regime import analyze_market_regime
-from tradewinners_engine.intelligence.online_learning import RiverOnlineShadowModel
+from tradewinners_engine.intelligence.online_learning import RiverOnlineShadowModel\nfrom tradewinners_engine.intelligence.backtesting import walk_forward_over_barrier
 
 
 def test_all_ten_digits_are_counted_and_frequencies_sum_to_one():
@@ -46,7 +46,7 @@ def test_regime_engine_is_explicitly_non_executable_when_data_is_short():
     assert result["change_points"]["available"] is False
 
 
-def test_river_engine_never_returns_trade_authority():
+def test_walk_forward_backtest_uses_chronological_holdout_and_never_authorizes():\n    result = walk_forward_over_barrier(list(range(10)) * 30, barrier=4, splits=5)\n    assert result[\"aggregate_test\"][\"observations\"] > 0\n    assert result[\"aggregate_test\"][\"wins\"] == result[\"aggregate_test\"][\"observations\"] // 2\n    assert result[\"execution_authority\"] == \"none\"\n\n\ndef test_river_engine_never_returns_trade_authority():
     model = RiverOnlineShadowModel()
     snapshot = model.observe({"last_digit": 2.0, "frequency_2": 0.3}, True)
     assert snapshot["trade_authorized"] is False
