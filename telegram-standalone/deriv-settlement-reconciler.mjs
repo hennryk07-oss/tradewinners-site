@@ -19,7 +19,7 @@ function finiteMoney(value) {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
-function normalizeClosedContract(row, accountCurrency) {
+export function normalizeClosedContract(row, accountCurrency) {
   if (!row || typeof row !== "object") return null;
   const contractId = String(row.contract_id ?? "");
   const stake = finiteMoney(row.buy_price);
