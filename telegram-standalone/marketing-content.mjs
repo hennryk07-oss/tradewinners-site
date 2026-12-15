@@ -4,7 +4,8 @@ const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const CHANNEL_ID = process.env.TELEGRAM_CONTENT_CHANNEL_ID || process.env.TELEGRAM_RESULTS_CHANNEL_ID || "";
 const ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID || "";
 const DATABASE_ID = process.env.CLOUDFLARE_D1_DATABASE_ID || "574a0904-25a1-48ee-bacc-47bca41b2964";
-const API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || "";
+const API_TOKEN = process.env.CLOUDFLARE_API_TOKEN || ""; // D1 access only
+const AI_TOKEN = process.env.CLOUDFLARE_WORKERS_AI_TOKEN || API_TOKEN; // dedicated Workers AI token; legacy fallback
 const D1_URL = ACCOUNT_ID && DATABASE_ID
   ? `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/d1/database/${DATABASE_ID}/query`
   : "";
@@ -22,10 +23,10 @@ const WHATSAPP_URL = "https://wa.me/254743529614";
 const CHANNEL_URL = "https://t.me/Seven7_OfficialResults";
 
 async function runWorkersAI(model, input) {
-  if (!ACCOUNT_ID || !API_TOKEN) throw new Error("Cloudflare Workers AI is not configured");
+  if (!ACCOUNT_ID || !AI_TOKEN) throw new Error("Cloudflare Workers AI is not configured; set CLOUDFLARE_WORKERS_AI_TOKEN");
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/ai/run/${model}`, {
     method: "POST",
-    headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${AI_TOKEN}`, "content-type": "application/json" },
     body: JSON.stringify(input),
     signal: AbortSignal.timeout(90000)
   });
