@@ -1,5 +1,6 @@
 import http from "node:http";
 import { createHash, createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { runClassicBotSession } from "./classic-bot-runner.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
@@ -83,7 +84,8 @@ function tradingPanelKeyboard(saved, status) {
   const stake = Number(saved.settings.stake ?? 0.35);
   const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
   const active = ["running","stopping","buy_sent","contract_open","buy_outcome_unknown"].includes(status);
-  const supportsRun = saved.strategyId === "smart-trader";
+  const supportsRun = saved.strategyId === "smart-trader" || saved.strategyId === "classic-bot";
+  const runLabel = saved.strategyId === "classic-bot" ? "▶ RUN CLASSIC BOT · DEMO" : "▶ RUN SMART TRADER · DEMO";
   const stakeButtons = [0.35,1,2,5,10,20].map(amount => ({
     text: (stake === amount ? "✓ " : "") + "$" + amount.toFixed(2),
     callback_data: "panel:stake:" + amount
@@ -97,7 +99,7 @@ function tradingPanelKeyboard(saved, status) {
       rows[rows.length - 1].push({ text: (market === item ? "✓ " : "") + item, callback_data: "panel:market:" + item });
       return rows;
     }, []),
-    [{ text: active ? "▶ RUNNING" : supportsRun ? "▶ RUN SMART TRADER · DEMO" : "⏳ EXECUTION NOT ENABLED", callback_data: active ? "panel:refresh" : supportsRun ? "panel:run" : "panel:unsupported" }],
+    [{ text: active ? "▶ RUNNING" : supportsRun ? runLabel : "⏳ EXECUTION NOT ENABLED", callback_data: active ? "panel:refresh" : supportsRun ? "panel:run" : "panel:unsupported" }],
     [{ text: "■ STOP SESSION", callback_data: "panel:stop" }, { text: "↻ REFRESH", callback_data: "panel:refresh" }]
   ] };
 }
@@ -107,17 +109,18 @@ function tradingPanelText(saved, status, pnl = 0, trades = 0, highlight = "") {
   const bot = bots.find(item => item[1] === saved.strategyId);
   const botName = bot?.[0] || "No bot selected";
   const smartTrader = saved.strategyId === "smart-trader";
-  const sessionStatus = smartTrader ? status.toUpperCase() : "CONFIGURATION ONLY";
+  const classicBot = saved.strategyId === "classic-bot";
+  const sessionStatus = smartTrader || classicBot ? status.toUpperCase() : "CONFIGURATION ONLY";
   return "💎 SEVEN 7 · BOT CONTROL PANEL\n━━━━━━━━━━━━━━━━\n" +
     "Bot: " + botName + "\nAccount: linked Deriv account · check /account\nMarket: " + market + "\nStake: $" + stake.toFixed(2) +
     "\nSession: " + sessionStatus +
-    (smartTrader ? "\nTrades: " + trades + "/10\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD" : "\nExecution: not enabled for this bot yet") +
+    ((smartTrader || classicBot) ? "\nTrades: " + trades + "/10\nSession P/L: " + (pnl >= 0 ? "+" : "") + pnl.toFixed(2) + " USD" : "\nExecution: not enabled for this bot yet") +
     (highlight ? "\n\n" + highlight : "") +
-    (smartTrader ? "\n\nChoose stake and market, then press RUN. RUN starts the existing DEMO-only Smart Trader session." : "\n\nYou can configure stake and market here. Trading stays disabled until this bot's own strategy adapter is implemented and tested.");
+    (smartTrader ? "\n\nChoose stake and market, then press RUN. RUN starts the existing DEMO-only Smart Trader session." : classicBot ? "\n\nChoose stake and market, then press RUN. Classic Bot uses its own website-matched DEMO strategy." : "\n\nYou can configure stake and market here. Trading stays disabled until this bot's own strategy adapter is implemented and tested.");
 }
 async function refreshTradingPanel(chatId, highlight = "") {
   const saved = await readPrefs(chatId);
-  const state = await getContinuousState(chatId);
+  const state = saved.strategyId === "classic-bot" ? await getClassicState(chatId) : await getContinuousState(chatId);
   const messageId = Number(saved.settings.panel_message_id);
   if (!Number.isSafeInteger(messageId) || messageId <= 0) return;
   await telegram("editMessageText", {
@@ -134,7 +137,9 @@ async function sendTradingPanel(chatId) {
   }
   const state = saved.strategyId === "smart-trader"
     ? await getContinuousState(chatId)
-    : { status: "idle", pnl: 0, trades: 0 };
+    : saved.strategyId === "classic-bot"
+      ? await getClassicState(chatId)
+      : { status: "idle", pnl: 0, trades: 0 };
   const message = await telegram("sendMessage", {
     chat_id: chatId,
     text: tradingPanelText(saved, state.status, state.pnl, state.trades),
@@ -560,6 +565,7 @@ async function finishSmartTraderDemoTrade(chatId, nonce) {
 // Continuous Smart Trader is a separate, DEMO-only session. It never resumes
 // after a process restart; an interrupted or ambiguous BUY requires manual review.
 const continuousSessions = new Map();
+const classicSessions = new Map();
 const CONTINUOUS_MAX_LOSS = 30;
 const CONTINUOUS_TARGET = 5;
 const CONTINUOUS_MAX_TRADES = 10;
@@ -899,15 +905,180 @@ async function interruptContinuousSessionsOnStartup() {
   }
 }
 
+
+async function getClassicState(chatId) {
+  const saved = await readPrefs(chatId);
+  const s = saved.settings || {};
+  const rawStatus = typeof s.classic_status === "string" ? s.classic_status : "idle";
+  const stopRequested = Number(s.classic_stop_requested) === 1;
+  return {
+    saved,
+    sessionId: typeof s.classic_session_id === "string" ? s.classic_session_id : "",
+    status: stopRequested && rawStatus === "running" ? "stopping" : rawStatus,
+    rawStatus,
+    stopRequested,
+    pnl: Number.isFinite(Number(s.classic_pnl)) ? Number(s.classic_pnl) : 0,
+    trades: Number.isInteger(Number(s.classic_trades)) ? Number(s.classic_trades) : 0,
+    reason: typeof s.classic_reason === "string" ? s.classic_reason : "",
+  };
+}
+
+async function updateClassic(chatId, sessionId, fields, allowedStatuses = null) {
+  if (!sessionId || !fields || typeof fields !== "object" || !Object.keys(fields).length) return false;
+  const statusClause = allowedStatuses?.length
+    ? " AND json_extract(settings_json,'$.classic_status') IN (" + allowedStatuses.map(() => "?").join(",") + ")"
+    : "";
+  const buyGuard = fields.classic_status === "buy_sent"
+    ? " AND COALESCE(json_extract(settings_json,'$.classic_stop_requested'),0) = 0"
+    : "";
+  const result = await d1(
+    "UPDATE telegram_bot_preferences SET settings_json = json_patch(COALESCE(settings_json,'{}'), ?), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'classic-bot' AND json_extract(settings_json,'$.classic_session_id') = ?" + statusClause + buyGuard,
+    [JSON.stringify(fields), String(chatId), sessionId, ...(allowedStatuses || [])]
+  );
+  return Number(result.meta?.changes || 0) === 1;
+}
+
+async function startClassicBotSession(chatId) {
+  const saved = await readPrefs(chatId);
+  if (saved.strategyId !== "classic-bot") {
+    await reply(chatId, "Choose Classic Bot from /bots first. No trade was placed.");
+    return;
+  }
+  const existing = await getClassicState(chatId);
+  if (["running","stopping","buy_sent","contract_open","buy_outcome_unknown"].includes(existing.rawStatus)) {
+    await reply(chatId, existing.rawStatus === "buy_outcome_unknown"
+      ? "⚠️ Classic Bot has an unresolved BUY or contract. Check Deriv DEMO open contracts and history before restarting. No new purchase was sent."
+      : "Classic Bot is already active or finishing its current contract. Use STOP or /tradingstatus. No duplicate session was started.");
+    return;
+  }
+  const stake = Number(saved.settings.stake ?? 0.35);
+  const market = markets.includes(saved.settings.market) ? saved.settings.market : "R_100";
+  if (!Number.isFinite(stake) || stake < 0.35 || stake > 30 || !markets.includes(market)) {
+    await reply(chatId, "Classic Bot settings are invalid. Set a stake from $0.35 to $30.00 and select a supported market. No trade was placed.");
+    return;
+  }
+  const linked = await d1("SELECT account_id,account_type,currency,balance,token_ciphertext,token_iv,expires_at FROM telegram_deriv_links WHERE chat_id = ?", [String(chatId)]);
+  const account = linked.results?.[0];
+  if (!account || Date.parse(account.expires_at) <= Date.now()) {
+    await reply(chatId, "Your Deriv authorization is missing or expired. Send /account to reconnect. No trade was placed.");
+    return;
+  }
+  if (account.account_type !== "demo" || account.currency !== "USD") {
+    await reply(chatId, "Classic Bot Telegram RUN is currently DEMO USD only. Select your USD DEMO account in /account. No trade was placed.");
+    return;
+  }
+  const accessToken = decrypt(account.token_ciphertext, account.token_iv);
+  if (accessToken.length < 8 || accessToken.length > 4096 || /\\s/.test(accessToken)) {
+    await reply(chatId, "Saved Deriv authorization is invalid. Reconnect with /account. No trade was placed.");
+    return;
+  }
+  const sessionId = randomBytes(18).toString("base64url");
+  const settingsValue = {
+    ...saved.settings,
+    classic_session_id: sessionId,
+    classic_status: "running",
+    classic_stop_requested: 0,
+    classic_started_at: new Date().toISOString(),
+    classic_pnl: 0,
+    classic_trades: 0,
+    classic_reason: "",
+    classic_contract_id: "",
+  };
+  const started = await d1(
+    "UPDATE telegram_bot_preferences SET settings_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'classic-bot' AND COALESCE(json_extract(settings_json,'$.classic_status'),'idle') NOT IN ('running','stopping','buy_sent','contract_open','buy_outcome_unknown')",
+    [JSON.stringify(settingsValue), String(chatId)]
+  );
+  if (Number(started.meta?.changes || 0) !== 1) {
+    await reply(chatId, "Classic Bot is already active or requires manual review. No new session was started.");
+    return;
+  }
+  classicSessions.set(String(chatId), sessionId);
+  await refreshTradingPanel(chatId, "Classic Bot DEMO session starting…");
+  void runClassicBotSession({
+    chatId,
+    sessionId,
+    stake,
+    selectedMarket: market,
+    account,
+    accessToken,
+    openDerivSocket,
+    d1,
+    reply: async (targetChatId, message) => {
+      try { await reply(targetChatId, message); } finally { await refreshTradingPanel(targetChatId).catch(() => {}); }
+    },
+    loadState: async () => {
+      const result = await d1("SELECT settings_json FROM telegram_bot_preferences WHERE chat_id = ? AND strategy_id = 'classic-bot'", [String(chatId)]);
+      try { return JSON.parse(result.results?.[0]?.settings_json || "{}"); } catch { return null; }
+    },
+    updateState: (fields, allowedStatuses) => updateClassic(chatId, sessionId, fields, allowedStatuses),
+  }).catch(error => {
+    const detail = error instanceof Error ? error.message : "Classic Bot runner failed.";
+    return reply(chatId, "⚠️ Classic Bot runner stopped safely. " + detail);
+  }).finally(async () => {
+    if (classicSessions.get(String(chatId)) === sessionId) classicSessions.delete(String(chatId));
+    await refreshTradingPanel(chatId).catch(() => {});
+  });
+}
+
+async function stopClassicBotSession(chatId) {
+  const state = await getClassicState(chatId);
+  if (!state.sessionId || !["running","stopping","buy_sent","contract_open"].includes(state.rawStatus)) {
+    await reply(chatId, state.rawStatus === "buy_outcome_unknown"
+      ? "⚠️ Classic Bot BUY outcome is unknown. Check the Deriv DEMO account's open contracts and history before restarting."
+      : "No active Classic Bot session was found.");
+    return;
+  }
+  await d1(
+    "UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.classic_stop_requested', 1, '$.classic_reason', 'Stop requested by user.'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'classic-bot' AND json_extract(settings_json,'$.classic_session_id') = ?",
+    [String(chatId), state.sessionId]
+  );
+  await reply(chatId, "🛑 Classic Bot STOP requested. No new purchase will be started. If a contract is already open, it will be tracked to settlement first.");
+  await refreshTradingPanel(chatId);
+}
+
+async function classicTradingStatus(chatId) {
+  const state = await getClassicState(chatId);
+  await reply(chatId,
+    "🎯 CLASSIC BOT · SESSION STATUS\n━━━━━━━━━━━━━━━━\nStatus: " + state.status.toUpperCase() +
+    "\nSettled trades: " + state.trades + "/10" +
+    "\nSession P/L: " + (state.pnl >= 0 ? "+" : "") + state.pnl.toFixed(2) + " USD" +
+    (state.reason ? "\nReason: " + state.reason : "") +
+    (state.rawStatus === "buy_outcome_unknown" ? "\n\n⚠️ Check Deriv DEMO account history before restarting." : ""));
+}
+
+async function interruptClassicSessionsOnStartup() {
+  try {
+    const active = await d1(
+      "SELECT chat_id,settings_json FROM telegram_bot_preferences WHERE strategy_id = 'classic-bot' AND json_extract(settings_json,'$.classic_status') IN ('running','stopping','buy_sent','contract_open')"
+    );
+    for (const row of active.results || []) {
+      let settings = {};
+      try { settings = JSON.parse(row.settings_json || "{}"); } catch {}
+      const prior = settings.classic_status;
+      const ambiguous = prior === "buy_sent" || prior === "contract_open";
+      settings.classic_status = ambiguous ? "buy_outcome_unknown" : "interrupted";
+      settings.classic_stop_requested = 1;
+      settings.classic_reason = "Render restarted. Classic Bot sessions never resume automatically.";
+      await d1("UPDATE telegram_bot_preferences SET settings_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ? AND strategy_id = 'classic-bot'",
+        [JSON.stringify(settings), String(row.chat_id)]);
+      await reply(row.chat_id, ambiguous
+        ? "⚠️ CLASSIC BOT SESSION INTERRUPTED\nRender restarted during a purchase or open contract. No automatic restart is allowed. Check your Deriv DEMO open contracts and history before using RUN again."
+        : "ℹ️ CLASSIC BOT SESSION STOPPED\nRender restarted, so the session was not resumed. Press RUN when ready.");
+    }
+  } catch (error) {
+    console.error("Classic Bot startup reconciliation failed", error instanceof Error ? error.message : "unknown error");
+  }
+}
+
 async function handleUpdate(update) {
   const chat = update.message?.chat || update.callback_query?.message?.chat;
   const chatId = chat?.id;
   if (!Number.isSafeInteger(chatId) || chat?.type !== "private") return;
   const incomingText = (update.message?.text || "").trim();
   const incomingCommand = incomingText.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
-  if (incomingCommand === "/starttrading") { try { await startContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not start Smart Trader safely. No purchase was sent."); } return; }
-  if (incomingCommand === "/stoptrading") { try { await stopContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not request stop. Check /tradingstatus; no new session was started."); } return; }
-  if (incomingCommand === "/tradingstatus") { try { await continuousTradingStatus(chatId); } catch { await reply(chatId, "Could not read the trading session status."); } return; }
+  if (incomingCommand === "/starttrading") { try { const selected = await readPrefs(chatId); if (selected.strategyId === "classic-bot") await startClassicBotSession(chatId); else await startContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not start the selected bot safely. No purchase was sent."); } return; }
+  if (incomingCommand === "/stoptrading") { try { const selected = await readPrefs(chatId); if (selected.strategyId === "classic-bot") await stopClassicBotSession(chatId); else await stopContinuousSmartTrader(chatId); } catch { await reply(chatId, "Could not request stop. Check /tradingstatus; no new session was started."); } return; }
+  if (incomingCommand === "/tradingstatus") { try { const selected = await readPrefs(chatId); if (selected.strategyId === "classic-bot") await classicTradingStatus(chatId); else await continuousTradingStatus(chatId); } catch { await reply(chatId, "Could not read the trading session status."); } return; }
   if (incomingCommand === "/demotrade") {
     try { await requestSmartTraderDemoTrade(chatId); }
     catch { await reply(chatId, "Could not prepare the one-time DEMO confirmation. No BUY request was sent."); }
@@ -967,20 +1138,25 @@ async function handleUpdate(update) {
     }
     if (data === "panel:run") {
       const selected = await readPrefs(chatId);
-      if (selected.strategyId !== "smart-trader") {
+      if (!["smart-trader", "classic-bot"].includes(selected.strategyId)) {
         await reply(chatId, "This bot does not have an approved Telegram execution adapter yet. No BUY request was sent.");
         return;
       }
       await refreshTradingPanel(chatId, "Starting a new DEMO session…");
       try {
-        await startContinuousSmartTrader(chatId);
+        if (selected.strategyId === "classic-bot") await startClassicBotSession(chatId);
+        else await startContinuousSmartTrader(chatId);
         await refreshTradingPanel(chatId);
       } catch { await reply(chatId, "Could not start safely. No purchase was sent."); }
       return;
     }
     if (data === "panel:stop") {
-      try { await stopContinuousSmartTrader(chatId); }
-      catch { await reply(chatId, "Could not request stop. Check session status."); }
+      try {
+        const selected = await readPrefs(chatId);
+        if (selected.strategyId === "classic-bot") await stopClassicBotSession(chatId);
+        else if (selected.strategyId === "smart-trader") await stopContinuousSmartTrader(chatId);
+        else await reply(chatId, "This bot does not have an active Telegram execution session.");
+      } catch { await reply(chatId, "Could not request stop. Check session status."); }
       await refreshTradingPanel(chatId, "Stop requested. Any open contract will settle first.");
       return;
     }
@@ -1036,8 +1212,8 @@ async function handleUpdate(update) {
   else if (command === "/selected") {
     const saved = await readPrefs(chatId);
     const bot = bots.find(item => item[1] === saved.strategyId);
-    const session = await getContinuousState(chatId);
-    await reply(chatId, bot ? `Saved strategy: ${bot[0]}\nUpdated: ${saved.row.updated_at}\nContinuous session: ${session.status.toUpperCase()}\nSession P/L: ${(session.pnl >= 0 ? "+" : "") + session.pnl.toFixed(2)} USD\nUse /tradingstatus for details.` : "No strategy selected yet. Use /bots to choose one.");
+    const session = saved.strategyId === "classic-bot" ? await getClassicState(chatId) : await getContinuousState(chatId);
+    await reply(chatId, bot ? `Saved strategy: ${bot[0]}\nUpdated: ${saved.row.updated_at}\nSession: ${session.status.toUpperCase()}\nSession P/L: ${(session.pnl >= 0 ? "+" : "") + session.pnl.toFixed(2)} USD\nUse /tradingstatus for details.` : "No strategy selected yet. Use /bots to choose one.");
   } else if (command === "/stake") {
     const amountText = text.split(/\s+/)[1] || "";
     const amount = Number(amountText);
@@ -1118,6 +1294,7 @@ server.listen(PORT, "0.0.0.0", async () => {
       });
       console.log("Telegram webhook registered on standalone service");
       await interruptContinuousSessionsOnStartup();
+      await interruptClassicSessionsOnStartup();
     } catch {
       console.error("Telegram webhook registration failed; check service environment configuration");
     }
