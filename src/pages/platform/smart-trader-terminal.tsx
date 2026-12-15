@@ -755,6 +755,24 @@ const SmartTrader = () => {
                 const validation = validateSmartTraderProposal(proposal, current);
                 const latestLiveSample = samples.current[samples.current.length - 1];
                 if (!speedBotMode) {
+                    const evidence = volatilityScanner.current.getEvidence(current.symbol)?.[3];
+                    const askPrice = Number(proposal.ask_price);
+                    const payout = Number(proposal.payout);
+                    const breakEvenProbability = askPrice > 0 && payout > 0 ? askPrice / payout : Infinity;
+                    // Require the untouched test-set lower confidence bound to beat
+                    // the actual proposal break-even probability by a 3-point margin.
+                    if (!evidence?.validated || !Number.isFinite(breakEvenProbability) ||
+                        evidence.lowerBound <= breakEvenProbability + 0.03) {
+                        if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
+                        proposalSubscriptionId.current = null;
+                        sniperReady.current = false;
+                        sniperTiming.current.clear();
+                        setSignal('No purchase: three-tick digit-2 test evidence does not clear this proposal payout break-even margin.');
+                        setSniperStatus('Payout edge not validated · standing aside');
+                        return;
+                    }
+                }
+                if (!speedBotMode) {
                     const timingDecision = sniperTiming.current.validateProposal({
                         symbol: current.symbol,
                         latestDigit: latestLiveSample?.digit ?? null,
