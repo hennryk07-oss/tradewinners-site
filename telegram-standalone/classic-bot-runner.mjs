@@ -108,7 +108,7 @@ export async function runClassicBotSession({
   const rotation = new ClassicBotEntryRotation();
   const scanner = new ClassicBotMarketScanner(CLASSIC_MARKETS);
   const lastExecutedEpoch = new Map();
-  const notify = async message => { try { await notify( message); } catch {} };
+  const notify = async message => { try { await reply(chatId, message); } catch {} };
   let balance = account.balance === null || account.balance === undefined || account.balance === "" ? null : Number(account.balance);
   if (balance !== null && !Number.isFinite(balance)) balance = null;
 
