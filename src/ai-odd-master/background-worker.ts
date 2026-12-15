@@ -152,12 +152,14 @@ export class OddMasterBackgroundWorker {
     if (publicTicks) {
       if (this.publicTickSocket?.readyState === WebSocket.OPEN) { await this.storage.setAlarm(Date.now() + HEARTBEAT_MS); return; }
       if (publicTicks.reconnect_attempts >= MAX_PUBLIC_RECONNECT_ATTEMPTS) {
+        if (this.publicTickSocket) { try { this.publicTickSocket.close(1011, 'Reconnect budget exhausted'); } catch { /* Ignore a closed socket. */ } this.publicTickSocket = null; }
         publicTicks.status = 'error'; publicTicks.error = 'Public Deriv tick feed stopped after bounded reconnect attempts.'; publicTicks.updated_at = new Date().toISOString();
         await this.storage.put('sarah-public-ticks', publicTicks);
         this.broadcastPublicTicks(publicTicks.symbol, { type: 'status', symbol: publicTicks.symbol, status: 'error', reason: publicTicks.error });
         return;
       }
       publicTicks.status = 'reconnecting'; publicTicks.reconnect_attempts++; publicTicks.updated_at = new Date().toISOString();
+      if (this.publicTickSocket) { try { this.publicTickSocket.close(1011, 'Reconnect attempt timed out'); } catch { /* Ignore a closed socket. */ } this.publicTickSocket = null; }
       await this.storage.put('sarah-public-ticks', publicTicks); await this.connectPublicTicks(publicTicks); return;
     }
     const current = await this.readState();
@@ -178,6 +180,7 @@ export class OddMasterBackgroundWorker {
     try {
       const socket = new WebSocket('wss://ws.derivws.com/websockets/v3?app_id=351cxvdGd2hNjSeFppaO4');
       this.publicTickSocket = socket;
+      void this.storage.setAlarm(Date.now() + 10_000);
       socket.addEventListener('open', () => {
         if (this.publicTickSocket !== socket) return;
         snapshot.status = 'live'; snapshot.error = undefined; snapshot.reconnect_attempts = 0; snapshot.updated_at = new Date().toISOString();
