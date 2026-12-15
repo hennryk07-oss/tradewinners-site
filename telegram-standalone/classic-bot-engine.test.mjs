@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CLASSIC_MARKETS,
   CLASSIC_BASE_CONTRACT,
   CLASSIC_ENTRY_DIGITS,
   ClassicBotEntryRotation,
