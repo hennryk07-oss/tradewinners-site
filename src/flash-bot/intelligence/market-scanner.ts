@@ -391,7 +391,7 @@ export class VolatilityMarketScanner {
       best.emittedTickKey = best.lastLiveTickKey;
       opportunity = {
         symbol: best.definition.symbol,
-        digit: 2,
+        digit: best.lastDigit as 3 | 4 | 5 | 6 | 7 | 8 | 9,
         quote: Number(best.latestQuote),
         epoch: best.latestEpoch,
         score: best.score,
