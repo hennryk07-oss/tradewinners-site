@@ -2,7 +2,7 @@
 
 ## Scope and protected boundary
 
-This rebuild targets the seven digit bots: Smart Trader, Diamond, Hybrid AI, Flash AI, Classic, Spin, Speed and AI Bot as currently registered in the platform's bot inventory. Sarah AI Raise/Fall is a protected, separate system: do not edit its dashboard, strategy, engine, sessions, account flow or execution path.
+This rebuild targets every non-Sarah digit bot. The current repository's bot inventory names Smart Trader, Diamond, Hybrid AI, Flash AI, Classic Bot, Spin Bot, Speed Bot and AI Bot (eight names); the migration audit must reconcile the requested bot count against the actual product registry before assigning work. Sarah AI Raise/Fall is a protected, separate system: do not edit its dashboard, strategy, engine, sessions, account flow or execution path.
 
 The dashboard remains a presentation layer. All intelligence, pattern analysis, strategy decisions, Python services, risk checks and execution orchestration run in background/system modules.
 
