@@ -2,7 +2,7 @@ import type { TickSample } from '../engine';
 import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
 import { type SharedMarketFeedClient, type SharedMarketFeedEvent } from '@/trading/shared-market-feed-client';
 // Live entry eligibility requires validated evidence and a fresh 3–9 candidate tick.
-import { analyzeRegime, evaluateDurationOutOfSample, scoreMarket, type DurationEvidence, type MarketRegime } from './analytics';
+import { analyzeRegime, evaluateDurationOutOfSample, type DurationEvidence, type MarketRegime } from './analytics';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
@@ -394,7 +394,9 @@ export class VolatilityMarketScanner {
           current.regime = regime.regime;
           current.evidence = evidence;
           current.underEvidence = underEvidence;
-          current.score = scoreMarket(regime, Object.values(evidence));
+          // Rank by candidate-conditioned holdout evidence only. Regime/volatility is descriptive telemetry, not an entry veto.
+          const validatedBounds = Object.values(evidence).filter(item => item.validated).map(item => item.lowerBound);
+          current.score = validatedBounds.length ? Math.round(Math.max(...validatedBounds) * 100) : 0;
         }
         this.updateListener?.(this.buildUpdate());
       }
@@ -405,8 +407,9 @@ export class VolatilityMarketScanner {
   }
 
   private buildUpdate(): ScannerUpdate {
-    // Entry candidate is selected dynamically from live digits 3–9; it is not the Over 3 barrier.
-    // The expiry contract barrier remains independently fixed and validated.
+    // All 13 indices are considered independently. A descriptive volatility regime never vetoes a candidate;
+    // candidate-conditioned holdout evidence, fresh ticks and Deriv contract support remain mandatory.
+    // Entry digits 3–9 are distinct from the fixed Over 3 contract barrier.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
@@ -414,7 +417,7 @@ export class VolatilityMarketScanner {
         const selectedCandidate = selectSmartTraderCandidate(item.evidence);
         return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
           item.contractSupported && selectedCandidate !== null &&
-          item.lastDigit === selectedCandidate.digit && item.regime === 'FAVOURABLE' && item.score > 0 &&
+          item.lastDigit === selectedCandidate.digit &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
           now - item.lastLiveTickAt <= 2000 &&
