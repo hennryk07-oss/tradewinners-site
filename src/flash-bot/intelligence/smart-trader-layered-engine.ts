@@ -32,6 +32,57 @@ export type SmartTraderLayeredEvaluation = {
 const DISCLAIMER: SmartTraderLayeredEvaluation['disclaimer'] =
   'Illustrative strategy evaluation — not a live signal. It is educational analysis only, not a prediction, trade instruction, or authorization to place an order.';
 
+function wilsonLowerBound(wins: number, observations: number): number {
+  if (observations <= 0) return 0;
+  const z = 1.96, p = wins / observations, z2 = z * z;
+  const denominator = 1 + z2 / observations;
+  const centre = p + z2 / (2 * observations);
+  const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * observations)) / observations);
+  return Math.max(0, (centre - margin) / denominator);
+}
+
+/**
+ * Select one candidate using training/validation evidence only. The untouched
+ * test partition is consulted only after selection; if that candidate fails
+ * its holdout, the engine stands aside instead of shopping the test set for a
+ * different winner.
+ */
+export function selectSmartTraderCandidate(
+  evidence: Partial<Record<SmartTraderEntryDigit, DurationEvidence>> | null,
+): { digit: SmartTraderEntryDigit; evidence: DurationEvidence } | null {
+  if (!evidence) return null;
+  const ranked = SMART_TRADER_ENTRY_DIGITS
+    .map(digit => ({ digit, evidence: evidence[digit] }))
+    .filter((item): item is { digit: SmartTraderEntryDigit; evidence: DurationEvidence } => {
+      const value = item.evidence;
+      if (!value || value.trainObservations < 60 || value.validationObservations < 20 ||
+          !Number.isFinite(value.validationWinRate) || value.validationWinRate < 0 ||
+          value.validationWinRate > 1) return false;
+      const validationWins = Math.round(value.validationWinRate * value.validationObservations);
+      return wilsonLowerBound(validationWins, value.validationObservations) > 0.5;
+    })
+    .map(item => ({
+      ...item,
+      validationLowerBound: wilsonLowerBound(
+        Math.round(item.evidence.validationWinRate * item.evidence.validationObservations),
+        item.evidence.validationObservations,
+      ),
+    }))
+    .sort((a, b) =>
+      b.validationLowerBound - a.validationLowerBound ||
+      b.evidence.validationWinRate - a.evidence.validationWinRate ||
+      b.evidence.trainWinRate - a.evidence.trainWinRate ||
+      b.evidence.validationObservations - a.evidence.validationObservations ||
+      a.digit - b.digit,
+    );
+  const selected = ranked[0];
+  if (!selected || !selected.evidence.validated ||
+      selected.evidence.testObservations < 20 ||
+      !Number.isFinite(selected.evidence.lowerBound) ||
+      selected.evidence.lowerBound <= 0.5) return null;
+  return { digit: selected.digit, evidence: selected.evidence };
+}
+
 /**
  * Fetch layer adapter: consumes samples supplied by the existing canonical
  * SharedMarketFeedClient/scanner. It deliberately opens no WebSocket of its own.
@@ -130,8 +181,12 @@ export function evaluateSmartTraderLayers(input: {
     return noSetup('A valid fresh Deriv proposal is required before proposal break-even and expected value can be evaluated.');
   }
   const breakEvenProbability = input.stake / input.payout;
+  // Candidate ranking and repetition-pattern agreement use only the first
+  // 80% of the chronological sample. The final 20% is a single untouched
+  // confirmation set for the one candidate selected before it is inspected.
+  const selectionSamples = fetched.samples.slice(0, Math.floor(fetched.samples.length * 0.8));
   const candidates = SMART_TRADER_ENTRY_DIGITS.map(digit => {
-    const repetition = runSmartTraderRepetitionLayer(fetched.samples, digit);
+    const repetition = runSmartTraderRepetitionLayer(selectionSamples, digit);
     const statistical = runSmartTraderStatisticalLayer(fetched.samples, digit);
     const expectedNet = statistical.testWinRate * (input.payout - input.stake) -
       (1 - statistical.testWinRate) * input.stake;
@@ -143,24 +198,28 @@ export function evaluateSmartTraderLayers(input: {
       statistical, breakEvenProbability, expectedNet,
       patternAgreement: repetition.transitionCount >= 40 && repetition.transitionWinRate >= 0.50,
     };
-  }).filter(candidate =>
+  });
+  const selectable = candidates.filter(candidate =>
     candidate.occurrences >= 40 &&
     candidate.patternAgreement &&
     candidate.statistical.trainObservations >= 60 &&
-    candidate.statistical.validationObservations >= 20 &&
-    candidate.statistical.testObservations >= 20 &&
-    candidate.statistical.validated &&
-    candidate.statistical.lowerBound > breakEvenProbability &&
-    candidate.expectedNet > 0,
-  ).sort((a, b) =>
-    b.statistical.lowerBound - a.statistical.lowerBound ||
-    b.expectedNet - a.expectedNet ||
-    b.statistical.testObservations - a.statistical.testObservations,
+    candidate.statistical.validationObservations >= 20,
   );
-  if (!candidates.length) return noSetup('No candidate from digits 3–9 cleared candidate-conditioned holdout, regime, proposal break-even and positive expected-value checks.');
+  const evidenceByDigit = Object.fromEntries(selectable.map(candidate => [
+    candidate.digit, candidate.statistical,
+  ])) as Partial<Record<SmartTraderEntryDigit, DurationEvidence>>;
+  const selected = selectSmartTraderCandidate(evidenceByDigit);
+  const selectedCandidate = selected
+    ? selectable.find(candidate => candidate.digit === selected.digit)
+    : undefined;
+  if (!selectedCandidate ||
+      selectedCandidate.statistical.lowerBound <= breakEvenProbability ||
+      selectedCandidate.expectedNet <= 0) {
+    return noSetup('The validation-selected candidate did not clear its untouched test holdout, proposal break-even and positive expected-value checks. No alternative candidate is selected from test results.');
+  }
   return {
     ...base, status: 'READY', decision: 'ILLUSTRATIVE_EVALUATION',
-    entryCandidate: candidates[0].digit, candidates,
-    reason: 'Candidate ranked from independent 2-tick holdout evidence, repetition statistics, regime status and the fresh proposal break-even threshold. No trade authorization is produced.',
+    entryCandidate: selectedCandidate.digit, candidates: [selectedCandidate],
+    reason: 'Candidate selected from training/validation evidence, then independently confirmed on the untouched test holdout, repetition, regime and fresh proposal break-even. No trade authorization is produced.',
   };
 }

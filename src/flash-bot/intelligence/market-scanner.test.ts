@@ -2,19 +2,28 @@ import { VolatilityMarketScanner, selectSmartTraderCandidate } from './market-sc
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 
 describe('Smart Trader candidate decision engine', () => {
-  const evidence = (lowerBound: number, validated = true) => ({
+  const evidence = (lowerBound: number, validated = true, validationWinRate = 0.8) => ({
     duration: 2 as const, trainObservations: 60, validationObservations: 20,
     testObservations: 20, testWins: 16, trainWinRate: 0.8,
-    validationWinRate: 0.8, testWinRate: 0.8, lowerBound, validated,
+    validationWinRate, testWinRate: 0.8, lowerBound, validated,
   });
 
   test('ranks only validated candidates 3–9 and selects the strongest evidence', () => {
     const ranked = selectSmartTraderCandidate({
       3: evidence(0.61), 4: evidence(0.66), 5: evidence(0.64),
-      6: evidence(0.72), 7: evidence(0.60), 8: evidence(0.68), 9: evidence(0.69),
+      6: evidence(0.72, true, 0.95), 7: evidence(0.60), 8: evidence(0.68), 9: evidence(0.69),
     });
     expect(ranked?.digit).toBe(6);
     expect(ranked?.evidence.lowerBound).toBe(0.72);
+  });
+
+  test('does not switch to a weaker validation candidate because another candidate won the test set', () => {
+    const ranked = selectSmartTraderCandidate({
+      3: evidence(0.35, false, 0.95),
+      4: evidence(0.72, true, 0.75),
+      5: evidence(0.64, true, 0.7),
+    });
+    expect(ranked).toBeNull();
   });
 
   test('returns no candidate when all 3–9 evidence is unvalidated', () => {
@@ -27,9 +36,9 @@ describe('Smart Trader candidate decision engine', () => {
 
   test('never selects a digit outside 3–9 even if an extra out-of-range key is present', () => {
     const input = {
-      2: evidence(0.99),
-      3: evidence(0.58), 4: evidence(0.60), 5: evidence(0.62),
-      6: evidence(0.64), 7: evidence(0.66), 8: evidence(0.68), 9: evidence(0.70),
+      2: evidence(0.99, true, 1),
+      3: evidence(0.58, true, 0.75), 4: evidence(0.60, true, 0.8), 5: evidence(0.62, true, 0.85),
+      6: evidence(0.64, true, 0.9), 7: evidence(0.66, true, 0.92), 8: evidence(0.68, true, 0.95), 9: evidence(0.70, true, 1),
     } as any;
     expect(selectSmartTraderCandidate(input)?.digit).toBe(9);
   });
@@ -431,6 +440,7 @@ describe('Smart Trader two-tick Over 3 candidate policy', () => {
     const snapshot = scanner.snapshot().find(item => item.symbol === 'R_10');
     expect(snapshot?.evidence).not.toBeNull();
     expect(Object.values(snapshot?.evidence ?? {}).some(item => item.validated && item.lowerBound > 0.5)).toBe(false);
+    expect(selectSmartTraderCandidate(snapshot?.evidence ?? null)).toBeNull();
     scanner.stop(send);
   });
 });

@@ -40,6 +40,15 @@ describe('volatility intelligence analytics', () => {
     expect(evidence.testWinRate).toBe(1);
     expect(evidence.validated).toBe(true);
   });
+  test('keeps each forward expiry outcome inside its own chronological partition', () => {
+    const input = Array.from({ length: 100 }, (_, index) => ({
+      digit: 4, epoch: index + 1, quote: 100 + index / 100,
+    }));
+    const evidence = evaluateDurationOutOfSample(input, 2, 3, 'DIGITOVER', 4);
+    expect(evidence.trainObservations).toBe(58);
+    expect(evidence.validationObservations).toBe(18);
+    expect(evidence.testObservations).toBe(18);
+  });
   test('requires a 300-tick warm-up and a minimum independent holdout', () => {
     expect(evaluateDurationOutOfSample(stableSamples(299), 1).validated).toBe(false);
     const evidence = evaluateDurationOutOfSample(stableSamples(300), 1);

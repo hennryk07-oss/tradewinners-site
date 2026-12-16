@@ -6,6 +6,52 @@
  * background modules. This file contains only proposal serialization and
  * broker-response integrity checks required by the preserved execution path.
  */
+export type SmartTraderExecutionIdentity = {
+    accountType: 'demo' | 'real';
+    accountId: string;
+    symbol: string;
+    epoch: number;
+    digit: number;
+    quote: number;
+    contractType: string;
+    barrier?: string | number;
+    duration: number;
+    durationUnit: string;
+};
+
+/**
+ * Deterministic keys make a retry/reconnect for the same frozen tick resolve
+ * to the same broker intent instead of creating a fresh idempotency identity.
+ */
+export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentity): {
+    signalId: string;
+    idempotencyKey: string;
+} {
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(input.accountId) ||
+        !/^[A-Z0-9_]{2,30}$/.test(input.symbol) ||
+        !Number.isSafeInteger(input.epoch) || input.epoch <= 0 ||
+        !Number.isInteger(input.digit) || input.digit < 3 || input.digit > 9 ||
+        !Number.isFinite(input.quote) || input.quote <= 0 ||
+        input.contractType !== 'DIGITOVER' ||
+        String(input.barrier) !== '3' ||
+        input.duration !== 2 || input.durationUnit !== 't' ||
+        (input.accountType !== 'demo' && input.accountType !== 'real')) {
+        throw new Error('Smart Trader execution identity is outside the configured 3–9 candidate / two-tick Over 3 strategy.');
+    }
+    const barrier = '3';
+    const quoteKey = input.quote.toString().replace(/[^A-Za-z0-9_-]/g, '_');
+    const identity = [
+        input.accountType, input.accountId, input.symbol, input.epoch,
+        input.digit, quoteKey, input.contractType, barrier, input.duration, input.durationUnit,
+    ].join('_');
+    const signalId = 'st_signal_' + identity;
+    const idempotencyKey = 'st_buy_' + identity;
+    if (signalId.length > 128 || idempotencyKey.length > 128) {
+        throw new Error('Smart Trader execution identity exceeds the allowed length.');
+    }
+    return { signalId, idempotencyKey };
+}
+
 export type SmartTraderTick = { quote: number; digit: number; epoch: number };
 
 export type SmartTraderOptions = {

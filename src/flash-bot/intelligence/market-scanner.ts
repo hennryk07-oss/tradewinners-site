@@ -3,6 +3,8 @@ import { CentralTickDataStore } from '@/trading/central-tick-intelligence';
 import { type SharedMarketFeedClient, type SharedMarketFeedEvent } from '@/trading/shared-market-feed-client';
 // Live entry eligibility requires validated evidence and a fresh 3–9 candidate tick.
 import { analyzeRegime, evaluateDurationOutOfSample, type DurationEvidence, type MarketRegime } from './analytics';
+import { selectSmartTraderCandidate } from './smart-trader-layered-engine';
+export { selectSmartTraderCandidate } from './smart-trader-layered-engine';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
@@ -39,26 +41,6 @@ export type ApprovedOpportunity = {
   barrier: 3;
 };
 export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
-
-/** Select the strongest validated entry candidate from 3–9 independently of the latest tick. */
-export function selectSmartTraderCandidate(
-  evidence: Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence> | null,
-): { digit: 3 | 4 | 5 | 6 | 7 | 8 | 9; evidence: DurationEvidence } | null {
-  if (!evidence) return null;
-  const ranked = ([3, 4, 5, 6, 7, 8, 9] as const)
-    .map(digit => ({ digit, evidence: evidence[digit] }))
-    .filter(item => item.evidence?.validated === true &&
-      item.evidence.trainObservations >= 60 &&
-      item.evidence.validationObservations >= 20 &&
-      item.evidence.testObservations >= 20 &&
-      Number.isFinite(item.evidence.lowerBound) && item.evidence.lowerBound > 0.5)
-    .sort((a, b) =>
-      b.evidence.lowerBound - a.evidence.lowerBound ||
-      b.evidence.testWinRate - a.evidence.testWinRate ||
-      b.evidence.testObservations - a.evidence.testObservations,
-    );
-  return ranked[0] ?? null;
-}
 
 type Send = (payload: Record<string, unknown>) => boolean;
 type MarketState = {
