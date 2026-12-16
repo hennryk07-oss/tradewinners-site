@@ -45,15 +45,18 @@ describe('Smart Trader Deriv contract adapter', () => {
   it('uses deterministic execution keys for the same frozen signal and new keys for a new tick', () => {
     const identity = {
       accountType: 'demo' as const, accountId: 'VRTC123', symbol: 'R_100',
-      epoch: 1_800_000_000, digit: 7, contractType: 'DIGITOVER',
+      epoch: 1_800_000_000, digit: 7, quote: 100.19, contractType: 'DIGITOVER',
       barrier: 3, duration: 2, durationUnit: 't',
     };
     const first = buildSmartTraderExecutionKeys(identity);
     const retry = buildSmartTraderExecutionKeys(identity);
     const nextTick = buildSmartTraderExecutionKeys({ ...identity, epoch: identity.epoch + 1 });
+    const changedQuote = buildSmartTraderExecutionKeys({ ...identity, quote: 100.20 });
     expect(retry).toEqual(first);
     expect(nextTick.signalId).not.toBe(first.signalId);
     expect(nextTick.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(changedQuote.signalId).not.toBe(first.signalId);
+    expect(changedQuote.idempotencyKey).not.toBe(first.idempotencyKey);
     expect(first.signalId).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
     expect(first.idempotencyKey).toMatch(/^[A-Za-z0-9_-]{12,128}$/);
     expect(() => buildSmartTraderExecutionKeys({ ...identity, digit: 2 })).toThrow(/3–9 candidate/);
@@ -67,7 +70,7 @@ describe('Smart Trader Deriv contract adapter', () => {
 
 describe('Smart Trader Sniper timing and candidate integrity', () => {
   const signal = {
-    symbol: 'R_100', digit: 7, contractType: 'DIGITOVER' as const,
+    symbol: 'R_100', digit: 7, quote: 100.19, contractType: 'DIGITOVER' as const,
     barrier: 3 as const, epoch: 100, createdAt: 1_000,
   };
 
@@ -84,7 +87,7 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
     const engine = new SmartTraderSniperTimingEngine();
     engine.arm(signal);
     expect(engine.validateProposal({
-      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      symbol: 'R_100', latestDigit: 7, latestQuote: 100.19, latestEpoch: 100,
       requestedAt: 1_000, nowMs: 1_250,
     })).toMatchObject({ accepted: true, proposalLatencyMs: 250, signalAgeMs: 250 });
   });
@@ -94,7 +97,7 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
     engine.arm(signal);
     for (const changed of [
       { symbol: 'R_50', latestDigit: 7, latestEpoch: 100 },
-      { symbol: 'R_100', latestDigit: 8, latestEpoch: 100 },
+      { symbol: 'R_100', latestDigit: 8, latestQuote: 100.19, latestEpoch: 100 },
       { symbol: 'R_100', latestDigit: 7, latestEpoch: 101 },
     ]) {
       expect(engine.validateProposal({
