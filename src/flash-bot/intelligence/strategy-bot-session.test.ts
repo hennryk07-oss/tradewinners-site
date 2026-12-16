@@ -39,6 +39,44 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+    it('publishes fresh shared Deriv prices to the Flash AI screen before automation starts', () => {
+        const { socket, sent } = createSocket();
+        const updates: any[] = [];
+        let feedListener: ((event: any) => void) | null = null;
+        const sharedFeed = {
+            subscribe: (_symbol: string, listener: (event: any) => void) => {
+                feedListener = listener;
+                return () => { feedListener = null; };
+            },
+        } as any;
+        const session = new StrategyBotSession(
+            'over2', socket, snapshot => updates.push(snapshot), 'CR-DEMO-FLASH-PRICE',
+            'demo', 'BOTH', false, { marketSymbols: ['1HZ10V'], sharedFeed },
+        );
+        session.setConnected(true);
+        session.startMarketFeed();
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: '1HZ10V', pip: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+
+        const now = Math.floor(Date.now() / 1000);
+        feedListener?.({ type: 'history', symbol: '1HZ10V', status: 'live', ticks: [
+            { quote: 100.18, epoch: now - 1, pip_size: 2, digit: 8, sequence: 1 },
+        ] });
+        feedListener?.({ type: 'tick', symbol: '1HZ10V', status: 'live',
+            tick: { quote: 100.19, epoch: now, pip_size: 2, digit: 9, sequence: 2 } });
+
+        expect(session.getSnapshot().marketPrices?.find(item => item.symbol === '1HZ10V')?.latestQuote).toBe(100.19);
+        expect(updates.some(snapshot => snapshot.marketPrices?.some((item: any) => item.symbol === '1HZ10V' && item.latestQuote === 100.19))).toBe(true);
+        expect(sent.some(item => 'buy' in item)).toBe(false);
+        session.stop();
+    });
+
     it('scans only Volatility 10 (1s) and requests the four fixed Flash AI contracts', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('flash-combo', socket, () => undefined, 'CR-DEMO-FLASH');
