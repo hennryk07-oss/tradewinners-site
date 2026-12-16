@@ -58,12 +58,12 @@ describe('Smart Trader Sniper Timing Engine', () => {
     }).accepted).toBe(false);
     engine.arm(signal);
     expect(engine.validateProposal({
-      symbol: 'R_100', latestDigit: 7, latestEpoch: 1000,
+      symbol: 'R_100', latestDigit: 7, latestQuote: 100.19, latestEpoch: 1000,
       requestedAt: 10_100, nowMs: 11_700,
     }).accepted).toBe(false);
     engine.arm(signal);
     expect(engine.validateProposal({
-      symbol: 'R_100', latestDigit: 7, latestEpoch: 1000,
+      symbol: 'R_100', latestDigit: 7, latestQuote: 100.19, latestEpoch: 1000,
       requestedAt: 10_100, nowMs: 11_900,
     }).accepted).toBe(false);
   });
