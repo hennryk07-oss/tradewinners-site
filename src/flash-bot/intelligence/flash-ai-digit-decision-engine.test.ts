@@ -37,10 +37,12 @@ describe('Flash AI background digit decision engine', () => {
         expect(result.selectedDigit).toBeNull();
     });
 
-    it('supports the selected contract direction and barrier without hardcoding an entry digit', () => {
+    it('ranks candidates using the selected contract direction and barrier without hardcoding an entry digit', () => {
         const samples = samplesForCandidateScores(7);
         const result = selectFlashEntryDigit(samples, 'OVER', 2);
-        expect(result.selectedDigit).toBe(3);
+        // Under this fixture, digit 9 has the strongest Over 2 forward score.
+        expect(result.selectedDigit).toBe(9);
+        expect(result.candidates[0].digit).toBe(9);
         expect(result.status).toBe('ENTRY_CONFIRMED');
     });
 
