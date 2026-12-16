@@ -8,6 +8,7 @@ export { selectSmartTraderCandidate } from './smart-trader-layered-engine';
 import { DEFAULT_MARKET_REGISTRY, normalizeMarketRegistry, type MarketDefinition } from './market-registry';
 import { parseTickDuration } from './strategy-market-availability';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
+import { evaluateSmartTraderBackgroundLayers, type SmartTraderLayer } from './smart-trader-background-layers';
 
 export type MarketConnection = 'DISCOVERING' | 'VERIFYING' | 'SUBSCRIBED' | 'UNAVAILABLE' | 'OFFLINE';
 export type HistoryStatus = 'NOT_REQUESTED' | 'PENDING' | 'LOADED' | 'FAILED' | 'TIMED_OUT';
@@ -30,6 +31,7 @@ export type MarketSnapshot = {
   contractSupported: boolean;
   contractCheckComplete: boolean;
   digitIntelligence: BackgroundDigitProcessorSnapshot | null;
+  backgroundLayers: SmartTraderLayer[] | null;
 };
 export type ApprovedOpportunity = {
   symbol: string;
@@ -61,6 +63,7 @@ type MarketState = {
   contractSupported: boolean;
   contractCheckComplete: boolean;
   digitIntelligence: BackgroundDigitProcessorSnapshot | null;
+  backgroundLayers: SmartTraderLayer[] | null;
   emittedTickKey: string;
   lastLiveTickKey: string | null;
   lastLiveTickAt: number | null;
@@ -137,7 +140,7 @@ export class VolatilityMarketScanner {
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
       definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null, underEvidence: null,
-      contractSupported: false, contractCheckComplete: false, digitIntelligence: null,
+      contractSupported: false, contractCheckComplete: false, digitIntelligence: null, backgroundLayers: null,
       emittedTickKey: '', lastLiveTickKey: null, lastLiveTickAt: null,
       tickSubscribeRequested: false, pipSize: null,
     }));
@@ -380,6 +383,22 @@ export class VolatilityMarketScanner {
           const validatedBounds = Object.values(evidence).filter(item => item.validated).map(item => item.lowerBound);
           current.score = validatedBounds.length ? Math.round(Math.max(...validatedBounds) * 100) : 0;
         }
+        const selectedCandidate = selectSmartTraderCandidate(current.evidence);
+        current.backgroundLayers = evaluateSmartTraderBackgroundLayers({
+          symbol: current.definition.symbol,
+          connection: current.connection,
+          contractSupported: current.contractSupported,
+          contractCheckComplete: current.contractCheckComplete,
+          samples: current.samples,
+          latestLiveTickAt: current.lastLiveTickAt,
+          latestLiveDigit: current.lastDigit,
+          evidence: current.evidence,
+          regime: current.regime,
+          selectedDigit: selectedCandidate?.digit ?? null,
+          contractType: 'DIGITOVER',
+          barrier: 3,
+          durationTicks: this.requiredDuration,
+        });
         this.updateListener?.(this.buildUpdate());
       }
     }
@@ -399,6 +418,7 @@ export class VolatilityMarketScanner {
         const selectedCandidate = selectSmartTraderCandidate(item.evidence);
         return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
           item.contractSupported && selectedCandidate !== null &&
+          item.backgroundLayers?.some(entry => entry.id === 9 && entry.status === 'READY') === true &&
           item.lastDigit === selectedCandidate.digit &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
@@ -647,6 +667,7 @@ export class VolatilityMarketScanner {
       contractSupported: market.contractSupported,
       contractCheckComplete: market.contractCheckComplete,
       digitIntelligence: market.digitIntelligence,
+      backgroundLayers: market.backgroundLayers,
     }));
   }
 
