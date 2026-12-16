@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { SmartTraderSniperTimingEngine } from './smart-trader-sniper-timing-engine';
-import { buildSmartTraderProposal, hasReachedProfitTarget, validateSmartTraderProposal } from './smart-trader-contract-adapter';
+import { buildSmartTraderExecutionKeys, buildSmartTraderProposal, hasReachedProfitTarget, validateSmartTraderProposal } from './smart-trader-contract-adapter';
 
 const options = {
   symbol: 'R_100', contractType: 'DIGITOVER', currency: 'USD',
@@ -41,6 +41,21 @@ describe('Smart Trader Deriv contract adapter', () => {
     expect(validateSmartTraderProposal({ ...proposal, duration_unit: 's' }, options, 1000).valid).toBe(false);
     expect(validateSmartTraderProposal({ ...proposal, valid_to: 'invalid' }, options, 1000).valid).toBe(false);
     expect(validateSmartTraderProposal({ ...proposal, id: '' }, options, 1000).valid).toBe(false);
+  });
+  it('uses deterministic execution keys for the same frozen signal and new keys for a new tick', () => {
+    const identity = {
+      accountType: 'demo' as const, accountId: 'VRTC123', symbol: 'R_100',
+      epoch: 1_800_000_000, digit: 7, contractType: 'DIGITOVER',
+      barrier: 3, duration: 2, durationUnit: 't',
+    };
+    const first = buildSmartTraderExecutionKeys(identity);
+    const retry = buildSmartTraderExecutionKeys(identity);
+    const nextTick = buildSmartTraderExecutionKeys({ ...identity, epoch: identity.epoch + 1 });
+    expect(retry).toEqual(first);
+    expect(nextTick.signalId).not.toBe(first.signalId);
+    expect(nextTick.idempotencyKey).not.toBe(first.idempotencyKey);
+    expect(first.signalId).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
+    expect(first.idempotencyKey).toMatch(/^[A-Za-z0-9_-]{12,128}$/);
   });
   it('detects a positive configured session target', () => {
     expect(hasReachedProfitTarget(5, 5)).toBe(true);
