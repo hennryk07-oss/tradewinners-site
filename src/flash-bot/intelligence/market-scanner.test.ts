@@ -36,9 +36,9 @@ describe('Smart Trader candidate decision engine', () => {
 
   test('never selects a digit outside 3–9 even if an extra out-of-range key is present', () => {
     const input = {
-      2: evidence(0.99),
-      3: evidence(0.58), 4: evidence(0.60), 5: evidence(0.62),
-      6: evidence(0.64), 7: evidence(0.66), 8: evidence(0.68), 9: evidence(0.70),
+      2: evidence(0.99, true, 1),
+      3: evidence(0.58, true, 0.75), 4: evidence(0.60, true, 0.8), 5: evidence(0.62, true, 0.85),
+      6: evidence(0.64, true, 0.9), 7: evidence(0.66, true, 0.92), 8: evidence(0.68, true, 0.95), 9: evidence(0.70, true, 1),
     } as any;
     expect(selectSmartTraderCandidate(input)?.digit).toBe(9);
   });
