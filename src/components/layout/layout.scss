@@ -84,3 +84,69 @@
         padding: 0;
     }
 }
+
+
+/* A compact, accessible risk-information control on every bot workspace. */
+.seven7-risk-notice-trigger {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    z-index: 11990;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 42px;
+    padding: 8px 12px;
+    border: 1px solid rgba(245, 158, 11, .55);
+    border-radius: 999px;
+    color: #78350f;
+    background: #fef3c7;
+    box-shadow: 0 5px 18px rgba(0,0,0,.2);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.seven7-risk-notice-trigger__label { letter-spacing: .08em; }
+.seven7-risk-notice-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background: rgba(5, 10, 25, .72);
+}
+.seven7-risk-notice-dialog {
+    position: relative;
+    width: min(100%, 480px);
+    max-height: min(82vh, 720px);
+    overflow-y: auto;
+    padding: 26px 24px 22px;
+    border: 1px solid rgba(245, 158, 11, .35);
+    border-radius: 20px;
+    color: #e5e7eb;
+    background: #111827;
+    box-shadow: 0 24px 70px rgba(0,0,0,.45);
+    font-size: 14px;
+    line-height: 1.6;
+}
+.seven7-risk-notice-dialog h2 { margin: 8px 34px 12px 0; color: #fff; font-size: 20px; line-height: 1.25; }
+.seven7-risk-notice-dialog p { margin: 10px 0; }
+.seven7-risk-notice-dialog ul { margin: 12px 0; padding-left: 22px; }
+.seven7-risk-notice-dialog li { margin: 7px 0; }
+.seven7-risk-notice-icon { font-size: 30px; }
+.seven7-risk-notice-close {
+    position: absolute; top: 10px; right: 14px; border: 0; color: #d1d5db;
+    background: transparent; font-size: 28px; cursor: pointer;
+}
+.seven7-risk-notice-footnote { color: #fcd34d; font-weight: 600; }
+.seven7-risk-notice-acknowledge {
+    width: 100%; min-height: 44px; margin-top: 12px; border: 0; border-radius: 10px;
+    color: #111827; background: #fbbf24; font-weight: 900; cursor: pointer;
+}
+@media (max-width: 480px) {
+    .seven7-risk-notice-trigger { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); }
+    .seven7-risk-notice-dialog { padding: 22px 18px 18px; border-radius: 16px; }
+}
