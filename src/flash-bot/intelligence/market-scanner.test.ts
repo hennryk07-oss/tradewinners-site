@@ -175,6 +175,21 @@ describe('Deriv volatility market scanner', () => {
 });
 
 
+describe('scanner request ownership', () => {
+  test('does not swallow unrelated Deriv proposal or purchase errors', () => {
+    const scanner = new VolatilityMarketScanner();
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const update = scanner.handleMessage({
+      msg_type: 'error', req_id: 987654,
+      error: { message: 'Deriv proposal rejected' },
+    }, send);
+    expect(update).toBeNull();
+    scanner.stop(send);
+  });
+});
+
 describe('historical warm-up fallback', () => {
   test('marks rejected history requests as failed while retaining live tick collection', () => {
     const scanner = new VolatilityMarketScanner();
@@ -368,6 +383,10 @@ describe('Smart Trader two-tick Over 3 candidate policy', () => {
       msg_type: 'history', req_id: historyRequest?.req_id,
       pip_size: 2, history: { prices, times },
     }, send);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // Volatility/regime telemetry may be neutral; it must not veto a candidate
+    // that independently passed the candidate-conditioned holdout evidence.
+    (scanner as any).markets.get('R_10').regime = 'NEUTRAL';
 
     let opportunity: any;
     scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });

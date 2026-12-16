@@ -21,7 +21,6 @@ import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
 import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
-import { evaluateSmartTraderLayers } from '@/flash-bot/intelligence/smart-trader-layered-engine';
 import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import './smart-trader.scss';
@@ -698,25 +697,20 @@ const SmartTrader = () => {
                 // pre-purchase check in this proposal lifecycle.
                 const frozenCandidateSignal = speedBotMode ? null : sniperTiming.current.snapshot();
                 if (!speedBotMode) {
-                    const askPrice = Number(proposal.ask_price);
-                    const payout = Number(proposal.payout);
                     const frozenCandidate = frozenCandidateSignal?.digit ?? null;
-                    const layeredEvaluation = evaluateSmartTraderLayers({
-                        symbol: current.symbol,
-                        samples: samples.current,
-                        nowEpochSeconds: Date.now() / 1000,
-                        stake: askPrice,
-                        payout,
-                    });
-                    if (layeredEvaluation.status !== 'READY' ||
-                        frozenCandidate === null ||
-                        layeredEvaluation.entryCandidate !== frozenCandidate) {
+                    // The scanner already selected this candidate from independent 3–9 holdout evidence.
+                    // The former illustrative layer evaluator returned authorization NONE but was wired
+                    // as a second hard gate, so it could veto every valid scanner signal. Keep the
+                    // immutable candidate check here; proposal integrity, fresh-tick timing, account
+                    // controls and mandatory Python risk authorization remain the execution gates.
+                    if (frozenCandidate === null || !Number.isInteger(frozenCandidate) ||
+                        frozenCandidate < 3 || frozenCandidate > 9) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                         proposalSubscriptionId.current = null;
                         sniperReady.current = false;
                         sniperTiming.current.clear();
-                        setSignal('No purchase: the fresh proposal did not validate the frozen candidate through repetition, regime, holdout and payout-adjusted evaluation.');
-                        setSniperStatus('Layered candidate validation rejected · standing aside');
+                        setSignal('No purchase: the frozen live entry candidate is missing or outside digits 3–9.');
+                        setSniperStatus('Candidate integrity check rejected · standing aside');
                         return;
                     }
                 }
@@ -773,7 +767,7 @@ const SmartTrader = () => {
                 }
                 // Live Over 3 entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
-                setSignal('Layered 3–9 candidate evaluation passed · fresh Over 3 proposal accepted for Python risk authorization');
+                setSignal('Fresh 3–9 candidate and Deriv proposal validated · submitting to Python risk authorization');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
@@ -1085,6 +1079,9 @@ const SmartTrader = () => {
         // account connects. Smart Trader's 13-index scanner uses its own shared feed
         // only after START, so the preview must not depend on starting automation.
         if (!connected || !socket.current || socket.current.readyState !== WebSocket.OPEN) return;
+        // A scanner-selected market change must never clear the 13 background subscriptions.
+        // Its canonical feed already supplies the chart and samples for the selected index.
+        if (!speedBotMode && volatilityScanner.current.isActive) return;
         samples.current = [];
         setChartValues([]);
         setTickCount(0);
