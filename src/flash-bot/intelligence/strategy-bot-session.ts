@@ -953,7 +953,7 @@ export class StrategyBotSession {
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
             const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined && latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2);
             const predictionStillMatches = pending.config.flashMode === 'AUTO'
-                ? (candidate.contractType === 'DIGITOVER' ? candidate.digitBarrier === 2 && pending.signalDigit === 0 : candidate.contractType === 'DIGITUNDER' ? candidate.digitBarrier === 8 && pending.signalDigit === 1 : candidate.contractType === 'DIGITEVEN' || candidate.contractType === 'DIGITODD')
+                ? (candidate.contractType === 'DIGITOVER' ? candidate.digitBarrier === 2 && pending.signalDigit === 0 : candidate.contractType === 'DIGITUNDER' ? candidate.digitBarrier === 8 && pending.signalDigit === 9 : candidate.contractType === 'DIGITEVEN' || candidate.contractType === 'DIGITODD')
                 : candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier && (pending.flashDirection !== 'UNDER' || pending.flashBarrier !== 8 || pending.signalDigit === 9);
             if (!latestSample || !signalStillFresh || !predictionStillMatches || latestAgeSeconds < -2 || latestAgeSeconds > 2 || !Number.isFinite(quoteSpotTime) || pending.signalEpoch === undefined || Math.abs(quoteSpotTime - pending.signalEpoch) > 2 || quoteAgeSeconds < -2 || quoteAgeSeconds > 2) {
                 this.lastReason = 'Flash final check failed: entry confirmation, selected contract or tick-aligned Deriv quote is stale or mismatched. No purchase was sent.';
@@ -963,7 +963,7 @@ export class StrategyBotSession {
                 this.publish();
                 return;
             }
-            this.lastReason = pending.config.flashMode === 'AUTO' ? 'Flash selected ' + candidate.contractType + ' after comparing all four fresh quotes; entry confirmation and quote timestamps are aligned.' : 'Flash live prediction ' + pending.flashDirection + ' ' + pending.flashBarrier + ' and its fresh one-tick Deriv quote are tick-aligned; final account-risk checks are next.';
+            this.lastReason = pending.config.flashMode === 'AUTO' ? 'Flash selected ' + candidate.contractType + ' after its two-live-9 entry confirmation; the fresh quote timestamp is aligned.' : 'Flash live prediction ' + pending.flashDirection + ' ' + pending.flashBarrier + ' and its fresh one-tick Deriv quote are tick-aligned; final account-risk checks are next.';
         }
         if (this.strategyId === 'flash-combo' && candidate) {
             const currentSamples = this.scanner.getSamples(pending.symbol);
