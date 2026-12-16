@@ -255,6 +255,14 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
  // Persist a D1 shadow intent before forwarding to the existing Python
  // idempotency/risk gate. D1 never authorizes or submits a broker purchase.
  try {
+  await env.TRADING_DB.prepare(
+   `INSERT INTO trading_accounts (account_id, account_type, currency)
+    VALUES (?, ?, ?)
+    ON CONFLICT(account_id) DO UPDATE SET
+     account_type = excluded.account_type,
+     currency = excluded.currency,
+     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+  ).bind(verified.account_id, verified.account_type, verified.currency).run();
   await prepareExecutionIntent(env.TRADING_DB, {
    idempotencyKey: body.idempotency_key,
    accountId: verified.account_id,
