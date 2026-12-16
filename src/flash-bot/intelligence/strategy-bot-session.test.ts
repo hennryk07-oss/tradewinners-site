@@ -85,7 +85,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('Flash AUTO requests only Deriv-verified contract legs when a market supports a subset', () => {
+    it('Flash AUTO does not request a quote after only one live 9', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-PARTIAL');
         const now = Math.floor(Date.now() / 1000);
@@ -102,25 +102,21 @@ describe('StrategyBotSession account-mode execution guard', () => {
         const availability = sent.find(item => item.contracts_for === '1HZ10V');
         session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
             contracts_for: { available: [
-                { contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' },
-                { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
             ] } });
 
         const history = sent.find(item => item.ticks_history === '1HZ10V');
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
             history: { prices: [100.10], times: [now - 1] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-partial-ticks' },
-            tick: { symbol: '1HZ10V', quote: 100.11, epoch: now, pip_size: 2 } });
+            tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
 
-        const proposals = sent.filter(item => item.proposal === 1);
-        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITOVER', 'DIGITEVEN']);
-        expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
-        expect(proposals.some(item => item.contract_type === 'DIGITUNDER' || item.contract_type === 'DIGITODD')).toBe(false);
-        expect(session.getSnapshot().phase).toBe('REQUESTING_QUOTES');
+        expect(sent.filter(item => item.proposal === 1)).toHaveLength(0);
+        expect(session.getSnapshot().lastReason).toMatch(/two consecutive fresh live 9 ticks/i);
         session.stop();
     });
 
-    it('AUTO can execute a valid Under 8 quote using the Under 8 barrier', () => {
+    it('AUTO requests and executes only Under 8 after two consecutive live 9 ticks', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-UNDER8');
         const now = Math.floor(Date.now() / 1000);
@@ -143,15 +139,18 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
             history: { prices: [100.18], times: [now - 1] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-under8-ticks' },
-            tick: { symbol: '1HZ10V', quote: 100.11, epoch: now, pip_size: 2 } });
+            tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
+        expect(sent.filter(item => item.proposal === 1)).toHaveLength(0);
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-under8-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.29, epoch: now + 1, pip_size: 2 } });
 
         const proposals = sent.filter(item => item.proposal === 1);
         expect(proposals.map(item => item.contract_type)).toEqual(['DIGITUNDER']);
         expect(proposals[0]?.barrier).toBe('8');
         session.handleMessage({ msg_type: 'proposal', req_id: proposals[0].req_id,
             subscription: { id: 'flash-under8-proposal' },
-            proposal: { id: 'flash-under8-id', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: '1HZ10V', barrier: '8' } });
+            proposal: { id: 'flash-under8-id', ask_price: 0.35, payout: 0.7, spot_time: now + 1, valid_to: now + 30 },
+            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: '1HZ10V', barrier: '8', duration: 1, duration_unit: 't' } });
         expect(sent.find(item => item.buy)?.buy).toBe('flash-under8-id');
         session.stop();
     });
