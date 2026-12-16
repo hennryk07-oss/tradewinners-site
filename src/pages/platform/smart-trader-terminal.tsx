@@ -30,7 +30,7 @@ import TargetProfitCelebration from './target-profit-celebration';
 type OpenTrade = { contract_id: number; buy_price?: number; payout?: number };
 type TradeRow = { id: string; contract: string; market: string; pnl: number; status: string; time: string };
 type ContractConfirmation = { reference: string; payout: number; cost: number; profit: number; market: string; contract: string; barrier: string; quote: string; digit: string; outcome?: 'won' | 'lost' | 'even'; settledProfit?: number };
-type AiActivityStage = 'idle' | 'live-tick' | 'candidate' | 'proposal' | 'risk-gate' | 'executing' | 'open' | 'settled';
+type AiActivityStage = 'idle' | 'scanning' | 'live-tick' | 'candidate' | 'proposal' | 'risk-gate' | 'executing' | 'open' | 'settled';
 
 const MARKETS = [
     { value: 'R_10', label: 'Volatility 10' },
@@ -157,7 +157,9 @@ const SmartTrader = () => {
     const [activeTab, setActiveTab] = useState<'bot' | 'history'>('bot');
     const [isRunning, setIsRunning] = useState(false);
     const [aiActivity, setAiActivity] = useState<{ stage: AiActivityStage; sequence: number }>({ stage: 'idle', sequence: 0 });
+    const aiActivityStageRef = useRef<AiActivityStage>('idle');
     const markAiActivity = useCallback((stage: AiActivityStage) => {
+        aiActivityStageRef.current = stage;
         setAiActivity(current => ({ stage, sequence: current.sequence + 1 }));
     }, []);
     const [error, setError] = useState('');
@@ -374,7 +376,8 @@ const SmartTrader = () => {
         scanner.setUpdateListener(update => {
             // Pulse only when a subscribed Deriv market has a fresh broker timestamp.
             const nowEpoch = Date.now() / 1000;
-            if (running.current && update.markets.some(item => item.connection === 'SUBSCRIBED' &&
+            if (running.current && ['scanning', 'live-tick'].includes(aiActivityStageRef.current) &&
+                update.markets.some(item => item.connection === 'SUBSCRIBED' &&
                 item.latestEpoch > 0 && nowEpoch - item.latestEpoch >= 0 && nowEpoch - item.latestEpoch <= 2)) {
                 markAiActivity('live-tick');
             }
@@ -392,13 +395,13 @@ const SmartTrader = () => {
                 opportunity.contractType, opportunity.barrier,
             );
             if (!targetDecision.approved) return;
-            markAiActivity('candidate');
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
                 symbol: opportunity.symbol, digit: latestTick.digit,
                 contractType: opportunity.contractType, barrier: opportunity.barrier,
                 epoch: latestTick.epoch, createdAt: Date.now(),
             })) return;
+            markAiActivity('candidate');
             marketRef.current = opportunity.symbol;
             setMarket(opportunity.symbol);
             samples.current = scanner.getSamples(opportunity.symbol)
@@ -1251,6 +1254,7 @@ const SmartTrader = () => {
         speedTriggerEpoch.current = null;
         running.current = true;
         setIsRunning(true);
+        if (!speedBotMode) markAiActivity('scanning');
         if (speedBotMode) {
             setSpeedAiVisible(true);
             setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…');
@@ -1330,7 +1334,7 @@ const SmartTrader = () => {
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12, fontSize: 12, fontWeight: 800 }}><span>TARGET PROFIT</span><span>{Number(takeProfit) > 0 ? Number(takeProfit).toFixed(2) + ' ' + currency : 'Not set'}</span></div>
                         <div style={{ height: 9, borderRadius: 99, background: '#d9e9e1', overflow: 'hidden', marginTop: 7 }}><div style={{ height: '100%', width: Number(takeProfit) > 0 ? Math.min(100, Math.max(0, profit / Number(takeProfit) * 100)) + '%' : '0%', borderRadius: 99, background: 'linear-gradient(90deg,#22a56a,#42c88a)', transition: 'width .45s ease' }} /></div>
                     </section>}
-                    {!speedBotMode && <section className='smart-trader__live-ai' data-stage={aiActivity.stage} aria-label='AI activity synchronized to Deriv live events'>
+                    {!speedBotMode && isRunning && (aiActivity.stage === 'scanning' || aiActivity.stage === 'live-tick') && <section className='smart-trader__live-ai' data-stage={aiActivity.stage} aria-label='AI activity synchronized to Deriv live events'>
                         <div className='smart-trader__live-ai-visual'>
                             <span className='smart-trader__live-ai-orbit smart-trader__live-ai-orbit--outer' />
                             <span className='smart-trader__live-ai-orbit smart-trader__live-ai-orbit--inner' />
