@@ -1344,7 +1344,7 @@ const SmartTrader = () => {
                         </div>
                         <div className='smart-trader__live-ai-copy'>
                             <strong>SEVEN 7 AI</strong>
-                            <span>'Synchronized with Deriv live ticks'</span>
+                            <span>Synchronized with Deriv live ticks</span>
                             <small>{MARKETS.find(item => item.value === market)?.label || market} ({market}) · {latestQuote} · last digit {lastDigit}</small>
                         </div>
                     </section>}
