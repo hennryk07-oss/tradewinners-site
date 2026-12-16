@@ -12,6 +12,7 @@ export type SmartTraderExecutionIdentity = {
     symbol: string;
     epoch: number;
     digit: number;
+    quote: number;
     contractType: string;
     barrier?: string | number;
     duration: number;
@@ -30,6 +31,7 @@ export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentit
         !/^[A-Z0-9_]{2,30}$/.test(input.symbol) ||
         !Number.isSafeInteger(input.epoch) || input.epoch <= 0 ||
         !Number.isInteger(input.digit) || input.digit < 3 || input.digit > 9 ||
+        !Number.isFinite(input.quote) || input.quote <= 0 ||
         input.contractType !== 'DIGITOVER' ||
         String(input.barrier) !== '3' ||
         input.duration !== 2 || input.durationUnit !== 't' ||
@@ -37,9 +39,10 @@ export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentit
         throw new Error('Smart Trader execution identity is outside the configured 3–9 candidate / two-tick Over 3 strategy.');
     }
     const barrier = '3';
+    const quoteKey = input.quote.toString().replace(/[^A-Za-z0-9_-]/g, '_');
     const identity = [
         input.accountType, input.accountId, input.symbol, input.epoch,
-        input.digit, input.contractType, barrier, input.duration, input.durationUnit,
+        input.digit, quoteKey, input.contractType, barrier, input.duration, input.durationUnit,
     ].join('_');
     const signalId = 'st_signal_' + identity;
     const idempotencyKey = 'st_buy_' + identity;
