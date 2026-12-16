@@ -376,12 +376,9 @@ export class VolatilityMarketScanner {
           current.regime = regime.regime;
           current.evidence = evidence;
           current.underEvidence = underEvidence;
-          const selectedCandidate = selectSmartTraderCandidate(evidence);
-          // Candidate selection is validation-first; the untouched test set only confirms that one choice.
-          // Regime/volatility remains descriptive telemetry, never an entry veto.
-          current.score = selectedCandidate
-            ? Math.round(selectedCandidate.evidence.validationWinRate * 100)
-            : 0;
+          // Rank by candidate-conditioned holdout evidence only. Regime/volatility is descriptive telemetry, not an entry veto.
+          const validatedBounds = Object.values(evidence).filter(item => item.validated).map(item => item.lowerBound);
+          current.score = validatedBounds.length ? Math.round(Math.max(...validatedBounds) * 100) : 0;
         }
         this.updateListener?.(this.buildUpdate());
       }
