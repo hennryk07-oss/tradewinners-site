@@ -298,7 +298,6 @@ const SmartTrader = () => {
         sniperTiming.current.clear();
         if (!speedBotMode) {
             volatilityScanner.current.stop(send);
-            setScannerMarkets(volatilityScanner.current.snapshot());
         }
         if (scannerEntryTimer.current !== null) { window.clearTimeout(scannerEntryTimer.current); scannerEntryTimer.current = null; }
         setScannerEntryPoint(null);
@@ -444,8 +443,8 @@ const SmartTrader = () => {
                 setScannerEntryPoint(null);
                 scannerEntryTimer.current = null;
             }, 900);
-            setSniperStatus('Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh 2-tick Deriv quote');
-            setSignal('Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · Over 3 barrier · 2 ticks · validating fresh Deriv quote.');
+            setSniperStatus('Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh Deriv quote');
+            setSignal('Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · validating the configured Digit Over contract.');
             requestProposalRef.current();
         });
         return () => {
@@ -1288,8 +1287,8 @@ const SmartTrader = () => {
         }
         setScannerEntryPoint(null);
         setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning live markets · evaluating independent intelligence layers · selecting candidates 3–9');
-        setScannerStatus(speedBotMode ? scannerStatus : 'Layered live scanner active · dynamic candidates 3–9 · Digit Over 3 · 2 ticks');
-        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Sniper timing active · 2-tick quote validation · live Deriv feed');
+        setScannerStatus(speedBotMode ? scannerStatus : 'Layered live scanner active · dynamic candidates 3–9 · Digit Over strategy');
+        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Sniper timing active · fresh quote validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
         // Smart Trader waits for a qualified 3–9 candidate and fresh live Over 3 / 2-tick quote.
     };
