@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { observer } from 'mobx-react-lite';
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import { api_base } from '@/external/bot-skeleton';
 import { useStore } from '@/hooks/useStore';
 import { useDevice } from '@deriv-com/ui';
@@ -11,13 +11,30 @@ import Footer from './footer';
 import NetworkStatus from './footer/NetworkStatus';
 import AppHeader from './header';
 import Body from './main-body';
+import BotRiskNotice from '@/components/bot-risk-notice';
 import './layout.scss';
+
+const BOT_RISK_NOTICE_ROUTES = new Set([
+    '/smart-trader',
+    '/even-odd',
+    '/diamond-even',
+    '/speed-bot',
+    '/spin-bot',
+    '/only-up-only-down-robot',
+    '/robot-bot',
+    '/sniper-digit-match',
+    '/bots/sniper-direct',
+    '/trading',
+    '/sarah-ai',
+]);
 
 const Layout = observer(() => {
     const { isDesktop } = useDevice();
+    const { pathname } = useLocation();
     const store = useStore();
     const is_quick_strategy_active = store?.quick_strategy?.is_open;
     const isCallbackPage = window.location.pathname === '/callback';
+    const showBotRiskNotice = BOT_RISK_NOTICE_ROUTES.has(pathname);
 
     const checkClientAccount = JSON.parse(localStorage.getItem('clientAccounts') ?? '{}');
     const getQueryParams = new URLSearchParams(window.location.search);
@@ -131,13 +148,12 @@ const Layout = observer(() => {
     // Add a state to track if initial authentication check is complete
     const [isInitialAuthCheckComplete, setIsInitialAuthCheckComplete] = useState(false);
 
-    // Effect to mark initial auth check as complete after a short delay
+    // Effect to mark initial authentication check is complete after a short delay
     useEffect(() => {
         if (!isAuthenticating && !isInitialAuthCheckComplete) {
-            // Wait a bit to ensure all state updates have propagated
             const timer = setTimeout(() => {
                 setIsInitialAuthCheckComplete(true);
-            }, 500); // Give it enough time to stabilize
+            }, 500);
 
             return () => clearTimeout(timer);
         }
@@ -152,6 +168,7 @@ const Layout = observer(() => {
         >
             {!isCallbackPage && <AppHeader isAuthenticating={isAuthenticating || !isInitialAuthCheckComplete} />}
             {!isCallbackPage && <div className='seven7-mobile-network-status'><NetworkStatus /></div>}
+            {showBotRiskNotice && <BotRiskNotice />}
             <Body>
                 <Outlet />
             </Body>

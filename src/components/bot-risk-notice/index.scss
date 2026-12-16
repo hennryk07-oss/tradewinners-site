@@ -1,0 +1,106 @@
+.seven7-risk-trigger {
+    position: fixed;
+    z-index: 1200;
+    top: calc(env(safe-area-inset-top, 0px) + 82px);
+    right: max(12px, env(safe-area-inset-right, 12px));
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 42px;
+    padding: 8px 12px;
+    border: 1px solid rgba(245, 158, 11, .55);
+    border-radius: 999px;
+    background: #201a0d;
+    color: #ffdf91;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+}
+.seven7-risk-trigger span:first-child { font-size: 17px; }
+.seven7-risk-trigger:focus-visible,
+.seven7-risk-dialog button:focus-visible,
+.seven7-risk-dialog a:focus-visible { outline: 3px solid #7dd3fc; outline-offset: 3px; }
+.seven7-risk-backdrop {
+    position: fixed;
+    z-index: 2000;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background: rgba(3, 8, 18, .78);
+    backdrop-filter: blur(5px);
+}
+.seven7-risk-dialog {
+    width: min(620px, 100%);
+    max-height: min(86vh, 760px);
+    overflow: auto;
+    border: 1px solid #46536a;
+    border-radius: 18px;
+    background: #101a2b;
+    color: #f4f7fb;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, .5);
+}
+.seven7-risk-dialog__header {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid #2d3b50;
+}
+.seven7-risk-dialog__icon { font-size: 27px; }
+.seven7-risk-dialog__eyebrow {
+    margin: 0 0 4px;
+    color: #fbbf24;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .12em;
+}
+.seven7-risk-dialog h2 { margin: 0; font-size: 19px; line-height: 1.25; }
+.seven7-risk-dialog__close {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: #d7e0ee;
+    font-size: 28px;
+    cursor: pointer;
+}
+.seven7-risk-dialog__body { padding: 18px 22px 8px; color: #d3deec; font-size: 14px; line-height: 1.65; }
+.seven7-risk-dialog__body p { margin: 0 0 14px; }
+.seven7-risk-dialog__body ul { margin: 0 0 16px; padding-left: 21px; }
+.seven7-risk-dialog__body li { margin: 0 0 9px; }
+.seven7-risk-dialog__note {
+    padding: 12px 14px;
+    border-left: 3px solid #f59e0b;
+    border-radius: 5px;
+    background: rgba(245, 158, 11, .09);
+}
+.seven7-risk-dialog__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 15px 20px 20px;
+    border-top: 1px solid #2d3b50;
+}
+.seven7-risk-dialog__footer a { color: #8bd5ff; font-size: 13px; }
+.seven7-risk-dialog__footer button {
+    min-height: 40px;
+    padding: 9px 18px;
+    border: 0;
+    border-radius: 9px;
+    background: #2563eb;
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+}
+@media (max-width: 520px) {
+    .seven7-risk-trigger { top: calc(env(safe-area-inset-top, 0px) + 74px); right: 10px; min-height: 38px; padding: 7px 10px; }
+    .seven7-risk-trigger__label { font-size: 11px; }
+    .seven7-risk-dialog__header { padding: 16px; }
+    .seven7-risk-dialog__body { padding: 16px 18px 6px; font-size: 13px; }
+    .seven7-risk-dialog__footer { padding: 14px 18px 18px; }
+}
