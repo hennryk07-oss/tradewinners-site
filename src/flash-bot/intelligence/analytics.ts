@@ -99,6 +99,11 @@ export function evaluateDurationOutOfSample(
   let validationObservations = 0, validationWins = 0;
   let testObservations = 0, testWins = 0;
   for (let i = 0; i + duration < samples.length; i++) {
+    // Keep every outcome wholly inside its own chronological partition. An
+    // entry near a split boundary must not borrow its expiry tick from the
+    // next partition, otherwise validation/test evidence leaks backwards.
+    const partitionEnd = i < trainEnd ? trainEnd : i < validationEnd ? validationEnd : samples.length;
+    if (i + duration >= partitionEnd) continue;
     const eligible = (digit: number) => contractType === 'DIGITOVER'
       ? isEligibleDigit(digit, barrier)
       : Number.isInteger(digit) && digit >= 0 && digit < barrier;
