@@ -23,8 +23,10 @@ body {
 }
 
 
-/* Discourage casual copying while preserving text entry and code selection. */
+/* Keep the platform homepage protected, but allow long-press text selection inside bot workspaces. */
 .seven7-copy-guard #root { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.seven7-copy-guard #root main:not(.s7-home),
+.seven7-copy-guard #root main:not(.s7-home) * { -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default; }
 .seven7-copy-guard #root input,
 .seven7-copy-guard #root textarea,
 .seven7-copy-guard #root select,
