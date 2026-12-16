@@ -10,6 +10,7 @@ import {
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import {
     buildSmartTraderProposal,
+    buildSmartTraderExecutionKeys,
     validateSmartTraderProposal,
     hasReachedProfitTarget,
     type SmartTraderOptions,
@@ -838,8 +839,30 @@ const SmartTrader = () => {
                     return;
                 }
                 const executionAccountType = selectedAccount.account_type;
-                const idempotencyKey = 'st_' + executionAccountType + '_' + selectedAccount.account_id + '_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
-                const signalId = 'st_signal_' + Date.now().toString(36) + '_' + buyReqId.toString(36);
+                const signalIdentity = !speedBotMode && frozenCandidateSignal
+                    ? buildSmartTraderExecutionKeys({
+                        accountType: executionAccountType,
+                        accountId: selectedAccount.account_id,
+                        symbol: frozenCandidateSignal.symbol,
+                        epoch: frozenCandidateSignal.epoch,
+                        digit: frozenCandidateSignal.digit,
+                        contractType: current.contractType,
+                        barrier: current.barrier,
+                        duration: Number(current.duration),
+                        durationUnit: current.durationUnit,
+                    })
+                    : null;
+                if (!speedBotMode && !signalIdentity) {
+                    pendingBuyId.current = 0;
+                    stop('The frozen Smart Trader signal identity is missing. No purchase was submitted.');
+                    return;
+                }
+                // Speed Bot retains its separate identity scheme; Smart Trader
+                // keys are deterministic for the frozen market tick across retries.
+                const executionNonce = Date.now().toString(36) + '_' + buyReqId.toString(36);
+                const idempotencyKey = signalIdentity?.idempotencyKey ??
+                    'st_' + executionAccountType + '_' + selectedAccount.account_id + '_' + executionNonce;
+                const signalId = signalIdentity?.signalId ?? 'st_signal_' + executionNonce;
                 buyRequestStartedAt.current = Date.now();
                 setSignal('Submitting through mandatory Python risk gate · no browser BUY fallback');
                 setScannerStatus('Entry validated · submitting approved order to Python risk gate');
