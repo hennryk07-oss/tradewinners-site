@@ -15,7 +15,7 @@ This phase adds a Cloudflare D1 database and same-origin Worker API foundation. 
 - `trading_preferences`: per-account configuration JSON
 - `trade_executions`: contract-level ledger with unique (account, contract) identity
 - `trading_engine_events`: idempotent event/audit log
-- `execution_intents`: idempotency keys and execution lifecycle states
+- `execution_intents`: D1 shadow journal for the existing Python idempotency lifecycle; Smart Trader now persists a validated intent before forwarding to Python and records confirmed contract IDs or uncertain outcomes. The Python order ledger remains the broker execution idempotency authority.
 - `engine_health`: health state for separately deployed engine adapters
 
 ### Worker API
@@ -38,10 +38,10 @@ The Worker does not persist OAuth tokens. Trade records are explicitly tagged `d
 - No automatic stake escalation after losses is introduced by this backend phase.
 - No real-money autonomous trading is enabled by this backend phase.
 - A browser-reported settlement is not treated as an authoritative server reconciliation.
-- Execution-intent idempotency is represented in the schema but must be connected to the BUY workflow before it can prevent duplicate Deriv purchases end to end.
+- D1 execution-intent journaling is connected to the Smart Trader request path for durable audit/recovery state. It does not independently authorize BUY or replace the Python order ledger's idempotency enforcement; duplicate-purchase prevention remains dependent on that existing Python execution boundary.
 
 ## Required next implementation phases
-1. Connect SmartTrader lifecycle events and contract updates to these authenticated endpoints.
+1. Continue linking SmartTrader contract confirmations and settlements to the D1 intent journal, then verify end-to-end recovery across Worker and Python restarts.
 2. Implement authoritative Deriv contract/transaction reconciliation and restart recovery.
 3. Implement server-side risk/stake validation and idempotent execution-intent lifecycle.
 4. Add a stateful per-account orchestrator and immediate stop/emergency-stop semantics.
