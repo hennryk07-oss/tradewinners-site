@@ -1167,10 +1167,11 @@ const SmartTrader = () => {
             setError('Connect your Deriv account first.');
             return;
         }
-        if (account?.account_type !== 'demo') {
+        if (!speedBotMode && account?.account_type !== 'demo') {
             setError('Smart Trader automated execution is currently Demo-only. Select an authorized Deriv Demo account; Real-account BUY requests are blocked by the Python execution service.');
             return;
         }
+        if (speedBotMode && account?.account_type === 'real' && !window.confirm('REAL MONEY WARNING: automated trades can lose your deposited funds. Confirm that you want to start on your real account.')) return;
         const amount = Number(stake);
         const target = Number(takeProfit);
         const lossLimit = Number(stopLoss);
