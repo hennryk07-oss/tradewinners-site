@@ -644,7 +644,7 @@ export class StrategyBotSession {
         // Flash AI is tick-driven and already deduplicates each confirmed candle signal;
         // pending/open-contract guards prevent overlap. Do not add an artificial 500ms
         // post-proposal delay to its next eligible live signal.
-        const instantFlashUnder8 = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
+        const instantFlashUnder8 = this.strategyId === 'over2' && (this.config.flashMode === 'AUTO' || (this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8));
         if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
