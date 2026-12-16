@@ -114,7 +114,7 @@ describe('Deriv volatility market scanner', () => {
     scanner.stop(send);
   });
 
-  test('requests and loads one bounded 1000-tick history window for candidate validation', async () => {
+  test('requests and loads one bounded 1500-tick history window for candidate validation', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
