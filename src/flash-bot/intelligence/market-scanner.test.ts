@@ -175,6 +175,21 @@ describe('Deriv volatility market scanner', () => {
 });
 
 
+describe('scanner request ownership', () => {
+  test('does not swallow unrelated Deriv proposal or purchase errors', () => {
+    const scanner = new VolatilityMarketScanner();
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const update = scanner.handleMessage({
+      msg_type: 'error', req_id: 987654,
+      error: { message: 'Deriv proposal rejected' },
+    }, send);
+    expect(update).toBeNull();
+    scanner.stop(send);
+  });
+});
+
 describe('historical warm-up fallback', () => {
   test('marks rejected history requests as failed while retaining live tick collection', () => {
     const scanner = new VolatilityMarketScanner();
