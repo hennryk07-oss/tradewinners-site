@@ -432,10 +432,14 @@ export class StrategyBotSession {
             }
             // Anomaly flags are diagnostic only. They never predict a digit or add a scan barrier.
             this.lastLiveTickAt = Date.now();
-            this.recordFlashEntryTick(digit, Number(tick.epoch));
+            const tickSymbol = String(data.tick?.symbol ?? '');
+            // Flash AUTO's two-nine confirmation belongs to the selected market only;
+            // ticks from the other 12 tape subscriptions must never form its entry signal.
+            if (this.strategyId !== 'over2' || tickSymbol === this.selectedMarket) {
+                this.recordFlashEntryTick(digit, Number(tick.epoch));
+            }
             // Flash Python receives bounded shadow telemetry asynchronously. It cannot
             // gate, delay, authorize, or submit a Deriv proposal or purchase.
-            const tickSymbol = String(data.tick?.symbol ?? '');
             if (this.strategyId === 'over2' && tickSymbol && tickSymbol === this.selectedMarket) {
                 this.observeFlashPythonInBackground(tickSymbol);
             }
@@ -443,7 +447,10 @@ export class StrategyBotSession {
             // the paired quote timestamp still matches the latest accepted tick.
         }
         // Historical, discovery and contract-availability responses never authorize an entry.
-        if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal();
+        if (data.msg_type === 'tick' && scan !== null && this.active &&
+            (this.strategyId !== 'over2' || String(data.tick?.symbol ?? '') === this.selectedMarket)) {
+            this.tryRequestProposal();
+        }
 
         if (data.error && this.pending) {
             const requestId = Number(data.req_id);
@@ -630,11 +637,15 @@ export class StrategyBotSession {
             this.publish();
             return;
         }
+        if (this.strategyId === 'over2' && symbol !== this.selectedMarket) {
+            this.publish();
+            return;
+        }
         const integrity = this.integrity.observeTick({ symbol, quote: tick.quote, epoch: tick.epoch, digit: tick.digit });
         if (!integrity.accepted) return;
         this.lastLiveTickAt = Date.now();
         this.recordFlashEntryTick(tick.digit, tick.epoch);
-        if (this.strategyId === 'over2' && symbol === this.selectedMarket) this.observeFlashPythonInBackground(symbol);
+        if (this.strategyId === 'over2') this.observeFlashPythonInBackground(symbol);
         this.tryRequestProposal();
         this.publish();
     }

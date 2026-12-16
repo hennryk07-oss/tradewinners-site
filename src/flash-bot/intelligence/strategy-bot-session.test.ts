@@ -39,6 +39,40 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+    it('uses the authenticated Deriv socket for Flash AI live prices across its market scan', () => {
+        const { socket, sent } = createSocket();
+        const updates: any[] = [];
+        const session = new StrategyBotSession(
+            'over2', socket, snapshot => updates.push(snapshot), 'CR-DEMO-FLASH-DIRECT',
+            'demo', 'BOTH', false,
+        );
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.startMarketFeed();
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [
+                { underlying_symbol: '1HZ10V', pip: 0.01 },
+                { underlying_symbol: 'R_100', pip: 0.01 },
+            ] });
+        expect(sent.some(item => item.ticks_history === '1HZ10V')).toBe(true);
+        expect(sent.some(item => item.ticks === '1HZ10V' && item.subscribe === 1)).toBe(true);
+        expect(sent.some(item => item.ticks_history === 'R_100')).toBe(true);
+        expect(sent.some(item => item.ticks === 'R_100' && item.subscribe === 1)).toBe(true);
+
+        const now = Math.floor(Date.now() / 1000);
+        session.handleMessage({ msg_type: 'tick', tick: {
+            symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2,
+        }, subscription: { id: 'flash-direct-price-1' } });
+
+        expect(session.getSnapshot().marketPrices?.find(item => item.symbol === '1HZ10V')?.latestQuote).toBe(100.19);
+        expect(updates.some(snapshot => snapshot.marketPrices?.some((item: any) =>
+            item.symbol === '1HZ10V' && item.latestQuote === 100.19))).toBe(true);
+        expect(sent.some(item => 'buy' in item)).toBe(false);
+        session.stop();
+    });
+
     it('publishes fresh shared Deriv prices to the Flash AI screen before automation starts', () => {
         const { socket, sent } = createSocket();
         const updates: any[] = [];
