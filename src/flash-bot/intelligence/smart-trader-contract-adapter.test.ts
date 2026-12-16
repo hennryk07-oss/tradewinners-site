@@ -56,6 +56,8 @@ describe('Smart Trader Deriv contract adapter', () => {
     expect(nextTick.idempotencyKey).not.toBe(first.idempotencyKey);
     expect(first.signalId).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
     expect(first.idempotencyKey).toMatch(/^[A-Za-z0-9_-]{12,128}$/);
+    expect(() => buildSmartTraderExecutionKeys({ ...identity, digit: 2 })).toThrow(/3–9 candidate/);
+    expect(() => buildSmartTraderExecutionKeys({ ...identity, barrier: 4 })).toThrow(/3–9 candidate/);
   });
   it('detects a positive configured session target', () => {
     expect(hasReachedProfitTarget(5, 5)).toBe(true);
