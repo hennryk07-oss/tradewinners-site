@@ -397,8 +397,8 @@ const SmartTrader = () => {
             if (!targetDecision.approved) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
-                symbol: opportunity.symbol, digit: latestTick.digit, quote: Number(latestTick.quote),
-                contractType: opportunity.contractType, barrier: opportunity.barrier,
+                symbol: opportunity.symbol, digit: latestTick.digit,                contractType: opportunity.contractType, barrier: opportunity.barrier,
+                quote: Number(latestTick.quote),
                 epoch: latestTick.epoch, createdAt: Date.now(),
             })) return;
             markAiActivity('candidate');
