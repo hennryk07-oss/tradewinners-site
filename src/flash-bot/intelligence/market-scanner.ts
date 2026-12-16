@@ -239,7 +239,7 @@ export class VolatilityMarketScanner {
       const historyReqId = ++this.requestSequence;
       this.historyRequests.set(historyReqId, symbol);
       market.historyStatus = 'PENDING';
-      market.historyError = null;
+      // Keep the fallback reason visible until a fresh live tick proves recovery.
       market.historyRequestedAt = Date.now();
       if (!send({ ticks_history: symbol, count: HISTORICAL_TICK_WINDOW, end: 'latest', style: 'ticks', req_id: historyReqId })) {
         this.historyRequests.delete(historyReqId);
