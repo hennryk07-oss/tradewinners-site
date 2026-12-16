@@ -3,7 +3,6 @@ import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
-import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import './even-odd-dashboard.scss';
 import './bot-result-fade.scss';
@@ -174,7 +173,7 @@ export default function EvenOddDashboard() {
         reconnectAttemptsRef.current = 0;
         if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
         setError('');
-        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: 'flash-ai-under8', sharedFeed: sharedMarketFeed });
+        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: 'flash-ai-under8' });
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
