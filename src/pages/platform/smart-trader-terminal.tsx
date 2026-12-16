@@ -18,7 +18,7 @@ import {
 import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligence/speed-bot-execution-engine';
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
-import { VolatilityMarketScanner, type MarketSnapshot } from '@/flash-bot/intelligence/market-scanner';
+import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
 import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
 import { evaluateSmartTraderLayers } from '@/flash-bot/intelligence/smart-trader-layered-engine';
