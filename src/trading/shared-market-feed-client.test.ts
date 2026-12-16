@@ -96,7 +96,7 @@ describe('SharedMarketFeedClient', () => {
             symbol => 'wss://example.test/api/deriv/live-ticks?symbol=' + symbol,
         );
         const listener = jest.fn();
-        client.subscribe('R_100', listener);
+        const unsubscribe = client.subscribe('R_100', listener);
         sockets[0].open();
         const ticks = Array.from({ length: 1500 }, (_, index) => {
             const digit = index % 10;
@@ -106,6 +106,7 @@ describe('SharedMarketFeedClient', () => {
         expect(client.getSnapshot('R_100')?.ticks).toHaveLength(1500);
         expect(client.getSnapshot('R_100')?.ticks[0].sequence).toBe(1);
         expect(client.getSnapshot('R_100')?.ticks[1499].sequence).toBe(1500);
+        unsubscribe();
     });
 
     it('rejects unsupported markets before opening a socket', () => {
