@@ -28,7 +28,7 @@ type StreamState = {
 
 const ALLOWED_SYMBOL = /^(R_(10|25|50|75|100)|1HZ(10|15|25|30|50|75|90|100)V)$/;
 const MAX_RECONNECT_ATTEMPTS = 5;
-const MAX_HISTORY = 300;
+const MAX_HISTORY = 1500;
 
 export class SharedMarketFeedClient {
     private readonly streams = new Map<string, StreamState>();
