@@ -421,7 +421,7 @@ const SmartTrader = () => {
             if (!targetDecision.approved) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
-                symbol: opportunity.symbol, digit: latestTick.digit,
+                symbol: opportunity.symbol, digit: latestTick.digit, quote: Number(latestTick.quote),
                 contractType: opportunity.contractType, barrier: opportunity.barrier,
                 epoch: latestTick.epoch, createdAt: Date.now(),
             })) return;
@@ -754,6 +754,7 @@ const SmartTrader = () => {
                     const timingDecision = sniperTiming.current.validateProposal({
                         symbol: current.symbol,
                         latestDigit: latestLiveSample?.digit ?? null,
+                        latestQuote: latestLiveSample?.quote ?? null,
                         latestEpoch: latestLiveSample?.epoch ?? null,
                         requestedAt: sniperProposalRequestedAt.current,
                         contractType: current.contractType as 'DIGITOVER',
@@ -846,6 +847,7 @@ const SmartTrader = () => {
                         symbol: frozenCandidateSignal.symbol,
                         epoch: frozenCandidateSignal.epoch,
                         digit: frozenCandidateSignal.digit,
+                        quote: frozenCandidateSignal.quote,
                         contractType: current.contractType,
                         barrier: current.barrier,
                         duration: Number(current.duration),
