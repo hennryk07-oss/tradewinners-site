@@ -497,6 +497,7 @@ const SmartTrader = () => {
                         return true;
                     } catch { return false; }
                 });
+                if (scannerUpdate) setScannerMarkets(scannerUpdate.markets);
                 if (data.error && scannerUpdate) {
                     return;
                 }
