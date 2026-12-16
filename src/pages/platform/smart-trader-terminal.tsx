@@ -22,6 +22,7 @@ import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
 import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
+import { evaluateSmartTraderLayers } from '@/flash-bot/intelligence/smart-trader-layered-engine';
 import { analyzeSniperTarget } from '@/flash-bot/intelligence/sniper-target-analysis';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import './smart-trader.scss';
@@ -831,6 +832,48 @@ const SmartTrader = () => {
                     'st_' + executionAccountType + '_' + selectedAccount.account_id + '_' + executionNonce;
                 const signalId = signalIdentity?.signalId ?? 'st_signal_' + executionNonce;
                 buyRequestStartedAt.current = Date.now();
+                // Run the layered evaluator as asynchronous, read-only observability.
+                // It has authorization NONE and MUST NOT gate, delay, or alter execution.
+                if (!speedBotMode && selectedAccount && frozenCandidateSignal) {
+                    const layeredSamples = samples.current.slice(-600).map(sample => ({
+                        quote: sample.quote, digit: sample.digit, epoch: sample.epoch,
+                    }));
+                    const layeredStake = Number(proposal.ask_price);
+                    const layeredPayout = Number(proposal.payout);
+                    const layeredSymbol = current.symbol;
+                    const layeredEpoch = frozenCandidateSignal.epoch;
+                    window.setTimeout(() => {
+                        try {
+                            const evaluation = evaluateSmartTraderLayers({
+                                symbol: layeredSymbol,
+                                samples: layeredSamples,
+                                nowEpochSeconds: Math.floor(Date.now() / 1000),
+                                stake: layeredStake,
+                                payout: layeredPayout,
+                            });
+                            recordTradingEvent(
+                                'engine_status',
+                                `st-layered-${layeredSymbol}-${layeredEpoch}`,
+                                {
+                                    engine: 'smart-trader-layered-observer',
+                                    status: evaluation.status,
+                                    reason: evaluation.reason,
+                                    sample_count: layeredSamples.length,
+                                    market_regime: evaluation.marketRegime.regime,
+                                    observed_candidate: evaluation.entryCandidate,
+                                    contract_type: evaluation.contractType,
+                                    contract_barrier: evaluation.contractBarrier,
+                                    duration_ticks: evaluation.durationTicks,
+                                    authorization: evaluation.authorization,
+                                    execution_gate: false,
+                                    observed_at: new Date().toISOString(),
+                                },
+                            );
+                        } catch {
+                            // Observability failures must never affect the authorized execution path.
+                        }
+                    }, 0);
+                }
                 setSignal('Submitting through mandatory Python risk gate · no browser BUY fallback');
                 if (!speedBotMode) markAiActivity('risk-gate');
                 log('Python risk-gated execution requested. Direct browser BUY is disabled.');
