@@ -7,7 +7,7 @@ import './platform-redesign.scss';
 type Bot = { title: string; eyebrow: string; description: string; href: string; guidePath: string; accent: string; symbol: string; tier: 'VIP' | 'FREE'; botKey?: string; priceUsd: number | null; features: string[] };
 const bots: Bot[] = [
  { title:'Smart Trader', eyebrow:'INTELLIGENT TRADING WORKSPACE', description:'Open the Smart Trader workspace to view its existing interface and settings.', href:'/smart-trader', guidePath:'/learn/smart-trader.html', accent:'mint', symbol:'S', tier:'VIP', botKey:'smart-trader', priceUsd:30, features:[] },
- { title:'Hybrid AI', eyebrow:'OVER 2 · PREDICTION SIGNAL 1 OR 0', description:'Hybrid AI uses a fresh prediction signal digit 1 or 0 to trigger a two-tick Over 2 contract.', href:'/smart-trader?bot=hybrid', guidePath:'/learn/hybrid-ai.html', accent:'orange', symbol:'H', tier:'FREE', botKey:'hybrid-ai', priceUsd:null, features:['Fixed Digit Over 2 strategy','Prediction signal digit 1 or 0','Two-tick background execution'] },
+ { title:'Hybrid AI', eyebrow:'DIGIT UNDER 7 · 2 TICKS', description:'Hybrid AI waits for a fresh live entry digit 8 and executes Digit Under 7 contracts only.', href:'/smart-trader?bot=hybrid', guidePath:'/learn/hybrid-ai.html', accent:'orange', symbol:'H', tier:'FREE', botKey:'hybrid-ai', priceUsd:null, features:['Digit Under 7 only','Fresh live entry digit 8','Two-tick background execution'] },
  { title:'Flash AI', eyebrow:'UNDER 8 · DOUBLE 9 CONFIRMATION', description:'Flash AI waits for one live digit 9, confirms with the next consecutive live 9, then requests a one-tick Under 8 contract.', href:'/even-odd', guidePath:'/learn/flash-ai.html', accent:'blue', symbol:'ϟ', tier:'FREE', botKey:'flash-ai', priceUsd:null, features:['First live 9 arms confirmation','Second consecutive live 9 triggers Under 8','Fixed stake · one open contract'] },
  { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', guidePath:'/learn/spin-bot.html', accent:'violet', symbol:'◎', tier:'FREE', botKey:'spin-bot', priceUsd:null, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
  { title:'SARAH AI', eyebrow:'LIVE DERIV · AI-ASSISTED CALL / PUT', description:'Analyze genuine Deriv candles, review Sarah AI CALL/PUT signals, and place confirmed trades through your authenticated Demo or Real Deriv account.', href:'/sarah-ai', guidePath:'/learn/sarah-ai.html', accent:'mint', symbol:'✦', tier:'FREE', botKey:'sarah-ai', priceUsd:null, features:['Live Deriv market candles','AI-assisted CALL / PUT analysis','Confirmed Demo or Real account execution'] },
@@ -32,6 +32,15 @@ const BotArtwork = ({bot}:{bot:Bot}) => {
 
 const Platform = () => {
  const [menuOpen,setMenuOpen] = useState(false);
+ const [maintenanceNoticeVisible,setMaintenanceNoticeVisible] = useState(false);
+ useEffect(()=>{
+  const key='seven7-maintenance-welcome-expiry-v1'; const duration=9*60*60*1000; let expiresAt=0;
+  try { const saved=Number(window.localStorage.getItem(key)); expiresAt=Number.isFinite(saved)&&saved>0?saved:Date.now()+duration; if(!saved)window.localStorage.setItem(key,String(expiresAt)); }
+  catch { expiresAt=Date.now()+duration; }
+  setMaintenanceNoticeVisible(Date.now()<expiresAt);
+  const timer=window.setTimeout(()=>setMaintenanceNoticeVisible(false),Math.max(0,expiresAt-Date.now()));
+  return ()=>window.clearTimeout(timer);
+ },[]);
  const offerDeadline = new Date('2026-12-23T23:59:59+03:00').getTime();
  const [offerTimeLeft,setOfferTimeLeft] = useState(() => Math.max(0,offerDeadline-Date.now()));
  useEffect(()=>{
@@ -102,15 +111,13 @@ const Platform = () => {
  const openBot=async(bot:Bot)=>{
   if(bot.priceUsd===null||!bot.botKey){window.location.assign(bot.href);return;}
   try{
-   const [r,customerResponse,ownerResponse]=await Promise.all([
+   const [r,ownerResponse]=await Promise.all([
     fetch('/api/vip-bots/access?bot='+encodeURIComponent(bot.botKey),{credentials:'same-origin',cache:'no-store'}),
-    bot.botKey==='smart-trader'?fetch('/api/smart-trader/customer-access/status',{credentials:'same-origin',cache:'no-store'}):Promise.resolve(null),
     fetch('/api/smart-trader/access',{credentials:'same-origin',cache:'no-store'})
    ]);
    const data=r.ok?await r.json():null;
-   const customerData=customerResponse?.ok?await customerResponse.json():null;
    const ownerData=ownerResponse.ok?await ownerResponse.json():null;
-   if(data?.authorized||customerData?.authorized||ownerData?.authorized===true){window.location.assign(bot.href);return;}
+   if(data?.authorized||ownerData?.authorized===true){window.location.assign(bot.href);return;}
    setPendingBot(bot);setCheckoutPhone('');setCheckoutError('');setCheckoutOrderId('');setCheckoutStatus('');
   }catch{setPendingBot(bot);setCheckoutError('Could not verify access. Please try again.');}
  };
@@ -163,7 +170,7 @@ const Platform = () => {
   </div>
   <div className="s7-lightning-rain" aria-hidden="true"><span className="s7-lightning-bolt s7-lightning-bolt--one"/><span className="s7-lightning-bolt s7-lightning-bolt--two"/><span className="s7-lightning-bolt s7-lightning-bolt--three"/></div>
   <div className="s7-market-ticker" aria-label="SEVEN 7 trading workspaces">
-   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>HYBRID AI <b>◆ OVER 2 · 2 TICKS</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span><span>FIVE DEDICATED WORKSPACES <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span></span><span>HYBRID AI <b>◆ OVER 2 · 2 TICKS</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span></div>
+   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>HYBRID AI <b>◆ UNDER 7 · 2 TICKS</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span><span>FIVE DEDICATED WORKSPACES <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span></span><span>HYBRID AI <b>◆ UNDER 7 · 2 TICKS</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span></div>
   </div>
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><linearGradient id="s7-mark-gradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffe08a"/><stop offset="52%" stop-color="#f4a340"/><stop offset="100%" stop-color="#8c5cf6"/></linearGradient></defs><path d="M12 13h41v9L29 52H15l23-29H12z" fill="url(#s7-mark-gradient)"/><path d="M43 38h9v14H38z" fill="#fff" opacity=".92"/><circle cx="50" cy="13" r="4" fill="#38d9b2"/></svg></span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
@@ -172,6 +179,12 @@ const Platform = () => {
    <a className="s7-header-cta" href="#bots">Explore bots <span>↗</span></a>
   </header>
 
+  {maintenanceNoticeVisible&&<aside className="s7-maintenance-sticker" role="status" aria-live="polite">
+   <span className="s7-maintenance-sticker__spark s7-maintenance-sticker__spark--one" aria-hidden="true">✦</span><span className="s7-maintenance-sticker__spark s7-maintenance-sticker__spark--two" aria-hidden="true">✧</span>
+   <div className="s7-maintenance-sticker__icon" aria-hidden="true">✦</div>
+   <div className="s7-maintenance-sticker__copy"><p>DEAR CUSTOMER · WELCOME BACK!</p><h2>SEVEN 7 IS BACK ONLINE</h2><span>We sincerely apologise for the interruption over the past three days. Our trading bots were temporarily unavailable while we carried out essential platform maintenance. Maintenance is now complete, and our bot workspaces are available again.</span><small>Thank you for your patience and continued support. <b>— The SEVEN 7 Team</b></small></div>
+   <span className="s7-maintenance-sticker__badge">SERVICE RESTORED</span>
+  </aside>}
   <section className="s7-hero">
    <div className="s7-hero-decoration s7-hero-decoration--a">✦</div><div className="s7-hero-decoration s7-hero-decoration--b">✧</div><div className="s7-hero-decoration s7-hero-decoration--c">✦</div>
    <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Trade Smarter.<br/><em>Move Faster.</em></h1><p className="s7-hero-subheading">Experience Intelligent Trading.</p><p className="s7-hero-description">Discover powerful trading bots, intelligent tools and a smarter trading experience — all in one platform.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a></div><div className="s7-hero-stats"><div><b>05</b><span>DEDICATED WORKSPACES</span></div><div><b>01</b><span>SEVEN 7 PLATFORM</span></div><div><b>24/7</b><span>WORKSPACE ACCESS</span></div></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
@@ -179,7 +192,7 @@ const Platform = () => {
    <div className="s7-hero-footer"><span>SEVEN 7 · TRADEWINNERS</span><span>MADE FOR CLARITY. BUILT FOR CONTROL.</span></div>
   </section>
 
-  <section className="s7-highlights" aria-label="Platform highlights"><div><span>✦</span><p><b>Five dedicated workspaces</b><small>Each with its own dashboard</small></p></div><div><span>◈</span><p><b>Secure account connection</b><small>Connect through your bot workspace</small></p></div><div><span>⌁</span><p><b>Tools in one place</b><small>Easy to explore and navigate</small></p></div><div className="s7-sarah-target-card"><span>✧</span><p><b>SARAH AI · 89% TARGET</b><small>Performance goal only · actual settled results are shown in Sarah</small></p></div></section>
+  <section className="s7-homepage-image-section" aria-label="SEVEN 7 trading platform"><div className="s7-homepage-image-frame"><img src="/images/seven7-1200-55.jpg" alt="SEVEN 7 trading platform promotional artwork" loading="eager" decoding="async" /></div></section>
 
   <section className="s7-wallet-entry" aria-label="SEVEN 7 personal Deriv wallet">
    <div className="s7-wallet-entry__visual" aria-hidden="true"><span>▣</span><i>✦</i></div>

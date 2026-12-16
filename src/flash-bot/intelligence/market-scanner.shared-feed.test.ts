@@ -83,9 +83,36 @@ describe('Smart Trader shared Deriv market feed', () => {
         expect(scanner.snapshot()[0]).toMatchObject({ connection: 'VERIFYING', lastDigit: null });
         listener?.({ type: 'status', symbol: 'R_10', status: 'error', reason: 'bounded retries exhausted' });
         expect(scanner.snapshot()[0]).toMatchObject({
-            connection: 'UNAVAILABLE',
-            historyError: 'bounded retries exhausted',
+            connection: 'VERIFYING',
+            historyStatus: 'PENDING',
         });
+        expect(scanner.snapshot()[0].historyError).toContain('Switching to the authenticated Deriv stream.');
+        expect(sent.some(item => item.ticks_history === 'R_10')).toBe(true);
+        expect(sent.some(item => item.ticks === 'R_10' && item.subscribe === 1)).toBe(true);
         scanner.stop(send);
+    });
+
+    it('starts independent shared subscriptions for all 13 registered volatility indices', () => {
+        const listeners = new Map<string, (event: SharedMarketFeedEvent) => void>();
+        const sharedFeed = {
+            subscribe: jest.fn((symbol: string, listener: (event: SharedMarketFeedEvent) => void) => {
+                listeners.set(symbol, listener);
+                return () => listeners.delete(symbol);
+            }),
+        };
+        const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2, { sharedFeed: sharedFeed as any });
+        const sent: Record<string, unknown>[] = [];
+        const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+        scanner.start(send);
+        const discovery = sent.find(item => item.active_symbols);
+        scanner.handleMessage({
+            msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: DEFAULT_MARKET_REGISTRY.map(item => ({ underlying_symbol: item.symbol, pip: 0.01 })),
+        }, send);
+        expect(sharedFeed.subscribe).toHaveBeenCalledTimes(13);
+        expect(listeners.size).toBe(13);
+        expect(new Set([...listeners.keys()])).toEqual(new Set(DEFAULT_MARKET_REGISTRY.map(item => item.symbol)));
+        scanner.stop(send);
+        expect(listeners.size).toBe(0);
     });
 });
