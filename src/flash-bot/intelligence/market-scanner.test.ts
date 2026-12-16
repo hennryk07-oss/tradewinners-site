@@ -2,19 +2,28 @@ import { VolatilityMarketScanner, selectSmartTraderCandidate } from './market-sc
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 
 describe('Smart Trader candidate decision engine', () => {
-  const evidence = (lowerBound: number, validated = true) => ({
+  const evidence = (lowerBound: number, validated = true, validationWinRate = 0.8) => ({
     duration: 2 as const, trainObservations: 60, validationObservations: 20,
     testObservations: 20, testWins: 16, trainWinRate: 0.8,
-    validationWinRate: 0.8, testWinRate: 0.8, lowerBound, validated,
+    validationWinRate, testWinRate: 0.8, lowerBound, validated,
   });
 
   test('ranks only validated candidates 3–9 and selects the strongest evidence', () => {
     const ranked = selectSmartTraderCandidate({
       3: evidence(0.61), 4: evidence(0.66), 5: evidence(0.64),
-      6: evidence(0.72), 7: evidence(0.60), 8: evidence(0.68), 9: evidence(0.69),
+      6: evidence(0.72, true, 0.95), 7: evidence(0.60), 8: evidence(0.68), 9: evidence(0.69),
     });
     expect(ranked?.digit).toBe(6);
     expect(ranked?.evidence.lowerBound).toBe(0.72);
+  });
+
+  test('does not switch to a weaker validation candidate because another candidate won the test set', () => {
+    const ranked = selectSmartTraderCandidate({
+      3: evidence(0.35, false, 0.95),
+      4: evidence(0.72, true, 0.75),
+      5: evidence(0.64, true, 0.7),
+    });
+    expect(ranked).toBeNull();
   });
 
   test('returns no candidate when all 3–9 evidence is unvalidated', () => {
@@ -347,8 +356,10 @@ describe('Smart Trader two-tick Over 3 candidate policy', () => {
     scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id, contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' }, { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
     let opportunity: any;
     scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
+    let seed = 0x12345678;
     for (let index = 0; index < 1100; index++) {
-      const digit = 4 + (index % 6);
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const digit = Math.floor((seed / 0x100000000) * 10);
       scanner.handleMessage({ msg_type: 'tick', tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 0.01 } }, send);
     }
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -358,7 +369,7 @@ describe('Smart Trader two-tick Over 3 candidate policy', () => {
     expect(opportunity).toBeUndefined();
     const snapshot = scanner.snapshot().find(item => item.symbol === 'R_10');
     expect(snapshot?.evidence).not.toBeNull();
-    expect(Object.values(snapshot?.evidence ?? {}).some(item => item.validated && item.lowerBound > 0.5)).toBe(false);
+    expect(selectSmartTraderCandidate(snapshot?.evidence ?? null)).toBeNull();
     scanner.stop(send);
   });
 });
