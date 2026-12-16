@@ -368,6 +368,10 @@ describe('Smart Trader two-tick Over 3 candidate policy', () => {
       msg_type: 'history', req_id: historyRequest?.req_id,
       pip_size: 2, history: { prices, times },
     }, send);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // Volatility/regime telemetry may be neutral; it must not veto a candidate
+    // that independently passed the candidate-conditioned holdout evidence.
+    (scanner as any).markets.get('R_10').regime = 'NEUTRAL';
 
     let opportunity: any;
     scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
