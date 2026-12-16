@@ -77,6 +77,57 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+    it('routes shared live 9 ticks through the real Demo proposal and BUY request path', () => {
+        const { socket, sent } = createSocket();
+        let feedListener: ((event: any) => void) | null = null;
+        const sharedFeed = {
+            subscribe: (_symbol: string, listener: (event: any) => void) => {
+                feedListener = listener;
+                return () => { feedListener = null; };
+            },
+        } as any;
+        const session = new StrategyBotSession(
+            'over2', socket, () => undefined, 'CR-DEMO-FLASH-SHARED-BUY',
+            'demo', 'BOTH', false, { marketSymbols: ['1HZ10V'], sharedFeed },
+        );
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, flashMode: 'AUTO' }).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: '1HZ10V', pip: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        feedListener?.({ type: 'history', symbol: '1HZ10V', status: 'live', ticks: [
+            { quote: 100.18, epoch: now - 2, pip_size: 2, digit: 8, sequence: 1 },
+        ] });
+        feedListener?.({ type: 'tick', symbol: '1HZ10V', status: 'live',
+            tick: { quote: 100.19, epoch: now - 1, pip_size: 2, digit: 9, sequence: 2 } });
+        expect(sent.filter(item => item.proposal === 1)).toHaveLength(0);
+        feedListener?.({ type: 'tick', symbol: '1HZ10V', status: 'live',
+            tick: { quote: 100.29, epoch: now, pip_size: 2, digit: 9, sequence: 3 } });
+
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals).toHaveLength(1);
+        expect(proposals[0]).toMatchObject({
+            contract_type: 'DIGITUNDER', barrier: '8', duration: 1, duration_unit: 't',
+            underlying_symbol: '1HZ10V',
+        });
+        session.handleMessage({ msg_type: 'proposal', req_id: proposals[0].req_id,
+            subscription: { id: 'flash-shared-under8-proposal' },
+            proposal: { id: 'flash-shared-under8-id', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: '1HZ10V', barrier: '8', duration: 1, duration_unit: 't' } });
+        expect(sent.find(item => item.buy)?.buy).toBe('flash-shared-under8-id');
+        session.stop();
+    });
+
     it('scans only Volatility 10 (1s) and requests the four fixed Flash AI contracts', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('flash-combo', socket, () => undefined, 'CR-DEMO-FLASH');
