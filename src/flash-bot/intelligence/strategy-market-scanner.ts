@@ -89,15 +89,17 @@ export class StrategyMarketScanner {
     private readonly loadHistory: boolean;
     private readonly historyCount: number;
     private readonly sharedFeed: SharedMarketFeedClient | null;
+    private readonly onLiveTick?: (symbol: string, tick: TickSample) => void;
     private readonly unsubscribeSharedFeed = new Map<string, () => void>();
 
-    constructor(strategyId: StrategyId, symbols: string[], durationTicks = STRATEGY_REGISTRY[strategyId].defaultDurationTicks, options: { loadHistory?: boolean; historyCount?: number; sharedFeed?: SharedMarketFeedClient | null } = {}) {
+    constructor(strategyId: StrategyId, symbols: string[], durationTicks = STRATEGY_REGISTRY[strategyId].defaultDurationTicks, options: { loadHistory?: boolean; historyCount?: number; sharedFeed?: SharedMarketFeedClient | null; onLiveTick?: (symbol: string, tick: TickSample) => void } = {}) {
         if (!Number.isInteger(durationTicks) || durationTicks < 1) throw new Error('Strategy duration must be a positive whole number of ticks.');
         this.strategyId = strategyId;
         this.durationTicks = durationTicks;
         this.loadHistory = options.loadHistory !== false;
         this.historyCount = Number.isInteger(options.historyCount) ? Math.max(60, Math.min(MAX_SAMPLES, Number(options.historyCount))) : HISTORY_COUNT;
         this.sharedFeed = options.sharedFeed === undefined ? null : options.sharedFeed;
+        this.onLiveTick = options.onLiveTick;
         this.symbols = [...new Set(symbols.map(symbol => symbol.trim()).filter(symbol => /^[A-Z0-9_]+$/.test(symbol)))].slice(0, 13);
         this.symbols.forEach(symbol => this.markets.set(symbol, {
             symbol, connection: 'OFFLINE', samples: [], latestQuote: null, latestEpoch: null, pipSize: null,
@@ -520,6 +522,7 @@ export class StrategyMarketScanner {
         market.subscriptionAttempts = 0;
         market.connection = 'SUBSCRIBED';
         market.reason = null;
+        this.onLiveTick?.(event.symbol, { quote: tick.quote, epoch: tick.epoch, digit });
     }
 
     getSamples(symbol: string): TickSample[] {
