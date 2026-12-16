@@ -397,8 +397,7 @@ const SmartTrader = () => {
             if (!targetDecision.approved) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
-                symbol: opportunity.symbol, digit: latestTick.digit,
-                contractType: opportunity.contractType, barrier: opportunity.barrier,
+                symbol: opportunity.symbol, digit: latestTick.digit,                contractType: opportunity.contractType, barrier: opportunity.barrier,
                 epoch: latestTick.epoch, createdAt: Date.now(),
             })) return;
             markAiActivity('candidate');
@@ -797,8 +796,7 @@ const SmartTrader = () => {
                 if (!Number.isFinite(amount) || amount <= 0 || amount > Number(balanceRef.current)) {
                     stop('Insufficient balance for the proposed stake. Automation stopped.');
                     return;
-                }
-                const selectedAccount = accountRef.current;
+                }                const selectedAccount = accountRef.current;
                 const claimAccepted = !!selectedAccount && integrityGuard.current.claimPurchases([{ accountId: selectedAccount.account_id, accountType: selectedAccount.account_type, botId: speedBotMode ? 'speed-bot-terminal' : 'smart-trader', symbol: current.symbol, contractType: current.contractType, ...(current.barrier !== undefined && current.barrier !== '' ? { barrier: current.barrier } : {}), duration: Number(current.duration), proposalId: String(proposal.id) }]);
                 if (!claimAccepted) { if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current }); proposalSubscriptionId.current = null; setSignal('Trade Integrity ignored a duplicate or unscoped purchase claim. No BUY was sent.'); return; }
                 const buyReqId = ++reqId.current;
@@ -1197,8 +1195,7 @@ const SmartTrader = () => {
             stake: amount,
             duration: 2,
             durationUnit: 't',
-            barrier: '3',
-        };
+            barrier: '3',        };
         try {
             buildSmartTraderProposal(options);
         } catch (e) {
@@ -1343,7 +1340,7 @@ const SmartTrader = () => {
                         </div>
                         <div className='smart-trader__live-ai-copy'>
                             <strong>SEVEN 7 AI</strong>
-                            <span>{!connected ? 'Connect Deriv to activate live intelligence' : !isRunning ? 'Deriv connected · waiting for START' : aiActivity.stage === 'open' ? 'Monitoring broker-confirmed contract' : aiActivity.stage === 'settled' ? 'Broker settlement received' : aiActivity.stage === 'risk-gate' ? 'Python risk authorization' : aiActivity.stage === 'executing' ? 'Deriv order confirmed by Python' : aiActivity.stage === 'proposal' ? 'Validating fresh Deriv proposal' : aiActivity.stage === 'candidate' ? 'Qualified live entry detected' : 'Synchronized with Deriv live ticks'}</span>
+                            <span>'Synchronized with Deriv live ticks'</span>
                             <small>{MARKETS.find(item => item.value === market)?.label || market} ({market}) · {latestQuote} · last digit {lastDigit}</small>
                         </div>
                     </section>}
