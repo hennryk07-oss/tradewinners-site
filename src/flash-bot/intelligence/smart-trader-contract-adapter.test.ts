@@ -96,9 +96,9 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
     const engine = new SmartTraderSniperTimingEngine();
     engine.arm(signal);
     for (const changed of [
-      { symbol: 'R_50', latestDigit: 7, latestEpoch: 100 },
+      { symbol: 'R_50', latestDigit: 7, latestQuote: 100.19, latestEpoch: 100 },
       { symbol: 'R_100', latestDigit: 8, latestQuote: 100.19, latestEpoch: 100 },
-      { symbol: 'R_100', latestDigit: 7, latestEpoch: 101 },
+      { symbol: 'R_100', latestDigit: 7, latestQuote: 100.19, latestEpoch: 101 },
     ]) {
       expect(engine.validateProposal({
         ...changed, requestedAt: 1_000, nowMs: 1_100,
@@ -110,14 +110,14 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
     const slowEngine = new SmartTraderSniperTimingEngine();
     slowEngine.arm(signal);
     expect(slowEngine.validateProposal({
-      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      symbol: 'R_100', latestDigit: 7, latestQuote: 100.19, latestEpoch: 100,
       requestedAt: 1_000, nowMs: 2_501,
     }).reason).toMatch(/1.5-second/);
 
     const expiredEngine = new SmartTraderSniperTimingEngine();
     expiredEngine.arm(signal);
     expect(expiredEngine.validateProposal({
-      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      symbol: 'R_100', latestDigit: 7, latestQuote: 100.19, latestEpoch: 100,
       requestedAt: 2_000, nowMs: 2_801,
     }).reason).toMatch(/1.8-second/);
   });
@@ -126,11 +126,11 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
     const engine = new SmartTraderSniperTimingEngine();
     engine.arm(signal);
     expect(engine.validateProposal({
-      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      symbol: 'R_100', latestDigit: 7, latestQuote: 100.19, latestEpoch: 100,
       requestedAt: 1_000, nowMs: 1_100, contractType: 'DIGITOVER', barrier: 3,
     }).accepted).toBe(true);
     expect(engine.validateProposal({
-      symbol: 'R_100', latestDigit: 7, latestEpoch: 100,
+      symbol: 'R_100', latestDigit: 7, latestQuote: 100.19, latestEpoch: 100,
       requestedAt: 1_000, nowMs: 1_100, contractType: 'DIGITOVER', barrier: 4 as unknown as 3,
     }).accepted).toBe(false);
   });
