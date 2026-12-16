@@ -13,7 +13,10 @@
     background: #201a0d;
     color: #ffdf91;
     box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
-    font: 700 12px/1.2 inherit;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
     cursor: pointer;
 }
 .seven7-risk-trigger span:first-child { font-size: 17px; }
