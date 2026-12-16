@@ -847,9 +847,11 @@
 .smart-trader__live-ai{position:relative;display:flex;align-items:center;gap:18px;min-height:118px;margin:16px 0 18px;padding:14px 20px;overflow:hidden;border:1px solid #365879;border-radius:18px;background:radial-gradient(circle at 16% 50%,#173b5c 0,#10253b 48%,#0b1728 100%);color:#eaf5ff}
 .smart-trader__live-ai-visual{position:relative;display:grid;place-items:center;flex:0 0 92px;height:92px}
 .smart-trader__live-ai-orbit{position:absolute;border:1px solid #4c85b8;border-radius:50%;pointer-events:none}
+.smart-trader__live-ai-orbit--outer{animation:smartTraderOrbitCW 3.6s linear infinite}
+.smart-trader__live-ai-orbit--inner{animation:smartTraderOrbitCCW 2.8s linear infinite}
 .smart-trader__live-ai-orbit--outer{inset:2px}
 .smart-trader__live-ai-orbit--inner{inset:13px;border-color:#2cbaad}
-.smart-trader__live-ai-core{z-index:2;display:grid;place-items:center;width:48px;height:48px;border:1px solid #8ed7f4;border-radius:50%;background:radial-gradient(circle at 35% 25%,#4e9ed1,#17456c 70%);box-shadow:0 0 18px #45b9e866;color:#fff;font-size:25px}
+.smart-trader__live-ai-core{z-index:2;display:grid;place-items:center;width:48px;height:48px;border:1px solid #8ed7f4;border-radius:50%;background:radial-gradient(circle at 35% 25%,#4e9ed1,#17456c 70%);box-shadow:0 0 18px #45b9e866;color:#fff;font-size:25px;animation:smartTraderCoreGlow 2.4s ease-in-out infinite}
 .smart-trader__live-ai-event-pulse{position:absolute;inset:2px;border:2px solid #73e2d0;border-radius:50%;opacity:0;pointer-events:none;animation:smartTraderDerivEventPulse .7s ease-out both}
 .smart-trader__live-ai-copy{display:grid;gap:6px;min-width:0}
 .smart-trader__live-ai-copy>strong{color:#8bd8f6;font-size:10px;font-weight:950;letter-spacing:.16em}
@@ -875,3 +877,29 @@
 .smart-trader__digit-stream-item.is-selected strong{color:#5b3ab0}
 @media(max-width:700px){.smart-trader__digit-stream{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:420px){.smart-trader__digit-stream{grid-template-columns:repeat(3,minmax(0,1fr))}.smart-trader__digit-stream-item{padding:6px}}
+
+
+@keyframes smartTraderOrbitCW{to{transform:rotate(360deg);filter:hue-rotate(360deg)}}
+@keyframes smartTraderOrbitCCW{to{transform:rotate(-360deg);filter:hue-rotate(-360deg)}}
+@keyframes smartTraderCoreGlow{0%,100%{filter:hue-rotate(0deg);box-shadow:0 0 14px #45b9e866}50%{filter:hue-rotate(150deg);box-shadow:0 0 28px #b45cffaa}}
+.smart-trader__market-engine{margin:12px 0 18px;padding:15px;border:1px solid #273f63;border-radius:16px;background:linear-gradient(145deg,#0b1728,#12253d);color:#eaf5ff}
+.smart-trader__market-engine>header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.smart-trader__market-engine>header>div{display:grid;gap:4px}
+.smart-trader__market-engine>header small{color:#91b7d7;font-size:9px;font-weight:900;letter-spacing:.14em}
+.smart-trader__market-engine>header strong{font-size:13px;letter-spacing:.06em}
+.smart-trader__market-engine>header>span{padding:6px 9px;border-radius:99px;background:#103e35;color:#70e3b4;font-size:10px;font-weight:950}
+.smart-trader__engine-layers{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.smart-trader__engine-layers span{padding:6px 8px;border:1px solid #34506e;border-radius:8px;color:#bdd0e4;font-size:8px;font-weight:850;letter-spacing:.04em}
+.smart-trader__engine-layers b{color:#74d9c0}
+.smart-trader__market-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.smart-trader__market-grid article{display:grid;gap:4px;min-width:0;padding:9px;border:1px solid #34465e;border-radius:9px;background:#111f32}
+.smart-trader__market-grid article.is-live{border-color:#237d65;background:#102b2a}
+.smart-trader__market-grid article>div{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.smart-trader__market-grid article>div strong{font-size:10px}
+.smart-trader__market-grid article>div span{color:#ffca79;font-size:8px;font-weight:900}
+.smart-trader__market-grid article.is-live>div span{color:#72e5b6}
+.smart-trader__market-grid article small{color:#9db1c7;font-size:8px;overflow-wrap:anywhere}
+.smart-trader__market-grid article>b{color:#e8f4ff;font-size:10px}
+.smart-trader__market-engine>p{margin:10px 0 0;color:#a9bfd4;font-size:9px;line-height:1.5}
+@media(max-width:520px){.smart-trader__market-engine{padding:11px}.smart-trader__market-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.smart-trader__engine-layers span{font-size:7px;padding:5px}}
+@media(prefers-reduced-motion:reduce){.smart-trader__live-ai-orbit,.smart-trader__live-ai-core{animation:none!important}}

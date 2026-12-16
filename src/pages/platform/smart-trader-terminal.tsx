@@ -18,7 +18,7 @@ import {
 import { isFreshDigitStrike, getSpeedBotRiskBlock } from '@/flash-bot/intelligence/speed-bot-execution-engine';
 import { runSpeedBotBackgroundEngines } from '@/flash-bot/intelligence/speed-bot-background-engines';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
-import { VolatilityMarketScanner } from '@/flash-bot/intelligence/market-scanner';
+import { VolatilityMarketScanner, type MarketSnapshot } from '@/flash-bot/intelligence/market-scanner';
 import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import { SmartTraderSniperTimingEngine } from '@/flash-bot/intelligence/smart-trader-sniper-timing-engine';
 import { evaluateSmartTraderLayers } from '@/flash-bot/intelligence/smart-trader-layered-engine';
@@ -113,6 +113,7 @@ const SmartTrader = () => {
     const [status, setStatus] = useState('Not connected');
     const [market, setMarket] = useState('R_10');
     const [marketPrices, setMarketPrices] = useState<Record<string, string>>({});
+    const [scannerMarkets, setScannerMarkets] = useState<MarketSnapshot[]>([]);
     const [contractType, setContractType] = useState('DIGITOVER');
     const [availableContractTypes, setAvailableContractTypes] = useState<string[]>([]);
     const [barrier, setBarrier] = useState('3');
@@ -374,6 +375,7 @@ const SmartTrader = () => {
         if (speedBotMode) return;
         const scanner = volatilityScanner.current;
         scanner.setUpdateListener(update => {
+            setScannerMarkets(update.markets);
             // Pulse only when a subscribed Deriv market has a fresh broker timestamp.
             const nowEpoch = Date.now() / 1000;
             if (running.current && ['scanning', 'live-tick'].includes(aiActivityStageRef.current) &&
@@ -495,6 +497,7 @@ const SmartTrader = () => {
                         return true;
                     } catch { return false; }
                 });
+                if (scannerUpdate) setScannerMarkets(scannerUpdate.markets);
                 if (data.error && scannerUpdate) {
                     return;
                 }
@@ -1257,6 +1260,7 @@ const SmartTrader = () => {
             setSpeedExecutionStatus('AI active · waiting for a fresh digit 9 tick…');
         } else {
             volatilityScanner.current.start(send);
+            setScannerMarkets(volatilityScanner.current.snapshot());
             if (!volatilityScanner.current.isActive) {
                 running.current = false;
                 setIsRunning(false);
@@ -1340,9 +1344,28 @@ const SmartTrader = () => {
                         </div>
                         <div className='smart-trader__live-ai-copy'>
                             <strong>SEVEN 7 AI</strong>
-                            <span>'Synchronized with Deriv live ticks'</span>
+                            <span>Synchronized with Deriv live ticks</span>
                             <small>{MARKETS.find(item => item.value === market)?.label || market} ({market}) · {latestQuote} · last digit {lastDigit}</small>
                         </div>
+                    </section>}
+                    {!speedBotMode && isRunning && <section className='smart-trader__market-engine' aria-live='polite' aria-label='Live 13-market Smart Trader scanner'>
+                        <header><div><small>BACKGROUND MARKET ENGINE</small><strong>13 DERIV VOLATILITY MARKETS</strong></div><span>{scannerMarkets.filter(item => item.connection === 'SUBSCRIBED').length}/13 LIVE</span></header>
+                        <div className='smart-trader__engine-layers'>
+                            <span><b>01</b> FETCH · DERIV LIVE TICKS</span><span><b>02</b> PROCESS · DIGIT STREAM</span><span><b>03</b> ANALYZE · REGIME + 3–9</span><span><b>04</b> DECIDE · HOLDOUT + EV</span><span><b>05</b> EXECUTE · PYTHON RISK GATE</span>
+                        </div>
+                        <div className='smart-trader__market-grid'>
+                            {MARKETS.map(item => {
+                                const state = scannerMarkets.find(entry => entry.symbol === item.value);
+                                const live = state?.connection === 'SUBSCRIBED';
+                                return <article key={item.value} className={live ? 'is-live' : ''}>
+                                    <div><strong>{item.value}</strong><span>{live ? 'LIVE' : state?.connection || 'STARTING'}</span></div>
+                                    <small>{state?.sampleCount ?? 0} ticks · {state?.historyStatus ?? 'WAITING'}</small>
+                                    <b>{state?.lastDigit === null || state?.lastDigit === undefined ? '—' : 'Last digit ' + state.lastDigit}</b>
+                                    <small>{state?.contractCheckComplete ? (state.contractSupported ? 'Digit Over 2t supported' : 'Contract unavailable') : 'Checking contract support'}</small>
+                                </article>;
+                            })}
+                        </div>
+                        <p>All 13 feeds are evaluated independently. A market is eligible only after fresh ticks, sufficient history, validated candidate evidence and contract support.</p>
                     </section>}
                     {!speedBotMode && <section className='smart-trader__chart-wrap'>
                     <div className='smart-trader__section-head'><div><small>LIVE MARKET</small><h2>{MARKETS.find(item => item.value === market)?.label || market}</h2></div><strong>{latestQuote}</strong></div>

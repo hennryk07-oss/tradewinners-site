@@ -87,7 +87,7 @@ type MarketState = {
   pipSize?: number | null;
 };
 
-const HISTORY_LIMIT = 1000;
+const HISTORY_LIMIT = 1500;
 const HISTORICAL_TICK_WINDOW = HISTORY_LIMIT;
 
 // active_symbols.pip_size is a quote increment (for example 0.01), not
@@ -303,6 +303,7 @@ export class VolatilityMarketScanner {
       } else if (event.status === 'connecting' || event.status === 'reconnecting') {
         if (market.connection !== 'UNAVAILABLE') market.connection = 'VERIFYING';
       }
+      this.updateListener?.(this.buildUpdate());
       return;
     }
     if (event.type === 'history') {

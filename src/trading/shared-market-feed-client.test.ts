@@ -54,6 +54,25 @@ describe('SharedMarketFeedClient', () => {
         expect(client.getTrackedSymbols()).toEqual([]);
     });
 
+    it('retains the full 1500-tick candidate-validation window per market', () => {
+        const sockets: MockSocket[] = [];
+        const client = new SharedMarketFeedClient(
+            () => { const socket = new MockSocket(); sockets.push(socket); return socket; },
+            symbol => 'wss://example.test/api/deriv/live-ticks?symbol=' + symbol,
+        );
+        const listener = jest.fn();
+        client.subscribe('R_100', listener);
+        sockets[0].open();
+        const ticks = Array.from({ length: 1500 }, (_, index) => {
+            const digit = index % 10;
+            return { quote: 100 + digit / 100, epoch: index + 1, pip_size: 2, digit, sequence: index + 1 };
+        });
+        sockets[0].message({ type: 'snapshot', symbol: 'R_100', status: 'live', ticks });
+        expect(client.getSnapshot('R_100')?.ticks).toHaveLength(1500);
+        expect(client.getSnapshot('R_100')?.ticks[0].sequence).toBe(1);
+        expect(client.getSnapshot('R_100')?.ticks[1499].sequence).toBe(1500);
+    });
+
     it('rejects unsupported markets before opening a socket', () => {
         const client = new SharedMarketFeedClient(() => new MockSocket(), () => 'wss://example.test/feed');
         expect(() => client.subscribe('BTCUSD', () => undefined)).toThrow(/supported Deriv market/);

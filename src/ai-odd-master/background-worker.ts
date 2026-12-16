@@ -192,7 +192,7 @@ export class OddMasterBackgroundWorker {
         void this.storage.put('sarah-public-ticks', snapshot);
         this.broadcastPublicTicks(snapshot.symbol, { type: 'status', symbol: snapshot.symbol, status: 'connecting' });
         void this.storage.setAlarm(Date.now() + PUBLIC_TICK_HEARTBEAT_MS);
-        socket.send(JSON.stringify({ ticks_history: snapshot.symbol, count: 300, end: 'latest', style: 'ticks', subscribe: 1, req_id: 7401 }));
+        socket.send(JSON.stringify({ ticks_history: snapshot.symbol, count: 1500, end: 'latest', style: 'ticks', subscribe: 1, req_id: 7401 }));
       });
       socket.addEventListener('message', event => {
         if (this.publicTickSocket !== socket || typeof event.data !== 'string') return;
@@ -212,7 +212,7 @@ export class OddMasterBackgroundWorker {
             if (digit === null || !Number.isSafeInteger(epoch) || epoch < 0) return null;
             sequence += 1;
             return { quote, epoch, pip_size: precision, digit, sequence };
-          }).filter((tick: PublicTick|null): tick is PublicTick => tick !== null).slice(-300);
+          }).filter((tick: PublicTick|null): tick is PublicTick => tick !== null).slice(-1500);
           snapshot.sequence = snapshot.ticks[snapshot.ticks.length - 1]?.sequence ?? 0;
           snapshot.status = 'live'; snapshot.error = undefined; snapshot.updated_at = new Date().toISOString();
           void this.storage.put('sarah-public-ticks', snapshot);
@@ -226,7 +226,7 @@ export class OddMasterBackgroundWorker {
         if (last && (epoch < last.epoch || (epoch === last.epoch && quote === last.quote))) return;
         const sequence = (snapshot.sequence || 0) + 1;
         const accepted = { quote, epoch, pip_size: precision, digit, sequence };
-        snapshot.ticks = [...snapshot.ticks, accepted].slice(-300);
+        snapshot.ticks = [...snapshot.ticks, accepted].slice(-1500);
         snapshot.sequence = sequence; snapshot.status = 'live'; snapshot.error = undefined; snapshot.reconnect_attempts = 0; snapshot.updated_at = new Date().toISOString();
         void this.storage.put('sarah-public-ticks', snapshot);
         this.broadcastPublicTicks(snapshot.symbol, { type: 'tick', symbol: snapshot.symbol, tick: accepted, status: snapshot.status, sequence });
