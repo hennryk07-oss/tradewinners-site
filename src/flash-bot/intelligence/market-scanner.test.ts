@@ -318,15 +318,19 @@ describe('Smart Trader 3–9 scanner configuration', () => {
     scanner.handleMessage({
       msg_type: 'tick', tick: { symbol: 'R_10', quote: 100.03, epoch: 1, pip_size: 0.01 },
     }, send);
+    const candidateDigits = [4, 5, 6, 7, 8, 9];
     for (let index = 0; index < 1100; index++) {
-      const digit = 4 + (index % 6);
+      const position = index % 18;
+      const digit = position % 3 === 0 ? candidateDigits[Math.floor(position / 3)] : 0;
       scanner.handleMessage({
         msg_type: 'tick',
         tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 2, pip_size: 0.01 },
       }, send);
     }
+    // A fresh permitted candidate alone must not create an opportunity when
+    // its candidate-conditioned two-tick holdout has no positive edge.
     const finalUpdate = scanner.handleMessage({
-      msg_type: 'tick', tick: { symbol: 'R_10', quote: 100.02, epoch: 1103, pip_size: 0.01 },
+      msg_type: 'tick', tick: { symbol: 'R_10', quote: 100.04, epoch: 1103, pip_size: 0.01 },
     }, send);
     if (finalUpdate?.opportunity) opportunity = finalUpdate.opportunity;
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -352,9 +356,9 @@ describe('Smart Trader two-tick Over 3 candidate policy', () => {
       scanner.handleMessage({ msg_type: 'tick', tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 0.01 } }, send);
     }
     await new Promise(resolve => setTimeout(resolve, 0));
-    // This repeating 4–9 fixture has no qualified positive out-of-sample edge.
-    // The scanner must stand aside rather than emit an opportunity merely
-    // because the latest digit happens to be inside the permitted 3–9 range.
+    // Each candidate digit is followed by two losing zero digits, so the
+    // candidate-conditioned Over 3 holdout has no positive edge. The final
+    // fresh 4 is not enough to bypass the evidence gate.
     expect(opportunity).toBeUndefined();
     const snapshot = scanner.snapshot().find(item => item.symbol === 'R_10');
     expect(snapshot?.evidence).not.toBeNull();
