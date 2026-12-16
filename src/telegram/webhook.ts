@@ -137,14 +137,13 @@ async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: num
   }
   await telegramCall(token, "sendMessage", { chat_id: chatId, text:
    `DEMO Smart Trader configuration preflight passed.
-Website strategy: Digit Over 3 (DIGITOVER)
-Live entry trigger: final digit 2
-Contract duration: 2 ticks
+Website contract: Digit Over 3 (DIGITOVER), 2 ticks
+Live entry trigger: background decision engine selects and validates a candidate digit from 3–9; the candidate is separate from the Over 3 contract barrier.
 Account: ${credentials.account_id} (DEMO, ${credentials.currency})
 Market: ${market}
 Stake: ${stake.toFixed(2)} USD
 
-This matches the existing Smart Trader website rule: wait for a live final digit 2, then request the two-tick Digit Over 3 contract. This preflight validates the saved settings and strategy mapping only. It does not read market ticks, request a quote, buy a contract, or start automated trading. Use the website's explicit Smart Trader action to trade. No trade was placed.`
+This preflight validates saved settings and strategy mapping only. It does not read live market ticks, select a current candidate, request a quote, buy a contract, or start automated trading. The website's Smart Trader engine performs its own candidate selection and live-entry validation. No trade was placed.`
   });
   return;
  }
