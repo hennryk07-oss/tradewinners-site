@@ -473,7 +473,13 @@ export class VolatilityMarketScanner {
       }
     });
     if (data.error) {
-      const failedHistorySymbol = this.historyRequests.get(Number(data.req_id));
+      const requestId = Number(data.req_id);
+      const failedHistorySymbol = this.historyRequests.get(requestId);
+      const failedSymbol = this.contractsRequests.get(requestId);
+      const failedActiveSymbols = !failedHistorySymbol && !failedSymbol && requestId === this.activeSymbolsRequestId;
+      // Do not consume proposal, BUY, portfolio or other terminal errors that belong
+      // to the trading flow rather than this scanner's own outstanding requests.
+      if (!failedHistorySymbol && !failedSymbol && !failedActiveSymbols) return null;
       if (failedHistorySymbol) {
         this.historyRequests.delete(Number(data.req_id));
         const historyMarket = this.markets.get(failedHistorySymbol);
@@ -488,7 +494,6 @@ export class VolatilityMarketScanner {
       // Request IDs share one counter, so a history request can also equal
       // activeSymbolsRequest. Route by the matched request map first; do not
       // misclassify a history error as an active-symbol discovery failure.
-      const failedSymbol = this.contractsRequests.get(Number(data.req_id));
       if (failedSymbol) {
         const failedTimer = this.contractsTimers.get(Number(data.req_id));
         if (failedTimer) clearTimeout(failedTimer);
@@ -496,7 +501,7 @@ export class VolatilityMarketScanner {
         this.contractsRequests.delete(Number(data.req_id));
         const failedMarket = this.markets.get(failedSymbol);
         if (failedMarket) { failedMarket.contractSupported = false; failedMarket.contractCheckComplete = true; }
-      } else if (!failedHistorySymbol && Number(data.req_id) === this.activeSymbolsRequestId) {
+      } else if (failedActiveSymbols) {
         if (this.activeSymbolsTimer !== null) clearTimeout(this.activeSymbolsTimer);
         this.activeSymbolsTimer = null;
         this.activeSymbolsRequestId = null;
