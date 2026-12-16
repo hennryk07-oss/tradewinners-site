@@ -1,4 +1,4 @@
-import { hasVipBotAccess } from './vip-bot-access';
+import { hasSmartTraderPaidAccess } from './vip-bot-access';
 type D1Statement = { bind(...values: unknown[]): D1Statement; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<{results?: T[]}>; run(): Promise<unknown> };
 type AccessEnv = { TRADING_DB: { prepare(sql: string): D1Statement }; SMART_TRADER_OWNER_ACCESS_CODE?: string };
 const COOKIE = 'diamond_customer_access';
@@ -17,7 +17,7 @@ export async function hasSmartTraderCustomerAccess(request: Request, env: Access
  return true;
 }
 export async function hasSmartTraderAccess(request: Request, env: AccessEnv, ownerAccess: boolean): Promise<boolean> {
- return ownerAccess || await hasSmartTraderCustomerAccess(request,env) || await hasVipBotAccess(request,env,'smart-trader');
+ return ownerAccess || await hasSmartTraderPaidAccess(request,env);
 }
 export async function smartTraderCustomerAccessApi(request: Request, env: AccessEnv, url: URL, ownerAccess: boolean): Promise<Response|null> {
  const path=url.pathname;
