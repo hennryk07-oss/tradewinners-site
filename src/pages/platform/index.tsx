@@ -194,7 +194,7 @@ const Platform = () => {
    <div className="s7-hero-footer"><span>SEVEN 7 · TRADEWINNERS</span><span>MADE FOR CLARITY. BUILT FOR CONTROL.</span></div>
   </section>
 
-  <section className="s7-homepage-image-section" aria-label="SEVEN 7 trading platform"><div className="s7-homepage-image-frame"><img src="/images/seven7-homepage-hero.jpg" alt="SEVEN 7 trading platform promotional artwork" loading="eager" decoding="async" /></div></section>
+  <section className="s7-homepage-image-section" aria-label="SEVEN 7 trading platform"><div className="s7-homepage-image-frame"><img src="/images/seven7-1200-55.jpg" alt="SEVEN 7 trading platform promotional artwork" loading="eager" decoding="async" /></div></section>
 
   <section className="s7-wallet-entry" aria-label="SEVEN 7 personal Deriv wallet">
    <div className="s7-wallet-entry__visual" aria-hidden="true"><span>▣</span><i>✦</i></div>
