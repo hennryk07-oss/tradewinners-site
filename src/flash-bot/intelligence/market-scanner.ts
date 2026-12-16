@@ -40,6 +40,26 @@ export type ApprovedOpportunity = {
 };
 export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
 
+/** Select the strongest validated entry candidate from 3–9 independently of the latest tick. */
+export function selectSmartTraderCandidate(
+  evidence: Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence> | null,
+): { digit: 3 | 4 | 5 | 6 | 7 | 8 | 9; evidence: DurationEvidence } | null {
+  if (!evidence) return null;
+  const ranked = ([3, 4, 5, 6, 7, 8, 9] as const)
+    .map(digit => ({ digit, evidence: evidence[digit] }))
+    .filter(item => item.evidence?.validated === true &&
+      item.evidence.trainObservations >= 60 &&
+      item.evidence.validationObservations >= 20 &&
+      item.evidence.testObservations >= 20 &&
+      Number.isFinite(item.evidence.lowerBound) && item.evidence.lowerBound > 0.5)
+    .sort((a, b) =>
+      b.evidence.lowerBound - a.evidence.lowerBound ||
+      b.evidence.testWinRate - a.evidence.testWinRate ||
+      b.evidence.testObservations - a.evidence.testObservations,
+    );
+  return ranked[0] ?? null;
+}
+
 type Send = (payload: Record<string, unknown>) => boolean;
 type MarketState = {
   definition: MarketDefinition;
@@ -68,7 +88,7 @@ type MarketState = {
 };
 
 const HISTORY_LIMIT = 1000;
-const HISTORICAL_TICK_WINDOW = 300;
+const HISTORICAL_TICK_WINDOW = HISTORY_LIMIT;
 
 // active_symbols.pip_size is a quote increment (for example 0.01), not
 // necessarily a decimal-place count. Convert it before formatting quotes.
@@ -374,9 +394,10 @@ export class VolatilityMarketScanner {
     const candidates = [...this.markets.values()]
       .filter(item => {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
+        const selectedCandidate = selectSmartTraderCandidate(item.evidence);
         return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
-          item.contractSupported && item.lastDigit !== null && item.lastDigit >= 3 && item.lastDigit <= 9 && item.regime === 'FAVOURABLE' &&
-          item.evidence?.[item.lastDigit as 3 | 4 | 5 | 6 | 7 | 8 | 9]?.validated === true && item.score > 0 &&
+          item.contractSupported && selectedCandidate !== null &&
+          item.lastDigit === selectedCandidate.digit && item.regime === 'FAVOURABLE' && item.score > 0 &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
           now - item.lastLiveTickAt <= 2000 &&
@@ -388,16 +409,17 @@ export class VolatilityMarketScanner {
         b.latestEpoch - a.latestEpoch || b.score - a.score
       );
     const best = candidates[0];
+    const selectedCandidate = best ? selectSmartTraderCandidate(best.evidence) : null;
     let opportunity: ApprovedOpportunity | undefined;
     if (best) this.selectedSymbol = best.definition.symbol;
-    if (best && best.lastLiveTickKey && best.emittedTickKey !== best.lastLiveTickKey) {
+    if (best && selectedCandidate && best.lastLiveTickKey && best.emittedTickKey !== best.lastLiveTickKey) {
       best.emittedTickKey = best.lastLiveTickKey;
       opportunity = {
         symbol: best.definition.symbol,
-        digit: best.lastDigit as 3 | 4 | 5 | 6 | 7 | 8 | 9,
+        digit: selectedCandidate.digit,
         quote: Number(best.latestQuote),
         epoch: best.latestEpoch,
-        score: best.score,
+        score: selectedCandidate.evidence.lowerBound * 100,
         contractType: 'DIGITOVER',
         barrier: 3,
       };

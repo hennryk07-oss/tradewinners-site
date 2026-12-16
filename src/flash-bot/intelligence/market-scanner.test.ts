@@ -1,5 +1,39 @@
-import { VolatilityMarketScanner } from './market-scanner';
+import { VolatilityMarketScanner, selectSmartTraderCandidate } from './market-scanner';
 import { DEFAULT_MARKET_REGISTRY } from './market-registry';
+
+describe('Smart Trader candidate decision engine', () => {
+  const evidence = (lowerBound: number, validated = true) => ({
+    duration: 2 as const, trainObservations: 60, validationObservations: 20,
+    testObservations: 20, testWins: 16, trainWinRate: 0.8,
+    validationWinRate: 0.8, testWinRate: 0.8, lowerBound, validated,
+  });
+
+  test('ranks only validated candidates 3–9 and selects the strongest evidence', () => {
+    const ranked = selectSmartTraderCandidate({
+      3: evidence(0.61), 4: evidence(0.66), 5: evidence(0.64),
+      6: evidence(0.72), 7: evidence(0.60), 8: evidence(0.68), 9: evidence(0.69),
+    });
+    expect(ranked?.digit).toBe(6);
+    expect(ranked?.evidence.lowerBound).toBe(0.72);
+  });
+
+  test('returns no candidate when all 3–9 evidence is unvalidated', () => {
+    const ranked = selectSmartTraderCandidate({
+      3: evidence(0.7, false), 4: evidence(0.7, false), 5: evidence(0.7, false),
+      6: evidence(0.7, false), 7: evidence(0.7, false), 8: evidence(0.7, false), 9: evidence(0.7, false),
+    });
+    expect(ranked).toBeNull();
+  });
+
+  test('never selects a digit outside 3–9 even if an extra out-of-range key is present', () => {
+    const input = {
+      2: evidence(0.99),
+      3: evidence(0.58), 4: evidence(0.60), 5: evidence(0.62),
+      6: evidence(0.64), 7: evidence(0.66), 8: evidence(0.68), 9: evidence(0.70),
+    } as any;
+    expect(selectSmartTraderCandidate(input)?.digit).toBe(9);
+  });
+});
 
 describe('Deriv volatility market scanner', () => {
   test('maintains exactly 13 configured candidate markets', () => {
@@ -80,7 +114,7 @@ describe('Deriv volatility market scanner', () => {
     scanner.stop(send);
   });
 
-  test('requests and loads the latest 300 historical ticks for each verified market', async () => {
+  test('requests and loads one bounded 1000-tick history window for candidate validation', async () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
@@ -96,17 +130,17 @@ describe('Deriv volatility market scanner', () => {
       contracts_for: { available: [{ contract_type: 'DIGITOVER', barriers: 1, min_contract_duration: '1t', max_contract_duration: '10t' }] },
     }, send);
     const historyRequest = sent.find(item => item.ticks_history);
-    expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 300, end: 'latest', style: 'ticks' });
-    const prices = Array.from({ length: 300 }, (_, index) => 100 + (3 + (index % 7)) / 100);
-    const times = Array.from({ length: 300 }, (_, index) => index + 1);
+    expect(historyRequest).toMatchObject({ ticks_history: 'R_10', count: 1000, end: 'latest', style: 'ticks' });
+    const prices = Array.from({ length: 1000 }, (_, index) => 100 + (3 + (index % 7)) / 100);
+    const times = Array.from({ length: 1000 }, (_, index) => index + 1);
     scanner.handleMessage({
       msg_type: 'history', req_id: historyRequest?.req_id, history: { prices, times },
     }, send);
     await new Promise(resolve => setTimeout(resolve, 0));
     const market = scanner.snapshot().find(item => item.symbol === 'R_10');
-    expect(market?.historicalCount).toBe(300);
+    expect(market?.historicalCount).toBe(1000);
     expect(market?.historyStatus).toBe('LOADED');
-    expect(market?.sampleCount).toBe(300);
+    expect(market?.sampleCount).toBe(1000);
     expect(market?.connection).toBe('VERIFYING');
   });
 

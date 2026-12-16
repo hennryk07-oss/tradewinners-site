@@ -298,7 +298,6 @@ const SmartTrader = () => {
         sniperTiming.current.clear();
         if (!speedBotMode) {
             volatilityScanner.current.stop(send);
-            setScannerMarkets(volatilityScanner.current.snapshot());
         }
         if (scannerEntryTimer.current !== null) { window.clearTimeout(scannerEntryTimer.current); scannerEntryTimer.current = null; }
         setScannerEntryPoint(null);
@@ -381,7 +380,7 @@ const SmartTrader = () => {
                     update.markets.slice().sort((a, b) =>
                         b.latestEpoch - a.latestEpoch || b.sampleCount - a.sampleCount
                     )[0];
-                const scanPrefix = '13-index AI scan · live feeds ' + liveFeeds + '/13 · 2-tick contract support ' + tradableMarkets + '/13';
+                const scanPrefix = '13-index AI scan · live feeds ' + liveFeeds + '/13 · contract support ' + tradableMarkets + '/13';
                 if (!focusMarket) {
                     setScannerStatus(scanPrefix + ' · waiting for live Deriv market snapshots');
                 } else {
@@ -390,16 +389,16 @@ const SmartTrader = () => {
                     if (focusMarket.connection !== 'SUBSCRIBED') {
                         detail = 'connecting live tick feed · ' + focusMarket.connection.toLowerCase();
                     } else if (!focusMarket.contractCheckComplete) {
-                        detail = 'verifying Deriv Digit Over 3 · 2-tick availability';
+                        detail = 'verifying the configured Deriv Digit Over 3 contract';
                     } else if (!focusMarket.contractSupported) {
-                        detail = 'Deriv does not offer the configured 2-tick Digit Over 3 contract on this index';
+                        detail = 'Deriv does not offer the configured Digit Over 3 contract on this index';
                     } else {
                         const liveCandidate = focusMarket.lastDigit;
                         const candidateEvidence = liveCandidate !== null && liveCandidate >= 3 && liveCandidate <= 9
                             ? focusMarket.evidence?.[liveCandidate as 3 | 4 | 5 | 6 | 7 | 8 | 9]
                             : null;
                         detail = candidateEvidence?.validated
-                            ? 'candidate-conditioned 2-tick evidence validated · awaiting a fresh qualified 3–9 entry'
+                            ? 'candidate-conditioned evidence validated · awaiting a fresh qualified 3–9 entry'
                             : 'building independent 3–9 candidate-conditioned holdout evidence';
                     }
                     setScannerStatus(scanPrefix + ' · ' + focus + ' · ' + detail);
@@ -444,8 +443,8 @@ const SmartTrader = () => {
                 setScannerEntryPoint(null);
                 scannerEntryTimer.current = null;
             }, 900);
-            setSniperStatus('Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh 2-tick Deriv quote');
-            setSignal('Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · Over 3 barrier · 2 ticks · validating fresh Deriv quote.');
+            setSniperStatus('Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh Deriv quote');
+            setSignal('Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · validating the configured Digit Over contract.');
             requestProposalRef.current();
         });
         return () => {
@@ -715,7 +714,7 @@ const SmartTrader = () => {
                     if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
                     proposalSubscriptionId.current = null;
                     sniperReady.current = false;
-                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier 3, selected standard Volatility index, 2 ticks.');
+                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier 3 on a verified standard Volatility index.');
                     return;
                 }
                 const proposal = { ...data.proposal, contract_type: echo.contract_type || current.contractType, underlying_symbol: echo.underlying_symbol || current.symbol, barrier: echo.barrier ?? current.barrier, duration: echo.duration ?? Number(current.duration), duration_unit: echo.duration_unit || current.durationUnit };
@@ -803,7 +802,7 @@ const SmartTrader = () => {
                 }
                 // Live Over 3 entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
-                setSignal('Layered 3–9 candidate evaluation passed · fresh Over 3 two-tick proposal accepted for Python risk authorization');
+                setSignal('Layered 3–9 candidate evaluation passed · fresh Over 3 proposal accepted for Python risk authorization');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
@@ -1168,7 +1167,11 @@ const SmartTrader = () => {
             setError('Connect your Deriv account first.');
             return;
         }
-        if (account?.account_type === 'real' && !window.confirm('REAL MONEY WARNING: automated trades can lose your deposited funds. Confirm that you want to start on your real account.')) return;
+        if (!speedBotMode && account?.account_type !== 'demo') {
+            setError('Smart Trader automated execution is currently Demo-only. Select an authorized Deriv Demo account; Real-account BUY requests are blocked by the Python execution service.');
+            return;
+        }
+        if (speedBotMode && account?.account_type === 'real' && !window.confirm('REAL MONEY WARNING: automated trades can lose your deposited funds. Confirm that you want to start on your real account.')) return;
         const amount = Number(stake);
         const target = Number(takeProfit);
         const lossLimit = Number(stopLoss);
@@ -1288,10 +1291,10 @@ const SmartTrader = () => {
         }
         setScannerEntryPoint(null);
         setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Scanning live markets · evaluating independent intelligence layers · selecting candidates 3–9');
-        setScannerStatus(speedBotMode ? scannerStatus : 'Layered live scanner active · dynamic candidates 3–9 · Digit Over 3 · 2 ticks');
-        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Sniper timing active · 2-tick quote validation · live Deriv feed');
+        setScannerStatus(speedBotMode ? scannerStatus : 'Layered live scanner active · dynamic candidates 3–9 · Digit Over strategy');
+        setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Sniper timing active · fresh quote validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
-        // Smart Trader waits for a qualified 3–9 candidate and fresh live Over 3 / 2-tick quote.
+        // Smart Trader waits for a qualified 3–9 candidate and a fresh quote matching its locked Over 3 contract.
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
