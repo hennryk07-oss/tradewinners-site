@@ -122,6 +122,7 @@ export class VolatilityMarketScanner {
   private activeSymbolsRequestId: number | null = null;
   private activeSymbolsTimer: ReturnType<typeof setTimeout> | null = null;
   private active = false;
+  private sendCallback: Send | null = null;
   private selectedSymbol: string | null = null;
   private updateListener: ((update: ScannerUpdate) => void) | null = null;
   private readonly tickStore = new CentralTickDataStore(HISTORY_LIMIT);
@@ -168,6 +169,7 @@ export class VolatilityMarketScanner {
     this.stop(send);
     this.resetMarkets();
     this.active = true;
+    this.sendCallback = send;
     this.activeSymbolsRequestId = ++this.requestSequence;
     this.markets.forEach(market => { market.connection = 'DISCOVERING'; });
     if (!send({ active_symbols: 'full', req_id: this.activeSymbolsRequestId })) {
@@ -186,6 +188,7 @@ export class VolatilityMarketScanner {
 
   stop(send?: Send): void {
     this.active = false;
+    this.sendCallback = null;
     if (this.analysisQueueTimer !== null) clearTimeout(this.analysisQueueTimer);
     this.analysisQueueTimer = null;
     this.analysisQueue = [];
@@ -229,27 +232,10 @@ export class VolatilityMarketScanner {
     return true;
   }
 
-  /** Start data collection for every active index; contract checks only gate trading. */
-  private startMarketFeed(market: MarketState, send: Send): void {
+  /** Fallback path uses the already-authenticated Deriv socket and does not open another connection. */
+  private startDirectMarketFeed(market: MarketState, send: Send): void {
     const symbol = market.definition.symbol;
-    if (this.sharedFeed) {
-      if (this.unsubscribeSharedFeed.has(symbol)) return;
-      market.historyStatus = 'PENDING';
-      market.historyError = null;
-      market.historyRequestedAt = Date.now();
-      market.tickSubscribeRequested = true;
-      try {
-        const unsubscribe = this.sharedFeed.subscribe(symbol, event => this.handleSharedFeedEvent(event));
-        this.unsubscribeSharedFeed.set(symbol, unsubscribe);
-      } catch (error) {
-        market.connection = 'UNAVAILABLE';
-        market.historyStatus = 'FAILED';
-        market.historyRequestedAt = null;
-        market.historyError = error instanceof Error ? error.message : 'Could not subscribe to the shared Deriv market feed.';
-      }
-      return;
-    }
-    if (market.historyStatus === 'NOT_REQUESTED') {
+    if (market.historyStatus === 'NOT_REQUESTED' || market.historyStatus === 'FAILED' || market.historyStatus === 'TIMED_OUT') {
       const historyReqId = ++this.requestSequence;
       this.historyRequests.set(historyReqId, symbol);
       market.historyStatus = 'PENDING';
@@ -259,7 +245,7 @@ export class VolatilityMarketScanner {
         this.historyRequests.delete(historyReqId);
         market.historyStatus = 'FAILED';
         market.historyRequestedAt = null;
-        market.historyError = 'Could not send historical request; continuing with live ticks.';
+        market.historyError = 'Historical warm-up could not be requested; live ticks will continue.';
       }
     }
     if (!market.tickSubscribeRequested) {
@@ -267,6 +253,30 @@ export class VolatilityMarketScanner {
       const subscribed = send({ ticks: symbol, subscribe: 1 });
       market.connection = subscribed ? 'VERIFYING' : 'UNAVAILABLE';
       if (!subscribed) market.tickSubscribeRequested = false;
+    }
+  }
+
+  /** Start every market independently; a failed shared feed falls back to the account socket. */
+  private startMarketFeed(market: MarketState, send: Send): void {
+    const symbol = market.definition.symbol;
+    if (!this.sharedFeed) {
+      this.startDirectMarketFeed(market, send);
+      return;
+    }
+    if (this.unsubscribeSharedFeed.has(symbol)) return;
+    market.historyStatus = 'PENDING';
+    market.historyError = null;
+    market.historyRequestedAt = Date.now();
+    market.tickSubscribeRequested = true;
+    try {
+      const unsubscribe = this.sharedFeed.subscribe(symbol, event => this.handleSharedFeedEvent(event));
+      this.unsubscribeSharedFeed.set(symbol, unsubscribe);
+    } catch (error) {
+      market.historyStatus = 'NOT_REQUESTED';
+      market.historyRequestedAt = null;
+      market.tickSubscribeRequested = false;
+      market.historyError = (error instanceof Error ? error.message : 'Shared Deriv feed could not start.') + ' Falling back to the authenticated Deriv stream.';
+      this.startDirectMarketFeed(market, send);
     }
   }
 
@@ -297,9 +307,15 @@ export class VolatilityMarketScanner {
     if (!market) return;
     if (event.type === 'status') {
       if (event.status === 'error' || event.status === 'stopped') {
-        market.connection = 'UNAVAILABLE';
-        market.historyStatus = market.historyStatus === 'PENDING' ? 'FAILED' : market.historyStatus;
-        market.historyError = event.reason || 'Shared Deriv feed stopped. Market is skipped.';
+        const unsubscribe = this.unsubscribeSharedFeed.get(event.symbol);
+        unsubscribe?.();
+        this.unsubscribeSharedFeed.delete(event.symbol);
+        market.connection = 'VERIFYING';
+        market.historyStatus = 'NOT_REQUESTED';
+        market.historyRequestedAt = null;
+        market.tickSubscribeRequested = false;
+        market.historyError = (event.reason || 'Shared Deriv feed stopped.') + ' Switching to the authenticated Deriv stream.';
+        if (this.sendCallback) this.startDirectMarketFeed(market, this.sendCallback);
       } else if (event.status === 'connecting' || event.status === 'reconnecting') {
         if (market.connection !== 'UNAVAILABLE') market.connection = 'VERIFYING';
       }
@@ -435,9 +451,22 @@ export class VolatilityMarketScanner {
     // A missing ticks_history response must not leave warm-up pending forever.
     // Live ticks continue to fill the rolling evidence window in fallback mode.
     this.markets.forEach(market => {
-      if (market.historyStatus === 'PENDING' && market.historyRequestedAt !== null && Date.now() - market.historyRequestedAt >= 15000) {
+      if (market.historyStatus !== 'PENDING' || market.historyRequestedAt === null || Date.now() - market.historyRequestedAt < 15000) return;
+      const symbol = market.definition.symbol;
+      if (this.unsubscribeSharedFeed.has(symbol)) {
+        // A shared-feed warm-up timeout must not strand the market. Release that
+        // consumer and use the existing authenticated Deriv socket for this symbol.
+        this.unsubscribeSharedFeed.get(symbol)?.();
+        this.unsubscribeSharedFeed.delete(symbol);
+        market.historyStatus = 'NOT_REQUESTED';
+        market.historyRequestedAt = null;
+        market.tickSubscribeRequested = false;
+        market.historyError = 'Shared feed warm-up timed out; switching to the authenticated Deriv stream.';
+        this.startDirectMarketFeed(market, send);
+      } else {
         market.historyStatus = 'TIMED_OUT';
-        market.historyError = 'No historical response received within 15 seconds; continuing with live ticks.';
+        market.historyRequestedAt = null;
+        market.historyError = 'Historical warm-up timed out; continuing with fresh live ticks.';
       }
     });
     if (data.error) {
