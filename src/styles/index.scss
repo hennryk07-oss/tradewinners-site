@@ -28,6 +28,14 @@ body {
 .seven7-copy-guard #root input,
 .seven7-copy-guard #root textarea,
 .seven7-copy-guard #root select,
+/* Bot workspaces override the platform's casual-copy guard: long-press selects dashboard text.
+   These selectors deliberately exclude the public homepage (.s7-home). */
+.seven7-copy-guard #root :is(.smart-trader, .seven-even-odd, .seven-spin, .s7s, .diamond-even, .seven7-bot-dashboard),
+.seven7-copy-guard #root :is(.smart-trader, .seven-even-odd, .seven-spin, .s7s, .diamond-even, .seven7-bot-dashboard) * {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    -webkit-touch-callout: default;
+}
 .seven7-copy-guard #root [contenteditable="true"],
 .seven7-copy-guard #root pre,
 .seven7-copy-guard #root code { -webkit-user-select: text; user-select: text; }
