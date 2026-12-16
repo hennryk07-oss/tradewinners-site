@@ -1,7 +1,7 @@
 .seven7-risk-trigger {
     position: fixed;
     z-index: 1200;
-    top: calc(env(safe-area-inset-top, 0px) + 82px);
+    top: calc(5.8rem + env(safe-area-inset-top, 0px) + 3.4rem);
     right: max(12px, env(safe-area-inset-right, 12px));
     display: inline-flex;
     align-items: center;
@@ -98,7 +98,7 @@
     cursor: pointer;
 }
 @media (max-width: 520px) {
-    .seven7-risk-trigger { top: calc(env(safe-area-inset-top, 0px) + 74px); right: 10px; min-height: 38px; padding: 7px 10px; }
+    .seven7-risk-trigger { top: calc(5.8rem + env(safe-area-inset-top, 0px) + 3.4rem); right: max(0.7rem, env(safe-area-inset-right, 0px)); min-height: 38px; padding: 7px 10px; }
     .seven7-risk-trigger__label { font-size: 11px; }
     .seven7-risk-dialog__header { padding: 16px; }
     .seven7-risk-dialog__body { padding: 16px 18px 6px; font-size: 13px; }
