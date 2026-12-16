@@ -753,7 +753,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('Flash AI MANUAL mode requests its configured verified quote without a digit-selector warm-up', () => {
+    it('manual Flash requests its selected one-tick quote without waiting on the unrelated digit selector', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-DYNAMIC-DIGIT');
         const now = Math.floor(Date.now() / 1000);
@@ -778,8 +778,13 @@ describe('StrategyBotSession account-mode execution guard', () => {
         const proposals = sent.filter(item => item.proposal === 1);
         expect(proposals).toHaveLength(1);
         expect(proposals[0]).toMatchObject({
-            contract_type: 'DIGITUNDER', barrier: '8', duration: 1, duration_unit: 't',
+            contract_type: 'DIGITUNDER',
+            barrier: '8',
+            duration: 1,
+            duration_unit: 't',
+            underlying_symbol: '1HZ10V',
         });
+        expect(sent.some(item => 'buy' in item)).toBe(false);
         session.stop();
     });
 
