@@ -9,7 +9,8 @@ const cookie=(r:Request,name:string)=>(r.headers.get("Cookie")||"").split(";").m
 const owner=(r:Request,e:Env)=>{const a=e.SMART_TRADER_OWNER_ACCESS_CODE||"",b=cookie(r,"diamond_owner_access");let d=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)d|=(a.charCodeAt(i%Math.max(1,a.length))||0)^(b.charCodeAt(i%Math.max(1,b.length))||0);return a.length>=32&&d===0};
 const sessionCookie=(bot:string)=>"seven7_vip_"+bot.replace(/-/g,"_");
 const attemptIdentity=async(r:Request)=>digest((r.headers.get("CF-Connecting-IP")||"unknown")+"|"+(r.headers.get("User-Agent")||"unknown"));
-export async function hasVipBotAccess(r:Request,e:Env,bot:string){if(owner(r,e))return true;const customerId=cookie(r,'s7_customer_id');if(/^[0-9a-f-]{36}$/i.test(customerId)){const entitlement=await e.TRADING_DB.prepare('SELECT 1 AS ok FROM seven7_bot_entitlements WHERE customer_id=? AND bot_key=? AND revoked_at IS NULL').bind(customerId,bot).first<{ok:number}>();if(entitlement)return true;}const token=cookie(r,sessionCookie(bot));if(!/^[A-F0-9]{64}$/.test(token))return false;const row=await e.TRADING_DB.prepare("SELECT expires_at FROM vip_bot_sessions WHERE bot_key=? AND token_hash=?").bind(bot,await digest(token)).first<{expires_at:string}>();return !!row&&Date.parse(row.expires_at)>Date.now()}
+export async function hasSmartTraderPaidAccess(r:Request,e:Env){if(owner(r,e))return true;const customerId=cookie(r,'s7_customer_id');if(!/^[0-9a-f-]{36}$/i.test(customerId))return false;const entitlement=await e.TRADING_DB.prepare("SELECT 1 AS ok FROM seven7_bot_entitlements WHERE customer_id=? AND bot_key='smart-trader' AND revoked_at IS NULL").bind(customerId).first<{ok:number}>();return !!entitlement}
+export async function hasVipBotAccess(r:Request,e:Env,bot:string){if(owner(r,e))return true;const customerId=cookie(r,'s7_customer_id');if(/^[0-9a-f-]{36}$/i.test(customerId)){const entitlement=await e.TRADING_DB.prepare('SELECT 1 AS ok FROM seven7_bot_entitlements WHERE customer_id=? AND bot_key=? AND revoked_at IS NULL').bind(customerId,bot).first<{ok:number}>();if(entitlement)return true;}if(bot==='smart-trader')return false;const token=cookie(r,sessionCookie(bot));if(!/^[A-F0-9]{64}$/.test(token))return false;const row=await e.TRADING_DB.prepare("SELECT expires_at FROM vip_bot_sessions WHERE bot_key=? AND token_hash=?").bind(bot,await digest(token)).first<{expires_at:string}>();return !!row&&Date.parse(row.expires_at)>Date.now()}
 export async function vipBotAccessApi(r:Request,e:Env,u:URL):Promise<Response|null>{
  if(u.pathname!=="/api/vip-bots/access")return null;
  if(r.headers.get("Origin")&&r.headers.get("Origin")!==u.origin)return json({error:"Invalid request origin."},403);
@@ -58,6 +59,6 @@ export async function guardVipWorkspace(r:Request,e:Env,u:URL):Promise<Response|
  let bot:string|null=null;
  if(u.pathname==="/smart-trader"&&u.searchParams.get("bot")!=="hybrid")bot="smart-trader";
  if(u.pathname==="/ai-digit-robot")bot="ai-digit-robot";
- if(!bot||await hasVipBotAccess(r,e,bot))return null;
+ if(!bot||(bot==='smart-trader'?await hasSmartTraderPaidAccess(r,e):await hasVipBotAccess(r,e,bot)))return null;
  return Response.redirect(u.origin+"/?vip="+encodeURIComponent(bot),302);
 }
