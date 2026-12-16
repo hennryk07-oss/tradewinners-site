@@ -54,6 +54,41 @@ describe('SharedMarketFeedClient', () => {
         expect(client.getTrackedSymbols()).toEqual([]);
     });
 
+    it('reconnects a half-open socket when live ticks become stale', () => {
+        jest.useFakeTimers();
+        try {
+            const sockets: MockSocket[] = [];
+            const client = new SharedMarketFeedClient(
+                () => { const socket = new MockSocket(); sockets.push(socket); return socket; },
+                symbol => 'wss://example.test/api/deriv/live-ticks?symbol=' + symbol,
+            );
+            const listener = jest.fn();
+            const unsubscribe = client.subscribe('R_25', listener);
+            sockets[0].open();
+
+            jest.advanceTimersByTime(15_000);
+            expect(sockets[0].readyState).toBe(3);
+            expect(listener).toHaveBeenCalledWith(expect.objectContaining({
+                type: 'status',
+                symbol: 'R_25',
+                status: 'reconnecting',
+                reason: expect.stringContaining('No live Deriv tick received'),
+            }));
+
+            jest.advanceTimersByTime(500);
+            expect(sockets).toHaveLength(2);
+            sockets[1].open();
+            sockets[1].message({
+                type: 'tick', symbol: 'R_25', status: 'live',
+                tick: { quote: 100.04, epoch: 101, pip_size: 2, digit: 4, sequence: 1 },
+            });
+            expect(client.getSnapshot('R_25')?.sequence).toBe(1);
+            unsubscribe();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('retains the full 1500-tick candidate-validation window per market', () => {
         const sockets: MockSocket[] = [];
         const client = new SharedMarketFeedClient(
