@@ -1019,3 +1019,12 @@
 @keyframes s7-maintenance-arrive{from{opacity:0;transform:translateY(-9px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes s7-maintenance-twinkle{0%,100%{opacity:.45;transform:scale(.8) rotate(0)}50%{opacity:1;transform:scale(1.12) rotate(18deg)}}
 @media(max-width:620px){.s7-maintenance-sticker{grid-template-columns:42px minmax(0,1fr);gap:11px;margin:13px 12px 17px;padding:17px 15px}.s7-maintenance-sticker__icon{width:40px;height:40px;border-radius:13px;font-size:22px}.s7-maintenance-sticker__badge{grid-column:2;grid-row:2;justify-self:start;padding:6px 9px;font-size:7px}.s7-maintenance-sticker__copy p{font-size:8px}.s7-maintenance-sticker__copy h2{font-size:17px}.s7-maintenance-sticker__copy>span{font-size:10px}.s7-maintenance-sticker__copy small{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.s7-maintenance-sticker,.s7-maintenance-sticker__spark{animation:none}}
+
+
+/* SEVEN 7 homepage artwork: preserve the complete supplied image without filters or cropping. */
+.s7-homepage-image-section{position:relative;padding:clamp(26px,4.5vw,58px) clamp(14px,5vw,72px);overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#6d2dbb45 0%,#25104455 42%,transparent 75%);}
+.s7-homepage-image-section:before{content:"";position:absolute;inset:10% 12%;pointer-events:none;background:linear-gradient(120deg,#8a42ff35,#e2a83c25,#6d2dbb35);filter:blur(48px);opacity:.85;}
+.s7-homepage-image-frame{position:relative;z-index:1;width:min(100%,1200px);margin:0 auto;padding:clamp(5px,.8vw,10px);border:1px solid #e7bd6b99;border-radius:clamp(12px,2vw,24px);background:linear-gradient(135deg,#f9d987,#6f35b5 34%,#17102f 67%,#f1c76e);box-shadow:0 0 0 1px #ffffff20 inset,0 18px 60px #0009,0 0 46px #9a4dff55;}
+.s7-homepage-image-frame:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 28px #fff2;}
+.s7-homepage-image-frame img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;object-position:center;border-radius:calc(clamp(12px,2vw,24px) - 5px);filter:none;transform:none;}
+@media(max-width:760px){.s7-homepage-image-section{padding:22px 12px 26px}.s7-homepage-image-frame{padding:4px;border-radius:13px;box-shadow:0 12px 34px #0008,0 0 25px #9a4dff44}.s7-homepage-image-frame img{border-radius:9px;}}
