@@ -340,6 +340,51 @@ describe('Smart Trader 3–9 scanner configuration', () => {
 
 
 describe('Smart Trader two-tick Over 3 candidate policy', () => {
+  test('emits a fresh opportunity only when the statistically selected 3–9 candidate returns live', async () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const sent: Record<string, unknown>[] = [];
+    const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
+    scanner.start(send);
+    const discovery = sent.find(item => item.active_symbols);
+    scanner.handleMessage({
+      msg_type: 'active_symbols', req_id: discovery?.req_id,
+      active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }],
+    }, send);
+    const contractRequest = sent.find(item => item.contracts_for);
+    scanner.handleMessage({
+      msg_type: 'contracts_for', req_id: contractRequest?.req_id,
+      contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' }] },
+    }, send);
+
+    const now = Math.floor(Date.now() / 1000);
+    const pattern = [
+      4, 0, 9, 4, 0, 9, 4, 0, 9,
+      5, 0, 0, 6, 0, 0, 7, 0, 0, 8, 0, 0, 9, 0, 0,
+    ];
+    const prices = Array.from({ length: 999 }, (_, index) => 100 + pattern[index % pattern.length] / 100);
+    const times = prices.map((_, index) => now - prices.length + index);
+    const historyRequest = sent.find(item => item.ticks_history);
+    scanner.handleMessage({
+      msg_type: 'history', req_id: historyRequest?.req_id,
+      pip_size: 2, history: { prices, times },
+    }, send);
+
+    let opportunity: any;
+    scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
+    const update = scanner.handleMessage({
+      msg_type: 'tick',
+      tick: { symbol: 'R_10', quote: 100.04, epoch: now, pip_size: 2 },
+    }, send);
+    if (update?.opportunity) opportunity = update.opportunity;
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(opportunity).toMatchObject({
+      symbol: 'R_10', digit: 4, epoch: now,
+      contractType: 'DIGITOVER', barrier: 3,
+    });
+    scanner.stop(send);
+  });
+
   test('does not depend on a fixed digit-2 entry condition', async () => {
     const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
     const sent: Record<string, unknown>[] = [];
