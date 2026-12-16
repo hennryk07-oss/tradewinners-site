@@ -29,15 +29,14 @@ export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentit
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(input.accountId) ||
         !/^[A-Z0-9_]{2,30}$/.test(input.symbol) ||
         !Number.isSafeInteger(input.epoch) || input.epoch <= 0 ||
-        !Number.isInteger(input.digit) || input.digit < 0 || input.digit > 9 ||
-        !/^[A-Z0-9_]{2,20}$/.test(input.contractType) ||
-        !Number.isInteger(input.duration) || input.duration < 1 ||
-        !/^[a-z]$/.test(input.durationUnit) ||
+        !Number.isInteger(input.digit) || input.digit < 3 || input.digit > 9 ||
+        input.contractType !== 'DIGITOVER' ||
+        String(input.barrier) !== '3' ||
+        input.duration !== 2 || input.durationUnit !== 't' ||
         (input.accountType !== 'demo' && input.accountType !== 'real')) {
-        throw new Error('Smart Trader execution identity is invalid.');
+        throw new Error('Smart Trader execution identity is outside the configured 3–9 candidate / two-tick Over 3 strategy.');
     }
-    const barrier = input.barrier === undefined || input.barrier === '' ? 'na' : String(input.barrier);
-    if (!/^[A-Za-z0-9_-]{1,4}$/.test(barrier)) throw new Error('Smart Trader execution barrier is invalid.');
+    const barrier = '3';
     const identity = [
         input.accountType, input.accountId, input.symbol, input.epoch,
         input.digit, input.contractType, barrier, input.duration, input.durationUnit,
