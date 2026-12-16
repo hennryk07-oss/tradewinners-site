@@ -1,5 +1,24 @@
 import { selectFlashEntryDigit } from './flash-ai-digit-decision-engine';
 
+function samplesForOver2CandidateScores(latestDigit: number) {
+    const samples: { digit: number; epoch: number; quote: number }[] = [];
+    let epoch = 1;
+    // Digit 3 is followed by a winning 9; every other candidate 4–9 is
+    // followed by 1. The intervening 1 also ensures the 9 following digit 3
+    // has a losing next observation rather than inheriting a false win.
+    for (let repeat = 0; repeat < 8; repeat++) {
+        samples.push({ digit: 3, epoch: epoch++, quote: 100.03 });
+        samples.push({ digit: 9, epoch: epoch++, quote: 100.09 });
+        samples.push({ digit: 1, epoch: epoch++, quote: 100.01 });
+        for (let digit = 4; digit <= 9; digit++) {
+            samples.push({ digit, epoch: epoch++, quote: 100 + digit / 100 });
+            samples.push({ digit: 1, epoch: epoch++, quote: 100.01 });
+        }
+    }
+    samples.push({ digit: latestDigit, epoch: epoch++, quote: 100 + latestDigit / 100 });
+    return samples;
+}
+
 function samplesForCandidateScores(latestDigit: number) {
     const samples: { digit: number; epoch: number; quote: number }[] = [];
     let epoch = 1;
@@ -38,7 +57,7 @@ describe('Flash AI background digit decision engine', () => {
     });
 
     it('supports the selected contract direction and barrier without hardcoding an entry digit', () => {
-        const samples = samplesForCandidateScores(7);
+        const samples = samplesForOver2CandidateScores(3);
         const result = selectFlashEntryDigit(samples, 'OVER', 2);
         expect(result.selectedDigit).toBe(3);
         expect(result.status).toBe('ENTRY_CONFIRMED');
