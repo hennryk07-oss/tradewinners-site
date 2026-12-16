@@ -303,6 +303,7 @@ export class VolatilityMarketScanner {
       } else if (event.status === 'connecting' || event.status === 'reconnecting') {
         if (market.connection !== 'UNAVAILABLE') market.connection = 'VERIFYING';
       }
+      this.updateListener?.(this.buildUpdate());
       return;
     }
     if (event.type === 'history') {
