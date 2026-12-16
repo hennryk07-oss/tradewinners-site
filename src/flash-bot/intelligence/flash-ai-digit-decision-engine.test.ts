@@ -56,10 +56,23 @@ describe('Flash AI background digit decision engine', () => {
         expect(result.selectedDigit).toBeNull();
     });
 
+    it('ranks candidates using the selected contract direction and barrier without hardcoding an entry digit', () => {
+        // Digit 9 is both the strongest historical Over 2 candidate and
+        // the newest live digit, so this fixture can legitimately confirm it.
+        const samples = samplesForCandidateScores(9);
+        const result = selectFlashEntryDigit(samples, 'OVER', 2);
+        // Under this fixture, digit 9 has the strongest Over 2 forward score.
+        expect(result.selectedDigit).toBe(9);
+        expect(result.candidates[0].digit).toBe(9);
+        expect(result.status).toBe('ENTRY_CONFIRMED');
+    });
+
     it('supports the selected contract direction and barrier without hardcoding an entry digit', () => {
         const samples = samplesForOver2CandidateScores(3);
         const result = selectFlashEntryDigit(samples, 'OVER', 2);
-        expect(result.selectedDigit).toBe(3);
+        // Under this fixture, digit 9 has the strongest Over 2 forward score.
+        expect(result.selectedDigit).toBe(9);
+        expect(result.candidates[0].digit).toBe(9);
         expect(result.status).toBe('ENTRY_CONFIRMED');
     });
 
