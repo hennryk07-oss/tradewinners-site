@@ -753,7 +753,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('Flash AI does not use a fixed entry digit before its background selector is ready', () => {
+    it('manual Flash requests its selected one-tick quote without waiting on the unrelated digit selector', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-DYNAMIC-DIGIT');
         const now = Math.floor(Date.now() / 1000);
@@ -775,8 +775,16 @@ describe('StrategyBotSession account-mode execution guard', () => {
 
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-dynamic-entry-ticks' },
             tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
-        expect(sent.filter(item => item.proposal === 1)).toHaveLength(0);
-        expect(session.getSnapshot().lastReason).toMatch(/background digit engine is collecting a bounded sample/i);
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals).toHaveLength(1);
+        expect(proposals[0]).toMatchObject({
+            contract_type: 'DIGITUNDER',
+            barrier: '8',
+            duration: 1,
+            duration_unit: 't',
+            underlying_symbol: '1HZ10V',
+        });
+        expect(sent.some(item => 'buy' in item)).toBe(false);
         session.stop();
     });
 
