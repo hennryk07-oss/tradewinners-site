@@ -24,11 +24,15 @@ type StreamState = {
     reconnectAttempts: number;
     reconnectTimer: ReturnType<typeof setTimeout> | null;
     connectTimeout: ReturnType<typeof setTimeout> | null;
+    watchdogTimer: ReturnType<typeof setInterval> | null;
+    lastTickAt: number;
 };
 
 const ALLOWED_SYMBOL = /^(R_(10|25|50|75|100)|1HZ(10|15|25|30|50|75|90|100)V)$/;
 const MAX_RECONNECT_ATTEMPTS = 5;
 const MAX_HISTORY = 1500;
+const STALE_TICK_TIMEOUT_MS = 15_000;
+const WATCHDOG_INTERVAL_MS = 5_000;
 
 export class SharedMarketFeedClient {
     private readonly streams = new Map<string, StreamState>();
@@ -49,7 +53,7 @@ export class SharedMarketFeedClient {
         if (!ALLOWED_SYMBOL.test(symbol) || typeof listener !== 'function') throw new Error('A supported Deriv market and listener are required.');
         let state = this.streams.get(symbol);
         if (!state) {
-            state = { socket: null, listeners: new Set(), snapshot: null, status: 'connecting', reconnectAttempts: 0, reconnectTimer: null, connectTimeout: null };
+            state = { socket: null, listeners: new Set(), snapshot: null, status: 'connecting', reconnectAttempts: 0, reconnectTimer: null, connectTimeout: null, watchdogTimer: null, lastTickAt: 0 };
             this.streams.set(symbol, state);
         }
         state.listeners.add(listener);
@@ -66,8 +70,10 @@ export class SharedMarketFeedClient {
             if (current.listeners.size) return;
             if (current.reconnectTimer !== null) clearTimeout(current.reconnectTimer);
             if (current.connectTimeout !== null) clearTimeout(current.connectTimeout);
+            if (current.watchdogTimer !== null) clearInterval(current.watchdogTimer);
             current.reconnectTimer = null;
             current.connectTimeout = null;
+            current.watchdogTimer = null;
             const socket = current.socket;
             current.socket = null;
             current.status = 'stopped';
@@ -94,8 +100,10 @@ export class SharedMarketFeedClient {
             state.listeners.clear();
             if (state.reconnectTimer !== null) clearTimeout(state.reconnectTimer);
             if (state.connectTimeout !== null) clearTimeout(state.connectTimeout);
+            if (state.watchdogTimer !== null) clearInterval(state.watchdogTimer);
             state.reconnectTimer = null;
             state.connectTimeout = null;
+            state.watchdogTimer = null;
             const socket = state.socket;
             state.socket = null;
             if (socket && socket.readyState < 2) {
@@ -129,6 +137,7 @@ export class SharedMarketFeedClient {
             state.connectTimeout = null;
             state.status = 'connecting';
             this.notify(state, { type: 'status', symbol, status: 'connecting' });
+            this.startWatchdog(symbol, state, socket);
         };
         socket.onmessage = event => {
             if (this.streams.get(symbol) !== state || state.socket !== socket || typeof event.data !== 'string') return;
@@ -144,9 +153,32 @@ export class SharedMarketFeedClient {
             if (this.streams.get(symbol) !== state || state.socket !== socket) return;
             state.socket = null;
             if (state.connectTimeout !== null) clearTimeout(state.connectTimeout);
+            if (state.watchdogTimer !== null) clearInterval(state.watchdogTimer);
             state.connectTimeout = null;
+            state.watchdogTimer = null;
             this.scheduleReconnect(symbol, state, 'Shared market feed disconnected.');
         };
+    }
+
+    /** Detect a half-open socket that stays connected but stops delivering live ticks. */
+    private startWatchdog(symbol: string, state: StreamState, socket: SocketLike): void {
+        if (state.watchdogTimer !== null) clearInterval(state.watchdogTimer);
+        state.lastTickAt = Date.now();
+        state.watchdogTimer = setInterval(() => {
+            if (this.streams.get(symbol) !== state || state.socket !== socket || !state.listeners.size) return;
+            if (Date.now() - state.lastTickAt < STALE_TICK_TIMEOUT_MS) return;
+            if (state.watchdogTimer !== null) clearInterval(state.watchdogTimer);
+            state.watchdogTimer = null;
+            const reason = `No live Deriv tick received for ${Math.round(STALE_TICK_TIMEOUT_MS / 1000)} seconds; reconnecting the stale feed.`;
+            state.status = 'reconnecting';
+            this.notify(state, { type: 'status', symbol, status: 'reconnecting', reason });
+            try {
+                socket.close(4000, 'Stale market feed');
+            } catch {
+                if (state.socket === socket) state.socket = null;
+                this.scheduleReconnect(symbol, state, reason);
+            }
+        }, WATCHDOG_INTERVAL_MS);
     }
 
     private handleMessage(symbol: string, state: StreamState, message: Record<string, unknown>): void {
@@ -170,6 +202,7 @@ export class SharedMarketFeedClient {
             if (previous && (tick.sequence <= previous.sequence || tick.epoch < previous.epoch)) return;
             const ticks = [...(state.snapshot?.ticks ?? []), tick].slice(-MAX_HISTORY);
             state.snapshot = { ticks, status: 'live', sequence: tick.sequence };
+            state.lastTickAt = Date.now();
             state.reconnectAttempts = 0;
             state.status = 'live';
             this.notify(state, { type: 'tick', symbol, tick: { ...tick }, status: 'live' });
