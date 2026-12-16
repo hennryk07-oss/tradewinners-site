@@ -295,8 +295,10 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
   const responseBody = await upstream.text();
   let executionResult: Record<string, unknown> = {};
   try { executionResult = JSON.parse(responseBody) as Record<string, unknown>; } catch { /* Preserve an unknown outcome; never infer a failed BUY from malformed JSON. */ }
-  const confirmedContractId = executionResult.order_submitted === true && executionResult.contract_id != null
-   ? executionResult.contract_id : null;
+  const rawContractId = executionResult.contract_id;
+  const confirmedContractId = executionResult.order_submitted === true &&
+   (typeof rawContractId === 'string' || typeof rawContractId === 'number')
+   ? rawContractId : null;
   try {
    await recordExecutionIntentOutcome(env.TRADING_DB, body.idempotency_key, { contractId: confirmedContractId });
   } catch {
