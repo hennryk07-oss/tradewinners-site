@@ -1,6 +1,7 @@
 export type SmartTraderSniperSignal = {
   symbol: string;
   digit: number;
+  quote: number;
   contractType?: 'DIGITOVER';
   barrier?: 3;
   epoch: number;
@@ -24,6 +25,7 @@ export class SmartTraderSniperTimingEngine {
   arm(signal: SmartTraderSniperSignal): boolean {
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
         !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||
+        !Number.isFinite(signal.quote) || signal.quote <= 0 ||
         (signal.contractType === 'DIGITOVER' && (signal.barrier !== 3 || signal.digit < 3 || signal.digit > 9)) ||
         (!signal.contractType && (signal.digit < 3 || signal.digit > 9)) ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
@@ -38,6 +40,7 @@ export class SmartTraderSniperTimingEngine {
   validateProposal(input: {
     symbol: string;
     latestDigit: number | null;
+    latestQuote: number | null;
     latestEpoch: number | null;
     requestedAt: number;
     contractType?: 'DIGITOVER';
@@ -53,7 +56,7 @@ export class SmartTraderSniperTimingEngine {
       ({ accepted: false, reason, proposalLatencyMs, signalAgeMs });
     const signal = this.signal;
     if (!signal) return reject('No frozen Smart Trader directional signal is active.');
-    if (input.symbol !== signal.symbol || input.latestDigit !== signal.digit || input.latestEpoch !== signal.epoch ||
+    if (input.symbol !== signal.symbol || input.latestDigit !== signal.digit || input.latestQuote !== signal.quote || input.latestEpoch !== signal.epoch ||
         (input.contractType !== undefined && signal.contractType !== undefined && input.contractType !== signal.contractType) ||
         (input.barrier !== undefined && signal.barrier !== undefined && input.barrier !== signal.barrier)) {
       return reject('The live tick changed before the proposal arrived.');
