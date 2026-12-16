@@ -396,8 +396,12 @@ describe('Smart Trader two-tick Over 3 candidate policy', () => {
     scanner.handleMessage({ msg_type: 'contracts_for', req_id: contractRequest?.req_id, contracts_for: { available: [{ contract_type: 'DIGITOVER', min_contract_duration: '1t', max_contract_duration: '10t' }, { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' }] } }, send);
     let opportunity: any;
     scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
+    // Each candidate digit 3–9 is followed by two zero outcomes. This
+    // deliberately creates negative candidate-conditioned two-tick Over 3
+    // evidence instead of accidentally generating a winning sequence.
+    const losingPattern = [3, 0, 0, 4, 0, 0, 5, 0, 0, 6, 0, 0, 7, 0, 0, 8, 0, 0, 9, 0, 0];
     for (let index = 0; index < 1100; index++) {
-      const digit = 4 + (index % 6);
+      const digit = losingPattern[index % losingPattern.length];
       scanner.handleMessage({ msg_type: 'tick', tick: { symbol: 'R_10', quote: 100 + digit / 100, epoch: index + 1, pip_size: 0.01 } }, send);
     }
     await new Promise(resolve => setTimeout(resolve, 0));
