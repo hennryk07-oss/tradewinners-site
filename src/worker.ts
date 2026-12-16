@@ -12,6 +12,7 @@ import { handleSeven7MemberApi } from './seven7/member-api';
 import { androidApkDownloadApi } from './downloads/android-apk';
 import { runSecurityGuardian, securityGuardianApi } from './security/guardian';
 import { edgeRateLimitCheck, applyEdgeSecurityHeaders } from './security/edge-middleware';
+import { prepareExecutionIntent, recordExecutionIntentOutcome, ExecutionIntentConflict } from './trading/execution-intent-journal';
 type VerifiedDerivAccount = { account_id: string; account_type: 'demo' | 'real'; currency: string; balance?: number | string };
 const DERIV_API = 'https://api.derivws.com';
 const PYTHON_ANALYSIS_ORIGIN = 'https://seven7-python-analysis.onrender.com';
@@ -251,6 +252,20 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
  } catch {
   return json({ error: 'The account trading journal could not be checked. No trade was submitted.' }, 503);
  }
+ // Persist a D1 shadow intent before forwarding to the existing Python
+ // idempotency/risk gate. D1 never authorizes or submits a broker purchase.
+ try {
+  await prepareExecutionIntent(env.TRADING_DB, {
+   idempotencyKey: body.idempotency_key,
+   accountId: verified.account_id,
+   contractType: String(body.contract_type),
+   symbol: String(body.symbol),
+   stake: Number(body.stake),
+  });
+ } catch (error) {
+  if (error instanceof ExecutionIntentConflict) return json({ error: error.message + ' No trade was submitted.' }, 409);
+  return json({ error: 'The persistent execution journal could not be written. No trade was submitted.' }, 503);
+ }
  let upstreamUrl: URL;
  try {
   upstreamUrl = new URL(env.PYTHON_RISK_ENGINE_URL);
@@ -270,9 +285,21 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
     signal: AbortSignal.timeout(60000),
   });
   const responseBody = await upstream.text();
-  if (responseBody.length > 30000) return json({ error: 'Python execution response exceeded the allowed size. Reconcile the account before retrying.' }, 502);
+  let executionResult: Record<string, unknown> = {};
+  try { executionResult = JSON.parse(responseBody) as Record<string, unknown>; } catch { /* Preserve an unknown outcome; never infer a failed BUY from malformed JSON. */ }
+  const confirmedContractId = executionResult.order_submitted === true && executionResult.contract_id != null
+   ? executionResult.contract_id : null;
+  try {
+   await recordExecutionIntentOutcome(env.TRADING_DB, body.idempotency_key, { contractId: confirmedContractId });
+  } catch {
+   return json({ error: 'Python returned an execution response, but the D1 journal could not be updated. Reconcile the Deriv account before retrying; no browser BUY fallback is permitted.' }, 502);
+  }
+  if (responseBody.length > 30000) return json({ error: 'Python execution response exceeded the allowed size. The intent is marked unknown unless a contract was confirmed; reconcile before retrying.' }, 502);
   return new Response(responseBody, { status: upstream.status, headers: { 'content-type': upstream.headers.get('content-type') || 'application/json', 'cache-control': 'no-store' } });
- } catch { return json({ error: 'Python risk-gated execution is unavailable or its outcome is unknown. Reconcile the account before retrying; no JavaScript BUY fallback is permitted.' }, 503); }
+ } catch {
+  try { await recordExecutionIntentOutcome(env.TRADING_DB, body.idempotency_key, { uncertain: true }); } catch { /* The next reconciliation must resolve the broker outcome. */ }
+  return json({ error: 'Python risk-gated execution is unavailable or its outcome is unknown. The D1 intent is marked unknown when reachable. Reconcile the account before retrying; no JavaScript BUY fallback is permitted.' }, 503);
+ }
 }
 
 
