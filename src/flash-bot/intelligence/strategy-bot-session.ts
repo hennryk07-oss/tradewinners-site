@@ -241,7 +241,7 @@ export class StrategyBotSession {
             ? requestedSymbols
             : strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
         this.preferredMarket = requestedSymbols[0] ?? this.preferredMarket;
-        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory, sharedFeed: strategyId === 'rise-fall' ? null : (options.sharedFeed ?? null), onLiveTick: (symbol, tick) => this.handleSharedFeedLiveTick(symbol, tick) });
+        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory, sharedFeed: strategyId === 'rise-fall' ? null : (options.sharedFeed ?? (strategyId === 'over2' ? sharedMarketFeed : null)), onLiveTick: (symbol, tick) => this.handleSharedFeedLiveTick(symbol, tick) });
     }
 
     selectMarket(symbol: string): void {
@@ -624,7 +624,12 @@ export class StrategyBotSession {
 
     /** Shared-feed ticks enter the same live-only decision path as account-socket ticks. */
     private handleSharedFeedLiveTick(symbol: string, tick: TickSample): void {
-        if (!this.active || !this.config) return;
+        // Keep the visible market-price tape live even before automation is started.
+        // Execution and integrity checks remain disabled until an active, configured session.
+        if (!this.active || !this.config) {
+            this.publish();
+            return;
+        }
         const integrity = this.integrity.observeTick({ symbol, quote: tick.quote, epoch: tick.epoch, digit: tick.digit });
         if (!integrity.accepted) return;
         this.lastLiveTickAt = Date.now();
