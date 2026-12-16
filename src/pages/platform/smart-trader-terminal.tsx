@@ -1167,7 +1167,7 @@ const SmartTrader = () => {
             setError('Connect your Deriv account first.');
             return;
         }
-        if (account?.account_type !== 'demo') {
+        if (!speedBotMode && account?.account_type !== 'demo') {
             setError('Smart Trader is currently restricted to Demo execution while the new decision and settlement lifecycle is being verified. Select your Deriv Demo account to trade.');
             return;
         }
