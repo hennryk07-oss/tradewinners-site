@@ -2,6 +2,7 @@ import type { TickSample } from '../engine';
 import { evaluateStrategyEvidence, type StrategyEvidence, type StrategyContractType } from './strategy-signal-evidence';
 import { buildDerivProposal, type DerivProposalInput } from './deriv-strategy-adapters';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
+import { evaluateHybridEvenOddEngine } from './hybrid-even-odd-engine';
 
 export type NewStrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out';
 export type StrategyQuote = {
@@ -220,7 +221,24 @@ export function evaluateStrategyEngine(
     const rejected: { contractType: string; reason: string }[] = [];
     const candidates: StrategyTradeCandidate[] = [];
     const candleAnalysis = strategyId === 'rise-fall' || strategyId === 'flash-combo' ? analyzeCandlestickIntelligence(samples) : null;
-    for (const contractType of (config.allowedContracts?.length ? config.allowedContracts : CONTRACTS[strategyId])) {
+    const hybridDecision = strategyId === 'parity'
+        ? evaluateHybridEvenOddEngine(samples, proposals, {
+            symbol: config.symbol, stake: config.stake, durationTicks, nowEpoch: config.nowEpoch,
+        })
+        : null;
+    const paritySelection = hybridDecision?.selectedContract &&
+        (!config.allowedContracts?.length || config.allowedContracts.includes(hybridDecision.selectedContract))
+        ? hybridDecision.selectedContract : null;
+    const contractTypes = strategyId === 'parity'
+        ? (paritySelection ? [paritySelection] : [])
+        : (config.allowedContracts?.length ? config.allowedContracts : CONTRACTS[strategyId]);
+    if (strategyId === 'parity' && !paritySelection) {
+        rejected.push(
+            { contractType: 'DIGITEVEN', reason: hybridDecision?.reason ?? 'Hybrid AI has no eligible parity selection.' },
+            { contractType: 'DIGITODD', reason: hybridDecision?.reason ?? 'Hybrid AI has no eligible parity selection.' },
+        );
+    }
+    for (const contractType of contractTypes) {
         if (candleAnalysis && (contractType === 'CALL' || contractType === 'PUT') && (!candleAnalysis.ready || candleAnalysis.direction !== contractType)) {
             rejected.push({ contractType, reason: candleAnalysis.reason });
             continue;
@@ -272,7 +290,8 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? (strategyId === 'over2' ? (config.flashMode === 'AUTO' ? `Automatic Flash compared the four fixed one-tick quotes and selected ${candidate.contractType}.` : config.flashMode === 'PAIRED' ? `Paired Flash validated ${candidate.contractType} at its fixed one-tick barrier.` : `Manual Flash selected ${config.flashDirection} ${config.flashBarrier}; its fresh one-tick quote is validated.`) : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
-            : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
+            ? (strategyId === 'parity' ? (hybridDecision?.reason ?? 'Hybrid AI selected a parity contract after independent holdout analysis.') : strategyId === 'over2' ? (config.flashMode === 'AUTO' ? `Automatic Flash compared the four fixed one-tick quotes and selected ${candidate.contractType}.` : config.flashMode === 'PAIRED' ? `Paired Flash validated ${candidate.contractType} at its fixed one-tick barrier.` : `Manual Flash selected ${config.flashDirection} ${config.flashBarrier}; its fresh one-tick quote is validated.`) : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
+            : strategyId === 'parity' ? (hybridDecision?.reason ?? 'Hybrid AI is waiting for independent parity evidence.')
+                : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };
 }
