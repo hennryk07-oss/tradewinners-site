@@ -90,10 +90,10 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
     },
     'over2-under7': {
         id: 'over2-under7',
-        name: 'Hybrid AI Over 1 / Under 7 Switcher',
-        contractTypes: ["DIGITOVER","DIGITUNDER"],
+        name: 'Hybrid AI Even / Odd Sniper',
+        contractTypes: ['DIGITEVEN', 'DIGITODD'],
         status: 'available',
-        defaultDurationTicks: 2,
+        defaultDurationTicks: 1,
         minimumStake: 0.01,
         maxConsecutiveLosses: 3,
         maxDailyLoss: 5,
