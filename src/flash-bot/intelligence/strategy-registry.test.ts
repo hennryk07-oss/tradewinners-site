@@ -8,6 +8,7 @@ describe('SEVEN 7 strategy adapter registry', () => {
             name: 'Hybrid AI Even / Odd Sniper',
             contractTypes: ['DIGITEVEN', 'DIGITODD'],
             defaultDurationTicks: 1,
+            minimumStake: 0.35,
             status: 'available',
             maxOpenContracts: 1,
         });
