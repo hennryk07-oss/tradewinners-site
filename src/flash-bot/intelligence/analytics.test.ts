@@ -31,12 +31,12 @@ describe('volatility intelligence analytics', () => {
     expect(evidence.testObservations).toBeGreaterThan(10);
     expect(evidence.validated).toBe(true);
   });
-  test('evaluates two-tick Over 3 outcomes against digits 4–9', () => {
+  test('evaluates one-tick Over 3 outcomes against digits 4–9', () => {
     const over3 = Array.from({ length: 1000 }, (_, index) => ({
       digit: 4 + (index % 6), epoch: index + 1, quote: 100 + ((index % 6) / 100),
     }));
-    const evidence = evaluateDurationOutOfSample(over3, 2, 3);
-    expect(evidence.duration).toBe(2);
+    const evidence = evaluateDurationOutOfSample(over3, 1, 3);
+    expect(evidence.duration).toBe(1);
     expect(evidence.testWinRate).toBe(1);
     expect(evidence.validated).toBe(true);
   });
@@ -44,7 +44,7 @@ describe('volatility intelligence analytics', () => {
     const input = Array.from({ length: 100 }, (_, index) => ({
       digit: 4, epoch: index + 1, quote: 100 + index / 100,
     }));
-    const evidence = evaluateDurationOutOfSample(input, 2, 3, 'DIGITOVER', 4);
+    const evidence = evaluateDurationOutOfSample(input, 1, 3, 'DIGITOVER', 4);
     expect(evidence.trainObservations).toBe(58);
     expect(evidence.validationObservations).toBe(18);
     expect(evidence.testObservations).toBe(18);
