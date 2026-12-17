@@ -27,18 +27,6 @@ function digitMatchContractFor(digit: number): { contract_type: string; barrier:
   return { contract_type: 'DIGITMATCH', barrier: String(digit) };
 }
 
-function contractFor(settings: SpinSettings): { contract_type: string; barrier?: string } {
-  switch (settings.prediction) {
-    case 'EVEN': return { contract_type: 'DIGITEVEN' };
-    case 'ODD': return { contract_type: 'DIGITODD' };
-    case 'OVER': return { contract_type: 'DIGITOVER', barrier: settings.digit };
-    case 'UNDER': return { contract_type: 'DIGITUNDER', barrier: settings.digit };
-    case 'RISE': return { contract_type: 'CALL' };
-    case 'FALL': return { contract_type: 'PUT' };
-    default: throw new Error('Choose a prediction in Settings before spinning.');
-  }
-}
-
 export default function SpinBot() {
   const [settings, setSettings] = useState<SpinSettings>(readSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -50,7 +38,6 @@ export default function SpinBot() {
   const [error, setError] = useState('');
   const [isSpinning, setIsSpinning] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
-  const [wheelRotation, setWheelRotation] = useState(0);
   const [liveTick, setLiveTick] = useState<{ digit: number; quote: string } | null>(null);
   const [liveDigits, setLiveDigits] = useState<number[]>([]);
   const [result, setResult] = useState<{ digit: number | null; target: number; won: boolean; pnl: number } | null>(null);
@@ -72,8 +59,6 @@ export default function SpinBot() {
   const requestIdRef = useRef(93000);
   const audioRef = useRef<AudioContext | null>(null);
   const soundTimerRef = useRef<number | null>(null);
-  const rotationRef = useRef(0);
-  const directionRef = useRef(1);
   const resultTimeoutRef = useRef<number | null>(null);
   const tradeTimeoutRef = useRef<number | null>(null);
   const searchSubscriptionRef = useRef<string | null>(null);
@@ -182,7 +167,7 @@ export default function SpinBot() {
               stageRef.current = 'idle';
               setIsSearching(false);
               setStatus(`Entry digit ${actualDigit} confirmed on live Deriv tick · placing trade`);
-              spinRef.current?.();
+              spinRef.current?.(Number(settingsRef.current.entryDigit));
             }
           }
         }
@@ -296,17 +281,6 @@ export default function SpinBot() {
             setMartingaleLosses(previous => { const next = previous + 1; martingaleLossesRef.current = next; return next; });
           }
           setSessionNet(nextNet);
-          if (digit !== null) {
-            const delta = directionRef.current > 0
-              ? (360 * 7 + ((360 - digit * 36) % 360))
-              : -(360 * 7 + digit * 36);
-            rotationRef.current += delta;
-            setWheelRotation(rotationRef.current);
-          } else {
-            // Settlement and P/L are confirmed by Deriv. A missing exit digit only
-            // prevents the wheel from showing a landing number; it is not an
-            // unsettled-contract condition and must not lock session reset.
-          }
           setWheelFast(false);
           stopSpinSound();
           busyRef.current = false;
@@ -411,16 +385,6 @@ export default function SpinBot() {
     }
   };
 
-  const targetDigits = (() => {
-    if (!settings.prediction) return new Set<number>();
-    const digit = Number(settings.digit);
-    if (settings.prediction === 'EVEN') return new Set([0, 2, 4, 6, 8]);
-    if (settings.prediction === 'ODD') return new Set([1, 3, 5, 7, 9]);
-    if (settings.prediction === 'OVER') return new Set(Array.from({ length: 9 }, (_, i) => i + 1).filter(n => n > digit));
-    if (settings.prediction === 'UNDER') return new Set(Array.from({ length: 10 }, (_, i) => i).filter(n => n < digit));
-    return new Set([digit]);
-  })();
-
   const spinRef = useRef<((digit: number) => void) | null>(null);
   const spin = (digit: number) => {
     if (busyRef.current || isSpinning) return;
@@ -444,7 +408,6 @@ export default function SpinBot() {
     try { contract = digitMatchContractFor(digit); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a numbered bubble.'); return; }
     busyRef.current = true; stageRef.current = 'proposal';
     setError(''); setResult(null); setIsSpinning(true); setWheelFast(true); setStatus('Requesting a fresh Deriv quote…');
-    directionRef.current *= -1;
     startSpinSound();
     tradeTimeoutRef.current = window.setTimeout(() => {
       if (stageRef.current !== 'proposal') return;
@@ -497,7 +460,7 @@ export default function SpinBot() {
           <h1>Bubble Match</h1>
           <p>Choose a number, shoot its bubble, and let Deriv settle the result.</p>
         </header>
-        <div className="seven-spin__bubble-board">
+        <div className={`seven-spin__bubble-board ${wheelFast ? "is-spinning" : ""}`}>
           {Array.from({ length: 10 }, (_, digit) => (
             <button key={digit} type="button" className={`seven-spin__bubble seven-spin__bubble--${digit % 5} ${isSpinning && selectedDigitRef.current === digit ? 'is-shot' : ''}`} onClick={() => spinRef.current?.(digit)} disabled={!connected || !ready || isSpinning || connecting || manualReviewRequired} aria-label={`Shoot bubble number ${digit}`}>
               <span>{digit}</span>
