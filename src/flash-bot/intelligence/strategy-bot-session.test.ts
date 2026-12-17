@@ -813,4 +813,91 @@ describe('StrategyBotSession account-mode execution guard', () => {
         }
     });
 
+
+    it.each([
+        { digit: 2, contractType: 'DIGITEVEN' },
+        { digit: 3, contractType: 'DIGITODD' },
+    ])('executes a genuine one-tick $contractType Demo proposal, purchase and settlement', ({ digit, contractType }) => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('parity', socket, () => undefined,
+            'CR-DEMO-HYBRID-' + contractType, 'demo', 'BOTH', false,
+            { marketSymbols: ['R_100'], sharedFeed: null });
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', config).started).toBe(true);
+
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_100', pip: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === 'R_100');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITODD', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+
+        const historyRequest = sent.find(item => item.ticks_history === 'R_100');
+        const prices = Array.from({ length: 120 }, (_, index) =>
+            Number((100 + (index % 5) * 0.02 + (digit === 3 ? 0.01 : 0)).toFixed(2)));
+        session.handleMessage({ msg_type: 'history', req_id: historyRequest?.req_id, pip_size: 2,
+            history: { prices, times: prices.map((_, index) => now - 120 + index) } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'hybrid-live-' + contractType },
+            tick: { symbol: 'R_100', quote: Number((100.02 + (digit === 3 ? 0.01 : 0)).toFixed(2)), epoch: now, pip_size: 2 } });
+
+        const proposals = sent.filter(item => item.proposal === 1);
+        expect(proposals.map(item => item.contract_type)).toEqual(['DIGITEVEN', 'DIGITODD']);
+        expect(proposals.every(item => item.duration === 1 && item.duration_unit === 't' &&
+            !('barrier' in item) && !('barrier2' in item))).toBe(true);
+        proposals.forEach(request => session.handleMessage({
+            msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'hybrid-quote-' + request.contract_type },
+            proposal: { id: 'hybrid-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_100', duration: 1, duration_unit: 't' },
+        }));
+
+        const buys = sent.filter(item => 'buy' in item);
+        expect(buys).toHaveLength(1);
+        expect(buys[0].buy).toBe('hybrid-' + contractType);
+        expect(session.getSnapshot().phase).toBe('BUYING');
+        session.handleMessage({ msg_type: 'buy', req_id: buys[0].req_id, buy: { contract_id: 92000 + digit } });
+        expect(session.getSnapshot().phase).toBe('OPEN_CONTRACT');
+        session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'hybrid-settlement' },
+            proposal_open_contract: { contract_id: 92000 + digit, is_sold: 1, profit: 0.34, status: 'won' } });
+        expect(session.getSnapshot().completedTrades).toBe(1);
+        expect(session.getSnapshot().history[0].contractType).toBe(contractType);
+        expect(session.getSnapshot().phase).toBe('SCANNING');
+        expect(sent.some(item => item.contract_type === 'DIGITOVER' || item.contract_type === 'DIGITUNDER')).toBe(false);
+        session.stop();
+    });
+
+    it('discovers all 13 volatility indices for Hybrid in the background over one authenticated socket', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('parity', socket, () => undefined,
+            'CR-DEMO-HYBRID-13-MARKETS', 'demo', 'BOTH', false, { sharedFeed: null });
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', config).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        const symbols = ['R_10', 'R_25', 'R_50', 'R_75', 'R_100', '1HZ10V', '1HZ15V',
+            '1HZ25V', '1HZ30V', '1HZ50V', '1HZ75V', '1HZ90V', '1HZ100V'];
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: symbols.map(underlying_symbol => ({ underlying_symbol, pip: 0.01 })) });
+        const availabilityRequests = sent.filter(item => typeof item.contracts_for === 'string');
+        expect(availabilityRequests.map(item => item.contracts_for)).toEqual(symbols);
+        availabilityRequests.forEach(request => session.handleMessage({
+            msg_type: 'contracts_for', req_id: request.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITEVEN', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'DIGITODD', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] },
+        }));
+        expect(sent.filter(item => item.ticks_history).map(item => item.ticks_history)).toEqual(symbols);
+        expect(sent.filter(item => item.ticks && item.subscribe === 1).map(item => item.ticks)).toEqual(symbols);
+        session.stop();
+    });
+
 });
