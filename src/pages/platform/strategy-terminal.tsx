@@ -19,7 +19,7 @@ const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitl
 };
 
 const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    'over2-under7': { number: '02', name: 'Hybrid AI Even / Odd Sniper', subtitle: 'Automated parity selection · background intelligence', contracts: 'DIGITEVEN ↔ DIGITODD', duration: '1 tick', detail: 'Replaces the previous Over 1 / Under 7 strategy with one-tick EVEN/ODD automation. The background engine processes live digits, evaluates both parity contracts against bounded chronological holdout evidence and fresh Deriv quotes, selects at most one qualifying contract, and stands aside when neither clears the conservative payout-adjusted edge.' },
+    'over2-under7': { number: '02', name: 'Hybrid AI Even / Odd Sniper', subtitle: 'Live digit scanner', contracts: 'DIGITEVEN ↔ DIGITODD', duration: '1 tick', detail: 'Replaces the previous Over 1 / Under 7 strategy with one-tick EVEN/ODD automation. The background engine processes live digits, evaluates both parity contracts against bounded chronological holdout evidence and fresh Deriv quotes, selects at most one qualifying contract, and stands aside when neither clears the conservative payout-adjusted edge.' },
     'over5-under5': { number: '03', name: 'Over 5 / Under 5 Automated Pro', subtitle: 'Balanced digit barrier strategy', contracts: 'DIGITOVER 5 · DIGITUNDER 5', duration: '1 tick', detail: 'Evaluates Over 5 and Under 5 independently; equality with barrier 5 is not a win for either contract.' },
     'over3-under8': { number: '04', name: 'Over 3 / Under 8 Automated Scalper', subtitle: 'One-tick digit strategy', contracts: 'DIGITOVER 3 · DIGITUNDER 8', duration: '1 tick', detail: 'Requires Deriv contract availability, fresh quotes and conservative holdout evidence before a demo entry.' },
     'even-under7': { number: '06', name: 'Even / Under 7 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITEVEN · DIGITUNDER 7', duration: '1 tick', detail: 'Compares parity and digit-under legs separately and selects only a leg that clears the proposal break-even gate.' },
@@ -404,7 +404,7 @@ export default function StrategyTerminal() {
                         <div>
                             <span className="seven-bot-workspace__eyebrow">SEVEN 7 · INDEPENDENT BOT TERMINAL</span>
                             <h1>{engine.name}</h1>
-                            <p>{engine.subtitle} <span>·</span> {engine.contracts} <span>·</span> {engine.duration.toUpperCase()}</p>
+                            {validId === 'over2-under7' ? null : <p>{engine.subtitle} <span>·</span> {engine.contracts} <span>·</span> {engine.duration.toUpperCase()}</p>}
                         </div>
                         <span className="seven-bot-workspace__mode">{accountMode.toUpperCase()} MODE</span>
                     </div>
@@ -451,6 +451,24 @@ export default function StrategyTerminal() {
                     </div>
                     {validId !== 'over2-under7' && <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>}
                 </section>
+
+                {validId === 'over2-under7' && (
+                    <section className={'seven-hybrid-feed' + (snapshot.connected && snapshot.sampleCount > 0 ? ' is-live' : '')}
+                        aria-label="Live Deriv digit scanner" aria-live="polite" data-parity={snapshot.latestParity || 'WAITING'}>
+                        <div className="seven-hybrid-feed__orbit" aria-hidden="true">
+                            <span className="seven-hybrid-feed__ring seven-hybrid-feed__ring--clockwise" />
+                            <span className="seven-hybrid-feed__ring seven-hybrid-feed__ring--anticlockwise" />
+                            <span className="seven-hybrid-feed__orbit-core">
+                                <strong>{snapshot.latestDigit ?? '—'}</strong>
+                                <small>{snapshot.latestParity || 'LIVE'}</small>
+                            </span>
+                        </div>
+                        <div className="seven-hybrid-feed__copy">
+                            <span className="seven-hybrid-feed__eyebrow">SEVEN 7 · HYBRID</span>
+                            <h2>{snapshot.connected ? (snapshot.sampleCount > 0 ? 'LIVE DIGIT SCANNER' : 'CONNECTING TO LIVE FEED') : 'CONNECT DERIV TO SCAN'}</h2>
+                        </div>
+                    </section>
+                )}
 
                 {validId === 'over2-under7' && tradeOutcome && <div key={tradeOutcome.contractId} className={'seven-hybrid-outcome seven7-result-fade ' + tradeOutcome.kind} role="status" aria-live="polite"><strong>{tradeOutcome.kind === 'win' ? '🏆 WIN' : tradeOutcome.kind === 'loss' ? '✕ LOSS' : 'DRAW'}</strong><span>{tradeOutcome.pnl > 0 ? '+' : tradeOutcome.pnl < 0 ? '−' : ''}{snapshot.currency} {Math.abs(tradeOutcome.pnl).toFixed(2)}</span></div>}
 
