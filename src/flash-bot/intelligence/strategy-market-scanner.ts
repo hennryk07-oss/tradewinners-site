@@ -128,6 +128,17 @@ export class StrategyMarketScanner {
         this.discoveryAttempts = 0;
         this.contractAttempts.clear();
         this.contractRequestStartedAt.clear();
+        // Start read-only public price streams immediately. Live prices must not
+        // wait for authenticated active_symbols / contracts_for responses.
+        // Contract discovery remains on the authenticated socket and is still
+        // required separately before any proposal or purchase can be made.
+        if (this.sharedFeed) {
+            this.markets.forEach(market => {
+                market.connection = 'VERIFYING';
+                market.reason = 'Connecting to the shared live price stream while Deriv contract discovery runs.';
+                this.subscribeSharedFeed(market.symbol, market);
+            });
+        }
         this.requestDiscovery(send, Date.now());
     }
 
@@ -324,7 +335,9 @@ export class StrategyMarketScanner {
                 // `pip_size` is accepted as a compatibility alias, but is not the
                 // authoritative active_symbols field. Convert the increment to decimals.
                 market.pipSize = decimalPlacesFromStep(actual.pip ?? actual.pip_size);
-                market.connection = 'VERIFYING';
+                // Do not regress a market whose independent public stream has
+                // already delivered a fresh live price while discovery ran.
+                if (market.latestQuote === null) market.connection = 'VERIFYING';
                 this.requestContractAvailability(symbol, send, now);
                 if (this.sharedFeed) {
                     this.subscribeSharedFeed(symbol, market);
