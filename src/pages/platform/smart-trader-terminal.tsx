@@ -581,8 +581,10 @@ const SmartTrader = () => {
                 })).filter(item => Number.isFinite(item.quote)).slice(-600);
                 setTickCount(samples.current.length);
                 setChartValues(prices.map(Number).filter(Number.isFinite).slice(-90));
-                send({ ticks: marketRef.current, subscribe: 1, req_id: ++reqId.current });
-                setSignal('History loaded · waiting for live ticks');
+                // ticks_history is requested with subscribe: 1 below, so Deriv already
+                // streams subsequent ticks on this same subscription. Do not create a
+                // second ticks subscription after the history response.
+                setSignal('History loaded · live tick subscription active');
                 log('Loaded ' + samples.current.length + ' historical ticks for the selected market.');
             }
             if (data.msg_type === 'tick' && data.tick) {
@@ -1157,7 +1159,9 @@ const SmartTrader = () => {
         setLatestQuote('--');
         setLastDigit('—');
         send({ forget_all: 'ticks' });
-        send({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', req_id: ++reqId.current });
+        // Request warm-up history and the live stream atomically. Without subscribe: 1,
+        // the chart can remain at zero points if the follow-up ticks request is missed.
+        send({ ticks_history: marketRef.current, count: 500, end: 'latest', style: 'ticks', subscribe: 1, req_id: ++reqId.current });
         send({ contracts_for: marketRef.current, req_id: ++reqId.current });
     }, [market, connected, send]);
 
