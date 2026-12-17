@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import { fetchHybridDigitSamples } from './hybrid-digit-fetch-engine';
 
 describe('Hybrid digit fetch stage', () => {
