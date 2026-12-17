@@ -3,6 +3,7 @@ import { evaluateStrategyEvidence, type StrategyEvidence, type StrategyContractT
 import { buildDerivProposal, type DerivProposalInput } from './deriv-strategy-adapters';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 import { evaluateHybridEvenOddEngine } from './hybrid-even-odd-engine';
+import { fetchHybridDigitSamples } from './hybrid-digit-fetch-engine';
 
 export type NewStrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out';
 export type StrategyQuote = {
@@ -217,12 +218,15 @@ export function evaluateStrategyEngine(
     config: StrategyEngineConfig,
 ): StrategyEngineEvaluation {
     const durationTicks = config.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId];
+    // Hybrid's fetching stage de-duplicates and chronologically orders only genuine scanner ticks
+    // before either the parity decision engine or its independent evidence gate runs.
+    const analysisSamples = strategyId === 'parity' ? fetchHybridDigitSamples(samples).samples : samples;
     const proposalRequests = buildStrategyProposalRequests(strategyId, { ...config, durationTicks });
     const rejected: { contractType: string; reason: string }[] = [];
     const candidates: StrategyTradeCandidate[] = [];
     const candleAnalysis = strategyId === 'rise-fall' || strategyId === 'flash-combo' ? analyzeCandlestickIntelligence(samples) : null;
     const hybridDecision = strategyId === 'parity'
-        ? evaluateHybridEvenOddEngine(samples, proposals, {
+        ? evaluateHybridEvenOddEngine(analysisSamples, proposals, {
             symbol: config.symbol, stake: config.stake, durationTicks, nowEpoch: config.nowEpoch,
         })
         : null;
@@ -255,7 +259,7 @@ export function evaluateStrategyEngine(
         }
         const breakEvenProbability = validation.cost / validation.payout;
         const evidence = evaluateStrategyEvidence({
-            strategyId, contractType, samples, durationTicks, breakEvenProbability,
+            strategyId, contractType, samples: analysisSamples, durationTicks, breakEvenProbability,
             ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashBarrier } : {}),
             ...(strategyId === 'differs9' && contractType === 'DIGITDIFF' ? { digitBarrier: 9 } : {}),
             ...(strategyId === 'in-out' && config.barriers ? {
