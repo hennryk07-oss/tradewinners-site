@@ -18,7 +18,7 @@ const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitl
 };
 
 const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    'over2-under7': { number: '02', name: 'Hybrid AI Over 1 / Under 7', subtitle: 'Automatic recovery switch · 2 ticks', contracts: 'DIGITOVER 1 ↔ DIGITUNDER 7', duration: '2 ticks', detail: 'Starts with Over 1 on fresh entry digit 0. After a confirmed loss it switches to Under 7 on fresh entry digit 8; after an Under 7 win it returns to Over 1. Mode switching runs in the background and uses independent contract proposals.' },
+    'over2-under7': { number: '02', name: 'Hybrid AI Even / Odd Sniper', subtitle: 'Automated parity selection · background intelligence', contracts: 'DIGITEVEN ↔ DIGITODD', duration: '1 tick', detail: 'Replaces the previous Over 1 / Under 7 strategy with one-tick EVEN/ODD automation. The background engine processes live digits, evaluates both parity contracts against bounded chronological holdout evidence and fresh Deriv quotes, selects at most one qualifying contract, and stands aside when neither clears the conservative payout-adjusted edge.' },
     'over5-under5': { number: '03', name: 'Over 5 / Under 5 Automated Pro', subtitle: 'Balanced digit barrier strategy', contracts: 'DIGITOVER 5 · DIGITUNDER 5', duration: '1 tick', detail: 'Evaluates Over 5 and Under 5 independently; equality with barrier 5 is not a win for either contract.' },
     'over3-under8': { number: '04', name: 'Over 3 / Under 8 Automated Scalper', subtitle: 'One-tick digit strategy', contracts: 'DIGITOVER 3 · DIGITUNDER 8', duration: '1 tick', detail: 'Requires Deriv contract availability, fresh quotes and conservative holdout evidence before a demo entry.' },
     'even-under7': { number: '06', name: 'Even / Under 7 AI Bot', subtitle: 'Parity and digit strategy', contracts: 'DIGITEVEN · DIGITUNDER 7', duration: '1 tick', detail: 'Compares parity and digit-under legs separately and selects only a leg that clears the proposal break-even gate.' },
@@ -94,6 +94,16 @@ export default function StrategyTerminal() {
                         marketSymbols: [market],
                         loadHistory: false,
                         riskNamespace: 'sniper-direct',
+                        sharedFeed: sharedMarketFeed,
+                    });
+                    sessionRef.current = session;
+                    session.setConnected(true);
+                    session.requestAccountSync();
+                } else if (validId === 'over2-under7') {
+                    // Hybrid AI now uses the independent parity execution session.
+                    // Its namespace isolates risk history from Diamond and all other bots.
+                    const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, {
+                        riskNamespace: 'hybrid-even-odd',
                         sharedFeed: sharedMarketFeed,
                     });
                     sessionRef.current = session;
@@ -305,7 +315,7 @@ export default function StrategyTerminal() {
         '1HZ50V': 'Volatility 50 (1s)', '1HZ75V': 'Volatility 75 (1s)',
         '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
     };
-    const phaseLabel = validId === 'sniper-direct' && snapshot.phase === 'SCANNING' ? 'WAITING FOR LIVE TICK' : snapshot.phase.replace(/_/g, ' ');
+    const phaseLabel = (validId === 'sniper-direct' || validId === 'over2-under7') && snapshot.phase === 'SCANNING' ? 'WAITING FOR QUALIFIED LIVE SIGNAL' : snapshot.phase.replace(/_/g, ' ');
     const visibleCandles = candles.slice(-80);
     const chartLow = visibleCandles.length ? Math.min(...visibleCandles.map(item => item.low)) : 0;
     const chartHigh = visibleCandles.length ? Math.max(...visibleCandles.map(item => item.high)) : 1;
@@ -384,7 +394,7 @@ export default function StrategyTerminal() {
                         <button className="is-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
-                    <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
+                    <p className="seven-bot-workspace__safety">{validId === 'over2-under7' ? (accountMode === 'real' ? 'REAL ACCOUNT: Hybrid compares one-tick EVEN and ODD quotes and may buy only one selected contract after evidence, freshness and risk checks. Real funds are at risk; test on Demo first.' : 'DEMO ACCOUNT: Hybrid compares one-tick EVEN and ODD quotes, submits at most one qualifying contract, and stands aside when neither has a conservative positive edge. Fixed stake, one open contract and configured loss limits apply.') : validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
                 </section>
 
                 <section className="seven-bot-workspace__chart-panel">
