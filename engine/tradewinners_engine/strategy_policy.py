@@ -17,12 +17,12 @@ def validate_execution_strategy(
         valid = (
             contract_type == "DIGITOVER"
             and barrier == 3
-            and duration == 2
+            and duration == 1
             and duration_unit == "t"
         )
         if not valid:
             raise ValueError(
-                "Smart Trader allows only DIGITOVER barrier 3 for 2 ticks."
+                "Smart Trader allows only DIGITOVER barrier 3 for 1 tick."
             )
         return
 
