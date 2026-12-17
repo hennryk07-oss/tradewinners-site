@@ -124,3 +124,11 @@
 @media(max-width:700px){.seven-hybrid-feed{grid-template-columns:112px minmax(0,1fr);gap:15px;padding:19px 15px}.seven-hybrid-feed__orbit{width:108px;height:108px}.seven-hybrid-feed__orbit-core{width:68px;height:68px}.seven-hybrid-feed__orbit-core strong{font-size:29px}.seven-hybrid-feed__stats{grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.seven-hybrid-feed__stats div{padding:8px}.seven-hybrid-feed__stats strong{font-size:15px}.seven-hybrid-feed__stats small{font-size:6px}}
 @media(max-width:420px){.seven-hybrid-feed{grid-template-columns:1fr;text-align:center}.seven-hybrid-feed__orbit{margin:0 auto}.seven-hybrid-feed__copy p{font-size:9px}.seven-hybrid-feed__stats{grid-column:auto}}
 @media(prefers-reduced-motion:reduce){.seven-hybrid-feed__ring{animation:none!important}}
+
+/* Hybrid settlement feedback only; engine telemetry stays off the dashboard. */
+.seven-hybrid-outcome{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:16px;margin:14px 0;padding:16px 20px;border:1px solid;border-radius:17px;font-weight:950;letter-spacing:.08em}
+.seven-hybrid-outcome strong{font-size:22px}
+.seven-hybrid-outcome span{font-size:18px}
+.seven-hybrid-outcome.win{border-color:#0cb98166;background:linear-gradient(100deg,#063c31,#0c7d5c);color:#c8ffeb;box-shadow:0 12px 28px #0ba8792b}
+.seven-hybrid-outcome.loss{border-color:#ef444466;background:linear-gradient(100deg,#481522,#9e2439);color:#ffe1e5;box-shadow:0 12px 28px #e3344b22}
+.seven-hybrid-outcome.flat{border-color:#a3a3a366;background:linear-gradient(100deg,#303747,#525d70);color:#f2f5fa}
