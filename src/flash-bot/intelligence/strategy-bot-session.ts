@@ -238,7 +238,7 @@ export class StrategyBotSession {
             ? requestedSymbols
             : strategyId === 'flash-combo' ? ['1HZ10V'] : DEFAULT_MARKET_REGISTRY.filter(item => item.enabled).map(item => item.symbol);
         this.preferredMarket = requestedSymbols[0] ?? this.preferredMarket;
-        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory, sharedFeed: strategyId === 'rise-fall' ? null : (options.sharedFeed ?? null) });
+        this.scanner = new StrategyMarketScanner(strategyId, symbols, undefined, { loadHistory: options.loadHistory, sharedFeed: strategyId === 'rise-fall' ? null : (options.sharedFeed ?? null), onLiveTick: (symbol, tick) => this.handleSharedScannerLiveTick(symbol, tick) });
     }
 
     selectMarket(symbol: string): void {
@@ -1234,6 +1234,28 @@ export class StrategyBotSession {
             liveTick: this.active && Date.now() - this.lastLiveTickAt <= 3000,
             selectedDigit: isFlashComboTrigger ? latest!.digit : null,
         });
+    }
+
+    /** Shared-feed ticks bypass the authenticated socket's message handler, so
+     * forward accepted selected-market ticks into the same proposal lifecycle.
+     * The scanner has already enforced freshness, quote precision and ordering.
+     */
+    private handleSharedScannerLiveTick(symbol: string, tick: TickSample): void {
+        if (this.strategyId !== 'over2') return;
+        this.publish();
+        if (symbol !== this.selectedMarket) return;
+        const integrity = this.integrity.observeTick({ symbol, quote: tick.quote, epoch: tick.epoch, digit: tick.digit });
+        if (!integrity.accepted) {
+            this.lastReason = 'Trade Integrity rejected a shared live tick: ' + integrity.reason;
+            this.publish();
+            return;
+        }
+        this.lastLiveTickAt = Date.now();
+        if (this.active) {
+            this.observeFlashPythonInBackground(symbol);
+            this.tryRequestProposal();
+        }
+        this.publish();
     }
 
     private observeFlashPythonInBackground(symbol: string): void {
