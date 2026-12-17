@@ -171,7 +171,7 @@ export default function StrategyTerminal() {
                 sessionRef.current?.setConnected(false);
                 digitComboSessionRef.current?.setConnected(false);
                 setConnecting(false);
-                if (validId === 'sniper-direct' && reconnectAttemptRef.current < 5) {
+                if ((validId === 'sniper-direct' || validId === 'over2-under7') && reconnectAttemptRef.current < 5) {
                     reconnectAttemptRef.current += 1;
                     const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 16000);
                     setStatus('CONNECTION LOST · RECONNECTING');
@@ -403,25 +403,18 @@ export default function StrategyTerminal() {
                 </section>
 
                 {validId === 'over2-under7' && (
-                    <section className={'seven-hybrid-feed' + (snapshot.connected && snapshot.sampleCount > 0 ? ' is-live' : '')}
-                        aria-label="Live Deriv Hybrid digit engine" aria-live="polite" data-parity={snapshot.latestParity || 'WAITING'}>
-                        <div className="seven-hybrid-feed__orbit" aria-hidden="true">
-                            <span className="seven-hybrid-feed__ring seven-hybrid-feed__ring--clockwise" />
-                            <span className="seven-hybrid-feed__ring seven-hybrid-feed__ring--anticlockwise" />
-                            <span className="seven-hybrid-feed__orbit-core">
-                                <strong>{snapshot.latestDigit ?? '—'}</strong>
-                                <small>{snapshot.latestParity || 'LIVE'}</small>
-                            </span>
+                    <section className="seven-bot-workspace__white" aria-label="Hybrid session overview">
+                        <div className="seven-bot-workspace__monitor-heading">
+                            <div><span>SESSION OVERVIEW</span><h2>Trading status</h2></div>
+                            <b className={'phase phase--' + snapshot.phase.toLowerCase().replace(/_/g, '-')}>{phaseLabel}</b>
                         </div>
-                        <div className="seven-hybrid-feed__copy">
-                            <span className="seven-hybrid-feed__eyebrow">DERIV LIVE DIGIT ENGINE</span>
-                            <h2>{snapshot.connected ? (snapshot.sampleCount > 0 ? 'LIVE DATA SYNCHRONIZED' : 'CONNECTING TO LIVE DATA') : 'CONNECT DERIV TO BEGIN'}</h2>
-                            <p>Clockwise and anticlockwise motion follows the live feed display. All 13 volatility indices are fetched and analysed in the background; no market list or selector is shown here.</p>
-                        </div>
-                        <div className="seven-hybrid-feed__stats">
-                            <div><strong>{snapshot.sampleCount}</strong><small>ROLLING DIGIT SAMPLES</small></div>
-                            <div><strong>{snapshot.eligibleMarkets}/13</strong><small>MARKETS READY</small></div>
-                            <div><strong>{snapshot.completedTrades}</strong><small>CONFIRMED TRADES</small></div>
+                        <div className="seven-bot-workspace__metrics">
+                            <article><small>SELECTED MARKET</small><b>{snapshot.selectedMarket || 'Automatic scan'}</b></article>
+                            <article><small>SELECTED CONTRACT</small><b>{snapshot.selectedContractType === 'DIGITEVEN' ? 'EVEN' : snapshot.selectedContractType === 'DIGITODD' ? 'ODD' : 'Waiting'}</b></article>
+                            <article><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
+                            <article><small>CONFIRMED TRADES</small><b>{snapshot.completedTrades}</b></article>
+                            <article><small>WINS / LOSSES</small><b>{snapshot.history.filter(item => item.pnl > 0).length} / {snapshot.history.filter(item => item.pnl < 0).length}</b></article>
+                            <article><small>OPEN CONTRACT</small><b>{snapshot.openContractId || 'None'}</b></article>
                         </div>
                     </section>
                 )}
