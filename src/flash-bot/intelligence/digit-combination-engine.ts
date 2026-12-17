@@ -5,7 +5,8 @@ export type DigitComboStrategyId =
     | 'over5-under5'
     | 'over3-under8'
     | 'even-under7'
-    | 'odd-over1';
+    | 'odd-over1'
+    | 'even-odd';
 
 export type DigitComboContractType = 'DIGITOVER' | 'DIGITUNDER' | 'DIGITEVEN' | 'DIGITODD';
 export type DigitComboLeg = {
@@ -67,6 +68,10 @@ export const DIGIT_COMBO_LEGS: Readonly<Record<DigitComboStrategyId, readonly Di
     'odd-over1': [
         { contractType: 'DIGITODD', label: 'Odd' },
         { contractType: 'DIGITOVER', barrier: '1', label: 'Over 1' },
+    ],
+    'even-odd': [
+        { contractType: 'DIGITEVEN', label: 'Even' },
+        { contractType: 'DIGITODD', label: 'Odd' },
     ],
 };
 
