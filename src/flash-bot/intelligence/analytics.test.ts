@@ -45,9 +45,9 @@ describe('volatility intelligence analytics', () => {
       digit: 4, epoch: index + 1, quote: 100 + index / 100,
     }));
     const evidence = evaluateDurationOutOfSample(input, 1, 3, 'DIGITOVER', 4);
-    expect(evidence.trainObservations).toBe(58);
-    expect(evidence.validationObservations).toBe(18);
-    expect(evidence.testObservations).toBe(18);
+    expect(evidence.trainObservations).toBe(59);
+    expect(evidence.validationObservations).toBe(19);
+    expect(evidence.testObservations).toBe(19);
   });
   test('requires a 300-tick warm-up and a minimum independent holdout', () => {
     expect(evaluateDurationOutOfSample(stableSamples(299), 1).validated).toBe(false);

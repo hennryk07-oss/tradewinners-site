@@ -381,9 +381,12 @@ describe('Smart Trader one-tick Over 3 candidate policy', () => {
     }, send);
 
     const now = Math.floor(Date.now() / 1000);
+    // Candidate 4 is frequent and is followed by 9 on the next tick,
+    // producing independently validated one-tick Over 3 evidence. Other
+    // candidate digits are followed by 0, so they should not outrank digit 4.
     const pattern = [
-      4, 0, 9, 4, 0, 9, 4, 0, 9,
-      5, 0, 0, 6, 0, 0, 7, 0, 0, 8, 0, 0, 9, 0, 0,
+      4, 9, 4, 9, 4, 9, 4, 9,
+      5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 3, 0, 2, 0, 1, 0,
     ];
     const prices = Array.from({ length: 999 }, (_, index) => 100 + pattern[index % pattern.length] / 100);
     const times = prices.map((_, index) => now - prices.length + index);
