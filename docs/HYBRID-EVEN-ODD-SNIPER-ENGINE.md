@@ -51,7 +51,7 @@ An uncertain BUY acknowledgement is reconciled against the Deriv portfolio; it i
 
 - One open contract maximum.
 - Fixed stake; no Martingale or stake escalation.
-- Configured daily stop-loss and consecutive-loss stop.
+- Configured daily stop-loss, daily profit target and consecutive-loss stop.
 - No trade when account balance, portfolio, tick integrity, quote freshness or contract availability is uncertain.
 - Bounded market discovery and proposal timeouts reuse the existing scanner/session watchdog.
 - A no-qualified-signal scan pauses after the existing 60-second session scan budget.
