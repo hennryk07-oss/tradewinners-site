@@ -56,7 +56,7 @@ describe('Smart Trader 13 background layers', () => {
   });
 
   it('blocks a strategy configuration that is not Digit Over 3 for one tick', () => {
-    const layers = evaluateSmartTraderBackgroundLayers({ ...baseInput(), durationTicks: 2 });
+    const layers = evaluateSmartTraderBackgroundLayers({ ...baseInput(), durationTicks: 2 as 1 });
     expect(layers.find(item => item.id === 8)?.status).toBe('BLOCKED');
     expect(layers.find(item => item.id === 9)?.status).toBe('WAITING');
   });

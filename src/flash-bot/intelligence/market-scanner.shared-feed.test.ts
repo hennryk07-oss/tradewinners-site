@@ -11,7 +11,7 @@ describe('Smart Trader shared Deriv market feed', () => {
                 return () => listeners.delete(symbol);
             }),
         };
-        const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY.filter(x => x.symbol === 'R_10'), 3, 3, {
+        const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY.filter(x => x.symbol === 'R_10'), 3, 1, {
             sharedFeed: sharedFeed as any,
         });
         const sent: Record<string, unknown>[] = [];
@@ -65,7 +65,7 @@ describe('Smart Trader shared Deriv market feed', () => {
                 listener = callback; return () => undefined;
             },
         };
-        const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY.filter(x => x.symbol === 'R_10'), 3, 3, {
+        const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY.filter(x => x.symbol === 'R_10'), 3, 1, {
             sharedFeed: sharedFeed as any,
         });
         const sent: Record<string, unknown>[] = [];
@@ -100,7 +100,7 @@ describe('Smart Trader shared Deriv market feed', () => {
                 return () => listeners.delete(symbol);
             }),
         };
-        const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2, { sharedFeed: sharedFeed as any });
+        const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1, { sharedFeed: sharedFeed as any });
         const sent: Record<string, unknown>[] = [];
         const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
         scanner.start(send);
