@@ -19,7 +19,7 @@ export type SmartTraderLayeredEvaluation = {
   decision: 'ILLUSTRATIVE_EVALUATION' | 'NO_QUALIFYING_SETUP';
   authorization: 'NONE';
   symbol: string;
-  durationTicks: 2;
+  durationTicks: 1;
   entryCandidate: SmartTraderEntryDigit | null;
   contractType: 'DIGITOVER';
   contractBarrier: 3;
@@ -117,7 +117,7 @@ export function runSmartTraderRepetitionLayer(
   const occurrences = samples.filter(sample => sample.digit === digit).length;
   const recentOccurrences = recent.filter(sample => sample.digit === digit).length;
   const expiryTransitions = samples.slice(0, Math.max(0, samples.length - 2))
-    .map((sample, index) => ({ entry: sample, expiry: samples[index + 2] }))
+    .map((sample, index) => ({ entry: sample, expiry: samples[index + 1] }))
     .filter(pair => pair.entry.digit === digit && !!pair.expiry);
   const expiryWins = expiryTransitions.filter(pair => pair.expiry.digit > 3).length;
   return {
@@ -133,7 +133,7 @@ export function runSmartTraderStatisticalLayer(
   samples: TickSample[],
   digit: SmartTraderEntryDigit,
 ): DurationEvidence {
-  return evaluateDurationOutOfSample(samples, 2, 3, 'DIGITOVER', digit);
+  return evaluateDurationOutOfSample(samples, 1, 3, 'DIGITOVER', digit);
 }
 
 /** Volatility/index layer is descriptive and never authorizes execution. */
@@ -158,7 +158,7 @@ export function evaluateSmartTraderLayers(input: {
   const base = {
     authorization: 'NONE' as const,
     symbol: input.symbol,
-    durationTicks: 2 as const,
+    durationTicks: 1 as const,
     contractType: 'DIGITOVER' as const,
     contractBarrier: 3 as const,
     marketRegime,
