@@ -34,9 +34,9 @@ export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentit
         !Number.isFinite(input.quote) || input.quote <= 0 ||
         input.contractType !== 'DIGITOVER' ||
         String(input.barrier) !== '3' ||
-        input.duration !== 2 || input.durationUnit !== 't' ||
+        input.duration !== 1 || input.durationUnit !== 't' ||
         (input.accountType !== 'demo' && input.accountType !== 'real')) {
-        throw new Error('Smart Trader execution identity is outside the configured 3–9 candidate / two-tick Over 3 strategy.');
+        throw new Error('Smart Trader execution identity is outside the configured 3–9 candidate / one-tick Over 3 strategy.');
     }
     const barrier = '3';
     const quoteKey = input.quote.toString().replace(/[^A-Za-z0-9_-]/g, '_');

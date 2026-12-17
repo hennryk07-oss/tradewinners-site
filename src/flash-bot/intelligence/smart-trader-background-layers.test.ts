@@ -6,7 +6,7 @@ const evidenceFor = (digit: 3 | 4 | 5 | 6 | 7 | 8 | 9): Record<3 | 4 | 5 | 6 | 7
   const evidence = {} as Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence>;
   ([3, 4, 5, 6, 7, 8, 9] as const).forEach(candidate => {
     evidence[candidate] = {
-      duration: 2,
+      duration: 1,
       trainObservations: 80,
       validationObservations: 30,
       testObservations: 30,
@@ -40,7 +40,7 @@ const baseInput = () => ({
   selectedDigit: 4,
   contractType: 'DIGITOVER' as const,
   barrier: 3 as const,
-  durationTicks: 2 as const,
+  durationTicks: 1 as const,
   nowMs: 11_000,
 });
 
@@ -55,8 +55,8 @@ describe('Smart Trader 13 background layers', () => {
     expect(layers.find(item => item.id === 13)?.status).toBe('WAITING');
   });
 
-  it('blocks a strategy configuration that is not Digit Over 3 for two ticks', () => {
-    const layers = evaluateSmartTraderBackgroundLayers({ ...baseInput(), durationTicks: 1 });
+  it('blocks a strategy configuration that is not Digit Over 3 for one tick', () => {
+    const layers = evaluateSmartTraderBackgroundLayers({ ...baseInput(), durationTicks: 2 });
     expect(layers.find(item => item.id === 8)?.status).toBe('BLOCKED');
     expect(layers.find(item => item.id === 9)?.status).toBe('WAITING');
   });

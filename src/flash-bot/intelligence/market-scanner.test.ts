@@ -3,7 +3,7 @@ import { DEFAULT_MARKET_REGISTRY } from './market-registry';
 
 describe('Smart Trader candidate decision engine', () => {
   const evidence = (lowerBound: number, validated = true, validationWinRate = 0.8) => ({
-    duration: 2 as const, trainObservations: 60, validationObservations: 20,
+    duration: 1 as const, trainObservations: 60, validationObservations: 20,
     testObservations: 20, testWins: 16, trainWinRate: 0.8,
     validationWinRate, testWinRate: 0.8, lowerBound, validated,
   });
@@ -250,7 +250,7 @@ describe('historical precision fallback', () => {
 
 describe('Smart Trader 3–9 scanner configuration', () => {
   test('does not qualify a digit-2 tick as an entry candidate', () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -276,8 +276,8 @@ describe('Smart Trader 3–9 scanner configuration', () => {
     scanner.stop(send);
   });
 
-  test('rejects a market when Deriv only offers one-tick Digit Over contracts', () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+  test('accepts a market when Deriv offers one-tick Digit Over contracts', () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -293,12 +293,12 @@ describe('Smart Trader 3–9 scanner configuration', () => {
     }, send);
     expect(sent.filter(item => item.ticks)).toHaveLength(1);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.connection).toBe('VERIFYING');
-    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.contractSupported).toBe(false);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.contractSupported).toBe(true);
   });
 
 
   test('subscribes all 13 active indices for AI analysis even when no index offers Over 3', () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -320,8 +320,8 @@ describe('Smart Trader 3–9 scanner configuration', () => {
     expect(scanner.snapshot().every(item => item.connection === 'VERIFYING')).toBe(true);
   });
 
-  test('requires candidate-conditioned evidence, a fresh 3–9 candidate and Deriv-confirmed two-tick contract', async () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+  test('requires candidate-conditioned evidence, a fresh 3–9 candidate and Deriv-confirmed one-tick contract', async () => {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -352,7 +352,7 @@ describe('Smart Trader 3–9 scanner configuration', () => {
       }, send);
     }
     // A fresh permitted candidate alone must not create an opportunity when
-    // its candidate-conditioned two-tick holdout has no positive edge.
+    // its candidate-conditioned one-tick holdout has no positive edge.
     const finalUpdate = scanner.handleMessage({
       msg_type: 'tick', tick: { symbol: 'R_10', quote: 100.04, epoch: 1103, pip_size: 0.01 },
     }, send);
@@ -363,9 +363,9 @@ describe('Smart Trader 3–9 scanner configuration', () => {
 });
 
 
-describe('Smart Trader two-tick Over 3 candidate policy', () => {
+describe('Smart Trader one-tick Over 3 candidate policy', () => {
   test('emits a fresh opportunity only when the statistically selected 3–9 candidate returns live', async () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -414,7 +414,7 @@ describe('Smart Trader two-tick Over 3 candidate policy', () => {
   });
 
   test('does not depend on a fixed digit-2 entry condition', async () => {
-    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2);
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1);
     const sent: Record<string, unknown>[] = [];
     const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
     scanner.start(send);
@@ -425,7 +425,7 @@ describe('Smart Trader two-tick Over 3 candidate policy', () => {
     let opportunity: any;
     scanner.setUpdateListener(update => { if (update.opportunity) opportunity = update.opportunity; });
     // Each candidate digit 3–9 is followed by two zero outcomes. This
-    // deliberately creates negative candidate-conditioned two-tick Over 3
+    // deliberately creates negative candidate-conditioned one-tick Over 3
     // evidence instead of accidentally generating a winning sequence.
     const losingPattern = [3, 0, 0, 4, 0, 0, 5, 0, 0, 6, 0, 0, 7, 0, 0, 8, 0, 0, 9, 0, 0];
     for (let index = 0; index < 1100; index++) {

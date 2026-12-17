@@ -21,7 +21,7 @@ export function analyzeSniperTarget(
     return { approved: false, reason: 'Smart Trader is locked to DIGITOVER barrier 3.' };
   }
   if (market.connection !== 'SUBSCRIBED' || !market.contractCheckComplete || !market.contractSupported) {
-    return { approved: false, reason: 'Deriv market subscription or two-tick contract verification is incomplete.' };
+    return { approved: false, reason: 'Deriv market subscription or one-tick contract verification is incomplete.' };
   }
   if (!Number.isInteger(tick.digit) || tick.digit < 3 || tick.digit > 9 || market.lastDigit !== tick.digit) {
     return { approved: false, reason: 'Entry candidate must be the matching fresh live digit 3–9.' };

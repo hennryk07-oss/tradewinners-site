@@ -33,7 +33,7 @@ describe('Smart Trader isolated analysis layers', () => {
 
   test('statistical layer conditions entry digit separately from Over 3 expiry barrier', () => {
     const result = runSmartTraderStatisticalLayer(samples(), 7);
-    expect(result.duration).toBe(2);
+    expect(result.duration).toBe(1);
     expect(result.trainObservations).toBeGreaterThan(0);
   });
 

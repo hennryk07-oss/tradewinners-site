@@ -88,7 +88,7 @@ const SmartTrader = () => {
     // Render Python observer is optional, read-only telemetry; never part of the order path.
     const pythonShadowInFlight = useRef(false);
     const pythonShadowLastAttemptAt = useRef(0);
-    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 2, { sharedFeed: sharedMarketFeed }));
+    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1, { sharedFeed: sharedMarketFeed }));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
     const buyRequestStartedAt = useRef(0);
@@ -137,7 +137,7 @@ const SmartTrader = () => {
     const recoveryEnabledRef = useRef(false);
     const recoveryLevelRef = useRef(3);
     const cooldownUntil = useRef(0);
-    const [duration, setDuration] = useState(speedBotMode ? '1' : '2');
+    const [duration, setDuration] = useState('1');
     const [takeProfit, setTakeProfit] = useState(speedBotMode ? '5.00' : '');
     const [marketPickerOpen, setMarketPickerOpen] = useState(true);
     const [stopLoss, setStopLoss] = useState('');
@@ -414,7 +414,7 @@ const SmartTrader = () => {
             setChartValues(scanner.getSamples(opportunity.symbol).slice(-90)
                 .map(item => Number(item.quote)).filter(Number.isFinite));
             latestOptions.current = { ...current, symbol: opportunity.symbol,
-                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 2, durationUnit: 't' };
+                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 1, durationUnit: 't' };
             sniperReady.current = true;
             setSniperStatus('Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh Deriv quote');
             setSignal('Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · validating the configured Digit Over contract.');
@@ -680,7 +680,7 @@ const SmartTrader = () => {
                 if (!speedBotMode && (
                     echo.contract_type !== current.contractType ||
                     String(echo.barrier) !== String(current.barrier) ||
-                    Number(echo.duration) !== 2 ||
+                    Number(echo.duration) !== 1 ||
                     echo.duration_unit !== 't' ||
                     echo.underlying_symbol !== current.symbol
                 )) {
@@ -1259,7 +1259,7 @@ const SmartTrader = () => {
             contractType: 'DIGITOVER',
             currency,
             stake: amount,
-            duration: 2,
+            duration: 1,
             durationUnit: 't',
             barrier: '3',        };
         try {

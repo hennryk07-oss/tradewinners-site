@@ -61,6 +61,7 @@ describe('SEVEN 7 isolated modular engines', () => {
     expect(result.status).toBe('ready');
     expect(result.value?.barrier).toBe(3);
     expect(result.value?.contractType).toBe('DIGITOVER');
+    expect(result.value?.durationTicks).toBe(1);
     expect(result.value?.accountMode).toBe('demo');
   });
   test('execution gate blocks expired and duplicate intents', () => {

@@ -7,24 +7,24 @@ from tradewinners_engine.strategy_policy import validate_execution_strategy
     "contract_type,barrier",
     [("DIGITOVER", 3)],
 )
-def test_smart_trader_accepts_only_two_tick_over_three(contract_type, barrier):
-    validate_execution_strategy("smart-trader", contract_type, barrier, 2, "t")
+def test_smart_trader_accepts_only_one_tick_over_three(contract_type, barrier):
+    validate_execution_strategy("smart-trader", contract_type, barrier, 1, "t")
 
 
 @pytest.mark.parametrize(
     "contract_type,barrier,duration,duration_unit",
     [
-        ("DIGITUNDER", 3, 2, "t"),
-        ("DIGITOVER", 2, 2, "t"),
-        ("DIGITOVER", 4, 2, "t"),
-        ("DIGITUNDER", 5, 2, "t"),
-        ("DIGITOVER", 3, 3, "t"),
-        ("DIGITUNDER", 4, 2, "t"),
+        ("DIGITUNDER", 3, 1, "t"),
+        ("DIGITOVER", 2, 1, "t"),
+        ("DIGITOVER", 4, 1, "t"),
+        ("DIGITUNDER", 5, 1, "t"),
+        ("DIGITOVER", 3, 2, "t"),
+        ("DIGITUNDER", 4, 1, "t"),
         ("DIGITOVER", 3, 1, "s"),
         ("CALL", None, 1, "t"),
     ],
 )
-def test_smart_trader_rejects_contracts_outside_two_tick_over_three(
+def test_smart_trader_rejects_contracts_outside_one_tick_over_three(
     contract_type, barrier, duration, duration_unit
 ):
     with pytest.raises(ValueError, match="Smart Trader allows only"):

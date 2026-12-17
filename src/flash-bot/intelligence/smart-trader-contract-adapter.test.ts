@@ -46,7 +46,7 @@ describe('Smart Trader Deriv contract adapter', () => {
     const identity = {
       accountType: 'demo' as const, accountId: 'VRTC123', symbol: 'R_100',
       epoch: 1_800_000_000, digit: 7, quote: 100.19, contractType: 'DIGITOVER',
-      barrier: 3, duration: 2, durationUnit: 't',
+      barrier: 3, duration: 1, durationUnit: 't',
     };
     const first = buildSmartTraderExecutionKeys(identity);
     const retry = buildSmartTraderExecutionKeys(identity);

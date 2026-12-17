@@ -466,7 +466,7 @@ async function smartTraderMarketCheck(chatId) {
     ws.send(JSON.stringify({
       proposal: 1, amount: Math.round(stake * 100) / 100, basis: "stake",
       contract_type: "DIGITOVER", barrier: "3", currency: "USD",
-      duration: 2, duration_unit: "t", underlying_symbol: market, req_id: proposalReqId
+      duration: 1, duration_unit: "t", underlying_symbol: market, req_id: proposalReqId
     }));
     const proposalMessage = await proposalWait;
     const proposal = proposalMessage.proposal || {};
@@ -479,13 +479,13 @@ async function smartTraderMarketCheck(chatId) {
     const returnedDuration = Number(proposal.duration ?? echoed.duration);
     const returnedDurationUnit = String(proposal.duration_unit || echoed.duration_unit || "");
     if (!proposal.id || returnedType !== "DIGITOVER" || returnedMarket !== market ||
-        returnedBarrier !== "3" || returnedDuration !== 2 || returnedDurationUnit !== "t" ||
+        returnedBarrier !== "3" || returnedDuration !== 1 || returnedDurationUnit !== "t" ||
         !Number.isFinite(askPrice) || askPrice <= 0 || !Number.isFinite(payout) || payout <= 0) {
       throw new Error("Deriv returned an incomplete or mismatched Digit Over 3 quote.");
     }
     await reply(chatId,
       "💎 SMART TRADER · DEMO MARKET CHECK PASSED\n━━━━━━━━━━━━━━━━\nAccount: " + account.account_id + " (DEMO, USD)\nMarket: " + market +
-      "\nLive Deriv quote: " + quote.toFixed(Number(tick.pip_size)) + "\nEntry trigger: final digit " + tickDigit + " ✓\nContract: Digit Over 3 (DIGITOVER)\nDuration: 2 ticks\nStake: $" +
+      "\nLive Deriv quote: " + quote.toFixed(Number(tick.pip_size)) + "\nEntry trigger: final digit " + tickDigit + " ✓\nContract: Digit Over 3 (DIGITOVER)\nDuration: 1 tick\nStake: $" +
       stake.toFixed(2) + " USD\nProposal price: $" + askPrice.toFixed(2) + " USD\nPotential payout: $" + payout.toFixed(2) +
       " USD\n\nDeriv live ticks were received and a matching proposal was returned. The proposal was NOT purchased. No BUY request was sent, no contract was opened, and automated trading remains disabled.");
   } catch (error) {
@@ -529,7 +529,7 @@ async function requestSmartTraderDemoTrade(chatId) {
   }
   await telegram("sendMessage", {
     chat_id: chatId,
-    text: "⚠️ CONFIRM ONE DEMO TRADE\n━━━━━━━━━━━━━━━━\nAccount: DOT93349209 (DEMO, USD)\nMarket: R_100\nStrategy: Digit Over 3 (DIGITOVER)\nEntry trigger: wait for a live final digit 2\nDuration: 2 ticks\nStake: $1.00 USD\n\nPress Confirm only if you authorize this single DEMO purchase. This is not a live account. One confirmation only; no repeat or automated trading. The request expires in 5 minutes.",
+    text: "⚠️ CONFIRM ONE DEMO TRADE\n━━━━━━━━━━━━━━━━\nAccount: DOT93349209 (DEMO, USD)\nMarket: R_100\nStrategy: Digit Over 3 (DIGITOVER)\nEntry trigger: wait for a live final digit 2\nDuration: 1 tick\nStake: $1.00 USD\n\nPress Confirm only if you authorize this single DEMO purchase. This is not a live account. One confirmation only; no repeat or automated trading. The request expires in 5 minutes.",
     reply_markup: { inline_keyboard: [[{ text: "✅ CONFIRM ONE $1 DEMO TRADE", callback_data: "smartdemo:" + nonce }], [{ text: "Cancel", callback_data: "smartdemo-cancel:" + nonce }]] }
   });
 }
@@ -567,7 +567,7 @@ async function finishSmartTraderDemoTrade(chatId, nonce) {
     const proposalWait = waitForDerivMessage(ws, message => message.msg_type === "proposal" && Number(message.req_id) === proposalReqId, 12000);
     ws.send(JSON.stringify({
       proposal: 1, amount: 1.00, basis: "stake", contract_type: "DIGITOVER",
-      barrier: "3", currency: "USD", duration: 2, duration_unit: "t",
+      barrier: "3", currency: "USD", duration: 1, duration_unit: "t",
       underlying_symbol: "R_100", req_id: proposalReqId
     }));
     const proposalMessage = await proposalWait;
@@ -581,7 +581,7 @@ async function finishSmartTraderDemoTrade(chatId, nonce) {
     const returnedDuration = Number(proposal.duration ?? echoed.duration);
     const returnedUnit = String(proposal.duration_unit || echoed.duration_unit || "");
     if (!proposal.id || returnedType !== "DIGITOVER" || returnedMarket !== "R_100" ||
-        returnedBarrier !== "3" || returnedDuration !== 2 || returnedUnit !== "t" ||
+        returnedBarrier !== "3" || returnedDuration !== 1 || returnedUnit !== "t" ||
         !Number.isFinite(askPrice) || askPrice <= 0 || askPrice > 1.00 ||
         !Number.isFinite(payout) || payout <= 0) {
       throw new Error("Deriv did not return a matching proposal within the $1.00 stake cap. No BUY request was sent.");
@@ -599,7 +599,7 @@ async function finishSmartTraderDemoTrade(chatId, nonce) {
     contractId = String(buyMessage.buy?.contract_id || "");
     if (!/^\d{1,24}$/.test(contractId)) throw new Error("Deriv accepted a BUY response without a valid contract ID. Check the DEMO account before taking any further action.");
     await d1("UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_status', 'contract_open', '$.demo_trade_contract_id', ?), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ?", [contractId, String(chatId)]);
-    await reply(chatId, "✅ DEMO contract purchased.\nContract ID: " + contractId + "\nPurchase price: $" + Number(buyMessage.buy.buy_price ?? askPrice).toFixed(2) + " USD\nTracking the two-tick contract to settlement.");
+    await reply(chatId, "✅ DEMO contract purchased.\nContract ID: " + contractId + "\nPurchase price: $" + Number(buyMessage.buy.buy_price ?? askPrice).toFixed(2) + " USD\nTracking the one-tick contract to settlement.");
     const settleReqId = 72004;
     const settleWait = waitForDerivMessage(ws, message =>
       message.msg_type === "proposal_open_contract" &&
@@ -728,7 +728,7 @@ async function runContinuousSmartTrader(chatId, sessionId) {
     }
     const accessToken = decrypt(account.token_ciphertext, account.token_iv);
     if (accessToken.length < 8 || accessToken.length > 4096 || /\s/.test(accessToken)) throw new Error("Saved Deriv authorization is invalid.");
-    await reply(chatId, "🟢 SMART TRADER CONTINUOUS DEMO STARTED\n━━━━━━━━━━━━━━━━\nAccount: " + account.account_id + " (DEMO, USD)\nMarket: " + market + "\nStake: $" + stake.toFixed(2) + "\nEntry: live final digit 2\nContract: Digit Over 3 · 2 ticks\nSession target: +$5.00\nMaximum session loss: -$30.00\nMaximum purchases: 10\n\nOne open contract at a time. Use /stoptrading to stop new purchases. This session will NOT resume after a service restart.");
+    await reply(chatId, "🟢 SMART TRADER CONTINUOUS DEMO STARTED\n━━━━━━━━━━━━━━━━\nAccount: " + account.account_id + " (DEMO, USD)\nMarket: " + market + "\nStake: $" + stake.toFixed(2) + "\nEntry: live final digit 2\nContract: Digit Over 3 · 1 tick\nSession target: +$5.00\nMaximum session loss: -$30.00\nMaximum purchases: 10\n\nOne open contract at a time. Use /stoptrading to stop new purchases. This session will NOT resume after a service restart.");
     while (trades < CONTINUOUS_MAX_TRADES) {
       state = await getContinuousState(chatId);
       if (state.sessionId !== sessionId || state.stopRequested || state.status !== "running") {
@@ -772,7 +772,7 @@ async function runContinuousSmartTrader(chatId, sessionId) {
         ws.send(JSON.stringify({
           proposal: 1, amount: Math.round(stake * 100) / 100, basis: "stake",
           contract_type: "DIGITOVER", barrier: "3", currency: "USD",
-          duration: 2, duration_unit: "t", underlying_symbol: market, req_id: proposalReqId
+          duration: 1, duration_unit: "t", underlying_symbol: market, req_id: proposalReqId
         }));
         const proposalMessage = await proposalWait;
         const proposal = proposalMessage.proposal || {};
@@ -783,7 +783,7 @@ async function runContinuousSmartTrader(chatId, sessionId) {
         const barrier = String(proposal.barrier ?? echoed.barrier ?? "");
         const duration = Number(proposal.duration ?? echoed.duration);
         const unit = String(proposal.duration_unit || echoed.duration_unit || "");
-        if (!proposal.id || type !== "DIGITOVER" || symbol !== market || barrier !== "3" || duration !== 2 || unit !== "t" ||
+        if (!proposal.id || type !== "DIGITOVER" || symbol !== market || barrier !== "3" || duration !== 1 || unit !== "t" ||
             !Number.isFinite(askPrice) || askPrice <= 0 || askPrice > stake || askPrice > remainingLoss) {
           throw new Error("Deriv returned a mismatched quote or a price above the requested stake/remaining loss budget. No BUY was sent.");
         }
