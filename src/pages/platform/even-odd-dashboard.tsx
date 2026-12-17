@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
+import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import { DEFAULT_MARKET_REGISTRY } from '@/flash-bot/intelligence/market-registry';
 import './even-odd-dashboard.scss';
 import './bot-result-fade.scss';
@@ -173,7 +174,7 @@ export default function EvenOddDashboard() {
         reconnectAttemptsRef.current = 0;
         if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
         setError('');
-        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: 'flash-ai-under8' });
+        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: 'flash-ai-under8', sharedFeed: sharedMarketFeed });
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
@@ -365,8 +366,9 @@ export default function EvenOddDashboard() {
       martingale: settings.martingale,
       ...(settings.stopLoss.trim() ? { maxDailyLoss: Number(settings.stopLoss) } : {}),
       maxDailyProfit: Number(settings.targetProfit),
-      // Use the validated AUTO entry path: two distinct fresh live 9s, then one Under 8 tick.
-      flashMode: 'AUTO' as const,
+      flashMode: 'MANUAL' as const,
+      flashDirection: 'UNDER' as const,
+      flashBarrier: 8,
       ...(settings.maxConsecutiveLosses.trim() ? { maxConsecutiveLosses: Number(settings.maxConsecutiveLosses) } : {}),
     };
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
@@ -403,7 +405,6 @@ export default function EvenOddDashboard() {
   const canStart = !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId;
   const modeAccounts = accounts.filter(item => item.account_type === accountMode);
   const currency = snapshot.currency || account?.currency || 'USD';
-  const selectedLivePrice = snapshot.marketPrices?.find(item => item.symbol === selectedMarket);
   const executionStatus = tradeOutcome
     ? (tradeOutcome.kind === 'win' ? 'WIN 🏆' : 'LOSS')
     : snapshot.phase === 'BUYING' ? 'PURCHASING…'
@@ -483,7 +484,7 @@ export default function EvenOddDashboard() {
             <div className="seven-even-odd__primary-stat"><small>CURRENT STAKE</small><strong>{'$' + Number(settings.stake || 0).toFixed(2)}</strong></div>
             <div className="seven-even-odd__primary-stat"><small>TOTAL PROFIT</small><strong className={runStats.net >= 0 ? 'positive' : 'negative'}>{(runStats.net >= 0 ? '+' : '-') + '$' + Math.abs(runStats.net).toFixed(2)}</strong></div>
             <div className="seven-even-odd__detail-grid">
-              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>CURRENT LIVE PRICE</small><strong>{selectedLivePrice?.latestQuote !== null && selectedLivePrice?.latestQuote !== undefined ? String(selectedLivePrice.latestQuote) : 'Waiting for Deriv tick'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>EXECUTION STATUS</small><strong>{executionStatus}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={runStats.net >= 0 ? 'positive' : 'negative'}>{runStats.net === 0 ? '—' : (runStats.net > 0 ? '+' : '-') + '$' + Math.abs(runStats.net).toFixed(2)}</strong></article>
+              <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>EXECUTION STATUS</small><strong>{executionStatus}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={runStats.net >= 0 ? 'positive' : 'negative'}>{runStats.net === 0 ? '—' : (runStats.net > 0 ? '+' : '-') + '$' + Math.abs(runStats.net).toFixed(2)}</strong></article>
             </div>
             <section className="seven-even-odd__market-prices">
               <div className="seven-even-odd__market-prices-head"><div><small>LIVE VOLATILITY INDEX PRICES</small><span>SELECT A MARKET TO TRADE</span></div><b>{snapshot.marketPrices?.filter(item => item.latestQuote !== null).length || 0} / 13 LIVE</b></div>
