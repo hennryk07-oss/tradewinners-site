@@ -85,39 +85,3 @@
 .seven-spin__settings-trigger{left:20px;right:auto}
 .seven-spin__scrim{justify-content:flex-start}
 .seven-spin__settings{box-shadow:18px 0 60px #0007}
-
-
-/* Candy-style numbered bubble shooter; contract outcome remains Deriv-settled. */
-.seven-spin__stage{width:min(94vw,520px);min-height:490px;aspect-ratio:auto;display:flex;align-items:center;justify-content:center;filter:none}
-.seven-spin__bubble-board{width:100%;padding:clamp(18px,4vw,30px);border:1px solid #9bdcf8;border-radius:30px;background:linear-gradient(160deg,#f0fbff 0%,#d8f3ff 48%,#bce8ff 100%);box-shadow:0 22px 55px #0284c733,inset 0 2px 0 #fff;display:grid;justify-items:center;gap:22px}
-.seven-spin__bubble-heading{display:grid;gap:6px;text-align:center}
-.seven-spin__bubble-heading strong{font-size:clamp(20px,5vw,27px);font-weight:1000;letter-spacing:.08em;color:#075985;text-shadow:0 2px #fff}
-.seven-spin__bubble-heading span{font-size:12px;font-weight:750;color:#47718b}
-.seven-spin__bubble-grid{width:min(100%,390px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(9px,2.5vw,15px);justify-items:center}
-.seven-spin__bubble{position:relative;width:clamp(48px,13vw,68px);aspect-ratio:1;border:3px solid #fff;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 32% 24%,#fff 0 7%,#c9f2ff 18%,#55c7f4 58%,#0784c6 100%);box-shadow:inset -5px -8px 13px #0369a155,inset 4px 5px 12px #fff9,0 7px 13px #0369a533;color:#06466a;font-size:clamp(22px,6vw,30px);font-weight:1000;text-shadow:0 1px #fff;cursor:pointer;transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}
-.seven-spin__bubble:before{content:"";position:absolute;top:14%;left:22%;width:23%;height:13%;border-radius:50%;background:#fff9;transform:rotate(-35deg);pointer-events:none}
-.seven-spin__bubble:hover:not(:disabled){transform:translateY(-4px) scale(1.06);filter:saturate(1.16)}
-.seven-spin__bubble:focus-visible{outline:4px solid #f59e0b;outline-offset:4px}
-.seven-spin__bubble:disabled{opacity:.58;cursor:not-allowed}
-.seven-spin__bubble.is-selected{border-color:#fbbf24;box-shadow:0 0 0 4px #fbbf2488,0 0 24px #f59e0bcc,inset -5px -8px 13px #0369a155}
-.seven-spin__bubble.is-win{background:radial-gradient(circle at 32% 24%,#fff 0 7%,#bbf7d0 18%,#34d399 58%,#047857 100%);color:#064e3b}
-.seven-spin__bubble.is-loss{background:radial-gradient(circle at 32% 24%,#fff 0 7%,#ffe4e6 18%,#fb7185 58%,#be123c 100%);color:#881337}
-.seven-spin__shooter{min-height:78px;display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 24px;border:2px solid #fff;border-radius:999px;background:linear-gradient(145deg,#fff,#e0f2fe);box-shadow:0 8px 20px #0284c722;color:#075985;font-size:12px;font-weight:950;letter-spacing:.1em}
-.seven-spin__shooter-orb{font-size:34px;filter:drop-shadow(0 3px 5px #0284c744)}
-.seven-spin__shooter.is-shooting .seven-spin__shooter-orb{animation:seven-bubble-shot .52s cubic-bezier(.2,.8,.2,1) infinite alternate}
-@keyframes seven-bubble-shot{from{transform:translateY(8px) scale(.88)}to{transform:translateY(-12px) scale(1.14)}}
-.seven-spin__contract-note{display:grid;gap:6px;padding:13px;border:1px solid #bae6fd;border-radius:10px;background:#effaff;color:#075985;font-size:12px}
-.seven-spin__contract-note span{color:#47718b;line-height:1.5}
-.seven-spin__live-status{max-width:520px;line-height:1.5}
-@media(max-width:480px){.seven-spin__stage{width:100%;min-height:420px}.seven-spin__bubble-board{padding:18px 12px;gap:18px}.seven-spin__bubble-grid{gap:9px}.seven-spin__bubble{width:clamp(45px,15vw,60px)}}
-@media(prefers-reduced-motion:reduce){.seven-spin__bubble,.seven-spin__shooter-orb{transition:none;animation:none!important}}
-
-
-/* Under/Over selection for the Deriv bubble shooter. */
-.seven-spin__direction-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:min(100%,390px)}
-.seven-spin__direction-picker button{min-height:48px;border:2px solid #7dd3fc;border-radius:14px;background:linear-gradient(145deg,#fff,#e0f2fe);color:#075985;font-size:14px;font-weight:1000;letter-spacing:.1em;box-shadow:0 5px 12px #0284c722;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease}
-.seven-spin__direction-picker button.is-active.is-under{border-color:#10b981;background:linear-gradient(145deg,#d1fae5,#6ee7b7);color:#065f46;box-shadow:0 0 0 3px #34d39955,0 8px 18px #05966933}
-.seven-spin__direction-picker button.is-active.is-over{border-color:#0284c7;background:linear-gradient(145deg,#dbeafe,#7dd3fc);color:#075985;box-shadow:0 0 0 3px #38bdf855,0 8px 18px #0284c733}
-.seven-spin__direction-picker button:disabled{opacity:.65;cursor:not-allowed}
-.seven-spin__direction-picker button:focus-visible{outline:3px solid #f59e0b;outline-offset:3px}
-@media(prefers-reduced-motion:reduce){.seven-spin__direction-picker button{transition:none}}
