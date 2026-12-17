@@ -599,7 +599,7 @@ async function finishSmartTraderDemoTrade(chatId, nonce) {
     contractId = String(buyMessage.buy?.contract_id || "");
     if (!/^\d{1,24}$/.test(contractId)) throw new Error("Deriv accepted a BUY response without a valid contract ID. Check the DEMO account before taking any further action.");
     await d1("UPDATE telegram_bot_preferences SET settings_json = json_set(COALESCE(settings_json,'{}'), '$.pending_demo_trade_status', 'contract_open', '$.demo_trade_contract_id', ?), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE chat_id = ?", [contractId, String(chatId)]);
-    await reply(chatId, "✅ DEMO contract purchased.\nContract ID: " + contractId + "\nPurchase price: $" + Number(buyMessage.buy.buy_price ?? askPrice).toFixed(2) + " USD\nTracking the two-tick contract to settlement.");
+    await reply(chatId, "✅ DEMO contract purchased.\nContract ID: " + contractId + "\nPurchase price: $" + Number(buyMessage.buy.buy_price ?? askPrice).toFixed(2) + " USD\nTracking the one-tick contract to settlement.");
     const settleReqId = 72004;
     const settleWait = waitForDerivMessage(ws, message =>
       message.msg_type === "proposal_open_contract" &&
