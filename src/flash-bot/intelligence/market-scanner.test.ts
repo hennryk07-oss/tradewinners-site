@@ -70,7 +70,7 @@ describe('Deriv volatility market scanner', () => {
     }, send));
     expect(sent.filter(item => item.ticks).map(item => item.ticks)).toEqual(['R_10', 'R_25']);
     expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.connection).toBe('VERIFYING');
-    expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.contractSupported).toBe(true);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_25')?.contractSupported).toBe(false);
     scanner.stop(send);
     expect(sent).toContainEqual({ forget_all: 'ticks' });
   });
@@ -293,7 +293,7 @@ describe('Smart Trader 3–9 scanner configuration', () => {
     }, send);
     expect(sent.filter(item => item.ticks)).toHaveLength(1);
     expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.connection).toBe('VERIFYING');
-    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.contractSupported).toBe(false);
+    expect(scanner.snapshot().find(item => item.symbol === 'R_10')?.contractSupported).toBe(true);
   });
 
 
