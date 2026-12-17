@@ -113,6 +113,10 @@ export class DigitComboBotSession {
         if (this.pending || this.contract) return this.reject('An order or open contract is already being processed.');
         if (!Number.isFinite(config.stake) || config.stake < 0.35 || this.balance === null || this.balance < config.stake) return this.reject('Fixed stake must be at least 0.35 in the account currency and within the available balance.');
         if (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0) return this.reject('Daily loss limit must be a positive amount.');
+        if (this.strategyId === 'even-odd' && config.maxDailyProfit !== undefined &&
+            (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) {
+            return this.reject('Hybrid EVEN/ODD daily profit target must be a positive amount when supplied.');
+        }
         if (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 3) return this.reject('Consecutive-loss limit must be between one and three.');
         this.selectedAccountType = accountType;
         this.config = { ...config };
@@ -440,6 +444,9 @@ export class DigitComboBotSession {
         this.contract = null;
         if (this.consecutiveLosses >= (this.config?.maxConsecutiveLosses ?? 3)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Consecutive-loss limit reached. New purchases are blocked.'; }
         else if (this.dailyNet <= -Math.abs(this.config?.maxDailyLoss ?? 5)) { this.active = false; this.scanner.stop(this.send); this.reason = 'Maximum daily loss reached. New purchases are blocked.'; }
+        else if (this.strategyId === 'even-odd' && this.config?.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
+            this.active = false; this.scanner.stop(this.send); this.reason = 'Hybrid EVEN/ODD daily profit target reached. New purchases are blocked.';
+        }
         else if (this.strategyId === 'over2-under7') this.reason = 'Hybrid settled ' + (pnl > 0 ? 'WIN' : pnl < 0 ? 'LOSS' : 'EVEN') + '. Next entry: Digit Under 7 · live digit 8 · 2 ticks.';
         else this.reason = this.selectedAccountType.toUpperCase() + ' contract settled. Waiting for the next live cursor signal.';
         this.phase = this.active ? 'SCANNING' : 'STOPPED';

@@ -1,4 +1,4 @@
-export type StrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out' | 'over2-under7' | 'over5-under5' | 'over3-under8' | 'even-under7' | 'odd-over1';
+export type StrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out' | 'over2-under7' | 'over5-under5' | 'over3-under8' | 'even-under7' | 'odd-over1' | 'even-odd';
 export type StrategyStatus = 'available' | 'integration-required';
 
 export type StrategyDefinition = {
@@ -139,6 +139,17 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
         status: 'integration-required',
         defaultDurationTicks: 1,
         minimumStake: 0.01,
+        maxConsecutiveLosses: 3,
+        maxDailyLoss: 5,
+        maxOpenContracts: 1,
+    },
+    'even-odd': {
+        id: 'even-odd',
+        name: 'Hybrid AI EVEN / ODD Sniper',
+        contractTypes: ['DIGITEVEN', 'DIGITODD'],
+        status: 'available',
+        defaultDurationTicks: 1,
+        minimumStake: 0.35,
         maxConsecutiveLosses: 3,
         maxDailyLoss: 5,
         maxOpenContracts: 1,

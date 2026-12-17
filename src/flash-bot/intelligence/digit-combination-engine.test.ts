@@ -100,4 +100,46 @@ describe('SEVEN 7 digit-combination engines', () => {
         expect(overResult.candidate).toBeNull();
         expect(overResult.rejected.every(x => x.reason.includes('confidence bound'))).toBe(true);
     });
+    it('registers the Hybrid EVEN/ODD engine as two independent one-tick parity legs', () => {
+        const requests = buildDigitComboProposalRequests('even-odd', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
+        expect(DIGIT_COMBO_LEGS['even-odd'].map(leg => leg.contractType)).toEqual(['DIGITEVEN', 'DIGITODD']);
+        expect(requests).toHaveLength(2);
+        expect(requests).toMatchObject([
+            { contract_type: 'DIGITEVEN', duration: 1, duration_unit: 't' },
+            { contract_type: 'DIGITODD', duration: 1, duration_unit: 't' },
+        ]);
+        expect(requests.every(request => !('barrier' in request))).toBe(true);
+    });
+
+    it('selects only the parity leg whose untouched holdout clears its quote break-even', () => {
+        const data = Array.from({ length: 200 }, (_, index) => ({
+            digit: index < 160 ? index % 10 : 2,
+            quote: 100 + index / 100,
+            epoch: index + 1,
+        }));
+        const result = evaluateDigitComboStrategy('even-odd', data, {
+            DIGITEVEN: proposal(DIGIT_COMBO_LEGS['even-odd'][0]),
+            DIGITODD: proposal(DIGIT_COMBO_LEGS['even-odd'][1]),
+        }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
+        expect(result.candidate?.leg.contractType).toBe('DIGITEVEN');
+        expect(result.candidate?.holdoutObservations).toBe(40);
+        expect(result.candidate?.wilsonLowerBound).toBeGreaterThan(result.candidate!.breakEvenProbability);
+        expect(result.requests).toHaveLength(2);
+    });
+
+    it('stands aside when neither parity has a conservative positive edge', () => {
+        const data = Array.from({ length: 200 }, (_, index) => ({
+            digit: index % 2,
+            quote: 100 + index / 100,
+            epoch: index + 1,
+        }));
+        const result = evaluateDigitComboStrategy('even-odd', data, {
+            DIGITEVEN: proposal(DIGIT_COMBO_LEGS['even-odd'][0]),
+            DIGITODD: proposal(DIGIT_COMBO_LEGS['even-odd'][1]),
+        }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
+        expect(result.candidate).toBeNull();
+        expect(result.reason).toMatch(/stand aside/i);
+        expect(result.rejected).toHaveLength(2);
+    });
+
 });

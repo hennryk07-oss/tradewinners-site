@@ -14,12 +14,12 @@ describe('SEVEN 7 digit-combination demo session', () => {
         return { session, sent, updates };
     };
 
-    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 8, strategyId: DigitComboStrategyId = 'over2-under7', accountType: 'demo' | 'real' = 'demo') => {
+    const prepareProposalRequests = (session: DigitComboBotSession, sent: Record<string, unknown>[], digit = 8, strategyId: DigitComboStrategyId = 'over2-under7', accountType: 'demo' | 'real' = 'demo', sessionConfig = config) => {
         const now = Math.floor(Date.now() / 1000);
         session.setConnected(true);
         session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
         session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
-        expect(session.start(accountType, config).started).toBe(true);
+        expect(session.start(accountType, sessionConfig).started).toBe(true);
         const discovery = sent.find(item => item.active_symbols === 'full');
         session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
             active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
@@ -149,6 +149,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         ['over3-under8', 9],
         ['even-under7', 0],
         ['odd-over1', 9],
+        ['even-odd', 2],
     ] as Array<[DigitComboStrategyId, number]>)(
         '%s completes proposal, demo purchase and settlement with its own contract legs',
         (strategyId, digit) => {
@@ -211,6 +212,20 @@ describe('SEVEN 7 digit-combination demo session', () => {
             session.stop();
             jest.useRealTimers();
         }
+    });
+
+    it('stops Hybrid EVEN/ODD after its configured daily profit target is reached', () => {
+        const { session, sent } = setup(true, 'even-odd', 'VRTC-PROFIT-TARGET');
+        const { now, proposals } = prepareProposalRequests(session, sent, 2, 'even-odd', 'demo', { ...config, maxDailyProfit: 0.25 });
+        sendWinningProposals(session, now, proposals, 'even-odd');
+        const buy = sent.find(item => item.buy);
+        expect(buy).toBeDefined();
+        session.handleMessage({ msg_type: 'buy', req_id: buy?.req_id, buy: { contract_id: 54321 } });
+        session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'profit-target-contract' },
+            proposal_open_contract: { contract_id: 54321, is_sold: 1, profit: 0.35, status: 'won' } });
+        expect(session.getSnapshot().active).toBe(false);
+        expect(session.getSnapshot().lastReason).toMatch(/daily profit target reached/i);
+        expect(session.getSnapshot().dailyNet).toBeCloseTo(0.35);
     });
 
 });
