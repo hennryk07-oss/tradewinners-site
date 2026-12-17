@@ -10,6 +10,7 @@ import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combin
 type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct';
 type DerivCandle = { epoch: number; open: number; high: number; low: number; close: number };
 import './strategy-terminal.scss';
+import './bot-result-fade.scss';
 
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 
@@ -51,6 +52,11 @@ export default function StrategyTerminal() {
     const reconnectTimerRef = useRef<number | null>(null);
     const restoreSessionRef = useRef<(() => Promise<void>) | null>(null);
     const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
+    const [tradeOutcome, setTradeOutcome] = useState<{ kind: 'win' | 'loss' | 'flat'; pnl: number; contractId: string } | null>(null);
+    const winAudioRef = useRef<HTMLAudioElement | null>(null);
+    const lossAudioRef = useRef<HTMLAudioElement | null>(null);
+    const lastOutcomeContractRef = useRef('');
+    const outcomeTimerRef = useRef<number | null>(null);
     const [account, setAccount] = useState<DerivAccount | null>(null);
     const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
     const [status, setStatus] = useState('OFFLINE');
@@ -219,6 +225,24 @@ export default function StrategyTerminal() {
     }, [accountMode, connectAccount, validId]);
 
     useEffect(() => {
+        if (validId !== 'over2-under7') return;
+        const latest = snapshot.history[0];
+        if (!latest || latest.contractId === lastOutcomeContractRef.current) return;
+        lastOutcomeContractRef.current = latest.contractId;
+        const kind = latest.pnl > 0 ? 'win' : latest.pnl < 0 ? 'loss' : 'flat';
+        setTradeOutcome({ kind, pnl: latest.pnl, contractId: latest.contractId });
+        if (kind !== 'flat') playOutcomeSound(kind);
+        if (outcomeTimerRef.current !== null) window.clearTimeout(outcomeTimerRef.current);
+        outcomeTimerRef.current = window.setTimeout(() => setTradeOutcome(null), 3200);
+    }, [snapshot.history, validId]);
+
+    useEffect(() => () => {
+        if (outcomeTimerRef.current !== null) window.clearTimeout(outcomeTimerRef.current);
+        winAudioRef.current?.pause();
+        lossAudioRef.current?.pause();
+    }, []);
+
+    useEffect(() => {
         restoreSessionRef.current = restoreSession;
         void restoreSession();
         window.addEventListener('seven7-deriv-authorized', restoreSession);
@@ -284,6 +308,26 @@ export default function StrategyTerminal() {
         }
     };
 
+    const primeOutcomeAudio = () => {
+        try {
+            if (!winAudioRef.current) { winAudioRef.current = new Audio('/sounds/win.mp3'); winAudioRef.current.preload = 'auto'; winAudioRef.current.volume = 1; }
+            if (!lossAudioRef.current) { lossAudioRef.current = new Audio('/sounds/loss.mp3'); lossAudioRef.current.preload = 'auto'; lossAudioRef.current.volume = 1; }
+            for (const audio of [winAudioRef.current, lossAudioRef.current]) {
+                if (!audio) continue;
+                audio.muted = true;
+                void audio.play().then(() => { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(() => { audio.muted = false; });
+            }
+        } catch { /* Sound is optional and never affects trade execution. */ }
+    };
+
+    const playOutcomeSound = (kind: 'win' | 'loss') => {
+        const audio = kind === 'win' ? winAudioRef.current : lossAudioRef.current;
+        if (!audio) return;
+        audio.volume = 1;
+        audio.currentTime = 0;
+        void audio.play().catch(() => { /* Browser audio restrictions never affect settlement. */ });
+    };
+
     const startBot = () => {
         if (!validId || !account || account.account_type !== accountMode || (!sessionRef.current && !digitComboSessionRef.current)) return;
         const amount = Number(stake);
@@ -296,6 +340,12 @@ export default function StrategyTerminal() {
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
         if (accountMode === 'real' && !window.confirm('REAL ACCOUNT WARNING: This bot can place live Deriv contracts using your real funds. Losses are possible. Start this bot on the selected real account?')) return;
+        if (validId === 'over2-under7') {
+            primeOutcomeAudio();
+            lastOutcomeContractRef.current = snapshot.history[0]?.contractId ?? '';
+            setTradeOutcome(null);
+            if (outcomeTimerRef.current !== null) { window.clearTimeout(outcomeTimerRef.current); outcomeTimerRef.current = null; }
+        }
         const result = digitComboSessionRef.current?.start(accountMode, config) || sessionRef.current?.start(accountMode, config);
         setStatus(result?.started ? `RUNNING · ${accountMode.toUpperCase()}` : 'START BLOCKED');
     };
@@ -399,25 +449,10 @@ export default function StrategyTerminal() {
                         <button className="is-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
-                    <p className="seven-bot-workspace__safety">{validId === 'over2-under7' ? (accountMode === 'real' ? 'REAL ACCOUNT: Hybrid compares one-tick EVEN and ODD quotes and may buy only one selected contract after evidence, freshness and risk checks. Real funds are at risk; test on Demo first.' : 'DEMO ACCOUNT: Hybrid compares one-tick EVEN and ODD quotes, submits at most one qualifying contract, and stands aside when neither has a conservative positive edge. Fixed stake, one open contract and configured loss limits apply.') : validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
+                    {validId !== 'over2-under7' && <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>}
                 </section>
 
-                {validId === 'over2-under7' && (
-                    <section className="seven-bot-workspace__white" aria-label="Hybrid session overview">
-                        <div className="seven-bot-workspace__monitor-heading">
-                            <div><span>SESSION OVERVIEW</span><h2>Trading status</h2></div>
-                            <b className={'phase phase--' + snapshot.phase.toLowerCase().replace(/_/g, '-')}>{phaseLabel}</b>
-                        </div>
-                        <div className="seven-bot-workspace__metrics">
-                            <article><small>SELECTED MARKET</small><b>{snapshot.selectedMarket || 'Automatic scan'}</b></article>
-                            <article><small>SELECTED CONTRACT</small><b>{snapshot.selectedContractType === 'DIGITEVEN' ? 'EVEN' : snapshot.selectedContractType === 'DIGITODD' ? 'ODD' : 'Waiting'}</b></article>
-                            <article><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
-                            <article><small>CONFIRMED TRADES</small><b>{snapshot.completedTrades}</b></article>
-                            <article><small>WINS / LOSSES</small><b>{snapshot.history.filter(item => item.pnl > 0).length} / {snapshot.history.filter(item => item.pnl < 0).length}</b></article>
-                            <article><small>OPEN CONTRACT</small><b>{snapshot.openContractId || 'None'}</b></article>
-                        </div>
-                    </section>
-                )}
+                {validId === 'over2-under7' && tradeOutcome && <div key={tradeOutcome.contractId} className={'seven-hybrid-outcome seven7-result-fade ' + tradeOutcome.kind} role="status" aria-live="polite"><strong>{tradeOutcome.kind === 'win' ? '🏆 WIN' : tradeOutcome.kind === 'loss' ? '✕ LOSS' : 'DRAW'}</strong><span>{tradeOutcome.pnl > 0 ? '+' : tradeOutcome.pnl < 0 ? '−' : ''}{snapshot.currency} {Math.abs(tradeOutcome.pnl).toFixed(2)}</span></div>}
 
                 {validId !== 'over2-under7' && <section className="seven-bot-workspace__chart-panel">
                     <div className="seven-bot-workspace__chart-heading">
