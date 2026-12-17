@@ -689,6 +689,14 @@ export class StrategyBotSession {
             else {
                 const direction = this.config.flashMode === 'MANUAL' ? this.config.flashDirection! : 'UNDER';
                 const barrier = this.config.flashMode === 'MANUAL' ? this.config.flashBarrier! : 8;
+                // Flash AI's configured Under 8 entry is specifically digit 9.
+                // Do not spend a proposal request on other digits; the same exact
+                // tick is checked again before BUY in finishProposalEvaluation.
+                if (this.config.flashMode === 'MANUAL' && direction === 'UNDER' && barrier === 8 && latest.digit !== 9) {
+                    this.phase = 'SCANNING';
+                    this.lastReason = 'Flash AI Under 8 is waiting for a fresh live final digit 9. No proposal or purchase was sent.';
+                    return;
+                }
                 if (this.config.flashMode === 'MANUAL') {
                     flashPrediction = { direction, barrier };
                 }
@@ -923,7 +931,11 @@ export class StrategyBotSession {
             const quoteSpotTime = Number(flashQuote?.spot_time);
             const quoteAgeSeconds = Date.now() / 1000 - quoteSpotTime;
             const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
-            const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined && latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2);
+            const exactUnder8Signal = pending.config.flashMode === 'MANUAL' && pending.flashDirection === 'UNDER' && pending.flashBarrier === 8;
+            const signalStillFresh = Boolean(latestSample && pending.signalEpoch !== undefined &&
+                (exactUnder8Signal
+                    ? latestSample.epoch === pending.signalEpoch && latestSample.digit === 9 && pending.signalDigit === 9
+                    : latestSample.epoch >= pending.signalEpoch && latestSample.epoch - pending.signalEpoch <= 2));
             const predictionStillMatches = pending.config.flashMode === 'AUTO'
                 ? (candidate.contractType === 'DIGITOVER' ? candidate.digitBarrier === 2 && pending.signalDigit === 0 : candidate.contractType === 'DIGITUNDER' ? candidate.digitBarrier === 8 && pending.signalDigit === 1 : candidate.contractType === 'DIGITEVEN' || candidate.contractType === 'DIGITODD')
                 : candidate.contractType === (pending.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') && candidate.digitBarrier === pending.flashBarrier && (pending.flashDirection !== 'UNDER' || pending.flashBarrier !== 8 || pending.signalDigit === 9);
