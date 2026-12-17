@@ -126,6 +126,7 @@ const DIAMOND_MINIMUM_SAMPLES = 1;
 const DIAMOND_PROPOSAL_TIMEOUT_MS = 8000;
 const DIAMOND_QUOTE_FRESHNESS_SECONDS = 5;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
+const PARITY_PROPOSAL_RESPONSE_TIMEOUT_MS = 2000;
 const FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS = 5000;
 const FLASH_OVER_UNDER_MINIMUM_TICKS = 1;
 
@@ -382,7 +383,7 @@ export class StrategyBotSession {
 
     handleMessage(data: any): void {
         if (!data) return;
-        if (this.phase === 'REQUESTING_QUOTES' && this.pending && Date.now() - this.pending.createdAt >= (this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : this.strategyId === 'over2' ? FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS)) {
+        if (this.phase === 'REQUESTING_QUOTES' && this.pending && Date.now() - this.pending.createdAt >= (this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : this.strategyId === 'over2' ? FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS : this.strategyId === 'parity' ? PARITY_PROPOSAL_RESPONSE_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS)) {
             this.expirePendingProposals();
         }
         if (data.msg_type === 'balance' && data.balance) {
@@ -844,7 +845,7 @@ export class StrategyBotSession {
         this.lastProposalAt = Date.now();
         this.selectedMarket = market.symbol;
         if (this.proposalTimeout) clearTimeout(this.proposalTimeout);
-        this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : this.strategyId === 'over2' ? FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS);
+        this.proposalTimeout = setTimeout(() => this.expirePendingProposals(), this.sniperParity ? DIAMOND_PROPOSAL_TIMEOUT_MS : this.strategyId === 'over2' ? FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS : this.strategyId === 'parity' ? PARITY_PROPOSAL_RESPONSE_TIMEOUT_MS : PROPOSAL_RESPONSE_TIMEOUT_MS);
         this.phase = 'REQUESTING_QUOTES';
         this.lastReason = 'Checking live executable quotes for the selected strategy.';
         const sent = outboundRequests.every(request => this.send(request));
@@ -867,7 +868,7 @@ export class StrategyBotSession {
         this.forgetProposalSubscriptions(pending);
         this.pending = null;
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
-        this.lastReason = `Deriv proposal timed out after ${this.sniperParity ? '8' : this.strategyId === 'over2' ? '5' : Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; scanning will continue.`;
+        this.lastReason = `Deriv proposal timed out after ${this.sniperParity ? '8' : this.strategyId === 'over2' ? '5' : this.strategyId === 'parity' ? '2' : Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; scanning will continue.`;
         this.publish();
     }
 
@@ -974,7 +975,7 @@ export class StrategyBotSession {
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'differs9' && (candidate.contractType !== 'DIGITDIFF' || candidate.digitBarrier !== 9 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
-            (this.strategyId === 'parity' && (candidate.contractType !== 'DIGITEVEN' || (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract) || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
+            (this.strategyId === 'parity' && (!['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) || (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract) || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
                  candidate.durationTicks !== 1 || candidate.barriers !== undefined)))) {
@@ -1241,9 +1242,13 @@ export class StrategyBotSession {
      * The scanner has already enforced freshness, quote precision and ordering.
      */
     private handleSharedScannerLiveTick(symbol: string, tick: TickSample): void {
-        if (this.strategyId !== 'over2' || this.riskNamespace !== 'flash-ai-under8') return;
-        this.publish();
-        if (symbol !== this.selectedMarket) return;
+        const hybridParity = this.strategyId === 'parity' && this.riskNamespace === 'hybrid-even-odd';
+        const flashObserver = this.strategyId === 'over2' && this.riskNamespace === 'flash-ai-under8';
+        if (!hybridParity && !flashObserver) return;
+        if (flashObserver) {
+            this.publish();
+            if (symbol !== this.selectedMarket) return;
+        }
         const integrity = this.integrity.observeTick({ symbol, quote: tick.quote, epoch: tick.epoch, digit: tick.digit });
         if (!integrity.accepted) {
             this.lastReason = 'Trade Integrity rejected a shared live tick: ' + integrity.reason;
@@ -1252,7 +1257,7 @@ export class StrategyBotSession {
         }
         this.lastLiveTickAt = Date.now();
         if (this.active) {
-            this.observeFlashPythonInBackground(symbol);
+            if (flashObserver) this.observeFlashPythonInBackground(symbol);
             this.tryRequestProposal();
         }
         this.publish();
@@ -1299,8 +1304,9 @@ export class StrategyBotSession {
         const minimum = this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
-        const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
-            || snapshots.find(item => item.connection === 'SUBSCRIBED');
+        const diagnosticMarket = this.strategyId === 'parity'
+            ? snapshots.filter(item => item.connection === 'SUBSCRIBED').sort((a, b) => (b.latestEpoch ?? 0) - (a.latestEpoch ?? 0))[0] || snapshots.find(item => item.symbol === this.selectedMarket)
+            : snapshots.find(item => item.symbol === this.selectedMarket) || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
         const marketPrices = snapshots.map(item => ({ symbol: item.symbol, latestQuote: item.latestQuote, connection: item.connection }));
         const backgroundLayers = evaluateBackgroundLayers({
@@ -1368,8 +1374,9 @@ export class StrategyBotSession {
         const minimum = flashImmediateUnder8 ? 1 : this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
-        const diagnosticMarket = snapshots.find(item => item.symbol === this.selectedMarket)
-            || snapshots.find(item => item.connection === 'SUBSCRIBED');
+        const diagnosticMarket = this.strategyId === 'parity'
+            ? snapshots.filter(item => item.connection === 'SUBSCRIBED').sort((a, b) => (b.latestEpoch ?? 0) - (a.latestEpoch ?? 0))[0] || snapshots.find(item => item.symbol === this.selectedMarket)
+            : snapshots.find(item => item.symbol === this.selectedMarket) || snapshots.find(item => item.connection === 'SUBSCRIBED');
         const diagnosticSamples = diagnosticMarket ? this.scanner.getSamples(diagnosticMarket.symbol) : [];
         const marketPrices = snapshots.map(item => ({ symbol: item.symbol, latestQuote: item.latestQuote, connection: item.connection }));
         const backgroundLayers = evaluateBackgroundLayers({

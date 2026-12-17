@@ -106,7 +106,9 @@ export default function StrategyTerminal() {
                     // Its namespace isolates risk history from Diamond and all other bots.
                     const session = new StrategyBotSession('parity', ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, {
                         riskNamespace: 'hybrid-even-odd',
-                        sharedFeed: sharedMarketFeed,
+                        // Use the authenticated Deriv WebSocket for all 13 tick subscriptions.
+                        // This avoids creating thirteen extra market-feed sockets for Hybrid.
+                        sharedFeed: null,
                     });
                     sessionRef.current = session;
                     session.setConnected(true);
@@ -233,6 +235,7 @@ export default function StrategyTerminal() {
     }, [restoreSession]);
 
     useEffect(() => {
+        if (validId === 'over2-under7') return;
         const ws = socketRef.current;
         if (!snapshot.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
         if (chartSubscriptionIdRef.current) ws.send(JSON.stringify({ forget: chartSubscriptionIdRef.current }));
@@ -256,7 +259,7 @@ export default function StrategyTerminal() {
             }
             chartSubscriptionIdRef.current = null;
         };
-    }, [snapshot.connected, chartMarket, chartGranularity]);
+    }, [snapshot.connected, chartMarket, chartGranularity, validId]);
 
     const changeAccountMode = (mode: 'demo' | 'real') => {
         if (mode === accountMode || snapshot.active || snapshot.openContractId || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
@@ -399,7 +402,31 @@ export default function StrategyTerminal() {
                     <p className="seven-bot-workspace__safety">{validId === 'over2-under7' ? (accountMode === 'real' ? 'REAL ACCOUNT: Hybrid compares one-tick EVEN and ODD quotes and may buy only one selected contract after evidence, freshness and risk checks. Real funds are at risk; test on Demo first.' : 'DEMO ACCOUNT: Hybrid compares one-tick EVEN and ODD quotes, submits at most one qualifying contract, and stands aside when neither has a conservative positive edge. Fixed stake, one open contract and configured loss limits apply.') : validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>
                 </section>
 
-                <section className="seven-bot-workspace__chart-panel">
+                {validId === 'over2-under7' && (
+                    <section className={'seven-hybrid-feed' + (snapshot.connected && snapshot.sampleCount > 0 ? ' is-live' : '')}
+                        aria-label="Live Deriv Hybrid digit engine" aria-live="polite" data-parity={snapshot.latestParity || 'WAITING'}>
+                        <div className="seven-hybrid-feed__orbit" aria-hidden="true">
+                            <span className="seven-hybrid-feed__ring seven-hybrid-feed__ring--clockwise" />
+                            <span className="seven-hybrid-feed__ring seven-hybrid-feed__ring--anticlockwise" />
+                            <span className="seven-hybrid-feed__orbit-core">
+                                <strong>{snapshot.latestDigit ?? '—'}</strong>
+                                <small>{snapshot.latestParity || 'LIVE'}</small>
+                            </span>
+                        </div>
+                        <div className="seven-hybrid-feed__copy">
+                            <span className="seven-hybrid-feed__eyebrow">DERIV LIVE DIGIT ENGINE</span>
+                            <h2>{snapshot.connected ? (snapshot.sampleCount > 0 ? 'LIVE DATA SYNCHRONIZED' : 'CONNECTING TO LIVE DATA') : 'CONNECT DERIV TO BEGIN'}</h2>
+                            <p>Clockwise and anticlockwise motion follows the live feed display. All 13 volatility indices are fetched and analysed in the background; no market list or selector is shown here.</p>
+                        </div>
+                        <div className="seven-hybrid-feed__stats">
+                            <div><strong>{snapshot.sampleCount}</strong><small>ROLLING DIGIT SAMPLES</small></div>
+                            <div><strong>{snapshot.eligibleMarkets}/13</strong><small>MARKETS READY</small></div>
+                            <div><strong>{snapshot.completedTrades}</strong><small>CONFIRMED TRADES</small></div>
+                        </div>
+                    </section>
+                )}
+
+                {validId !== 'over2-under7' && <section className="seven-bot-workspace__chart-panel">
                     <div className="seven-bot-workspace__chart-heading">
                         <div><span>LIVE MARKET DATA</span><h2>Deriv candlestick chart</h2><small>Authenticated Deriv OHLC feed · {chartMarket}</small></div>
                         <div className="seven-bot-workspace__chart-controls">
@@ -428,9 +455,9 @@ export default function StrategyTerminal() {
                         </svg> : <div className="seven-bot-workspace__chart-empty">{snapshot.connected ? 'Loading real Deriv candle history…' : 'Connect Deriv to load live market candlesticks.'}</div>}
                     </div>
                     <div className="seven-bot-workspace__chart-foot"><span><i /> LIVE DERIV FEED</span><span>{visibleCandles.length} candles · {visibleCandles.length ? new Date(visibleCandles[visibleCandles.length - 1].epoch * 1000).toLocaleTimeString() : 'Waiting for data'}</span></div>
-                </section>
+                </section>}
 
-                <section className="seven-bot-workspace__white">
+                {validId !== 'over2-under7' && <section className="seven-bot-workspace__white">
                     <div className="seven-bot-workspace__monitor-heading">
                         <div><span>LIVE MONITORING</span><h2>Bot activity &amp; trade results</h2></div>
                         <b className={'phase phase--' + snapshot.phase.toLowerCase().replace(/_/g, '-')}>{phaseLabel}</b>
@@ -461,9 +488,9 @@ export default function StrategyTerminal() {
                             </div>
                         )) : <p className="seven-bot-workspace__empty">No settled trades yet. The bot will display results here after a demo contract has settled.</p>}
                     </div>
-                </section>
+                </section>}
 
-                <footer className="seven-bot-workspace__footer">SEVEN 7 · {engine.name.toUpperCase()} · DERIV {accountMode.toUpperCase()} WORKSPACE</footer>
+                {validId !== 'over2-under7' && <footer className="seven-bot-workspace__footer">SEVEN 7 · {engine.name.toUpperCase()} · DERIV {accountMode.toUpperCase()} WORKSPACE</footer>}
             </div>
         </main>
     );
