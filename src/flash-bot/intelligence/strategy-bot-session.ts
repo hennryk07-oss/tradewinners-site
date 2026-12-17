@@ -1241,7 +1241,7 @@ export class StrategyBotSession {
      * The scanner has already enforced freshness, quote precision and ordering.
      */
     private handleSharedScannerLiveTick(symbol: string, tick: TickSample): void {
-        if (this.strategyId !== 'over2') return;
+        if (this.strategyId !== 'over2' || this.riskNamespace !== 'flash-ai-under8') return;
         this.publish();
         if (symbol !== this.selectedMarket) return;
         const integrity = this.integrity.observeTick({ symbol, quote: tick.quote, epoch: tick.epoch, digit: tick.digit });
