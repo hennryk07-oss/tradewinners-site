@@ -171,7 +171,7 @@ export default function StrategyTerminal() {
                 sessionRef.current?.setConnected(false);
                 digitComboSessionRef.current?.setConnected(false);
                 setConnecting(false);
-                if (validId === 'sniper-direct' && reconnectAttemptRef.current < 5) {
+                if ((validId === 'sniper-direct' || validId === 'over2-under7') && reconnectAttemptRef.current < 5) {
                     reconnectAttemptRef.current += 1;
                     const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 16000);
                     setStatus('CONNECTION LOST · RECONNECTING');
