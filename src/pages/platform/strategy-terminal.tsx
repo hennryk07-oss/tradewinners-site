@@ -377,7 +377,7 @@ export default function StrategyTerminal() {
                             </select>
                         </label>}
                         <label>{validId === 'sniper-direct' ? 'TOTAL STAKE PER SIGNAL' : 'STAKE PER TRADE'} ({snapshot.currency})
-                            <input type="number" min={validId === 'sniper-direct' ? '0.02' : '0.01'} step="0.01" value={stake} onChange={event => setStake(event.target.value)} />
+                            <input type="number" min={validId === 'sniper-direct' ? '0.02' : validId === 'over2-under7' ? '0.35' : '0.01'} step="0.01" value={stake} onChange={event => setStake(event.target.value)} />
                         </label>
                         <label>MAXIMUM DAILY LOSS ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} />
@@ -385,7 +385,7 @@ export default function StrategyTerminal() {
                         <label>MAXIMUM CONSECUTIVE LOSSES
                             <input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} />
                         </label>
-                        {validId === 'sniper-direct' && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
+                        {(validId === 'sniper-direct' || validId === 'over2-under7') && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} placeholder="No daily target" />
                         </label>}
                     </div>
