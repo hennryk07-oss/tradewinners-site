@@ -137,7 +137,7 @@ async function preflightSelectedBot(token: string, env: TelegramEnv, chatId: num
   }
   await telegramCall(token, "sendMessage", { chat_id: chatId, text:
    `DEMO Smart Trader configuration preflight passed.
-Website contract: Digit Over 3 (DIGITOVER), 2 ticks
+Website contract: Digit Over 3 (DIGITOVER), 1 tick
 Live entry trigger: background decision engine selects and validates a candidate digit from 3–9; the candidate is separate from the Over 3 contract barrier.
 Account: ${credentials.account_id} (DEMO, ${credentials.currency})
 Market: ${market}
