@@ -4,13 +4,17 @@ describe('SEVEN 7 strategy adapter registry', () => {
     it('lists all twelve independent strategies with bounded default risk', () => {
         expect(Object.keys(STRATEGY_REGISTRY)).toHaveLength(12);
         expect(Object.keys(STRATEGY_REGISTRY)).toEqual(expect.arrayContaining(['differs9', 'over2-under7', 'over5-under5', 'over3-under8', 'even-under7', 'odd-over1']));
-        expect(STRATEGY_REGISTRY['over2-under7']).toMatchObject({
+        expect(STRATEGY_REGISTRY.parity).toMatchObject({
             name: 'Hybrid AI Even / Odd Sniper',
             contractTypes: ['DIGITEVEN', 'DIGITODD'],
             defaultDurationTicks: 1,
             minimumStake: 0.35,
             status: 'available',
             maxOpenContracts: 1,
+        });
+        expect(STRATEGY_REGISTRY['over2-under7']).toMatchObject({
+            contractTypes: ['DIGITOVER', 'DIGITUNDER'],
+            defaultDurationTicks: 2,
         });
         Object.entries(STRATEGY_REGISTRY).forEach(([id, strategy]) => {
             expect(strategy.maxOpenContracts).toBe(id === 'over2' ? 2 : 1);
