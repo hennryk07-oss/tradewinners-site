@@ -49,9 +49,9 @@ export default function SpinBot() {
   const [liveTick, setLiveTick] = useState<{ digit: number; quote: string } | null>(null);
   const [liveDigits, setLiveDigits] = useState<number[]>([]);
   const [result, setResult] = useState<{ digit: number | null; won: boolean; pnl: number } | null>(null);
-  const [sessionNet, setSessionNet] = useState(() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + settings.accountMode)) || 0; } catch { return 0; } });
+  const [sessionNet, setSessionNet] = useState(0);
   const sessionNetRef = useRef(sessionNet);
-  const [martingaleLosses, setMartingaleLosses] = useState(() => { try { return Math.max(0, Number(localStorage.getItem('seven7_spin_bot_martingale_losses_' + settings.accountMode)) || 0); } catch { return 0; } });
+  const [martingaleLosses, setMartingaleLosses] = useState(0);
   const martingaleLossesRef = useRef(martingaleLosses);
   const restoringRef = useRef(false);
   const [wheelFast, setWheelFast] = useState(false);
@@ -76,7 +76,8 @@ export default function SpinBot() {
 
   useEffect(() => { settingsRef.current = settings; try { localStorage.setItem('seven7_spin_bot_settings', JSON.stringify(settings)); } catch { /* Settings remain available in this page. */ } }, [settings]);
   useEffect(() => { accountRef.current = account; }, [account]);
-  useEffect(() => { try { localStorage.setItem('seven7_spin_bot_net_' + settings.accountMode, String(sessionNet)); localStorage.removeItem('seven7_spin_bot_stopped_' + settings.accountMode); localStorage.setItem('seven7_spin_bot_martingale_losses_' + settings.accountMode, String(martingaleLosses)); } catch { /* Session totals remain available in memory. */ } }, [sessionNet, martingaleLosses, settings.accountMode]);
+  // Spin Bot P/L and Martingale progression are intentionally memory-only: a new page/run/user starts clean.
+  useEffect(() => { try { ['demo', 'real'].forEach(mode => { localStorage.removeItem('seven7_spin_bot_net_' + mode); localStorage.removeItem('seven7_spin_bot_martingale_losses_' + mode); localStorage.removeItem('seven7_spin_bot_stopped_' + mode); }); } catch { /* Legacy totals cannot affect the current in-memory session. */ } }, []);
 
   const stopSpinSound = useCallback(() => {
     if (soundTimerRef.current !== null) window.clearInterval(soundTimerRef.current);
@@ -459,6 +460,9 @@ export default function SpinBot() {
     if (!settingsRef.current.prediction) { setError('Open Settings and choose a prediction first.'); setSettingsOpen(true); return; }
     if (!connected || !ready || !account || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) { setError('Connect and synchronize a Deriv account in Settings before starting.'); setSettingsOpen(true); return; }
     if (manualReviewRequired) { setError('Review the Deriv contract history and resolve the pending contract review before starting.'); setSettingsOpen(true); return; }
+    // A newly started search is a fresh Spin Bot session, never a continuation of an old user's P/L.
+    sessionNetRef.current = 0; setSessionNet(0);
+    martingaleLossesRef.current = 0; setMartingaleLosses(0);
     autoRunRef.current = true;
     stageRef.current = 'search';
     setError(''); setResult(null); setIsSearching(true); setStatus(`SEARCHING… waiting for live Deriv digit ${settingsRef.current.entryDigit}`);
@@ -468,10 +472,9 @@ export default function SpinBot() {
 
   const changeAccountMode = (mode: 'demo' | 'real') => {
     if (busyRef.current || manualReviewRequired) return;
-    const restoredNet = (() => { try { return Number(localStorage.getItem('seven7_spin_bot_net_' + mode)) || 0; } catch { return 0; } })();
-    const restoredMartingaleLosses = (() => { try { return Math.max(0, Number(localStorage.getItem('seven7_spin_bot_martingale_losses_' + mode)) || 0); } catch { return 0; } })();
-    sessionNetRef.current = restoredNet; setSessionNet(restoredNet);
-    martingaleLossesRef.current = restoredMartingaleLosses; setMartingaleLosses(restoredMartingaleLosses);
+    // Switching Demo/Real starts a separate, clean display/risk progression session.
+    sessionNetRef.current = 0; setSessionNet(0);
+    martingaleLossesRef.current = 0; setMartingaleLosses(0);
     setSettings(current => ({ ...current, accountMode: mode }));
     setReady(false); setAccount(null); setBalance(null);
     socketRef.current?.close(); socketRef.current = null; setConnected(false);
