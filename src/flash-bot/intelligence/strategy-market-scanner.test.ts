@@ -255,7 +255,8 @@ describe('shared central market feed integration', () => {
                 return unsubscribe;
             }),
         } as unknown as SharedMarketFeedClient;
-        const scanner = new StrategyMarketScanner('over2', ['R_10'], 2, { sharedFeed, loadHistory: true });
+        const onLiveTick = jest.fn();
+        const scanner = new StrategyMarketScanner('over2', ['R_10'], 2, { sharedFeed, loadHistory: true, onLiveTick });
         const sent: Record<string, unknown>[] = [];
         const send = (payload: Record<string, unknown>) => { sent.push(payload); return true; };
         scanner.start(send);
@@ -287,6 +288,7 @@ describe('shared central market feed integration', () => {
         expect(scanner.snapshot()[0]).toMatchObject({
             connection: 'SUBSCRIBED', latestQuote: 100.03, latestEpoch: now, sampleCount: 3,
         });
+        expect(onLiveTick).toHaveBeenCalledWith('R_10', { quote: 100.03, epoch: now, digit: 3 });
 
         scanner.stop(send);
         expect(unsubscribe).toHaveBeenCalledTimes(1);
