@@ -156,6 +156,79 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
+    it('manual Flash Under 8 requests a quote only on a fresh live digit 9', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-MANUAL-UNDER8-TRIGGER');
+        const now = Math.floor(Date.now() / 1000);
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, flashMode: 'MANUAL', flashDirection: 'UNDER', flashBarrier: 8 }).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        const history = sent.find(item => item.ticks_history === '1HZ10V');
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
+            history: { prices: [100.17], times: [now - 1] } });
+
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-under8-trigger-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.18, epoch: now, pip_size: 2 } });
+        expect(sent.some(item => item.proposal === 1)).toBe(false);
+        expect(session.getSnapshot().lastReason).toMatch(/waiting for a fresh live final digit 9/i);
+
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-under8-trigger-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.19, epoch: now + 1, pip_size: 2 } });
+        const proposal = sent.find(item => item.proposal === 1);
+        expect(proposal?.contract_type).toBe('DIGITUNDER');
+        expect(proposal?.barrier).toBe('8');
+        expect(proposal?.duration).toBe(1);
+        session.stop();
+    });
+
+    it('does not buy Under 8 if the live digit changes while its quote is pending', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-FLASH-UNDER8-STALE-SIGNAL');
+        const now = Math.floor(Date.now() / 1000);
+        session.selectMarket('1HZ10V');
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, flashMode: 'MANUAL', flashDirection: 'UNDER', flashBarrier: 8 }).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: '1HZ10V', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for === '1HZ10V');
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'DIGITUNDER', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        const history = sent.find(item => item.ticks_history === '1HZ10V');
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
+            history: { prices: [100.18], times: [now - 1] } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-under8-stale-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
+        const proposal = sent.find(item => item.proposal === 1);
+        expect(proposal?.contract_type).toBe('DIGITUNDER');
+
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-under8-stale-ticks' },
+            tick: { symbol: '1HZ10V', quote: 100.18, epoch: now + 1, pip_size: 2 } });
+        session.handleMessage({ msg_type: 'proposal', req_id: proposal?.req_id,
+            subscription: { id: 'flash-under8-stale-proposal' },
+            proposal: { id: 'flash-under8-stale-id', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: 'DIGITUNDER', underlying_symbol: '1HZ10V', barrier: '8' } });
+        expect(sent.some(item => item.buy)).toBe(false);
+        expect(session.getSnapshot().lastReason).toMatch(/final check failed/i);
+        session.stop();
+    });
+
     it.each(['demo', 'real'] as const)('manual Flash can execute its selected Under 7 one-tick contract on %s', accountType => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-' + accountType.toUpperCase() + '-FLASH-MANUAL-UNDER7', accountType);
