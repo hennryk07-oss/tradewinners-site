@@ -42,7 +42,7 @@ describe('dedicated Hybrid AI Even/Odd decision engine', () => {
         }, { symbol: 'R_100', stake: 0.35, nowEpoch: now });
 
         expect(result.selectedContract).toBeNull();
-        expect(result.reason).toMatch(/both.*quotes/i);
+        expect(result.reason).toMatch(/EVEN and ODD quotes/i);
     });
 
     it('stands aside on insufficient data, stale ticks, and non-one-tick settings', () => {
