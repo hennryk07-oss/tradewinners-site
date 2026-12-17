@@ -95,6 +95,7 @@ const router = createBrowserRouter(
             <Route path='deriv' element={<AppRoot />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/sniper-direct' element={<StrategyTerminal />} />
+            <Route path='bots/even-odd' element={<StrategyTerminal />} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
             <Route path='smart-trader' element={<SmartTrader />} />
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
@@ -135,7 +136,7 @@ function App() {
             const strategyReturnTo = sessionStorage.getItem('seven7_strategy_return_to');
             const allowedBotRoutes = new Set([
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
-                '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
+                '/bots/even-odd', '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
                 '/sniper-digit-match', '/trading', '/raise-fall', '/funds',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
