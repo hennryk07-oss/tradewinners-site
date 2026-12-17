@@ -94,7 +94,7 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
         contractTypes: ['DIGITEVEN', 'DIGITODD'],
         status: 'available',
         defaultDurationTicks: 1,
-        minimumStake: 0.01,
+        minimumStake: 0.35,
         maxConsecutiveLosses: 3,
         maxDailyLoss: 5,
         maxOpenContracts: 1,
