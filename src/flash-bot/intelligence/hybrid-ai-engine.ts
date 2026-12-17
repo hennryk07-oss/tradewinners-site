@@ -1,9 +1,11 @@
 import type { TickSample } from '../engine';
 import { runBackgroundDigitProcessor, type BackgroundDigitProcessorSnapshot } from './background-digit-processor';
+import { fetchHybridDigitSamples } from './hybrid-digit-fetch-engine';
 import { evaluateMarketRegimeEntryGate } from '@/services/market-regime-intelligence.service';
 
 export type HybridAIAnalysisSnapshot = {
     sampleCount: number;
+    fetching: { received: number; accepted: number; rejected: number; duplicates: number; latestEpoch: number | null };
     latestDigit: number | null;
     latestTickAgeSeconds: number | null;
     dataIntegrity: number;
@@ -57,15 +59,17 @@ export function evaluateHybridAIBackground(
 ): HybridAIAnalysisSnapshot {
     const now = options.nowEpoch ?? Math.floor(Date.now() / 1000);
     const minimum = options.minimumSamples ?? 100;
-    const analysis = runBackgroundDigitProcessor(rawSamples);
-    const ordered = rawSamples
-        .filter(sample => Number.isFinite(sample.epoch) && Number.isFinite(sample.quote) &&
-            Number.isInteger(sample.digit) && sample.digit >= 0 && sample.digit <= 9)
-        .sort((a, b) => a.epoch - b.epoch);
+    // Fetch/validate the scanner's Deriv history + live stream first. All
+    // downstream Hybrid analysis uses only this normalized chronological buffer.
+    const fetched = fetchHybridDigitSamples(rawSamples);
+    const samples = fetched.samples;
+    const analysis = runBackgroundDigitProcessor(samples);
+    const ordered = samples;
     const latest = ordered.length ? ordered[ordered.length - 1] : null;
     const age = latest ? now - latest.epoch : null;
     const fresh = age !== null && age >= -2 && age <= 2;
-    const integrity = analysis.digitRecognition.integrity;
+    const integrity = fetched.accepted + fetched.rejected > 0
+        ? fetched.accepted / (fetched.accepted + fetched.rejected) : 0;
     const enoughHistory = analysis.processedSamples >= minimum;
     const selectedDigit = Number.isInteger(options.selectedDigit) &&
         Number(options.selectedDigit) >= 0 && Number(options.selectedDigit) <= 9
@@ -95,6 +99,7 @@ export function evaluateHybridAIBackground(
 
     return {
         sampleCount: analysis.processedSamples,
+        fetching: { received: fetched.received, accepted: fetched.accepted, rejected: fetched.rejected, duplicates: fetched.duplicates, latestEpoch: fetched.latestEpoch },
         latestDigit: analysis.latestDigit,
         latestTickAgeSeconds: age,
         dataIntegrity: integrity,
@@ -110,7 +115,7 @@ export function evaluateHybridAIBackground(
         },
         recognition: {
             validSamples: analysis.digitRecognition.validSamples,
-            discardedSamples: analysis.discardedSamples,
+            discardedSamples: fetched.rejected + fetched.duplicates,
             normalizedEntropy: analysis.normalizedEntropy,
         },
         repetition: analysis.repetitionPatterns,
