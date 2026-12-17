@@ -2,7 +2,7 @@
 
 ## Scope
 
-This strategy is a separate DigitComboBotSession instance using the existing shared Deriv market feed and account-scoped execution lifecycle. It does not modify Smart Trader Diamond, Flash AI, Spin Bot, or the legacy Over 1 / Under 7 Hybrid strategy.
+This strategy is a separate DigitComboBotSession instance using the existing shared Deriv market feed and account-scoped execution lifecycle. It does not modify Smart Trader Diamond, Flash AI, Spin Bot, or the Telegram-only legacy Over 1 / Under 7 adapter. The existing Hybrid dashboard route is redirected to this new EVEN/ODD terminal.
 
 Route: /platform/strategy-terminal/even-odd
 
