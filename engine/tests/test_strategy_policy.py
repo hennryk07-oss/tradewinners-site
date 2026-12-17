@@ -24,7 +24,7 @@ def test_smart_trader_accepts_only_one_tick_over_three(contract_type, barrier):
         ("CALL", None, 1, "t"),
     ],
 )
-def test_smart_trader_rejects_contracts_outside_two_tick_over_three(
+def test_smart_trader_rejects_contracts_outside_one_tick_over_three(
     contract_type, barrier, duration, duration_unit
 ):
     with pytest.raises(ValueError, match="Smart Trader allows only"):
