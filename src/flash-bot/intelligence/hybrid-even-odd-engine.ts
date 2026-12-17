@@ -1,5 +1,4 @@
 import type { TickSample } from '../engine';
-import type { StrategyQuote } from './strategy-engine-core';
 
 export type HybridParityContract = 'DIGITEVEN' | 'DIGITODD';
 
@@ -20,6 +19,11 @@ export type HybridEvenOddDecision = {
     regimeStable: boolean;
     sampleCount: number;
     reason: string;
+};
+
+type HybridParityQuote = {
+    id?: string; streamed?: boolean; ask_price?: number | string; payout?: number | string;
+    spot_time?: number | string; valid_to?: number | string; contract_type?: string; underlying_symbol?: string;
 };
 
 type Options = {
@@ -47,7 +51,7 @@ function wilsonLowerBound(wins: number, count: number): number {
 }
 
 function quoteIsUsable(
-    quote: StrategyQuote | undefined,
+    quote: HybridParityQuote | undefined,
     contractType: HybridParityContract,
     options: Options,
     now: number,
@@ -68,7 +72,7 @@ function quoteIsUsable(
 function evaluateSide(
     contractType: HybridParityContract,
     samples: TickSample[],
-    quote: StrategyQuote,
+    quote: HybridParityQuote,
     options: Options,
 ): HybridParitySideEvidence {
     const cost = Number(quote.ask_price);
@@ -129,7 +133,7 @@ function evaluateSide(
  */
 export function evaluateHybridEvenOddEngine(
     rawSamples: TickSample[],
-    proposals: Partial<Record<HybridParityContract, StrategyQuote>>,
+    proposals: Partial<Record<HybridParityContract, HybridParityQuote>>,
     options: Options,
 ): HybridEvenOddDecision {
     const now = options.nowEpoch ?? Math.floor(Date.now() / 1000);
