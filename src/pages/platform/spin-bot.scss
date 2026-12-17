@@ -80,3 +80,8 @@
 .seven-spin__live-digit-value{display:block;font-family:"Arial Black",Inter,system-ui,sans-serif;font-size:38px;line-height:1;font-style:italic;font-weight:950;font-variant-numeric:tabular-nums;letter-spacing:-.06em}
 .seven-spin__center span{font-size:10px;letter-spacing:.13em}
 .seven-spin__live-status{font-variant-numeric:tabular-nums}
+
+/* Spin Bot settings drawer: position the settings panel on the left. */
+.seven-spin__settings-trigger{left:20px;right:auto}
+.seven-spin__scrim{justify-content:flex-start}
+.seven-spin__settings{box-shadow:18px 0 60px #0007}
