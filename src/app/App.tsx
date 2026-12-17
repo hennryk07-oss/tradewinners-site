@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import React from 'react';
-import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from 'react-router';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider, useSearchParams } from 'react-router';
 import { cleanupUrl, handleOAuthCallback, SMART_TRADER_APP_ID, getSmartTraderRedirectUri } from '@/external/deriv-core';
 import ChunkLoader from '@/components/loader/chunk-loader';
 import LocalStorageSyncWrapper from '@/components/localStorage-sync-wrapper';
@@ -55,6 +55,13 @@ const SarahAIDashboard = lazyWithChunkRecovery(() => import('../pages/platform/s
 const Seven7Member = lazyWithChunkRecovery(() => import('../pages/platform/seven7-member'));
 const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7-admin'));
 
+// Keep Smart Trader on its existing workspace, but route the Hybrid AI card
+// to the dedicated parity terminal instead of the legacy SmartTrader contract UI.
+const SmartTraderRoute = () => {
+    const [searchParams] = useSearchParams();
+    return searchParams.get('bot') === 'hybrid' ? <StrategyTerminal /> : <SmartTrader />;
+};
+
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
     return <>{children}</>;
@@ -96,7 +103,7 @@ const router = createBrowserRouter(
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/sniper-direct' element={<StrategyTerminal />} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
-            <Route path='smart-trader' element={<SmartTrader />} />
+            <Route path='smart-trader' element={<SmartTraderRoute />} />
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
             <Route path='even-odd' element={<EvenOddDashboard />} />
             <Route path='diamond-even' element={<DiamondEvenDashboard />} />
