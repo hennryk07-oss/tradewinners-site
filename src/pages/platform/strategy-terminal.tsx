@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { getAuthInfo, initiateLogin, refreshAccessToken } from '@/external/deriv-core';
 import { DerivWSAccountsService, type DerivAccount } from '@/services/derivws-accounts.service';
 import { StrategyBotSession, type StrategyBotSnapshot } from '@/flash-bot/intelligence/strategy-bot-session';
@@ -37,7 +37,9 @@ const initialSnapshot: StrategyBotSnapshot = {
 };
 
 export default function StrategyTerminal() {
-    const { strategyId } = useParams();
+    const { strategyId: routeStrategyId } = useParams();
+    const [searchParams] = useSearchParams();
+    const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : undefined);
     const validId = strategyId && Object.prototype.hasOwnProperty.call(engines, strategyId)
         ? strategyId as TerminalStrategyId : null;
     const engine = validId ? engines[validId] : null;
