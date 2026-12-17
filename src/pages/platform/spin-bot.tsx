@@ -26,9 +26,9 @@ function lastDigit(value: unknown, pipSize?: unknown): number | null {
   const precision = Number(pipSize);
   return extractFinalDigit(Number(value), precision);
 }
-function contractFor(digit: number): { contract_type: string; barrier: string } {
+function contractFor(direction: 'UNDER' | 'OVER', digit: number): { contract_type: string; barrier: string } {
   if (!Number.isInteger(digit) || digit < 0 || digit > 9) throw new Error('Choose a bubble numbered 0–9.');
-  return { contract_type: 'DIGITMATCH', barrier: String(digit) };
+  return { contract_type: direction === 'UNDER' ? 'DIGITUNDER' : 'DIGITOVER', barrier: String(digit) };
 }
 
 export default function SpinBot() {
@@ -43,7 +43,8 @@ export default function SpinBot() {
   const [isSpinning, setIsSpinning] = useState(false);
   const [liveTick, setLiveTick] = useState<{ digit: number; quote: string } | null>(null);
   const [selectedDigit, setSelectedDigit] = useState<number | null>(null);
-  const [result, setResult] = useState<{ digit: number | null; selectedDigit: number; won: boolean; pnl: number } | null>(null);
+  const [direction, setDirection] = useState<'UNDER' | 'OVER'>('UNDER');
+  const [result, setResult] = useState<{ digit: number | null; selectedDigit: number; direction: 'UNDER' | 'OVER'; won: boolean; pnl: number } | null>(null);
   const [sessionNet, setSessionNet] = useState(0);
   const sessionNetRef = useRef(sessionNet);
   const [martingaleLosses, setMartingaleLosses] = useState(0);
@@ -63,6 +64,7 @@ export default function SpinBot() {
   const tradeTimeoutRef = useRef<number | null>(null);
   const searchSubscriptionRef = useRef<string | null>(null);
   const activeDigitRef = useRef<number | null>(null);
+  const activeDirectionRef = useRef<'UNDER' | 'OVER'>('UNDER');
 
   useEffect(() => { settingsRef.current = settings; try { localStorage.setItem('seven7_spin_bot_settings', JSON.stringify(settings)); } catch { /* Settings remain available in this page. */ } }, [settings]);
   useEffect(() => { accountRef.current = account; }, [account]);
@@ -178,7 +180,7 @@ export default function SpinBot() {
             if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
             setError('Deriv did not return a valid trade proposal.'); return;
           }
-          const expectedContract = contractFor(activeDigitRef.current ?? -1);
+          const expectedContract = contractFor(activeDirectionRef.current, activeDigitRef.current ?? -1);
           const echo = message.echo_req || {};
           const receivedProposal = { ...proposal,
             contract_type: echo.contract_type || expectedContract.contract_type,
@@ -275,7 +277,7 @@ export default function SpinBot() {
           setReady(true);
           setStatus(won ? 'WIN · contract settled' : 'LOSS · contract settled');
           // Render the confirmed Deriv settlement immediately; wheel landing is visual only.
-          setResult({ digit, selectedDigit: activeDigitRef.current ?? -1, won, pnl });
+          setResult({ digit, selectedDigit: activeDigitRef.current ?? -1, direction: activeDirectionRef.current, won, pnl });
           activeDigitRef.current = null;
           setIsSpinning(false);
           playResultSound(won);
@@ -374,8 +376,9 @@ export default function SpinBot() {
       setSettingsOpen(true); return;
     }
     let contract: { contract_type: string; barrier: string };
-    try { contract = contractFor(digit); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a numbered bubble.'); return; }
+    try { contract = contractFor(direction, digit); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a numbered bubble.'); return; }
     activeDigitRef.current = digit;
+    activeDirectionRef.current = direction;
     setSelectedDigit(digit);
     busyRef.current = true; stageRef.current = 'proposal';
     setError(''); setResult(null); setIsSpinning(true); setStatus(`Shooting bubble ${digit} · requesting a fresh Deriv quote…`);
@@ -412,14 +415,18 @@ export default function SpinBot() {
         <div className="seven-spin__bubble-board">
           <div className="seven-spin__bubble-heading">
             <strong>POP A NUMBER</strong>
-            <span>Choose a bubble · Deriv Digit Match</span>
+            <span>Choose UNDER or OVER, then shoot a numbered bubble</span>
           </div>
-          <div className="seven-spin__bubble-grid" role="group" aria-label="Choose a Digit Match number">
+          <div className="seven-spin__direction-picker" role="group" aria-label="Choose Deriv digit contract direction">
+            <button type="button" className={direction === 'UNDER' ? 'is-active is-under' : ''} aria-pressed={direction === 'UNDER'} disabled={isSpinning} onClick={() => setDirection('UNDER')}>UNDER</button>
+            <button type="button" className={direction === 'OVER' ? 'is-active is-over' : ''} aria-pressed={direction === 'OVER'} disabled={isSpinning} onClick={() => setDirection('OVER')}>OVER</button>
+          </div>
+          <div className="seven-spin__bubble-grid" role="group" aria-label={`Choose a ${direction} barrier from 0 to 9`}>
             {Array.from({ length: 10 }, (_, digit) => (
               <button key={digit} type="button"
                 className={`seven-spin__bubble ${selectedDigit === digit ? 'is-selected' : ''} ${result?.selectedDigit === digit ? (result.won ? 'is-win' : 'is-loss') : ''}`}
                 onClick={() => spin(digit)} disabled={isSpinning || connecting || !connected || !ready || manualReviewRequired}
-                aria-label={`Shoot number ${digit} as a Deriv Digit Match trade`}>
+                aria-label={`Shoot number ${digit} as a Deriv Digit ${direction} barrier ${digit} trade`}>
                 <span>{digit}</span>
               </button>
             ))}
@@ -430,12 +437,12 @@ export default function SpinBot() {
           </div>
         </div>
       </div>
-      <p className="seven-spin__live-status" aria-live="polite">{liveTick ? `LIVE DERIV · ${settings.market} · quote ${liveTick.quote} · last digit ${liveTick.digit}` : 'Waiting for live Deriv ticks…'} · Tap a bubble to place a 1-tick Digit Match trade.</p>
+      <p className="seven-spin__live-status" aria-live="polite">{liveTick ? `LIVE DERIV · ${settings.market} · quote ${liveTick.quote} · last digit ${liveTick.digit}` : 'Waiting for live Deriv ticks…'} · Tap a bubble to place a 1-tick Deriv Digit UNDER/OVER trade.</p>
       {result && (
         <section className={`seven-spin__result-dashboard ${result.won ? 'is-win' : 'is-loss'}`} aria-live="polite" aria-atomic="true">
           <div className="seven-spin__result-heading">
             <strong>{result.won ? 'WIN 🏆' : 'LOSS'}</strong>
-            <span>{`Digit Match ${result.selectedDigit} · ${result.digit === null ? 'settled' : `exit digit ${result.digit}`}`}</span>
+            <span>{`Digit ${result.direction} ${result.selectedDigit} · ${result.digit === null ? 'settled' : `exit digit ${result.digit}`}`}</span>
           </div>
           <div className="seven-spin__profit-roll">
             <span className="seven-spin__profit-label">{result.won ? 'PROFIT MADE' : 'AMOUNT LOST'}</span>
@@ -455,7 +462,7 @@ export default function SpinBot() {
             <header><h2 id="seven-spin-settings-title">Spin Bot Settings</h2><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></header>
             <div className="seven-spin__settings-body">
               <label>Market<select disabled={isSpinning} value={settings.market} onChange={event => updateSetting('market', event.target.value)}>{DEFAULT_MARKET_REGISTRY.map(market => <option key={market.symbol} value={market.symbol}>{market.label} ({market.symbol})</option>)}</select></label>
-              <div className="seven-spin__contract-note"><strong>Contract · Digit Match</strong><span>Tap any bubble numbered 0–9. That number becomes the Deriv contract barrier. Duration: 1 tick.</span></div>
+              <div className="seven-spin__contract-note"><strong>Contract · Digit {direction}</strong><span>Choose UNDER or OVER on the game board. Tap any bubble numbered 0–9 to use it as the Deriv barrier. Each shot requests one real 1-tick contract; Deriv decides WIN or LOSS.</span></div>
               <div className="seven-spin__fields">
                 <label>Stake amount<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} /></label>
               </div>
