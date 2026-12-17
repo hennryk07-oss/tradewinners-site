@@ -149,6 +149,7 @@ describe('SEVEN 7 digit-combination demo session', () => {
         ['over3-under8', 9],
         ['even-under7', 0],
         ['odd-over1', 9],
+        ['even-odd', 2],
     ] as Array<[DigitComboStrategyId, number]>)(
         '%s completes proposal, demo purchase and settlement with its own contract legs',
         (strategyId, digit) => {
