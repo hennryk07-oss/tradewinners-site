@@ -128,7 +128,7 @@ export default function SpinBot() {
         setStatus('Checking balance and open contracts…');
         ws.send(JSON.stringify({ balance: 1, subscribe: 1, req_id: ++requestIdRef.current }));
         ws.send(JSON.stringify({ portfolio: 1, req_id: ++requestIdRef.current }));
-        // Keep the wheel synchronized with the selected market's real Deriv tick stream.
+        // Keep the bubble game synchronized with the selected market's real Deriv tick stream.
         ws.send(JSON.stringify({ ticks: settingsRef.current.market, subscribe: 1, req_id: ++requestIdRef.current }));
       };
       ws.onmessage = event => {
@@ -400,9 +400,6 @@ export default function SpinBot() {
         ? `Next Martingale stake (${stake.toFixed(2)} ${account?.currency || 'USD'}) exceeds available balance. Reduce the base stake or turn Martingale off.`
         : 'Enter a valid stake within your available account balance in Settings.');
       setSettingsOpen(true); return;
-    }
-    if ((settings.prediction === 'OVER' && Number(settings.digit) > 8) || (settings.prediction === 'UNDER' && Number(settings.digit) < 1)) {
-      setError('Over requires a barrier from 0–8; Under requires a barrier from 1–9.'); setSettingsOpen(true); return;
     }
     let contract: { contract_type: string; barrier: string };
     try { contract = digitMatchContractFor(digit); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a numbered bubble.'); return; }
