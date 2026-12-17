@@ -58,6 +58,21 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(requests.every(item => item.duration === 1 && item.duration_unit === 't')).toBe(true);
     });
 
+    it('routes Hybrid parity decisions through the dedicated engine and buys only its selected side', () => {
+        const samples = Array.from({ length: 120 }, (_, index) => ({
+            quote: 100 + index * 0.01, epoch: now - 119 + index, digit: 2,
+        }));
+        const result = evaluateStrategyEngine('parity', samples, {
+            DIGITEVEN: quote('DIGITEVEN'),
+            DIGITODD: quote('DIGITODD'),
+        }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
+
+        expect(result.candidate?.contractType).toBe('DIGITEVEN');
+        expect(result.candidate?.durationTicks).toBe(1);
+        expect(result.reason).toMatch(/Hybrid AI selected DIGITEVEN/i);
+        expect(result.rejected.some(item => item.contractType === 'DIGITODD')).toBe(false);
+    });
+
     it('locks Diamond to a live-entry Differs 9 contract with barrier 9', () => {
         const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, diagnosticEvidenceOnly: true };
         const requests = buildStrategyProposalRequests('differs9', config);
