@@ -22,6 +22,11 @@ function lastDigit(value: unknown, pipSize?: unknown): number | null {
   const precision = Number(pipSize);
   return extractFinalDigit(Number(value), precision);
 }
+function digitMatchContractFor(digit: number): { contract_type: string; barrier: string } {
+  if (!Number.isInteger(digit) || digit < 0 || digit > 9) throw new Error('Choose a bubble numbered 0–9.');
+  return { contract_type: 'DIGITMATCH', barrier: String(digit) };
+}
+
 function contractFor(settings: SpinSettings): { contract_type: string; barrier?: string } {
   switch (settings.prediction) {
     case 'EVEN': return { contract_type: 'DIGITEVEN' };
@@ -48,7 +53,7 @@ export default function SpinBot() {
   const [wheelRotation, setWheelRotation] = useState(0);
   const [liveTick, setLiveTick] = useState<{ digit: number; quote: string } | null>(null);
   const [liveDigits, setLiveDigits] = useState<number[]>([]);
-  const [result, setResult] = useState<{ digit: number | null; won: boolean; pnl: number } | null>(null);
+  const [result, setResult] = useState<{ digit: number | null; target: number; won: boolean; pnl: number } | null>(null);
   const [sessionNet, setSessionNet] = useState(0);
   const sessionNetRef = useRef(sessionNet);
   const [martingaleLosses, setMartingaleLosses] = useState(0);
@@ -61,6 +66,7 @@ export default function SpinBot() {
   const integrityRef = useRef(new TradeIntegrityGuard());
   const accountRef = useRef<DerivAccount | null>(null);
   const settingsRef = useRef(settings);
+  const selectedDigitRef = useRef<number>(0);
   const busyRef = useRef(false);
   const stageRef = useRef<Stage>('idle');
   const requestIdRef = useRef(93000);
@@ -200,7 +206,7 @@ export default function SpinBot() {
             if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
             setError('Deriv did not return a valid trade proposal.'); return;
           }
-          const expectedContract = contractFor(settingsRef.current);
+          const expectedContract = digitMatchContractFor(selectedDigitRef.current);
           const echo = message.echo_req || {};
           const receivedProposal = { ...proposal,
             contract_type: echo.contract_type || expectedContract.contract_type,
@@ -277,7 +283,7 @@ export default function SpinBot() {
               settledAt: now,
             });
           }
-          const won = contract.status === 'won' || pnl > 0;
+          const won = contract.status === 'won';
           const digit = lastDigit(contract.exit_tick_display_value ?? contract.exit_spot_display_value ?? contract.exit_spot, contract.pip_size);
           if (tradeTimeoutRef.current !== null) window.clearTimeout(tradeTimeoutRef.current);
           tradeTimeoutRef.current = null;
@@ -306,11 +312,11 @@ export default function SpinBot() {
           busyRef.current = false;
           stageRef.current = 'idle';
           setReady(true);
-          setStatus(won ? 'WIN · contract settled' : 'LOSS · contract settled');
+          setStatus(won ? 'WIN · Deriv Digit Match settled' : 'LOSS · Deriv Digit Match settled');
           // Render the confirmed Deriv settlement immediately; wheel landing is visual only.
           if (resultTimeoutRef.current !== null) window.clearTimeout(resultTimeoutRef.current);
           resultTimeoutRef.current = null;
-          setResult({ digit, won, pnl });
+          setResult({ digit, target: selectedDigitRef.current, won, pnl });
           setIsSpinning(false);
           playResultSound(won);
           if (message.subscription?.id) ws.send(JSON.stringify({ forget: message.subscription.id }));
@@ -415,10 +421,11 @@ export default function SpinBot() {
     return new Set([digit]);
   })();
 
-  const spinRef = useRef<(() => void) | null>(null);
-  const spin = () => {
+  const spinRef = useRef<((digit: number) => void) | null>(null);
+  const spin = (digit: number) => {
     if (busyRef.current || isSpinning) return;
-    if (!settings.prediction) { setError('Open Settings and choose a prediction first.'); setSettingsOpen(true); return; }
+    if (!Number.isInteger(digit) || digit < 0 || digit > 9) return;
+    selectedDigitRef.current = digit;
     if (!connected || !ready || !account || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
       setError('Connect and synchronize a Deriv account in Settings before spinning.'); setSettingsOpen(true); return;
     }
@@ -433,8 +440,8 @@ export default function SpinBot() {
     if ((settings.prediction === 'OVER' && Number(settings.digit) > 8) || (settings.prediction === 'UNDER' && Number(settings.digit) < 1)) {
       setError('Over requires a barrier from 0–8; Under requires a barrier from 1–9.'); setSettingsOpen(true); return;
     }
-    let contract: { contract_type: string; barrier?: string };
-    try { contract = contractFor(settings); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a prediction.'); return; }
+    let contract: { contract_type: string; barrier: string };
+    try { contract = digitMatchContractFor(digit); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Choose a numbered bubble.'); return; }
     busyRef.current = true; stageRef.current = 'proposal';
     setError(''); setResult(null); setIsSpinning(true); setWheelFast(true); setStatus('Requesting a fresh Deriv quote…');
     directionRef.current *= -1;
@@ -449,7 +456,7 @@ export default function SpinBot() {
       currency: account.currency || 'USD', duration: 1, duration_unit: 't', underlying_symbol: settings.market,
       req_id: ++requestIdRef.current,
     };
-    if (contract.barrier !== undefined) request.barrier = contract.barrier;
+    request.barrier = contract.barrier;
     socketRef.current!.send(JSON.stringify(request));
   };
 
@@ -484,26 +491,31 @@ export default function SpinBot() {
   return (
     <main className="seven-spin">
       <button className="seven-spin__settings-trigger" type="button" aria-label="Open settings" onClick={() => setSettingsOpen(true)}>⚙</button>
-      <div className="seven-spin__stage">
-        <div className="seven-spin__pointer" aria-hidden="true" />
-        <div className={`seven-spin__wheel ${wheelFast ? 'is-spinning' : ''}`} style={{ transform: `rotate(${wheelRotation}deg)` }}>
-          {Array.from({ length: 10 }, (_, index) => {
-            const digit = liveDigits[index] ?? null;
-            const isLatest = digit !== null && index === Math.min(liveDigits.length, 10) - 1;
-            return <span key={`${index}-${liveDigits.length}`} className={`seven-spin__digit ${digit !== null && settings.prediction ? (targetDigits.has(digit) ? 'is-target' : 'is-other') : ''} ${isLatest ? 'is-live-digit' : ''} ${digit === null ? 'is-empty' : ''}`} style={{ transform: `rotate(${index * 36}deg) translateY(-132px) rotate(-${index * 36}deg)` }}>{digit === null ? '·' : digit}</span>;
-          })}
+      <section className="seven-spin__bubble-game" aria-label="Candy bubble number game">
+        <header className="seven-spin__game-heading">
+          <span>SEVEN 7 · DERIV LIVE GAME</span>
+          <h1>Bubble Match</h1>
+          <p>Choose a number, shoot its bubble, and let Deriv settle the result.</p>
+        </header>
+        <div className="seven-spin__bubble-board">
+          {Array.from({ length: 10 }, (_, digit) => (
+            <button key={digit} type="button" className={`seven-spin__bubble seven-spin__bubble--${digit % 5} ${isSpinning && selectedDigitRef.current === digit ? 'is-shot' : ''}`} onClick={() => spinRef.current?.(digit)} disabled={!connected || !ready || isSpinning || connecting || manualReviewRequired} aria-label={`Shoot bubble number ${digit}`}>
+              <span>{digit}</span>
+              <small>{isSpinning && selectedDigitRef.current === digit ? 'IN PLAY' : 'SHOOT'}</small>
+            </button>
+          ))}
         </div>
-        <button className={`seven-spin__center ${result ? (result.won ? 'is-win' : 'is-loss') : ''}`} type="button" onClick={startSearch} disabled={isSpinning || isSearching || connecting} aria-label="Start live digit search">
-          <strong className="seven-spin__live-digit-value">{liveTick ? liveTick.digit : '—'}</strong>
-          <span>{isSearching ? 'SEARCHING…' : isSpinning ? 'SPINNING' : result ? (result.won ? 'WIN 🏆' : 'LOSS') : 'START'}</span>
-        </button>
-      </div>
-      <p className={`seven-spin__live-status ${isSearching ? 'is-searching' : ''}`} aria-live="polite">{liveTick ? `LIVE DERIV · ${settings.market} · quote ${liveTick.quote} · last digit ${liveTick.digit}` : 'Waiting for live Deriv ticks…'}{isSearching ? ` · waiting for entry digit ${settings.entryDigit}` : ''}</p>
+        <div className="seven-spin__game-footer">
+          <span className="seven-spin__live-status" aria-live="polite">{liveTick ? `LIVE DERIV · ${settings.market} · ${liveTick.quote} · latest digit ${liveTick.digit}` : 'Waiting for live Deriv ticks…'}</span>
+          <span className="seven-spin__tick-strip">LIVE DIGITS · {liveDigits.slice(-8).join('  ·  ') || '—'}</span>
+          <span className="seven-spin__game-hint">{connected && ready ? 'Tap any bubble to place one Digit Match trade.' : 'Connect a Deriv account in Settings to unlock bubbles.'}</span>
+        </div>
+      </section>
       {result && (
         <section className={`seven-spin__result-dashboard ${result.won ? 'is-win' : 'is-loss'}`} aria-live="polite" aria-atomic="true">
           <div className="seven-spin__result-heading">
             <strong>{result.won ? 'WIN 🏆' : 'LOSS'}</strong>
-            <span>{result.digit === null ? 'Contract settled' : `Settled digit · ${result.digit}`}</span>
+            <span>Bubble {result.target} · exit digit {result.digit === null ? 'unavailable' : result.digit}</span>
           </div>
           <div className="seven-spin__profit-roll">
             <span className="seven-spin__profit-label">{result.won ? 'PROFIT MADE' : 'AMOUNT LOST'}</span>
@@ -522,10 +534,7 @@ export default function SpinBot() {
           <section className="seven-spin__settings" role="dialog" aria-modal="true" aria-labelledby="seven-spin-settings-title">
             <header><h2 id="seven-spin-settings-title">Spin Bot Settings</h2><button type="button" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button></header>
             <div className="seven-spin__settings-body">
-              <label>Market<select disabled={isSearching || isSpinning} value={settings.market} onChange={event => updateSetting('market', event.target.value)}>{DEFAULT_MARKET_REGISTRY.map(market => <option key={market.symbol} value={market.symbol}>{market.label} ({market.symbol})</option>)}</select></label>
-              <label>Prediction / Contract type<select disabled={isSearching || isSpinning} value={settings.prediction} onChange={event => updateSetting('prediction', event.target.value as Prediction)}><option value="">Choose prediction</option><option value="EVEN">Even</option><option value="ODD">Odd</option><option value="OVER">Over</option><option value="UNDER">Under</option><option value="RISE">Rise</option><option value="FALL">Fall</option></select></label>
-              <label>Entry trigger digit<select disabled={isSearching || isSpinning} value={settings.entryDigit} onChange={event => updateSetting('entryDigit', event.target.value)}>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select></label>
-              {(settings.prediction === 'OVER' || settings.prediction === 'UNDER') && <label>Contract barrier<select disabled={isSearching || isSpinning} value={settings.digit} onChange={event => updateSetting('digit', event.target.value)}>{Array.from({ length: 10 }, (_, digit) => <option key={digit} value={String(digit)}>{digit}</option>)}</select></label>}
+              <label>Market<select disabled={isSpinning} value={settings.market} onChange={event => updateSetting('market', event.target.value)}>{DEFAULT_MARKET_REGISTRY.map(market => <option key={market.symbol} value={market.symbol}>{market.label} ({market.symbol})</option>)}</select></label>
               <div className="seven-spin__fields">
                 <label>Stake amount<input type="number" min="0.01" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} /></label>
               </div>
@@ -534,11 +543,11 @@ export default function SpinBot() {
                 <span>{settings.martingale ? `ON · next stake ${Number((Number(settings.stake) * Math.pow(1.5, martingaleLosses)).toFixed(2)) || 0} ${account?.currency || 'USD'} after ${martingaleLosses} consecutive loss${martingaleLosses === 1 ? '' : 'es'}` : 'OFF · every spin uses the base stake'}</span>
                 <small>When enabled, the next stake increases by 1.5× after a loss and resets to the base stake after a win. Turn it on or off manually.</small>
               </div>
-              <label>Account<select value={settings.accountMode} disabled={manualReviewRequired || isSearching || isSpinning} onChange={event => changeAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
+              <label>Account<select value={settings.accountMode} disabled={manualReviewRequired || isSpinning} onChange={event => changeAccountMode(event.target.value as 'demo' | 'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>
               <label className="seven-spin__check"><input type="checkbox" checked={settings.muted} onChange={event => updateSetting('muted', event.target.checked)} /> Mute spin and result sounds</label>
               <div className="seven-spin__account">
                 <strong>{account ? (account.account_id + ' · ' + (balance === null ? 'Balance syncing' : balance.toFixed(2) + ' ' + account.currency)) : status}</strong>
-                <span>{connected && ready ? `Connected · live entry digit ${settings.entryDigit} · Deriv settlement confirms result` : 'Deriv connection required · live tick entry'}</span>
+                <span>{connected && ready ? `Connected · tap a numbered bubble to place a real Deriv Digit Match trade` : 'Deriv connection required · bubbles stay disabled until connected'}</span>
                 <button type="button" onClick={authorize} disabled={connecting}>{connecting ? 'CONNECTING…' : connected ? 'REAUTHORIZE DERIV' : 'CONNECT DERIV'}</button>
               </div>
               {manualReviewRequired && <div className="seven-spin__risk"><strong>Manual contract review required. Check Deriv contract history before starting another spin.</strong></div>}
