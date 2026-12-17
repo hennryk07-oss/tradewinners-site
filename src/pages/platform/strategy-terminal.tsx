@@ -225,24 +225,6 @@ export default function StrategyTerminal() {
     }, [accountMode, connectAccount, validId]);
 
     useEffect(() => {
-        if (validId !== 'over2-under7') return;
-        const latest = snapshot.history[0];
-        if (!latest || latest.contractId === lastOutcomeContractRef.current) return;
-        lastOutcomeContractRef.current = latest.contractId;
-        const kind = latest.pnl > 0 ? 'win' : latest.pnl < 0 ? 'loss' : 'flat';
-        setTradeOutcome({ kind, pnl: latest.pnl, contractId: latest.contractId });
-        if (kind !== 'flat') playOutcomeSound(kind);
-        if (outcomeTimerRef.current !== null) window.clearTimeout(outcomeTimerRef.current);
-        outcomeTimerRef.current = window.setTimeout(() => setTradeOutcome(null), 3200);
-    }, [snapshot.history, validId]);
-
-    useEffect(() => () => {
-        if (outcomeTimerRef.current !== null) window.clearTimeout(outcomeTimerRef.current);
-        winAudioRef.current?.pause();
-        lossAudioRef.current?.pause();
-    }, []);
-
-    useEffect(() => {
         restoreSessionRef.current = restoreSession;
         void restoreSession();
         window.addEventListener('seven7-deriv-authorized', restoreSession);
@@ -320,13 +302,31 @@ export default function StrategyTerminal() {
         } catch { /* Sound is optional and never affects trade execution. */ }
     };
 
-    const playOutcomeSound = (kind: 'win' | 'loss') => {
+    const playOutcomeSound = useCallback((kind: 'win' | 'loss') => {
         const audio = kind === 'win' ? winAudioRef.current : lossAudioRef.current;
         if (!audio) return;
         audio.volume = 1;
         audio.currentTime = 0;
         void audio.play().catch(() => { /* Browser audio restrictions never affect settlement. */ });
-    };
+    }, []);
+
+    useEffect(() => {
+        if (validId !== 'over2-under7') return;
+        const latest = snapshot.history[0];
+        if (!latest || latest.contractId === lastOutcomeContractRef.current) return;
+        lastOutcomeContractRef.current = latest.contractId;
+        const kind = latest.pnl > 0 ? 'win' : latest.pnl < 0 ? 'loss' : 'flat';
+        setTradeOutcome({ kind, pnl: latest.pnl, contractId: latest.contractId });
+        if (kind !== 'flat') playOutcomeSound(kind);
+        if (outcomeTimerRef.current !== null) window.clearTimeout(outcomeTimerRef.current);
+        outcomeTimerRef.current = window.setTimeout(() => setTradeOutcome(null), 3200);
+    }, [snapshot.history, validId, playOutcomeSound]);
+
+    useEffect(() => () => {
+        if (outcomeTimerRef.current !== null) window.clearTimeout(outcomeTimerRef.current);
+        winAudioRef.current?.pause();
+        lossAudioRef.current?.pause();
+    }, []);
 
     const startBot = () => {
         if (!validId || !account || account.account_type !== accountMode || (!sessionRef.current && !digitComboSessionRef.current)) return;
