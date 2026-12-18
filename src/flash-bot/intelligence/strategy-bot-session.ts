@@ -966,7 +966,7 @@ export class StrategyBotSession {
                 if (actual.length !== 1 || actual[0] !== this.selectedContractType ||
                     Number(requests[0].duration) !== (this.config.durationTicks ?? 5) || requests[0].duration_unit !== 't' ||
                     'barrier' in requests[0] || 'barrier2' in requests[0]) {
-                    throw new Error('Rise/Fall safety lock: exactly one candle-confirmed, barrier-free one-tick CALL or PUT proposal is permitted.');
+                    throw new Error('Quantum AI safety lock: exactly one candle-confirmed, barrier-free CALL or PUT proposal matching the configured tick duration is permitted.');
                 }
             }
         } catch (error) {
