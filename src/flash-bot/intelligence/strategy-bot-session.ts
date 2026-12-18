@@ -1356,7 +1356,7 @@ export class StrategyBotSession {
         } else if (this.strategyId === 'rise-fall' && pnl > 0) {
             this.lastReason = 'Win confirmed. AUTO is waiting for the next fresh five-tick candle and a new validated Deriv quote.';
         } else if (this.strategyId === 'rise-fall') {
-            this.lastReason = `Flat settlement. Quantum AI retains ${this.riseFallNextDirection}; waiting for a fresh confirmed candle signal.`;
+            this.lastReason = 'Flat settlement. AUTO is waiting for a fresh five-tick candle and a new validated Deriv quote.';
         } else if (this.sniperParity && pnl < 0) {
             this.lastReason = 'Loss recorded. Revenge trading blocked for 30 seconds; fixed stake only, then a fresh market-regime and live-tick check.';
         } else if (this.sniperParity && pnl > 0) {
