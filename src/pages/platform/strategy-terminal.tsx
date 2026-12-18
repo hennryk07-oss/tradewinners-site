@@ -117,7 +117,7 @@ export default function StrategyTerminal() {
     const [maxDailyProfit, setMaxDailyProfit] = useState('');
     const [selectedMarket, setSelectedMarket] = useState('R_100');
     const [chartMarket, setChartMarket] = useState('R_100');
-    const [chartGranularity, setChartGranularity] = useState(window.location.pathname.endsWith('/quantum-ai') ? 5 : 60);
+    const [chartGranularity, setChartGranularity] = useState(60);
     const [durationTicks, setDurationTicks] = useState('5');
     const [directionMode, setDirectionMode] = useState<'AUTO' | 'CALL' | 'PUT'>('AUTO');
     const [candles, setCandles] = useState<DerivCandle[]>([]);
@@ -658,7 +658,7 @@ export default function StrategyTerminal() {
                                 {Object.entries(marketLabels).map(([symbol, label]) => <option key={symbol} value={symbol}>{label} · {symbol}</option>)}
                             </select></label>
                             <label>TIMEFRAME<select value={String(chartGranularity)} onChange={event => setChartGranularity(Number(event.target.value))} disabled={!snapshot.connected}>
-                                <option value="1">1 second</option><option value="5">5 seconds</option><option value="15">15 seconds</option><option value="60">1 minute</option>
+                                <option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option><option value="86400">1 day</option>
                             </select></label>
                         </div>
                     </div>
