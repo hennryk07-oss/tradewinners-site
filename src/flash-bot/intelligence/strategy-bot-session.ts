@@ -36,6 +36,7 @@ export type StrategyBotConfig = {
     flashDirection?: 'OVER' | 'UNDER';
     flashBarrier?: number;
     durationTicks?: number;
+    directionMode?: 'AUTO' | 'CALL' | 'PUT';
 };
 
 export type StrategyBotSnapshot = {
@@ -788,8 +789,9 @@ export class StrategyBotSession {
                 this.lastReason = 'Flash AI is waiting for the next fresh five-tick candle with a clear direction.';
                 return;
             }
-            const direction = this.riseFallNextDirection ?? candle.direction;
-            if (candle.direction !== direction) {
+            const manualDirection = this.config.directionMode === 'CALL' || this.config.directionMode === 'PUT' ? this.config.directionMode : null;
+            const direction = this.riseFallNextDirection ?? manualDirection ?? candle.direction;
+            if (!manualDirection && !this.riseFallNextDirection && candle.direction !== direction) {
                 this.phase = 'SCANNING';
                 this.lastReason = 'Flash AI has switched to ' + direction + ' after the last loss and is waiting for a fresh candle in that direction.';
                 return;
