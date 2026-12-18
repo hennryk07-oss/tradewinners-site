@@ -155,3 +155,14 @@
 .seven-hybrid-outcome span{font-variant-numeric:tabular-nums}
 @media(max-width:900px){.seven-hybrid-dashboard__metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:520px){.seven-hybrid-dashboard{padding:15px 12px}.seven-hybrid-dashboard__metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.seven-hybrid-dashboard__history>div{font-size:8px}.seven-hybrid-outcome{font-size:10px}}
+
+/* Compact live-digit monitor shared by the independent Diffx, Apex and Lite dashboards. */
+.seven-bot-workspace__digit-scanner{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px;padding:20px;border:1px solid #d9d4ef;border-radius:18px;background:linear-gradient(120deg,#fff,#f5f1ff);box-shadow:0 10px 28px #25134b10;color:#241747}
+.seven-bot-workspace__digit-scanner>div{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.seven-bot-workspace__digit-scanner>div:first-child strong{font-size:42px;line-height:1;color:#6b4ad3}
+.seven-bot-workspace__digit-scanner small,.seven-bot-workspace__digit-scanner span{font-size:9px;font-weight:800;letter-spacing:.08em;color:#796d98}
+.seven-bot-workspace__digit-scanner>div:nth-child(2){justify-content:flex-end;text-align:right}
+.seven-bot-workspace__digit-scanner>div:nth-child(2) b{font-size:23px;color:#0b9b70}
+.seven-bot-workspace__digit-scanner>div:nth-child(2) small{width:100%}
+.seven-bot-workspace__digit-scanner p{grid-column:1/-1;margin:0;padding-top:12px;border-top:1px solid #e9e3f5;color:#5d5276;font-size:10px;line-height:1.6}
+@media(max-width:520px){.seven-bot-workspace__digit-scanner{grid-template-columns:1fr;padding:15px}.seven-bot-workspace__digit-scanner>div:nth-child(2){justify-content:flex-start;text-align:left}.seven-bot-workspace__digit-scanner>div:nth-child(2) small{width:auto}}

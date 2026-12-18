@@ -11,6 +11,9 @@ const bots: Bot[] = [
  { title:'Flash AI', eyebrow:'UNDER 8 · DOUBLE 9 CONFIRMATION', description:'Flash AI waits for one live digit 9, confirms with the next consecutive live 9, then requests a one-tick Under 8 contract.', href:'/even-odd', guidePath:'/learn/flash-ai.html', accent:'blue', symbol:'ϟ', tier:'FREE', botKey:'flash-ai', priceUsd:null, features:['First live 9 arms confirmation','Second consecutive live 9 triggers Under 8','Fixed stake · one open contract'] },
  { title:'SPIN BOT', eyebrow:'YOUR PREDICTION · ONE SPIN', description:'Choose a Deriv contract and volatility market, then spin to reveal the real settled trade result.', href:'/spin-bot', guidePath:'/learn/spin-bot.html', accent:'violet', symbol:'◎', tier:'FREE', botKey:'spin-bot', priceUsd:null, features:['Even / Odd · Over / Under · Rise / Fall','13 volatility indices','Stake, stop-loss and take-profit settings'] },
  { title:'SARAH AI', eyebrow:'LIVE DERIV · AI-ASSISTED CALL / PUT', description:'Analyze genuine Deriv candles, review Sarah AI CALL/PUT signals, and place confirmed trades through your authenticated Demo or Real Deriv account.', href:'/sarah-ai', guidePath:'/learn/sarah-ai.html', accent:'mint', symbol:'✦', tier:'FREE', botKey:'sarah-ai', priceUsd:null, features:['Live Deriv market candles','AI-assisted CALL / PUT analysis','Confirmed Demo or Real account execution'] },
+ { title:'DIFFX BOT', eyebrow:'REPEATED DIGIT · DIFFERS 3', description:'Waits for two consecutive matching live final digits, then validates and buys a real one-tick Deriv DIGITDIFF barrier 3 contract.', href:'/diffx-bot', guidePath:'/learn/diffx-bot.html', accent:'blue', symbol:'D', tier:'FREE', botKey:'diffx-bot', priceUsd:null, features:['Two matching consecutive live digits','DIGITDIFF barrier 3 · one tick','Fresh quote · one open contract'] },
+ { title:'APEX BOT', eyebrow:'DIGIT 5 · OVER 3', description:'Digit 5 is the exact live trigger for a one-tick DIGITOVER barrier 3 contract, with capped recovery and account-balance protection.', href:'/apex-bot', guidePath:'/learn/apex-bot.html', accent:'orange', symbol:'A', tier:'FREE', botKey:'apex-bot', priceUsd:null, features:['Specific live trigger digit 5','Up to 3 recovery levels · 3-second recovery cooldown','1/25 balance stake cap · 40% balance floor'] },
+ { title:'LITE BOT', eyebrow:'DIGIT 8 OR 9 · UNDER 8', description:'A fresh live final digit 8 or 9 triggers a one-tick DIGITUNDER barrier 8 contract with bounded recovery.', href:'/lite-bot', guidePath:'/learn/lite-bot.html', accent:'violet', symbol:'L', tier:'FREE', botKey:'lite-bot', priceUsd:null, features:['Live trigger digit 8 or 9','Bounded lost stake × 2 + base recovery','10 settled trades per session · 60-second cooldown'] },
 ];
 
 const androidApkByBotKey: Record<string, string> = {
@@ -170,7 +173,7 @@ const Platform = () => {
   </div>
   <div className="s7-lightning-rain" aria-hidden="true"><span className="s7-lightning-bolt s7-lightning-bolt--one"/><span className="s7-lightning-bolt s7-lightning-bolt--two"/><span className="s7-lightning-bolt s7-lightning-bolt--three"/></div>
   <div className="s7-market-ticker" aria-label="SEVEN 7 trading workspaces">
-   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>HYBRID AI <b>◆ EVEN / ODD · 1 TICK</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span><span>FIVE DEDICATED WORKSPACES <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span></span><span>HYBRID AI <b>◆ EVEN / ODD · 1 TICK</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span></div>
+   <div className="s7-market-ticker-track"><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span>HYBRID AI <b>◆ EVEN / ODD · 1 TICK</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span><span>EIGHT DEDICATED WORKSPACES <b>✦</b></span><span>SEVEN 7 <b>● PLATFORM</b></span><span>SMART TRADER <b>◆ WORKSPACE</b></span><span></span><span>HYBRID AI <b>◆ EVEN / ODD · 1 TICK</b></span><span>FLASH AI <b>◆ DOUBLE 9 · UNDER 8</b></span><span>SPIN BOT <b>◎ REAL CONTRACT RESULT</b></span></div>
   </div>
   <header className="s7-header">
    <Link to="/" className="s7-brand" aria-label="SEVEN 7 home" onClick={()=>setMenuOpen(false)}><span className="s7-brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><linearGradient id="s7-mark-gradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffe08a"/><stop offset="52%" stop-color="#f4a340"/><stop offset="100%" stop-color="#8c5cf6"/></linearGradient></defs><path d="M12 13h41v9L29 52H15l23-29H12z" fill="url(#s7-mark-gradient)"/><path d="M43 38h9v14H38z" fill="#fff" opacity=".92"/><circle cx="50" cy="13" r="4" fill="#38d9b2"/></svg></span><span><strong>SEVEN 7</strong><small>TRADEWINNERS PLATFORM</small></span></Link>
@@ -187,8 +190,8 @@ const Platform = () => {
   </aside>}
   <section className="s7-hero">
    <div className="s7-hero-decoration s7-hero-decoration--a">✦</div><div className="s7-hero-decoration s7-hero-decoration--b">✧</div><div className="s7-hero-decoration s7-hero-decoration--c">✦</div>
-   <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Trade Smarter.<br/><em>Move Faster.</em></h1><p className="s7-hero-subheading">Experience Intelligent Trading.</p><p className="s7-hero-description">Discover powerful trading bots, intelligent tools and a smarter trading experience — all in one platform.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a></div><div className="s7-hero-stats"><div><b>05</b><span>DEDICATED WORKSPACES</span></div><div><b>01</b><span>SEVEN 7 PLATFORM</span></div><div><b>24/7</b><span>WORKSPACE ACCESS</span></div></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
-   <div className="s7-hero-visual" aria-hidden="true"><div className="s7-hero-halo"/><div className="s7-hero-ring s7-hero-ring--one"/><div className="s7-hero-ring s7-hero-ring--two"/><div className="s7-hero-logo"><b>7</b><span>SEVEN 7</span></div><div className="s7-float-card s7-float-card--top"><span>✦</span> SMART TOOLS</div><div className="s7-float-card s7-float-card--bottom">FIVE BOT WORKSPACES <b>↗</b></div><span className="s7-hero-gift">🎁</span></div>
+   <div className="s7-hero-copy"><div className="s7-season-pill"><span>✦</span> THE SEVEN 7 FESTIVE EDITION <span>🎄</span></div><p className="s7-eyebrow">WELCOME TO A NEW TRADING EXPERIENCE</p><h1>Trade Smarter.<br/><em>Move Faster.</em></h1><p className="s7-hero-subheading">Experience Intelligent Trading.</p><p className="s7-hero-description">Discover powerful trading bots, intelligent tools and a smarter trading experience — all in one platform.</p><div className="s7-hero-actions"><a href="#bots" className="s7-button s7-button--primary">Explore trading bots <b>↗</b></a></div><div className="s7-hero-stats"><div><b>08</b><span>DEDICATED WORKSPACES</span></div><div><b>01</b><span>SEVEN 7 PLATFORM</span></div><div><b>24/7</b><span>WORKSPACE ACCESS</span></div></div><div className="s7-hero-note"><i/> YOUR WORKSPACE. YOUR SETTINGS. YOUR CONTROL.</div></div>
+   <div className="s7-hero-visual" aria-hidden="true"><div className="s7-hero-halo"/><div className="s7-hero-ring s7-hero-ring--one"/><div className="s7-hero-ring s7-hero-ring--two"/><div className="s7-hero-logo"><b>7</b><span>SEVEN 7</span></div><div className="s7-float-card s7-float-card--top"><span>✦</span> SMART TOOLS</div><div className="s7-float-card s7-float-card--bottom">EIGHT BOT WORKSPACES <b>↗</b></div><span className="s7-hero-gift">🎁</span></div>
    <div className="s7-hero-footer"><span>SEVEN 7 · TRADEWINNERS</span><span>MADE FOR CLARITY. BUILT FOR CONTROL.</span></div>
   </section>
 
@@ -202,12 +205,7 @@ const Platform = () => {
 
   <section className="s7-bots" id="bots">
    <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
-   <div className="s7-workspace-preview">
-    <div className="s7-workspace-preview__mark" aria-hidden="true">7</div>
-    <div className="s7-workspace-preview__copy"><p>ONE FAMILIAR WORKSPACE DESIGN</p><h3>Smart Trader dashboard experience across SEVEN 7 bots</h3><span>Consistent account panels, settings, live status, results and mobile-friendly controls. Every bot keeps its own strategy, live Deriv connection and risk rules.</span></div>
-    <Link to="/smart-trader" className="s7-workspace-preview__link">Preview dashboard <b>↗</b></Link>
-   </div>
-   <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
+    <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
     <div className="s7-bot-card-top"><span className={'s7-access-tag '+(bot.tier==='FREE'?'is-free':'is-vip')}>{bot.priceUsd===null?'FREE ACCESS':`LIFETIME · ${bot.priceUsd} USD`}</span><span className="s7-card-number">0{index+1}</span></div>
     <span className="s7-new-sticker">NEW ✦</span>
     <BotArtwork bot={bot}/>
@@ -219,7 +217,7 @@ const Platform = () => {
 
   <section className="s7-benefits" aria-label="SEVEN 7 platform capabilities">
    <div className="s7-benefits-heading">
-    <p className="s7-eyebrow">ONE PLATFORM · SIX WORKSPACES</p>
+    <p className="s7-eyebrow">ONE PLATFORM · EIGHT WORKSPACES</p>
     <h2>Everything organised.<br/><em>Every bot has a purpose.</em></h2>
     <p>Explore dedicated trading workspaces from one clear homepage. Each bot keeps its own dashboard, settings and access controls.</p>
    </div>

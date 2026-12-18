@@ -1,4 +1,4 @@
-export type StrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out' | 'over2-under7' | 'over5-under5' | 'over3-under8' | 'even-under7' | 'odd-over1';
+export type StrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out' | 'over2-under7' | 'over5-under5' | 'over3-under8' | 'even-under7' | 'odd-over1' | 'diffx' | 'apex' | 'lite';
 export type StrategyStatus = 'available' | 'integration-required';
 
 export type StrategyDefinition = {
@@ -143,6 +143,9 @@ export const STRATEGY_REGISTRY: Readonly<Record<StrategyId, StrategyDefinition>>
         maxDailyLoss: 5,
         maxOpenContracts: 1,
     },
+    diffx: { id: 'diffx', name: 'Diffx Bot', contractTypes: ['DIGITDIFF'], status: 'available', defaultDurationTicks: 1, minimumStake: 0.35, maxConsecutiveLosses: 3, maxDailyLoss: 5, maxOpenContracts: 1 },
+    apex: { id: 'apex', name: 'Apex Bot', contractTypes: ['DIGITOVER'], status: 'available', defaultDurationTicks: 1, minimumStake: 0.35, maxConsecutiveLosses: 3, maxDailyLoss: 5, maxOpenContracts: 1 },
+    lite: { id: 'lite', name: 'Lite Bot', contractTypes: ['DIGITUNDER'], status: 'available', defaultDurationTicks: 1, minimumStake: 0.35, maxConsecutiveLosses: 3, maxDailyLoss: 5, maxOpenContracts: 1 },
 };
 
 export type StrategyAdapter = {

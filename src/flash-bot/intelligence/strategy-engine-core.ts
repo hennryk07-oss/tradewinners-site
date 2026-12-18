@@ -5,7 +5,7 @@ import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
 import { evaluateHybridEvenOddEngine } from './hybrid-even-odd-engine';
 import { fetchHybridDigitSamples } from './hybrid-digit-fetch-engine';
 
-export type NewStrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out';
+export type NewStrategyId = 'flash-combo' | 'over2' | 'parity' | 'differs9' | 'rise-fall' | 'asian' | 'in-out' | 'diffx' | 'apex' | 'lite';
 export type StrategyQuote = {
     id?: string;
     streamed?: boolean;
@@ -69,6 +69,9 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
     'in-out': ['EXPIRYRANGE', 'EXPIRYMISS'],
+    diffx: ['DIGITDIFF'],
+    apex: ['DIGITOVER'],
+    lite: ['DIGITUNDER'],
 };
 
 export const DEFAULT_STRATEGY_DURATION: Record<NewStrategyId, number> = {
@@ -79,6 +82,9 @@ export const DEFAULT_STRATEGY_DURATION: Record<NewStrategyId, number> = {
     'rise-fall': 1,
     asian: 5,
     'in-out': 5,
+    diffx: 1,
+    apex: 1,
+    lite: 1,
 };
 
 function isInOut(type: StrategyContractType): boolean {
@@ -125,6 +131,9 @@ export function buildStrategyProposalRequests(
         throw new Error('In / Out requires explicit ascending lower and upper barrier offsets.');
     }
     if (strategyId === 'differs9') return [buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITDIFF', stake: config.stake, currency: config.currency, durationTicks, barrier: 9 })];
+    if (strategyId === 'diffx') return [buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITDIFF', stake: config.stake, currency: config.currency, durationTicks: 1, barrier: 3 })];
+    if (strategyId === 'apex') return [buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITOVER', stake: config.stake, currency: config.currency, durationTicks: 1, barrier: 3 })];
+    if (strategyId === 'lite') return [buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITUNDER', stake: config.stake, currency: config.currency, durationTicks: 1, barrier: 8 })];
     if (strategyId === 'over2') {
         if (config.flashMode === 'PAIRED') return [
             buildDerivProposal({ symbol: config.symbol, contractType: 'DIGITOVER', stake: config.stake, currency: config.currency, durationTicks, barrier: 2 }),
@@ -191,6 +200,12 @@ export function validateStrategyQuote(
         if (contractType !== expectedType || !Number.isInteger(expectedBarrier) || expectedBarrier! < minBarrier || expectedBarrier! > maxBarrier || Number(quote.barrier) !== expectedBarrier || quote.barrier2 !== undefined) {
             return { valid: false, reason: 'Flash Over/Under proposal direction or barrier does not match the selected signal.' };
         }
+    } else if (strategyId === 'diffx' && contractType === 'DIGITDIFF') {
+        if ((expected.durationTicks ?? 1) !== 1 || Number(quote.barrier) !== 3 || quote.barrier2 !== undefined) return { valid: false, reason: 'Diffx requires a one-tick DIGITDIFF quote with barrier 3.' };
+    } else if (strategyId === 'apex' && contractType === 'DIGITOVER') {
+        if ((expected.durationTicks ?? 1) !== 1 || Number(quote.barrier) !== 3 || quote.barrier2 !== undefined) return { valid: false, reason: 'Apex requires a one-tick DIGITOVER quote with barrier 3.' };
+    } else if (strategyId === 'lite' && contractType === 'DIGITUNDER') {
+        if ((expected.durationTicks ?? 1) !== 1 || Number(quote.barrier) !== 8 || quote.barrier2 !== undefined) return { valid: false, reason: 'Lite requires a one-tick DIGITUNDER quote with barrier 8.' };
     } else if (strategyId === 'differs9' && contractType === 'DIGITDIFF') {
         if ((expected.durationTicks ?? DEFAULT_STRATEGY_DURATION[strategyId]) !== 1 || Number(quote.barrier) !== 9 || quote.barrier2 !== undefined) return { valid: false, reason: 'Diamond requires a one-tick DIGITDIFF quote with barrier 9.' };
     } else if (strategyId === 'over2' && (contractType === 'DIGITEVEN' || contractType === 'DIGITODD')) {
@@ -262,6 +277,9 @@ export function evaluateStrategyEngine(
             strategyId, contractType, samples: analysisSamples, durationTicks, breakEvenProbability,
             ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashBarrier } : {}),
             ...(strategyId === 'differs9' && contractType === 'DIGITDIFF' ? { digitBarrier: 9 } : {}),
+            ...(strategyId === 'diffx' && contractType === 'DIGITDIFF' ? { digitBarrier: 3 } : {}),
+            ...(strategyId === 'apex' && contractType === 'DIGITOVER' ? { digitBarrier: 3 } : {}),
+            ...(strategyId === 'lite' && contractType === 'DIGITUNDER' ? { digitBarrier: 8 } : {}),
             ...(strategyId === 'in-out' && config.barriers ? {
                 lowerBarrier: config.barriers.lowerBarrier,
                 upperBarrier: config.barriers.upperBarrier,
@@ -285,6 +303,9 @@ export function evaluateStrategyEngine(
             breakEvenProbability, conservativeExpectedNet, evidence,
             ...(strategyId === 'over2' && (contractType === 'DIGITOVER' || contractType === 'DIGITUNDER') ? { digitBarrier: config.flashMode === 'PAIRED' ? (contractType === 'DIGITOVER' ? 2 : 7) : config.flashMode === 'AUTO' ? (contractType === 'DIGITOVER' ? 2 : 8) : config.flashBarrier } : {}),
             ...(strategyId === 'differs9' && contractType === 'DIGITDIFF' ? { digitBarrier: 9 } : {}),
+            ...(strategyId === 'diffx' && contractType === 'DIGITDIFF' ? { digitBarrier: 3 } : {}),
+            ...(strategyId === 'apex' && contractType === 'DIGITOVER' ? { digitBarrier: 3 } : {}),
+            ...(strategyId === 'lite' && contractType === 'DIGITUNDER' ? { digitBarrier: 8 } : {}),
             ...(strategyId === 'in-out' && config.barriers ? { barriers: config.barriers } : {}),
         });
     }
@@ -294,7 +315,7 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? (strategyId === 'parity' ? (hybridDecision?.reason ?? 'Hybrid AI selected a parity contract after independent holdout analysis.') : strategyId === 'over2' ? (config.flashMode === 'AUTO' ? `Automatic Flash compared the four fixed one-tick quotes and selected ${candidate.contractType}.` : config.flashMode === 'PAIRED' ? `Paired Flash validated ${candidate.contractType} at its fixed one-tick barrier.` : `Manual Flash selected ${config.flashDirection} ${config.flashBarrier}; its fresh one-tick quote is validated.`) : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
+            ? (strategyId === 'parity' ? (hybridDecision?.reason ?? 'Hybrid AI selected a parity contract after independent holdout analysis.') : strategyId === 'over2' ? (config.flashMode === 'AUTO' ? `Automatic Flash compared the four fixed one-tick quotes and selected ${candidate.contractType}.` : config.flashMode === 'PAIRED' ? `Paired Flash validated ${candidate.contractType} at its fixed one-tick barrier.` : `Manual Flash selected ${config.flashDirection} ${config.flashBarrier}; its fresh one-tick quote is validated.`) : strategyId === 'diffx' ? 'Diffx confirmed a repeated live digit and validated DIGITDIFF barrier 3.' : strategyId === 'apex' ? 'Apex confirmed live trigger digit 5 and validated DIGITOVER barrier 3.' : strategyId === 'lite' ? 'Lite confirmed live trigger digit 8 or 9 and validated DIGITUNDER barrier 8.' : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
             : strategyId === 'parity' ? (hybridDecision?.reason ?? 'Hybrid AI is waiting for independent parity evidence.')
                 : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };

@@ -7,7 +7,7 @@ import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
-type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct';
+type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct' | 'diffx' | 'apex' | 'lite';
 type DerivCandle = { epoch: number; open: number; high: number; low: number; close: number };
 import './strategy-terminal.scss';
 import './bot-result-fade.scss';
@@ -29,6 +29,9 @@ const engines: Record<TerminalStrategyId, { number: string; name: string; subtit
     ...digitComboEngines,
     ...legacyEngines,
     'sniper-direct': { number: '08', name: 'SEVEN 7 Sniper', subtitle: 'Direct live-tick trigger · digits 3–6', contracts: 'OVER 2 + UNDER 7', duration: '1 tick', detail: 'Uses the selected live market only. A real tick ending in 3, 4, 5 or 6 triggers fresh one-tick Over 2 and Under 7 quotes, then submits both buys concurrently from one split total stake.' },
+    diffx: { number: '09', name: 'Diffx Bot', subtitle: 'Repeated live digit trigger', contracts: 'DIGITDIFF · BARRIER 3', duration: '1 tick', detail: 'Waits for two consecutive identical live final digits, then validates a fresh Deriv DIGITDIFF barrier 3 proposal before one real purchase.' },
+    apex: { number: '10', name: 'Apex Bot', subtitle: 'Specific live digit trigger · 5', contracts: 'DIGITOVER · BARRIER 3', duration: '1 tick', detail: 'Digit 5 triggers a fresh one-tick Over 3 quote. Recovery is capped, the stake cannot exceed balance / 25, and the bot stops at its 40% starting-balance floor.' },
+    lite: { number: '11', name: 'Lite Bot', subtitle: 'Live digit trigger · 8 or 9', contracts: 'DIGITUNDER · BARRIER 8', duration: '1 tick', detail: 'A live final digit 8 or 9 triggers a fresh Under 8 quote. Recovery is balance-capped and each session is limited to ten settled trades.' },
 };
 
 const initialSnapshot: StrategyBotSnapshot = {
@@ -40,7 +43,8 @@ const initialSnapshot: StrategyBotSnapshot = {
 export default function StrategyTerminal() {
     const { strategyId: routeStrategyId } = useParams();
     const [searchParams] = useSearchParams();
-    const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : undefined);
+    const pathBotId = window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
+    const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : pathBotId);
     const validId = strategyId && Object.prototype.hasOwnProperty.call(engines, strategyId)
         ? strategyId as TerminalStrategyId : null;
     const engine = validId ? engines[validId] : null;
@@ -131,7 +135,8 @@ export default function StrategyTerminal() {
                     session.setConnected(true);
                     session.requestAccountSync();
                 } else {
-                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { sharedFeed: sharedMarketFeed });
+                    const isolatedDigitBot = validId === 'diffx' || validId === 'apex' || validId === 'lite';
+                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: isolatedDigitBot ? 'seven7-' + validId : undefined, sharedFeed: isolatedDigitBot ? null : sharedMarketFeed });
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
@@ -204,7 +209,7 @@ export default function StrategyTerminal() {
                 sessionRef.current?.setConnected(false);
                 digitComboSessionRef.current?.setConnected(false);
                 setConnecting(false);
-                if ((validId === 'sniper-direct' || validId === 'over2-under7') && reconnectAttemptRef.current < 12) {
+                if ((validId === 'sniper-direct' || validId === 'over2-under7' || validId === 'diffx' || validId === 'apex' || validId === 'lite') && reconnectAttemptRef.current < 12) {
                     reconnectAttemptRef.current += 1;
                     const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 30000);
                     if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
@@ -274,7 +279,7 @@ export default function StrategyTerminal() {
     }, [restoreSession]);
 
     useEffect(() => {
-        if (validId === 'over2-under7') return;
+        if (validId === 'over2-under7' || validId === 'diffx' || validId === 'apex' || validId === 'lite') return;
         const ws = socketRef.current;
         if (!snapshot.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
         if (chartSubscriptionIdRef.current) ws.send(JSON.stringify({ forget: chartSubscriptionIdRef.current }));
@@ -368,7 +373,7 @@ export default function StrategyTerminal() {
             stake: amount,
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
-            ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : { maxConsecutiveLosses: Number(maxLosses) }),
+            ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : { maxConsecutiveLosses: validId === 'apex' ? 3 : Number(maxLosses) }),
             ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
@@ -414,7 +419,8 @@ export default function StrategyTerminal() {
         '1HZ50V': 'Volatility 50 (1s)', '1HZ75V': 'Volatility 75 (1s)',
         '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
     };
-    const phaseLabel = (validId === 'sniper-direct' || validId === 'over2-under7') && snapshot.phase === 'SCANNING'
+    const isDigitExecutionBot = validId === 'diffx' || validId === 'apex' || validId === 'lite';
+    const phaseLabel = (validId === 'sniper-direct' || validId === 'over2-under7' || isDigitExecutionBot) && snapshot.phase === 'SCANNING'
         ? 'WAITING FOR QUALIFIED LIVE SIGNAL'
         : snapshot.phase.replace(/_/g, ' ');
     const visibleCandles = candles.slice(-80);
@@ -489,7 +495,7 @@ export default function StrategyTerminal() {
                             <input type="number" min="0.01" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} />
                         </label>
                         <label>MAXIMUM CONSECUTIVE LOSSES
-                            <input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} />
+                            <input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} disabled={validId === 'apex'} />
                         </label>
                         {(validId === 'sniper-direct' || validId === 'over2-under7') && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} placeholder="No daily target" />
@@ -508,7 +514,7 @@ export default function StrategyTerminal() {
                         <button className="is-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
                     </div>
-                    {validId !== 'over2-under7' && <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>}
+                    {validId !== 'over2-under7' && <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : isDigitExecutionBot ? (accountMode === 'real' ? (validId === 'apex' ? 'REAL ACCOUNT: live funds are at risk. Apex uses a maximum stake of 1/25 balance, a 3-second recovery cooldown, a 40% starting-balance floor and a three-loss stop.' : validId === 'lite' ? 'REAL ACCOUNT: live funds are at risk. Lite recovery is capped at 1/25 balance, with ten settled trades per session and a 60-second cooldown.' : 'REAL ACCOUNT: live funds are at risk. Diffx uses a fixed stake and waits for two consecutive matching live digits before requesting a fresh quote.') : (validId === 'apex' ? 'DEMO ACCOUNT: Apex uses a maximum stake of 1/25 balance, a 3-second recovery cooldown, a 40% starting-balance floor and a three-loss stop.' : validId === 'lite' ? 'DEMO ACCOUNT: Lite recovery is capped at 1/25 balance, with ten settled trades per session and a 60-second cooldown.' : 'DEMO ACCOUNT: Diffx uses a fixed stake and waits for two consecutive matching live digits before requesting a fresh quote.')) : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>}
                 </section>
 
                 {validId === 'over2-under7' && (
@@ -556,7 +562,13 @@ export default function StrategyTerminal() {
                     </div>}
                 </section>}
 
-                {validId !== 'over2-under7' && <section className="seven-bot-workspace__chart-panel">
+                {isDigitExecutionBot && <section className="seven-bot-workspace__digit-scanner" aria-live="polite">
+                    <div><small>LIVE DERIV DIGIT ENGINE</small><strong>{snapshot.latestDigit ?? '—'}</strong><span>{snapshot.selectedMarket || 'SCANNING ALL VERIFIED MARKETS'}</span></div>
+                    <div><b>{snapshot.eligibleMarkets}/13</b><span>VOLATILITY MARKETS READY</span><small>{snapshot.sampleCount} rolling live samples · no market selector</small></div>
+                    <p>{validId === 'diffx' ? 'Trigger: two consecutive matching live digits · DIGITDIFF barrier 3.' : validId === 'apex' ? 'Trigger: exact digit 5 · DIGITOVER barrier 3 · recovery cooldown 3 seconds.' : 'Trigger: exact digit 8 or 9 · DIGITUNDER barrier 8 · ten-trade session cap.'}</p>
+                </section>}
+
+                {validId !== 'over2-under7' && !isDigitExecutionBot && <section className="seven-bot-workspace__chart-panel">
                     <div className="seven-bot-workspace__chart-heading">
                         <div><span>LIVE MARKET DATA</span><h2>Deriv candlestick chart</h2><small>Authenticated Deriv OHLC feed · {chartMarket}</small></div>
                         <div className="seven-bot-workspace__chart-controls">
@@ -600,6 +612,8 @@ export default function StrategyTerminal() {
                         {validId === 'sniper-direct' && <article><small>LIVE MARKET PRICE</small><b>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.latestQuote?.toString() ?? '—'}</b></article>}
                         {validId === 'sniper-direct' && <article><small>LIVE LAST DIGIT</small><b>{snapshot.latestDigit ?? '—'}</b></article>}
                         {validId === 'sniper-direct' && <article><small>RECENT WINS / LOSSES</small><b>{snapshot.history.filter(item => item.pnl > 0).length} / {snapshot.history.filter(item => item.pnl < 0).length}</b></article>}
+                        {isDigitExecutionBot && <article><small>SESSION WINS</small><b>{snapshot.wins ?? 0}</b></article>}
+                        {isDigitExecutionBot && <article><small>SESSION LOSSES</small><b>{snapshot.losses ?? 0}</b></article>}
                         <article><small>{validId === 'sniper-direct' ? 'OPEN PAIRED CONTRACTS' : 'OPEN CONTRACT'}</small><b>{validId === 'sniper-direct' ? (snapshot.openContractIds?.join(' · ') || 'None') : (snapshot.openContractId || 'None')}</b></article>
                         {validId === 'sniper-direct' && <article><small>SIGNAL → BUY REQUEST</small><b>{snapshot.executionLatencyMs === null || snapshot.executionLatencyMs === undefined ? '—' : snapshot.executionLatencyMs + ' ms'}</b></article>}
                     </div>
