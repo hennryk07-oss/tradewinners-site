@@ -712,7 +712,7 @@ export default function StrategyTerminal() {
                                 <span><b>{item.status.toUpperCase()}</b> · {item.contractType} · {marketLabels[item.symbol] || item.symbol}</span>
                                 <strong className={item.pnl >= 0 ? 'is-positive' : 'is-negative'}>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</strong>
                             </div>
-                        )) : <p className="seven-bot-workspace__empty">No settled trades yet. The bot will display results here after a demo contract has settled.</p>}
+                        )) : <p className="seven-bot-workspace__empty">No settled trades yet. The bot will display broker-confirmed results after a Deriv contract has settled.</p>}
                     </div>
                 </section>}
 
