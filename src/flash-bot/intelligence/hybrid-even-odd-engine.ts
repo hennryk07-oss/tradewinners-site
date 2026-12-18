@@ -55,6 +55,7 @@ function quoteIsUsable(
     contractType: HybridParityContract,
     options: Options,
     now: number,
+    signalEpoch: number,
 ): boolean {
     if (!quote || quote.streamed !== true || !quote.id ||
         quote.contract_type !== contractType ||
@@ -66,6 +67,7 @@ function quoteIsUsable(
     return Number.isFinite(cost) && Math.abs(cost - options.stake) <= 0.000001 &&
         Number.isFinite(payout) && payout > cost &&
         Number.isFinite(spotTime) && spotTime <= now + 2 && now - spotTime <= MAX_TICK_AGE_SECONDS &&
+        Number.isFinite(signalEpoch) && Math.abs(spotTime - signalEpoch) <= 2 &&
         (validTo === null || (Number.isFinite(validTo) && validTo > now));
 }
 
@@ -158,8 +160,8 @@ export function evaluateHybridEvenOddEngine(
     if (age < -2 || age > MAX_TICK_AGE_SECONDS) {
         return { ...empty, reason: 'Hybrid AI is waiting for a fresh live Deriv tick.' };
     }
-    if (!quoteIsUsable(proposals.DIGITEVEN, 'DIGITEVEN', options, now) ||
-        !quoteIsUsable(proposals.DIGITODD, 'DIGITODD', options, now)) {
+    if (!quoteIsUsable(proposals.DIGITEVEN, 'DIGITEVEN', options, now, latest.epoch) ||
+        !quoteIsUsable(proposals.DIGITODD, 'DIGITODD', options, now, latest.epoch)) {
         return { ...empty, reason: 'Hybrid AI requires fresh, streamed, stake-matched EVEN and ODD quotes before comparing the two sides.' };
     }
     const previousWindow = samples.slice(-100, -50);

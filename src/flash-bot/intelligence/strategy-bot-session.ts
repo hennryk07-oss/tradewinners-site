@@ -58,6 +58,8 @@ export type StrategyBotSnapshot = {
     /** Signal-to-buy-request processing time; not an exchange execution guarantee. */
     executionLatencyMs?: number | null;
     completedTrades: number;
+    wins?: number;
+    losses?: number;
     consecutiveLosses: number;
     dailyNet: number;
     lastReason: string;
@@ -129,6 +131,22 @@ const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
 const PARITY_PROPOSAL_RESPONSE_TIMEOUT_MS = 2000;
 const FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS = 5000;
 const FLASH_OVER_UNDER_MINIMUM_TICKS = 1;
+
+/** Calculate an optional, bounded 1.5× stake progression after confirmed losses. */
+export function calculateMartingaleStake(
+    baseStake: number,
+    consecutiveLosses: number,
+    enabled: boolean,
+    maxConsecutiveLosses = 4,
+): number {
+    if (!Number.isFinite(baseStake) || baseStake <= 0) return 0;
+    if (!enabled) return baseStake;
+    const allowedLosses = Number.isInteger(maxConsecutiveLosses)
+        ? Math.max(1, Math.min(maxConsecutiveLosses, 4)) : 4;
+    const maximumStep = Math.max(0, allowedLosses - 1);
+    const step = Math.min(maximumStep, Math.max(0, Number.isInteger(consecutiveLosses) ? consecutiveLosses : 0));
+    return Math.round((baseStake * Math.pow(1.5, step) + Number.EPSILON) * 100) / 100;
+}
 
 function marketHasRequiredContracts(
     strategyId: NewStrategyId,
@@ -727,7 +745,11 @@ export class StrategyBotSession {
         const martingaleStep = this.config.martingale
             ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1))
             : 0;
-        const progressedStake = this.config.stake * Math.pow(1.5, martingaleStep);
+        // Apply the cent-rounded helper only to Hybrid. Preserve every other bot's
+        // pre-existing progression and stake precision unchanged.
+        const progressedStake = this.strategyId === 'parity' && !this.sniperParity
+            ? calculateMartingaleStake(this.config.stake, this.consecutiveLosses, this.config.martingale === true, this.config.maxConsecutiveLosses ?? 3)
+            : this.config.stake * Math.pow(1.5, martingaleStep);
         // For Flash Under 7, cap recovery progression to the remaining configured
         // daily-loss budget instead of stopping early when a full 1.5x step is too large.
         // If even the capped amount is below the minimum stake, the normal risk gate stops safely.
@@ -893,13 +915,33 @@ export class StrategyBotSession {
         }
         const latestSample = latestSamples[latestSamples.length - 1];
         const latestAgeSeconds = latestSample ? Date.now() / 1000 - latestSample.epoch : Infinity;
-        if (!latestSample || !Number.isInteger(latestSample.digit) || latestAgeSeconds > (this.sniperParity && this.strategyId === 'differs9' ? DIAMOND_QUOTE_FRESHNESS_SECONDS : 5)) {
+        if (!latestSample || !Number.isInteger(latestSample.digit) || latestAgeSeconds < -2 || latestAgeSeconds > (this.sniperParity && this.strategyId === 'differs9' ? DIAMOND_QUOTE_FRESHNESS_SECONDS : 5)) {
             this.lastReason = 'Latest market tick is missing or stale; discarding this quote pair and continuing the scan.';
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
             this.publish();
             return;
+        }
+        if (this.strategyId === 'parity' && !this.sniperParity) {
+            const originalSignal = pending.samples[pending.samples.length - 1];
+            const quoteTimes = (['DIGITEVEN', 'DIGITODD'] as const).map(type => Number(pending.quotes[type]?.spot_time));
+            const signalStillFresh = Boolean(originalSignal &&
+                latestSample.epoch >= originalSignal.epoch &&
+                latestSample.epoch - originalSignal.epoch <= 2 &&
+                Date.now() / 1000 - latestSample.epoch >= -2 &&
+                Date.now() / 1000 - latestSample.epoch <= 2);
+            const quotesMatchCurrentTick = quoteTimes.length === 2 && quoteTimes.every(spotTime =>
+                Number.isFinite(spotTime) && Math.abs(spotTime - latestSample.epoch) <= 2 &&
+                Math.abs(spotTime - (originalSignal?.epoch ?? Infinity)) <= 2);
+            if (!signalStillFresh || !quotesMatchCurrentTick) {
+                this.lastReason = 'Hybrid final execution check rejected quotes that no longer match the fresh live digit stream. No purchase was sent.';
+                this.forgetProposalSubscriptions(pending);
+                this.pending = null;
+                this.phase = this.active ? 'SCANNING' : 'STOPPED';
+                this.publish();
+                return;
+            }
         }
         let evaluation = evaluateStrategyEngine(
             this.strategyId,
@@ -1414,7 +1456,10 @@ export class StrategyBotSession {
             openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
             openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
             executionLatencyMs: this.lastExecutionLatencyMs,
-            completedTrades: this.completedTrades, consecutiveLosses: this.consecutiveLosses,
+            completedTrades: this.completedTrades,
+            wins: this.dailyResults.filter(pnl => pnl > 0).length,
+            losses: this.dailyResults.filter(pnl => pnl < 0).length,
+            consecutiveLosses: this.consecutiveLosses,
             dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], marketPrices,
             backgroundLayers,
             ...runBackgroundIntelligence(diagnosticSamples, {
