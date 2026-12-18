@@ -504,6 +504,10 @@ export default function StrategyTerminal() {
             </header>
 
             <div className="seven-bot-workspace__content">
+                {validId === 'rise-fall' && <section className="seven-bot-workspace__balance seven-quantum-live-balance" aria-label="Live Deriv account balance">
+                    <div><small>DERIV LIVE ACCOUNT BALANCE · {accountMode.toUpperCase()}</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} <em>{snapshot.currency}</em></strong></div>
+                    <div className="seven-bot-workspace__account-state"><i /> {snapshot.connected && account ? 'LIVE ACCOUNT STREAM · ' + account.account_id : 'CONNECT DERIV TO LOAD LIVE BALANCE'}</div>
+                </section>}
                 <section className="seven-bot-workspace__purple">
                     <div className="seven-bot-workspace__heading">
                         <div>
@@ -512,11 +516,6 @@ export default function StrategyTerminal() {
                             {validId === 'over2-under7' ? null : <p>{engine.subtitle} <span>·</span> {engine.contracts} <span>·</span> {engine.duration.toUpperCase()}</p>}
                         </div>
                         <span className="seven-bot-workspace__mode">{accountMode.toUpperCase()} MODE</span>
-                    </div>
-
-                    <div className="seven-bot-workspace__balance">
-                        <div><small>{accountMode.toUpperCase()} ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} <em>{snapshot.currency}</em></strong></div>
-                        <div className="seven-bot-workspace__account-state"><i /> {account?.account_id || `Deriv ${accountMode} account not connected`}</div>
                     </div>
 
                     <div className="seven-bot-workspace__connect">
@@ -689,38 +688,24 @@ export default function StrategyTerminal() {
                     <div className="seven-bot-workspace__chart-foot"><span><i /> LIVE DERIV FEED</span><span>{visibleCandles.length} candles · {visibleCandles.length ? new Date(visibleCandles[visibleCandles.length - 1].epoch * 1000).toLocaleTimeString() : 'Waiting for data'}</span></div>
                 </section>}
 
-                {validId !== 'over2-under7' && <section className="seven-bot-workspace__white">
-                    <div className="seven-bot-workspace__monitor-heading">
-                        <div><span>LIVE MONITORING</span><h2>Bot activity &amp; trade results</h2></div>
-                        <b className={'phase phase--' + snapshot.phase.toLowerCase().replace(/_/g, '-')}>{phaseLabel}</b>
+                {validId === 'rise-fall' && <section className="seven-quantum-monitor" aria-label="Live execution and settled results">
+                    <div className="seven-quantum-monitor__head">
+                        <div><small>LIVE EXECUTION MONITOR</small><b>{phaseLabel}</b></div>
+                        <span className={snapshot.connected ? 'is-online' : ''}>{snapshot.connected ? '● DERIV LIVE' : '○ OFFLINE'}</span>
                     </div>
-
-                    <div className="seven-bot-workspace__metrics">
-                        <article><small>COMPLETED TRADES</small><b>{snapshot.completedTrades}</b></article>
-                        <article><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></article>
-                        <article><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
-                        {validId === 'sniper-direct' && <article><small>LIVE MARKET PRICE</small><b>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.latestQuote?.toString() ?? '—'}</b></article>}
-                        {validId === 'sniper-direct' && <article><small>LIVE LAST DIGIT</small><b>{snapshot.latestDigit ?? '—'}</b></article>}
-                        {validId === 'sniper-direct' && <article><small>RECENT WINS / LOSSES</small><b>{snapshot.history.filter(item => item.pnl > 0).length} / {snapshot.history.filter(item => item.pnl < 0).length}</b></article>}
-                        {isDigitExecutionBot && <article><small>SESSION WINS</small><b>{snapshot.wins ?? 0}</b></article>}
-                        {isDigitExecutionBot && <article><small>SESSION LOSSES</small><b>{snapshot.losses ?? 0}</b></article>}
-                        <article><small>{validId === 'sniper-direct' ? 'OPEN PAIRED CONTRACTS' : 'OPEN CONTRACT'}</small><b>{validId === 'sniper-direct' ? (snapshot.openContractIds?.join(' · ') || 'None') : (snapshot.openContractId || 'None')}</b></article>
-                        {validId === 'sniper-direct' && <article><small>SIGNAL → BUY REQUEST</small><b>{snapshot.executionLatencyMs === null || snapshot.executionLatencyMs === undefined ? '—' : snapshot.executionLatencyMs + ' ms'}</b></article>}
+                    <p className="seven-quantum-monitor__reason">{snapshot.lastReason}</p>
+                    <div className="seven-quantum-monitor__metrics">
+                        <article><small>SETTLED TRADES</small><b>{snapshot.completedTrades}</b></article>
+                        <article><small>WINS / LOSSES</small><b>{snapshot.wins} / {snapshot.losses}</b></article>
+                        <article><small>SESSION NET</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
+                        <article><small>OPEN CONTRACT</small><b>{snapshot.openContractId || 'NONE'}</b></article>
                     </div>
-
-                    <div className="seven-bot-workspace__engine-status">
-                        <span className="seven-bot-workspace__pulse" />
-                        <div><b>{engine.name.toUpperCase()} · EXECUTION STATUS</b><p>{snapshot.lastReason}</p></div>
-                    </div>
-
-                    <div className="seven-bot-workspace__history">
-                        <div className="seven-bot-workspace__history-heading"><div><span>SETTLED CONTRACTS</span><h3>Recent trade results</h3></div><b>{snapshot.history.length} RESULTS</b></div>
-                        {snapshot.history.length ? snapshot.history.map(item => (
-                            <div className="seven-bot-workspace__history-row" key={item.contractId}>
-                                <span><b>{item.status.toUpperCase()}</b> · {item.contractType} · {marketLabels[item.symbol] || item.symbol}</span>
-                                <strong className={item.pnl >= 0 ? 'is-positive' : 'is-negative'}>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</strong>
-                            </div>
-                        )) : <p className="seven-bot-workspace__empty">No settled trades yet. The bot will display broker-confirmed results after a Deriv contract has settled.</p>}
+                    <div className="seven-quantum-monitor__history">
+                        {snapshot.history.slice(0,4).map(item => <div key={item.contractId}>
+                            <span>{item.status.toUpperCase()} · {item.contractType} · {item.symbol}</span>
+                            <b className={item.pnl >= 0 ? 'is-positive' : 'is-negative'}>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</b>
+                        </div>)}
+                        {!snapshot.history.length && <small>Broker-confirmed settlements will appear here. No simulated results are displayed.</small>}
                     </div>
                 </section>}
 

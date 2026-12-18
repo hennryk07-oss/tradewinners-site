@@ -107,7 +107,7 @@ const router = createBrowserRouter(
             <Route path='deriv' element={<AppRoot />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/sniper-direct' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
-            <Route path='quantum-ai' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
+            <Route path='quantum-ai' element={<StrategyTerminal />} />
             <Route path='diffx-bot' element={<Navigate to='/' replace />} />
             <Route path='apex-bot' element={<Navigate to='/' replace />} />
             <Route path='lite-bot' element={<Navigate to='/' replace />} />
