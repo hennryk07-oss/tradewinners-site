@@ -519,7 +519,7 @@ export class StrategyBotSession {
             // the paired quote timestamp still matches the latest accepted tick.
         }
         // Historical, discovery and contract-availability responses never authorize an entry.
-        if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal();
+        if (data.msg_type === 'tick' && scan !== null && this.active) this.tryRequestProposal(this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? String(data.tick?.symbol ?? '') : undefined);
 
         if (data.error && this.pending) {
             const requestId = Number(data.req_id);
@@ -701,8 +701,10 @@ export class StrategyBotSession {
         };
     }
 
-    private tryRequestProposal(): void {
+    private tryRequestProposal(liveSymbol?: string): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract || this.pairedContracts.size) return;
+        const digitTriggerBot = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite';
+        if (digitTriggerBot && !liveSymbol) return;
         if ((this.sniperParity || this.strategyId === 'apex') && Date.now() < this.nextEntryAllowedAt) {
             this.phase = 'SCANNING';
             this.lastReason = this.strategyId === 'apex' ? 'Apex recovery cooldown active for three seconds after the last loss.' : 'Diamond risk cooldown active after settlement. Waiting before a new independent live signal.';
@@ -718,7 +720,7 @@ export class StrategyBotSession {
         const minimumSamples = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 2 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') : this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 'PAIRED' : undefined;
         const markets = allMarkets
-            .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
+            .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && (!digitTriggerBot || item.symbol === liveSymbol) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
                 marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract, requiredManualContract))
             .sort((a, b) => b.sampleCount - a.sampleCount);
         const market = markets.length ? markets[this.marketCursor % markets.length] : undefined;
