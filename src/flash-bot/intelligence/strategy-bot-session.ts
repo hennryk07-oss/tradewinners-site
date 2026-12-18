@@ -1318,13 +1318,17 @@ export class StrategyBotSession {
         } else if (this.strategyId === 'apex' && pnl < 0) {
             const nextStake = Math.min((this.config?.stake ?? 0.35) * Math.pow(2, this.apexRecoveryLevel), (this.balance ?? 0) / 25);
             this.lastReason = `Apex loss confirmed. Recovery level ${this.apexRecoveryLevel}/3 is armed; next stake is capped at ${this.currency} ${nextStake.toFixed(2)} after the 3-second cooldown.`;
-        } else if (this.strategyId === 'apex') {
+        } else if (this.strategyId === 'apex' && pnl > 0) {
             this.lastReason = 'Apex win confirmed. Recovery progression reset to the configured base stake; waiting for a fresh live digit 5.';
+        } else if (this.strategyId === 'apex') {
+            this.lastReason = 'Apex flat settlement. Recovery progression reset to the configured base stake; waiting for a fresh live digit 5.';
         } else if (this.strategyId === 'lite' && pnl < 0) {
             const nextStake = Math.min(this.liteLastLostStake * 2 + (this.config?.stake ?? 0.35), (this.balance ?? 0) / 25);
             this.lastReason = `Lite loss confirmed. Bounded recovery stake is ${this.currency} ${nextStake.toFixed(2)} (lost stake × 2 + base, capped at balance / 25).`;
-        } else if (this.strategyId === 'lite') {
+        } else if (this.strategyId === 'lite' && pnl > 0) {
             this.lastReason = 'Lite win confirmed. Recovery reset to the base stake; waiting for a fresh live digit 8 or 9.';
+        } else if (this.strategyId === 'lite') {
+            this.lastReason = 'Lite flat settlement. Recovery reset to the base stake; waiting for a fresh live digit 8 or 9.';
         } else if (this.strategyId === 'diffx') {
             this.lastReason = pnl < 0 ? 'Diffx loss confirmed. Fixed stake retained; waiting for two new consecutive matching live digits.' : 'Diffx settlement confirmed. Fixed stake retained; waiting for a new repeated live digit.';
         } else if (this.strategyId === 'rise-fall' && pnl < 0) {
