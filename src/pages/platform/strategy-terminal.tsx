@@ -549,7 +549,7 @@ export default function StrategyTerminal() {
                             <select value={durationTicks} onChange={event => setDurationTicks(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
                                 {[1,2,3,4,5,6,7,8,9,10].map(value => <option key={value} value={String(value)}>{value} tick{value===1?'':'s'}</option>)}
                             </select>
-                        </label>
+                        </label>}
                         {(validId === 'sniper-direct' || validId === 'over2-under7' || validId === 'rise-fall') && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} placeholder="No daily target" />
                         </label>}
