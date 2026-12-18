@@ -180,6 +180,7 @@ export default function StrategyTerminal() {
                 } else {
                     const isolatedDigitBot = validId === 'diffx' || validId === 'apex' || validId === 'lite';
                     const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: isolatedDigitBot ? 'seven7-' + validId : undefined, sharedFeed: isolatedDigitBot ? null : sharedMarketFeed });
+                    if (validId === 'rise-fall') session.selectMarket(selectedMarket);
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
@@ -647,7 +648,7 @@ export default function StrategyTerminal() {
                     <div className="seven-bot-workspace__chart-heading">
                         <div><span>LIVE MARKET DATA</span><h2>Deriv candlestick chart</h2><small>Authenticated Deriv OHLC feed · {chartMarket}</small></div>
                         <div className="seven-bot-workspace__chart-controls">
-                            <label>MARKET<select value={chartMarket} onChange={event => { const symbol=event.target.value; setChartMarket(symbol); if(validId==='rise-fall') sessionRef.current?.selectMarket(symbol); }} disabled={!snapshot.connected || snapshot.active}>
+                            <label>MARKET<select value={chartMarket} onChange={event => { const symbol=event.target.value; setChartMarket(symbol); if(validId==='rise-fall'){setSelectedMarket(symbol);sessionRef.current?.selectMarket(symbol);} }} disabled={!snapshot.connected || snapshot.active}>
                                 {Object.entries(marketLabels).map(([symbol, label]) => <option key={symbol} value={symbol}>{label} · {symbol}</option>)}
                             </select></label>
                             <label>TIMEFRAME<select value={String(chartGranularity)} onChange={event => setChartGranularity(Number(event.target.value))} disabled={!snapshot.connected}>
