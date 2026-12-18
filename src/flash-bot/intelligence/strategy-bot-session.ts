@@ -35,6 +35,8 @@ export type StrategyBotConfig = {
     flashMode?: 'AUTO' | 'MANUAL' | 'PAIRED';
     flashDirection?: 'OVER' | 'UNDER';
     flashBarrier?: number;
+    durationTicks?: number;
+    directionMode?: 'AUTO' | 'CALL' | 'PUT';
 };
 
 export type StrategyBotSnapshot = {
@@ -48,7 +50,7 @@ export type StrategyBotSnapshot = {
     latestDigit?: number | null;
     latestParity?: 'EVEN' | 'ODD' | null;
     selectedContractType?: string | null;
-    /** Next CALL/PUT direction selected by Flash AI after the last confirmed settlement. */
+    /** Next CALL/PUT direction selected by Quantum AI after the last confirmed settlement. */
     nextContractDirection?: 'CALL' | 'PUT' | null;
     eligibleMarkets: number;
     marketScan?: { candidates: number; discovered: number; contractVerified: number; dataReady: number; unavailable: number };
@@ -342,6 +344,7 @@ export class StrategyBotSession {
         }
         if (this.activeContract || this.pairedContracts.size || this.pending) return this.reject('An order or open contract is already being processed.');
         if (!Number.isFinite(config.stake) || config.stake < 0.35) return this.reject('Fixed stake must be at least 0.35 in the account currency.');
+        if (this.strategyId === 'rise-fall' && (!Number.isInteger(config.durationTicks ?? 5) || (config.durationTicks ?? 5) < 1 || (config.durationTicks ?? 5) > 10)) return this.reject('Quantum AI duration must be between 1 and 10 ticks.');
         if (this.strategyId === 'over2' && config.flashMode === 'PAIRED' && (config.stake < 0.02 || Math.abs(config.stake - Math.round(config.stake * 100) / 100) > 0.000001)) return this.reject('Paired Flash requires a total stake of at least 0.02 with no more than two decimal places so both contract legs receive a valid amount.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if ((this.strategyId === 'apex' || this.strategyId === 'lite') && config.stake > this.balance / 25) return this.reject('The configured base stake exceeds the bot safety cap of 1/25 of the current account balance. Reduce the base stake before starting.');
@@ -710,6 +713,8 @@ export class StrategyBotSession {
             flashMode: config.flashMode,
             flashDirection: config.flashDirection,
             flashBarrier: config.flashBarrier,
+            durationTicks: config.durationTicks,
+            directionMode: config.directionMode,
         };
     }
 
@@ -782,13 +787,14 @@ export class StrategyBotSession {
             const candle = analyzeCandlestickIntelligence(samples);
             if (!candle.ready || candle.direction === 'NEUTRAL') {
                 this.phase = 'SCANNING';
-                this.lastReason = 'Flash AI is waiting for the next fresh five-tick candle with a clear direction.';
+                this.lastReason = 'Quantum AI is waiting for the next fresh five-tick candle with a clear direction.';
                 return;
             }
-            const direction = this.riseFallNextDirection ?? candle.direction;
-            if (candle.direction !== direction) {
+            const manualDirection = this.config.directionMode === 'CALL' || this.config.directionMode === 'PUT' ? this.config.directionMode : null;
+            const direction = this.riseFallNextDirection ?? manualDirection ?? candle.direction;
+            if ((!manualDirection || this.riseFallNextDirection) && candle.direction !== direction) {
                 this.phase = 'SCANNING';
-                this.lastReason = 'Flash AI has switched to ' + direction + ' after the last loss and is waiting for a fresh candle in that direction.';
+                this.lastReason = 'Quantum AI has switched to ' + direction + ' after the last loss and is waiting for a fresh candle in that direction.';
                 return;
             }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + direction;
@@ -909,11 +915,11 @@ export class StrategyBotSession {
                 const signalDirection = this.selectedContractType;
                 requests = requests.filter(request => request.contract_type === signalDirection);
                 if (!signalDirection || (this.riseFallNextDirection && signalDirection !== this.riseFallNextDirection)) {
-                    throw new Error('Flash AI direction lock: waiting for a fresh candle that confirms the required CALL/PUT direction.');
+                    throw new Error('Quantum AI direction lock: waiting for a fresh candle that confirms the required CALL/PUT direction.');
                 }
                 if (requests.length !== 1 || !market.availableContracts.includes(signalDirection) ||
-                    Number(requests[0].duration) !== 1 || requests[0].duration_unit !== 't') {
-                    throw new Error('Flash AI direction lock: the switched CALL/PUT contract must be Deriv-verified and exactly one tick. No order was submitted.');
+                    Number(requests[0].duration) !== (this.config.durationTicks ?? 5) || requests[0].duration_unit !== 't') {
+                    throw new Error('Quantum AI direction lock: the selected CALL/PUT contract must be Deriv-verified and match the configured tick duration. No order was submitted.');
                 }
             }
             if (this.strategyId === 'differs9' && this.sniperParity) {
@@ -961,9 +967,9 @@ export class StrategyBotSession {
             if (this.strategyId === 'rise-fall') {
                 const actual = requests.map(request => String(request.contract_type));
                 if (actual.length !== 1 || actual[0] !== this.selectedContractType ||
-                    Number(requests[0].duration) !== 1 || requests[0].duration_unit !== 't' ||
+                    Number(requests[0].duration) !== (this.config.durationTicks ?? 5) || requests[0].duration_unit !== 't' ||
                     'barrier' in requests[0] || 'barrier2' in requests[0]) {
-                    throw new Error('Rise/Fall safety lock: exactly one candle-confirmed, barrier-free one-tick CALL or PUT proposal is permitted.');
+                    throw new Error('Quantum AI safety lock: exactly one candle-confirmed, barrier-free CALL or PUT proposal matching the configured tick duration is permitted.');
                 }
             }
         } catch (error) {
@@ -976,7 +982,7 @@ export class StrategyBotSession {
         const requestIds = new Map<number, StrategyContractType>();
         const outboundRequests: Record<string, unknown>[] = [];
         requests.forEach((request, index) => {
-            const contractType = this.strategyId === 'over2' || this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index];
+            const contractType = String(request.contract_type) as StrategyContractType;
             const reqId = ++this.requestSequence;
             requestIds.set(reqId, contractType);
             outboundRequests.push({ ...request, req_id: reqId });
@@ -1165,7 +1171,7 @@ export class StrategyBotSession {
             (this.strategyId === 'parity' && (!['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) || (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract) || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
-                 candidate.durationTicks !== 1 || candidate.barriers !== undefined)))) {
+                 candidate.durationTicks !== (pending.config.durationTicks ?? 5) || candidate.barriers !== undefined)))) {
             this.lastReason = 'Strategy contract firewall blocked a mismatched contract. No purchase was sent.';
             this.active = false;
             this.scanner.stop(this.send);
@@ -1349,11 +1355,11 @@ export class StrategyBotSession {
         } else if (this.strategyId === 'diffx') {
             this.lastReason = pnl < 0 ? 'Diffx loss confirmed. Fixed stake retained; waiting for two new consecutive matching live digits.' : 'Diffx settlement confirmed. Fixed stake retained; waiting for a new repeated live digit.';
         } else if (this.strategyId === 'rise-fall' && pnl < 0) {
-            this.lastReason = `Loss confirmed. Flash AI switched to ${this.riseFallNextDirection}; waiting for a fresh candle signal to confirm that direction.`;
+            this.lastReason = `Loss confirmed. Quantum AI switched to ${this.riseFallNextDirection}; waiting for a fresh candle signal to confirm that direction.`;
         } else if (this.strategyId === 'rise-fall' && pnl > 0) {
-            this.lastReason = `Win confirmed. Flash AI will retain ${this.riseFallNextDirection}; fresh market analysis must still validate the next entry.`;
+            this.lastReason = `Win confirmed. Quantum AI will retain ${this.riseFallNextDirection}; fresh market analysis must still validate the next entry.`;
         } else if (this.strategyId === 'rise-fall') {
-            this.lastReason = `Flat settlement. Flash AI retains ${this.riseFallNextDirection}; waiting for a fresh confirmed candle signal.`;
+            this.lastReason = `Flat settlement. Quantum AI retains ${this.riseFallNextDirection}; waiting for a fresh confirmed candle signal.`;
         } else if (this.sniperParity && pnl < 0) {
             this.lastReason = 'Loss recorded. Revenge trading blocked for 30 seconds; fixed stake only, then a fresh market-regime and live-tick check.';
         } else if (this.sniperParity && pnl > 0) {

@@ -1,9 +1,10 @@
 import { STRATEGY_REGISTRY, StrategyAdapterRegistry } from './strategy-registry';
 
 describe('SEVEN 7 strategy adapter registry', () => {
-    it('lists all twelve independent strategies with bounded default risk', () => {
-        expect(Object.keys(STRATEGY_REGISTRY)).toHaveLength(12);
+    it('lists all fifteen registered strategies with bounded default risk', () => {
+        expect(Object.keys(STRATEGY_REGISTRY)).toHaveLength(15);
         expect(Object.keys(STRATEGY_REGISTRY)).toEqual(expect.arrayContaining(['differs9', 'over2-under7', 'over5-under5', 'over3-under8', 'even-under7', 'odd-over1']));
+        expect(STRATEGY_REGISTRY['rise-fall']).toMatchObject({ name: 'Quantum AI Volatility Bot', contractTypes: ['CALL', 'PUT'], defaultDurationTicks: 5, minimumStake: 0.35, status: 'available', maxOpenContracts: 1 });
         expect(STRATEGY_REGISTRY.parity).toMatchObject({
             name: 'Hybrid AI Even / Odd Sniper',
             contractTypes: ['DIGITEVEN', 'DIGITODD'],
