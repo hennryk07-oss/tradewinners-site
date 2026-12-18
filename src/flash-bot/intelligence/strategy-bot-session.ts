@@ -364,6 +364,7 @@ export class StrategyBotSession {
             this.botSessionNet = 0;
             this.botSessionResults = [];
             this.botSessionTrades = 0;
+            this.history = [];
             this.apexRecoveryLevel = 0;
             this.liteLastLostStake = 0;
             this.lastDigitBotSignalKey = null;
@@ -704,7 +705,7 @@ export class StrategyBotSession {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract || this.pairedContracts.size) return;
         if ((this.sniperParity || this.strategyId === 'apex') && Date.now() < this.nextEntryAllowedAt) {
             this.phase = 'SCANNING';
-            this.lastReason = 'Diamond risk cooldown active after settlement. Waiting before a new independent live signal.';
+            this.lastReason = this.strategyId === 'apex' ? 'Apex recovery cooldown active for three seconds after the last loss.' : 'Diamond risk cooldown active after settlement. Waiting before a new independent live signal.';
             return;
         }
         // Flash AI is tick-driven and already deduplicates each confirmed candle signal;
