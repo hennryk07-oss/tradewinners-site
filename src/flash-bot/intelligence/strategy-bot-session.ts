@@ -735,7 +735,6 @@ export class StrategyBotSession {
         const samples = this.scanner.getSamples(market.symbol);
         if (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') {
             const latest = samples[samples.length - 1];
-            const previous = samples[samples.length - 2];
             const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
             if (!latest || !Number.isInteger(latest.digit) || ageSeconds < -2 || ageSeconds > 2) {
                 this.phase = 'SCANNING'; this.lastReason = market.symbol + ': waiting for a fresh live final digit.'; return;
@@ -1519,7 +1518,7 @@ export class StrategyBotSession {
 
     private publish(): void {
         const snapshots = this.scanner.snapshot();
-        const minimum = this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const minimum = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 2 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
         const diagnosticMarket = this.strategyId === 'parity'
@@ -1591,7 +1590,7 @@ export class StrategyBotSession {
     getSnapshot(): StrategyBotSnapshot {
         const snapshots = this.scanner.snapshot();
         const flashImmediateUnder8 = this.strategyId === 'over2' && this.config?.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
-        const minimum = flashImmediateUnder8 ? 1 : this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const minimum = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 2 : flashImmediateUnder8 ? 1 : this.strategyId === 'over2' ? 120 : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const readyMarkets = snapshots.filter(item => item.connection === 'SUBSCRIBED' &&
             item.sampleCount >= minimum && marketHasRequiredContracts(this.strategyId, item.availableContracts, this.parityContract));
         const diagnosticMarket = this.strategyId === 'parity'
