@@ -107,9 +107,7 @@ const router = createBrowserRouter(
             <Route path='deriv' element={<AppRoot />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/sniper-direct' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
-            <Route path='diffx-bot' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
-            <Route path='apex-bot' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
-            <Route path='lite-bot' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
+            <Route path='quantum-ai' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
             <Route path='smart-trader' element={<BotDashboardFrame><SmartTraderRoute /></BotDashboardFrame>} />
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
@@ -152,7 +150,7 @@ function App() {
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
                 '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
                 '/sniper-digit-match', '/trading', '/raise-fall', '/funds',
-                '/diffx-bot', '/apex-bot', '/lite-bot',
+                '/quantum-ai',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
                 ? (smartTraderReturnTo && allowedBotRoutes.has(smartTraderReturnTo) ? smartTraderReturnTo : '/smart-trader')
