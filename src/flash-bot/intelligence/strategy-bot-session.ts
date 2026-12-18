@@ -242,6 +242,7 @@ export class StrategyBotSession {
     private liteLastLostStake = 0;
     private liteCooldownUntil = 0;
     private lastDigitBotSignalKey: string | null = null;
+    private readonly liveDigitStreaks = new Map<string, { digit: number; count: number; epoch: number }>();
 
     constructor(
         strategyId: NewStrategyId,
@@ -263,6 +264,7 @@ export class StrategyBotSession {
         this.restoreDailyResults();
         this.restoreRiseFallDirection();
         this.restoreCooldown();
+        this.restoreLiteCooldown();
         this.send = payload => {
             if (socket.readyState !== 1) return false;
             socket.send(JSON.stringify(payload));
@@ -334,6 +336,10 @@ export class StrategyBotSession {
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
         if ((this.strategyId === 'apex' || this.strategyId === 'lite') && config.stake > this.balance / 25) return this.reject('The configured base stake exceeds the bot safety cap of 1/25 of the current account balance. Reduce the base stake before starting.');
         if (this.strategyId === 'lite' && Date.now() < this.liteCooldownUntil) return this.reject('Lite completed its 10-trade session. Wait for the 60-second cooldown before starting a fresh session.');
+        if (this.strategyId === 'lite' && this.liteCooldownUntil > 0 && Date.now() >= this.liteCooldownUntil) {
+            this.liteCooldownUntil = 0;
+            try { if (typeof window !== 'undefined') window.sessionStorage.removeItem(this.liteCooldownStorageKey()); } catch { /* Ignore storage restrictions. */ }
+        }
         if (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) return this.reject('Daily loss limit must be a positive amount or left blank.');
         if (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) return this.reject('Target profit must be a positive amount.');
         if (config.maxConsecutiveLosses !== undefined && (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000)) {
@@ -493,6 +499,13 @@ export class StrategyBotSession {
             }
             // Anomaly flags are diagnostic only. They never predict a digit or add a scan barrier.
             this.lastLiveTickAt = Date.now();
+            if ((this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') && digit !== undefined) {
+                const symbol = String(tick.symbol || '');
+                const epoch = Number(tick.epoch);
+                const prior = this.liveDigitStreaks.get(symbol);
+                const count = prior && prior.digit === digit && epoch > prior.epoch ? prior.count + 1 : 1;
+                this.liveDigitStreaks.set(symbol, { digit, count, epoch });
+            }
             // Flash Python receives bounded shadow telemetry asynchronously. It cannot
             // gate, delay, authorize, or submit a Deriv proposal or purchase.
             const tickSymbol = String(data.tick?.symbol ?? '');
@@ -645,7 +658,7 @@ export class StrategyBotSession {
                 this.unqualifiedScanElapsedMs = 0;
             } else {
                 this.unqualifiedScanElapsedMs += EXECUTION_PULSE_MS;
-                if (this.riskNamespace !== 'hybrid-even-odd' && this.unqualifiedScanElapsedMs >= MAX_UNQUALIFIED_SCAN_MS) {
+                if (this.riskNamespace !== 'hybrid-even-odd' && this.strategyId !== 'diffx' && this.strategyId !== 'apex' && this.strategyId !== 'lite' && this.unqualifiedScanElapsedMs >= MAX_UNQUALIFIED_SCAN_MS) {
                     this.active = false;
                     this.scanner.stop(this.send);
                     this.stopExecutionClock();
@@ -727,7 +740,8 @@ export class StrategyBotSession {
             if (!latest || !Number.isInteger(latest.digit) || ageSeconds < -2 || ageSeconds > 2) {
                 this.phase = 'SCANNING'; this.lastReason = market.symbol + ': waiting for a fresh live final digit.'; return;
             }
-            const triggered = this.strategyId === 'diffx' ? Boolean(previous && previous.digit === latest.digit)
+            const liveStreak = this.liveDigitStreaks.get(market.symbol);
+            const triggered = this.strategyId === 'diffx' ? Boolean(liveStreak && liveStreak.digit === latest.digit && liveStreak.count >= 2 && liveStreak.epoch === latest.epoch)
                 : this.strategyId === 'apex' ? latest.digit === 5 : latest.digit === 8 || latest.digit === 9;
             if (!triggered) {
                 this.phase = 'SCANNING';
@@ -1056,7 +1070,8 @@ export class StrategyBotSession {
             const quote = pending.quotes[quoteType];
             const spot = Number(quote?.spot_time);
             const signalFresh = Boolean(original && latestSample && original.epoch === pending.signalEpoch && latestSample.epoch === original.epoch && latestSample.digit === pending.signalDigit && Date.now() / 1000 - original.epoch >= -2 && Date.now() / 1000 - original.epoch <= 2);
-            const expectedDigit = this.strategyId === 'apex' ? 5 : this.strategyId === 'lite' ? (pending.signalDigit === 8 || pending.signalDigit === 9) : Number.isInteger(pending.signalDigit);
+            const liveStreak = this.liveDigitStreaks.get(pending.symbol);
+            const expectedDigit = this.strategyId === 'apex' ? pending.signalDigit === 5 : this.strategyId === 'lite' ? (pending.signalDigit === 8 || pending.signalDigit === 9) : Number.isInteger(pending.signalDigit) && Boolean(liveStreak && liveStreak.digit === pending.signalDigit && liveStreak.count >= 2 && liveStreak.epoch === pending.signalEpoch);
             const barrier = this.strategyId === 'diffx' ? 3 : this.strategyId === 'apex' ? 3 : 8;
             if (!signalFresh || !expectedDigit || !quote?.id || quote.streamed !== true || !Number.isFinite(spot) || pending.signalEpoch === undefined || Math.abs(spot - pending.signalEpoch) > 2 || Math.abs(Date.now() / 1000 - spot) > 2 || Number(quote.barrier) !== barrier || Number(quote.duration) !== 1 || quote.duration_unit !== 't') {
                 this.lastReason = 'Digit bot final execution check rejected a stale or mismatched trigger/quote. No purchase was sent.';
@@ -1239,7 +1254,11 @@ export class StrategyBotSession {
             }
             if (this.strategyId === 'lite') {
                 this.liteLastLostStake = pnl < 0 ? (active.stake ?? this.config?.stake ?? 0.35) : 0;
-                if (this.botSessionTrades >= 10) { this.active = false; this.liteCooldownUntil = Date.now() + 60_000; this.lastReason = 'Lite completed its 10-trade session. Trading is paused for a 60-second cooldown; restart manually afterward.'; }
+                if (this.botSessionTrades >= 10) {
+                    this.active = false; this.liteCooldownUntil = Date.now() + 60_000;
+                    try { if (typeof window !== 'undefined') window.sessionStorage.setItem(this.liteCooldownStorageKey(), String(this.liteCooldownUntil)); } catch { /* Session cooldown remains active in memory. */ }
+                    this.lastReason = 'Lite completed its 10-trade session. Trading is paused for a 60-second cooldown; restart manually afterward.';
+                }
             }
         }
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
@@ -1265,7 +1284,13 @@ export class StrategyBotSession {
             this.persistRiseFallDirection();
         }
         this.activeContract = null;
-        if (this.riskNamespace !== 'hybrid-even-odd' && this.config?.maxConsecutiveLosses !== undefined && this.consecutiveLosses >= this.config.maxConsecutiveLosses) {
+        if (this.strategyId === 'apex' && this.botSessionStartBalance + this.botSessionNet <= this.botSessionStartBalance * 0.4) {
+            this.active = false;
+            this.lastReason = 'Apex 40% starting-balance floor reached. New purchases are blocked.';
+        } else if (this.strategyId === 'lite' && this.botSessionTrades >= 10) {
+            this.active = false;
+            this.lastReason = 'Lite completed its 10-trade session. Trading is paused for a 60-second cooldown; restart manually afterward.';
+        } else if (this.riskNamespace !== 'hybrid-even-odd' && this.config?.maxConsecutiveLosses !== undefined && this.consecutiveLosses >= this.config.maxConsecutiveLosses) {
             this.active = false;
             this.lastReason = 'Consecutive-loss limit reached. New purchases are blocked.';
         } else if (this.config?.maxDailyLoss !== undefined && this.dailyNet <= -Math.abs(this.config.maxDailyLoss)) {
@@ -1311,6 +1336,18 @@ export class StrategyBotSession {
     private storageKey(): string { return 'seven7-strategy-risk:' + this.accountId + ':' + this.riskNamespace; }
 
     private cooldownStorageKey(): string { return this.storageKey() + ':cooldown'; }
+
+    private liteCooldownStorageKey(): string { return this.storageKey() + ':lite-session-cooldown'; }
+
+    private restoreLiteCooldown(): void {
+        if (this.strategyId !== 'lite') return;
+        try {
+            if (typeof window === 'undefined') return;
+            const until = Number(window.sessionStorage.getItem(this.liteCooldownStorageKey()));
+            if (Number.isFinite(until) && until > Date.now()) this.liteCooldownUntil = until;
+            else window.sessionStorage.removeItem(this.liteCooldownStorageKey());
+        } catch { /* In-memory cooldown remains active for this tab. */ }
+    }
 
     private riseFallDirectionStorageKey(): string { return 'seven7-flash-ai-direction:' + this.accountId; }
 
