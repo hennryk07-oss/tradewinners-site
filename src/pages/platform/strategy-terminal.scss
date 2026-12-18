@@ -223,3 +223,129 @@
 .seven-quantum-direction .is-auto.is-selected{background:linear-gradient(90deg,#8a2be2,#4b0082);color:#fff;border-color:#c084fc}
 .seven-quantum-direction button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:420px){.seven-quantum-direction{grid-template-columns:1fr}}
+
+
+/* Quantum AI dashboard layout restored to the supplied two-column arrangement.
+   This is presentation-only: all authenticated Deriv session and execution logic stays unchanged. */
+.seven-quantum-workspace .seven-bot-workspace__content{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 360px;
+    grid-template-areas:
+        "heading heading"
+        "chart ai"
+        "chart balance"
+        "chart connect"
+        "chart settings"
+        "chart direction"
+        "chart actions"
+        "chart safety"
+        "monitor monitor"
+        "footer footer";
+    align-items:start;
+    column-gap:16px;
+    row-gap:14px;
+}
+.seven-quantum-workspace .seven-bot-workspace__purple{display:contents}
+.seven-quantum-workspace .seven-bot-workspace__heading{
+    grid-area:heading;
+    margin:0;
+    padding:18px 22px;
+    border:1px solid #6a2fd9;
+    border-radius:16px;
+    background:linear-gradient(145deg,#4b008255,#140832e8);
+}
+.seven-quantum-workspace .seven-bot-workspace__balance{grid-area:balance;margin:0;padding:14px;display:block;border:1px solid #6a2fd9;background:linear-gradient(145deg,#201044,#10082e);border-radius:13px}
+.seven-quantum-workspace .seven-bot-workspace__account-state{margin-top:9px;text-align:left;overflow-wrap:anywhere}
+.seven-quantum-workspace .seven-bot-workspace__connect{grid-area:connect;margin:0;display:grid;grid-template-columns:1fr;align-items:stretch;padding:14px;border:1px solid #6a2fd9;background:#10082e;border-radius:13px}
+.seven-quantum-workspace .seven-bot-workspace__connect>div:first-child{min-width:0}
+.seven-quantum-workspace .seven-bot-workspace__account-modes{width:100%}
+.seven-quantum-workspace .seven-bot-workspace__account-modes button{flex:1}
+.seven-quantum-workspace .seven-bot-workspace__connect button{width:100%;min-height:43px}
+.seven-quantum-workspace .seven-bot-workspace__settings{
+    grid-area:settings;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:10px;
+    margin:0;
+    padding:14px;
+    border:1px solid #6a2fd9;
+    border-radius:13px;
+    background:linear-gradient(145deg,#201044,#10082e);
+}
+.seven-quantum-workspace .seven-bot-workspace__settings label{font-size:8px}
+.seven-quantum-workspace .seven-bot-workspace__settings input,
+.seven-quantum-workspace .seven-bot-workspace__settings select{padding:11px 9px;font-size:12px}
+.seven-quantum-workspace .seven-quantum-direction{grid-area:direction;margin:0}
+.seven-quantum-workspace .seven-bot-workspace__actions{grid-area:actions;margin:0}
+.seven-quantum-workspace .seven-bot-workspace__safety{grid-area:safety;margin:0;padding:10px 12px;border:1px solid #6a2fd966;border-radius:10px;background:#10082e;text-align:left}
+.seven-quantum-workspace .seven-bot-workspace__chart-panel{grid-area:chart;margin:0;min-width:0;padding:18px}
+.seven-quantum-workspace .seven-bot-workspace__candles{height:420px}
+.seven-quantum-workspace .seven-quantum-ai-panel{
+    grid-area:ai;
+    grid-template-columns:1fr;
+    gap:12px;
+    margin:0;
+    padding:16px 14px;
+    text-align:center;
+}
+.seven-quantum-workspace .seven-quantum-ai-panel__core{width:180px;height:180px}
+.seven-quantum-workspace .seven-quantum-core{width:108px;height:108px}
+.seven-quantum-workspace .seven-quantum-core strong{font-size:27px}
+.seven-quantum-workspace .seven-quantum-ai-panel__details h2{margin:6px 0 10px;font-size:17px}
+.seven-quantum-workspace .seven-quantum-indicators{grid-template-columns:repeat(2,minmax(0,1fr));text-align:left}
+.seven-quantum-workspace .seven-bot-workspace__white{grid-area:monitor;margin:0}
+.seven-quantum-workspace .seven-bot-workspace__footer{grid-area:footer}
+.seven-quantum-signal{
+    padding:11px 9px;
+    border:2px solid #7c3aed;
+    border-radius:11px;
+    background:#10082e;
+    color:#b9a7ff;
+    font-size:13px;
+    font-weight:950;
+    letter-spacing:.1em;
+    text-align:center;
+}
+.seven-quantum-signal--call{border-color:#00ff9d;color:#00ff9d;box-shadow:0 0 15px #00ff9d44}
+.seven-quantum-signal--put{border-color:#ff2d55;color:#ff6b81;box-shadow:0 0 15px #ff2d5544}
+.seven-quantum-market-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.seven-quantum-market-stats article{min-width:0;padding:10px 9px;border:1px solid #6a2fd9;border-radius:10px;background:#10082e}
+.seven-quantum-market-stats small{display:block;color:#b9a7ff;font-size:7px;font-weight:900;letter-spacing:.1em}
+.seven-quantum-market-stats b{display:block;margin-top:6px;color:#fff;font-size:11px;overflow-wrap:anywhere}
+.seven-quantum-market-stats .is-call{color:#00ff9d}
+.seven-quantum-market-stats .is-put{color:#ff6b81}
+@media(max-width:900px){
+    .seven-quantum-workspace .seven-bot-workspace__content{
+        grid-template-columns:minmax(0,1fr) 320px;
+        column-gap:12px;
+    }
+    .seven-quantum-workspace .seven-bot-workspace__candles{height:350px}
+}
+@media(max-width:760px){
+    .seven-quantum-workspace .seven-bot-workspace__content{
+        grid-template-columns:minmax(0,1fr);
+        grid-template-areas:
+            "heading"
+            "chart"
+            "ai"
+            "balance"
+            "connect"
+            "settings"
+            "direction"
+            "actions"
+            "safety"
+            "monitor"
+            "footer";
+        row-gap:12px;
+    }
+    .seven-quantum-workspace .seven-bot-workspace__heading{padding:16px}
+    .seven-quantum-workspace .seven-bot-workspace__candles{height:300px}
+    .seven-quantum-workspace .seven-quantum-ai-panel{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+    .seven-quantum-workspace .seven-bot-workspace__content{width:calc(100% - 20px)}
+    .seven-quantum-workspace .seven-bot-workspace__settings{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
+    .seven-quantum-workspace .seven-bot-workspace__candles{height:260px}
+    .seven-quantum-workspace .seven-quantum-market-stats{gap:6px}
+    .seven-quantum-workspace .seven-quantum-market-stats article{padding:8px 6px}
+    .seven-quantum-workspace .seven-quantum-market-stats b{font-size:9px}
+}
