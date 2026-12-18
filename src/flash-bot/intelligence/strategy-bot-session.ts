@@ -337,7 +337,8 @@ export class StrategyBotSession {
         this.consecutiveLosses = this.persistedLossStreak ?? this.trailingLosses();
         this.risk.restoreConsecutiveLosses(this.consecutiveLosses);
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
-        if (config.maxDailyProfit !== undefined && this.dailyNet >= config.maxDailyProfit) {
+        const priorProfitForTarget = this.riskNamespace === 'hybrid-even-odd' ? 0 : this.dailyNet;
+        if (config.maxDailyProfit !== undefined && priorProfitForTarget >= config.maxDailyProfit) {
             // Keep the configured session target as a hard trading stop. Flash AI's
             // dashboard no longer displays the obsolete persisted-profit warning.
             if (this.strategyId === 'over2' && this.riskNamespace !== 'sniper-direct') return this.reject('');
