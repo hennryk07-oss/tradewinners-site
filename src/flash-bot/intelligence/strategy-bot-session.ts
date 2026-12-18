@@ -991,7 +991,7 @@ export class StrategyBotSession {
         const latestSamples = this.scanner.getSamples(pending.symbol);
         // Other strategy families retain the generic regime re-check. Parity
         // relies on its own holdout evidence and fresh streamed proposals.
-        if (this.strategyId !== 'parity' && this.strategyId !== 'differs9' && this.strategyId !== 'flash-combo' && this.strategyId !== 'over2') {
+        if (this.strategyId !== 'parity' && this.strategyId !== 'differs9' && this.strategyId !== 'flash-combo' && this.strategyId !== 'over2' && this.strategyId !== 'diffx' && this.strategyId !== 'apex' && this.strategyId !== 'lite') {
             const regimeGate = evaluateMarketRegimeEntryGate(toRegimeTicks(latestSamples));
             if (!regimeGate.allowed) {
                 this.lastReason = 'Market Regime Intelligence changed before purchase; no contract was bought. ' + regimeGate.reason;
@@ -1011,19 +1011,6 @@ export class StrategyBotSession {
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
             this.publish();
             return;
-        }
-        if ((this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') && candidate) {
-            const original = pending.samples[pending.samples.length - 1];
-            const quoteType: StrategyContractType = this.strategyId === 'diffx' ? 'DIGITDIFF' : this.strategyId === 'apex' ? 'DIGITOVER' : 'DIGITUNDER';
-            const quote = pending.quotes[quoteType];
-            const spot = Number(quote?.spot_time);
-            const signalFresh = Boolean(original && latestSample && original.epoch === pending.signalEpoch && latestSample.epoch === original.epoch && latestSample.digit === pending.signalDigit && Date.now() / 1000 - original.epoch >= -2 && Date.now() / 1000 - original.epoch <= 2);
-            const expectedDigit = this.strategyId === 'apex' ? 5 : this.strategyId === 'lite' ? (pending.signalDigit === 8 || pending.signalDigit === 9) : Number.isInteger(pending.signalDigit);
-            const barrier = this.strategyId === 'diffx' ? 3 : this.strategyId === 'apex' ? 3 : 8;
-            if (!signalFresh || !expectedDigit || !quote?.id || quote.streamed !== true || !Number.isFinite(spot) || pending.signalEpoch === undefined || Math.abs(spot - pending.signalEpoch) > 2 || Math.abs(Date.now() / 1000 - spot) > 2 || Number(quote.barrier) !== barrier || Number(quote.duration) !== 1 || quote.duration_unit !== 't') {
-                this.lastReason = 'Digit bot final execution check rejected a stale or mismatched trigger/quote. No purchase was sent.';
-                this.forgetProposalSubscriptions(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
-            }
         }
         if (this.strategyId === 'parity' && !this.sniperParity) {
             const originalSignal = pending.samples[pending.samples.length - 1];
@@ -1063,6 +1050,19 @@ export class StrategyBotSession {
                     : 'Diamond is standing aside because the DIGITDIFF barrier 9 quote did not pass validation.' };
         }
         const candidate = evaluation.candidate;
+        if ((this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') && candidate) {
+            const original = pending.samples[pending.samples.length - 1];
+            const quoteType: StrategyContractType = this.strategyId === 'diffx' ? 'DIGITDIFF' : this.strategyId === 'apex' ? 'DIGITOVER' : 'DIGITUNDER';
+            const quote = pending.quotes[quoteType];
+            const spot = Number(quote?.spot_time);
+            const signalFresh = Boolean(original && latestSample && original.epoch === pending.signalEpoch && latestSample.epoch === original.epoch && latestSample.digit === pending.signalDigit && Date.now() / 1000 - original.epoch >= -2 && Date.now() / 1000 - original.epoch <= 2);
+            const expectedDigit = this.strategyId === 'apex' ? 5 : this.strategyId === 'lite' ? (pending.signalDigit === 8 || pending.signalDigit === 9) : Number.isInteger(pending.signalDigit);
+            const barrier = this.strategyId === 'diffx' ? 3 : this.strategyId === 'apex' ? 3 : 8;
+            if (!signalFresh || !expectedDigit || !quote?.id || quote.streamed !== true || !Number.isFinite(spot) || pending.signalEpoch === undefined || Math.abs(spot - pending.signalEpoch) > 2 || Math.abs(Date.now() / 1000 - spot) > 2 || Number(quote.barrier) !== barrier || Number(quote.duration) !== 1 || quote.duration_unit !== 't') {
+                this.lastReason = 'Digit bot final execution check rejected a stale or mismatched trigger/quote. No purchase was sent.';
+                this.forgetProposalSubscriptions(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
+            }
+        }
         if (this.strategyId === 'over2' && candidate) {
             const flashQuote = pending.quotes[candidate.contractType];
             const quoteSpotTime = Number(flashQuote?.spot_time);
