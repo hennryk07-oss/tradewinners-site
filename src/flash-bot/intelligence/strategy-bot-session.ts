@@ -791,12 +791,10 @@ export class StrategyBotSession {
                 return;
             }
             const manualDirection = this.config.directionMode === 'CALL' || this.config.directionMode === 'PUT' ? this.config.directionMode : null;
-            const direction = this.riseFallNextDirection ?? manualDirection ?? candle.direction;
-            if ((!manualDirection || this.riseFallNextDirection) && candle.direction !== direction) {
-                this.phase = 'SCANNING';
-                this.lastReason = 'Quantum AI has switched to ' + direction + ' after the last loss and is waiting for a fresh candle in that direction.';
-                return;
-            }
+            // AUTO always follows the latest fresh five-tick candle. Do not pin
+            // the next entry to the opposite side after a loss: that stale
+            // recovery lock can leave a healthy live scanner waiting indefinitely.
+            const direction = manualDirection ?? candle.direction;
             const signalKey = market.symbol + ':' + latest.epoch + ':' + direction;
             if (signalKey === this.lastRiseFallSignalKey) return;
             this.lastRiseFallSignalKey = signalKey;
@@ -1309,11 +1307,10 @@ export class StrategyBotSession {
         this.history = [{
             contractId: active.id, contractType: active.contractType, pnl, status, symbol: active.symbol,
         }, ...this.history].slice(0, 50);
-        if (this.strategyId === 'rise-fall' && (active.contractType === 'CALL' || active.contractType === 'PUT')) {
-            this.riseFallNextDirection = pnl < 0
-                ? (active.contractType === 'CALL' ? 'PUT' : 'CALL')
-                : active.contractType;
-            this.persistRiseFallDirection();
+        if (this.strategyId === 'rise-fall') {
+            // Let the next fresh live candle choose the next AUTO direction.
+            this.riseFallNextDirection = null;
+            try { if (typeof window !== 'undefined') window.localStorage.removeItem(this.riseFallDirectionStorageKey()); } catch { /* Fresh analysis remains available in memory. */ }
         }
         this.activeContract = null;
         if (this.strategyId === 'apex' && this.botSessionStartBalance + this.botSessionNet <= this.botSessionStartBalance * 0.4) {
@@ -1401,11 +1398,9 @@ export class StrategyBotSession {
 
     private restoreRiseFallDirection(): void {
         if (this.strategyId !== 'rise-fall') return;
-        try {
-            if (typeof window === 'undefined') return;
-            const saved = window.localStorage.getItem(this.riseFallDirectionStorageKey());
-            this.riseFallNextDirection = saved === 'CALL' || saved === 'PUT' ? saved : null;
-        } catch { /* Direction can be recalculated from fresh market analysis. */ }
+        // Discard stale pre-AUTO recovery direction saved by older dashboard builds.
+        this.riseFallNextDirection = null;
+        try { if (typeof window !== 'undefined') window.localStorage.removeItem(this.riseFallDirectionStorageKey()); } catch { /* Fresh market analysis remains available. */ }
     }
 
     private persistRiseFallDirection(): void {
