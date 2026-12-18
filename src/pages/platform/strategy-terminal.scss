@@ -215,3 +215,11 @@
 @media(max-width:760px){.seven-quantum-ai-panel{grid-template-columns:1fr;text-align:center}.seven-quantum-ai-panel__core{width:180px;height:180px}.seven-quantum-indicators{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.seven-quantum-workspace .seven-bot-workspace__content{width:calc(100% - 20px)}.seven-quantum-ai-panel{padding:18px 13px}.seven-quantum-ai-panel__details h2{font-size:17px}.seven-quantum-indicators article{padding:9px}.seven-quantum-indicators b{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.seven-quantum-rings span,.seven-quantum-workspace .seven-bot-workspace__heading h1{animation:none!important}}
+
+.seven-quantum-direction{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:17px}
+.seven-quantum-direction button{min-height:43px;border:1px solid #7c3aed;border-radius:10px;background:#10082e;color:#d9ccff;font-size:10px;font-weight:950;letter-spacing:.1em;cursor:pointer}
+.seven-quantum-direction .is-call.is-selected{background:#00a86b;color:#fff;border-color:#00ff9d;box-shadow:0 0 15px #00ff9d55}
+.seven-quantum-direction .is-put.is-selected{background:#c51f46;color:#fff;border-color:#ff2d55;box-shadow:0 0 15px #ff2d5555}
+.seven-quantum-direction .is-auto.is-selected{background:linear-gradient(90deg,#8a2be2,#4b0082);color:#fff;border-color:#c084fc}
+.seven-quantum-direction button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:420px){.seven-quantum-direction{grid-template-columns:1fr}}
