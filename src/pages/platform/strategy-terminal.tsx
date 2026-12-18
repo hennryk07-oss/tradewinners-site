@@ -422,13 +422,13 @@ export default function StrategyTerminal() {
                     </div>
 
                     <div className="seven-bot-workspace__connect">
-                        <div><small>SECURE DERIV CONNECTION</small><b>{snapshot.connected && account ? `SUCCESSFULLY CONNECTED TO DERIV · ${accountMode.toUpperCase()}` : account ? `${accountMode.toUpperCase()} account authorized · reconnecting` : `Connect your Deriv ${accountMode} account`}</b></div>
+                        <div><small>SECURE DERIV CONNECTION</small><b>{validId === 'over2-under7' && snapshot.connected && account ? `SUCCESSFULLY CONNECTED TO DERIV · ${accountMode.toUpperCase()}` : account ? `${accountMode.toUpperCase()} account authorized · reconnecting` : `Connect your Deriv ${accountMode} account`}</b></div>
                         <div className="seven-bot-workspace__account-modes" role="group" aria-label="Deriv account type">
                             <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => changeAccountMode('demo')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button>
                             <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => changeAccountMode('real')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button>
                         </div>
-                        <button onClick={authorizeAccount} disabled={connecting || Boolean(account && snapshot.connected)}>
-                            {connecting ? 'CONNECTING…' : snapshot.connected && account ? 'SUCCESSFULLY CONNECTED ✓' : account ? `RECONNECT ${accountMode.toUpperCase()}` : `CONNECT ${accountMode.toUpperCase()} ACCOUNT`}
+                        <button onClick={authorizeAccount} disabled={connecting || Boolean(validId === 'over2-under7' && account && snapshot.connected)}>
+                            {connecting ? 'CONNECTING…' : validId === 'over2-under7' && snapshot.connected && account ? 'SUCCESSFULLY CONNECTED ✓' : account ? `RECONNECT ${accountMode.toUpperCase()}` : `CONNECT ${accountMode.toUpperCase()} ACCOUNT`}
                         </button>
                     </div>
 
