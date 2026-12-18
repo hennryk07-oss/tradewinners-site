@@ -133,6 +133,13 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(custom.every(item => item.duration === 3 && item.duration_unit === 't')).toBe(true);
     });
 
+    it('allows a user-selected Quantum AI CALL or PUT mode while keeping candle warm-up and quote checks', () => {
+        const samples = Array.from({ length: 10 }, (_, index) => ({ quote: 100 + index, epoch: now - 9 + index, digit: index % 10 }));
+        const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, durationTicks: 5, directionMode: 'PUT' as const, allowedContracts: ['PUT'] as const };
+        const result = evaluateStrategyEngine('rise-fall', samples, { PUT: quote('PUT', { duration: 5, duration_unit: 't' }) }, config);
+        expect(result.candidate?.contractType).toBe('PUT');
+    });
+
     it('rejects Quantum AI proposals whose echoed duration differs from the selected ticks', () => {
         const config = { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now, durationTicks: 5 };
         expect(validateStrategyQuote('rise-fall', 'CALL', quote('CALL', { duration: 5, duration_unit: 't' }), config).valid).toBe(true);
