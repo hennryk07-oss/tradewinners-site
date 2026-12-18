@@ -12,6 +12,7 @@ function createSocket() {
 describe('Hybrid 1.5× Martingale stake progression', () => {
     it('stays at base stake when manually disabled', () => {
         expect(calculateMartingaleStake(2, 2, false, 3)).toBe(2);
+        expect(calculateMartingaleStake(0.355, 2, false, 3)).toBe(0.355);
     });
 
     it('increases only after confirmed losses and rounds stakes to cents', () => {
