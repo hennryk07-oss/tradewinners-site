@@ -137,12 +137,12 @@ export function calculateMartingaleStake(
     baseStake: number,
     consecutiveLosses: number,
     enabled: boolean,
-    maxConsecutiveLosses = 3,
+    maxConsecutiveLosses = 4,
 ): number {
     if (!Number.isFinite(baseStake) || baseStake <= 0) return 0;
-    if (!enabled) return Math.round((baseStake + Number.EPSILON) * 100) / 100;
+    if (!enabled) return baseStake;
     const allowedLosses = Number.isInteger(maxConsecutiveLosses)
-        ? Math.max(1, Math.min(maxConsecutiveLosses, 4)) : 3;
+        ? Math.max(1, Math.min(maxConsecutiveLosses, 4)) : 4;
     const maximumStep = Math.max(0, allowedLosses - 1);
     const step = Math.min(maximumStep, Math.max(0, Number.isInteger(consecutiveLosses) ? consecutiveLosses : 0));
     return Math.round((baseStake * Math.pow(1.5, step) + Number.EPSILON) * 100) / 100;
@@ -746,7 +746,7 @@ export class StrategyBotSession {
             this.config.stake,
             this.consecutiveLosses,
             this.config.martingale === true,
-            this.config.maxConsecutiveLosses ?? 3,
+            this.config.maxConsecutiveLosses ?? 4,
         );
         // For Flash Under 7, cap recovery progression to the remaining configured
         // daily-loss budget instead of stopping early when a full 1.5x step is too large.
