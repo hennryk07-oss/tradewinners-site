@@ -456,7 +456,7 @@ export default function StrategyTerminal() {
                                 <input type="checkbox" checked={martingaleEnabled} onChange={event => setMartingaleEnabled(event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} />
                                 <b>{martingaleEnabled ? 'ON' : 'OFF'}</b>
                             </span>
-                            <small>After a confirmed loss, increase the next stake by 1.5×. Resets after a win; capped by your loss limits.</small>
+                            <small>After a confirmed loss, increase the next stake by 1.5×. Resets after a win or flat result; capped by your loss limits.</small>
                         </label>}
                     </div>
 
