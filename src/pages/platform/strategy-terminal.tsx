@@ -209,7 +209,7 @@ export default function StrategyTerminal() {
                 sessionRef.current?.setConnected(false);
                 digitComboSessionRef.current?.setConnected(false);
                 setConnecting(false);
-                if ((validId === 'sniper-direct' || validId === 'over2-under7') && reconnectAttemptRef.current < 12) {
+                if ((validId === 'sniper-direct' || validId === 'over2-under7' || validId === 'diffx' || validId === 'apex' || validId === 'lite') && reconnectAttemptRef.current < 12) {
                     reconnectAttemptRef.current += 1;
                     const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 30000);
                     if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
