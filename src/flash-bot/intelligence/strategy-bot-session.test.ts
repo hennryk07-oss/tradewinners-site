@@ -82,6 +82,7 @@ describe('Hybrid run-scoped Martingale and live-feed risk handling', () => {
         expect(snapshot.phase).toBe('SCANNING');
         expect(snapshot.connected).toBe(true);
         expect(snapshot.lastReason).toMatch(/keeping the live market feed connected/i);
+        expect((session as any).sessionMartingaleLosses).toBe(1);
         expect((session as any).risk.canOpen(0.35, 100).allowed).toBe(false);
         session.stop();
     });
