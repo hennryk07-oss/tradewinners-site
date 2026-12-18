@@ -122,3 +122,36 @@
 @media(max-width:700px){.seven-hybrid-feed{grid-template-columns:112px minmax(0,1fr);gap:15px;padding:19px 15px}.seven-hybrid-feed__orbit{width:108px;height:108px}.seven-hybrid-feed__orbit-core{width:68px;height:68px}.seven-hybrid-feed__orbit-core strong{font-size:29px}}
 @media(max-width:420px){.seven-hybrid-feed{grid-template-columns:1fr;text-align:center}.seven-hybrid-feed__orbit{margin:0 auto}}
 @media(prefers-reduced-motion:reduce){.seven-hybrid-feed__ring{animation:none!important}}
+
+
+/* Hybrid dashboard controls and broker-confirmed settlement summary. */
+.seven-hybrid-martingale-toggle{display:flex!important;flex-direction:column;gap:7px;min-height:76px;padding:11px 12px;border:1px solid #ffffff30;border-radius:11px;background:#ffffff0d}
+.seven-hybrid-martingale-toggle>span:first-child{color:#d8cff4;font-size:8px;font-weight:950;letter-spacing:.1em}
+.seven-hybrid-martingale-toggle__control{display:flex;align-items:center;gap:9px}
+.seven-hybrid-martingale-toggle__control input{width:17px;height:17px;margin:0;accent-color:#36d6a3}
+.seven-hybrid-martingale-toggle__control b{color:#fff;font-size:11px;letter-spacing:.12em}
+.seven-hybrid-martingale-toggle>small{color:#bdb2da;font-size:8px;line-height:1.45;font-weight:600;letter-spacing:0}
+.seven-hybrid-dashboard{margin-top:15px;padding:clamp(16px,3vw,25px);border:1px solid #e5e8f0;border-radius:19px;background:#fff;box-shadow:0 10px 32px #1b25400d}
+.seven-hybrid-dashboard__metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.seven-hybrid-dashboard__metrics article{min-width:0;padding:12px;border:1px solid #e9ebf2;border-radius:11px;background:#fafbfe}
+.seven-hybrid-dashboard__metrics small{display:block;color:#8990a3;font-size:7px;font-weight:950;letter-spacing:.09em;line-height:1.45}
+.seven-hybrid-dashboard__metrics b{display:block;margin-top:8px;color:#292541;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.seven-hybrid-dashboard__metrics b.is-win,.seven-hybrid-dashboard__history .is-win{color:#07845c}
+.seven-hybrid-dashboard__metrics b.is-loss,.seven-hybrid-dashboard__history .is-loss{color:#cf3e58}
+.seven-hybrid-dashboard__status{margin-top:13px;padding:13px 15px;border-left:3px solid #7b69d5;border-radius:0 10px 10px 0;background:#f7f6fc}
+.seven-hybrid-dashboard__status>span{color:#51418e;font-size:8px;font-weight:950;letter-spacing:.1em}
+.seven-hybrid-dashboard__status p{margin:6px 0 0;color:#646174;font-size:10px;line-height:1.55}
+.seven-hybrid-dashboard__history{margin-top:15px}
+.seven-hybrid-dashboard__history>b{display:block;margin-bottom:7px;color:#6f61b2;font-size:8px;font-weight:950;letter-spacing:.13em}
+.seven-hybrid-dashboard__history>div{display:flex;justify-content:space-between;gap:12px;padding:9px 2px;border-bottom:1px solid #eef0f4;color:#727184;font-size:9px}
+.seven-hybrid-dashboard__history strong{font-size:10px}
+.seven-hybrid-target{display:grid;gap:5px;margin-bottom:13px;padding:14px 16px;border:1px solid #a8e7d1;border-radius:12px;background:#effcf6;color:#087c58}
+.seven-hybrid-target strong{font-size:11px;font-weight:950;letter-spacing:.08em}
+.seven-hybrid-target span{font-size:10px;line-height:1.5}
+.seven-hybrid-outcome{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:13px;padding:15px 18px;border:1px solid #dfe5ed;border-radius:13px;background:#fff;font-size:12px;font-weight:900}
+.seven-hybrid-outcome.win{border-color:#a8e7d1;background:#effcf6;color:#087c58}
+.seven-hybrid-outcome.loss{border-color:#f0bac4;background:#fff2f4;color:#c83350}
+.seven-hybrid-outcome.flat{color:#5e6473}
+.seven-hybrid-outcome span{font-variant-numeric:tabular-nums}
+@media(max-width:900px){.seven-hybrid-dashboard__metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){.seven-hybrid-dashboard{padding:15px 12px}.seven-hybrid-dashboard__metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.seven-hybrid-dashboard__history>div{font-size:8px}.seven-hybrid-outcome{font-size:10px}}
