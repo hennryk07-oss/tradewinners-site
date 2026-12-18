@@ -34,7 +34,7 @@ const engines: Record<TerminalStrategyId, { number: string; name: string; subtit
 const initialSnapshot: StrategyBotSnapshot = {
     active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
     phase: 'OFFLINE', sampleCount: 0, eligibleMarkets: 0, selectedMarket: null, openContractId: null,
-    completedTrades: 0, consecutiveLosses: 0, dailyNet: 0, lastReason: 'Connect a Deriv account to begin.', history: [],
+    completedTrades: 0, wins: 0, losses: 0, consecutiveLosses: 0, dailyNet: 0, lastReason: 'Connect a Deriv account to begin.', history: [],
 };
 
 export default function StrategyTerminal() {
@@ -62,6 +62,7 @@ export default function StrategyTerminal() {
     const [status, setStatus] = useState('OFFLINE');
     const [connecting, setConnecting] = useState(false);
     const [stake, setStake] = useState('0.35');
+    const [martingaleEnabled, setMartingaleEnabled] = useState(false);
     const [maxDailyLoss, setMaxDailyLoss] = useState('5.00');
     const [maxLosses, setMaxLosses] = useState('3');
     const [maxDailyProfit, setMaxDailyProfit] = useState('');
@@ -336,6 +337,7 @@ export default function StrategyTerminal() {
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
             maxConsecutiveLosses: Number(maxLosses),
+            ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : {}),
             ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
@@ -376,6 +378,11 @@ export default function StrategyTerminal() {
     const chartHigh = visibleCandles.length ? Math.max(...visibleCandles.map(item => item.high)) : 1;
     const chartRange = Math.max(chartHigh - chartLow, Math.abs(chartHigh) * 0.000001, 0.000001);
     const chartY = (price: number) => 220 - ((price - chartLow) / chartRange) * 190;
+    const hybridWins = snapshot.wins ?? snapshot.history.filter(item => item.pnl > 0).length;
+    const hybridLosses = snapshot.losses ?? snapshot.history.filter(item => item.pnl < 0).length;
+    const hybridTarget = Number(maxDailyProfit);
+    const hasHybridTarget = maxDailyProfit.trim().length > 0 && Number.isFinite(hybridTarget) && hybridTarget > 0;
+    const hybridTargetReached = hasHybridTarget && snapshot.dailyNet >= hybridTarget;
 
     if (!engine || !validId) {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
@@ -415,13 +422,13 @@ export default function StrategyTerminal() {
                     </div>
 
                     <div className="seven-bot-workspace__connect">
-                        <div><small>SECURE DERIV CONNECTION</small><b>{account ? `${accountMode.toUpperCase()} account authorized` : `Connect your Deriv ${accountMode} account`}</b></div>
+                        <div><small>SECURE DERIV CONNECTION</small><b>{snapshot.connected && account ? `SUCCESSFULLY CONNECTED TO DERIV · ${accountMode.toUpperCase()}` : account ? `${accountMode.toUpperCase()} account authorized · reconnecting` : `Connect your Deriv ${accountMode} account`}</b></div>
                         <div className="seven-bot-workspace__account-modes" role="group" aria-label="Deriv account type">
                             <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => changeAccountMode('demo')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO</button>
                             <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => changeAccountMode('real')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL</button>
                         </div>
-                        <button onClick={authorizeAccount} disabled={connecting}>
-                            {connecting ? 'CONNECTING…' : account ? `RECONNECT ${accountMode.toUpperCase()}` : `CONNECT ${accountMode.toUpperCase()} ACCOUNT`}
+                        <button onClick={authorizeAccount} disabled={connecting || Boolean(account && snapshot.connected)}>
+                            {connecting ? 'CONNECTING…' : snapshot.connected && account ? 'SUCCESSFULLY CONNECTED ✓' : account ? `RECONNECT ${accountMode.toUpperCase()}` : `CONNECT ${accountMode.toUpperCase()} ACCOUNT`}
                         </button>
                     </div>
 
@@ -442,6 +449,14 @@ export default function StrategyTerminal() {
                         </label>
                         {(validId === 'sniper-direct' || validId === 'over2-under7') && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} placeholder="No daily target" />
+                        </label>}
+                        {validId === 'over2-under7' && <label className="seven-hybrid-martingale-toggle">
+                            <span>1.5× MARTINGALE</span>
+                            <span className="seven-hybrid-martingale-toggle__control">
+                                <input type="checkbox" checked={martingaleEnabled} onChange={event => setMartingaleEnabled(event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} />
+                                <b>{martingaleEnabled ? 'ON' : 'OFF'}</b>
+                            </span>
+                            <small>After a confirmed loss, increase the next stake by 1.5×. Resets after a win; capped by your loss limits.</small>
                         </label>}
                     </div>
 
@@ -465,12 +480,37 @@ export default function StrategyTerminal() {
                         </div>
                         <div className="seven-hybrid-feed__copy">
                             <span className="seven-hybrid-feed__eyebrow">SEVEN 7 · HYBRID</span>
-                            <h2>{snapshot.connected ? (snapshot.sampleCount > 0 ? 'LIVE DIGIT SCANNER' : 'CONNECTING TO LIVE FEED') : 'CONNECT DERIV TO SCAN'}</h2>
+                            <h2>{snapshot.connected ? (snapshot.sampleCount > 0 ? 'LIVE DIGIT SCANNER' : 'SUCCESSFULLY CONNECTED TO DERIV · FETCHING LIVE DIGITS') : 'CONNECT DERIV TO SCAN'}</h2>
                         </div>
                     </section>
                 )}
 
                 {validId === 'over2-under7' && tradeOutcome && <div key={tradeOutcome.contractId} className={'seven-hybrid-outcome seven7-result-fade ' + tradeOutcome.kind} role="status" aria-live="polite"><strong>{tradeOutcome.kind === 'win' ? '🏆 WIN' : tradeOutcome.kind === 'loss' ? '✕ LOSS' : 'DRAW'}</strong><span>{tradeOutcome.pnl > 0 ? '+' : tradeOutcome.pnl < 0 ? '−' : ''}{snapshot.currency} {Math.abs(tradeOutcome.pnl).toFixed(2)}</span></div>}
+
+                {validId === 'over2-under7' && <section className="seven-hybrid-dashboard" aria-label="Hybrid session results">
+                    {hybridTargetReached && <div className="seven-hybrid-target" role="status" aria-live="polite">
+                        <strong>🎯 TARGET PROFIT REACHED</strong>
+                        <span>Session profit {snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency} · Target {hybridTarget.toFixed(2)} {snapshot.currency}. Trading is stopped.</span>
+                    </div>}
+                    <div className="seven-hybrid-dashboard__metrics">
+                        <article><small>WINS</small><b className="is-win">{hybridWins}</b></article>
+                        <article><small>LOSSES</small><b className="is-loss">{hybridLosses}</b></article>
+                        <article><small>SESSION PROFIT / LOSS</small><b className={snapshot.dailyNet >= 0 ? 'is-win' : 'is-loss'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
+                        <article><small>TAKE-PROFIT TARGET</small><b>{hasHybridTarget ? hybridTarget.toFixed(2) + ' ' + snapshot.currency : 'NOT SET'}</b></article>
+                        <article><small>SELECTED CONTRACT</small><b>{snapshot.selectedContractType || 'WAITING'}</b></article>
+                    </div>
+                    <div className="seven-hybrid-dashboard__status">
+                        <span>{phaseLabel}</span>
+                        <p>{snapshot.lastReason}</p>
+                    </div>
+                    {snapshot.history.length > 0 && <div className="seven-hybrid-dashboard__history">
+                        <b>RECENT SETTLED TRADES</b>
+                        {snapshot.history.slice(0, 4).map(item => <div key={item.contractId}>
+                            <span>{item.status.toUpperCase()} · {item.contractType}</span>
+                            <strong className={item.pnl > 0 ? 'is-win' : item.pnl < 0 ? 'is-loss' : ''}>{item.pnl > 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</strong>
+                        </div>)}
+                    </div>}
+                </section>}
 
                 {validId !== 'over2-under7' && <section className="seven-bot-workspace__chart-panel">
                     <div className="seven-bot-workspace__chart-heading">
