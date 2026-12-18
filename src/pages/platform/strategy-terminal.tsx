@@ -15,7 +15,7 @@ import './bot-result-fade.scss';
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 
 const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    'rise-fall': { number: '05', name: 'Rise / Fall AI Switcher', subtitle: 'Completed candle direction', contracts: 'CALL · PUT', duration: '1 tick', detail: 'A completed five-tick candle selects direction. MACD, RSI and Balance of Power are informational background indicators.' },
+    'rise-fall': { number: '05', name: 'Quantum AI Volatility Bot', subtitle: 'Live multi-confluence market analysis', contracts: 'CALL · PUT', duration: '1 tick', detail: 'Uses authenticated Deriv ticks and candles, with RSI, MACD and Balance of Power confluence to qualify CALL/PUT entries. Real proposals, buys and contract settlement are handled by the Deriv execution session.' },
 };
 
 const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
@@ -43,7 +43,7 @@ const initialSnapshot: StrategyBotSnapshot = {
 export default function StrategyTerminal() {
     const { strategyId: routeStrategyId } = useParams();
     const [searchParams] = useSearchParams();
-    const pathBotId = window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
+    const pathBotId = window.location.pathname.endsWith('/quantum-ai') ? 'rise-fall' : window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
     const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : pathBotId);
     const validId = strategyId && Object.prototype.hasOwnProperty.call(engines, strategyId)
         ? strategyId as TerminalStrategyId : null;
@@ -136,7 +136,13 @@ export default function StrategyTerminal() {
                     session.requestAccountSync();
                 } else {
                     const isolatedDigitBot = validId === 'diffx' || validId === 'apex' || validId === 'lite';
-                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: isolatedDigitBot ? 'seven7-' + validId : undefined, sharedFeed: isolatedDigitBot ? null : sharedMarketFeed });
+                    const quantumAi = validId === 'rise-fall';
+                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, {
+                        ...(quantumAi ? { marketSymbols: [market], loadHistory: false } : {}),
+                        riskNamespace: quantumAi ? 'quantum-ai' : isolatedDigitBot ? 'seven7-' + validId : undefined,
+                        sharedFeed: quantumAi || isolatedDigitBot ? null : sharedMarketFeed,
+                    });
+                    if (quantumAi) session.selectMarket(market);
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
@@ -483,8 +489,8 @@ export default function StrategyTerminal() {
                     </div>
 
                     <div className="seven-bot-workspace__settings">
-                        {validId === 'sniper-direct' && <label>LIVE MARKET
-                            <select value={selectedMarket} onChange={event => changeSniperMarket(event.target.value)} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
+                        {(validId === 'sniper-direct' || validId === 'rise-fall') && <label>LIVE MARKET
+                            <select value={selectedMarket} onChange={event => { changeSniperMarket(event.target.value); if (validId === 'rise-fall') setChartMarket(event.target.value); }} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
                                 {Object.entries(marketLabels).map(([symbol, label]) => <option key={symbol} value={symbol}>{label} · {symbol}</option>)}
                             </select>
                         </label>}
@@ -609,7 +615,7 @@ export default function StrategyTerminal() {
                         <article><small>COMPLETED TRADES</small><b>{snapshot.completedTrades}</b></article>
                         <article><small>CONSECUTIVE LOSSES</small><b>{snapshot.consecutiveLosses} / {maxLosses}</b></article>
                         <article><small>SESSION NET P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-positive' : 'is-negative'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
-                        {validId === 'sniper-direct' && <article><small>LIVE MARKET PRICE</small><b>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.latestQuote?.toString() ?? '—'}</b></article>}
+                        {(validId === 'sniper-direct' || validId === 'rise-fall') && <article><small>LIVE MARKET PRICE</small><b>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.latestQuote?.toString() ?? '—'}</b></article>}
                         {validId === 'sniper-direct' && <article><small>LIVE LAST DIGIT</small><b>{snapshot.latestDigit ?? '—'}</b></article>}
                         {validId === 'sniper-direct' && <article><small>RECENT WINS / LOSSES</small><b>{snapshot.history.filter(item => item.pnl > 0).length} / {snapshot.history.filter(item => item.pnl < 0).length}</b></article>}
                         {isDigitExecutionBot && <article><small>SESSION WINS</small><b>{snapshot.wins ?? 0}</b></article>}
