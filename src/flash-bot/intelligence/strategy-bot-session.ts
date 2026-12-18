@@ -368,6 +368,7 @@ export class StrategyBotSession {
             this.apexRecoveryLevel = 0;
             this.liteLastLostStake = 0;
             this.lastDigitBotSignalKey = null;
+            this.liveDigitStreaks.clear();
         }
         this.rollRiskDay();
         this.risk = new CapitalEfficiencyGuardian({
