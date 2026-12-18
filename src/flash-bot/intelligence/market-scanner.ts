@@ -206,7 +206,7 @@ export class VolatilityMarketScanner {
   }
 
   /** Temporarily exclude a just-traded index so the scanner can rotate to other qualified markets. */
-  cooldown(symbol: string, durationMs = 120000): void {
+  cooldown(symbol: string, durationMs = 1000): void {
     if (!this.markets.has(symbol) || !Number.isFinite(durationMs) || durationMs <= 0) return;
     this.marketCooldowns.set(symbol, Date.now() + durationMs);
   }
