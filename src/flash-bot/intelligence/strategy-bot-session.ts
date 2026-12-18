@@ -120,6 +120,7 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
 const MINIMUM_SAMPLES = 100;
 const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
 const COOLDOWN_MS = 500;
+const HYBRID_ENTRY_COOLDOWN_MS = 100;
 const EXECUTION_PULSE_MS = 250;
 const MAX_UNQUALIFIED_SCAN_MS = 60_000;
 // Diamond uses its fresh live cursor as the signal; it must not wait for the
@@ -669,7 +670,7 @@ export class StrategyBotSession {
         // pending/open-contract guards prevent overlap. Do not add an artificial 500ms
         // post-proposal delay to its next eligible live signal.
         const instantFlashUnder8 = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' && this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 8;
-        if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < COOLDOWN_MS) return;
+        if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < (this.riskNamespace === 'hybrid-even-odd' ? HYBRID_ENTRY_COOLDOWN_MS : COOLDOWN_MS)) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
         const minimumSamples = this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
