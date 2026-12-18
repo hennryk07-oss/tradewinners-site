@@ -1,4 +1,4 @@
-import { calculateMartingaleStake, StrategyBotSession } from './strategy-bot-session';
+import { calculateMartingaleStake, capStakeToRemainingDailyLoss, StrategyBotSession } from './strategy-bot-session';
 
 function createSocket() {
     const sent: Record<string, unknown>[] = [];
@@ -8,6 +8,14 @@ function createSocket() {
     } as unknown as WebSocket;
     return { socket, sent };
 }
+
+describe('Remaining daily-loss stake cap', () => {
+    it('reduces the next stake after a loss instead of blocking the whole session', () => {
+        expect(capStakeToRemainingDailyLoss(2.89, 5, -2.89)).toBe(2.11);
+        expect(capStakeToRemainingDailyLoss(0.35, 5, -4.8)).toBe(0.2);
+        expect(capStakeToRemainingDailyLoss(2.89, undefined, -2.89)).toBe(2.89);
+    });
+});
 
 describe('Hybrid 1.5× Martingale stake progression', () => {
     it('stays at base stake when manually disabled', () => {

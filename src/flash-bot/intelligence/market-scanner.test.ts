@@ -50,6 +50,19 @@ describe('Deriv volatility market scanner', () => {
     expect(new VolatilityMarketScanner().snapshot()).toHaveLength(13);
   });
 
+  test('releases a traded market quickly so the next fresh signal is not delayed by a multi-minute rotation', () => {
+    jest.useFakeTimers();
+    try {
+      const scanner = new VolatilityMarketScanner();
+      scanner.cooldown('R_10');
+      expect((scanner as any).isCoolingDown('R_10')).toBe(true);
+      jest.advanceTimersByTime(1001);
+      expect((scanner as any).isCoolingDown('R_10')).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test('verifies active symbols and DIGITOVER support before subscribing', () => {
     const scanner = new VolatilityMarketScanner();
     const sent: Record<string, unknown>[] = [];

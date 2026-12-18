@@ -152,6 +152,15 @@ export function calculateMartingaleStake(
     return Math.round((baseStake * Math.pow(1.5, step) + Number.EPSILON) * 100) / 100;
 }
 
+/** Reduce a next stake to the remaining configured loss budget without bypassing it. */
+export function capStakeToRemainingDailyLoss(stake: number, maxDailyLoss: number | undefined, dailyNet: number): number {
+    if (!Number.isFinite(stake) || stake <= 0) return 0;
+    if (maxDailyLoss === undefined) return stake;
+    if (!Number.isFinite(maxDailyLoss) || maxDailyLoss <= 0 || !Number.isFinite(dailyNet)) return 0;
+    const remaining = Math.max(0, maxDailyLoss + dailyNet);
+    return Math.floor((Math.min(stake, remaining) + 1e-9) * 100) / 100;
+}
+
 function marketHasRequiredContracts(
     strategyId: NewStrategyId,
     available: string[],
@@ -858,6 +867,12 @@ export class StrategyBotSession {
             ? Math.floor((this.config.maxDailyLoss + this.dailyNet + 1e-9) * 100) / 100
             : Infinity;
         let totalTradeStake = Math.min(progressedStake, remainingFlashLossBudget);
+        if (this.config.maxDailyLoss !== undefined) {
+            // Keep the run active after an individual loss by reducing the next
+            // stake to the remaining configured loss budget, rather than blocking
+            // a full-size stake and leaving the bot appearing permanently idle.
+            totalTradeStake = capStakeToRemainingDailyLoss(totalTradeStake, this.config.maxDailyLoss, this.dailyNet);
+        }
         if (this.strategyId === 'apex') {
             const recoveryStake = this.config.stake * Math.pow(2, Math.min(this.apexRecoveryLevel, 3));
             totalTradeStake = Math.min(recoveryStake, (this.balance ?? 0) / 25);
@@ -866,8 +881,10 @@ export class StrategyBotSession {
             const recoveryStake = this.liteLastLostStake > 0 ? this.liteLastLostStake * 2 + this.config.stake : this.config.stake;
             totalTradeStake = Math.min(recoveryStake, (this.balance ?? 0) / 25);
         }
-        if ((this.strategyId === 'apex' || this.strategyId === 'lite') && totalTradeStake < 0.35) {
-            this.active = false; this.scanner.stop(this.send); this.phase = 'STOPPED'; this.lastReason = 'The balance-based 1/25 stake cap is below Deriv minimum stake 0.35. Trading stopped safely.'; return;
+        if ((digitTriggerBot || this.config.maxDailyLoss !== undefined) && totalTradeStake < 0.35) {
+            this.active = false; this.scanner.stop(this.send); this.phase = 'STOPPED';
+            this.lastReason = 'The remaining daily-loss budget or balance-based stake cap is below Deriv minimum stake 0.35. Trading stopped safely without exceeding the configured loss limit.';
+            return;
         }
         const tradeConfig = { ...this.config, stake: this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? totalTradeStake / 2 : totalTradeStake };
         const pairLegStakes = new Map<StrategyContractType, number>(); if (this.strategyId === 'over2' && this.config.flashMode === 'PAIRED') { const minor = Math.round(totalTradeStake * 100); pairLegStakes.set('DIGITOVER', Math.ceil(minor / 2) / 100); pairLegStakes.set('DIGITUNDER', Math.floor(minor / 2) / 100); }

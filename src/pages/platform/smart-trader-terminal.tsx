@@ -166,7 +166,7 @@ const SmartTrader = () => {
     const [error, setError] = useState('');
     const [contractConfirmation, setContractConfirmation] = useState<ContractConfirmation | null>(null);
     const [speedExecutionStatus, setSpeedExecutionStatus] = useState('Waiting for a fresh digit 9 trigger…');
-    const [speedAiVisible, setSpeedAiVisible] = useState(false);
+    const [, setSpeedAiVisible] = useState(false);
     const [targetCompleteOpen, setTargetCompleteOpen] = useState(false);
     const marketRef = useRef(market);
     const currencyRef = useRef(currency);
@@ -1382,7 +1382,7 @@ const SmartTrader = () => {
                         <button className='smart-trader__stop-btn' onClick={stopButton} disabled={!isRunning}>■ STOP</button>
                     </div>
             </div>
-            {speedBotMode && speedAiVisible && isRunning && <section className='speed-bot__ai-stage' role='status' aria-live='polite'><div className='speed-bot__ai-orbit speed-bot__ai-orbit--cw'><i /></div><div className='speed-bot__ai-orbit speed-bot__ai-orbit--ccw'><i /></div><div className='speed-bot__ai-core'>AI</div><div className='speed-bot__ai-copy'><strong>AI LIVE DIGIT ANALYSIS</strong><span>Recognizing incoming ticks · entry trigger: 9</span><small>Background engines active · execution remains event-driven</small></div></section>}
+            
             {error && <p className='diamond-dashboard__error' role='alert'>{error}</p>}
             </section>
             <section className='diamond-dashboard__white-panel'>
