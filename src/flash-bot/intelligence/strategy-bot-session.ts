@@ -742,8 +742,9 @@ export class StrategyBotSession {
                 this.phase = 'SCANNING'; this.lastReason = market.symbol + ': waiting for a fresh live final digit.'; return;
             }
             const liveStreak = this.liveDigitStreaks.get(market.symbol);
-            const triggered = this.strategyId === 'diffx' ? Boolean(liveStreak && liveStreak.digit === latest.digit && liveStreak.count >= 2 && liveStreak.epoch === latest.epoch)
-                : this.strategyId === 'apex' ? latest.digit === 5 : latest.digit === 8 || latest.digit === 9;
+            const liveTickAligned = Boolean(liveStreak && liveStreak.digit === latest.digit && liveStreak.epoch === latest.epoch);
+            const triggered = this.strategyId === 'diffx' ? Boolean(liveTickAligned && liveStreak && liveStreak.count >= 2)
+                : this.strategyId === 'apex' ? liveTickAligned && latest.digit === 5 : liveTickAligned && (latest.digit === 8 || latest.digit === 9);
             if (!triggered) {
                 this.phase = 'SCANNING';
                 this.lastReason = this.strategyId === 'diffx' ? 'Diffx is waiting for two consecutive identical live final digits.' : this.strategyId === 'apex' ? 'Apex is waiting for the exact live trigger digit 5.' : 'Lite is waiting for a fresh live final digit 8 or 9.';
@@ -1072,7 +1073,7 @@ export class StrategyBotSession {
             const spot = Number(quote?.spot_time);
             const signalFresh = Boolean(original && latestSample && original.epoch === pending.signalEpoch && latestSample.epoch === original.epoch && latestSample.digit === pending.signalDigit && Date.now() / 1000 - original.epoch >= -2 && Date.now() / 1000 - original.epoch <= 2);
             const liveStreak = this.liveDigitStreaks.get(pending.symbol);
-            const expectedDigit = this.strategyId === 'apex' ? pending.signalDigit === 5 : this.strategyId === 'lite' ? (pending.signalDigit === 8 || pending.signalDigit === 9) : Number.isInteger(pending.signalDigit) && Boolean(liveStreak && liveStreak.digit === pending.signalDigit && liveStreak.count >= 2 && liveStreak.epoch === pending.signalEpoch);
+            const expectedDigit = this.strategyId === 'apex' ? pending.signalDigit === 5 && Boolean(liveStreak && liveStreak.digit === 5 && liveStreak.epoch === pending.signalEpoch) : this.strategyId === 'lite' ? (pending.signalDigit === 8 || pending.signalDigit === 9) && Boolean(liveStreak && liveStreak.digit === pending.signalDigit && liveStreak.epoch === pending.signalEpoch) : Number.isInteger(pending.signalDigit) && Boolean(liveStreak && liveStreak.digit === pending.signalDigit && liveStreak.count >= 2 && liveStreak.epoch === pending.signalEpoch);
             const barrier = this.strategyId === 'diffx' ? 3 : this.strategyId === 'apex' ? 3 : 8;
             if (!signalFresh || !expectedDigit || !quote?.id || quote.streamed !== true || !Number.isFinite(spot) || pending.signalEpoch === undefined || Math.abs(spot - pending.signalEpoch) > 2 || Math.abs(Date.now() / 1000 - spot) > 2 || Number(quote.barrier) !== barrier || Number(quote.duration) !== 1 || quote.duration_unit !== 't') {
                 this.lastReason = 'Digit bot final execution check rejected a stale or mismatched trigger/quote. No purchase was sent.';
