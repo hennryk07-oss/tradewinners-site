@@ -179,12 +179,15 @@ export default function StrategyTerminal() {
                     // account data and the session has reconciled the open-contract portfolio.
                     if (validId === 'over2-under7' && hybridRunRequestedRef.current &&
                         hybridRunConfigRef.current && (message.msg_type === 'balance' || message.msg_type === 'portfolio')) {
-                        const resumed = sessionRef.current?.start(selected.account_type, hybridRunConfigRef.current);
-                        if (resumed?.started) {
-                            hybridRunRequestedRef.current = false;
-                            setStatus('RUNNING · ' + selected.account_type.toUpperCase());
-                        } else if (resumed && !resumed.reason.toLowerCase().includes('waiting for a fresh deriv portfolio')) {
-                            hybridRunRequestedRef.current = false;
+                        const reconciled = sessionRef.current?.getSnapshot();
+                        if (reconciled?.connected && reconciled.portfolioReady && reconciled.balance !== null) {
+                            const resumed = sessionRef.current?.start(selected.account_type, hybridRunConfigRef.current);
+                            if (resumed?.started) {
+                                hybridRunRequestedRef.current = false;
+                                setStatus('RUNNING · ' + selected.account_type.toUpperCase());
+                            } else if (resumed && !resumed.reason.toLowerCase().includes('waiting for a fresh deriv portfolio')) {
+                                hybridRunRequestedRef.current = false;
+                            }
                         }
                     }
                 } catch { /* Ignore malformed socket frames. */ }
