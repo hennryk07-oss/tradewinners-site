@@ -109,8 +109,8 @@ describe('SEVEN 7 independent strategy engines', () => {
             digit: 5,
         }));
         const result = evaluateStrategyEngine('rise-fall', samples, {
-            CALL: quote('CALL'),
-            PUT: quote('PUT'),
+            CALL: quote('CALL', { duration: 5, duration_unit: 't' }),
+            PUT: quote('PUT', { duration: 5, duration_unit: 't' }),
         }, { symbol: 'R_100', stake: 0.35, currency: 'USD', nowEpoch: now });
         expect(result.candidate?.contractType).toBe('CALL');
         expect(result.candidate?.proposalId).toBe('streamed-proposal');

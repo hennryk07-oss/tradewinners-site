@@ -391,7 +391,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'rise-fall-proposal-' + index },
             proposal: { id: 'rise-fall-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10' },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10', duration: 5, duration_unit: 't' },
         }));
 
         const buy = sent.find(item => item.buy);
@@ -436,7 +436,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'flash-loss-proposal-' + index },
             proposal: { id: 'flash-loss-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10' },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10', duration: 5, duration_unit: 't' },
         }));
         const buy = sent.find(item => item.buy);
         expect(buy?.buy).toBe('flash-loss-CALL');
@@ -520,7 +520,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         proposals.forEach((request, index) => session.handleMessage({
             msg_type: 'proposal', req_id: request.req_id, subscription: { id: 'diamond-proposal-' + index },
             proposal: { id: 'diamond-' + request.contract_type, ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
-            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10' },
+            echo_req: { contract_type: request.contract_type, underlying_symbol: 'R_10', duration: 5, duration_unit: 't' },
         }));
         const buy = sent.find(item => item.buy);
         expect(buy?.buy).toBe('diamond-DIGITEVEN');
