@@ -631,9 +631,12 @@ export default function StrategyTerminal() {
                         <div className="seven-quantum-rings" aria-hidden="true"><span/><span/><span/></div>
                         <div className="seven-quantum-core"><strong>{quantumMetrics.conviction}%</strong><small>AI CONVICTION</small></div>
                     </div>
+                    <div className={'seven-quantum-signal seven-quantum-signal--' + quantumMetrics.bias.toLowerCase()}>
+                        {quantumMetrics.bias === 'CALL' ? '▲ AI BIAS · CALL' : quantumMetrics.bias === 'PUT' ? '▼ AI BIAS · PUT' : '⏳ AI BIAS · WAIT'}
+                    </div>
                     <div className="seven-quantum-ai-panel__details">
                         <span className="seven-quantum-eyebrow">QUANTUM AI · LIVE INDICATORS</span>
-                        <h2>Multi-confluence analysis</h2>
+                        <h2>Quantum AI Engine</h2>
                         <div className="seven-quantum-indicators">
                             <article><small>RSI (14)</small><b>{quantumMetrics.rsi === null ? '—' : quantumMetrics.rsi.toFixed(1)}</b></article>
                             <article><small>MACD HISTOGRAM</small><b>{quantumMetrics.macd === null ? '—' : quantumMetrics.macd.toFixed(5)}</b></article>
@@ -678,6 +681,11 @@ export default function StrategyTerminal() {
                             })}
                         </svg> : <div className="seven-bot-workspace__chart-empty">{snapshot.connected ? 'Loading real Deriv candle history…' : 'Connect Deriv to load live market candlesticks.'}</div>}
                     </div>
+                    {validId === 'rise-fall' && <div className="seven-quantum-market-stats">
+                        <article><small>LIVE PRICE</small><b>{quantumMetrics.price === null ? '—' : quantumMetrics.price.toFixed(3)}</b></article>
+                        <article><small>AI TREND</small><b className={'is-' + quantumMetrics.bias.toLowerCase()}>{quantumMetrics.bias === 'CALL' ? '▲ BULLISH' : quantumMetrics.bias === 'PUT' ? '▼ BEARISH' : '— WAIT'}</b></article>
+                        <article><small>DERIV BALANCE</small><b>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2) + ' ' + snapshot.currency}</b></article>
+                    </div>}
                     <div className="seven-bot-workspace__chart-foot"><span><i /> LIVE DERIV FEED</span><span>{visibleCandles.length} candles · {visibleCandles.length ? new Date(visibleCandles[visibleCandles.length - 1].epoch * 1000).toLocaleTimeString() : 'Waiting for data'}</span></div>
                 </section>}
 
