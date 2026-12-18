@@ -1,0 +1,27 @@
+/* Shared Smart Trader-inspired visual system. Strategy components and order paths remain bot-specific. */
+.s7-unified-bot-dashboard{min-height:100vh;box-sizing:border-box;padding:10px clamp(8px,1.6vw,24px) 32px;background:radial-gradient(ellipse at 8% 0%,rgba(35,111,208,.20),transparent 34%),radial-gradient(ellipse at 92% 8%,rgba(158,65,213,.15),transparent 32%),#081322;color:#eaf2ff}
+.s7-unified-bot-dashboard :is(.seven-even-odd,.seven-diamond-even,.seven-bot-workspace,.s7s,.ouod,.robot-system){background:transparent!important;color:#eaf2ff!important}
+.s7-unified-bot-dashboard :is(.seven-bot-workspace__topbar,.seven-even-odd__topbar,.seven-diamond-even__topbar){background:#101d33!important;border-color:#2a3c5a!important;color:#eaf2ff!important}
+.s7-unified-bot-dashboard :is(.seven-bot-workspace__content,.seven-even-odd__content,.seven-diamond-even__content){width:min(1480px,100%);max-width:1480px;margin:18px auto}
+.s7-unified-bot-dashboard :is(.seven-bot-workspace__purple,.seven-even-odd__purple,.seven-diamond-even__purple){border:1px solid #2a3c5a!important;border-radius:16px!important;background:linear-gradient(150deg,#14233b,#101a2d)!important;color:#eaf2ff!important;box-shadow:0 16px 45px rgba(0,0,0,.22)!important}
+.s7-unified-bot-dashboard :is(.seven-even-odd__balance-card,.seven-diamond-even__balance-card,.seven-bot-workspace__balance,.seven-bot-workspace__connect){border:1px solid #344968!important;border-radius:12px!important;background:linear-gradient(100deg,#152a48,#18213e 55%,#2b1d43)!important;color:#eaf2ff!important}
+.s7-unified-bot-dashboard :is(.seven-even-odd__configuration,.seven-diamond-even__configuration,.seven-hybrid-dashboard,.seven-hybrid-dashboard__metrics article,.seven-hybrid-dashboard__status,.seven-hybrid-dashboard__history>div){border:1px solid #2a3c5a!important;background:#101d33!important;color:#eaf2ff!important}
+.s7-unified-bot-dashboard :is(.seven-even-odd__white-panel,.seven-diamond-even__white-panel){background:linear-gradient(150deg,#14233b,#101a2d)!important;color:#eaf2ff!important}
+.s7-unified-bot-dashboard :is(.seven-even-odd__config-grid label,.seven-diamond-even__config-grid label,.seven-bot-workspace__settings label,.seven-bot-workspace__heading p,.seven-hybrid-dashboard__status p,.seven-hybrid-dashboard__history>div){color:#b8c9df!important}
+.s7-unified-bot-dashboard :is(.seven-even-odd__config-grid input:not([type=checkbox]),.seven-even-odd__config-grid select,.seven-diamond-even__config-grid input:not([type=checkbox]),.seven-diamond-even__config-grid select,.seven-bot-workspace__settings input,.seven-bot-workspace__settings select){border:1px solid #3b5072!important;border-radius:9px!important;background:#0a1527!important;color:#edf4ff!important}
+.s7-unified-bot-dashboard :is(.seven-even-odd__run-controls button,.seven-diamond-even__run-controls button,.seven-bot-workspace__actions button){min-height:48px;border-radius:10px!important}
+.s7-unified-bot-dashboard :is(.s7s-stat,.s7s-market,.s7s-card){border:1px solid #2a3c5a!important;background:linear-gradient(150deg,#14233b,#101a2d)!important;color:#eaf2ff!important;box-shadow:none!important}
+.s7-unified-bot-dashboard :is(.s7s-stat small,.s7s-market small,.s7s-cardhead b,.s7s-ohlc){color:#9eb0c8!important}
+.s7-unified-bot-dashboard .s7s-wrap{max-width:1480px}
+.s7-unified-bot-dashboard .s7s-balance{border:1px solid #344968;background:#152a48;color:#eaf2ff}
+.s7-unified-bot-dashboard .s7s-balance small,.s7-unified-bot-dashboard .s7s-balance b{color:#eaf2ff}
+.s7-unified-bot-dashboard .robot-system{max-width:1480px;border:1px solid #2a3c5a;border-radius:18px;padding:18px;background:linear-gradient(150deg,#14233b,#101a2d)!important}
+.s7-unified-bot-dashboard :is(.robot-system__balance-card,.robot-system__panel,.robot-system__metric){border:1px solid #2a3c5a!important;background:#101d33!important;color:#eaf2ff!important;box-shadow:none!important}
+.s7-unified-bot-dashboard .ouod__hero{max-width:1480px;border:1px solid #2a3c5a;background:linear-gradient(150deg,#14233b,#101a2d);box-shadow:none}
+.s7-unified-bot-dashboard :is(.ouod__panel,.ouod__profit,.ouod__history){max-width:1480px;border:1px solid #2a3c5a;background:linear-gradient(150deg,#14233b,#101a2d);box-shadow:none}
+.s7-unified-bot-dashboard .ouod__field input,.s7-unified-bot-dashboard .ouod__field select{border:1px solid #3b5072;background:#0a1527;color:#edf4ff}
+.s7-unified-bot-dashboard .seven-spin{width:100%;max-width:1480px;min-height:calc(100vh - 110px);margin:0 auto;border:1px solid #263955;border-radius:18px;background:radial-gradient(ellipse at 8% 0%,rgba(35,111,208,.22),transparent 34%),#081322}
+.s7-unified-bot-dashboard .smart-trader{margin:8px auto;max-width:1480px}
+.s7-unified-bot-dashboard .seven-bot-workspace__content{padding-bottom:24px}
+.s7-unified-bot-dashboard :is(.seven-even-odd__white-panel,.seven-diamond-even__white-panel) :is(p,span,small,strong,b,td,th){color:inherit}
+@media(max-width:700px){.s7-unified-bot-dashboard{padding:4px 5px 22px}.s7-unified-bot-dashboard :is(.seven-even-odd__content,.seven-diamond-even__content,.seven-bot-workspace__content){width:100%;margin:8px auto}.s7-unified-bot-dashboard .robot-system{padding:10px;border-radius:12px}.s7-unified-bot-dashboard .seven-spin{border-radius:12px}}
