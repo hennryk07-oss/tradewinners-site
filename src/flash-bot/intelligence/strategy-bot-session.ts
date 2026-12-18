@@ -50,7 +50,7 @@ export type StrategyBotSnapshot = {
     latestDigit?: number | null;
     latestParity?: 'EVEN' | 'ODD' | null;
     selectedContractType?: string | null;
-    /** Next CALL/PUT direction selected by Flash AI after the last confirmed settlement. */
+    /** Next CALL/PUT direction selected by Quantum AI after the last confirmed settlement. */
     nextContractDirection?: 'CALL' | 'PUT' | null;
     eligibleMarkets: number;
     marketScan?: { candidates: number; discovered: number; contractVerified: number; dataReady: number; unavailable: number };
@@ -787,14 +787,14 @@ export class StrategyBotSession {
             const candle = analyzeCandlestickIntelligence(samples);
             if (!candle.ready || candle.direction === 'NEUTRAL') {
                 this.phase = 'SCANNING';
-                this.lastReason = 'Flash AI is waiting for the next fresh five-tick candle with a clear direction.';
+                this.lastReason = 'Quantum AI is waiting for the next fresh five-tick candle with a clear direction.';
                 return;
             }
             const manualDirection = this.config.directionMode === 'CALL' || this.config.directionMode === 'PUT' ? this.config.directionMode : null;
             const direction = this.riseFallNextDirection ?? manualDirection ?? candle.direction;
             if ((!manualDirection || this.riseFallNextDirection) && candle.direction !== direction) {
                 this.phase = 'SCANNING';
-                this.lastReason = 'Flash AI has switched to ' + direction + ' after the last loss and is waiting for a fresh candle in that direction.';
+                this.lastReason = 'Quantum AI has switched to ' + direction + ' after the last loss and is waiting for a fresh candle in that direction.';
                 return;
             }
             const signalKey = market.symbol + ':' + latest.epoch + ':' + direction;
@@ -915,7 +915,7 @@ export class StrategyBotSession {
                 const signalDirection = this.selectedContractType;
                 requests = requests.filter(request => request.contract_type === signalDirection);
                 if (!signalDirection || (this.riseFallNextDirection && signalDirection !== this.riseFallNextDirection)) {
-                    throw new Error('Flash AI direction lock: waiting for a fresh candle that confirms the required CALL/PUT direction.');
+                    throw new Error('Quantum AI direction lock: waiting for a fresh candle that confirms the required CALL/PUT direction.');
                 }
                 if (requests.length !== 1 || !market.availableContracts.includes(signalDirection) ||
                     Number(requests[0].duration) !== (this.config.durationTicks ?? 5) || requests[0].duration_unit !== 't') {
@@ -1355,11 +1355,11 @@ export class StrategyBotSession {
         } else if (this.strategyId === 'diffx') {
             this.lastReason = pnl < 0 ? 'Diffx loss confirmed. Fixed stake retained; waiting for two new consecutive matching live digits.' : 'Diffx settlement confirmed. Fixed stake retained; waiting for a new repeated live digit.';
         } else if (this.strategyId === 'rise-fall' && pnl < 0) {
-            this.lastReason = `Loss confirmed. Flash AI switched to ${this.riseFallNextDirection}; waiting for a fresh candle signal to confirm that direction.`;
+            this.lastReason = `Loss confirmed. Quantum AI switched to ${this.riseFallNextDirection}; waiting for a fresh candle signal to confirm that direction.`;
         } else if (this.strategyId === 'rise-fall' && pnl > 0) {
-            this.lastReason = `Win confirmed. Flash AI will retain ${this.riseFallNextDirection}; fresh market analysis must still validate the next entry.`;
+            this.lastReason = `Win confirmed. Quantum AI will retain ${this.riseFallNextDirection}; fresh market analysis must still validate the next entry.`;
         } else if (this.strategyId === 'rise-fall') {
-            this.lastReason = `Flat settlement. Flash AI retains ${this.riseFallNextDirection}; waiting for a fresh confirmed candle signal.`;
+            this.lastReason = `Flat settlement. Quantum AI retains ${this.riseFallNextDirection}; waiting for a fresh confirmed candle signal.`;
         } else if (this.sniperParity && pnl < 0) {
             this.lastReason = 'Loss recorded. Revenge trading blocked for 30 seconds; fixed stake only, then a fresh market-regime and live-tick check.';
         } else if (this.sniperParity && pnl > 0) {
