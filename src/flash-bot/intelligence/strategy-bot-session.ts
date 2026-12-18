@@ -979,7 +979,7 @@ export class StrategyBotSession {
         const requestIds = new Map<number, StrategyContractType>();
         const outboundRequests: Record<string, unknown>[] = [];
         requests.forEach((request, index) => {
-            const contractType = this.strategyId === 'over2' || this.strategyId === 'parity' ? String(request.contract_type) as StrategyContractType : CONTRACTS[this.strategyId][index];
+            const contractType = String(request.contract_type) as StrategyContractType;
             const reqId = ++this.requestSequence;
             requestIds.set(reqId, contractType);
             outboundRequests.push({ ...request, req_id: reqId });
