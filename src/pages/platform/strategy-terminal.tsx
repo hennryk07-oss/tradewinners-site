@@ -7,7 +7,7 @@ import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
-type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct';
+type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct' | 'diffx' | 'apex' | 'lite';
 type DerivCandle = { epoch: number; open: number; high: number; low: number; close: number };
 import './strategy-terminal.scss';
 import './bot-result-fade.scss';
@@ -29,6 +29,9 @@ const engines: Record<TerminalStrategyId, { number: string; name: string; subtit
     ...digitComboEngines,
     ...legacyEngines,
     'sniper-direct': { number: '08', name: 'SEVEN 7 Sniper', subtitle: 'Direct live-tick trigger · digits 3–6', contracts: 'OVER 2 + UNDER 7', duration: '1 tick', detail: 'Uses the selected live market only. A real tick ending in 3, 4, 5 or 6 triggers fresh one-tick Over 2 and Under 7 quotes, then submits both buys concurrently from one split total stake.' },
+    diffx: { number: '09', name: 'Diffx Bot', subtitle: 'Repeated live digit trigger', contracts: 'DIGITDIFF · BARRIER 3', duration: '1 tick', detail: 'Waits for two consecutive identical live final digits, then validates a fresh Deriv DIGITDIFF barrier 3 proposal before one real purchase.' },
+    apex: { number: '10', name: 'Apex Bot', subtitle: 'Specific live digit trigger · 5', contracts: 'DIGITOVER · BARRIER 3', duration: '1 tick', detail: 'Digit 5 triggers a fresh one-tick Over 3 quote. Recovery is capped, the stake cannot exceed balance / 25, and the bot stops at its 40% starting-balance floor.' },
+    lite: { number: '11', name: 'Lite Bot', subtitle: 'Live digit trigger · 8 or 9', contracts: 'DIGITUNDER · BARRIER 8', duration: '1 tick', detail: 'A live final digit 8 or 9 triggers a fresh Under 8 quote. Recovery is balance-capped and each session is limited to ten settled trades.' },
 };
 
 const initialSnapshot: StrategyBotSnapshot = {
@@ -40,7 +43,8 @@ const initialSnapshot: StrategyBotSnapshot = {
 export default function StrategyTerminal() {
     const { strategyId: routeStrategyId } = useParams();
     const [searchParams] = useSearchParams();
-    const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : undefined);
+    const pathBotId = window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
+    const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : pathBotId);
     const validId = strategyId && Object.prototype.hasOwnProperty.call(engines, strategyId)
         ? strategyId as TerminalStrategyId : null;
     const engine = validId ? engines[validId] : null;
@@ -131,7 +135,8 @@ export default function StrategyTerminal() {
                     session.setConnected(true);
                     session.requestAccountSync();
                 } else {
-                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { sharedFeed: sharedMarketFeed });
+                    const isolatedDigitBot = validId === 'diffx' || validId === 'apex' || validId === 'lite';
+                    const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: isolatedDigitBot ? 'seven7-' + validId : undefined, sharedFeed: isolatedDigitBot ? null : sharedMarketFeed });
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
@@ -274,7 +279,7 @@ export default function StrategyTerminal() {
     }, [restoreSession]);
 
     useEffect(() => {
-        if (validId === 'over2-under7') return;
+        if (validId === 'over2-under7' || validId === 'diffx' || validId === 'apex' || validId === 'lite') return;
         const ws = socketRef.current;
         if (!snapshot.connected || !ws || ws.readyState !== WebSocket.OPEN) return;
         if (chartSubscriptionIdRef.current) ws.send(JSON.stringify({ forget: chartSubscriptionIdRef.current }));
@@ -414,7 +419,8 @@ export default function StrategyTerminal() {
         '1HZ50V': 'Volatility 50 (1s)', '1HZ75V': 'Volatility 75 (1s)',
         '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
     };
-    const phaseLabel = (validId === 'sniper-direct' || validId === 'over2-under7') && snapshot.phase === 'SCANNING'
+    const isDigitExecutionBot = validId === 'diffx' || validId === 'apex' || validId === 'lite';
+    const phaseLabel = (validId === 'sniper-direct' || validId === 'over2-under7' || isDigitExecutionBot) && snapshot.phase === 'SCANNING'
         ? 'WAITING FOR QUALIFIED LIVE SIGNAL'
         : snapshot.phase.replace(/_/g, ' ');
     const visibleCandles = candles.slice(-80);
@@ -556,7 +562,13 @@ export default function StrategyTerminal() {
                     </div>}
                 </section>}
 
-                {validId !== 'over2-under7' && <section className="seven-bot-workspace__chart-panel">
+                {isDigitExecutionBot && <section className="seven-bot-workspace__digit-scanner" aria-live="polite">
+                    <div><small>LIVE DERIV DIGIT ENGINE</small><strong>{snapshot.latestDigit ?? '—'}</strong><span>{snapshot.selectedMarket || 'SCANNING ALL VERIFIED MARKETS'}</span></div>
+                    <div><b>{snapshot.eligibleMarkets}/13</b><span>VOLATILITY MARKETS READY</span><small>{snapshot.sampleCount} rolling live samples · no market selector</small></div>
+                    <p>{validId === 'diffx' ? 'Trigger: two consecutive matching live digits · DIGITDIFF barrier 3.' : validId === 'apex' ? 'Trigger: exact digit 5 · DIGITOVER barrier 3 · recovery cooldown 3 seconds.' : 'Trigger: exact digit 8 or 9 · DIGITUNDER barrier 8 · ten-trade session cap.'}</p>
+                </section>}
+
+                {validId !== 'over2-under7' && !isDigitExecutionBot && <section className="seven-bot-workspace__chart-panel">
                     <div className="seven-bot-workspace__chart-heading">
                         <div><span>LIVE MARKET DATA</span><h2>Deriv candlestick chart</h2><small>Authenticated Deriv OHLC feed · {chartMarket}</small></div>
                         <div className="seven-bot-workspace__chart-controls">
