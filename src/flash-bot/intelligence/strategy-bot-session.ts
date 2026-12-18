@@ -105,7 +105,7 @@ type PendingProposal = {
     flashDirection?: 'OVER' | 'UNDER';
     flashBarrier?: number;
 };
-type ActiveContract = { id: string; symbol: string; contractType: string; subscriptionId?: string };
+type ActiveContract = { id: string; symbol: string; contractType: string; stake?: number; subscriptionId?: string };
 type PairedRound = { remaining: Set<string>; net: number; failed: boolean };
 
 const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
@@ -116,6 +116,9 @@ const CONTRACTS: Record<NewStrategyId, readonly StrategyContractType[]> = {
     'rise-fall': ['CALL', 'PUT'],
     asian: ['ASIANU', 'ASIAND'],
     'in-out': ['EXPIRYRANGE', 'EXPIRYMISS'],
+    diffx: ['DIGITDIFF'],
+    apex: ['DIGITOVER'],
+    lite: ['DIGITUNDER'],
 };
 const MINIMUM_SAMPLES = 100;
 const RISE_FALL_CANDLE_WARMUP_SAMPLES = 5;
@@ -232,6 +235,13 @@ export class StrategyBotSession {
     private flashPythonLastObservedCount = 0;
     private flashPythonLastObservedAt = 0;
     private flashPythonObservationInFlight = false;
+    private botSessionStartBalance = 0;
+    private botSessionNet = 0;
+    private botSessionTrades = 0;
+    private apexRecoveryLevel = 0;
+    private liteLastLostStake = 0;
+    private liteCooldownUntil = 0;
+    private lastDigitBotSignalKey: string | null = null;
 
     constructor(
         strategyId: NewStrategyId,
@@ -322,6 +332,8 @@ export class StrategyBotSession {
         if (!Number.isFinite(config.stake) || config.stake < 0.35) return this.reject('Fixed stake must be at least 0.35 in the account currency.');
         if (this.strategyId === 'over2' && config.flashMode === 'PAIRED' && (config.stake < 0.02 || Math.abs(config.stake - Math.round(config.stake * 100) / 100) > 0.000001)) return this.reject('Paired Flash requires a total stake of at least 0.02 with no more than two decimal places so both contract legs receive a valid amount.');
         if (this.balance === null || this.balance < config.stake) return this.reject('Selected account balance is insufficient for the fixed stake.');
+        if ((this.strategyId === 'apex' || this.strategyId === 'lite') && config.stake > this.balance / 25) return this.reject('The configured base stake exceeds the bot safety cap of 1/25 of the current account balance. Reduce the base stake before starting.');
+        if (this.strategyId === 'lite' && Date.now() < this.liteCooldownUntil) return this.reject('Lite completed its 10-trade session. Wait for the 60-second cooldown before starting a fresh session.');
         if (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) return this.reject('Daily loss limit must be a positive amount or left blank.');
         if (config.maxDailyProfit !== undefined && (!Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0)) return this.reject('Target profit must be a positive amount.');
         if (config.maxConsecutiveLosses !== undefined && (!Number.isInteger(config.maxConsecutiveLosses) || config.maxConsecutiveLosses < 1 || config.maxConsecutiveLosses > 1000)) {
@@ -340,6 +352,14 @@ export class StrategyBotSession {
             return this.reject('Choose a valid Over barrier from 0–8 or Under barrier from 1–9.');
         }
         this.config = { ...config };
+        if (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') {
+            this.botSessionStartBalance = this.balance;
+            this.botSessionNet = 0;
+            this.botSessionTrades = 0;
+            this.apexRecoveryLevel = 0;
+            this.liteLastLostStake = 0;
+            this.lastDigitBotSignalKey = null;
+        }
         this.rollRiskDay();
         this.risk = new CapitalEfficiencyGuardian({
             ...(config.maxDailyLoss !== undefined ? { maxDailyLoss: config.maxDailyLoss } : {}),
@@ -528,6 +548,8 @@ export class StrategyBotSession {
                     });
                     if (!integrityCheck.valid) {
                         this.lastReason = 'Trade Integrity discarded the proposal: ' + integrityCheck.reason;
+                    } else if ((this.strategyId === 'diffx' && (contractType !== 'DIGITDIFF' || Number(echo.barrier) !== 3 || Number(echo.duration) !== 1 || echo.duration_unit !== 't' || echo.barrier2 !== undefined)) || (this.strategyId === 'apex' && (contractType !== 'DIGITOVER' || Number(echo.barrier) !== 3 || Number(echo.duration) !== 1 || echo.duration_unit !== 't' || echo.barrier2 !== undefined)) || (this.strategyId === 'lite' && (contractType !== 'DIGITUNDER' || Number(echo.barrier) !== 8 || Number(echo.duration) !== 1 || echo.duration_unit !== 't' || echo.barrier2 !== undefined))) {
+                        this.lastReason = 'Deriv returned a mismatched Diffx, Apex or Lite contract proposal. That quote is discarded.';
                     } else if (this.strategyId === 'differs9' && (contractType !== 'DIGITDIFF' || Number(echo.barrier) !== 9 || Number(echo.duration) !== 1 || echo.duration_unit !== 't' || echo.barrier2 !== undefined)) {
                         this.lastReason = 'Deriv returned a mismatched Diamond DIGITDIFF barrier 9 proposal. That quote is discarded.';
                     } else if (this.strategyId === 'over2' && (this.pending.config.flashMode === 'AUTO' || this.pending.config.flashMode === 'PAIRED') && ((contractType === 'DIGITOVER' && (Number(echo.barrier) !== 2 || echo.barrier2 !== undefined)) || (contractType === 'DIGITUNDER' && (Number(echo.barrier) !== (this.pending.config.flashMode === 'PAIRED' ? 7 : 8) || echo.barrier2 !== undefined)) || ((contractType === 'DIGITEVEN' || contractType === 'DIGITODD') && (echo.barrier !== undefined || echo.barrier2 !== undefined)))) {
@@ -569,7 +591,7 @@ export class StrategyBotSession {
                     this.lastReason = 'Internal candidate reconciliation failed after buy acknowledgement. Stop and reconcile the portfolio.';
                 } else {
                     this.forgetProposalSubscriptions(this.pending);
-                    this.activeContract = { id, symbol: candidate.symbol, contractType: candidate.strategyId === 'over2' && (candidate.contractType === 'DIGITOVER' || candidate.contractType === 'DIGITUNDER') ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType };
+                    this.activeContract = { id, symbol: candidate.symbol, stake: candidate.stake, contractType: candidate.strategyId === 'diffx' ? 'DIGITDIFF barrier 3' : candidate.strategyId === 'apex' ? 'DIGITOVER barrier 3' : candidate.strategyId === 'lite' ? 'DIGITUNDER barrier 8' : candidate.strategyId === 'over2' && (candidate.contractType === 'DIGITOVER' || candidate.contractType === 'DIGITUNDER') ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType };
                     this.risk.opened();
                     this.pending = null;
                     this.phase = 'OPEN_CONTRACT';
@@ -665,7 +687,7 @@ export class StrategyBotSession {
 
     private tryRequestProposal(): void {
         if (!this.active || !this.config || !this.portfolioReady || this.pending || this.activeContract || this.pairedContracts.size) return;
-        if (this.sniperParity && Date.now() < this.nextEntryAllowedAt) {
+        if ((this.sniperParity || this.strategyId === 'apex') && Date.now() < this.nextEntryAllowedAt) {
             this.phase = 'SCANNING';
             this.lastReason = 'Diamond risk cooldown active after settlement. Waiting before a new independent live signal.';
             return;
@@ -677,7 +699,7 @@ export class StrategyBotSession {
         if (!this.sniperParity && this.strategyId !== 'rise-fall' && !instantFlashUnder8 && Date.now() - this.lastProposalAt < (this.riskNamespace === 'hybrid-even-odd' ? HYBRID_ENTRY_COOLDOWN_MS : COOLDOWN_MS)) return;
         const allMarkets = this.scanner.snapshot();
         // Flash Over/Under uses a bounded live-digit window for fast barrier selection.
-        const minimumSamples = this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
+        const minimumSamples = this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? 2 : this.strategyId === 'over2' ? FLASH_OVER_UNDER_MINIMUM_TICKS : this.strategyId === 'rise-fall' ? RISE_FALL_CANDLE_WARMUP_SAMPLES : this.sniperParity ? DIAMOND_MINIMUM_SAMPLES : MINIMUM_SAMPLES;
         const requiredManualContract = this.strategyId === 'over2' && this.config.flashMode === 'MANUAL' ? (this.config.flashDirection === 'OVER' ? 'DIGITOVER' : 'DIGITUNDER') : this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? 'PAIRED' : undefined;
         const markets = allMarkets
             .filter(item => (!this.preferredMarket || item.symbol === this.preferredMarket) && item.connection === 'SUBSCRIBED' && item.sampleCount >= minimumSamples &&
@@ -698,6 +720,26 @@ export class StrategyBotSession {
             return;
         }
         const samples = this.scanner.getSamples(market.symbol);
+        if (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') {
+            const latest = samples[samples.length - 1];
+            const previous = samples[samples.length - 2];
+            const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
+            if (!latest || !Number.isInteger(latest.digit) || ageSeconds < -2 || ageSeconds > 2) {
+                this.phase = 'SCANNING'; this.lastReason = market.symbol + ': waiting for a fresh live final digit.'; return;
+            }
+            const triggered = this.strategyId === 'diffx' ? Boolean(previous && previous.digit === latest.digit)
+                : this.strategyId === 'apex' ? latest.digit === 5 : latest.digit === 8 || latest.digit === 9;
+            if (!triggered) {
+                this.phase = 'SCANNING';
+                this.lastReason = this.strategyId === 'diffx' ? 'Diffx is waiting for two consecutive identical live final digits.' : this.strategyId === 'apex' ? 'Apex is waiting for the exact live trigger digit 5.' : 'Lite is waiting for a fresh live final digit 8 or 9.';
+                return;
+            }
+            const signalKey = market.symbol + ':' + latest.epoch + ':' + latest.digit + ':' + this.strategyId;
+            if (signalKey === this.lastDigitBotSignalKey) return;
+            this.lastDigitBotSignalKey = signalKey;
+            this.selectedContractType = this.strategyId === 'diffx' ? 'DIGITDIFF barrier 3' : this.strategyId === 'apex' ? 'DIGITOVER barrier 3' : 'DIGITUNDER barrier 8';
+            this.lastReason = this.strategyId === 'diffx' ? 'Repeated live digit confirmed. Requesting a fresh one-tick DIGITDIFF barrier 3 quote.' : this.strategyId === 'apex' ? 'Exact live trigger digit 5 confirmed. Requesting a fresh one-tick DIGITOVER barrier 3 quote.' : 'Live trigger digit 8 or 9 confirmed. Requesting a fresh one-tick DIGITUNDER barrier 8 quote.';
+        }
         if (this.strategyId === 'rise-fall') {
             const latest = samples[samples.length - 1];
             const ageSeconds = latest ? Date.now() / 1000 - latest.epoch : Infinity;
@@ -793,7 +835,18 @@ export class StrategyBotSession {
             this.config.flashDirection === 'UNDER' && this.config.flashBarrier === 7 && this.config.maxDailyLoss !== undefined
             ? Math.floor((this.config.maxDailyLoss + this.dailyNet + 1e-9) * 100) / 100
             : Infinity;
-        const totalTradeStake = Math.min(progressedStake, remainingFlashLossBudget);
+        let totalTradeStake = Math.min(progressedStake, remainingFlashLossBudget);
+        if (this.strategyId === 'apex') {
+            const recoveryStake = this.config.stake * Math.pow(2, Math.min(this.apexRecoveryLevel, 3));
+            totalTradeStake = Math.min(recoveryStake, (this.balance ?? 0) / 25);
+            if (this.balance !== null && this.balance <= this.botSessionStartBalance * 0.4) { this.active = false; this.scanner.stop(this.send); this.phase = 'STOPPED'; this.lastReason = 'Apex 40% starting-balance floor reached. New purchases are blocked.'; return; }
+        } else if (this.strategyId === 'lite') {
+            const recoveryStake = this.liteLastLostStake > 0 ? this.liteLastLostStake * 2 + this.config.stake : this.config.stake;
+            totalTradeStake = Math.min(recoveryStake, (this.balance ?? 0) / 25);
+        }
+        if ((this.strategyId === 'apex' || this.strategyId === 'lite') && totalTradeStake < 0.35) {
+            this.active = false; this.scanner.stop(this.send); this.phase = 'STOPPED'; this.lastReason = 'The balance-based 1/25 stake cap is below Deriv minimum stake 0.35. Trading stopped safely.'; return;
+        }
         const tradeConfig = { ...this.config, stake: this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? totalTradeStake / 2 : totalTradeStake };
         const pairLegStakes = new Map<StrategyContractType, number>(); if (this.strategyId === 'over2' && this.config.flashMode === 'PAIRED') { const minor = Math.round(totalTradeStake * 100); pairLegStakes.set('DIGITOVER', Math.ceil(minor / 2) / 100); pairLegStakes.set('DIGITUNDER', Math.floor(minor / 2) / 100); }
         const engineConfig = this.toEngineConfig(market.symbol, tradeConfig);
@@ -895,7 +948,7 @@ export class StrategyBotSession {
             quotes: {}, subscriptionIds: new Set(), createdAt: Date.now(),
             ...(this.strategyId === 'over2' && flashPrediction ? { flashDirection: flashPrediction.direction, flashBarrier: flashPrediction.barrier } : {}),
             ...(this.strategyId === 'over2' && this.config.flashMode === 'PAIRED' ? { pairLegStakes } : {}),
-            ...((isSniperParity || this.strategyId === 'over2') && proposalSignalTick ? {
+            ...((isSniperParity || this.strategyId === 'over2' || this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') && proposalSignalTick ? {
                 signalDigit: proposalSignalTick.digit,
                 signalEpoch: proposalSignalTick.epoch,
             } : {}),
@@ -959,6 +1012,19 @@ export class StrategyBotSession {
             this.publish();
             return;
         }
+        if ((this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') && candidate) {
+            const original = pending.samples[pending.samples.length - 1];
+            const quoteType: StrategyContractType = this.strategyId === 'diffx' ? 'DIGITDIFF' : this.strategyId === 'apex' ? 'DIGITOVER' : 'DIGITUNDER';
+            const quote = pending.quotes[quoteType];
+            const spot = Number(quote?.spot_time);
+            const signalFresh = Boolean(original && latestSample && original.epoch === pending.signalEpoch && latestSample.epoch === original.epoch && latestSample.digit === pending.signalDigit && Date.now() / 1000 - original.epoch >= -2 && Date.now() / 1000 - original.epoch <= 2);
+            const expectedDigit = this.strategyId === 'apex' ? 5 : this.strategyId === 'lite' ? (pending.signalDigit === 8 || pending.signalDigit === 9) : Number.isInteger(pending.signalDigit);
+            const barrier = this.strategyId === 'diffx' ? 3 : this.strategyId === 'apex' ? 3 : 8;
+            if (!signalFresh || !expectedDigit || !quote?.id || quote.streamed !== true || !Number.isFinite(spot) || pending.signalEpoch === undefined || Math.abs(spot - pending.signalEpoch) > 2 || Math.abs(Date.now() / 1000 - spot) > 2 || Number(quote.barrier) !== barrier || Number(quote.duration) !== 1 || quote.duration_unit !== 't') {
+                this.lastReason = 'Digit bot final execution check rejected a stale or mismatched trigger/quote. No purchase was sent.';
+                this.forgetProposalSubscriptions(pending); this.pending = null; this.phase = this.active ? 'SCANNING' : 'STOPPED'; this.publish(); return;
+            }
+        }
         if (this.strategyId === 'parity' && !this.sniperParity) {
             const originalSignal = pending.samples[pending.samples.length - 1];
             const quoteTimes = (['DIGITEVEN', 'DIGITODD'] as const).map(type => Number(pending.quotes[type]?.spot_time));
@@ -985,7 +1051,7 @@ export class StrategyBotSession {
             pending.quotes,
             {
                 ...this.toEngineConfig(pending.symbol, pending.config),
-                ...(this.strategyId === 'over2' ? { flashMode: pending.config.flashMode, flashDirection: pending.flashDirection, flashBarrier: pending.flashBarrier, diagnosticEvidenceOnly: true } : {}),
+                ...(this.strategyId === 'over2' || this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite' ? { flashMode: pending.config.flashMode, flashDirection: pending.flashDirection, flashBarrier: pending.flashBarrier, diagnosticEvidenceOnly: true } : {}),
                 ...(this.strategyId === 'differs9' && this.sniperParity ? { allowedContracts: ['DIGITDIFF'] as const, diagnosticEvidenceOnly: true } : this.strategyId === 'parity' && this.parityContract === 'DIGITEVEN' ? { allowedContracts: ['DIGITEVEN'] as const } : this.strategyId === 'rise-fall' && this.riseFallNextDirection ? { allowedContracts: [this.riseFallNextDirection] as const } : {}),
             },
         );
@@ -1053,6 +1119,9 @@ export class StrategyBotSession {
             (this.strategyId === 'flash-combo' && (candidate.symbol !== '1HZ10V' || candidate.durationTicks !== 1 ||
                 !['DIGITOVER', 'DIGITUNDER', 'CALL', 'PUT'].includes(candidate.contractType))) ||
             (this.strategyId === 'differs9' && (candidate.contractType !== 'DIGITDIFF' || candidate.digitBarrier !== 9 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
+            (this.strategyId === 'diffx' && (candidate.contractType !== 'DIGITDIFF' || candidate.digitBarrier !== 3 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
+            (this.strategyId === 'apex' && (candidate.contractType !== 'DIGITOVER' || candidate.digitBarrier !== 3 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
+            (this.strategyId === 'lite' && (candidate.contractType !== 'DIGITUNDER' || candidate.digitBarrier !== 8 || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'parity' && (!['DIGITEVEN', 'DIGITODD'].includes(candidate.contractType) || (this.parityContract !== 'BOTH' && candidate.contractType !== this.parityContract) || candidate.durationTicks !== 1 || candidate.barriers !== undefined)) ||
             (this.strategyId === 'rise-fall' &&
                 (candidate.contractType !== 'CALL' && candidate.contractType !== 'PUT' ||
@@ -1115,7 +1184,7 @@ export class StrategyBotSession {
             this.lastReason = 'Trade Integrity blocked a duplicate purchase claim for this signal.'; this.publish(); return;
         }
         const reqId = ++this.requestSequence;
-        this.selectedContractType = candidate.strategyId === 'differs9' ? 'DIGITDIFF barrier 9' : candidate.strategyId === 'over2' ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType;
+        this.selectedContractType = candidate.strategyId === 'differs9' ? 'DIGITDIFF barrier 9' : candidate.strategyId === 'diffx' ? 'DIGITDIFF barrier 3' : candidate.strategyId === 'apex' ? 'DIGITOVER barrier 3' : candidate.strategyId === 'lite' ? 'DIGITUNDER barrier 8' : candidate.strategyId === 'over2' ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType;
         pending.candidate = candidate;
         pending.buyRequestId = reqId;
         this.phase = 'BUYING';
@@ -1160,6 +1229,19 @@ export class StrategyBotSession {
         }
         this.rollRiskDay();
         this.risk.settled(pnl);
+        if (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') {
+            this.botSessionTrades += 1;
+            this.botSessionNet += pnl;
+            if (this.strategyId === 'apex') {
+                this.apexRecoveryLevel = pnl < 0 ? Math.min(3, this.apexRecoveryLevel + 1) : 0;
+                if (pnl < 0) this.nextEntryAllowedAt = Date.now() + 3000;
+                if (this.botSessionStartBalance + this.botSessionNet <= this.botSessionStartBalance * 0.4) { this.active = false; this.lastReason = 'Apex 40% starting-balance floor reached. New purchases are blocked.'; }
+            }
+            if (this.strategyId === 'lite') {
+                this.liteLastLostStake = pnl < 0 ? (active.stake ?? this.config?.stake ?? 0.35) : 0;
+                if (this.botSessionTrades >= 10) { this.active = false; this.liteCooldownUntil = Date.now() + 60_000; this.lastReason = 'Lite completed its 10-trade session. Trading is paused for a 60-second cooldown; restart manually afterward.'; }
+            }
+        }
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
         this.dailyResults.push(pnl);
         this.dailyNet += pnl;
@@ -1168,6 +1250,7 @@ export class StrategyBotSession {
             this.sessionNet += pnl;
         }
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
+        if (this.strategyId === 'apex' && this.consecutiveLosses >= 3) { this.active = false; this.lastReason = 'Apex stopped after three consecutive losses. Review the account before starting a new session.'; }
         if (this.riskNamespace === 'hybrid-even-odd') this.sessionMartingaleLosses = pnl < 0 ? this.sessionMartingaleLosses + 1 : 0;
         this.persistedLossStreak = this.consecutiveLosses;
         this.persistDailyResults();
