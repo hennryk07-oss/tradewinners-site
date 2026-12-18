@@ -1067,7 +1067,7 @@ export class StrategyBotSession {
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
             return;
         }
-        if (this.config.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
+        if (this.config.maxDailyProfit !== undefined && (this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : this.dailyNet) >= this.config.maxDailyProfit) {
             this.active = false;
             this.scanner.stop(this.send);
             this.lastReason = 'Target profit reached. New purchases are blocked for this session.';
