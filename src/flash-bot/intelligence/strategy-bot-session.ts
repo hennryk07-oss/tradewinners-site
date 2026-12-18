@@ -714,6 +714,7 @@ export class StrategyBotSession {
             flashDirection: config.flashDirection,
             flashBarrier: config.flashBarrier,
             durationTicks: config.durationTicks,
+            directionMode: config.directionMode,
         };
     }
 
