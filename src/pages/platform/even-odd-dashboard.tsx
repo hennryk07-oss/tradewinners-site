@@ -174,7 +174,7 @@ export default function EvenOddDashboard() {
         reconnectAttemptsRef.current = 0;
         if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
         setError('');
-        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: 'flash-ai-under8', sharedFeed: sharedMarketFeed });
+        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: 'flash-ai-under8', sharedFeed: null });
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
