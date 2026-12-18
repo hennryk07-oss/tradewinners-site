@@ -46,6 +46,48 @@ const makeStableRiseFallPrices = (): number[] => {
     return prices;
 };
 
+
+describe('Hybrid run-scoped Martingale and live-feed risk handling', () => {
+    it('resets only the new run Martingale progression when stake settings are changed and Start is pressed', () => {
+        const { socket } = createSocket();
+        const session = new StrategyBotSession('parity', socket, () => undefined,
+            'CR-DEMO-HYBRID-MARTINGALE-RESET', 'demo', 'BOTH', false,
+            { riskNamespace: 'hybrid-even-odd', sharedFeed: null });
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        (session as any).sessionMartingaleLosses = 2;
+        expect(session.start('demo', { stake: 1.25, currency: 'USD', maxDailyLoss: 30, martingale: true }).started).toBe(true);
+        expect((session as any).sessionMartingaleLosses).toBe(0);
+        expect((session as any).config.stake).toBe(1.25);
+        session.stop();
+    });
+
+    it('keeps Hybrid scanning and connected after the daily-loss limit while blocking further risk', () => {
+        const { socket } = createSocket();
+        const session = new StrategyBotSession('parity', socket, () => undefined,
+            'CR-DEMO-HYBRID-DAILY-LOSS-FEED', 'demo', 'BOTH', false,
+            { riskNamespace: 'hybrid-even-odd', sharedFeed: null });
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { stake: 0.35, currency: 'USD', maxDailyLoss: 0.35, martingale: true }).started).toBe(true);
+        (session as any).activeContract = { id: 'hybrid-loss-1', symbol: 'R_100', contractType: 'DIGITEVEN' };
+        (session as any).risk.opened();
+        (session as any).settle({ contract_id: 'hybrid-loss-1', profit: -0.35, status: 'lost' });
+        const snapshot = session.getSnapshot();
+        expect(snapshot.active).toBe(true);
+        expect(snapshot.phase).toBe('SCANNING');
+        expect(snapshot.connected).toBe(true);
+        expect(snapshot.lastReason).toMatch(/keeping the live market feed connected/i);
+        expect((session as any).risk.canOpen(0.35, 100).allowed).toBe(false);
+        session.stop();
+    });
+});
+
+
 describe('StrategyBotSession account-mode execution guard', () => {
     it('starts the read-only 13-market price feed for Flash AI CALL/PUT while the bot is stopped', () => {
         const { socket, sent } = createSocket();
