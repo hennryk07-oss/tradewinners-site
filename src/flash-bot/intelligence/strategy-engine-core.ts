@@ -79,7 +79,7 @@ export const DEFAULT_STRATEGY_DURATION: Record<NewStrategyId, number> = {
     over2: 1,
     parity: 1,
     differs9: 1,
-    'rise-fall': 1,
+    'rise-fall': 5,
     asian: 5,
     'in-out': 5,
     diffx: 1,
