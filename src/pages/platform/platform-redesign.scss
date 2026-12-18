@@ -1028,3 +1028,11 @@
 .s7-homepage-image-frame:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 28px #fff2;}
 .s7-homepage-image-frame img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;object-position:center;border-radius:calc(clamp(12px,2vw,24px) - 5px);filter:none;transform:none;}
 @media(max-width:760px){.s7-homepage-image-section{padding:22px 12px 26px}.s7-homepage-image-frame{padding:4px;border-radius:13px;box-shadow:0 12px 34px #0008,0 0 25px #9a4dff44}.s7-homepage-image-frame img{border-radius:9px;}}
+
+
+/* Homepage callout for the shared bot dashboard experience. */
+.s7-workspace-preview{display:flex;align-items:center;gap:18px;margin:0 0 24px;padding:18px 20px;border:1px solid #344968;border-radius:16px;background:linear-gradient(110deg,#142a48,#18213e 58%,#2b1d43);color:#eaf2ff;box-shadow:0 12px 34px #07101f33}
+.s7-workspace-preview__mark{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,#22c1c3,#5b5ce2 55%,#a855f7);font-size:24px;font-weight:1000;color:#fff}
+.s7-workspace-preview__copy{min-width:0;flex:1}.s7-workspace-preview__copy p{margin:0 0 5px;color:#8ca9d0;font-size:9px;font-weight:950;letter-spacing:1.3px}.s7-workspace-preview__copy h3{margin:0;color:#f4f7ff;font-size:clamp(15px,2vw,20px)}.s7-workspace-preview__copy span{display:block;margin-top:5px;color:#b7c8df;font-size:11px;line-height:1.55}
+.s7-workspace-preview__link{flex:none;display:inline-flex;align-items:center;gap:10px;padding:12px 15px;border:1px solid #6c7da1;border-radius:9px;background:#1b2942;color:#fff;text-decoration:none;font-size:10px;font-weight:950;letter-spacing:.05em}.s7-workspace-preview__link:hover{border-color:#42c9d2;background:#203552}
+@media(max-width:650px){.s7-workspace-preview{align-items:flex-start;flex-wrap:wrap;padding:14px}.s7-workspace-preview__copy{flex:1 1 calc(100% - 70px)}.s7-workspace-preview__link{width:100%;justify-content:center}}
