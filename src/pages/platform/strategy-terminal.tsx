@@ -373,7 +373,7 @@ export default function StrategyTerminal() {
             stake: amount,
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
-            ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : { maxConsecutiveLosses: Number(maxLosses) }),
+            ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : { maxConsecutiveLosses: validId === 'apex' ? 3 : Number(maxLosses) }),
             ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
@@ -495,7 +495,7 @@ export default function StrategyTerminal() {
                             <input type="number" min="0.01" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} />
                         </label>
                         <label>MAXIMUM CONSECUTIVE LOSSES
-                            <input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} />
+                            <input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} disabled={validId === 'apex'} />
                         </label>
                         {(validId === 'sniper-direct' || validId === 'over2-under7') && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} placeholder="No daily target" />
@@ -612,6 +612,8 @@ export default function StrategyTerminal() {
                         {validId === 'sniper-direct' && <article><small>LIVE MARKET PRICE</small><b>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.latestQuote?.toString() ?? '—'}</b></article>}
                         {validId === 'sniper-direct' && <article><small>LIVE LAST DIGIT</small><b>{snapshot.latestDigit ?? '—'}</b></article>}
                         {validId === 'sniper-direct' && <article><small>RECENT WINS / LOSSES</small><b>{snapshot.history.filter(item => item.pnl > 0).length} / {snapshot.history.filter(item => item.pnl < 0).length}</b></article>}
+                        {isDigitExecutionBot && <article><small>SESSION WINS</small><b>{snapshot.wins ?? 0}</b></article>}
+                        {isDigitExecutionBot && <article><small>SESSION LOSSES</small><b>{snapshot.losses ?? 0}</b></article>}
                         <article><small>{validId === 'sniper-direct' ? 'OPEN PAIRED CONTRACTS' : 'OPEN CONTRACT'}</small><b>{validId === 'sniper-direct' ? (snapshot.openContractIds?.join(' · ') || 'None') : (snapshot.openContractId || 'None')}</b></article>
                         {validId === 'sniper-direct' && <article><small>SIGNAL → BUY REQUEST</small><b>{snapshot.executionLatencyMs === null || snapshot.executionLatencyMs === undefined ? '—' : snapshot.executionLatencyMs + ' ms'}</b></article>}
                     </div>
