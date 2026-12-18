@@ -119,6 +119,7 @@ export default function StrategyTerminal() {
     const [chartMarket, setChartMarket] = useState('R_100');
     const [chartGranularity, setChartGranularity] = useState(window.location.pathname.endsWith('/quantum-ai') ? 5 : 60);
     const [durationTicks, setDurationTicks] = useState('5');
+    const [directionMode, setDirectionMode] = useState<'AUTO' | 'CALL' | 'PUT'>('AUTO');
     const [candles, setCandles] = useState<DerivCandle[]>([]);
     const chartRequestIdRef = useRef<number | null>(null);
     const chartSubscriptionIdRef = useRef<string | null>(null);
@@ -418,7 +419,7 @@ export default function StrategyTerminal() {
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
             ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : { maxConsecutiveLosses: validId === 'apex' ? 3 : Number(maxLosses) }),
-            ...(validId === 'rise-fall' ? { durationTicks: Math.max(1, Math.min(10, Math.floor(Number(durationTicks) || 5))), martingale: martingaleEnabled } : {}),
+            ...(validId === 'rise-fall' ? { durationTicks: Math.max(1, Math.min(10, Math.floor(Number(durationTicks) || 5))), martingale: martingaleEnabled, directionMode } : {}),
             ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
@@ -562,6 +563,11 @@ export default function StrategyTerminal() {
                         </label>}
                     </div>
 
+                    {validId === 'rise-fall' && <div className="seven-quantum-direction" role="group" aria-label="Quantum AI trade direction">
+                        <button type="button" className={directionMode === 'CALL' ? 'is-call is-selected' : 'is-call'} onClick={() => setDirectionMode('CALL')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▲ CALL</button>
+                        <button type="button" className={directionMode === 'PUT' ? 'is-put is-selected' : 'is-put'} onClick={() => setDirectionMode('PUT')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▼ PUT</button>
+                        <button type="button" className={directionMode === 'AUTO' ? 'is-auto is-selected' : 'is-auto'} onClick={() => setDirectionMode('AUTO')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>✦ AI AUTO</button>
+                    </div>}
                     <div className="seven-bot-workspace__actions">
                         <button className="is-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : validId === 'rise-fall' ? '▶ START AUTO-TRADE' : '▶ START BOT'}</button>
                         <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>{validId === 'rise-fall' ? '■ STOP AUTO-TRADE' : '■ STOP BOT'}</button>
