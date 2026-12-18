@@ -359,9 +359,12 @@ export default function StrategyTerminal() {
     };
 
     const stopBot = () => {
-        sessionRef.current?.stop('Emergency STOP pressed. New purchases are blocked; an accepted buy or open contract will still be reconciled and settled.');
-        digitComboSessionRef.current?.stop('Emergency STOP pressed. New purchases are blocked; an accepted buy or open contract will still be reconciled and settled.');
-        setStatus('STOPPED');
+        const reason = validId === 'over2-under7'
+            ? 'Bot paused. Press START BOT to begin a fresh session. Any accepted buy or open contract will still be reconciled and settled.'
+            : 'Emergency STOP pressed. New purchases are blocked; an accepted buy or open contract will still be reconciled and settled.';
+        sessionRef.current?.stop(reason);
+        digitComboSessionRef.current?.stop(reason);
+        setStatus(validId === 'over2-under7' ? 'PAUSED' : 'STOPPED');
     };
 
     const marketLabels: Record<string, string> = {
@@ -372,7 +375,11 @@ export default function StrategyTerminal() {
         '1HZ50V': 'Volatility 50 (1s)', '1HZ75V': 'Volatility 75 (1s)',
         '1HZ90V': 'Volatility 90 (1s)', '1HZ100V': 'Volatility 100 (1s)',
     };
-    const phaseLabel = (validId === 'sniper-direct' || validId === 'over2-under7') && snapshot.phase === 'SCANNING' ? 'WAITING FOR QUALIFIED LIVE SIGNAL' : snapshot.phase.replace(/_/g, ' ');
+    const phaseLabel = validId === 'over2-under7' && snapshot.phase === 'STOPPED'
+        ? 'PAUSED · READY TO RESTART'
+        : (validId === 'sniper-direct' || validId === 'over2-under7') && snapshot.phase === 'SCANNING'
+            ? 'WAITING FOR QUALIFIED LIVE SIGNAL'
+            : snapshot.phase.replace(/_/g, ' ');
     const visibleCandles = candles.slice(-80);
     const chartLow = visibleCandles.length ? Math.min(...visibleCandles.map(item => item.low)) : 0;
     const chartHigh = visibleCandles.length ? Math.max(...visibleCandles.map(item => item.high)) : 1;
