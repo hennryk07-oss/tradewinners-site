@@ -1352,9 +1352,9 @@ export class StrategyBotSession {
         } else if (this.strategyId === 'diffx') {
             this.lastReason = pnl < 0 ? 'Diffx loss confirmed. Fixed stake retained; waiting for two new consecutive matching live digits.' : 'Diffx settlement confirmed. Fixed stake retained; waiting for a new repeated live digit.';
         } else if (this.strategyId === 'rise-fall' && pnl < 0) {
-            this.lastReason = `Loss confirmed. Quantum AI switched to ${this.riseFallNextDirection}; waiting for a fresh candle signal to confirm that direction.`;
+            this.lastReason = 'Loss confirmed. Risk limits remain active; AUTO is evaluating the next fresh five-tick candle.';
         } else if (this.strategyId === 'rise-fall' && pnl > 0) {
-            this.lastReason = `Win confirmed. Quantum AI will retain ${this.riseFallNextDirection}; fresh market analysis must still validate the next entry.`;
+            this.lastReason = 'Win confirmed. AUTO is waiting for the next fresh five-tick candle and a new validated Deriv quote.';
         } else if (this.strategyId === 'rise-fall') {
             this.lastReason = `Flat settlement. Quantum AI retains ${this.riseFallNextDirection}; waiting for a fresh confirmed candle signal.`;
         } else if (this.sniperParity && pnl < 0) {
