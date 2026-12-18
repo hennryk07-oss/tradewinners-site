@@ -174,6 +174,7 @@ export function validateStrategyQuote(
     }
     if (!Number.isFinite(payout) || payout <= cost) return { valid: false, reason: 'Proposal payout does not exceed its cost.' };
     if (quote.contract_type !== contractType) return { valid: false, reason: 'Proposal contract type does not match the selected strategy signal.' };
+    if (strategyId === 'rise-fall' && (Number(quote.duration) !== durationTicks || quote.duration_unit !== 't')) return { valid: false, reason: 'Quantum AI proposal duration does not match the configured tick duration.' };
     if (quote.underlying_symbol !== expected.symbol) return { valid: false, reason: 'Proposal market does not match the verified market.' };
     const now = expected.nowEpoch ?? Math.floor(Date.now() / 1000);
     const spotTime = Number(quote.spot_time);
