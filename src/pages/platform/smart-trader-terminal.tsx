@@ -166,7 +166,7 @@ const SmartTrader = () => {
     const [error, setError] = useState('');
     const [contractConfirmation, setContractConfirmation] = useState<ContractConfirmation | null>(null);
     const [speedExecutionStatus, setSpeedExecutionStatus] = useState('Waiting for a fresh digit 9 trigger…');
-    const [speedAiVisible, setSpeedAiVisible] = useState(false);
+    const [, setSpeedAiVisible] = useState(false);
     const [targetCompleteOpen, setTargetCompleteOpen] = useState(false);
     const marketRef = useRef(market);
     const currencyRef = useRef(currency);
