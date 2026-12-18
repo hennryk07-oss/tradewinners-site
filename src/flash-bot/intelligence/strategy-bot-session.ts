@@ -356,8 +356,9 @@ export class StrategyBotSession {
             if (this.strategyId === 'over2' && this.riskNamespace !== 'sniper-direct') return this.reject('');
             return this.reject('Previously recorded session profit has already reached the target; trading remains stopped.');
         }
-        const priorRisk = this.risk.canOpen(config.stake, this.balance);
-        if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
+        // Hybrid may start a fresh scanner session even when the remaining daily-loss
+        // budget is smaller than the configured stake. The final pre-buy risk gate below
+        // remains authoritative and will stand aside without stopping the scanner.
         if (this.riskNamespace === 'hybrid-even-odd') {
             // Start a clean dashboard session without erasing the separate daily risk ledger.
             this.sessionResults = [];
@@ -1079,12 +1080,20 @@ export class StrategyBotSession {
         }
         const risk = this.risk.canOpen(candidate.stake, this.balance ?? 0);
         if (!risk.allowed) {
-            this.active = false;
-            this.scanner.stop(this.send);
-            this.lastReason = 'Capital protection stopped the bot: ' + risk.reason;
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
-            this.phase = 'STOPPED';
+            if (this.riskNamespace === 'hybrid-even-odd') {
+                // Keep Hybrid running and scanning; do not send a BUY when the
+                // persisted daily-loss budget cannot safely cover this stake.
+                this.phase = 'SCANNING';
+                this.lastReason = 'Daily-loss protection is holding this signal: ' + risk.reason + ' Reduce the stake or wait for the next risk day.';
+            } else {
+                this.active = false;
+                this.scanner.stop(this.send);
+                this.lastReason = 'Capital protection stopped the bot: ' + risk.reason;
+                this.phase = 'STOPPED';
+            }
+            this.publish();
             return;
         }
         if (candidate.askPrice > (this.balance ?? 0)) {
