@@ -231,16 +231,14 @@
     display:grid;
     grid-template-columns:minmax(0,1fr) 360px;
     grid-template-areas:
+        "balance balance"
         "heading heading"
         "chart ai"
-        "chart balance"
         "chart connect"
         "chart settings"
         "chart direction"
         "chart actions"
-        "chart safety"
-        "monitor monitor"
-        "footer footer";
+        "chart safety";
     align-items:start;
     column-gap:16px;
     row-gap:14px;
@@ -254,7 +252,9 @@
     border-radius:16px;
     background:linear-gradient(145deg,#4b008255,#140832e8);
 }
-.seven-quantum-workspace .seven-bot-workspace__balance{grid-area:balance;margin:0;padding:14px;display:block;border:1px solid #6a2fd9;background:linear-gradient(145deg,#201044,#10082e);border-radius:13px}
+.seven-quantum-workspace .seven-bot-workspace__balance{grid-area:balance;margin:0;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid #8a2be2;background:linear-gradient(100deg,#2c1455,#10082e);border-radius:15px;box-shadow:0 0 22px #8a2be222}
+.seven-quantum-workspace .seven-bot-workspace__balance strong{font-size:clamp(25px,4vw,36px)}
+.seven-quantum-workspace .seven-bot-workspace__balance small{color:#c4b5fd}
 .seven-quantum-workspace .seven-bot-workspace__account-state{margin-top:9px;text-align:left;overflow-wrap:anywhere}
 .seven-quantum-workspace .seven-bot-workspace__connect{grid-area:connect;margin:0;display:grid;grid-template-columns:1fr;align-items:stretch;padding:14px;border:1px solid #6a2fd9;background:#10082e;border-radius:13px}
 .seven-quantum-workspace .seven-bot-workspace__connect>div:first-child{min-width:0}
@@ -324,17 +324,15 @@
     .seven-quantum-workspace .seven-bot-workspace__content{
         grid-template-columns:minmax(0,1fr);
         grid-template-areas:
+            "balance"
             "heading"
             "chart"
             "ai"
-            "balance"
             "connect"
             "settings"
             "direction"
             "actions"
-            "safety"
-            "monitor"
-            "footer";
+            "safety";
         row-gap:12px;
     }
     .seven-quantum-workspace .seven-bot-workspace__heading{padding:16px}
@@ -348,4 +346,11 @@
     .seven-quantum-workspace .seven-quantum-market-stats{gap:6px}
     .seven-quantum-workspace .seven-quantum-market-stats article{padding:8px 6px}
     .seven-quantum-workspace .seven-quantum-market-stats b{font-size:9px}
+}
+
+/* Quantum AI is now a single purpose-built dashboard. The legacy long-form
+   trade monitor is intentionally omitted for this route; live balance is the first
+   dashboard panel and remains sourced from the authenticated Deriv portfolio. */
+@media(max-width:520px){
+ .seven-quantum-workspace .seven-bot-workspace__balance{align-items:flex-start;flex-direction:column;padding:14px}
 }
