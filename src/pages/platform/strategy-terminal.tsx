@@ -15,7 +15,7 @@ import './bot-result-fade.scss';
 const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 
 const legacyEngines: Record<'rise-fall', { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
-    'rise-fall': { number: '05', name: 'Rise / Fall AI Switcher', subtitle: 'Completed candle direction', contracts: 'CALL · PUT', duration: '1 tick', detail: 'A completed five-tick candle selects direction. MACD, RSI and Balance of Power are informational background indicators.' },
+    'rise-fall': { number: '05', name: 'Quantum AI · Volatility Bot', subtitle: 'Live volatility intelligence', contracts: 'CALL · PUT', duration: '5 ticks', detail: 'Uses authenticated Deriv live candles and a rolling five-tick direction signal. RSI, MACD and Balance of Power are shown as supporting context, not as a promise of prediction.' },
 };
 
 const digitComboEngines: Record<DigitComboStrategyId, { number: string; name: string; subtitle: string; contracts: string; duration: string; detail: string }> = {
@@ -43,7 +43,7 @@ const initialSnapshot: StrategyBotSnapshot = {
 export default function StrategyTerminal() {
     const { strategyId: routeStrategyId } = useParams();
     const [searchParams] = useSearchParams();
-    const pathBotId = window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
+    const pathBotId = window.location.pathname.endsWith('/quantum-ai') ? 'rise-fall' : window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
     const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : pathBotId);
     const validId = strategyId && Object.prototype.hasOwnProperty.call(engines, strategyId)
         ? strategyId as TerminalStrategyId : null;
@@ -75,7 +75,8 @@ export default function StrategyTerminal() {
     const [maxDailyProfit, setMaxDailyProfit] = useState('');
     const [selectedMarket, setSelectedMarket] = useState('R_100');
     const [chartMarket, setChartMarket] = useState('R_100');
-    const [chartGranularity, setChartGranularity] = useState(60);
+    const [chartGranularity, setChartGranularity] = useState(5);
+    const [durationTicks, setDurationTicks] = useState('5');
     const [candles, setCandles] = useState<DerivCandle[]>([]);
     const chartRequestIdRef = useRef<number | null>(null);
     const chartSubscriptionIdRef = useRef<string | null>(null);
@@ -374,6 +375,7 @@ export default function StrategyTerminal() {
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
             ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : { maxConsecutiveLosses: validId === 'apex' ? 3 : Number(maxLosses) }),
+            ...(validId === 'rise-fall' ? { durationTicks: Math.max(1, Math.min(10, Math.floor(Number(durationTicks) || 5))), martingale: martingaleEnabled } : {}),
             ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
@@ -439,7 +441,7 @@ export default function StrategyTerminal() {
     }
 
     return (
-        <main className="seven-bot-workspace">
+        <main className={'seven-bot-workspace' + (validId === 'rise-fall' ? ' seven-quantum-workspace' : '')}>
             <header className="seven-bot-workspace__topbar">
                 <Link to="/bots" className="seven-bot-workspace__brand">
                     <img src="/seven7-logo.svg" alt="SEVEN 7" />
@@ -459,7 +461,7 @@ export default function StrategyTerminal() {
                 <section className="seven-bot-workspace__purple">
                     <div className="seven-bot-workspace__heading">
                         <div>
-                            <span className="seven-bot-workspace__eyebrow">SEVEN 7 · INDEPENDENT BOT TERMINAL</span>
+                            <span className="seven-bot-workspace__eyebrow">{validId === 'rise-fall' ? 'SEVEN 7 · LIVE DERIV AI ENGINE' : 'SEVEN 7 · INDEPENDENT BOT TERMINAL'}</span>
                             <h1>{engine.name}</h1>
                             {validId === 'over2-under7' ? null : <p>{engine.subtitle} <span>·</span> {engine.contracts} <span>·</span> {engine.duration.toUpperCase()}</p>}
                         </div>
@@ -483,7 +485,7 @@ export default function StrategyTerminal() {
                     </div>
 
                     <div className="seven-bot-workspace__settings">
-                        {validId === 'sniper-direct' && <label>LIVE MARKET
+                        {(validId === 'sniper-direct') && <label>LIVE MARKET
                             <select value={selectedMarket} onChange={event => changeSniperMarket(event.target.value)} disabled={connecting || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
                                 {Object.entries(marketLabels).map(([symbol, label]) => <option key={symbol} value={symbol}>{label} · {symbol}</option>)}
                             </select>
@@ -497,10 +499,15 @@ export default function StrategyTerminal() {
                         <label>MAXIMUM CONSECUTIVE LOSSES
                             <input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} disabled={validId === 'apex'} />
                         </label>
-                        {(validId === 'sniper-direct' || validId === 'over2-under7') && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
+                        {validId === 'rise-fall' && <label>CONTRACT DURATION
+                            <select value={durationTicks} onChange={event => setDurationTicks(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
+                                {[1,2,3,4,5,6,7,8,9,10].map(value => <option key={value} value={String(value)}>{value} tick{value===1?'':'s'}</option>)}
+                            </select>
+                        </label>
+                        {(validId === 'sniper-direct' || validId === 'over2-under7' || validId === 'rise-fall') && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} placeholder="No daily target" />
                         </label>}
-                        {validId === 'over2-under7' && <label className="seven-hybrid-martingale-toggle">
+                        {(validId === 'over2-under7' || validId === 'rise-fall') && <label className="seven-hybrid-martingale-toggle">
                             <span>1.5× MARTINGALE</span>
                             <span className="seven-hybrid-martingale-toggle__control">
                                 <input type="checkbox" checked={martingaleEnabled} onChange={event => setMartingaleEnabled(event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} />
@@ -572,11 +579,11 @@ export default function StrategyTerminal() {
                     <div className="seven-bot-workspace__chart-heading">
                         <div><span>LIVE MARKET DATA</span><h2>Deriv candlestick chart</h2><small>Authenticated Deriv OHLC feed · {chartMarket}</small></div>
                         <div className="seven-bot-workspace__chart-controls">
-                            <label>MARKET<select value={chartMarket} onChange={event => setChartMarket(event.target.value)} disabled={!snapshot.connected}>
+                            <label>MARKET<select value={chartMarket} onChange={event => { const symbol=event.target.value; setChartMarket(symbol); if(validId==='rise-fall') sessionRef.current?.selectMarket(symbol); }} disabled={!snapshot.connected || snapshot.active}>
                                 {Object.entries(marketLabels).map(([symbol, label]) => <option key={symbol} value={symbol}>{label} · {symbol}</option>)}
                             </select></label>
                             <label>TIMEFRAME<select value={String(chartGranularity)} onChange={event => setChartGranularity(Number(event.target.value))} disabled={!snapshot.connected}>
-                                <option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option><option value="86400">1 day</option>
+                                <option value="1">1 second</option><option value="5">5 seconds</option><option value="15">15 seconds</option><option value="60">1 minute</option>
                             </select></label>
                         </div>
                     </div>
