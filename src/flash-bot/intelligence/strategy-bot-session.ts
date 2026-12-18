@@ -791,7 +791,7 @@ export class StrategyBotSession {
             }
             const manualDirection = this.config.directionMode === 'CALL' || this.config.directionMode === 'PUT' ? this.config.directionMode : null;
             const direction = this.riseFallNextDirection ?? manualDirection ?? candle.direction;
-            if (!manualDirection && !this.riseFallNextDirection && candle.direction !== direction) {
+            if ((!manualDirection || this.riseFallNextDirection) && candle.direction !== direction) {
                 this.phase = 'SCANNING';
                 this.lastReason = 'Flash AI has switched to ' + direction + ' after the last loss and is waiting for a fresh candle in that direction.';
                 return;
