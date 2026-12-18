@@ -13,6 +13,7 @@ import { localize, TranslationProvider } from '@deriv-com/translations';
 import CoreStoreProvider from './CoreStoreProvider';
 import i18nInstance from './i18n';
 import './app-root.scss';
+import './bot-dashboard-unified.scss';
 
 // Recover once from stale hashed chunks after a deployment. The per-chunk
 // session key prevents infinite reloads if the asset is genuinely unavailable.
@@ -57,6 +58,10 @@ const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7
 
 // Keep Smart Trader on its existing workspace, but route the Hybrid AI card
 // to the dedicated parity terminal instead of the legacy SmartTrader contract UI.
+const BotDashboardFrame = ({ children }: { children: React.ReactNode }) => (
+    <div className='s7-unified-bot-dashboard'>{children}</div>
+);
+
 const SmartTraderRoute = () => {
     const [searchParams] = useSearchParams();
     return searchParams.get('bot') === 'hybrid' ? <StrategyTerminal /> : <SmartTrader />;
@@ -101,21 +106,21 @@ const router = createBrowserRouter(
             <Route path='bots' element={<BotHub />} />
             <Route path='deriv' element={<AppRoot />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
-            <Route path='bots/sniper-direct' element={<StrategyTerminal />} />
+            <Route path='bots/sniper-direct' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
-            <Route path='smart-trader' element={<SmartTraderRoute />} />
+            <Route path='smart-trader' element={<BotDashboardFrame><SmartTraderRoute /></BotDashboardFrame>} />
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
-            <Route path='even-odd' element={<EvenOddDashboard />} />
-            <Route path='diamond-even' element={<DiamondEvenDashboard />} />
-            <Route path='speed-bot' element={<SmartTrader />} />
-            <Route path='spin-bot' element={<SpinBot />} />
-            <Route path='only-up-only-down-robot' element={<OnlyUpOnlyDownRobot />} />
-            <Route path='robot-bot' element={<RobotBotDashboard />} />
+            <Route path='even-odd' element={<BotDashboardFrame><EvenOddDashboard /></BotDashboardFrame>} />
+            <Route path='diamond-even' element={<BotDashboardFrame><DiamondEvenDashboard /></BotDashboardFrame>} />
+            <Route path='speed-bot' element={<BotDashboardFrame><SmartTrader /></BotDashboardFrame>} />
+            <Route path='spin-bot' element={<BotDashboardFrame><SpinBot /></BotDashboardFrame>} />
+            <Route path='only-up-only-down-robot' element={<BotDashboardFrame><OnlyUpOnlyDownRobot /></BotDashboardFrame>} />
+            <Route path='robot-bot' element={<BotDashboardFrame><RobotBotDashboard /></BotDashboardFrame>} />
             <Route path='airplane-bot' element={<Navigate to='/' replace />} />
-            <Route path='sniper-digit-match' element={<SniperDigitMatch />} />
+            <Route path='sniper-digit-match' element={<BotDashboardFrame><SniperDigitMatch /></BotDashboardFrame>} />
             <Route path='classic-bot' element={<Navigate to='/' replace />} />
-            <Route path='trading' element={<ExpertTradingTerminal />} />
-            <Route path='sarah-ai' element={<SarahAIDashboard />} />
+            <Route path='trading' element={<BotDashboardFrame><ExpertTradingTerminal /></BotDashboardFrame>} />
+            <Route path='sarah-ai' element={<BotDashboardFrame><SarahAIDashboard /></BotDashboardFrame>} />
             <Route path='raise-fall' element={<Navigate to='/trading' replace />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
