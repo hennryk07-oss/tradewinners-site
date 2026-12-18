@@ -201,7 +201,8 @@ const Platform = () => {
   </section>
 
   <section className="s7-bots" id="bots">
-   <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Explore each bot's purpose and open its existing dashboard. Your trading configuration and controls remain inside the original workspace.</p></div>
+   <div className="s7-section-heading"><div><p className="s7-eyebrow">CHOOSE YOUR WORKSPACE</p><h2>Find the bot that<br/><em>fits your strategy.</em></h2></div><p>Every bot now opens inside the shared SEVEN 7 workspace frame, inspired by the Smart Trader dashboard. Each bot keeps its own strategy, settings, live Deriv feed and execution controls.</p></div>
+   <div className="s7-shared-workspace-banner"><div className="s7-shared-workspace-banner__copy"><b>ONE FAMILIAR WORKSPACE · SEPARATE BOT ENGINES</b><span>Consistent SEVEN 7 navigation across dashboards, while each bot continues to run its own verified strategy and risk controls.</span></div><Link to="/smart-trader">VIEW SMART TRADER ↗</Link></div>
    <div className="s7-bot-grid">{bots.map((bot,index)=><article className={'s7-bot-card s7-bot-card--'+bot.accent} key={bot.title}>
     <div className="s7-bot-card-top"><span className={'s7-access-tag '+(bot.tier==='FREE'?'is-free':'is-vip')}>{bot.priceUsd===null?'FREE ACCESS':`LIFETIME · ${bot.priceUsd} USD`}</span><span className="s7-card-number">0{index+1}</span></div>
     <span className="s7-new-sticker">NEW ✦</span>

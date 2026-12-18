@@ -13,6 +13,7 @@ import { localize, TranslationProvider } from '@deriv-com/translations';
 import CoreStoreProvider from './CoreStoreProvider';
 import i18nInstance from './i18n';
 import './app-root.scss';
+import '../pages/platform/shared-bot-workspace-frame.scss';
 
 // Recover once from stale hashed chunks after a deployment. The per-chunk
 // session key prevents infinite reloads if the asset is genuinely unavailable.
@@ -62,6 +63,27 @@ const SmartTraderRoute = () => {
     return searchParams.get('bot') === 'hybrid' ? <StrategyTerminal /> : <SmartTrader />;
 };
 
+// Shared workspace chrome only: each bot retains its own settings, strategy,
+// account authorization, live feed, proposal/buy path, and settlement engine.
+const BotWorkspaceFrame = ({ bot, children }: { bot: string; children: React.ReactNode }) => (
+    <div className='seven7-bot-workspace-frame' data-bot-workspace={bot}>
+        <header className='seven7-bot-workspace-frame__bar'>
+            <a className='seven7-bot-workspace-frame__brand' href='/'>
+                <span className='seven7-bot-workspace-frame__mark'>7</span>
+                <span className='seven7-bot-workspace-frame__brand-copy'>
+                    <strong>SEVEN 7</strong>
+                    <small>TRADING WORKSPACE · {bot.toUpperCase()}</small>
+                </span>
+            </a>
+            <nav className='seven7-bot-workspace-frame__nav' aria-label='Workspace navigation'>
+                <a href='/#bots'>ALL BOTS</a>
+                <a href='/'>HOME</a>
+            </nav>
+        </header>
+        <div className='seven7-bot-workspace-frame__content'>{children}</div>
+    </div>
+);
+
 const LanguageHandler = ({ children }: { children: React.ReactNode }) => {
     useLanguageFromURL();
     return <>{children}</>;
@@ -101,21 +123,21 @@ const router = createBrowserRouter(
             <Route path='bots' element={<BotHub />} />
             <Route path='deriv' element={<AppRoot />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
-            <Route path='bots/sniper-direct' element={<StrategyTerminal />} />
+            <Route path='bots/sniper-direct' element={<BotWorkspaceFrame bot='Sniper Direct'><StrategyTerminal /></BotWorkspaceFrame>} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
-            <Route path='smart-trader' element={<SmartTraderRoute />} />
+            <Route path='smart-trader' element={<BotWorkspaceFrame bot='Smart Trader'><SmartTraderRoute /></BotWorkspaceFrame>} />
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
-            <Route path='even-odd' element={<EvenOddDashboard />} />
-            <Route path='diamond-even' element={<DiamondEvenDashboard />} />
-            <Route path='speed-bot' element={<SmartTrader />} />
-            <Route path='spin-bot' element={<SpinBot />} />
-            <Route path='only-up-only-down-robot' element={<OnlyUpOnlyDownRobot />} />
-            <Route path='robot-bot' element={<RobotBotDashboard />} />
+            <Route path='even-odd' element={<BotWorkspaceFrame bot='Flash AI'><EvenOddDashboard /></BotWorkspaceFrame>} />
+            <Route path='diamond-even' element={<BotWorkspaceFrame bot='Diamond Even'><DiamondEvenDashboard /></BotWorkspaceFrame>} />
+            <Route path='speed-bot' element={<BotWorkspaceFrame bot='Speed Bot'><SmartTrader /></BotWorkspaceFrame>} />
+            <Route path='spin-bot' element={<BotWorkspaceFrame bot='Spin Bot'><SpinBot /></BotWorkspaceFrame>} />
+            <Route path='only-up-only-down-robot' element={<BotWorkspaceFrame bot='Over 3 Robot'><OnlyUpOnlyDownRobot /></BotWorkspaceFrame>} />
+            <Route path='robot-bot' element={<BotWorkspaceFrame bot='Robot Bot'><RobotBotDashboard /></BotWorkspaceFrame>} />
             <Route path='airplane-bot' element={<Navigate to='/' replace />} />
-            <Route path='sniper-digit-match' element={<SniperDigitMatch />} />
+            <Route path='sniper-digit-match' element={<BotWorkspaceFrame bot='Sniper Digit Match'><SniperDigitMatch /></BotWorkspaceFrame>} />
             <Route path='classic-bot' element={<Navigate to='/' replace />} />
-            <Route path='trading' element={<ExpertTradingTerminal />} />
-            <Route path='sarah-ai' element={<SarahAIDashboard />} />
+            <Route path='trading' element={<BotWorkspaceFrame bot='Expert Terminal'><ExpertTradingTerminal /></BotWorkspaceFrame>} />
+            <Route path='sarah-ai' element={<BotWorkspaceFrame bot='Sarah AI'><SarahAIDashboard /></BotWorkspaceFrame>} />
             <Route path='raise-fall' element={<Navigate to='/trading' replace />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />

@@ -1,0 +1,22 @@
+/* Shared Smart Trader-style shell for every SEVEN 7 bot workspace.
+   The bot pages keep their own strategy controls and live execution engines. */
+.seven7-bot-workspace-frame{min-height:100vh;background:#f5f6f8;color:#292d35;font-family:Inter,Arial,sans-serif;padding-bottom:24px}
+.seven7-bot-workspace-frame__bar{min-height:64px;box-sizing:border-box;padding:10px clamp(14px,4vw,48px);display:flex;align-items:center;justify-content:space-between;gap:14px;background:#17102f;color:#fff;border-bottom:1px solid #ffffff20}
+.seven7-bot-workspace-frame__brand{display:flex;align-items:center;gap:11px;color:#fff;text-decoration:none;min-width:0}
+.seven7-bot-workspace-frame__mark{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:11px;background:linear-gradient(135deg,#16c6a0,#5b5ce2 58%,#a855f7);font-size:19px;font-weight:1000}
+.seven7-bot-workspace-frame__brand-copy{display:grid;gap:3px}
+.seven7-bot-workspace-frame__brand-copy strong{font-size:13px;letter-spacing:.12em}
+.seven7-bot-workspace-frame__brand-copy small{font-size:8px;color:#b9afd6;letter-spacing:.13em}
+.seven7-bot-workspace-frame__nav{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.seven7-bot-workspace-frame__nav a{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 12px;border:1px solid #ffffff35;border-radius:8px;color:#e7e1ff;text-decoration:none;font-size:9px;font-weight:900;letter-spacing:.07em}
+.seven7-bot-workspace-frame__nav a:first-child{background:#c4b5fd;color:#24134c;border-color:#c4b5fd}
+.seven7-bot-workspace-frame__content{width:100%;min-width:0}
+.seven7-bot-workspace-frame :is(button,input,select,textarea){font-family:Inter,Arial,sans-serif}
+.seven7-bot-workspace-frame :is([class*="__card"],[class*="__panel"],[class*="__history"],[class*="__settings"]){border-radius:12px}
+.seven7-bot-workspace-frame :is(input,select,textarea):focus-visible,.seven7-bot-workspace-frame button:focus-visible,.seven7-bot-workspace-frame a:focus-visible{outline:2px solid #7c6cf0;outline-offset:2px}
+.s7-shared-workspace-banner{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 18px;padding:16px 18px;border:1px solid #ded9fa;border-radius:14px;background:linear-gradient(110deg,#fff 0%,#f2efff 100%);box-shadow:0 8px 24px #2d1b5910}
+.s7-shared-workspace-banner__copy{display:grid;gap:4px}
+.s7-shared-workspace-banner__copy b{font-size:13px;color:#25223d}
+.s7-shared-workspace-banner__copy span{font-size:11px;line-height:1.55;color:#697187}
+.s7-shared-workspace-banner a{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 14px;border-radius:8px;background:#5b4be7;color:#fff!important;font-size:10px;font-weight:900;text-decoration:none}
+@media(max-width:600px){.seven7-bot-workspace-frame__bar{align-items:flex-start;flex-direction:column;padding:10px 14px}.seven7-bot-workspace-frame__nav{width:100%;justify-content:flex-start}.seven7-bot-workspace-frame__nav a{flex:1}.s7-shared-workspace-banner{align-items:flex-start;flex-direction:column}.s7-shared-workspace-banner a{width:100%}}
