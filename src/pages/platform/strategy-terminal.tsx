@@ -359,9 +359,12 @@ export default function StrategyTerminal() {
     };
 
     const stopBot = () => {
-        sessionRef.current?.stop('Bot paused. Press START BOT to begin a fresh session. Any accepted buy or open contract will still be reconciled and settled.');
-        digitComboSessionRef.current?.stop('Bot paused. Press START BOT to begin a fresh session. Any accepted buy or open contract will still be reconciled and settled.');
-        setStatus('PAUSED');
+        const reason = validId === 'over2-under7'
+            ? 'Bot paused. Press START BOT to begin a fresh session. Any accepted buy or open contract will still be reconciled and settled.'
+            : 'Emergency STOP pressed. New purchases are blocked; an accepted buy or open contract will still be reconciled and settled.';
+        sessionRef.current?.stop(reason);
+        digitComboSessionRef.current?.stop(reason);
+        setStatus(validId === 'over2-under7' ? 'PAUSED' : 'STOPPED');
     };
 
     const marketLabels: Record<string, string> = {
