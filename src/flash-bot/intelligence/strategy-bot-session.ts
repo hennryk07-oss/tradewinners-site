@@ -237,6 +237,7 @@ export class StrategyBotSession {
     private flashPythonObservationInFlight = false;
     private botSessionStartBalance = 0;
     private botSessionNet = 0;
+    private botSessionResults: number[] = [];
     private botSessionTrades = 0;
     private apexRecoveryLevel = 0;
     private liteLastLostStake = 0;
@@ -361,6 +362,7 @@ export class StrategyBotSession {
         if (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') {
             this.botSessionStartBalance = this.balance;
             this.botSessionNet = 0;
+            this.botSessionResults = [];
             this.botSessionTrades = 0;
             this.apexRecoveryLevel = 0;
             this.liteLastLostStake = 0;
@@ -1246,6 +1248,7 @@ export class StrategyBotSession {
         if (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') {
             this.botSessionTrades += 1;
             this.botSessionNet += pnl;
+            this.botSessionResults.push(pnl);
             if (this.strategyId === 'apex') {
                 this.apexRecoveryLevel = pnl < 0 ? Math.min(3, this.apexRecoveryLevel + 1) : 0;
                 if (pnl < 0) this.nextEntryAllowedAt = Date.now() + 3000;
@@ -1566,11 +1569,11 @@ export class StrategyBotSession {
             openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
             openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
             executionLatencyMs: this.lastExecutionLatencyMs,
-            completedTrades: this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults.length : this.completedTrades,
-            wins: this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults.filter(pnl => pnl > 0).length : undefined,
-            losses: this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults.filter(pnl => pnl < 0).length : undefined,
+            completedTrades: this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults.length : (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') ? this.botSessionTrades : this.completedTrades,
+            wins: this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults.filter(pnl => pnl > 0).length : (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') ? this.botSessionResults.filter(pnl => pnl > 0).length : undefined,
+            losses: this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults.filter(pnl => pnl < 0).length : (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') ? this.botSessionResults.filter(pnl => pnl < 0).length : undefined,
             consecutiveLosses: this.consecutiveLosses,
-            dailyNet: this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : this.dailyNet,
+            dailyNet: this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') ? this.botSessionNet : this.dailyNet,
             lastReason: this.lastReason,
             history: [...this.history],
             marketPrices,
@@ -1633,11 +1636,11 @@ export class StrategyBotSession {
             openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
             openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
             executionLatencyMs: this.lastExecutionLatencyMs,
-            completedTrades: this.completedTrades,
-            wins: (this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults : this.dailyResults).filter(pnl => pnl > 0).length,
-            losses: (this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults : this.dailyResults).filter(pnl => pnl < 0).length,
+            completedTrades: (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') ? this.botSessionTrades : this.completedTrades,
+            wins: (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') ? this.botSessionResults.filter(pnl => pnl > 0).length : (this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults : this.dailyResults).filter(pnl => pnl > 0).length,
+            losses: (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') ? this.botSessionResults.filter(pnl => pnl < 0).length : (this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults : this.dailyResults).filter(pnl => pnl < 0).length,
             consecutiveLosses: this.consecutiveLosses,
-            dailyNet: this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : this.dailyNet,
+            dailyNet: this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : (this.strategyId === 'diffx' || this.strategyId === 'apex' || this.strategyId === 'lite') ? this.botSessionNet : this.dailyNet,
             lastReason: this.lastReason, history: [...this.history], marketPrices,
             backgroundLayers,
             ...runBackgroundIntelligence(diagnosticSamples, {
