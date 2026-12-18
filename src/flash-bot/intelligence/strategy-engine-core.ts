@@ -26,6 +26,7 @@ export type StrategyEngineConfig = {
     stake: number;
     currency: string;
     durationTicks?: number;
+    directionMode?: 'AUTO' | 'CALL' | 'PUT';
     nowEpoch?: number;
     minimumExpectedNet?: number;
     barriers?: InOutBarrierConfig;
@@ -259,7 +260,7 @@ export function evaluateStrategyEngine(
         );
     }
     for (const contractType of contractTypes) {
-        if (candleAnalysis && (contractType === 'CALL' || contractType === 'PUT') && (!candleAnalysis.ready || candleAnalysis.direction !== contractType)) {
+        if (candleAnalysis && (contractType === 'CALL' || contractType === 'PUT') && (!candleAnalysis.ready || (strategyId === 'rise-fall' && config.directionMode === contractType ? false : candleAnalysis.direction !== contractType))) {
             rejected.push({ contractType, reason: candleAnalysis.reason });
             continue;
         }
@@ -316,7 +317,7 @@ export function evaluateStrategyEngine(
         strategyId, proposalRequests, candidate, rejected,
         status: candidate ? 'READY_FOR_PROPOSAL' : proposals && Object.keys(proposals).length ? 'STAND_ASIDE' : 'PROPOSAL_REQUIRED',
         reason: candidate
-            ? (strategyId === 'parity' ? (hybridDecision?.reason ?? 'Hybrid AI selected a parity contract after independent holdout analysis.') : strategyId === 'over2' ? (config.flashMode === 'AUTO' ? `Automatic Flash compared the four fixed one-tick quotes and selected ${candidate.contractType}.` : config.flashMode === 'PAIRED' ? `Paired Flash validated ${candidate.contractType} at its fixed one-tick barrier.` : `Manual Flash selected ${config.flashDirection} ${config.flashBarrier}; its fresh one-tick quote is validated.`) : strategyId === 'diffx' ? 'Diffx confirmed a repeated live digit and validated DIGITDIFF barrier 3.' : strategyId === 'apex' ? 'Apex confirmed live trigger digit 5 and validated DIGITOVER barrier 3.' : strategyId === 'lite' ? 'Lite confirmed live trigger digit 8 or 9 and validated DIGITUNDER barrier 8.' : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
+            ? (strategyId === 'parity' ? (hybridDecision?.reason ?? 'Hybrid AI selected a parity contract after independent holdout analysis.') : strategyId === 'over2' ? (config.flashMode === 'AUTO' ? `Automatic Flash compared the four fixed one-tick quotes and selected ${candidate.contractType}.` : config.flashMode === 'PAIRED' ? `Paired Flash validated ${candidate.contractType} at its fixed one-tick barrier.` : `Manual Flash selected ${config.flashDirection} ${config.flashBarrier}; its fresh one-tick quote is validated.`) : strategyId === 'diffx' ? 'Diffx confirmed a repeated live digit and validated DIGITDIFF barrier 3.' : strategyId === 'apex' ? 'Apex confirmed live trigger digit 5 and validated DIGITOVER barrier 3.' : strategyId === 'lite' ? 'Lite confirmed live trigger digit 8 or 9 and validated DIGITUNDER barrier 8.' : strategyId === 'flash-combo' ? 'Best evidence-adjusted contract selected from Over 2, Under 8 and the completed-candle Rise/Fall direction.' : strategyId === 'rise-fall' && config.directionMode !== undefined && config.directionMode !== 'AUTO' ? 'Manual ' + config.directionMode + ' direction selected; a fresh Deriv proposal passed validation.' : 'Completed candle direction selected the contract; background MACD, RSI and Balance of Power remain informational.')
             : strategyId === 'parity' ? (hybridDecision?.reason ?? 'Hybrid AI is waiting for independent parity evidence.')
                 : rejected.length ? (candleAnalysis?.reason || 'No contract passed all evidence and proposal checks; stand aside.') : 'Waiting for fresh strategy-specific proposals.',
     };
