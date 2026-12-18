@@ -196,6 +196,8 @@ export class StrategyBotSession {
     private lastProposalAt = 0;
     private completedTrades = 0;
     private consecutiveLosses = 0;
+    /** Martingale progression belongs to the current Hybrid run, not the persisted daily risk streak. */
+    private sessionMartingaleLosses = 0;
     private dailyNet = 0;
     /** Hybrid dashboard P/L is scoped to each explicit Start; dailyResults remains the risk ledger. */
     private sessionResults: number[] = [];
@@ -360,7 +362,8 @@ export class StrategyBotSession {
         // budget is smaller than the configured stake. The final pre-buy risk gate below
         // remains authoritative and will stand aside without stopping the scanner.
         if (this.riskNamespace === 'hybrid-even-odd') {
-            // Start a clean dashboard session without erasing the separate daily risk ledger.
+            // Start a clean dashboard and Martingale session without erasing the separate daily risk ledger.
+            this.sessionMartingaleLosses = 0;
             this.sessionResults = [];
             this.sessionNet = 0;
             this.completedTrades = 0;
@@ -774,13 +777,14 @@ export class StrategyBotSession {
             this.lastReason = 'ENTRY 9 CONFIRMED. Requesting one fresh one-tick DIGITDIFF quote with barrier 9.';
         }
         // Diamond's sole entry trigger is a verified live digit 9.
+        const martingaleLossCount = this.riskNamespace === 'hybrid-even-odd' ? this.sessionMartingaleLosses : this.consecutiveLosses;
         const martingaleStep = this.config.martingale
-            ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1))
+            ? Math.min(martingaleLossCount, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1))
             : 0;
         // Apply the cent-rounded helper only to Hybrid. Preserve every other bot's
         // pre-existing progression and stake precision unchanged.
         const progressedStake = this.strategyId === 'parity' && !this.sniperParity
-            ? calculateMartingaleStake(this.config.stake, this.consecutiveLosses, this.config.martingale === true, this.config.maxConsecutiveLosses ?? 3)
+            ? calculateMartingaleStake(this.config.stake, this.riskNamespace === 'hybrid-even-odd' ? this.sessionMartingaleLosses : this.consecutiveLosses, this.config.martingale === true, this.config.maxConsecutiveLosses ?? 3)
             : this.config.stake * Math.pow(1.5, martingaleStep);
         // For Flash Under 7, cap recovery progression to the remaining configured
         // daily-loss budget instead of stopping early when a full 1.5x step is too large.
@@ -1164,6 +1168,7 @@ export class StrategyBotSession {
             this.sessionNet += pnl;
         }
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
+        if (this.riskNamespace === 'hybrid-even-odd') this.sessionMartingaleLosses = pnl < 0 ? this.sessionMartingaleLosses + 1 : 0;
         this.persistedLossStreak = this.consecutiveLosses;
         this.persistDailyResults();
         this.completedTrades += 1;
@@ -1181,8 +1186,14 @@ export class StrategyBotSession {
             this.active = false;
             this.lastReason = 'Consecutive-loss limit reached. New purchases are blocked.';
         } else if (this.config?.maxDailyLoss !== undefined && this.dailyNet <= -Math.abs(this.config.maxDailyLoss)) {
-            this.active = false;
-            this.lastReason = 'Maximum daily loss reached. New purchases are blocked.';
+            if (this.riskNamespace === 'hybrid-even-odd') {
+                // Keep the authenticated live market feed alive for visibility and recovery.
+                // The final pre-buy CapitalEfficiencyGuardian gate blocks every new BUY.
+                this.lastReason = 'Daily-loss limit reached. Hybrid is keeping the live market feed connected, but new purchases are blocked until the next risk day.';
+            } else {
+                this.active = false;
+                this.lastReason = 'Maximum daily loss reached. New purchases are blocked.';
+            }
         } else if (this.config?.maxDailyProfit !== undefined &&
             (this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : this.dailyNet) >= this.config.maxDailyProfit) {
             this.active = false;
