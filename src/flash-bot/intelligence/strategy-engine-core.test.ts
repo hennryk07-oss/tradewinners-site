@@ -125,6 +125,14 @@ describe('SEVEN 7 independent strategy engines', () => {
         expect(() => buildStrategyProposalRequests('asian', { symbol: 'R_100', stake: 0.35, currency: 'USD', durationTicks: 3 })).toThrow(/exactly five ticks/);
     });
 
+    it('builds Quantum AI Rise/Fall proposals using the configured 1–10 tick duration', () => {
+        const defaults = buildStrategyProposalRequests('rise-fall', { symbol: 'R_100', stake: 0.35, currency: 'USD' });
+        expect(defaults.map(item => item.contract_type)).toEqual(['CALL', 'PUT']);
+        expect(defaults.every(item => item.duration === 5 && item.duration_unit === 't')).toBe(true);
+        const custom = buildStrategyProposalRequests('rise-fall', { symbol: 'R_100', stake: 0.35, currency: 'USD', durationTicks: 3 });
+        expect(custom.every(item => item.duration === 3 && item.duration_unit === 't')).toBe(true);
+    });
+
     it('requires explicit ascending barriers for In/Out and builds both contracts', () => {
         expect(() => buildStrategyProposalRequests('in-out', { symbol: 'R_100', stake: 0.35, currency: 'USD' })).toThrow(/explicit ascending/);
         const requests = buildStrategyProposalRequests('in-out', {
