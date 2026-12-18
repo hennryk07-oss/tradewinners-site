@@ -867,7 +867,10 @@ export class StrategyBotSession {
             ? Math.floor((this.config.maxDailyLoss + this.dailyNet + 1e-9) * 100) / 100
             : Infinity;
         let totalTradeStake = Math.min(progressedStake, remainingFlashLossBudget);
-        if (digitTriggerBot && this.config.maxDailyLoss !== undefined) {
+        if (this.config.maxDailyLoss !== undefined) {
+            // Keep the run active after an individual loss by reducing the next
+            // stake to the remaining configured loss budget, rather than blocking
+            // a full-size stake and leaving the bot appearing permanently idle.
             totalTradeStake = capStakeToRemainingDailyLoss(totalTradeStake, this.config.maxDailyLoss, this.dailyNet);
         }
         if (this.strategyId === 'apex') {
@@ -878,7 +881,7 @@ export class StrategyBotSession {
             const recoveryStake = this.liteLastLostStake > 0 ? this.liteLastLostStake * 2 + this.config.stake : this.config.stake;
             totalTradeStake = Math.min(recoveryStake, (this.balance ?? 0) / 25);
         }
-        if (digitTriggerBot && totalTradeStake < 0.35) {
+        if ((digitTriggerBot || this.config.maxDailyLoss !== undefined) && totalTradeStake < 0.35) {
             this.active = false; this.scanner.stop(this.send); this.phase = 'STOPPED';
             this.lastReason = 'The remaining daily-loss budget or balance-based stake cap is below Deriv minimum stake 0.35. Trading stopped safely without exceeding the configured loss limit.';
             return;
