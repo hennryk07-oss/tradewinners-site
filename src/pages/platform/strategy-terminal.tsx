@@ -684,12 +684,11 @@ export default function StrategyTerminal() {
                     {validId === 'rise-fall' && <div className="seven-quantum-market-stats">
                         <article><small>LIVE PRICE</small><b>{quantumMetrics.price === null ? '—' : quantumMetrics.price.toFixed(3)}</b></article>
                         <article><small>AI TREND</small><b className={'is-' + quantumMetrics.bias.toLowerCase()}>{quantumMetrics.bias === 'CALL' ? '▲ BULLISH' : quantumMetrics.bias === 'PUT' ? '▼ BEARISH' : '— WAIT'}</b></article>
-                        <article><small>DERIV BALANCE</small><b>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2) + ' ' + snapshot.currency}</b></article>
                     </div>}
                     <div className="seven-bot-workspace__chart-foot"><span><i /> LIVE DERIV FEED</span><span>{visibleCandles.length} candles · {visibleCandles.length ? new Date(visibleCandles[visibleCandles.length - 1].epoch * 1000).toLocaleTimeString() : 'Waiting for data'}</span></div>
                 </section>}
 
-                {validId !== 'over2-under7' && <section className="seven-bot-workspace__white">
+                {validId !== 'over2-under7' && validId !== 'rise-fall' && <section className="seven-bot-workspace__white">
                     <div className="seven-bot-workspace__monitor-heading">
                         <div><span>LIVE MONITORING</span><h2>Bot activity &amp; trade results</h2></div>
                         <b className={'phase phase--' + snapshot.phase.toLowerCase().replace(/_/g, '-')}>{phaseLabel}</b>
@@ -724,7 +723,7 @@ export default function StrategyTerminal() {
                     </div>
                 </section>}
 
-                {validId !== 'over2-under7' && <footer className="seven-bot-workspace__footer">SEVEN 7 · {engine.name.toUpperCase()} · DERIV {accountMode.toUpperCase()} WORKSPACE</footer>}
+                {validId !== 'over2-under7' && validId !== 'rise-fall' && <footer className="seven-bot-workspace__footer">SEVEN 7 · {engine.name.toUpperCase()} · DERIV {accountMode.toUpperCase()} WORKSPACE</footer>}
             </div>
         </main>
     );
