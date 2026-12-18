@@ -196,6 +196,9 @@ export class StrategyBotSession {
     private completedTrades = 0;
     private consecutiveLosses = 0;
     private dailyNet = 0;
+    /** Hybrid dashboard P/L is scoped to each explicit Start; dailyResults remains the risk ledger. */
+    private sessionResults: number[] = [];
+    private sessionNet = 0;
     private lastReason = 'Connect a Deriv account to begin.';
     private history: StrategyBotSnapshot['history'] = [];
     private risk = new CapitalEfficiencyGuardian();
@@ -342,6 +345,13 @@ export class StrategyBotSession {
         }
         const priorRisk = this.risk.canOpen(config.stake, this.balance);
         if (!priorRisk.allowed) return this.reject('Previously recorded account risk limit blocks restart: ' + priorRisk.reason);
+        if (this.riskNamespace === 'hybrid-even-odd') {
+            // Start a clean dashboard session without erasing the separate daily risk ledger.
+            this.sessionResults = [];
+            this.sessionNet = 0;
+            this.completedTrades = 0;
+            this.history = [];
+        }
         this.lastProposalAt = 0;
         this.selectedMarket = this.preferredMarket;
         this.unqualifiedScanElapsedMs = 0;
@@ -1119,6 +1129,10 @@ export class StrategyBotSession {
         if (active.subscriptionId) this.send({ forget: active.subscriptionId });
         this.dailyResults.push(pnl);
         this.dailyNet += pnl;
+        if (this.riskNamespace === 'hybrid-even-odd') {
+            this.sessionResults.push(pnl);
+            this.sessionNet += pnl;
+        }
         this.consecutiveLosses = pnl < 0 ? this.consecutiveLosses + 1 : 0;
         this.persistedLossStreak = this.consecutiveLosses;
         this.persistDailyResults();
@@ -1139,7 +1153,8 @@ export class StrategyBotSession {
         } else if (this.config?.maxDailyLoss !== undefined && this.dailyNet <= -Math.abs(this.config.maxDailyLoss)) {
             this.active = false;
             this.lastReason = 'Maximum daily loss reached. New purchases are blocked.';
-        } else if (this.config?.maxDailyProfit !== undefined && this.dailyNet >= this.config.maxDailyProfit) {
+        } else if (this.config?.maxDailyProfit !== undefined &&
+            (this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : this.dailyNet) >= this.config.maxDailyProfit) {
             this.active = false;
             this.lastReason = 'Target profit reached. New purchases are blocked.';
         } else if (this.strategyId === 'rise-fall' && pnl < 0) {
@@ -1457,10 +1472,11 @@ export class StrategyBotSession {
             openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
             executionLatencyMs: this.lastExecutionLatencyMs,
             completedTrades: this.completedTrades,
-            wins: this.dailyResults.filter(pnl => pnl > 0).length,
-            losses: this.dailyResults.filter(pnl => pnl < 0).length,
+            wins: (this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults : this.dailyResults).filter(pnl => pnl > 0).length,
+            losses: (this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults : this.dailyResults).filter(pnl => pnl < 0).length,
             consecutiveLosses: this.consecutiveLosses,
-            dailyNet: this.dailyNet, lastReason: this.lastReason, history: [...this.history], marketPrices,
+            dailyNet: this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : this.dailyNet,
+            lastReason: this.lastReason, history: [...this.history], marketPrices,
             backgroundLayers,
             ...runBackgroundIntelligence(diagnosticSamples, {
                 strategyId: this.strategyId,
