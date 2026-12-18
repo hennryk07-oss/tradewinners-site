@@ -50,6 +50,9 @@ export default function StrategyTerminal() {
     const restoringRef = useRef(false);
     const reconnectAttemptRef = useRef(0);
     const reconnectTimerRef = useRef<number | null>(null);
+    const heartbeatRef = useRef<number | null>(null);
+    const hybridRunRequestedRef = useRef(false);
+    const hybridRunConfigRef = useRef<{ stake: number; currency: string; maxDailyLoss?: number; maxDailyProfit?: number; martingale?: boolean } | null>(null);
     const restoreSessionRef = useRef<(() => Promise<void>) | null>(null);
     const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
     const [tradeOutcome, setTradeOutcome] = useState<{ kind: 'win' | 'loss' | 'flat'; pnl: number; contractId: string } | null>(null);
@@ -87,6 +90,8 @@ export default function StrategyTerminal() {
         digitComboSessionRef.current = null;
         const previousSocket = socketRef.current;
         socketRef.current = null;
+        if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
+        heartbeatRef.current = null;
         previousSocket?.close();
         if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
@@ -132,6 +137,12 @@ export default function StrategyTerminal() {
                     session.requestAccountSync();
                 }
                 reconnectAttemptRef.current = 0;
+                if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
+                heartbeatRef.current = window.setInterval(() => {
+                    if (socketRef.current === ws && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ ping: 1 }));
+                    }
+                }, 20000);
                 setAccount(selected);
                 setStatus(`CONNECTED · ${selected.account_type.toUpperCase()}`);
                 setConnecting(false);
@@ -164,6 +175,21 @@ export default function StrategyTerminal() {
                     }
                     sessionRef.current?.handleMessage(message);
                     digitComboSessionRef.current?.handleMessage(message);
+                    // Resume only after the replacement socket has delivered fresh
+                    // account data and the session has reconciled the open-contract portfolio.
+                    if (validId === 'over2-under7' && hybridRunRequestedRef.current &&
+                        hybridRunConfigRef.current && (message.msg_type === 'balance' || message.msg_type === 'portfolio')) {
+                        const reconciled = sessionRef.current?.getSnapshot();
+                        if (reconciled?.connected && reconciled.portfolioReady && reconciled.balance !== null) {
+                            const resumed = sessionRef.current?.start(selected.account_type, hybridRunConfigRef.current);
+                            if (resumed?.started) {
+                                hybridRunRequestedRef.current = false;
+                                setStatus('RUNNING · ' + selected.account_type.toUpperCase());
+                            } else if (resumed && !resumed.reason.toLowerCase().includes('waiting for a fresh deriv portfolio')) {
+                                hybridRunRequestedRef.current = false;
+                            }
+                        }
+                    }
                 } catch { /* Ignore malformed socket frames. */ }
             };
             ws.onerror = () => {
@@ -178,9 +204,11 @@ export default function StrategyTerminal() {
                 sessionRef.current?.setConnected(false);
                 digitComboSessionRef.current?.setConnected(false);
                 setConnecting(false);
-                if ((validId === 'sniper-direct' || validId === 'over2-under7') && reconnectAttemptRef.current < 5) {
+                if ((validId === 'sniper-direct' || validId === 'over2-under7') && reconnectAttemptRef.current < 12) {
                     reconnectAttemptRef.current += 1;
-                    const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 16000);
+                    const delay = Math.min(1000 * (2 ** (reconnectAttemptRef.current - 1)), 30000);
+                    if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
+                    heartbeatRef.current = null;
                     setStatus('CONNECTION LOST · RECONNECTING');
                     reconnectTimerRef.current = window.setTimeout(() => {
                         reconnectTimerRef.current = null;
@@ -235,6 +263,10 @@ export default function StrategyTerminal() {
             reconnectTimerRef.current = null;
             sessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
             digitComboSessionRef.current?.stop('Workspace closed. Any open contract will settle normally.');
+            if (heartbeatRef.current !== null) window.clearInterval(heartbeatRef.current);
+            heartbeatRef.current = null;
+            hybridRunRequestedRef.current = false;
+            hybridRunConfigRef.current = null;
             const socket = socketRef.current;
             socketRef.current = null;
             socket?.close();
@@ -336,8 +368,7 @@ export default function StrategyTerminal() {
             stake: amount,
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
-            maxConsecutiveLosses: Number(maxLosses),
-            ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : {}),
+            ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : { maxConsecutiveLosses: Number(maxLosses) }),
             ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
@@ -349,6 +380,10 @@ export default function StrategyTerminal() {
             if (outcomeTimerRef.current !== null) { window.clearTimeout(outcomeTimerRef.current); outcomeTimerRef.current = null; }
         }
         const result = digitComboSessionRef.current?.start(accountMode, config) || sessionRef.current?.start(accountMode, config);
+        if (validId === 'over2-under7') {
+            hybridRunRequestedRef.current = Boolean(result?.started);
+            hybridRunConfigRef.current = result?.started ? config : null;
+        }
         setStatus(result?.started ? `RUNNING · ${accountMode.toUpperCase()}` : 'START BLOCKED');
     };
 
@@ -362,6 +397,10 @@ export default function StrategyTerminal() {
         const reason = validId === 'over2-under7'
             ? 'Bot paused. Press START BOT to begin a fresh session. Any accepted buy or open contract will still be reconciled and settled.'
             : 'Emergency STOP pressed. New purchases are blocked; an accepted buy or open contract will still be reconciled and settled.';
+        if (validId === 'over2-under7') {
+            hybridRunRequestedRef.current = false;
+            hybridRunConfigRef.current = null;
+        }
         sessionRef.current?.stop(reason);
         digitComboSessionRef.current?.stop(reason);
         setStatus(validId === 'over2-under7' ? 'PAUSED' : 'STOPPED');
