@@ -275,9 +275,20 @@ export class StrategyBotSession {
     setConnected(connected: boolean): void {
         this.connected = connected;
         if (!connected) {
-            this.stop('Deriv connection lost. No new trades will be opened.');
-            this.portfolioReady = false;
-            this.phase = 'OFFLINE';
+            // Hybrid is resumed by the terminal after a fresh authenticated socket,
+            // balance and portfolio reconciliation. Do not convert a transport blip
+            // into a user-requested stop or erase its run intent.
+            if (this.riskNamespace === 'hybrid-even-odd') {
+                this.active = false;
+                this.stopExecutionClock();
+                this.portfolioReady = false;
+                this.phase = 'OFFLINE';
+                this.lastReason = 'Deriv connection interrupted. Reconnecting and reconciling the account before resuming.';
+            } else {
+                this.stop('Deriv connection lost. No new trades will be opened.');
+                this.portfolioReady = false;
+                this.phase = 'OFFLINE';
+            }
         }
         this.publish();
     }
@@ -584,6 +595,14 @@ export class StrategyBotSession {
             // Watchdog discovery and availability requests even when Deriv's socket
             // becomes silent; request-level timeouts must not depend on another tick.
             this.scanner.watchdog(this.send);
+            if (!this.scanner.isActive && this.riskNamespace === 'hybrid-even-odd') {
+                // A discovery retry cycle is not a session-ending condition for Hybrid.
+                // Restart the read-only scanner and continue waiting for fresh verified feeds.
+                this.scanner.start(this.send);
+                this.lastReason = 'Market discovery refreshed. Waiting for live ticks and verified one-tick EVEN/ODD quotes.';
+                this.publish();
+                return;
+            }
             if (!this.scanner.isActive) {
                 this.active = false;
                 this.stopExecutionClock();
@@ -599,7 +618,7 @@ export class StrategyBotSession {
                 this.unqualifiedScanElapsedMs = 0;
             } else {
                 this.unqualifiedScanElapsedMs += EXECUTION_PULSE_MS;
-                if (this.unqualifiedScanElapsedMs >= MAX_UNQUALIFIED_SCAN_MS) {
+                if (this.riskNamespace !== 'hybrid-even-odd' && this.unqualifiedScanElapsedMs >= MAX_UNQUALIFIED_SCAN_MS) {
                     this.active = false;
                     this.scanner.stop(this.send);
                     this.stopExecutionClock();
@@ -1148,7 +1167,7 @@ export class StrategyBotSession {
             this.persistRiseFallDirection();
         }
         this.activeContract = null;
-        if (this.config?.maxConsecutiveLosses !== undefined && this.consecutiveLosses >= this.config.maxConsecutiveLosses) {
+        if (this.riskNamespace !== 'hybrid-even-odd' && this.config?.maxConsecutiveLosses !== undefined && this.consecutiveLosses >= this.config.maxConsecutiveLosses) {
             this.active = false;
             this.lastReason = 'Consecutive-loss limit reached. New purchases are blocked.';
         } else if (this.config?.maxDailyLoss !== undefined && this.dailyNet <= -Math.abs(this.config.maxDailyLoss)) {
@@ -1407,9 +1426,11 @@ export class StrategyBotSession {
             openContractId: this.activeContract?.id ?? this.pairedContracts.keys().next().value ?? null,
             openContractIds: this.activeContract ? [this.activeContract.id] : [...this.pairedContracts.keys()],
             executionLatencyMs: this.lastExecutionLatencyMs,
-            completedTrades: this.completedTrades,
+            completedTrades: this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults.length : this.completedTrades,
+            wins: this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults.filter(pnl => pnl > 0).length : undefined,
+            losses: this.riskNamespace === 'hybrid-even-odd' ? this.sessionResults.filter(pnl => pnl < 0).length : undefined,
             consecutiveLosses: this.consecutiveLosses,
-            dailyNet: this.dailyNet,
+            dailyNet: this.riskNamespace === 'hybrid-even-odd' ? this.sessionNet : this.dailyNet,
             lastReason: this.lastReason,
             history: [...this.history],
             marketPrices,
