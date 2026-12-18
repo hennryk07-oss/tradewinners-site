@@ -742,12 +742,14 @@ export class StrategyBotSession {
             this.lastReason = 'ENTRY 9 CONFIRMED. Requesting one fresh one-tick DIGITDIFF quote with barrier 9.';
         }
         // Diamond's sole entry trigger is a verified live digit 9.
-        const progressedStake = calculateMartingaleStake(
-            this.config.stake,
-            this.consecutiveLosses,
-            this.config.martingale === true,
-            this.config.maxConsecutiveLosses ?? 4,
-        );
+        const martingaleStep = this.config.martingale
+            ? Math.min(this.consecutiveLosses, Math.max(0, Math.min(this.config.maxConsecutiveLosses ?? 4, 4) - 1))
+            : 0;
+        // Apply the cent-rounded helper only to Hybrid. Preserve every other bot's
+        // pre-existing progression and stake precision unchanged.
+        const progressedStake = this.strategyId === 'parity' && !this.sniperParity
+            ? calculateMartingaleStake(this.config.stake, this.consecutiveLosses, this.config.martingale === true, this.config.maxConsecutiveLosses ?? 3)
+            : this.config.stake * Math.pow(1.5, martingaleStep);
         // For Flash Under 7, cap recovery progression to the remaining configured
         // daily-loss budget instead of stopping early when a full 1.5x step is too large.
         // If even the capped amount is below the minimum stake, the normal risk gate stops safely.
@@ -921,7 +923,7 @@ export class StrategyBotSession {
             this.publish();
             return;
         }
-        if (this.strategyId === 'parity') {
+        if (this.strategyId === 'parity' && !this.sniperParity) {
             const originalSignal = pending.samples[pending.samples.length - 1];
             const quoteTimes = (['DIGITEVEN', 'DIGITODD'] as const).map(type => Number(pending.quotes[type]?.spot_time));
             const signalStillFresh = Boolean(originalSignal &&
