@@ -493,8 +493,10 @@ export class StrategyBotSession {
         if (data.msg_type === 'tick' && scan !== null) {
             const tick = data.tick || {};
             const quote = Number(tick.quote), pip = Number(tick.pip_size);
-            const digit = Number.isInteger(pip) && pip >= 0 && pip <= 10 && Number.isFinite(quote)
-                ? Number(quote.toFixed(pip).replace('.', '').slice(-1)) : undefined;
+            const scannedTick = this.scanner.getSamples(String(tick.symbol || '')).slice(-1)[0];
+            const digit = Number.isInteger(scannedTick?.digit) ? scannedTick.digit
+                : Number.isInteger(pip) && pip >= 0 && pip <= 10 && Number.isFinite(quote)
+                    ? Number(quote.toFixed(pip).replace('.', '').slice(-1)) : undefined;
             const integrity = this.integrity.observeTick({ symbol: String(tick.symbol || ''), quote, epoch: Number(tick.epoch), ...(digit !== undefined ? { digit } : {}) });
             if (!integrity.accepted) {
                 this.lastReason = 'Trade Integrity rejected a duplicate, stale or invalid live tick: ' + integrity.reason;
