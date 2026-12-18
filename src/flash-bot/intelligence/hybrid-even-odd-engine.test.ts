@@ -36,6 +36,16 @@ describe('dedicated Hybrid AI Even/Odd decision engine', () => {
         expect(result.sides.find(side => side.contractType === 'DIGITODD')?.eligible).toBe(false);
     });
 
+    it('stands aside when either streamed parity quote is not aligned to the latest fetched tick', () => {
+        const result = evaluateHybridEvenOddEngine(allEvenTicks(), {
+            DIGITEVEN: makeQuote('DIGITEVEN', { spot_time: now - 3 }),
+            DIGITODD: makeQuote('DIGITODD'),
+        }, { symbol: 'R_100', stake: 0.35, durationTicks: 1, nowEpoch: now });
+
+        expect(result.selectedContract).toBeNull();
+        expect(result.reason).toMatch(/fresh, streamed, stake-matched EVEN and ODD quotes/i);
+    });
+
     it('stands aside when one of the two fresh streamed quotes is missing', () => {
         const result = evaluateHybridEvenOddEngine(allEvenTicks(), {
             DIGITEVEN: makeQuote('DIGITEVEN'),
