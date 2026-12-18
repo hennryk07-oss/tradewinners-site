@@ -1,4 +1,4 @@
-import { StrategyBotSession } from './strategy-bot-session';
+import { calculateMartingaleStake, StrategyBotSession } from './strategy-bot-session';
 
 function createSocket() {
     const sent: Record<string, unknown>[] = [];
@@ -8,6 +8,23 @@ function createSocket() {
     } as unknown as WebSocket;
     return { socket, sent };
 }
+
+describe('Hybrid 1.5× Martingale stake progression', () => {
+    it('stays at base stake when manually disabled', () => {
+        expect(calculateMartingaleStake(2, 2, false, 3)).toBe(2);
+    });
+
+    it('increases only after confirmed losses and rounds stakes to cents', () => {
+        expect(calculateMartingaleStake(2, 0, true, 3)).toBe(2);
+        expect(calculateMartingaleStake(2, 1, true, 3)).toBe(3);
+        expect(calculateMartingaleStake(2, 2, true, 3)).toBe(4.5);
+    });
+
+    it('caps progression before the configured consecutive-loss stop', () => {
+        expect(calculateMartingaleStake(2, 8, true, 2)).toBe(3);
+        expect(calculateMartingaleStake(0.35, 1, true, 3)).toBe(0.53);
+    });
+});
 
 const config = {
     stake: 0.35,
