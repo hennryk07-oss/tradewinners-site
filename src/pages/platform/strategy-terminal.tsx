@@ -126,11 +126,40 @@ function detectQuantumCandlestickPatterns(rows: DerivCandle[]): QuantumCandlePat
     return found.sort((a, b) => b.epoch - a.epoch || b.score - a.score).slice(0, 8);
 }
 
-function QuantumDerivSmartChart({ symbol, granularity, connected }: { symbol: string; granularity: number; connected: boolean }) {
-    const { adapterInitialized, chartData, getQuotes, subscribeQuotes, unsubscribeQuotes } = useSmartChartAdaptor();
+function QuantumDerivSmartChart({ symbol, granularity, connected, candles, patterns }: { symbol: string; granularity: number; connected: boolean; candles: DerivCandle[]; patterns: QuantumCandlePattern[] }) {
+    const { adapterInitialized, chartData, getQuotes, subscribeQuotes, unsubscribeQuotes, error } = useSmartChartAdaptor();
     const { isMobile } = useDevice();
     if (!adapterInitialized || !chartData.activeSymbols.length) {
-        return <div className="quantum-terminal__chart-loading">{connected ? 'Loading Deriv SmartChart…' : 'Connect Deriv to load the live chart.'}</div>;
+        if (candles.length) {
+            const rows = candles.slice(-60);
+            const low = Math.min(...rows.map(item => item.low));
+            const high = Math.max(...rows.map(item => item.high));
+            const span = Math.max(high - low, Math.abs(high) * 0.000001, 0.000001);
+            const y = (price: number) => 330 - ((price - low) / span) * 290;
+            const step = 1000 / rows.length;
+            const width = Math.max(3, step * 0.58);
+            const patternByEpoch = new Map(patterns.map(pattern => [pattern.epoch, pattern]));
+            return <div className="quantum-terminal__smart-chart quantum-terminal__smart-chart--fallback" role="img" aria-label={'Authenticated Deriv OHLC candlestick chart for ' + symbol}>
+                <svg viewBox="0 0 1000 360" preserveAspectRatio="none" aria-hidden="true">
+                    {[0, 1, 2, 3, 4].map(index => <line key={'grid-' + index} x1="0" x2="1000" y1={20 + index * 80} y2={20 + index * 80} stroke="#ffffff18" strokeWidth="1" />)}
+                    {rows.map((candle, index) => {
+                        const x = step * index + step / 2;
+                        const top = y(Math.max(candle.open, candle.close));
+                        const bottom = y(Math.min(candle.open, candle.close));
+                        const isUp = candle.close >= candle.open;
+                        const pattern = patternByEpoch.get(candle.epoch);
+                        return <g key={candle.epoch}>
+                            <line x1={x} x2={x} y1={y(candle.high)} y2={y(candle.low)} stroke={isUp ? '#34d399' : '#fb7185'} strokeWidth="2" />
+                            <rect x={x - width / 2} y={Math.min(top, bottom)} width={width} height={Math.max(2, Math.abs(bottom - top))} fill={isUp ? '#10b981' : '#f43f5e'} />
+                            {pattern && <g><circle cx={x} cy={Math.max(13, y(isUp ? candle.high : candle.low) + (isUp ? -13 : 13))} r="10" fill={pattern.direction === 'CALL' ? '#059669' : '#be123c'} /><text x={x} y={Math.max(17, y(isUp ? candle.high : candle.low) + (isUp ? -9 : 17))} textAnchor="middle" fill="#fff" fontSize="12">{pattern.direction === 'CALL' ? '▲' : '▼'}</text></g>}
+                        </g>;
+                    })}
+                </svg>
+                <div className="quantum-terminal__chart-fallback-label"><b>LIVE DERIV OHLC · {rows.length} CANDLES</b><span>{patterns.length ? patterns.length + ' completed-candle patterns marked' : 'Waiting for a confirmed candle pattern'}</span></div>
+                {error && <small className="quantum-terminal__chart-fallback-error">SmartChart unavailable; showing authenticated broker candles. {error.message}</small>}
+            </div>;
+        }
+        return <div className="quantum-terminal__chart-loading">{!connected ? 'Connect Deriv to load the live chart.' : error ? 'SmartChart connection unavailable. Waiting for authenticated Deriv OHLC candles…' : 'Connecting Deriv SmartChart and waiting for live OHLC candles…'}</div>;
     }
     return <div className="quantum-terminal__smart-chart">
         <SmartChart
@@ -661,7 +690,7 @@ export default function StrategyTerminal() {
                                     </select></label>
                                 </div>
                             </div>
-                            <QuantumDerivSmartChart symbol={chartMarket} granularity={chartGranularity} connected={snapshot.connected} />
+                            <QuantumDerivSmartChart symbol={chartMarket} granularity={chartGranularity} connected={snapshot.connected} candles={visibleCandles} patterns={quantumCandlestickPatterns} />
                             <div className="quantum-terminal__price-strip">
                                 <div><small>LIVE PRICE</small><b>{quantumMetrics.price === null ? '—' : quantumMetrics.price.toFixed(3)}</b></div>
                                 <div><small>OPEN</small><b>{visibleCandles.length ? visibleCandles[visibleCandles.length - 1].open.toFixed(3) : '—'}</b></div>
