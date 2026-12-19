@@ -319,7 +319,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
 
         const started = session.start('demo', { ...config, maxDailyProfit: 1, flashMode: 'MANUAL', flashDirection: 'UNDER', flashBarrier: 7 });
         expect(started.started).toBe(false);
-        expect(started.reason).toBe('');
+        expect(started.reason).toMatch(/recorded session profit.*take-profit target/i);
         expect(session.getSnapshot().lastReason).not.toContain('Previously recorded session profit');
     });
 
