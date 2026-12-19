@@ -28,9 +28,9 @@ function isValidGranularity(value: unknown): value is TGranularity {
 
 // chart_api.init() creates the socket but does not wait for its WebSocket handshake.
 // SmartChart requests must not run until the shared socket is actually OPEN.
-async function ensureChartSocketReady(): Promise<void> {
+async function ensureChartSocketReady(forceReconnect = false): Promise<void> {
     let connection = chart_api.api?.connection;
-    if (!connection || connection.readyState === 2 || connection.readyState === 3) {
+    if (forceReconnect || !connection || connection.readyState === 2 || connection.readyState === 3) {
         await chart_api.init(true);
         connection = chart_api.api?.connection;
     }
@@ -125,31 +125,33 @@ export const useSmartChartAdaptor = (): UseSmartChartAdaptorReturn => {
         const initializeAdapter = async () => {
             if (adapterInitialized) return;
 
-            try {
-                // Always wait for the shared chart socket handshake. The main
-                // dashboard may have created chart_api already while its WebSocket
-                // is still CONNECTING (or has since closed).
-                await ensureChartSocketReady();
-
-                if (cancelled || !isMountedRef.current || !chart_api.api) return;
-
-                const transport = createTransport();
-                const services = createServices();
-                const championAdapter = buildSmartchartsChampionAdapter(transport, services, {
-                    debug: true,
-                    subscriptionTimeout: 30000,
-                });
-
-                if (!cancelled && isMountedRef.current) {
-                    setAdapter(championAdapter);
-                    setAdapterInitialized(true);
-                    setError(null);
+            let lastError: unknown = null;
+            // A failed chart socket is rebuilt a bounded number of times. This
+            // is deliberately separate from the authenticated trading socket.
+            for (let attempt = 0; attempt < 3; attempt += 1) {
+                try {
+                    await ensureChartSocketReady(attempt > 0);
+                    if (cancelled || !isMountedRef.current || !chart_api.api) return;
+                    const transport = createTransport();
+                    const services = createServices();
+                    const championAdapter = buildSmartchartsChampionAdapter(transport, services, {
+                        debug: true,
+                        subscriptionTimeout: 30000,
+                    });
+                    if (!cancelled && isMountedRef.current) {
+                        setAdapter(championAdapter);
+                        setAdapterInitialized(true);
+                        setError(null);
+                    }
+                    return;
+                } catch (err) {
+                    lastError = err;
+                    if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
                 }
-            } catch (err) {
-                if (!cancelled && isMountedRef.current) {
-                    setError(err instanceof Error ? err : new Error('Failed to initialize adapter'));
-                    setIsLoading(false);
-                }
+            }
+            if (!cancelled && isMountedRef.current) {
+                setError(lastError instanceof Error ? lastError : new Error('Failed to initialize Deriv SmartChart'));
+                setIsLoading(false);
             }
         };
 
