@@ -554,7 +554,7 @@ export default function StrategyTerminal() {
     }, []);
 
     useEffect(() => {
-        if (validId !== 'over2-under7') return;
+        if (validId !== 'over2-under7' && validId !== 'rise-fall') return;
         const latest = snapshot.history[0];
         if (!latest || latest.contractId === lastOutcomeContractRef.current) return;
         lastOutcomeContractRef.current = latest.contractId;
@@ -584,7 +584,8 @@ export default function StrategyTerminal() {
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
         if (accountMode === 'real' && !window.confirm('REAL ACCOUNT WARNING: This bot can place live Deriv contracts using your real funds. Losses are possible. Start this bot on the selected real account?')) return;
-        if (validId === 'over2-under7') {
+        if (validId === 'over2-under7' || validId === 'rise-fall') {
+            // Prime the shared win/loss audio during a user gesture; audio never gates execution.
             primeOutcomeAudio();
             lastOutcomeContractRef.current = snapshot.history[0]?.contractId ?? '';
             setTradeOutcome(null);
@@ -596,6 +597,33 @@ export default function StrategyTerminal() {
             hybridRunConfigRef.current = result?.started ? config : null;
         }
         setStatus(result?.started ? `RUNNING · ${accountMode.toUpperCase()}` : 'START BLOCKED');
+    };
+
+    const startManualQuantumTrade = (direction: 'CALL' | 'PUT') => {
+        if (validId !== 'rise-fall' || !account || account.account_type !== accountMode || !sessionRef.current ||
+            !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active ||
+            snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
+        const amount = Number(stake);
+        const config = {
+            stake: amount,
+            currency: snapshot.currency,
+            maxDailyLoss: Number(maxDailyLoss),
+            maxConsecutiveLosses: Number(maxLosses),
+            durationTicks: Math.max(1, Math.min(10, Math.floor(Number(durationTicks) || 5))),
+            martingale: martingaleEnabled,
+            directionMode: direction,
+            manualEntryOnly: true,
+            ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
+        };
+        if (accountMode === 'real' && !window.confirm('REAL ACCOUNT WARNING: This manual ' + direction + ' purchase uses live funds. Losses are possible. Place one contract on the selected real account?')) return;
+        primeOutcomeAudio();
+        lastOutcomeContractRef.current = snapshot.history[0]?.contractId ?? '';
+        setTradeOutcome(null);
+        if (outcomeTimerRef.current !== null) { window.clearTimeout(outcomeTimerRef.current); outcomeTimerRef.current = null; }
+        setDirectionMode(direction);
+        const result = sessionRef.current.start(accountMode, config);
+        setStatus(result.started ? 'MANUAL ' + direction + ' · WAITING FOR FRESH DERIV QUOTE' : 'MANUAL ENTRY BLOCKED');
+        if (!result.started) setSnapshot(previous => ({ ...previous, lastReason: result.reason }));
     };
 
     const changeSniperMarket = (symbol: string) => {
@@ -769,8 +797,8 @@ export default function StrategyTerminal() {
                             </div>
                             <label className="quantum-terminal__martingale"><input type="checkbox" checked={martingaleEnabled} onChange={event => setMartingaleEnabled(event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} /><span><b>1.5× STAKE PROGRESSION</b><small>Optional. Resets after a win or flat settlement and remains bounded by your configured risk limits.</small></span></label>
                             <div className="quantum-terminal__direction" role="group" aria-label="Trade direction">
-                                <button type="button" className={directionMode === 'CALL' ? 'is-call is-selected' : 'is-call'} onClick={() => setDirectionMode('CALL')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▲ CALL</button>
-                                <button type="button" className={directionMode === 'PUT' ? 'is-put is-selected' : 'is-put'} onClick={() => setDirectionMode('PUT')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▼ PUT</button>
+                                <button type="button" className={directionMode === 'CALL' ? 'is-call is-selected' : 'is-call'} onClick={() => startManualQuantumTrade('CALL')} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▲ BUY CALL</button>
+                                <button type="button" className={directionMode === 'PUT' ? 'is-put is-selected' : 'is-put'} onClick={() => startManualQuantumTrade('PUT')} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▼ BUY PUT</button>
                                 <button type="button" className={directionMode === 'AUTO' ? 'is-auto is-selected' : 'is-auto'} onClick={() => setDirectionMode('AUTO')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>✦ AI AUTO</button>
                             </div>
                             <div className="quantum-terminal__actions">
@@ -863,8 +891,8 @@ export default function StrategyTerminal() {
                     </div>
 
                     {String(validId) === 'rise-fall' && <div className="seven-quantum-direction" role="group" aria-label="Quantum AI trade direction">
-                        <button type="button" className={directionMode === 'CALL' ? 'is-call is-selected' : 'is-call'} onClick={() => setDirectionMode('CALL')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▲ CALL</button>
-                        <button type="button" className={directionMode === 'PUT' ? 'is-put is-selected' : 'is-put'} onClick={() => setDirectionMode('PUT')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▼ PUT</button>
+                        <button type="button" className={directionMode === 'CALL' ? 'is-call is-selected' : 'is-call'} onClick={() => startManualQuantumTrade('CALL')} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▲ BUY CALL</button>
+                        <button type="button" className={directionMode === 'PUT' ? 'is-put is-selected' : 'is-put'} onClick={() => startManualQuantumTrade('PUT')} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▼ BUY PUT</button>
                         <button type="button" className={directionMode === 'AUTO' ? 'is-auto is-selected' : 'is-auto'} onClick={() => setDirectionMode('AUTO')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>✦ AI AUTO</button>
                     </div>}
                     <div className="seven-bot-workspace__actions">
