@@ -469,7 +469,7 @@
 
 
 /* Quantum AI — clean rebuild based on the supplied two-column terminal layout. */
-.quantum-terminal{min-height:100vh;padding:0 0 24px;background:radial-gradient(900px 600px at 12% 0%,#281052 0%,transparent 58%),radial-gradient(700px 500px at 95% 12%,#19104c 0%,transparent 58%),#090617;color:#f5f0ff;font-family:inherit}
+.quantum-terminal{min-height:100vh;padding:0 0 24px;background:radial-gradient(900px 600px at 12% 0%,#281052 0%,transparent 58%),radial-gradient(700px 500px at 95% 12%,#19104c 0%,transparent 58%),#090617;color:#f5f0ff;font-family:inherit};height:auto;max-height:none;overflow-x:hidden;overflow-y:visible;overscroll-behavior-y:auto;-webkit-overflow-scrolling:touch
 .quantum-terminal *{box-sizing:border-box}
 .quantum-terminal__topbar{min-height:68px;padding:10px clamp(14px,3vw,34px);display:flex;align-items:center;gap:28px;border-bottom:1px solid #8b5cf633;background:#080414eF}
 .quantum-terminal__brand{display:flex;align-items:center;gap:11px;color:#fff;text-decoration:none;min-width:220px}

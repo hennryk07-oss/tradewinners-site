@@ -210,6 +210,56 @@ export default function StrategyTerminal() {
     chartMarketRef.current = chartMarket;
     chartGranularityRef.current = chartGranularity;
 
+    // Quantum AI is a long, mobile-first workspace. Some platform shells use a
+    // fixed-height/overflow-hidden wrapper; temporarily make its ancestor chain
+    // vertically scrollable while this bot is mounted, then restore prior styles.
+    useEffect(() => {
+        if (validId !== 'rise-fall') return;
+        const terminal = document.querySelector<HTMLElement>('.quantum-terminal');
+        if (!terminal) return;
+        const ancestors: HTMLElement[] = [];
+        let current: HTMLElement | null = terminal;
+        while (current) {
+            ancestors.push(current);
+            if (current === document.documentElement) break;
+            current = current.parentElement;
+        }
+        const previousOverscroll = document.documentElement.style.getPropertyValue('overscroll-behavior-y');
+        const previousOverscrollPriority = document.documentElement.style.getPropertyPriority('overscroll-behavior-y');
+        const previous = ancestors.map(element => ({
+            element,
+            overflowY: element.style.getPropertyValue('overflow-y'),
+            overflowYPriority: element.style.getPropertyPriority('overflow-y'),
+            overflowX: element.style.getPropertyValue('overflow-x'),
+            overflowXPriority: element.style.getPropertyPriority('overflow-x'),
+            height: element.style.getPropertyValue('height'),
+            heightPriority: element.style.getPropertyPriority('height'),
+            maxHeight: element.style.getPropertyValue('max-height'),
+            maxHeightPriority: element.style.getPropertyPriority('max-height'),
+        }));
+        ancestors.forEach(element => {
+            element.style.setProperty('overflow-y', 'auto', 'important');
+            element.style.setProperty('max-height', 'none', 'important');
+            element.style.setProperty('height', 'auto', 'important');
+        });
+        terminal.style.setProperty('overflow-x', 'hidden', 'important');
+        document.documentElement.style.setProperty('overscroll-behavior-y', 'auto');
+        return () => {
+            previous.forEach(saved => {
+                const restore = (property: string, value: string, priority: string) => {
+                    if (value) saved.element.style.setProperty(property, value, priority);
+                    else saved.element.style.removeProperty(property);
+                };
+                restore('overflow-y', saved.overflowY, saved.overflowYPriority);
+                restore('overflow-x', saved.overflowX, saved.overflowXPriority);
+                restore('height', saved.height, saved.heightPriority);
+                restore('max-height', saved.maxHeight, saved.maxHeightPriority);
+            });
+            if (previousOverscroll) document.documentElement.style.setProperty('overscroll-behavior-y', previousOverscroll, previousOverscrollPriority);
+            else document.documentElement.style.removeProperty('overscroll-behavior-y');
+        };
+    }, [validId]);
+
     const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string, market = selectedMarket) => {
         if (!validId) return;
         setAccount(null);
