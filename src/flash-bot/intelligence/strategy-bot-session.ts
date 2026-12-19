@@ -37,6 +37,8 @@ export type StrategyBotConfig = {
     flashBarrier?: number;
     durationTicks?: number;
     directionMode?: 'AUTO' | 'CALL' | 'PUT';
+    /** One-shot user-initiated CALL/PUT entry; stop after the first broker settlement. */
+    manualEntryOnly?: boolean;
 };
 
 export type StrategyBotSnapshot = {
@@ -548,6 +550,10 @@ export class StrategyBotSession {
             if (this.pending.buyRequestId === requestId) {
                 this.forgetProposalSubscriptions(this.pending);
                 this.pending = null;
+                if (this.config?.manualEntryOnly) {
+                    this.active = false;
+                    this.scanner.stop(this.send);
+                }
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
                 this.lastReason = String(data.error.message || 'Deriv rejected the buy request. No retry will be attempted.');
             } else if (this.phase === 'REQUESTING_QUOTES' && this.pending.requestIds.has(requestId)) {
@@ -815,12 +821,14 @@ export class StrategyBotSession {
                 return;
             }
             const candle = analyzeCandlestickIntelligence(samples);
-            if (!candle.ready || candle.direction === 'NEUTRAL') {
+            const manualDirection = this.config.directionMode === 'CALL' || this.config.directionMode === 'PUT' ? this.config.directionMode : null;
+            if (!candle.ready || (!manualDirection && candle.direction === 'NEUTRAL')) {
                 this.phase = 'SCANNING';
-                this.lastReason = 'Quantum AI is waiting for the next fresh five-tick candle with a clear direction.';
+                this.lastReason = manualDirection
+                    ? 'Manual ' + manualDirection + ' selected. Waiting for five fresh live ticks before requesting its Deriv quote.'
+                    : 'Quantum AI is waiting for the next fresh five-tick candle with a clear direction.';
                 return;
             }
-            const manualDirection = this.config.directionMode === 'CALL' || this.config.directionMode === 'PUT' ? this.config.directionMode : null;
             // AUTO always follows the latest fresh five-tick candle. Do not pin
             // the next entry to the opposite side after a loss: that stale
             // recovery lock can leave a healthy live scanner waiting indefinitely.
@@ -943,12 +951,19 @@ export class StrategyBotSession {
                 const signalDirection = this.selectedContractType;
                 requests = requests.filter(request => request.contract_type === signalDirection);
                 if (signalDirection && !market.availableContracts.includes(signalDirection)) {
-                    this.phase = 'SCANNING';
-                    this.lastReason = market.symbol + ': Deriv has not verified ' + signalDirection + ' for this duration. Waiting for a fresh candle matching an available direction; no order was sent.';
+                    if (this.config.manualEntryOnly) {
+                        this.active = false;
+                        this.scanner.stop(this.send);
+                        this.phase = 'STOPPED';
+                        this.lastReason = market.symbol + ': Deriv has not verified manual ' + signalDirection + ' for this duration. Manual entry stopped; no order was sent.';
+                    } else {
+                        this.phase = 'SCANNING';
+                        this.lastReason = market.symbol + ': Deriv has not verified ' + signalDirection + ' for this duration. Waiting for a fresh candle matching an available direction; no order was sent.';
+                    }
                     return;
                 }
-                if (!signalDirection || (this.riseFallNextDirection && signalDirection !== this.riseFallNextDirection)) {
-                    throw new Error('Quantum AI direction lock: waiting for a fresh candle that confirms the required CALL/PUT direction.');
+                if (!signalDirection) {
+                    throw new Error('Quantum AI has no selected CALL/PUT direction. No order was submitted.');
                 }
                 if (requests.length !== 1 || !market.availableContracts.includes(signalDirection) ||
                     Number(requests[0].duration) !== (this.config.durationTicks ?? 5) || requests[0].duration_unit !== 't') {
@@ -1056,8 +1071,12 @@ export class StrategyBotSession {
             .map(([, type]) => type);
         this.forgetProposalSubscriptions(pending);
         this.pending = null;
+        if (this.config?.manualEntryOnly) {
+            this.active = false;
+            this.scanner.stop(this.send);
+        }
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
-        this.lastReason = `Deriv proposal timed out after ${this.sniperParity ? '8' : this.strategyId === 'over2' ? '5' : this.strategyId === 'parity' ? '2' : Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; scanning will continue.`;
+        this.lastReason = `Deriv proposal timed out after ${this.sniperParity ? '8' : this.strategyId === 'over2' ? '5' : this.strategyId === 'parity' ? '2' : Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; ${this.config?.manualEntryOnly ? 'manual entry stopped.' : 'scanning will continue.'}`;
         this.publish();
     }
 
@@ -1218,6 +1237,10 @@ export class StrategyBotSession {
             this.lastReason = reasons || evaluation.reason;
             this.forgetProposalSubscriptions(pending);
             this.pending = null;
+            if (this.config.manualEntryOnly) {
+                this.active = false;
+                this.scanner.stop(this.send);
+            }
             this.phase = this.active ? 'SCANNING' : 'STOPPED';
             return;
         }
@@ -1349,6 +1372,14 @@ export class StrategyBotSession {
             try { if (typeof window !== 'undefined') window.localStorage.removeItem(this.riseFallDirectionStorageKey()); } catch { /* Fresh analysis remains available in memory. */ }
         }
         this.activeContract = null;
+        if (this.strategyId === 'rise-fall' && this.config?.manualEntryOnly) {
+            this.active = false;
+            this.scanner.stop(this.send);
+            this.phase = 'STOPPED';
+            this.lastReason = 'Manual ' + active.contractType + ' settled as ' + status.toUpperCase() + '. One-shot entry complete; choose CALL or PUT to place another manual trade.';
+            this.publish();
+            return;
+        }
         if (this.strategyId === 'apex' && this.botSessionStartBalance + this.botSessionNet <= this.botSessionStartBalance * 0.4) {
             this.active = false;
             this.lastReason = 'Apex 40% starting-balance floor reached. New purchases are blocked.';
