@@ -224,6 +224,8 @@ export default function StrategyTerminal() {
             if (current === document.documentElement) break;
             current = current.parentElement;
         }
+        const previousOverscroll = document.documentElement.style.getPropertyValue('overscroll-behavior-y');
+        const previousOverscrollPriority = document.documentElement.style.getPropertyPriority('overscroll-behavior-y');
         const previous = ancestors.map(element => ({
             element,
             overflowY: element.style.getPropertyValue('overflow-y'),
@@ -234,8 +236,6 @@ export default function StrategyTerminal() {
             heightPriority: element.style.getPropertyPriority('height'),
             maxHeight: element.style.getPropertyValue('max-height'),
             maxHeightPriority: element.style.getPropertyPriority('max-height'),
-            touchAction: element.style.getPropertyValue('touch-action'),
-            touchActionPriority: element.style.getPropertyPriority('touch-action'),
         }));
         ancestors.forEach(element => {
             element.style.setProperty('overflow-y', 'auto', 'important');
@@ -243,7 +243,6 @@ export default function StrategyTerminal() {
             element.style.setProperty('height', 'auto', 'important');
         });
         terminal.style.setProperty('overflow-x', 'hidden', 'important');
-        terminal.style.setProperty('touch-action', 'pan-y', 'important');
         document.documentElement.style.setProperty('overscroll-behavior-y', 'auto');
         return () => {
             previous.forEach(saved => {
@@ -255,9 +254,9 @@ export default function StrategyTerminal() {
                 restore('overflow-x', saved.overflowX, saved.overflowXPriority);
                 restore('height', saved.height, saved.heightPriority);
                 restore('max-height', saved.maxHeight, saved.maxHeightPriority);
-                restore('touch-action', saved.touchAction, saved.touchActionPriority);
             });
-            document.documentElement.style.removeProperty('overscroll-behavior-y');
+            if (previousOverscroll) document.documentElement.style.setProperty('overscroll-behavior-y', previousOverscroll, previousOverscrollPriority);
+            else document.documentElement.style.removeProperty('overscroll-behavior-y');
         };
     }, [validId]);
 
