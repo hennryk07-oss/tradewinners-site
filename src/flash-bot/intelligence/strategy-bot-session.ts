@@ -93,6 +93,8 @@ type PendingProposal = {
     quotes: Partial<Record<StrategyContractType, StrategyQuote>>;
     subscriptionIds: Set<string>;
     buyRequestId?: number;
+    /** Time the single authenticated BUY was sent; proposal age must not count against this timeout. */
+    buyRequestedAt?: number;
     buyRequestIds?: Map<number, StrategyContractType>;
     buyResponses?: Set<number>;
     pairCandidates?: Map<StrategyContractType, StrategyTradeCandidate>;
@@ -134,6 +136,8 @@ const DIAMOND_MINIMUM_SAMPLES = 1;
 const DIAMOND_PROPOSAL_TIMEOUT_MS = 8000;
 const DIAMOND_QUOTE_FRESHNESS_SECONDS = 5;
 const PROPOSAL_RESPONSE_TIMEOUT_MS = 10000;
+// A missing BUY acknowledgement is ambiguous: never resend it. Reconcile the broker portfolio instead.
+const BUY_RESPONSE_TIMEOUT_MS = 10000;
 const PARITY_PROPOSAL_RESPONSE_TIMEOUT_MS = 2000;
 const FLASH_PROPOSAL_RESPONSE_TIMEOUT_MS = 5000;
 const FLASH_OVER_UNDER_MINIMUM_TICKS = 1;
@@ -653,6 +657,24 @@ export class StrategyBotSession {
             // Watchdog discovery and availability requests even when Deriv's socket
             // becomes silent; request-level timeouts must not depend on another tick.
             this.scanner.watchdog(this.send);
+            // A lost BUY acknowledgement is an uncertain execution, not a failed trade.
+            // Never retry it: stop entries and reconcile the authenticated broker portfolio.
+            if (this.phase === 'BUYING' && this.pending?.buyRequestId !== undefined &&
+                !this.pending.buyRequestIds && this.pending.buyRequestedAt !== undefined &&
+                Date.now() - this.pending.buyRequestedAt >= BUY_RESPONSE_TIMEOUT_MS) {
+                this.forgetProposalSubscriptions(this.pending);
+                this.pending = null;
+                this.active = false;
+                this.scanner.stop(this.send);
+                this.portfolioReady = false;
+                this.phase = 'WAITING_FOR_PORTFOLIO';
+                this.lastReason = 'Deriv did not acknowledge the BUY request within 10 seconds. Execution is uncertain, so no retry was sent. Checking the broker portfolio before allowing another trade.';
+                this.send({ balance: 1, subscribe: 1, req_id: ++this.requestSequence });
+                this.send({ portfolio: 1, req_id: ++this.requestSequence });
+                this.stopExecutionClock();
+                this.publish();
+                return;
+            }
             if (!this.scanner.isActive && this.riskNamespace === 'hybrid-even-odd') {
                 // A discovery retry cycle is not a session-ending condition for Hybrid.
                 // Restart the read-only scanner and continue waiting for fresh verified feeds.
@@ -1231,6 +1253,7 @@ export class StrategyBotSession {
         this.selectedContractType = candidate.strategyId === 'differs9' ? 'DIGITDIFF barrier 9' : candidate.strategyId === 'diffx' ? 'DIGITDIFF barrier 3' : candidate.strategyId === 'apex' ? 'DIGITOVER barrier 3' : candidate.strategyId === 'lite' ? 'DIGITUNDER barrier 8' : candidate.strategyId === 'over2' ? candidate.contractType + ' ' + (candidate.contractType === 'DIGITOVER' ? '>' : '<') + ' ' + candidate.digitBarrier : candidate.contractType;
         pending.candidate = candidate;
         pending.buyRequestId = reqId;
+        pending.buyRequestedAt = Date.now();
         this.phase = 'BUYING';
         this.lastReason = `${candidate.contractType}${candidate.strategyId === 'differs9' ? ' barrier 9' : candidate.strategyId === 'over2' ? ' barrier ' + candidate.digitBarrier : ''} fresh Deriv proposal and account-risk checks passed. Submitting one ${this.accountType.toUpperCase()} buy.`;
         if (!this.send(buildStrategyBuyRequest(candidate, reqId))) {
