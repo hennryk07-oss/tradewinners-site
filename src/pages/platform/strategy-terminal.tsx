@@ -126,7 +126,7 @@ function detectQuantumCandlestickPatterns(rows: DerivCandle[]): QuantumCandlePat
     return found.sort((a, b) => b.epoch - a.epoch || b.score - a.score).slice(0, 8);
 }
 
-function QuantumDerivSmartChart({ symbol, granularity, connected, candles, patterns }: { symbol: string; granularity: number; connected: boolean; candles: DerivCandle[]; patterns: QuantumCandlePattern[] }) {
+function QuantumDerivSmartChart({ symbol, granularity, connected }: { symbol: string; granularity: number; connected: boolean }) {
     const { adapterInitialized, chartData, getQuotes, subscribeQuotes, unsubscribeQuotes, error } = useSmartChartAdaptor();
     const { isMobile } = useDevice();
     if (!adapterInitialized || !chartData.activeSymbols.length) {
@@ -694,7 +694,7 @@ export default function StrategyTerminal() {
                                     </select></label>
                                 </div>
                             </div>
-                            <QuantumDerivSmartChart symbol={chartMarket} granularity={chartGranularity} connected={snapshot.connected} candles={visibleCandles} patterns={quantumCandlestickPatterns} />
+                            <QuantumDerivSmartChart symbol={chartMarket} granularity={chartGranularity} connected={snapshot.connected} />
                             <div className="quantum-terminal__price-strip">
                                 <div><small>LIVE PRICE</small><b>{quantumMetrics.price === null ? '—' : quantumMetrics.price.toFixed(3)}</b></div>
                                 <div><small>OPEN</small><b>{visibleCandles.length ? visibleCandles[visibleCandles.length - 1].open.toFixed(3) : '—'}</b></div>
