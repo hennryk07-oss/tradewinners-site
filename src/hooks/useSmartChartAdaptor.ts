@@ -146,7 +146,7 @@ export const useSmartChartAdaptor = (): UseSmartChartAdaptorReturn => {
                     return;
                 } catch (err) {
                     lastError = err;
-                    if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
+                    if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
                 }
             }
             if (!cancelled && isMountedRef.current) {
