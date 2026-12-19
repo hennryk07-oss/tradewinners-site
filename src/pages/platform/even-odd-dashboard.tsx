@@ -30,6 +30,7 @@ type BotSettings = {
   stopLoss: string;
   targetProfit: string;
   maxConsecutiveLosses: string;
+  maxTrades: string;
 };
 
 const defaultSettings: BotSettings = {
@@ -38,6 +39,7 @@ const defaultSettings: BotSettings = {
   stopLoss: '',
   targetProfit: '5.00',
   maxConsecutiveLosses: '',
+  maxTrades: '20',
 };
 
 export default function EvenOddDashboard() {
@@ -50,6 +52,8 @@ export default function EvenOddDashboard() {
   const [snapshot, setSnapshot] = useState<StrategyBotSnapshot>(initialSnapshot);
   const [runStats, setRunStats] = useState<FlashRunStats>(emptyFlashRunStats);
   const runStatsRef = useRef<FlashRunStats>(emptyFlashRunStats());
+  const maxTradesRef = useRef(20);
+  maxTradesRef.current = Math.max(1, Math.min(1000, Math.floor(Number(settings.maxTrades) || 20)));
   const startingRunRef = useRef(false);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
   const [selectedMarket, setSelectedMarket] = useState('1HZ10V');
@@ -110,6 +114,10 @@ export default function EvenOddDashboard() {
     };
     runStatsRef.current = updated;
     setRunStats(updated);
+    if (updated.completedTrades >= maxTradesRef.current) {
+      sessionRef.current?.stop('Maximum session trade count reached. No further purchases will be submitted.');
+      setStatus('SESSION COMPLETE · MAXIMUM TRADE COUNT REACHED');
+    }
   }, []);
 
   const connectAccount = useCallback(async (selected: DerivAccount, accessToken: string) => {
@@ -173,7 +181,7 @@ export default function EvenOddDashboard() {
         reconnectAttemptsRef.current = 0;
         if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
         setError('');
-        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: 'flash-ai-under8', sharedFeed: null });
+        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { marketSymbols: [selectedMarket], riskNamespace: 'flash-ai-under8', sharedFeed: null });
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
@@ -335,6 +343,20 @@ export default function EvenOddDashboard() {
     setSettings(previous => ({ ...previous, [key]: value }));
   };
 
+  const selectFlashMarket = (market: string) => {
+    if (!DEFAULT_MARKET_REGISTRY.some(item => item.symbol === market) || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
+    setSelectedMarket(market);
+    const ws = socketRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN || !account) return;
+    sessionRef.current?.stop('Switching the selected market.');
+    const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, account.account_id, account.account_type, 'BOTH', false, { marketSymbols: [market], riskNamespace: 'flash-ai-under8', sharedFeed: null });
+    sessionRef.current = session;
+    session.selectMarket(market);
+    session.setConnected(true);
+    session.startMarketFeed();
+    session.requestAccountSync();
+  };
+
   const resetFlashRunStats = () => {
     const lastSettledContractId = snapshot.history[0]?.contractId ?? '';
     const fresh = { ...emptyFlashRunStats(), lastContractId: lastSettledContractId };
@@ -370,6 +392,11 @@ export default function EvenOddDashboard() {
       flashBarrier: 8,
       ...(settings.maxConsecutiveLosses.trim() ? { maxConsecutiveLosses: Number(settings.maxConsecutiveLosses) } : {}),
     };
+    const maxTrades = Number(settings.maxTrades);
+    if (!Number.isInteger(maxTrades) || maxTrades < 1 || maxTrades > 1000) {
+      setError('Number of trades must be a whole number between 1 and 1000.');
+      return;
+    }
     if (!Number.isFinite(config.stake) || config.stake <= 0 ||
         (config.maxDailyLoss !== undefined && (!Number.isFinite(config.maxDailyLoss) || config.maxDailyLoss <= 0)) ||
         !Number.isFinite(config.maxDailyProfit) || config.maxDailyProfit <= 0 ||
@@ -449,17 +476,19 @@ export default function EvenOddDashboard() {
     <>
       <TargetProfitCelebration open={targetProfitCelebrationOpen} botName="Flash AI" buttonLabel="OK" onClose={() => setTargetProfitCelebrationOpen(false)} />
     <main className="seven-even-odd">
-      <header className="seven-even-odd__topbar"><Link to="/" className="seven-even-odd__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>FLASH AI WORKSPACE</small></span></Link><nav><Link to="/">Platform Home</Link><Link to="/smart-trader">SmartTrader Diamond</Link></nav></header>
+      <header className="seven-even-odd__topbar"><Link to="/" className="seven-even-odd__brand"><img src="/seven7-logo.svg" alt="SEVEN 7"/><span><b>SEVEN 7</b><small>FLASH BOT DASHBOARD</small></span></Link><nav><Link to="/">Platform Home</Link></nav></header>
       <div className="seven-even-odd__content">
         <section className="seven-even-odd__purple">
-          <div className="seven-even-odd__flash-head"><div className="seven-even-odd__flash-title"><span className="seven-even-odd__flash-icon">ϟ</span><div><h1>Flash AI</h1><span className={'seven-even-odd__connection ' + (snapshot.connected ? 'is-online' : '')}>{snapshot.connected ? '● ONLINE' : connecting ? '● CONNECTING' : '● OFFLINE'}</span></div></div><div className="seven-even-odd__bot-status"><small>DERIV CONNECTION</small><strong className={snapshot.connected ? 'is-active' : 'is-offline'}>{snapshot.connected ? 'ACTIVE' : connecting ? 'CONNECTING' : 'OFFLINE'}</strong><span>{snapshot.active ? 'BOT RUNNING' : snapshot.phase === 'BUYING' ? (stopRequested ? 'STOP REQUESTED · BUY RECONCILING' : 'BUY REQUEST IN FLIGHT') : snapshot.phase === 'OPEN_CONTRACT' ? (stopRequested || !snapshot.active ? 'STOPPING · CONTRACT SETTLING' : 'IN TRADE') : snapshot.connected ? 'BOT STOPPED · READY' : 'NOT CONNECTED'}</span></div></div>
+          <div className="seven-even-odd__flash-head"><div className="seven-even-odd__flash-title"><span className="seven-even-odd__flash-icon">ϟ</span><div><h1>Flash AI</h1><span className={'seven-even-odd__connection ' + (snapshot.connected ? 'is-online' : '')}>{snapshot.connected ? '● ONLINE' : connecting ? '● CONNECTING' : '● OFFLINE'}</span></div></div><div className="seven-even-odd__bot-status"><small>DERIV CONNECTION</small><strong className={snapshot.connected ? 'is-active' : 'is-offline'}>{snapshot.connected ? 'ACTIVE' : connecting ? 'CONNECTING' : 'OFFLINE'}</strong><span>{runStats.completedTrades + ' / ' + settings.maxTrades + ' TRADES'}</span><span>{snapshot.active ? 'BOT RUNNING' : snapshot.phase === 'BUYING' ? (stopRequested ? 'STOP REQUESTED · BUY RECONCILING' : 'BUY REQUEST IN FLIGHT') : snapshot.phase === 'OPEN_CONTRACT' ? (stopRequested || !snapshot.active ? 'STOPPING · CONTRACT SETTLING' : 'IN TRADE') : snapshot.connected ? 'BOT STOPPED · READY' : 'NOT CONNECTED'}</span></div></div>
           <div className="seven-even-odd__balance-card"><div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : '$' + snapshot.balance.toFixed(2)}</strong><span>{currency}</span></div><span className="seven-even-odd__wallet-icon">▣</span></div>
           <section className="seven-even-odd__configuration" aria-labelledby="even-odd-config-title"><div className="seven-even-odd__configuration-head"><h2 id="even-odd-config-title">FLASH AI CONFIGURATION</h2><button type="button" onClick={() => setSettingsOpen(true)}>ACCOUNT SETTINGS ⚙</button></div>
             <div className="seven-even-odd__config-grid">
-              <label>STAKE ({currency})<input type="number" min="0.02" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <label>SESSION STOP-LOSS ({currency}) · OPTIONAL<input type="number" min="0.01" step="0.01" placeholder="Leave blank for no limit" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <label>TARGET PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
-              <label className="seven-even-odd__loss-field">MAX CONSECUTIVE LOSSES · OPTIONAL<input type="number" min="1" max="1000" step="1" placeholder="Leave blank for no limit" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>MARKET<select value={selectedMarket} onChange={event => selectFlashMarket(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{DEFAULT_MARKET_REGISTRY.map(item => <option key={item.symbol} value={item.symbol}>{item.label} · {item.symbol}</option>)}</select></label>
+              <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>MARTINGALE LEVEL · MAX LOSSES<input type="number" min="1" max="1000" step="1" placeholder="Optional" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>TAKE PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>STOP LOSS ({currency}) · OPTIONAL<input type="number" min="0.01" step="0.01" placeholder="Leave blank for none" value={settings.stopLoss} onChange={event => updateSetting('stopLoss', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
+              <label>NUMBER OF TRADES<input type="number" min="1" max="1000" step="1" value={settings.maxTrades} onChange={event => updateSetting('maxTrades', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label className="seven-even-odd__martingale-toggle">MARTINGALE 1.5× <input type="checkbox" checked={settings.martingale} onChange={event => updateSetting('martingale', event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/> <small>{settings.martingale ? 'ON · increases stake 1.5× after a loss' : 'OFF · fixed stake'}</small></label>
             </div>
           </section>
@@ -468,14 +497,14 @@ export default function EvenOddDashboard() {
         <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={stopRequested}>{stopRequested && snapshot.phase === 'OPEN_CONTRACT' ? 'STOP REQUESTED · SETTLING' : stopRequested && snapshot.phase === 'BUYING' ? 'STOP REQUESTED · CHECKING' : '□ STOP BOT'}</button></div>
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
         {tradeOutcome && <div key={tradeOutcome.contractId} className={'seven-even-odd__trade-outcome seven7-result-fade ' + tradeOutcome.kind} role="status" aria-live="polite"><strong>{tradeOutcome.kind === 'win' ? '🏆 WIN' : '✕ LOSS'}</strong><span>{tradeOutcome.pnl > 0 ? '+' : '−'}{currency} {Math.abs(tradeOutcome.pnl).toFixed(2)}</span></div>}
-        <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
+        {(snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES' || snapshot.phase === 'OPEN_CONTRACT') && <section className="seven-even-odd__ai-indicator" role="status" aria-live="polite" aria-label={snapshot.active ? 'Flash AI active' : 'Flash AI idle'}>
           <span className="seven-even-odd__ai-logo" aria-hidden="true"><i /><b>AI</b></span>
           <div className="seven-even-odd__signal-readout">
             <small>{snapshot.phase === 'BUYING' ? 'PURCHASING ' + (snapshot.selectedContractType || 'DIGITUNDER 8') : snapshot.phase === 'REQUESTING_QUOTES' ? 'UNDER 8 SIGNAL CONFIRMED' : snapshot.phase === 'OPEN_CONTRACT' ? (snapshot.selectedContractType || 'DIGITUNDER 8') + ' CONTRACT OPEN' : snapshot.active ? 'LIVE MARKET LOADING' : 'SIGNAL MONITOR'}</small>
             <strong className="seven-even-odd__signal-digit">{snapshot.nextContractDirection || snapshot.selectedContractType || 'AI'}</strong>
             <span>{tradeOutcome ? (tradeOutcome.kind === 'win' ? '🏆 WIN confirmed by Deriv settlement' : 'LOSS confirmed by Deriv settlement') : snapshot.phase === 'BUYING' ? 'Purchasing… Deriv buy request submitted; awaiting acknowledgement' : snapshot.phase === 'REQUESTING_QUOTES' ? 'Loading… validating the fresh one-tick Under 8 quote' : snapshot.phase === 'OPEN_CONTRACT' ? 'Contract open; waiting for Deriv settlement before another entry' : snapshot.active ? 'Loading… monitoring live ticks. A live final digit 9 triggers Under 8.' : 'Start the bot to monitor live Deriv market signals'}</span>
           </div>
-        </section>
+        </section>}
         <section className="seven-even-odd__white-panel">
           <div className="seven-even-odd__tabs" role="tablist" aria-label="Flash AI views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>
           {activeTab === 'bot' ? <>
@@ -485,19 +514,12 @@ export default function EvenOddDashboard() {
             <div className="seven-even-odd__detail-grid">
               <article><small>MARKET</small><strong>{snapshot.selectedMarket === '1HZ10V' ? 'Volatility 10 (1s) · 1HZ10V' : snapshot.selectedMarket || 'Volatility 10 (1s)'}</strong></article><article><small>VOLATILITY</small><strong>{snapshot.connected ? 'Live market feed' : 'Waiting for connection'}</strong></article><article><small>LATEST LIVE DIGIT</small><strong>{snapshot.latestDigit ?? 'Waiting for live digit'}</strong></article><article><small>EXECUTION STATUS</small><strong>{executionStatus}</strong></article><article className="wide"><small>PROFIT / LOSS</small><strong className={runStats.net >= 0 ? 'positive' : 'negative'}>{runStats.net === 0 ? '—' : (runStats.net > 0 ? '+' : '-') + '$' + Math.abs(runStats.net).toFixed(2)}</strong></article>
             </div>
-            <section className="seven-even-odd__market-prices">
-              <div className="seven-even-odd__market-prices-head"><div><small>LIVE VOLATILITY INDEX PRICES</small><span>SELECT A MARKET TO TRADE</span></div><b>{snapshot.marketPrices?.filter(item => item.latestQuote !== null).length || 0} / 13 LIVE</b></div>
-              <div className="seven-even-odd__market-prices-grid">
-                {DEFAULT_MARKET_REGISTRY.map(item => {
-                  const feed = snapshot.marketPrices?.find(price => price.symbol === item.symbol);
-                  const selected = selectedMarket === item.symbol;
-                  return <button type="button" key={item.symbol} className={selected ? 'selected' : ''} onClick={() => { setSelectedMarket(item.symbol); sessionRef.current?.selectMarket(item.symbol); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} aria-pressed={selected}>
-                    <span>{item.label}</span><b>{feed?.latestQuote !== null && feed?.latestQuote !== undefined ? String(feed.latestQuote) : '—'}</b><small>{feed?.connection === 'SUBSCRIBED' ? 'LIVE' : feed?.connection || 'WAITING'}</small>
-                  </button>;
-                })}
-              </div>
+            <section className="seven-even-odd__market-prices seven-even-odd__selected-market">
+              <div className="seven-even-odd__market-prices-head"><div><small>SELECTED LIVE VOLATILITY INDEX</small><span>MANUALLY SELECTED MARKET ONLY</span></div><b>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.connection === 'SUBSCRIBED' ? 'LIVE' : 'WAITING'}</b></div>
+              <div className="seven-even-odd__selected-market-readout"><div><small>LAST DIGIT</small><strong>{snapshot.latestDigit ?? '—'}</strong></div><div><small>LIVE MARKET PRICE</small><strong>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.latestQuote ?? 'Waiting for live tick'}</strong><span>{selectedMarket}</span></div></div>
+              <div className="seven-even-odd__outcome-state"><small>OUTCOME</small><strong className={tradeOutcome ? (tradeOutcome.kind === 'win' ? 'positive' : 'negative') : ''}>{tradeOutcome ? (tradeOutcome.kind === 'win' ? 'WIN 🏆' : 'LOSS') : snapshot.active ? 'ANALYZING LIVE DIGITS…' : 'READY TO START'}</strong><span>{tradeOutcome ? (tradeOutcome.pnl >= 0 ? '+' : '−') + currency + ' ' + Math.abs(tradeOutcome.pnl).toFixed(2) : snapshot.lastReason}</span></div>
             </section>
-          </> : <div className="seven-even-odd__history-view"><div className="seven-even-odd__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{runStats.history.length} records</strong></div>{runStats.history.length ? runStats.history.map(item => <div className="seven-even-odd__history-row" key={item.contractId}><span><b>{item.contractType}</b><small>{item.symbol} · {item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + '$' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-even-odd__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
+          </> : <div className="seven-even-odd__history-view"><div className="seven-even-odd__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{runStats.history.length} records</strong></div>{runStats.history.length ? runStats.history.map(item => <div className="seven-even-odd__history-row" key={item.contractId}><span><b>{item.contractType}</b><small>{item.symbol} · {item.status === 'WON' ? 'PREDICTION WON 🏆' : item.status === 'LOST' ? 'PREDICTION LOST' : item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + '$' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-even-odd__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>
         <Link className="seven-even-odd__back" to="/">← Back to SEVEN 7 homepage</Link>
       </div>

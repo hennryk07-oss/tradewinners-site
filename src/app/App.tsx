@@ -47,7 +47,6 @@ const SmartTraderAdmin = lazyWithChunkRecovery(() => import('../pages/platform/s
 const EvenOddDashboard = lazyWithChunkRecovery(() => import('../pages/platform/even-odd-dashboard'));
 const DiamondEvenDashboard = lazyWithChunkRecovery(() => import('../pages/platform/diamond-even-dashboard'));
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
-const SpinBot = lazyWithChunkRecovery(() => import('../pages/platform/spin-bot'));
 const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/robot-bot-dashboard'));
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
@@ -118,7 +117,7 @@ const router = createBrowserRouter(
             <Route path='even-odd' element={<BotDashboardFrame><EvenOddDashboard /></BotDashboardFrame>} />
             <Route path='diamond-even' element={<BotDashboardFrame><DiamondEvenDashboard /></BotDashboardFrame>} />
             <Route path='speed-bot' element={<BotDashboardFrame><SmartTrader /></BotDashboardFrame>} />
-            <Route path='spin-bot' element={<BotDashboardFrame><SpinBot /></BotDashboardFrame>} />
+            <Route path='spin-bot' element={<Navigate to='/' replace />} />
             <Route path='only-up-only-down-robot' element={<BotDashboardFrame><OnlyUpOnlyDownRobot /></BotDashboardFrame>} />
             <Route path='robot-bot' element={<BotDashboardFrame><RobotBotDashboard /></BotDashboardFrame>} />
             <Route path='airplane-bot' element={<Navigate to='/' replace />} />
