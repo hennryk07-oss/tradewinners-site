@@ -77,6 +77,8 @@ export type StrategyBotSnapshot = {
     paritySniperAnalysis?: DiamondParitySniperSnapshot;
     aiPrediction?: BackgroundIntelligenceSnapshot['aiPrediction'];
     marketPrices?: Array<{ symbol: string; latestQuote: number | null; connection: string }>;
+    /** Read-only live pattern analysis from the selected market's accepted Deriv ticks. */
+    candlestickAnalysis?: ReturnType<typeof analyzeCandlestickIntelligence>;
 };
 
 type Send = (payload: Record<string, unknown>) => boolean;
@@ -1663,6 +1665,7 @@ export class StrategyBotSession {
             phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             latestDigit: diagnosticSamples.length ? diagnosticSamples[diagnosticSamples.length - 1].digit : null,
+            candlestickAnalysis: analyzeCandlestickIntelligence(diagnosticSamples),
             latestParity: diagnosticSamples.length ? (diagnosticSamples[diagnosticSamples.length - 1].digit % 2 === 0 ? 'EVEN' : 'ODD') : null,
             eligibleMarkets: readyMarkets.length,
             marketScan: {
@@ -1731,6 +1734,7 @@ export class StrategyBotSession {
             balance: this.balance, currency: this.currency, phase: this.phase,
             sampleCount: snapshots.reduce((max, item) => Math.max(max, item.sampleCount), 0),
             latestDigit: diagnosticSamples.length ? diagnosticSamples[diagnosticSamples.length - 1].digit : null,
+            candlestickAnalysis: analyzeCandlestickIntelligence(diagnosticSamples),
             latestParity: diagnosticSamples.length ? (diagnosticSamples[diagnosticSamples.length - 1].digit % 2 === 0 ? 'EVEN' : 'ODD') : null,
             eligibleMarkets: readyMarkets.length,
             marketScan: {
