@@ -608,3 +608,59 @@
 @media(max-width:820px){.quantum-terminal__topbar{flex-wrap:wrap;gap:12px}.quantum-terminal__topbar nav{order:3;width:100%;gap:16px}.quantum-terminal__layout{grid-template-columns:1fr}.quantum-terminal__control-column{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.quantum-terminal__smart-chart,.quantum-terminal__chart-loading{height:360px}.quantum-terminal__balance{grid-template-columns:1fr 1fr}.quantum-terminal__balance>div:last-child{grid-column:1/-1}}
 @media(max-width:560px){.quantum-terminal__topbar{padding:10px 12px}.quantum-terminal__brand{min-width:0}.quantum-terminal__brand img{width:36px;height:36px}.quantum-terminal__topbar nav{gap:12px}.quantum-terminal__topbar nav a{font-size:9px}.quantum-terminal__connection{margin-left:auto;font-size:7px}.quantum-terminal__balance,.quantum-terminal__layout,.quantum-terminal__footer{width:calc(100% - 18px)}.quantum-terminal__balance{margin:10px auto;padding:10px;gap:10px}.quantum-terminal__balance strong{font-size:18px}.quantum-terminal__balance b{font-size:10px}.quantum-terminal__control-column{grid-template-columns:1fr}.quantum-terminal__chart-card{padding:11px}.quantum-terminal__section-head{align-items:flex-start;flex-direction:column}.quantum-terminal__section-head.compact{align-items:center;flex-direction:row}.quantum-terminal__chart-controls{width:100%}.quantum-terminal__chart-controls label{flex:1}.quantum-terminal__smart-chart,.quantum-terminal__chart-loading{height:310px;min-height:260px}.quantum-terminal__price-strip{grid-template-columns:repeat(3,minmax(0,1fr))}.quantum-terminal__price-strip>div{padding:8px}.quantum-terminal__price-strip b{font-size:10px}.quantum-terminal__pattern-list article{grid-template-columns:30px minmax(0,1fr)}.quantum-terminal__pattern-list article>strong{grid-column:2}.quantum-terminal__monitor-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.quantum-terminal__patterns,.quantum-terminal__monitor,.quantum-terminal__settings-card,.quantum-terminal__ai-card{padding:12px}.quantum-terminal__chart-foot{font-size:7px}.quantum-terminal__direction button{font-size:7px;padding:6px 3px}}
 @media(prefers-reduced-motion:reduce){.quantum-terminal__orbit,.quantum-terminal__orbit i{animation:none!important}}
+
+
+/* SEVEN 7 reference terminal layout: native Deriv chart, compact trade controls,
+   and the AI analysis panel below the chart. Keep the existing broker session
+   and execution controls mounted; only the old duplicated panel arrangement is removed. */
+.quantum-terminal__layout{grid-template-columns:minmax(0,1fr) minmax(280px,330px);align-items:stretch;gap:14px}
+.quantum-terminal__market-column,.quantum-terminal__control-column{display:contents}
+.quantum-terminal__chart-card{grid-column:1;grid-row:1;position:relative;min-width:0}
+.quantum-terminal__settings-card{grid-column:2;grid-row:1;align-self:start;position:sticky;top:12px}
+.quantum-terminal__ai-card{grid-column:1;grid-row:2;text-align:left;display:grid;grid-template-columns:180px minmax(0,1fr);align-items:center;gap:8px 18px;min-height:210px;padding:18px 22px}
+.quantum-terminal__ai-heading{grid-column:1/-1}
+.quantum-terminal__orbit-wrap{grid-column:1;grid-row:2 / span 5;margin:0 auto;width:150px;height:150px}
+.quantum-terminal__ai-card h2,.quantum-terminal__scanner-status,.quantum-terminal__bias,.quantum-terminal__indicators,.quantum-terminal__pattern-bias,.quantum-terminal__separation{grid-column:2}
+.quantum-terminal__ai-card h2{margin:0;font-size:clamp(17px,2vw,23px);color:#36e8b0}
+.quantum-terminal__scanner-status{margin:0}
+.quantum-terminal__bias{margin-top:0}
+.quantum-terminal__indicators{margin-top:0}
+.quantum-terminal__pattern-bias{margin-top:0}
+.quantum-terminal__separation{margin:0}
+.quantum-terminal__patterns{display:none}
+.quantum-terminal__monitor{grid-column:2;grid-row:2;align-self:start}
+.quantum-terminal__pattern-callout{position:absolute;z-index:5;top:112px;left:38%;max-width:min(340px,48%);display:flex;align-items:center;gap:10px;padding:11px 14px;border:1px solid #24e6a5;border-radius:12px;background:#061b17ed;box-shadow:0 0 22px #20e6a566;pointer-events:none}
+.quantum-terminal__pattern-callout>span{font-size:24px;font-weight:950}
+.quantum-terminal__pattern-callout>span.is-call{color:#35f0a9}
+.quantum-terminal__pattern-callout>span.is-put{color:#ff5474}
+.quantum-terminal__pattern-callout>div{display:grid;gap:3px;min-width:0}
+.quantum-terminal__pattern-callout small{font-size:7px;letter-spacing:.13em;color:#9abbb2;font-weight:900}
+.quantum-terminal__pattern-callout b{font-size:12px;color:#fff}
+.quantum-terminal__pattern-callout em{font-size:8px;color:#b9d7ce;font-style:normal}
+.quantum-terminal__direction{grid-template-columns:1fr 1fr}
+.quantum-terminal__direction button{min-height:62px;font-size:16px;border-radius:11px}
+.quantum-terminal__direction button.is-call{background:linear-gradient(135deg,#00a968,#00d98b);border-color:#4dffb0;color:#fff;box-shadow:0 0 18px #00d98b55}
+.quantum-terminal__direction button.is-put{background:linear-gradient(135deg,#df153b,#ff3158);border-color:#ff6b83;color:#fff;box-shadow:0 0 18px #ff315855}
+.quantum-terminal__direction button.is-auto{grid-column:1/-1;min-height:38px;font-size:9px}
+.quantum-terminal__account-toggle button{min-height:40px}
+.quantum-terminal__form-grid{grid-template-columns:1fr}
+.quantum-terminal__full-field{grid-column:auto}
+@media(max-width:820px){
+ .quantum-terminal__layout{grid-template-columns:minmax(0,1fr);gap:12px}
+ .quantum-terminal__chart-card{grid-column:1;grid-row:1}
+ .quantum-terminal__settings-card{grid-column:1;grid-row:2;position:static}
+ .quantum-terminal__ai-card{grid-column:1;grid-row:3}
+ .quantum-terminal__monitor{grid-column:1;grid-row:4}
+}
+@media(max-width:560px){
+ .quantum-terminal__ai-card{grid-template-columns:94px minmax(0,1fr);gap:8px 12px;padding:13px}
+ .quantum-terminal__orbit-wrap{width:90px;height:90px;grid-row:2 / span 5}
+ .quantum-terminal__orbit-core{width:62px;height:62px}
+ .quantum-terminal__orbit-core strong{font-size:19px}
+ .quantum-terminal__ai-card h2{font-size:15px}
+ .quantum-terminal__pattern-callout{top:88px;left:8px;max-width:calc(100% - 16px);padding:8px 10px}
+ .quantum-terminal__pattern-callout b{font-size:10px}
+ .quantum-terminal__direction button{min-height:54px;font-size:14px}
+ .quantum-terminal__form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .quantum-terminal__full-field{grid-column:1/-1}
+}
