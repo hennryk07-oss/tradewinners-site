@@ -409,3 +409,31 @@
   .seven-even-odd__white-panel{padding:13px!important}
   .seven-even-odd__selected-market-readout{grid-template-columns:1fr 1.5fr!important}
 }
+
+
+/* Clear, readable live market-pattern analysis replacing the compact AI scanner. */
+.seven-even-odd__pattern-analysis{background:#fff;border:1px solid #dceee2;border-radius:22px;padding:clamp(18px,3vw,28px);margin:22px 0;color:#123b25;box-shadow:0 12px 32px rgba(19,92,49,.07)}
+.seven-even-odd__pattern-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:22px}
+.seven-even-odd__pattern-kicker{display:block;color:#168344;font-size:11px;font-weight:850;letter-spacing:1.5px;margin-bottom:7px}
+.seven-even-odd__pattern-heading h2{margin:0;color:#102f1e;font-size:clamp(22px,3vw,30px);font-weight:850;letter-spacing:-.6px}
+.seven-even-odd__pattern-heading p{margin:7px 0 0;color:#648071;font-size:13px;line-height:1.5}
+.seven-even-odd__pattern-live{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;border-radius:999px;background:#f0f5f1;color:#687a6e;padding:8px 12px;font-size:10px;font-weight:850;letter-spacing:.8px}
+.seven-even-odd__pattern-live i,.seven-even-odd__pattern-dot{width:8px;height:8px;display:inline-block;border-radius:50%;background:#9aa99d}
+.seven-even-odd__pattern-live.online{background:#e8f8ee;color:#087b3c}.seven-even-odd__pattern-live.online i,.seven-even-odd__pattern-dot{background:#12a653;box-shadow:0 0 0 4px rgba(18,166,83,.12)}
+.seven-even-odd__pattern-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(240px,.8fr);gap:14px}
+.seven-even-odd__pattern-candle,.seven-even-odd__pattern-indicators{min-width:0;background:#f7fbf8;border:1px solid #e3f0e7;border-radius:16px;padding:18px}
+.seven-even-odd__pattern-candle>small,.seven-even-odd__pattern-indicators>small{display:block;color:#6b8574;font-size:10px;font-weight:850;letter-spacing:1px;margin-bottom:12px}
+.seven-even-odd__pattern-candle>strong{display:block;color:#68776d;font-size:clamp(16px,2vw,21px);font-weight:900;margin-bottom:17px}
+.seven-even-odd__pattern-candle>strong.bullish{color:#079447}.seven-even-odd__pattern-candle>strong.bearish{color:#d34242}
+.seven-even-odd__ohlc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.seven-even-odd__ohlc span{background:#fff;border:1px solid #e4eee7;border-radius:11px;padding:11px 8px;min-width:0}
+.seven-even-odd__ohlc small{display:block;color:#789081;font-size:9px;font-weight:800;margin-bottom:6px}
+.seven-even-odd__ohlc b{display:block;color:#163d27;font-size:clamp(12px,1.5vw,16px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.seven-even-odd__pattern-indicators>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #e4eee7;font-size:12px}
+.seven-even-odd__pattern-indicators>div:last-child{border-bottom:0}.seven-even-odd__pattern-indicators>div span{color:#688071}.seven-even-odd__pattern-indicators>div b{color:#17442a;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
+.seven-even-odd__pattern-explanation{display:flex;gap:13px;align-items:flex-start;margin-top:14px;padding:15px 16px;border-radius:14px;background:#eefaF2;border:1px solid #d6efdf}
+.seven-even-odd__pattern-explanation .seven-even-odd__pattern-dot{flex:0 0 8px;margin-top:5px}
+.seven-even-odd__pattern-explanation b{display:block;color:#087b3c;font-size:11px;letter-spacing:.7px}
+.seven-even-odd__pattern-explanation p{margin:5px 0 0;color:#466b53;font-size:12px;line-height:1.55}
+.seven-even-odd__pattern-footnote{margin-top:13px;color:#788b7e;font-size:10px;line-height:1.5}
+@media(max-width:650px){.seven-even-odd__pattern-analysis{padding:16px;border-radius:17px}.seven-even-odd__pattern-heading{flex-direction:column}.seven-even-odd__pattern-grid{grid-template-columns:1fr}.seven-even-odd__ohlc{gap:6px}.seven-even-odd__ohlc span{padding:9px 6px}}
