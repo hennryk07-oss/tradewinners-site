@@ -128,7 +128,7 @@ function detectQuantumCandlestickPatterns(rows: DerivCandle[]): QuantumCandlePat
 
 function QuantumDerivSmartChart({ symbol, granularity, connected }: { symbol: string; granularity: number; connected: boolean }) {
     const { adapterInitialized, chartData, getQuotes, subscribeQuotes, unsubscribeQuotes } = useSmartChartAdaptor();
-    const { isDesktop, isMobile } = useDevice();
+    const { isMobile } = useDevice();
     if (!adapterInitialized || !chartData.activeSymbols.length) {
         return <div className="quantum-terminal__chart-loading">{connected ? 'Loading Deriv SmartChart…' : 'Connect Deriv to load the live chart.'}</div>;
     }
