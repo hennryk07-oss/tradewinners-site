@@ -8,7 +8,6 @@ import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-cor
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
 import { SmartChart, type TGranularity } from '@deriv-com/smartcharts-champion';
-import ToolbarWidgets from '@/pages/chart/toolbar-widgets';
 import { useDevice } from '@deriv-com/ui';
 import { useSmartChartAdaptor } from '@/hooks/useSmartChartAdaptor';
 import '@deriv-com/smartcharts-champion/dist/smartcharts.css';
@@ -135,7 +134,6 @@ function QuantumDerivSmartChart({ symbol, granularity, connected }: { symbol: st
     }
     return <div className="quantum-terminal__smart-chart">
         <SmartChart
-            toolbarWidget={() => <ToolbarWidgets updateChartType={() => undefined} updateGranularity={() => undefined} position="bottom" isDesktop={isDesktop} />}
             id={'seven7-quantum-' + symbol}
             key={symbol + '-' + granularity}
             symbol={symbol}
