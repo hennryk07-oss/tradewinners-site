@@ -550,6 +550,10 @@ export class StrategyBotSession {
             if (this.pending.buyRequestId === requestId) {
                 this.forgetProposalSubscriptions(this.pending);
                 this.pending = null;
+                if (this.config?.manualEntryOnly) {
+                    this.active = false;
+                    this.scanner.stop(this.send);
+                }
                 this.phase = this.active ? 'SCANNING' : 'STOPPED';
                 this.lastReason = String(data.error.message || 'Deriv rejected the buy request. No retry will be attempted.');
             } else if (this.phase === 'REQUESTING_QUOTES' && this.pending.requestIds.has(requestId)) {
@@ -947,8 +951,15 @@ export class StrategyBotSession {
                 const signalDirection = this.selectedContractType;
                 requests = requests.filter(request => request.contract_type === signalDirection);
                 if (signalDirection && !market.availableContracts.includes(signalDirection)) {
-                    this.phase = 'SCANNING';
-                    this.lastReason = market.symbol + ': Deriv has not verified ' + signalDirection + ' for this duration. Waiting for a fresh candle matching an available direction; no order was sent.';
+                    if (this.config.manualEntryOnly) {
+                        this.active = false;
+                        this.scanner.stop(this.send);
+                        this.phase = 'STOPPED';
+                        this.lastReason = market.symbol + ': Deriv has not verified manual ' + signalDirection + ' for this duration. Manual entry stopped; no order was sent.';
+                    } else {
+                        this.phase = 'SCANNING';
+                        this.lastReason = market.symbol + ': Deriv has not verified ' + signalDirection + ' for this duration. Waiting for a fresh candle matching an available direction; no order was sent.';
+                    }
                     return;
                 }
                 if (!signalDirection) {
@@ -1060,8 +1071,12 @@ export class StrategyBotSession {
             .map(([, type]) => type);
         this.forgetProposalSubscriptions(pending);
         this.pending = null;
+        if (this.config?.manualEntryOnly) {
+            this.active = false;
+            this.scanner.stop(this.send);
+        }
         this.phase = this.active ? 'SCANNING' : 'STOPPED';
-        this.lastReason = `Deriv proposal timed out after ${this.sniperParity ? '8' : this.strategyId === 'over2' ? '5' : this.strategyId === 'parity' ? '2' : Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; scanning will continue.`;
+        this.lastReason = `Deriv proposal timed out after ${this.sniperParity ? '8' : this.strategyId === 'over2' ? '5' : this.strategyId === 'parity' ? '2' : Math.round(PROPOSAL_RESPONSE_TIMEOUT_MS / 1000)} seconds for ${missing.join(' and ') || 'an unknown contract'}. No purchase was sent; ${this.config?.manualEntryOnly ? 'manual entry stopped.' : 'scanning will continue.'}`;
         this.publish();
     }
 
