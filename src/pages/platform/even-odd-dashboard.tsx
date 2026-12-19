@@ -497,17 +497,19 @@ export default function EvenOddDashboard() {
         <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={stopRequested}>{stopRequested && snapshot.phase === 'OPEN_CONTRACT' ? 'STOP REQUESTED · SETTLING' : stopRequested && snapshot.phase === 'BUYING' ? 'STOP REQUESTED · CHECKING' : '□ STOP BOT'}</button></div>
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
         {tradeOutcome && <div key={tradeOutcome.contractId} className={'seven-even-odd__trade-outcome seven7-result-fade ' + tradeOutcome.kind} role="status" aria-live="polite"><strong>{tradeOutcome.kind === 'win' ? '🏆 WIN' : '✕ LOSS'}</strong><span>{tradeOutcome.pnl > 0 ? '+' : '−'}{currency} {Math.abs(tradeOutcome.pnl).toFixed(2)}</span></div>}
-        {(snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES' || snapshot.phase === 'OPEN_CONTRACT') && <section className="seven-even-odd__pattern-analysis" aria-live="polite" aria-label="Live Deriv market pattern analysis">
-          <div className="seven-even-odd__pattern-heading">
-            <div><span className="seven-even-odd__pattern-kicker">DERIV LIVE MARKET INTELLIGENCE</span><h2>Market Pattern Analysis</h2><p>Built from fresh ticks received for {selectedMarket}. Updates as the live market moves.</p></div>
-            <span className={'seven-even-odd__pattern-live ' + (snapshot.connected ? 'online' : '')}><i />{snapshot.connected ? 'LIVE FEED' : 'CONNECTING'}</span>
-          </div>
-          <div className="seven-even-odd__pattern-grid">
-            <article className="seven-even-odd__pattern-candle"><small>LIVE 5-TICK CANDLE</small><strong className={snapshot.candlestickAnalysis?.direction === 'CALL' ? 'bullish' : snapshot.candlestickAnalysis?.direction === 'PUT' ? 'bearish' : ''}>{snapshot.candlestickAnalysis?.direction === 'CALL' ? 'BULLISH · CALL BIAS' : snapshot.candlestickAnalysis?.direction === 'PUT' ? 'BEARISH · PUT BIAS' : 'WAITING FOR PATTERN'}</strong><div className="seven-even-odd__ohlc"><span><small>OPEN</small><b>{snapshot.candlestickAnalysis?.candle?.open?.toFixed(2) ?? '—'}</b></span><span><small>HIGH</small><b>{snapshot.candlestickAnalysis?.candle?.high?.toFixed(2) ?? '—'}</b></span><span><small>LOW</small><b>{snapshot.candlestickAnalysis?.candle?.low?.toFixed(2) ?? '—'}</b></span><span><small>CLOSE</small><b>{snapshot.candlestickAnalysis?.candle?.close?.toFixed(2) ?? '—'}</b></span></div></article>
-            <article className="seven-even-odd__pattern-indicators"><small>TECHNICAL READINGS</small><div><span>RSI (14)</span><b>{snapshot.candlestickAnalysis?.rsi == null ? 'WARMING UP' : snapshot.candlestickAnalysis.rsi.toFixed(1)}</b></div><div><span>MACD histogram</span><b>{snapshot.candlestickAnalysis?.macdHistogram == null ? 'WARMING UP' : snapshot.candlestickAnalysis.macdHistogram.toFixed(5)}</b></div><div><span>Balance of power</span><b>{snapshot.candlestickAnalysis?.balanceOfPower == null ? 'WARMING UP' : snapshot.candlestickAnalysis.balanceOfPower.toFixed(2)}</b></div></article>
-          </div>
-          <div className="seven-even-odd__pattern-explanation"><span className="seven-even-odd__pattern-dot" /><div><b>{snapshot.candlestickAnalysis?.ready ? 'LIVE PATTERN READ' : 'COLLECTING LIVE MARKET DATA'}</b><p>{snapshot.candlestickAnalysis?.reason ?? 'Waiting for accepted live Deriv ticks from the selected market.'}</p></div></div>
-          <div className="seven-even-odd__pattern-footnote">Pattern and indicator readings are market context only. Flash Bot trade entries remain governed by its existing verified digit strategy and Deriv execution checks.</div>
+        {(snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES' || snapshot.phase === 'OPEN_CONTRACT') && <section className="seven-even-odd__analyzing-card" aria-live="polite" aria-label="Trading Bot analyzing market patterns">
+          <div className="seven-even-odd__analyzing-title"><span className="seven-even-odd__analyzing-mark" aria-hidden="true">✿</span><h2>Trading Bot</h2></div>
+          <svg className="seven-even-odd__analyzing-illustration" viewBox="0 0 240 240" role="img" aria-label="Green rising market chart illustration">
+            <defs><linearGradient id="flashAnalysisGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e8f8ee"/><stop offset="1" stopColor="#ffffff"/></linearGradient></defs>
+            <circle cx="120" cy="120" r="91" fill="url(#flashAnalysisGlow)" />
+            <path d="M39 157 A91 91 0 0 1 205 70" fill="none" stroke="#15994d" strokeWidth="4" strokeLinecap="round" opacity=".65"/>
+            <path d="M35 181 A91 91 0 0 0 216 78" fill="none" stroke="#078c3e" strokeWidth="5" strokeLinecap="round"/>
+            <path d="M62 55 V177 H183" fill="none" stroke="#078c3e" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M82 145 L112 105 L135 124 L173 80 M145 80 H173 V108" fill="none" stroke="#079b48" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M42 93 L82 105" stroke="#15994d" strokeWidth="4" strokeLinecap="round" opacity=".55"/>
+          </svg>
+          <h3>Analyzing Market Patterns...</h3>
+          <p>AI is scanning volatility indices for optimal entry points.</p>
         </section>}
         <section className="seven-even-odd__white-panel">
           <div className="seven-even-odd__tabs" role="tablist" aria-label="Flash AI views"><button type="button" role="tab" aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button><button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button></div>

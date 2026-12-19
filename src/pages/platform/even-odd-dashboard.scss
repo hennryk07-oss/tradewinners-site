@@ -437,3 +437,14 @@
 .seven-even-odd__pattern-explanation p{margin:5px 0 0;color:#466b53;font-size:12px;line-height:1.55}
 .seven-even-odd__pattern-footnote{margin-top:13px;color:#788b7e;font-size:10px;line-height:1.5}
 @media(max-width:650px){.seven-even-odd__pattern-analysis{padding:16px;border-radius:17px}.seven-even-odd__pattern-heading{flex-direction:column}.seven-even-odd__pattern-grid{grid-template-columns:1fr}.seven-even-odd__ohlc{gap:6px}.seven-even-odd__ohlc span{padding:9px 6px}}
+
+
+/* Screenshot-matched Flash Bot analysis screen: one centered card, no technical readout. */
+.seven-even-odd__analyzing-card{width:100%;min-height:clamp(390px,58vw,590px);padding:clamp(24px,5vw,42px) 22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#fff;border:1px solid #edf2ee;border-radius:24px;box-shadow:0 5px 20px rgba(20,55,34,.055);margin:18px 0 22px;color:#242a2d}
+.seven-even-odd__analyzing-title{align-self:flex-start;display:flex;align-items:center;gap:14px;margin:0 0 auto}
+.seven-even-odd__analyzing-mark{display:grid;place-items:center;width:38px;height:38px;color:#079b48;font-size:42px;line-height:1;font-weight:900}
+.seven-even-odd__analyzing-title h2{margin:0;color:#20262a;font-size:clamp(22px,3vw,29px);font-weight:800;letter-spacing:-.5px}
+.seven-even-odd__analyzing-illustration{display:block;width:min(250px,55vw);height:auto;margin:34px auto 28px;overflow:visible}
+.seven-even-odd__analyzing-card h3{margin:0;color:#34383d;font-size:clamp(20px,3vw,27px);line-height:1.3;font-weight:800;letter-spacing:-.45px}
+.seven-even-odd__analyzing-card p{margin:10px 0 auto;color:#777f80;font-size:clamp(13px,1.8vw,16px);line-height:1.5;letter-spacing:.2px}
+@media(max-width:640px){.seven-even-odd__analyzing-card{min-height:440px;border-radius:20px;padding:24px 16px}.seven-even-odd__analyzing-illustration{margin:35px auto 30px}}
