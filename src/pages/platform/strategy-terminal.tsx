@@ -171,7 +171,7 @@ const initialSnapshot: StrategyBotSnapshot = {
 export default function StrategyTerminal() {
     const { strategyId: routeStrategyId } = useParams();
     const [searchParams] = useSearchParams();
-    const pathBotId = window.location.pathname.endsWith('/quantum-ai') ? 'rise-fall' : window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
+    const pathBotId = (window.location.pathname.endsWith('/quantum-ai') || window.location.pathname.endsWith('/deriv-pattern-trader')) ? 'rise-fall' : window.location.pathname.endsWith('/diffx-bot') ? 'diffx' : window.location.pathname.endsWith('/apex-bot') ? 'apex' : window.location.pathname.endsWith('/lite-bot') ? 'lite' : undefined;
     const strategyId = routeStrategyId ?? (searchParams.get('bot') === 'hybrid' ? 'over2-under7' : pathBotId);
     const validId = strategyId && Object.prototype.hasOwnProperty.call(engines, strategyId)
         ? strategyId as TerminalStrategyId : null;
@@ -659,7 +659,7 @@ export default function StrategyTerminal() {
                 <header className="quantum-terminal__topbar">
                     <Link to="/bots" className="quantum-terminal__brand">
                         <img src="/seven7-logo.svg" alt="SEVEN 7" />
-                        <span><b>SEVEN 7</b><small>QUANTUM AI · LIVE DERIV TERMINAL</small></span>
+                        <span><b>SEVEN 7</b><small>DERIV LIVE PATTERN TRADER · LIVE TERMINAL</small></span>
                     </Link>
                     <nav aria-label="Platform navigation">
                         <Link to="/">Platform Home</Link><Link to="/funds">Account &amp; Funds</Link><Link to="/bots">All bots</Link>
@@ -740,7 +740,7 @@ export default function StrategyTerminal() {
                                 <div className="quantum-terminal__orbit"><i/><i/><i/></div>
                                 <div className="quantum-terminal__orbit-core"><strong>{quantumMetrics.conviction}%</strong><small>AI CONTEXT</small></div>
                             </div>
-                            <h2>QUANTUM AI SCANNER</h2>
+                            <h2>LIVE DERIV PATTERN SCANNER</h2>
                             <p className="quantum-terminal__scanner-status">{snapshot.active ? 'AUTO-TRADE ACTIVE · ' + phaseLabel : snapshot.connected ? 'LIVE DERIV FEED · WAITING FOR FRESH SIGNAL' : 'CONNECT DERIV TO START LIVE SCANNING'}</p>
                             <div className={'quantum-terminal__bias quantum-terminal__bias--' + quantumMetrics.bias.toLowerCase()}>
                                 {quantumMetrics.bias === 'CALL' ? '▲ INDICATOR BIAS · CALL' : quantumMetrics.bias === 'PUT' ? '▼ INDICATOR BIAS · PUT' : 'Ⅱ INDICATOR BIAS · WAIT'}
@@ -938,8 +938,8 @@ export default function StrategyTerminal() {
                         {quantumMetrics.bias === 'CALL' ? '▲ AI BIAS · CALL' : quantumMetrics.bias === 'PUT' ? '▼ AI BIAS · PUT' : '⏳ AI BIAS · WAIT'}
                     </div>
                     <div className="seven-quantum-ai-panel__details">
-                        <span className="seven-quantum-eyebrow">QUANTUM AI · LIVE INDICATORS</span>
-                        <h2>Quantum AI Engine</h2>
+                        <span className="seven-quantum-eyebrow">DERIV LIVE · MARKET INDICATORS</span>
+                        <h2>Deriv Live Pattern Engine</h2>
                         <div className="seven-quantum-indicators">
                             <article><small>RSI (14)</small><b>{quantumMetrics.rsi === null ? '—' : quantumMetrics.rsi.toFixed(1)}</b></article>
                             <article><small>MACD HISTOGRAM</small><b>{quantumMetrics.macd === null ? '—' : quantumMetrics.macd.toFixed(5)}</b></article>
