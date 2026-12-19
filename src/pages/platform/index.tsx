@@ -209,7 +209,7 @@ const Platform = () => {
     <BotArtwork bot={bot}/>
     <div className="s7-bot-copy"><p>{bot.eyebrow}</p><h3>{bot.title}</h3><span>{bot.description}</span></div>
     {bot.features.length>0&&<ul className="s7-feature-list">{bot.features.map(feature=><li key={feature}><i>✓</i>{feature}</li>)}</ul>}
-    <div className="s7-card-actions"><button type="button" className="s7-start-button" onClick={()=>setSelectedBot(bot)}><span>Open</span><b>↗</b></button><button type="button" className="s7-video-button" onClick={()=>setBotVideoComingSoonOpen(true)}>Video</button></div>
+    <div className="s7-card-actions"><button type="button" className="s7-start-button" onClick={()=>{if(bot.botKey==='quantum-ai'){window.location.assign('/deriv-pattern-trader');return;}setSelectedBot(bot);}}><span>Open</span><b>↗</b></button><button type="button" className="s7-video-button" onClick={()=>setBotVideoComingSoonOpen(true)}>Video</button></div>
    </article>)}</div>
   </section>
 
