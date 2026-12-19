@@ -676,7 +676,7 @@ export class StrategyBotSession {
                 this.unqualifiedScanElapsedMs = 0;
             } else {
                 this.unqualifiedScanElapsedMs += EXECUTION_PULSE_MS;
-                if (this.riskNamespace !== 'hybrid-even-odd' && this.strategyId !== 'diffx' && this.strategyId !== 'apex' && this.strategyId !== 'lite' && this.unqualifiedScanElapsedMs >= MAX_UNQUALIFIED_SCAN_MS) {
+                if (this.riskNamespace !== 'hybrid-even-odd' && this.strategyId !== 'rise-fall' && this.strategyId !== 'diffx' && this.strategyId !== 'apex' && this.strategyId !== 'lite' && this.unqualifiedScanElapsedMs >= MAX_UNQUALIFIED_SCAN_MS) {
                     this.active = false;
                     this.scanner.stop(this.send);
                     this.stopExecutionClock();
