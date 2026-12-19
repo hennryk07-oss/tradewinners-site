@@ -181,7 +181,7 @@ export default function EvenOddDashboard() {
         reconnectAttemptsRef.current = 0;
         if (reconnectTimerRef.current !== null) { window.clearTimeout(reconnectTimerRef.current); reconnectTimerRef.current = null; }
         setError('');
-        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: 'flash-ai-under8', sharedFeed: null });
+        const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { marketSymbols: [selectedMarket], riskNamespace: 'flash-ai-under8', sharedFeed: null });
         session.selectMarket(selectedMarket);
         sessionRef.current = session;
         session.setConnected(true);
@@ -343,6 +343,20 @@ export default function EvenOddDashboard() {
     setSettings(previous => ({ ...previous, [key]: value }));
   };
 
+  const selectFlashMarket = (market: string) => {
+    if (!DEFAULT_MARKET_REGISTRY.some(item => item.symbol === market) || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT') return;
+    setSelectedMarket(market);
+    const ws = socketRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN || !account) return;
+    sessionRef.current?.stop('Switching the selected market.');
+    const session = new StrategyBotSession('over2', ws, publishFlashSnapshot, account.account_id, account.account_type, 'BOTH', false, { marketSymbols: [market], riskNamespace: 'flash-ai-under8', sharedFeed: null });
+    sessionRef.current = session;
+    session.selectMarket(market);
+    session.setConnected(true);
+    session.startMarketFeed();
+    session.requestAccountSync();
+  };
+
   const resetFlashRunStats = () => {
     const lastSettledContractId = snapshot.history[0]?.contractId ?? '';
     const fresh = { ...emptyFlashRunStats(), lastContractId: lastSettledContractId };
@@ -469,7 +483,7 @@ export default function EvenOddDashboard() {
           <div className="seven-even-odd__balance-card"><div><small>ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : '$' + snapshot.balance.toFixed(2)}</strong><span>{currency}</span></div><span className="seven-even-odd__wallet-icon">▣</span></div>
           <section className="seven-even-odd__configuration" aria-labelledby="even-odd-config-title"><div className="seven-even-odd__configuration-head"><h2 id="even-odd-config-title">FLASH AI CONFIGURATION</h2><button type="button" onClick={() => setSettingsOpen(true)}>ACCOUNT SETTINGS ⚙</button></div>
             <div className="seven-even-odd__config-grid">
-              <label>MARKET<select value={selectedMarket} onChange={event => { setSelectedMarket(event.target.value); sessionRef.current?.selectMarket(event.target.value); }} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{DEFAULT_MARKET_REGISTRY.map(item => <option key={item.symbol} value={item.symbol}>{item.label} · {item.symbol}</option>)}</select></label>
+              <label>MARKET<select value={selectedMarket} onChange={event => selectFlashMarket(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{DEFAULT_MARKET_REGISTRY.map(item => <option key={item.symbol} value={item.symbol}>{item.label} · {item.symbol}</option>)}</select></label>
               <label>STAKE ({currency})<input type="number" min="0.35" step="0.01" value={settings.stake} onChange={event => updateSetting('stake', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>MARTINGALE LEVEL · MAX LOSSES<input type="number" min="1" max="1000" step="1" placeholder="Optional" value={settings.maxConsecutiveLosses} onChange={event => updateSetting('maxConsecutiveLosses', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
               <label>TAKE PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={settings.targetProfit} onChange={event => updateSetting('targetProfit', event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}/></label>
@@ -504,7 +518,7 @@ export default function EvenOddDashboard() {
               <div className="seven-even-odd__market-prices-head"><div><small>SELECTED LIVE VOLATILITY INDEX</small><span>MANUALLY SELECTED MARKET ONLY</span></div><b>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.connection === 'SUBSCRIBED' ? 'LIVE' : 'WAITING'}</b></div>
               <div className="seven-even-odd__selected-market-readout"><div><small>LAST DIGIT</small><strong>{snapshot.latestDigit ?? '—'}</strong></div><div><small>LIVE MARKET PRICE</small><strong>{snapshot.marketPrices?.find(item => item.symbol === selectedMarket)?.latestQuote ?? 'Waiting for live tick'}</strong><span>{selectedMarket}</span></div></div>
               <div className="seven-even-odd__outcome-state"><small>OUTCOME</small><strong className={tradeOutcome ? (tradeOutcome.kind === 'win' ? 'positive' : 'negative') : ''}>{tradeOutcome ? (tradeOutcome.kind === 'win' ? 'WIN 🏆' : 'LOSS') : snapshot.active ? 'ANALYZING LIVE DIGITS…' : 'READY TO START'}</strong><span>{tradeOutcome ? (tradeOutcome.pnl >= 0 ? '+' : '−') + currency + ' ' + Math.abs(tradeOutcome.pnl).toFixed(2) : snapshot.lastReason}</span></div>
-            </section>  </section>
+            </section>
           </> : <div className="seven-even-odd__history-view"><div className="seven-even-odd__history-title"><div><small>SETTLED CONTRACTS</small><h2>Trading History</h2></div><strong>{runStats.history.length} records</strong></div>{runStats.history.length ? runStats.history.map(item => <div className="seven-even-odd__history-row" key={item.contractId}><span><b>{item.contractType}</b><small>{item.symbol} · {item.status === 'WON' ? 'PREDICTION WON 🏆' : item.status === 'LOST' ? 'PREDICTION LOST' : item.status}</small></span><strong className={item.pnl >= 0 ? 'positive' : 'negative'}>{(item.pnl >= 0 ? '+' : '-') + '$' + Math.abs(item.pnl).toFixed(2)}</strong></div>) : <p className="seven-even-odd__empty">No settled trades yet. Completed contracts will appear here.</p>}</div>}
         </section>
         <Link className="seven-even-odd__back" to="/">← Back to SEVEN 7 homepage</Link>
