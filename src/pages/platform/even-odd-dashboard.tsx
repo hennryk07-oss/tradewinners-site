@@ -369,6 +369,15 @@ export default function EvenOddDashboard() {
 
   const startBot = () => {
     primeFlashAudio();
+    if (snapshot.active) {
+      setStatus('BOT ALREADY RUNNING');
+      setError('Flash Bot is already running. Press STOP BOT before starting a new session.');
+      return;
+    }
+    if (snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT' || snapshot.openContractId) {
+      setError('An accepted purchase or open contract is still being processed. Wait for settlement before starting again.');
+      return;
+    }
     if (!tradeAuthorized) {
       setError('Deriv Trade permission is required. Press AUTHORIZE TRADE ACCESS and approve the Trade permission before starting.');
       return;
@@ -410,11 +419,17 @@ export default function EvenOddDashboard() {
     setError('');
     setStopRequested(false);
     startingRunRef.current = true;
-    const result = sessionRef.current.start(accountMode, config);
-    if (result.started) resetFlashRunStats();
-    startingRunRef.current = false;
-    setStatus(result.started ? 'BOT RUNNING · ' + accountMode.toUpperCase() : 'START BLOCKED');
-    if (!result.started) setError(result.reason);
+    try {
+      const result = sessionRef.current.start(accountMode, config);
+      if (result.started) resetFlashRunStats();
+      setStatus(result.started ? 'BOT RUNNING · ' + accountMode.toUpperCase() : 'START BLOCKED');
+      if (!result.started) setError(result.reason || 'Deriv has blocked the start request. Check account connection, Trade permission and portfolio sync.');
+    } catch (startError) {
+      setStatus('START FAILED');
+      setError(startError instanceof Error ? 'Start failed: ' + startError.message : 'Start failed unexpectedly. Reconnect the Deriv account and try again.');
+    } finally {
+      startingRunRef.current = false;
+    }
   };
 
   const stopBot = () => {
@@ -427,8 +442,9 @@ export default function EvenOddDashboard() {
     setStatus('BOT STOPPED · NO NEW PURCHASES');
   };
 
-  // Keep Start available while idle; startBot performs the account, authorization and sync checks.
-  const canStart = !snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId;
+  // Keep Start clickable while idle/running so every blocked attempt gets a visible explanation.
+  // Only an in-flight purchase or an unsettled contract disables the control.
+  const canStart = snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT' && !snapshot.openContractId;
   const modeAccounts = accounts.filter(item => item.account_type === accountMode);
   const currency = snapshot.currency || account?.currency || 'USD';
   const executionStatus = tradeOutcome
@@ -494,7 +510,7 @@ export default function EvenOddDashboard() {
           </section>
           <div className="seven-even-odd__account-strip"><span>{account ? account.account_type.toUpperCase() + ' ACCOUNT · ' + account.account_id : 'DERIV ACCOUNT NOT CONNECTED'}</span><span>{tradeAuthorized ? 'TRADE ACCESS AUTHORIZED' : 'TRADE ACCESS REQUIRED'}</span></div>
         </section>
-        <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart}>▶ START BOT</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={stopRequested}>{stopRequested && snapshot.phase === 'OPEN_CONTRACT' ? 'STOP REQUESTED · SETTLING' : stopRequested && snapshot.phase === 'BUYING' ? 'STOP REQUESTED · CHECKING' : '□ STOP BOT'}</button></div>
+        <div className="seven-even-odd__run-controls"><button type="button" className="seven-even-odd__start" onClick={startBot} disabled={!canStart} aria-disabled={!canStart}>{snapshot.active ? '▶ BOT RUNNING' : canStart ? '▶ START BOT' : 'PURCHASE / SETTLEMENT IN PROGRESS'}</button><button type="button" className="seven-even-odd__stop" onClick={stopBot} disabled={stopRequested}>{stopRequested && snapshot.phase === 'OPEN_CONTRACT' ? 'STOP REQUESTED · SETTLING' : stopRequested && snapshot.phase === 'BUYING' ? 'STOP REQUESTED · CHECKING' : '□ STOP BOT'}</button></div>
         {error && <div className="seven-even-odd__error" role="alert">{error}</div>}
         {tradeOutcome && <div key={tradeOutcome.contractId} className={'seven-even-odd__trade-outcome seven7-result-fade ' + tradeOutcome.kind} role="status" aria-live="polite"><strong>{tradeOutcome.kind === 'win' ? '🏆 WIN' : '✕ LOSS'}</strong><span>{tradeOutcome.pnl > 0 ? '+' : '−'}{currency} {Math.abs(tradeOutcome.pnl).toFixed(2)}</span></div>}
         {(snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'REQUESTING_QUOTES' || snapshot.phase === 'OPEN_CONTRACT') && <section className="seven-even-odd__analyzing-card" aria-live="polite" aria-label="Trading Bot analyzing market patterns">
