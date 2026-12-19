@@ -247,8 +247,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
             history: { prices: [100.18], times: [now - 1] } });
         session.handleMessage({ msg_type: 'tick', subscription: { id: 'flash-manual-under7-ticks' },
-            tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });
-        const proposal = sent.find(item => item.proposal === 1);
+            tick: { symbol: '1HZ10V', quote: 100.19, epoch: now, pip_size: 2 } });        const proposal = sent.find(item => item.proposal === 1);
         expect(proposal?.contract_type).toBe('DIGITUNDER');
         expect(proposal?.barrier).toBe('7');
         session.handleMessage({ msg_type: 'proposal', req_id: proposal?.req_id,
@@ -497,7 +496,6 @@ describe('StrategyBotSession account-mode execution guard', () => {
             jest.useRealTimers();
         }
     });
-
     it('executes only the parity side selected by the dedicated chronological holdout engine', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('parity', socket, () => undefined, 'CR-DEMO-DIAMOND-EDGE', 'demo', 'BOTH', true);
@@ -747,8 +745,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
     it('deduplicates a qualifying tick and safely reconciles a one-leg buy rejection', () => {
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('over2', socket, () => undefined, 'CR-DEMO-SNIPER-PARTIAL', 'demo', 'BOTH', false, {
-            marketSymbols: ['R_100'],
-            loadHistory: false,
+            marketSymbols: ['R_100'],            loadHistory: false,
             riskNamespace: 'sniper-direct',
         });
         const now = Math.floor(Date.now() / 1000);
@@ -865,7 +862,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
         session.stop();
     });
 
-    it('pauses an unqualified shared-strategy scan after 60 seconds', () => {
+    it('keeps an unqualified shared-strategy scan active after 60 seconds without buying', () => {
         jest.useFakeTimers();
         const { socket, sent } = createSocket();
         const session = new StrategyBotSession('rise-fall', socket, () => undefined, 'CR-DEMO-BOUNDED-SCAN');
@@ -874,15 +871,14 @@ describe('StrategyBotSession account-mode execution guard', () => {
             session.requestAccountSync();
             session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
             session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
-            // Keep the scanner healthy so this specifically exercises the elapsed scan deadline.
+            // Keep the scanner healthy so this specifically exercises the elapsed scan interval.
             (session as any).scanner.watchdog = jest.fn();
             expect(session.start('demo', config).started).toBe(true);
             jest.advanceTimersByTime(30_000);
             (session as any).phase = 'REQUESTING_QUOTES';
             jest.advanceTimersByTime(30_000);
-            expect(session.getSnapshot().active).toBe(false);
-            expect(session.getSnapshot().phase).toBe('STOPPED');
-            expect(session.getSnapshot().lastReason).toMatch(/60-second scan window/i);
+            expect(session.getSnapshot().active).toBe(true);
+            expect(session.getSnapshot().phase).not.toBe('STOPPED');
             expect(sent.some(item => item.buy)).toBe(false);
         } finally {
             session.stop();
