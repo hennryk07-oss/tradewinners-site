@@ -439,6 +439,47 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
     });
 
+    it('executes a user-clicked manual PUT once and stops after its broker-confirmed settlement', () => {
+        const { socket, sent } = createSocket();
+        const session = new StrategyBotSession('rise-fall', socket, () => undefined, 'CR-DEMO-RF-MANUAL-ONE-SHOT');
+        const now = Math.floor(Date.now() / 1000);
+        session.setConnected(true);
+        session.requestAccountSync();
+        session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+        session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+        expect(session.start('demo', { ...config, directionMode: 'PUT', manualEntryOnly: true }).started).toBe(true);
+        const discovery = sent.find(item => item.active_symbols === 'full');
+        session.handleMessage({ msg_type: 'active_symbols', req_id: discovery?.req_id,
+            active_symbols: [{ underlying_symbol: 'R_10', pip_size: 0.01 }] });
+        const availability = sent.find(item => item.contracts_for);
+        session.handleMessage({ msg_type: 'contracts_for', req_id: availability?.req_id,
+            contracts_for: { available: [
+                { contract_type: 'CALL', min_contract_duration: '1t', max_contract_duration: '10t' },
+                { contract_type: 'PUT', min_contract_duration: '1t', max_contract_duration: '10t' },
+            ] } });
+        const prices = makeStableRiseFallPrices();
+        const history = sent.find(item => item.ticks_history);
+        session.handleMessage({ msg_type: 'history', req_id: history?.req_id, pip_size: 2,
+            history: { prices, times: prices.map((_, i) => now - prices.length + i) } });
+        session.handleMessage({ msg_type: 'tick', subscription: { id: 'rise-fall-manual-ticks' },
+            tick: { symbol: 'R_10', quote: Number((prices[prices.length - 1] + 0.01).toFixed(2)), epoch: now, pip_size: 2 } });
+        const proposal = sent.find(item => item.proposal === 1);
+        expect(proposal?.contract_type).toBe('PUT');
+        session.handleMessage({ msg_type: 'proposal', req_id: proposal?.req_id, subscription: { id: 'rise-fall-manual-proposal' },
+            proposal: { id: 'rise-fall-manual-PUT', ask_price: 0.35, payout: 0.7, spot_time: now, valid_to: now + 30 },
+            echo_req: { contract_type: 'PUT', underlying_symbol: 'R_10', duration: 5, duration_unit: 't' } });
+        const buy = sent.find(item => item.buy);
+        expect(buy?.buy).toBe('rise-fall-manual-PUT');
+        session.handleMessage({ msg_type: 'buy', req_id: buy?.req_id, buy: { contract_id: 76543 } });
+        session.handleMessage({ msg_type: 'proposal_open_contract', subscription: { id: 'rise-fall-manual-contract' },
+            proposal_open_contract: { contract_id: 76543, is_sold: 1, profit: 0.35, status: 'won' } });
+        expect(session.getSnapshot().active).toBe(false);
+        expect(session.getSnapshot().phase).toBe('STOPPED');
+        expect(session.getSnapshot().history[0]).toMatchObject({ contractId: '76543', contractType: 'PUT', status: 'won' });
+        expect(session.getSnapshot().lastReason).toMatch(/manual PUT settled as WON/i);
+        session.stop();
+    });
+
     it('locks and reconciles the portfolio when a BUY acknowledgement is lost instead of retrying', () => {
         jest.useFakeTimers();
         try {
