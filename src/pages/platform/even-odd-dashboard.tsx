@@ -53,9 +53,9 @@ export default function EvenOddDashboard() {
   const [runStats, setRunStats] = useState<FlashRunStats>(emptyFlashRunStats);
   const runStatsRef = useRef<FlashRunStats>(emptyFlashRunStats());
   const maxTradesRef = useRef(20);
-  maxTradesRef.current = Math.max(1, Math.min(1000, Math.floor(Number(settings.maxTrades) || 20)));
   const startingRunRef = useRef(false);
   const [settings, setSettings] = useState<BotSettings>(defaultSettings);
+  maxTradesRef.current = Math.max(1, Math.min(1000, Math.floor(Number(settings.maxTrades) || 20)));
   const [selectedMarket, setSelectedMarket] = useState('1HZ10V');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connecting, setConnecting] = useState(false);
