@@ -173,7 +173,9 @@ function marketHasRequiredContracts(
     parityContract: 'DIGITEVEN' | 'DIGITODD' | 'BOTH' = 'BOTH',
     requiredFlashContract?: 'DIGITOVER' | 'DIGITUNDER' | 'PAIRED',
 ): boolean {
-    if (strategyId === 'rise-fall') return ['CALL', 'PUT'].every(type => available.includes(type));
+    // Rise/Fall needs at least one verified direction. The exact direction is
+    // checked again against Deriv's available list immediately before quoting.
+    if (strategyId === 'rise-fall') return ['CALL', 'PUT'].some(type => available.includes(type));
     if (strategyId === 'parity') {
         return parityContract === 'BOTH'
             ? ['DIGITEVEN', 'DIGITODD'].every(type => available.includes(type))
@@ -770,7 +772,13 @@ export class StrategyBotSession {
             const bestSamples = allMarkets.reduce((best, item) => Math.max(best, item.sampleCount), 0);
             this.phase = 'SCANNING';
             if (!checked) this.lastReason = 'Discovering active Deriv volatility markets and checking this strategy’s contract types.';
-            else if (requiredManualContract && this.preferredMarket && allMarkets.some(item => item.symbol === this.preferredMarket && item.connection === 'SUBSCRIBED')) {
+            else if (this.strategyId === 'rise-fall' && this.preferredMarket) {
+                const selected = allMarkets.find(item => item.symbol === this.preferredMarket);
+                const detail = selected?.rejectedContracts.map(item => item.contractType + ': ' + item.reason).join(' ');
+                this.lastReason = detail
+                    ? this.preferredMarket + ' contract check: ' + detail
+                    : this.preferredMarket + ': waiting for Deriv to verify at least one CALL/PUT contract and its tick duration.';
+            } else if (requiredManualContract && this.preferredMarket && allMarkets.some(item => item.symbol === this.preferredMarket && item.connection === 'SUBSCRIBED')) {
                 this.lastReason = this.preferredMarket + ': Deriv has not verified the selected manual ' + (requiredManualContract === 'DIGITOVER' ? 'Over' : 'Under') + ' contract for one tick. No substitute contract will be purchased.';
             } else if (!verified.length) this.lastReason = 'Deriv has not confirmed an eligible contract on the checked markets. Unsupported contracts are skipped; no order is sent.';
             else this.lastReason = `Contract availability is confirmed on ${verified.length} market(s). Waiting for the next fresh strategy entry digit; current history: ${bestSamples} ticks.`;
@@ -934,6 +942,11 @@ export class StrategyBotSession {
             if (this.strategyId === 'rise-fall') {
                 const signalDirection = this.selectedContractType;
                 requests = requests.filter(request => request.contract_type === signalDirection);
+                if (signalDirection && !market.availableContracts.includes(signalDirection)) {
+                    this.phase = 'SCANNING';
+                    this.lastReason = market.symbol + ': Deriv has not verified ' + signalDirection + ' for this duration. Waiting for a fresh candle matching an available direction; no order was sent.';
+                    return;
+                }
                 if (!signalDirection || (this.riseFallNextDirection && signalDirection !== this.riseFallNextDirection)) {
                     throw new Error('Quantum AI direction lock: waiting for a fresh candle that confirms the required CALL/PUT direction.');
                 }
