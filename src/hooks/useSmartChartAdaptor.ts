@@ -57,6 +57,11 @@ async function ensureChartSocketReady(): Promise<void> {
         connection?.addEventListener('open', onOpen, { once: true });
         connection?.addEventListener('error', onError, { once: true });
         connection?.addEventListener('close', onClose, { once: true });
+        // The socket can open between the readyState check and listener setup.
+        // Re-check after listeners are attached so that race cannot leave the chart
+        // waiting forever for an already-fired `open` event.
+        if (connection?.readyState === 1) finish();
+        else if (connection?.readyState === 2 || connection?.readyState === 3) finish(new Error('Deriv chart WebSocket closed before connecting'));
     });
 }
 
