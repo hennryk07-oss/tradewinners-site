@@ -141,7 +141,7 @@ function QuantumDerivSmartChart({ symbol, granularity, connected }: { symbol: st
             chartType="candles"
             isLive
             isMobile={isMobile}
-            enabledNavigationWidget={isDesktop}
+            enabledNavigationWidget={!isMobile}
             enabledChartFooter={false}
             showLastDigitStats={false}
             getQuotes={getQuotes}
@@ -262,7 +262,7 @@ export default function StrategyTerminal() {
                 } else {
                     const isolatedDigitBot = validId === 'diffx' || validId === 'apex' || validId === 'lite';
                     const session = new StrategyBotSession(validId as NewStrategyId, ws, setSnapshot, selected.account_id, selected.account_type, 'BOTH', false, { riskNamespace: isolatedDigitBot ? 'seven7-' + validId : undefined, sharedFeed: isolatedDigitBot ? null : sharedMarketFeed });
-                    if (validId === 'rise-fall') session.selectMarket(selectedMarket);
+                    if (String(validId) === 'rise-fall') session.selectMarket(selectedMarket);
                     sessionRef.current = session;
                     session.setConnected(true);
                     session.requestAccountSync();
@@ -500,7 +500,7 @@ export default function StrategyTerminal() {
             currency: snapshot.currency,
             maxDailyLoss: Number(maxDailyLoss),
             ...(validId === 'over2-under7' ? { martingale: martingaleEnabled } : { maxConsecutiveLosses: validId === 'apex' ? 3 : Number(maxLosses) }),
-            ...(validId === 'rise-fall' ? { durationTicks: Math.max(1, Math.min(10, Math.floor(Number(durationTicks) || 5))), martingale: martingaleEnabled, directionMode } : {}),
+            ...(String(validId) === 'rise-fall' ? { durationTicks: Math.max(1, Math.min(10, Math.floor(Number(durationTicks) || 5))), martingale: martingaleEnabled, directionMode } : {}),
             ...(maxDailyProfit.trim() ? { maxDailyProfit: Number(maxDailyProfit) } : {}),
             ...(validId === 'sniper-direct' ? { flashMode: 'PAIRED' as const } : {}),
         };
@@ -570,7 +570,7 @@ export default function StrategyTerminal() {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
     }
 
-    if (validId === 'rise-fall') {
+    if (String(validId) === 'rise-fall') {
         return (
             <main className="quantum-terminal">
                 <header className="quantum-terminal__topbar">
@@ -708,7 +708,7 @@ export default function StrategyTerminal() {
     }
 
     return (
-        <main className={'seven-bot-workspace' + (validId === 'rise-fall' ? ' seven-quantum-workspace' : '')}>
+        <main className={'seven-bot-workspace' + (String(validId) === 'rise-fall' ? ' seven-quantum-workspace' : '')}>
             <header className="seven-bot-workspace__topbar">
                 <Link to="/bots" className="seven-bot-workspace__brand">
                     <img src="/seven7-logo.svg" alt="SEVEN 7" />
@@ -725,14 +725,14 @@ export default function StrategyTerminal() {
             </header>
 
             <div className="seven-bot-workspace__content">
-                {validId === 'rise-fall' && <section className="seven-bot-workspace__balance seven-quantum-live-balance" aria-label="Live Deriv account balance">
+                {String(validId) === 'rise-fall' && <section className="seven-bot-workspace__balance seven-quantum-live-balance" aria-label="Live Deriv account balance">
                     <div><small>DERIV LIVE ACCOUNT BALANCE · {accountMode.toUpperCase()}</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} <em>{snapshot.currency}</em></strong></div>
                     <div className="seven-bot-workspace__account-state"><i /> {snapshot.connected && account ? 'LIVE ACCOUNT STREAM · ' + account.account_id : 'CONNECT DERIV TO LOAD LIVE BALANCE'}</div>
                 </section>}
                 <section className="seven-bot-workspace__purple">
                     <div className="seven-bot-workspace__heading">
                         <div>
-                            <span className="seven-bot-workspace__eyebrow">{validId === 'rise-fall' ? 'SEVEN 7 · LIVE DERIV AI ENGINE' : 'SEVEN 7 · INDEPENDENT BOT TERMINAL'}</span>
+                            <span className="seven-bot-workspace__eyebrow">{String(validId) === 'rise-fall' ? 'SEVEN 7 · LIVE DERIV AI ENGINE' : 'SEVEN 7 · INDEPENDENT BOT TERMINAL'}</span>
                             <h1>{engine.name}</h1>
                             {validId === 'over2-under7' ? null : <p>{engine.subtitle} <span>·</span> {engine.contracts} <span>·</span> {engine.duration.toUpperCase()}</p>}
                         </div>
@@ -765,15 +765,15 @@ export default function StrategyTerminal() {
                         <label>MAXIMUM CONSECUTIVE LOSSES
                             <input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} disabled={validId === 'apex'} />
                         </label>
-                        {validId === 'rise-fall' && <label>CONTRACT DURATION
+                        {String(validId) === 'rise-fall' && <label>CONTRACT DURATION
                             <select value={durationTicks} onChange={event => setDurationTicks(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>
                                 {[1,2,3,4,5,6,7,8,9,10].map(value => <option key={value} value={String(value)}>{value} tick{value===1?'':'s'}</option>)}
                             </select>
                         </label>}
-                        {(validId === 'sniper-direct' || validId === 'over2-under7' || validId === 'rise-fall') && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
+                        {(validId === 'sniper-direct' || validId === 'over2-under7' || String(validId) === 'rise-fall') && <label>TAKE PROFIT (OPTIONAL) ({snapshot.currency})
                             <input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} placeholder="No daily target" />
                         </label>}
-                        {(validId === 'over2-under7' || validId === 'rise-fall') && <label className="seven-hybrid-martingale-toggle">
+                        {(validId === 'over2-under7' || String(validId) === 'rise-fall') && <label className="seven-hybrid-martingale-toggle">
                             <span>1.5× MARTINGALE</span>
                             <span className="seven-hybrid-martingale-toggle__control">
                                 <input type="checkbox" checked={martingaleEnabled} onChange={event => setMartingaleEnabled(event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} />
@@ -783,14 +783,14 @@ export default function StrategyTerminal() {
                         </label>}
                     </div>
 
-                    {validId === 'rise-fall' && <div className="seven-quantum-direction" role="group" aria-label="Quantum AI trade direction">
+                    {String(validId) === 'rise-fall' && <div className="seven-quantum-direction" role="group" aria-label="Quantum AI trade direction">
                         <button type="button" className={directionMode === 'CALL' ? 'is-call is-selected' : 'is-call'} onClick={() => setDirectionMode('CALL')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▲ CALL</button>
                         <button type="button" className={directionMode === 'PUT' ? 'is-put is-selected' : 'is-put'} onClick={() => setDirectionMode('PUT')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▼ PUT</button>
                         <button type="button" className={directionMode === 'AUTO' ? 'is-auto is-selected' : 'is-auto'} onClick={() => setDirectionMode('AUTO')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>✦ AI AUTO</button>
                     </div>}
                     <div className="seven-bot-workspace__actions">
-                        <button className="is-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : validId === 'rise-fall' ? '▶ START AUTO-TRADE' : '▶ START BOT'}</button>
-                        <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>{validId === 'rise-fall' ? '■ STOP AUTO-TRADE' : '■ STOP BOT'}</button>
+                        <button className="is-start" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{!snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null ? 'WAITING FOR ACCOUNT CHECK' : String(validId) === 'rise-fall' ? '▶ START AUTO-TRADE' : '▶ START BOT'}</button>
+                        <button className="is-stop" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>{String(validId) === 'rise-fall' ? '■ STOP AUTO-TRADE' : '■ STOP BOT'}</button>
                     </div>
                     {validId !== 'over2-under7' && <p className="seven-bot-workspace__safety">{validId === 'sniper-direct' ? (accountMode === 'real' ? 'REAL ACCOUNT: each qualifying live tick can submit two real one-tick contracts. Your total stake is split across Over 2 and Under 7. Losses are possible; test on Demo first.' : 'DEMO ACCOUNT: each qualifying live tick submits Over 2 and Under 7 together. The total stake is split between both one-tick contracts; maximum two open contracts (one pair); daily loss, take-profit and consecutive-loss limits remain active.') : isDigitExecutionBot ? (accountMode === 'real' ? (validId === 'apex' ? 'REAL ACCOUNT: live funds are at risk. Apex uses a maximum stake of 1/25 balance, a 3-second recovery cooldown, a 40% starting-balance floor and a three-loss stop.' : validId === 'lite' ? 'REAL ACCOUNT: live funds are at risk. Lite recovery is capped at 1/25 balance, with ten settled trades per session and a 60-second cooldown.' : 'REAL ACCOUNT: live funds are at risk. Diffx uses a fixed stake and waits for two consecutive matching live digits before requesting a fresh quote.') : (validId === 'apex' ? 'DEMO ACCOUNT: Apex uses a maximum stake of 1/25 balance, a 3-second recovery cooldown, a 40% starting-balance floor and a three-loss stop.' : validId === 'lite' ? 'DEMO ACCOUNT: Lite recovery is capped at 1/25 balance, with ten settled trades per session and a 60-second cooldown.' : 'DEMO ACCOUNT: Diffx uses a fixed stake and waits for two consecutive matching live digits before requesting a fresh quote.')) : accountMode === 'real' ? 'REAL ACCOUNT: every accepted purchase uses live funds. Confirm the browser warning before starting. Fixed stake, one open contract at a time, and configured loss limits remain active.' : 'DEMO ACCOUNT: virtual funds only. Fixed stake, one open contract at a time, and configured loss limits remain active.'}</p>}
                 </section>
@@ -846,7 +846,7 @@ export default function StrategyTerminal() {
                     <p>{validId === 'diffx' ? 'Trigger: two consecutive matching live digits · DIGITDIFF barrier 3.' : validId === 'apex' ? 'Trigger: exact digit 5 · DIGITOVER barrier 3 · recovery cooldown 3 seconds.' : 'Trigger: exact digit 8 or 9 · DIGITUNDER barrier 8 · ten-trade session cap.'}</p>
                 </section>}
 
-                {validId === 'rise-fall' && <section className="seven-quantum-ai-panel" aria-label="Quantum AI indicator engine">
+                {String(validId) === 'rise-fall' && <section className="seven-quantum-ai-panel" aria-label="Quantum AI indicator engine">
                     <div className="seven-quantum-ai-panel__core">
                         <div className="seven-quantum-rings" aria-hidden="true"><span/><span/><span/></div>
                         <div className="seven-quantum-core"><strong>{quantumMetrics.conviction}%</strong><small>AI CONVICTION</small></div>
@@ -901,7 +901,7 @@ export default function StrategyTerminal() {
                             })}
                         </svg> : <div className="seven-bot-workspace__chart-empty">{snapshot.connected ? 'Loading real Deriv candle history…' : 'Connect Deriv to load live market candlesticks.'}</div>}
                     </div>
-                    {validId === 'rise-fall' && <div className="seven-quantum-market-stats">
+                    {String(validId) === 'rise-fall' && <div className="seven-quantum-market-stats">
                         <article><small>LIVE PRICE</small><b>{quantumMetrics.price === null ? '—' : quantumMetrics.price.toFixed(3)}</b></article>
                         <article><small>AI TREND</small><b className={'is-' + quantumMetrics.bias.toLowerCase()}>{quantumMetrics.bias === 'CALL' ? '▲ BULLISH' : quantumMetrics.bias === 'PUT' ? '▼ BEARISH' : '— WAIT'}</b></article>
                         <article><small>DERIV BALANCE</small><b>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2) + ' ' + snapshot.currency}</b></article>
@@ -909,7 +909,7 @@ export default function StrategyTerminal() {
                     <div className="seven-bot-workspace__chart-foot"><span><i /> LIVE DERIV FEED</span><span>{visibleCandles.length} candles · {visibleCandles.length ? new Date(visibleCandles[visibleCandles.length - 1].epoch * 1000).toLocaleTimeString() : 'Waiting for data'}</span></div>
                 </section>}
 
-                {validId === 'rise-fall' && <section className="seven-quantum-monitor" aria-label="Live execution and settled results">
+                {String(validId) === 'rise-fall' && <section className="seven-quantum-monitor" aria-label="Live execution and settled results">
                     <div className="seven-quantum-monitor__head">
                         <div><small>LIVE EXECUTION MONITOR</small><b>{phaseLabel}</b></div>
                         <span className={snapshot.connected ? 'is-online' : ''}>{snapshot.connected ? '● DERIV LIVE' : '○ OFFLINE'}</span>
