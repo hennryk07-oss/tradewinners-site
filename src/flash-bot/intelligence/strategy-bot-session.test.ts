@@ -430,7 +430,7 @@ describe('StrategyBotSession account-mode execution guard', () => {
             expect(session.getSnapshot().portfolioReady).toBe(false);
             expect(session.getSnapshot().lastReason).toMatch(/execution is uncertain.*no retry/i);
             expect(sent.filter(item => item.portfolio === 1).length).toBeGreaterThan(before);
-            expect(sent.some(item => item.buy === '99001')).toBe(false);
+            expect(sent.some(item => 'buy' in item)).toBe(false);
 
             // Only a fresh empty broker portfolio can unlock a subsequent manual Start.
             session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
