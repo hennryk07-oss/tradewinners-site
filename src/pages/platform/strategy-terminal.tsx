@@ -138,7 +138,7 @@ function QuantumDerivSmartChart({ symbol, granularity, connected, candles, patte
             const y = (price: number) => 330 - ((price - low) / span) * 290;
             const step = 1000 / rows.length;
             const width = Math.max(3, step * 0.58);
-            const patternByEpoch = new Map(patterns.map(pattern => [pattern.epoch, pattern]));
+            const patternByEpoch = new Map<number, QuantumCandlePattern>(patterns.map(pattern => [pattern.epoch, pattern] as const));
             return <div className="quantum-terminal__smart-chart quantum-terminal__smart-chart--fallback" role="img" aria-label={'Authenticated Deriv OHLC candlestick chart for ' + symbol}>
                 <svg viewBox="0 0 1000 360" preserveAspectRatio="none" aria-hidden="true">
                     {[0, 1, 2, 3, 4].map(index => <line key={'grid-' + index} x1="0" x2="1000" y1={20 + index * 80} y2={20 + index * 80} stroke="#ffffff18" strokeWidth="1" />)}
