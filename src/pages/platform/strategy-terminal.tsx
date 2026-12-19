@@ -7,6 +7,11 @@ import { sharedMarketFeed } from '@/trading/shared-market-feed-client';
 import type { NewStrategyId } from '@/flash-bot/intelligence/strategy-engine-core';
 import { DigitComboBotSession } from '@/flash-bot/intelligence/digit-combination-bot-session';
 import type { DigitComboStrategyId } from '@/flash-bot/intelligence/digit-combination-engine';
+import { SmartChart, type TGranularity } from '@deriv-com/smartcharts-champion';
+import ToolbarWidgets from '@/pages/chart/toolbar-widgets';
+import { useDevice } from '@deriv-com/ui';
+import { useSmartChartAdaptor } from '@/hooks/useSmartChartAdaptor';
+import '@deriv-com/smartcharts-champion/dist/smartcharts.css';
 type TerminalStrategyId = 'rise-fall' | DigitComboStrategyId | 'sniper-direct' | 'diffx' | 'apex' | 'lite';
 type DerivCandle = { epoch: number; open: number; high: number; low: number; close: number };
 import './strategy-terminal.scss';
@@ -75,6 +80,84 @@ function getQuantumMetrics(candles: DerivCandle[]) {
         conviction: Math.round(Math.abs(score) / 6 * 100),
     };
 }
+
+type QuantumCandlePattern = {
+    name: string;
+    direction: 'CALL' | 'PUT';
+    score: number;
+    explanation: string;
+    epoch: number;
+};
+
+function detectQuantumCandlestickPatterns(rows: DerivCandle[]): QuantumCandlePattern[] {
+    const found: QuantumCandlePattern[] = [];
+    const body = (candle: DerivCandle) => Math.abs(candle.close - candle.open);
+    const bullish = (candle: DerivCandle) => candle.close > candle.open;
+    for (let i = Math.max(2, rows.length - 12); i < rows.length; i += 1) {
+        const current = rows[i], previous = rows[i - 1], previousTwo = rows[i - 2];
+        const range = current.high - current.low;
+        if (!Number.isFinite(range) || range <= 0) continue;
+        const add = (name: string, direction: 'CALL' | 'PUT', score: number, explanation: string) =>
+            found.push({ name, direction, score, explanation, epoch: current.epoch });
+        if (bullish(current) && !bullish(previous) && current.close > previous.open &&
+            current.open <= previous.close && body(current) > body(previous) * 1.1) {
+            add('Bullish Engulfing', 'CALL', 80, 'A completed bullish candle engulfs the previous bearish candle.');
+        }
+        if (!bullish(current) && bullish(previous) && current.close < previous.open &&
+            current.open >= previous.close && body(current) > body(previous) * 1.1) {
+            add('Bearish Engulfing', 'PUT', 80, 'A completed bearish candle engulfs the previous bullish candle.');
+        }
+        const lowerWick = Math.min(current.open, current.close) - current.low;
+        const upperWick = current.high - Math.max(current.open, current.close);
+        if (lowerWick > body(current) * 2 && upperWick < body(current) * 0.8) {
+            add('Hammer / Bull Pin', 'CALL', 70, 'A long lower wick shows downside rejection.');
+        }
+        if (upperWick > body(current) * 2 && lowerWick < body(current) * 0.8) {
+            add('Shooting Star / Bear Pin', 'PUT', 70, 'A long upper wick shows upside rejection.');
+        }
+        if (!bullish(previousTwo) && !bullish(previous) && bullish(current) &&
+            current.close > (previousTwo.open + previousTwo.close) / 2) {
+            add('Morning Star', 'CALL', 88, 'A three-candle bullish reversal structure has completed.');
+        }
+        if (bullish(previousTwo) && !bullish(previous) && !bullish(current) &&
+            current.close < (previousTwo.open + previousTwo.close) / 2) {
+            add('Evening Star', 'PUT', 88, 'A three-candle bearish reversal structure has completed.');
+        }
+    }
+    return found.sort((a, b) => b.epoch - a.epoch || b.score - a.score).slice(0, 8);
+}
+
+function QuantumDerivSmartChart({ symbol, granularity, connected }: { symbol: string; granularity: number; connected: boolean }) {
+    const { adapterInitialized, chartData, getQuotes, subscribeQuotes, unsubscribeQuotes } = useSmartChartAdaptor();
+    const { isDesktop, isMobile } = useDevice();
+    if (!adapterInitialized || !chartData.activeSymbols.length) {
+        return <div className="quantum-terminal__chart-loading">{connected ? 'Loading Deriv SmartChart…' : 'Connect Deriv to load the live chart.'}</div>;
+    }
+    return <div className="quantum-terminal__smart-chart">
+        <SmartChart
+            toolbarWidget={() => <ToolbarWidgets updateChartType={() => undefined} updateGranularity={() => undefined} position="bottom" isDesktop={isDesktop} />}
+            id={'seven7-quantum-' + symbol}
+            key={symbol + '-' + granularity}
+            symbol={symbol}
+            granularity={granularity as TGranularity}
+            chartType="candles"
+            isLive
+            isMobile={isMobile}
+            enabledNavigationWidget={isDesktop}
+            enabledChartFooter={false}
+            showLastDigitStats={false}
+            getQuotes={getQuotes}
+            subscribeQuotes={subscribeQuotes}
+            unsubscribeQuotes={unsubscribeQuotes}
+            chartData={{ activeSymbols: chartData.activeSymbols, tradingTimes: chartData.tradingTimes }}
+            settings={{ countdown: true, language: 'en', position: 'bottom', theme: 'dark' }}
+            isConnectionOpened={adapterInitialized}
+            leftMargin={76}
+            drawingToolFloatingMenuPosition={isMobile ? { x: 90, y: 90 } : { x: 180, y: 180 }}
+        />
+    </div>;
+}
+
 
 const initialSnapshot: StrategyBotSnapshot = {
     active: false, connected: false, portfolioReady: false, balance: null, currency: 'USD',
@@ -212,7 +295,7 @@ export default function StrategyTerminal() {
                     if (message.msg_type === 'ohlc' && message.ohlc) {
                         const item = message.ohlc;
                         if (!item.symbol || String(item.symbol) === chartMarketRef.current) {
-                            const next: DerivCandle = { epoch: Number(item.epoch), open: Number(item.open), high: Number(item.high), low: Number(item.low), close: Number(item.close) };
+                            const next: DerivCandle = { epoch: Number(item.open_time ?? item.epoch), open: Number(item.open), high: Number(item.high), low: Number(item.low), close: Number(item.close) };
                             if ([next.epoch, next.open, next.high, next.low, next.close].every(Number.isFinite)) {
                                 setCandles(previous => {
                                     const index = previous.findIndex(candle => candle.epoch === next.epoch);
@@ -475,6 +558,9 @@ export default function StrategyTerminal() {
     const chartRange = Math.max(chartHigh - chartLow, Math.abs(chartHigh) * 0.000001, 0.000001);
     const chartY = (price: number) => 220 - ((price - chartLow) / chartRange) * 190;
     const quantumMetrics = getQuantumMetrics(visibleCandles);
+    const completedQuantumCandles = candles.filter(candle => candle.epoch + chartGranularity <= Math.floor(Date.now() / 1000));
+    const quantumCandlestickPatterns = detectQuantumCandlestickPatterns(completedQuantumCandles);
+    const latestQuantumPattern = quantumCandlestickPatterns[0] || null;
     const quantumExecutionSignal = ['CALL', 'PUT'].includes(String(snapshot.selectedContractType)) && ['REQUESTING_QUOTES', 'BUYING', 'OPEN_CONTRACT'].includes(snapshot.phase) ? snapshot.selectedContractType : 'WAIT';
     const hybridWins = snapshot.wins ?? snapshot.history.filter(item => item.pnl > 0).length;
     const hybridLosses = snapshot.losses ?? snapshot.history.filter(item => item.pnl < 0).length;
@@ -484,6 +570,143 @@ export default function StrategyTerminal() {
 
     if (!engine || !validId) {
         return <main className='seven-strategy-terminal'><Link to='/bots'>← Back to strategy selector</Link><h1>Strategy not found</h1></main>;
+    }
+
+    if (validId === 'rise-fall') {
+        return (
+            <main className="quantum-terminal">
+                <header className="quantum-terminal__topbar">
+                    <Link to="/bots" className="quantum-terminal__brand">
+                        <img src="/seven7-logo.svg" alt="SEVEN 7" />
+                        <span><b>SEVEN 7</b><small>QUANTUM AI · LIVE DERIV TERMINAL</small></span>
+                    </Link>
+                    <nav aria-label="Platform navigation">
+                        <Link to="/">Platform Home</Link><Link to="/funds">Account &amp; Funds</Link><Link to="/bots">All bots</Link>
+                    </nav>
+                    <span className={'quantum-terminal__connection' + (snapshot.connected ? ' is-online' : '')}>
+                        <i /> {snapshot.connected ? 'DERIV LIVE' : 'NOT CONNECTED'}
+                    </span>
+                </header>
+
+                <section className="quantum-terminal__balance">
+                    <div><small>{accountMode.toUpperCase()} ACCOUNT BALANCE</small><strong>{snapshot.balance === null ? '—' : snapshot.balance.toFixed(2)} <em>{snapshot.currency}</em></strong></div>
+                    <div><small>DERIV ACCOUNT</small><b>{account?.account_id || 'Not connected'}</b></div>
+                    <div><small>ENGINE STATUS</small><b>{snapshot.active ? 'AUTO-TRADE RUNNING' : phaseLabel}</b></div>
+                </section>
+
+                <div className="quantum-terminal__layout">
+                    <section className="quantum-terminal__market-column">
+                        <article className="quantum-terminal__card quantum-terminal__chart-card">
+                            <div className="quantum-terminal__section-head">
+                                <div><span>LIVE BROKER MARKET</span><h1>Deriv Candlestick Chart</h1><p>{marketLabels[chartMarket]} · {chartMarket}</p></div>
+                                <div className="quantum-terminal__chart-controls">
+                                    <label>MARKET<select value={chartMarket} onChange={event => {
+                                        const symbol = event.target.value;
+                                        setChartMarket(symbol);
+                                        setSelectedMarket(symbol);
+                                        sessionRef.current?.selectMarket(symbol);
+                                    }} disabled={!snapshot.connected || snapshot.active}>
+                                        {Object.entries(marketLabels).map(([symbol, label]) => <option key={symbol} value={symbol}>{label} · {symbol}</option>)}
+                                    </select></label>
+                                    <label>TIMEFRAME<select value={String(chartGranularity)} onChange={event => setChartGranularity(Number(event.target.value))} disabled={!snapshot.connected}>
+                                        <option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option><option value="86400">1 day</option>
+                                    </select></label>
+                                </div>
+                            </div>
+                            <QuantumDerivSmartChart symbol={chartMarket} granularity={chartGranularity} connected={snapshot.connected} />
+                            <div className="quantum-terminal__price-strip">
+                                <div><small>LIVE PRICE</small><b>{quantumMetrics.price === null ? '—' : quantumMetrics.price.toFixed(3)}</b></div>
+                                <div><small>OPEN</small><b>{visibleCandles.length ? visibleCandles[visibleCandles.length - 1].open.toFixed(3) : '—'}</b></div>
+                                <div><small>HIGH</small><b>{visibleCandles.length ? visibleCandles[visibleCandles.length - 1].high.toFixed(3) : '—'}</b></div>
+                                <div><small>LOW</small><b>{visibleCandles.length ? visibleCandles[visibleCandles.length - 1].low.toFixed(3) : '—'}</b></div>
+                                <div><small>CLOSE</small><b>{visibleCandles.length ? visibleCandles[visibleCandles.length - 1].close.toFixed(3) : '—'}</b></div>
+                            </div>
+                            <div className="quantum-terminal__chart-foot"><span><i /> AUTHENTICATED DERIV OHLC FEED</span><span>{completedQuantumCandles.length} completed candles · {chartGranularity}s</span></div>
+                        </article>
+
+                        <section className="quantum-terminal__card quantum-terminal__patterns" aria-live="polite">
+                            <div className="quantum-terminal__section-head compact"><div><span>LIVE CANDLE INTELLIGENCE</span><h2>Recognised Candlestick Patterns</h2></div><b className={snapshot.connected ? 'is-live' : ''}>{snapshot.connected ? '● DERIV FEED' : '○ OFFLINE'}</b></div>
+                            {quantumCandlestickPatterns.length ? <div className="quantum-terminal__pattern-list">
+                                {quantumCandlestickPatterns.map(pattern => <article key={pattern.name + '-' + pattern.epoch}>
+                                    <span className={'quantum-terminal__pattern-icon ' + (pattern.direction === 'CALL' ? 'is-call' : 'is-put')}>{pattern.direction === 'CALL' ? '↗' : '↘'}</span>
+                                    <div><b>{pattern.name}</b><small>{new Date(pattern.epoch * 1000).toLocaleTimeString()} · Completed Deriv candle</small><p>{pattern.explanation}</p></div>
+                                    <strong className={pattern.direction === 'CALL' ? 'is-call' : 'is-put'}>{pattern.direction} · {pattern.score}/100</strong>
+                                </article>)}
+                            </div> : <p className="quantum-terminal__empty">{snapshot.connected ? 'Waiting for a recognised pattern on completed live Deriv candles. Patterns appear after the candle closes.' : 'Connect Deriv to detect patterns from broker OHLC candles.'}</p>}
+                            <small className="quantum-terminal__disclaimer">Pattern recognition uses completed Deriv OHLC candles. Patterns are analytical observations, not guaranteed trade signals and do not bypass the execution engine.</small>
+                        </section>
+
+                        <section className="quantum-terminal__card quantum-terminal__monitor" aria-label="Live execution monitor">
+                            <div className="quantum-terminal__section-head compact"><div><span>EXECUTION &amp; SETTLEMENT</span><h2>Live Bot Monitor</h2></div><b className={snapshot.connected ? 'is-live' : ''}>{phaseLabel}</b></div>
+                            <p className="quantum-terminal__reason">{snapshot.lastReason}</p>
+                            <div className="quantum-terminal__monitor-metrics">
+                                <article><small>SETTLED TRADES</small><b>{snapshot.completedTrades}</b></article>
+                                <article><small>WINS / LOSSES</small><b>{snapshot.wins} / {snapshot.losses}</b></article>
+                                <article><small>SESSION P/L</small><b className={snapshot.dailyNet >= 0 ? 'is-call' : 'is-put'}>{snapshot.dailyNet >= 0 ? '+' : ''}{snapshot.dailyNet.toFixed(2)} {snapshot.currency}</b></article>
+                                <article><small>OPEN CONTRACT</small><b>{snapshot.openContractId || 'NONE'}</b></article>
+                            </div>
+                            <div className="quantum-terminal__history">
+                                {snapshot.history.slice(0, 4).map(item => <div key={item.contractId}><span>{item.status.toUpperCase()} · {item.contractType} · {item.symbol}</span><b className={item.pnl >= 0 ? 'is-call' : 'is-put'}>{item.pnl >= 0 ? '+' : ''}{item.pnl.toFixed(2)} {snapshot.currency}</b></div>)}
+                                {!snapshot.history.length && <small>Broker-confirmed settlements appear here. No simulated results.</small>}
+                            </div>
+                        </section>
+                    </section>
+
+                    <aside className="quantum-terminal__control-column">
+                        <section className="quantum-terminal__card quantum-terminal__ai-card" aria-label="Quantum AI live scanner">
+                            <div className="quantum-terminal__ai-heading"><span>SEVEN 7 INTELLIGENCE</span><b className={snapshot.connected ? 'is-live' : ''}>{snapshot.connected ? '● ONLINE' : '○ OFFLINE'}</b></div>
+                            <div className="quantum-terminal__orbit-wrap">
+                                <div className="quantum-terminal__orbit"><i/><i/><i/></div>
+                                <div className="quantum-terminal__orbit-core"><strong>{quantumMetrics.conviction}%</strong><small>AI CONTEXT</small></div>
+                            </div>
+                            <h2>QUANTUM AI SCANNER</h2>
+                            <p className="quantum-terminal__scanner-status">{snapshot.active ? 'AUTO-TRADE ACTIVE · ' + phaseLabel : snapshot.connected ? 'LIVE DERIV FEED · WAITING FOR FRESH SIGNAL' : 'CONNECT DERIV TO START LIVE SCANNING'}</p>
+                            <div className={'quantum-terminal__bias quantum-terminal__bias--' + quantumMetrics.bias.toLowerCase()}>
+                                {quantumMetrics.bias === 'CALL' ? '▲ INDICATOR BIAS · CALL' : quantumMetrics.bias === 'PUT' ? '▼ INDICATOR BIAS · PUT' : 'Ⅱ INDICATOR BIAS · WAIT'}
+                            </div>
+                            <div className="quantum-terminal__indicators">
+                                <article><small>RSI (14)</small><b>{quantumMetrics.rsi === null ? '—' : quantumMetrics.rsi.toFixed(1)}</b></article>
+                                <article><small>MACD HISTOGRAM</small><b>{quantumMetrics.macd === null ? '—' : quantumMetrics.macd.toFixed(5)}</b></article>
+                                <article><small>BALANCE OF POWER</small><b>{quantumMetrics.bop === null ? '—' : quantumMetrics.bop.toFixed(2)}</b></article>
+                                <article><small>CANDLE PATTERN</small><b>{latestQuantumPattern?.name || 'WAITING'}</b></article>
+                            </div>
+                            <div className="quantum-terminal__pattern-bias">
+                                {latestQuantumPattern ? <><b className={latestQuantumPattern.direction === 'CALL' ? 'is-call' : 'is-put'}>{latestQuantumPattern.direction} · {latestQuantumPattern.score}/100</b><span>{latestQuantumPattern.name} · completed candle</span></> : <span>No confirmed pattern on the latest completed candles.</span>}
+                            </div>
+                            <p className="quantum-terminal__separation">Indicators and candle patterns provide market context. The execution engine independently checks its fresh five-tick direction, Deriv proposal, account risk and open-contract state before buying.</p>
+                        </section>
+
+                        <section className="quantum-terminal__card quantum-terminal__settings-card">
+                            <div className="quantum-terminal__section-head compact"><div><span>TRADING CONTROLS</span><h2>Account &amp; Configuration</h2></div></div>
+                            <div className="quantum-terminal__account-toggle" role="group" aria-label="Deriv account type">
+                                <button type="button" className={accountMode === 'demo' ? 'is-selected' : ''} onClick={() => changeAccountMode('demo')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>DEMO ACCOUNT</button>
+                                <button type="button" className={accountMode === 'real' ? 'is-selected' : ''} onClick={() => changeAccountMode('real')} disabled={connecting || snapshot.active || Boolean(snapshot.openContractId) || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>REAL ACCOUNT</button>
+                            </div>
+                            <div className="quantum-terminal__connect-row"><span>{account ? account.account_id + ' · ' + accountMode.toUpperCase() : 'Deriv account not connected'}</span><button type="button" onClick={authorizeAccount} disabled={connecting}>{connecting ? 'CONNECTING…' : account ? 'RECONNECT' : 'CONNECT DERIV'}</button></div>
+                            <div className="quantum-terminal__form-grid">
+                                <label>STAKE ({snapshot.currency})<input type="number" min="0.35" step="0.01" value={stake} onChange={event => setStake(event.target.value)} /></label>
+                                <label>CONTRACT DURATION<select value={durationTicks} onChange={event => setDurationTicks(event.target.value)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>{[1,2,3,4,5,6,7,8,9,10].map(value => <option key={value} value={String(value)}>{value} tick{value === 1 ? '' : 's'}</option>)}</select></label>
+                                <label>MAXIMUM DAILY LOSS ({snapshot.currency})<input type="number" min="0.01" step="0.01" value={maxDailyLoss} onChange={event => setMaxDailyLoss(event.target.value)} /></label>
+                                <label>MAXIMUM CONSECUTIVE LOSSES<input type="number" min="1" max="3" step="1" value={maxLosses} onChange={event => setMaxLosses(event.target.value)} disabled={snapshot.active} /></label>
+                                <label className="quantum-terminal__full-field">TAKE PROFIT · OPTIONAL ({snapshot.currency})<input type="number" min="0.01" step="0.01" value={maxDailyProfit} onChange={event => setMaxDailyProfit(event.target.value)} placeholder="No target set" /></label>
+                            </div>
+                            <label className="quantum-terminal__martingale"><input type="checkbox" checked={martingaleEnabled} onChange={event => setMartingaleEnabled(event.target.checked)} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'} /><span><b>1.5× STAKE PROGRESSION</b><small>Optional. Resets after a win or flat settlement and remains bounded by your configured risk limits.</small></span></label>
+                            <div className="quantum-terminal__direction" role="group" aria-label="Trade direction">
+                                <button type="button" className={directionMode === 'CALL' ? 'is-call is-selected' : 'is-call'} onClick={() => setDirectionMode('CALL')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▲ CALL</button>
+                                <button type="button" className={directionMode === 'PUT' ? 'is-put is-selected' : 'is-put'} onClick={() => setDirectionMode('PUT')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▼ PUT</button>
+                                <button type="button" className={directionMode === 'AUTO' ? 'is-auto is-selected' : 'is-auto'} onClick={() => setDirectionMode('AUTO')} disabled={snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>✦ AI AUTO</button>
+                            </div>
+                            <div className="quantum-terminal__actions">
+                                <button className="is-start" type="button" onClick={startBot} disabled={connecting || !snapshot.connected || !snapshot.portfolioReady || snapshot.balance === null || snapshot.active || snapshot.phase === 'BUYING' || snapshot.phase === 'OPEN_CONTRACT'}>▶ START AUTO-TRADE</button>
+                                <button className="is-stop" type="button" onClick={stopBot} disabled={!snapshot.active && snapshot.phase !== 'BUYING' && snapshot.phase !== 'OPEN_CONTRACT'}>■ STOP BOT</button>
+                            </div>
+                            <p className="quantum-terminal__risk-note">{accountMode === 'real' ? 'REAL ACCOUNT: live funds are at risk. Starting requires explicit confirmation. One open contract and configured loss limits remain enforced.' : 'DEMO ACCOUNT: virtual funds only. One open contract, broker-confirmed settlement and configured risk limits remain enforced.'}</p>
+                        </section>
+                    </aside>
+                </div>
+                <footer className="quantum-terminal__footer">SEVEN 7 · REAL DERIV MARKET DATA · BROKER-CONFIRMED EXECUTION · NO SIMULATED PRICES OR RESULTS</footer>
+            </main>
+        );
     }
 
     return (
