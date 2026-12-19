@@ -695,6 +695,10 @@ export default function StrategyTerminal() {
                                 </div>
                             </div>
                             <QuantumDerivSmartChart symbol={chartMarket} granularity={chartGranularity} connected={snapshot.connected} />
+                            <div className="quantum-terminal__pattern-callout" aria-live="polite">
+                                <span className={latestQuantumPattern?.direction === 'PUT' ? 'is-put' : 'is-call'}>{latestQuantumPattern ? (latestQuantumPattern.direction === 'CALL' ? '▲' : '▼') : '◉'}</span>
+                                <div><small>LIVE DERIV CANDLE PATTERN</small><b>{latestQuantumPattern ? latestQuantumPattern.name : 'WAITING FOR A COMPLETED PATTERN'}</b><em>{latestQuantumPattern ? latestQuantumPattern.direction + ' · ' + latestQuantumPattern.score + '/100 · completed candle' : 'Only completed broker candles are evaluated'}</em></div>
+                            </div>
                             <div className="quantum-terminal__price-strip">
                                 <div><small>LIVE PRICE</small><b>{quantumMetrics.price === null ? '—' : quantumMetrics.price.toFixed(3)}</b></div>
                                 <div><small>OPEN</small><b>{visibleCandles.length ? visibleCandles[visibleCandles.length - 1].open.toFixed(3) : '—'}</b></div>
@@ -735,12 +739,12 @@ export default function StrategyTerminal() {
 
                     <aside className="quantum-terminal__control-column">
                         <section className="quantum-terminal__card quantum-terminal__ai-card" aria-label="Quantum AI live scanner">
-                            <div className="quantum-terminal__ai-heading"><span>SEVEN 7 INTELLIGENCE</span><b className={snapshot.connected ? 'is-live' : ''}>{snapshot.connected ? '● ONLINE' : '○ OFFLINE'}</b></div>
+                            <div className="quantum-terminal__ai-heading"><span>SEVEN 7 · LIVE MARKET ANALYSIS</span><b className={snapshot.connected ? 'is-live' : ''}>{snapshot.connected ? '● ONLINE' : '○ OFFLINE'}</b></div>
                             <div className="quantum-terminal__orbit-wrap">
                                 <div className="quantum-terminal__orbit"><i/><i/><i/></div>
                                 <div className="quantum-terminal__orbit-core"><strong>{quantumMetrics.conviction}%</strong><small>AI CONTEXT</small></div>
                             </div>
-                            <h2>LIVE DERIV PATTERN SCANNER</h2>
+                            <h2>AI ANALYSIS IN PROGRESS</h2>
                             <p className="quantum-terminal__scanner-status">{snapshot.active ? 'AUTO-TRADE ACTIVE · ' + phaseLabel : snapshot.connected ? 'LIVE DERIV FEED · WAITING FOR FRESH SIGNAL' : 'CONNECT DERIV TO START LIVE SCANNING'}</p>
                             <div className={'quantum-terminal__bias quantum-terminal__bias--' + quantumMetrics.bias.toLowerCase()}>
                                 {quantumMetrics.bias === 'CALL' ? '▲ INDICATOR BIAS · CALL' : quantumMetrics.bias === 'PUT' ? '▼ INDICATOR BIAS · PUT' : 'Ⅱ INDICATOR BIAS · WAIT'}
