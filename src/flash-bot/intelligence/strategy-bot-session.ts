@@ -822,10 +822,11 @@ export class StrategyBotSession {
             }
             const candle = analyzeCandlestickIntelligence(samples);
             const manualDirection = this.config.directionMode === 'CALL' || this.config.directionMode === 'PUT' ? this.config.directionMode : null;
-            if (!candle.ready || (!manualDirection && candle.direction === 'NEUTRAL')) {
+            if ((!manualDirection && (!candle.ready || candle.direction === 'NEUTRAL')) ||
+                (manualDirection && !latest)) {
                 this.phase = 'SCANNING';
                 this.lastReason = manualDirection
-                    ? 'Manual ' + manualDirection + ' selected. Waiting for five fresh live ticks before requesting its Deriv quote.'
+                    ? 'Manual ' + manualDirection + ' selected. Waiting for one fresh live tick before requesting its Deriv quote.'
                     : 'Quantum AI is waiting for the next fresh five-tick candle with a clear direction.';
                 return;
             }
@@ -837,7 +838,7 @@ export class StrategyBotSession {
             if (signalKey === this.lastRiseFallSignalKey) return;
             this.lastRiseFallSignalKey = signalKey;
             this.selectedContractType = direction;
-            this.lastReason = 'Fresh five-tick ' + direction + ' signal confirmed. Requesting its one-tick Deriv quote.';
+            this.lastReason = 'Fresh live-tick ' + direction + ' manual entry confirmed. Requesting the configured Deriv quote.';
         }
         let flashPrediction: FlashLivePrediction | undefined;
         if (this.strategyId === 'over2') {
