@@ -405,10 +405,10 @@ export class StrategyBotSession {
         this.dailyNet = this.dailyResults.reduce((sum, pnl) => sum + pnl, 0);
         const priorProfitForTarget = this.riskNamespace === 'hybrid-even-odd' ? 0 : this.dailyNet;
         if (config.maxDailyProfit !== undefined && priorProfitForTarget >= config.maxDailyProfit) {
-            // Keep the configured session target as a hard trading stop. Flash AI's
-            // dashboard no longer displays the obsolete persisted-profit warning.
-            if (this.strategyId === 'over2' && this.riskNamespace !== 'sniper-direct') return this.reject('');
-            return this.reject('Previously recorded session profit has already reached the target; trading remains stopped.');
+            // Keep the configured session target as a hard trading stop and explain
+            // the exact reason to Flash AI instead of returning an empty rejection.
+            const targetMessage = `Recorded session profit (${this.currency} ${priorProfitForTarget.toFixed(2)}) has already reached the configured take-profit target (${this.currency} ${config.maxDailyProfit.toFixed(2)}). New trades remain blocked by the profit-protection limit.`;
+            return this.reject(targetMessage);
         }
         // Hybrid may start a fresh scanner session even when the remaining daily-loss
         // budget is smaller than the configured stake. The final pre-buy risk gate below
