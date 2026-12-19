@@ -405,6 +405,42 @@ describe('StrategyBotSession account-mode execution guard', () => {
         expect(updates[updates.length - 1]?.phase).toBe('SCANNING');
     });
 
+    it('locks and reconciles the portfolio when a BUY acknowledgement is lost instead of retrying', () => {
+        jest.useFakeTimers();
+        try {
+            const { socket, sent } = createSocket();
+            const session = new StrategyBotSession('rise-fall', socket, () => undefined, 'CR-DEMO-UNCERTAIN-BUY');
+            session.setConnected(true);
+            session.requestAccountSync();
+            session.handleMessage({ msg_type: 'balance', balance: { balance: 100, currency: 'USD' } });
+            session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+            expect(session.start('demo', config).started).toBe(true);
+
+            const before = sent.filter(item => item.portfolio === 1).length;
+            (session as any).pending = {
+                symbol: 'R_10', samples: [], config, requestIds: new Map(), received: new Set(),
+                quotes: {}, subscriptionIds: new Set(), createdAt: Date.now(),
+                buyRequestId: 99001, buyRequestedAt: Date.now(),
+            };
+            (session as any).phase = 'BUYING';
+            jest.advanceTimersByTime(10_500);
+
+            expect(session.getSnapshot().active).toBe(false);
+            expect(session.getSnapshot().phase).toBe('WAITING_FOR_PORTFOLIO');
+            expect(session.getSnapshot().portfolioReady).toBe(false);
+            expect(session.getSnapshot().lastReason).toMatch(/execution is uncertain.*no retry/i);
+            expect(sent.filter(item => item.portfolio === 1).length).toBeGreaterThan(before);
+            expect(sent.some(item => item.buy === '99001')).toBe(false);
+
+            // Only a fresh empty broker portfolio can unlock a subsequent manual Start.
+            session.handleMessage({ msg_type: 'portfolio', portfolio: { contracts: [] } });
+            expect(session.getSnapshot().portfolioReady).toBe(true);
+            expect(session.getSnapshot().active).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     it('keeps Quantum AI in AUTO after a confirmed loss and does not stop during a quiet signal window', () => {
         jest.useFakeTimers();
         try {
