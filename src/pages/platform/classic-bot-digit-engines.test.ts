@@ -1,4 +1,4 @@
-import { ClassicBotDigitEngines, DigitFrequencyAnalyzer, Over2ProbabilityEngine, PayoutOptimizationEngine, RiskProtectionEngine, SniperBarrierEngine, TimingEngine } from './classic-bot-digit-engines';
+import { ClassicBotDigitEngines, DigitAutoSelectionEngine, DigitFetchingEngine, DigitFrequencyAnalyzer, Over2ProbabilityEngine, PayoutOptimizationEngine, RepetitionPatternsEngine, RiskProtectionEngine, SniperBarrierEngine, TimingEngine } from './classic-bot-digit-engines';
 const history=(count=40)=>Array.from({length:count},(_,index)=>({digit:[3,4,5,6,7,8,9][index%7],epoch:1_800_000_000+index}));
 describe('Classic Bot background analysis and protection engines',()=>{
  it('marks only fresh digit 1 as the Lite Bot entry trigger',()=>{
@@ -39,4 +39,28 @@ describe('Classic Bot background analysis and protection engines',()=>{
   expect(risk.canContinue({settledTrades:7,maxTradesPerSession:30})).toBe(true);
   expect(risk.canContinue({settledTrades:7,maxTradesPerSession:0})).toBe(false);
  });
+
+ it('detects repeated digit-pairs and alternating repetition without using them as a trade trigger',()=>{
+  const patterns=new RepetitionPatternsEngine();
+  [1,2,1,2,1,2].forEach(digit=>patterns.observe(digit));
+  const result=patterns.observe(1);
+  expect(result.repeatingPattern).toBe(true);
+  expect(result.repeatedPairs.some(pair=>pair.pattern==='12'&&pair.count>1)).toBe(true);
+  expect(result.currentRunLength).toBe(1);
+ });
+ it('fetches only increasing live tick epochs and keeps bounded digit history',()=>{
+  const fetching=new DigitFetchingEngine();
+  fetching.seed([{digit:2,epoch:100},{digit:11,epoch:101},{digit:3,epoch:102}]);
+  expect(fetching.snapshot()).toEqual([2,3]);
+  expect(fetching.accept(4,102)).toBe(false);
+  expect(fetching.accept(4,103)).toBe(true);
+  expect(fetching.recentDigits(2)).toEqual([3,4]);
+ });
+ it('automatically selects only the fixed live digit 1 for Over 2',()=>{
+  const selector=new DigitAutoSelectionEngine();
+  expect(selector.select({digit:1,epoch:200,fresh:true,detected:true})).toMatchObject({eligible:true,selectedDigit:1,barrier:2});
+  expect(selector.select({digit:8,epoch:201,fresh:true,detected:true})).toMatchObject({eligible:false,selectedDigit:null,barrier:2});
+  expect(selector.select({digit:1,epoch:201,fresh:false,detected:false})).toMatchObject({eligible:false,selectedDigit:null});
+ });
+
 });
