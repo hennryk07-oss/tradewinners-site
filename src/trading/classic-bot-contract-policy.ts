@@ -2,7 +2,6 @@ export const CLASSIC_BOT_CONTRACT_TYPE = 'DIGITOVER' as const;
 export const CLASSIC_BOT_BARRIER = 2 as const;
 export const CLASSIC_BOT_WINNING_DIGITS = [3, 4, 5, 6, 7, 8, 9] as const;
 export const CLASSIC_BOT_LOSING_DIGITS = [0, 1, 2] as const;
-export const CLASSIC_BOT_RECOVERY_BARRIER = 8 as const;
 export type ClassicBotContractType = 'DIGITOVER' | 'DIGITUNDER';
 export const CLASSIC_BOT_MARKETS = [
   'R_10', 'R_25', 'R_50', 'R_75', 'R_100',
@@ -12,8 +11,7 @@ export const CLASSIC_BOT_MARKETS = [
 
 export function isClassicBotContractAllowed(contractType: unknown, barrier: unknown): boolean {
   const value = typeof barrier === 'number' ? barrier : Number(barrier);
-  return (contractType === 'DIGITOVER' && value === 2) ||
-    (contractType === 'DIGITUNDER' && value === 8);
+  return contractType === 'DIGITOVER' && value === 2;
 }
 
 export function isClassicBotMarket(symbol: unknown): symbol is typeof CLASSIC_BOT_MARKETS[number] {
