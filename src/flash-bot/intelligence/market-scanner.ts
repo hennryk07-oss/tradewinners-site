@@ -459,9 +459,9 @@ export class VolatilityMarketScanner {
     } else if (!best) {
       this.selectedSymbol = null;
     }
-    // Recovery is a single fresh-tick Under 7 attempt after a broker-confirmed
-    // Over 2 loss. It uses the same verified 13-index feed and requires the
-    // one-tick Under contract to be available on that market.
+    // Direct Under 7 entries and the single Under 7 recovery after a broker-confirmed
+    // Over 2 loss both require a fresh digit-8 trigger, verified one-tick contract
+    // support and validated Under 7 holdout evidence.
     if (this.barrier === 2) {
       const recoveryMarket = [...this.markets.values()]
         .filter(item => {
