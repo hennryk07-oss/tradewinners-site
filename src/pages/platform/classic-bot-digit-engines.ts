@@ -135,10 +135,8 @@ export class RiskProtectionEngine {
   canStart(stake: number, balance: number | null): boolean {
     return Number.isFinite(stake) && stake >= 0.01 && (balance === null || stake <= balance);
   }
-  canContinue(input: { settledTrades: number; consecutiveLosses: number; sessionNet: number; stake: number; sessionLimit: number }): boolean {
-    return Number.isSafeInteger(input.sessionLimit) && input.sessionLimit > 0 &&
-      input.settledTrades < input.sessionLimit &&
-      input.sessionNet > -(input.stake * 3);
+  canContinue(input: { settledTrades: number; consecutiveLosses: number; sessionNet: number; stake: number }): boolean {
+    return input.sessionNet > -(input.stake * 3);
   }
 }
 
