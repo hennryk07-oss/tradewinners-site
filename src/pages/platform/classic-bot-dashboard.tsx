@@ -63,7 +63,6 @@ export default function ClassicBotDashboard() {
   const [sessionNet, setSessionNet] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activityView, setActivityView] = useState(false);
-  const recoveryEnabled = false;
   const [martingaleEnabled, setMartingaleEnabled] = useState(false);
   const [targetProfitDialogOpen, setTargetProfitDialogOpen] = useState(false);
   const martingaleEnabledRef = useRef(false);
