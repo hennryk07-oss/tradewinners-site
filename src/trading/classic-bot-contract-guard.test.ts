@@ -15,13 +15,12 @@ describe('Classic Bot backend contract guard',()=>{
   await expect(response?.json()).resolves.toMatchObject({accepted:true,contract_type:'DIGITOVER',barrier:2});
   expect(env.TRADING_DB.prepare).toHaveBeenCalled(); expect(verify).toHaveBeenCalled();
  });
- it('accepts Over 2 and Under 8 recovery contracts',async()=>{
+ it('rejects Under contracts, including the former recovery contract',async()=>{
   const url=new URL('https://seven7platform.site/api/classic-bot/guard');
-  for(const [contract_type,barrier] of [['DIGITOVER',2],['DIGITUNDER',8]] as const){
-   const response=await classicBotContractGuardApi(makeRequest({contract_type,barrier}),makeEnv(),url,verify);
-   expect(response?.status).toBe(200);
-   await expect(response?.json()).resolves.toMatchObject({accepted:true,contract_type,barrier});
-  }
+  const env=makeEnv();
+  const response=await classicBotContractGuardApi(makeRequest({contract_type:'DIGITUNDER',barrier:8}),env,url,verify);
+  expect(response?.status).toBe(400);
+  expect(env.TRADING_DB.prepare).not.toHaveBeenCalled();
  });
  it('rejects all unsupported contract/barrier combinations',async()=>{
   const url=new URL('https://seven7platform.site/api/classic-bot/guard');
