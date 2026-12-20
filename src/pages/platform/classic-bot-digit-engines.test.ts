@@ -1,11 +1,11 @@
 import { ClassicBotDigitEngines, DigitFrequencyAnalyzer, Over2ProbabilityEngine, PayoutOptimizationEngine, RiskProtectionEngine, SniperBarrierEngine, TimingEngine } from './classic-bot-digit-engines';
 const history=(count=40)=>Array.from({length:count},(_,index)=>({digit:[3,4,5,6,7,8,9][index%7],epoch:1_800_000_000+index}));
 describe('Classic Bot background analysis and protection engines',()=>{
- it('marks fresh rotating entry digits 1, 4 and 7 as eligible',()=>{
+ it('marks only fresh digit 1 as the Lite Bot entry trigger',()=>{
   const engines=new ClassicBotDigitEngines(); engines.seed(history());
   expect(engines.processTick(123.41,2,1_800_000_041)).toMatchObject({digit:1,triggerReady:true,fresh:true});
-  expect(engines.processTick(123.44,2,1_800_000_042)).toMatchObject({digit:4,triggerReady:true,fresh:true});
-  expect(engines.processTick(123.47,2,1_800_000_043)).toMatchObject({digit:7,triggerReady:true,fresh:true});
+  expect(engines.processTick(123.44,2,1_800_000_042)).toMatchObject({digit:4,triggerReady:false,fresh:true});
+  expect(engines.processTick(123.47,2,1_800_000_043)).toMatchObject({digit:7,triggerReady:false,fresh:true});
  });
  it('does not treat digit 9 as an entry trigger and rejects duplicate epochs',()=>{
   const engines=new ClassicBotDigitEngines(); engines.seed(history());
@@ -18,10 +18,10 @@ describe('Classic Bot background analysis and protection engines',()=>{
   expect(probability.evaluate(frequency.analyze([])).eligible).toBe(false);
   expect(frequency.analyze([0,1,2,3,4,5,6,7,8,9]).counts).toEqual([1,1,1,1,1,1,1,1,1,1]);
  });
- it('allows only Over 2 and Under 8 barriers',()=>{
+ it('allows only the Over 2 contract and rejects Under contracts',()=>{
   const barrier=new SniperBarrierEngine();
   expect(barrier.validate('DIGITOVER',2)).toBe(true);
-  expect(barrier.validate('DIGITUNDER',8)).toBe(true);
+  expect(barrier.validate('DIGITUNDER',8)).toBe(false);
   expect(barrier.validate('DIGITUNDER',2)).toBe(false);
   expect(barrier.validate('DIGITOVER',5)).toBe(false);
  });
