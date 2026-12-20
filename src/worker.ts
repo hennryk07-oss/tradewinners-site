@@ -213,6 +213,9 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
  const strategyMatches = strategyId === 'smart-trader'
   ? body?.contract_type === 'DIGITOVER' && body?.barrier === 3 &&
     body?.duration === 1 && body?.duration_unit === 't'
+  : strategyId === 'lite-bot'
+   ? body?.contract_type === 'DIGITOVER' && body?.barrier === 2 &&
+     body?.duration === 1 && body?.duration_unit === 't'
   : strategyId === 'speed-bot'
    ? body?.contract_type === 'DIGITUNDER' && body?.barrier === 8 && body?.duration === 1 && body?.duration_unit === 't'
    : false;
