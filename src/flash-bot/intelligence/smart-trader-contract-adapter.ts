@@ -28,7 +28,7 @@ export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentit
     idempotencyKey: string;
 } {
     const primaryOver = input.contractType === 'DIGITOVER' &&
-        ['2', '3'].includes(String(input.barrier)) && input.digit >= 3 && input.digit <= 9;
+        (String(input.barrier) === '2' ? input.digit === 3 : String(input.barrier) === '3' && input.digit >= 3 && input.digit <= 9);
     const recoveryUnder = input.contractType === 'DIGITUNDER' &&
         String(input.barrier) === '7' && input.digit === 8;
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(input.accountId) ||
