@@ -22,7 +22,7 @@ export type SmartTraderLayeredEvaluation = {
   durationTicks: 1;
   entryCandidate: SmartTraderEntryDigit | null;
   contractType: 'DIGITOVER';
-  contractBarrier: 3;
+  contractBarrier: 2 | 3;
   marketRegime: ReturnType<typeof analyzeRegime>;
   candidates: SmartTraderCandidateEvidence[];
   reason: string;
@@ -119,7 +119,7 @@ export function runSmartTraderRepetitionLayer(
   const expiryTransitions = samples.slice(0, Math.max(0, samples.length - 2))
     .map((sample, index) => ({ entry: sample, expiry: samples[index + 1] }))
     .filter(pair => pair.entry.digit === digit && !!pair.expiry);
-  const expiryWins = expiryTransitions.filter(pair => pair.expiry.digit > 3).length;
+  const expiryWins = expiryTransitions.filter(pair => pair.expiry.digit > (input.barrier ?? 3)).length;
   return {
     digit, occurrences, recentOccurrences, longestRecentRun: longestRun,
     repetitionRate: recent.length ? recentOccurrences / recent.length : 0,
@@ -152,6 +152,7 @@ export function evaluateSmartTraderLayers(input: {
   nowEpochSeconds: number;
   stake: number;
   payout: number;
+  barrier?: 2 | 3;
 }): SmartTraderLayeredEvaluation {
   const fetched = runSmartTraderFetchLayer(input.samples, input.nowEpochSeconds);
   const marketRegime = runSmartTraderMarketLayer(fetched.samples);
@@ -160,7 +161,7 @@ export function evaluateSmartTraderLayers(input: {
     symbol: input.symbol,
     durationTicks: 1 as const,
     contractType: 'DIGITOVER' as const,
-    contractBarrier: 3 as const,
+    contractBarrier: (input.barrier ?? 3) as 2 | 3,
     marketRegime,
     candidates: [] as SmartTraderCandidateEvidence[],
     disclaimer: DISCLAIMER,
