@@ -22,9 +22,11 @@ export class ClassicBotSniperTimingEngine {
 
   arm(signal: ClassicBotSniperSignal): boolean {
     const contractType = signal.contractType ?? CLASSIC_BOT_CONTRACT_TYPE;
-    const validTarget = contractType === CLASSIC_BOT_CONTRACT_TYPE
-      ? signal.target === CLASSIC_BOT_BARRIER && Number.isInteger(signal.digit) && signal.digit >= 0 && signal.digit <= 9
-      : (contractType === 'DIGITUNDER' || contractType === 'DIGITOVER') && signal.target === (contractType === 'DIGITUNDER' ? 8 : 2);
+    // Classic Bot/Lite Bot is strictly Over 2. Reject recovery-style Under
+    // signals at arming time as well as at proposal/purchase validation.
+    const validTarget = isClassicBotContractAllowed(contractType, signal.target) &&
+      signal.target === CLASSIC_BOT_BARRIER &&
+      Number.isInteger(signal.digit) && signal.digit >= 0 && signal.digit <= 9;
     if (!/^[A-Z0-9_]{2,30}$/.test(signal.symbol) ||
         !validTarget ||
         !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||
