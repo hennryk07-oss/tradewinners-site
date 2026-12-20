@@ -33,6 +33,8 @@ describe('Classic Bot background analysis and protection engines',()=>{
   expect(new PayoutOptimizationEngine().accepts(.35,.35)).toBe(false);
   const risk=new RiskProtectionEngine();
   expect(risk.canStart(.01,10)).toBe(true); expect(risk.canStart(0,10)).toBe(false); expect(risk.canStart(11,10)).toBe(false);
-  expect(risk.canContinue({settledTrades:1,consecutiveLosses:2,sessionNet:-1,stake:.35})).toBe(false);
+  expect(risk.canContinue({settledTrades:1,consecutiveLosses:2,sessionNet:-1,stake:.35})).toBe(true);
+  expect(risk.canContinue({settledTrades:30,consecutiveLosses:8,sessionNet:-1,stake:.35})).toBe(true);
+  expect(risk.canContinue({settledTrades:1,consecutiveLosses:0,sessionNet:-1.06,stake:.35})).toBe(false);
  });
 });
