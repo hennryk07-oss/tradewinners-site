@@ -3,13 +3,13 @@ const history=(count=100)=>Array.from({length:count},(_,index)=>({digit:[3,4,5,6
 describe('Classic Bot background analysis and protection engines',()=>{
  it('marks only fresh digit 1 as the Lite Bot entry trigger',()=>{
   const engines=new ClassicBotDigitEngines(); engines.seed(history());
-  expect(engines.processTick(123.41,2,1_800_000_041)).toMatchObject({digit:1,triggerReady:true,fresh:true,autoSelectedDigit:1});
-  expect(engines.processTick(123.44,2,1_800_000_042)).toMatchObject({digit:4,triggerReady:false,fresh:true,autoSelectedDigit:null});
-  expect(engines.processTick(123.47,2,1_800_000_043)).toMatchObject({digit:7,triggerReady:false,fresh:true});
+  expect(engines.processTick(123.41,2,1_800_000_101)).toMatchObject({digit:1,triggerReady:true,fresh:true,autoSelectedDigit:1});
+  expect(engines.processTick(123.44,2,1_800_000_102)).toMatchObject({digit:4,triggerReady:false,fresh:true,autoSelectedDigit:null});
+  expect(engines.processTick(123.47,2,1_800_000_103)).toMatchObject({digit:7,triggerReady:false,fresh:true});
  });
  it('does not treat digit 9 as an entry trigger and rejects duplicate epochs',()=>{
   const engines=new ClassicBotDigitEngines(); engines.seed(history());
-  expect(engines.processTick(123.49,2,1_800_000_041)).toMatchObject({digit:9,triggerReady:false,fresh:true});
+  expect(engines.processTick(123.49,2,1_800_000_101)).toMatchObject({digit:9,triggerReady:false,fresh:true});
   expect(engines.processTick(123.45,2,1_800_000_041)).toMatchObject({digit:5,triggerReady:false,fresh:false});
  });
  it('keeps all ten digits in its descriptive frequency distribution',()=>{
