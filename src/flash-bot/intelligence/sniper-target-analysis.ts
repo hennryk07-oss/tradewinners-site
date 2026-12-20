@@ -25,9 +25,9 @@ export function analyzeSniperTarget(
   if (market.connection !== 'SUBSCRIBED' || !market.contractCheckComplete || !contractSupported) {
     return { approved: false, reason: 'Deriv market subscription or one-tick contract verification is incomplete.' };
   }
-  const digitInRange = contractType === 'DIGITUNDER' ? tick.digit >= 0 && tick.digit <= 6 : tick.digit >= 3 && tick.digit <= 9;
+  const digitInRange = contractType === 'DIGITUNDER' ? tick.digit === 8 : barrier === 2 ? tick.digit === 3 : tick.digit >= 3 && tick.digit <= 9;
   if (!Number.isInteger(tick.digit) || !digitInRange || market.lastDigit !== tick.digit) {
-    return { approved: false, reason: contractType === 'DIGITUNDER' ? 'Under 7 recovery trigger must be the matching fresh live digit 0–6.' : 'Entry candidate must be the matching fresh live digit 3–9.' };
+    return { approved: false, reason: contractType === 'DIGITUNDER' ? 'Under 7 requires the matching fresh live trigger digit 8.' : 'Lite Bot Over 2 requires trigger digit 3; Smart Trader Over 3 accepts a fresh candidate digit 3–9.' };
   }
   if (typeof tick.quote !== 'number' || !Number.isFinite(tick.quote) || tick.quote <= 0) {
     return { approved: false, reason: 'Latest Deriv quote is invalid.' };
@@ -39,5 +39,5 @@ export function analyzeSniperTarget(
   if (ageSeconds < -2 || ageSeconds > 2) {
     return { approved: false, reason: 'Latest Deriv tick is stale.' };
   }
-  return { approved: true, reason: 'Fresh 3–9 entry candidate confirmed; the configured Digit Over barrier and account-risk checks remain independently mandatory.' };
+  return { approved: true, reason: 'Fresh configured entry trigger confirmed; the Deriv proposal and account-risk checks remain independently mandatory.' };
 }
