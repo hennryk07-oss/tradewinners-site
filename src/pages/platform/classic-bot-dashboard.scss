@@ -85,3 +85,17 @@
 @keyframes classic-hazard-core{to{filter:brightness(1.35);box-shadow:0 0 24px #f0a51b99}}
 @media(max-width:520px){.classic-bot__signal-heading{align-items:flex-start}.classic-bot__signal-heading input{width:78px}.classic-bot__ai-analysis.is-signal-found{gap:10px}}
 @media(prefers-reduced-motion:reduce){.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-core,.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-copy::before{animation:none}}
+
+
+/* Refined italic font styling for Lite Bot labels and status copy. */
+.classic-bot__market-select,
+.classic-bot__market-select small,
+.classic-bot__signal-heading,
+.classic-bot__signal-heading label,
+.classic-bot__signal>small,
+.classic-bot__scanner-copy strong,
+.classic-bot__scanner-copy span,
+.classic-bot__screen-foot{font-family:Georgia,'Times New Roman',serif;font-style:italic;letter-spacing:.035em}
+.classic-bot__market-select small{font-weight:800;color:#07856a}
+.classic-bot__signal-heading label{font-size:11px}
+.classic-bot__signal-heading input{font-family:Georgia,'Times New Roman',serif;font-style:italic}
