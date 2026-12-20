@@ -125,3 +125,10 @@ export {
   isValidOver2BuyConfirmation as isValidDiffers9BuyConfirmation,
 };
 export type Differs9ExecutionSignal = Over2ExecutionSignal;
+
+/** Direction of three consecutive live market quotes; null means the sample is incomplete or invalid. */
+export function analyzeThreeTickDirection(quotes: number[]): 'UP' | 'DOWN' | 'FLAT' | null {
+  const sample = quotes.slice(-3);
+  if (sample.length !== 3 || sample.some(value => !Number.isFinite(value) || value <= 0)) return null;
+  return sample[2] > sample[0] ? 'UP' : sample[2] < sample[0] ? 'DOWN' : 'FLAT';
+}
