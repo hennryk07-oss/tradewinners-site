@@ -671,7 +671,7 @@ export default function ClassicBotDashboard() {
             setMarketDirectionStatus('Win confirmed · Over 2 only · waiting for the next digit 1');
             martingaleStepRef.current = 0;
           }
-          const riskAllowsNextTrade = riskEngineRef.current.canContinue({ settledTrades: settledRef.current, consecutiveLosses: consecutiveLossesRef.current, sessionNet: sessionNetRef.current, stake: Number(stakeRef.current), sessionLimit: sessionTradeLimitRef.current });
+          const riskAllowsNextTrade = riskEngineRef.current.canContinue({ settledTrades: settledRef.current, consecutiveLosses: consecutiveLossesRef.current, sessionNet: sessionNetRef.current, stake: Number(stakeRef.current) });
           if (sessionNetRef.current >= takeProfitRef.current) {
             runningRef.current = false;
             setRunning(false);
@@ -680,9 +680,6 @@ export default function ClassicBotDashboard() {
             pendingTargetRef.current = null;
             setTargetProfitDialogOpen(true);
             setStatus('TAKE PROFIT REACHED. Session completed.');
-          } else if (!riskAllowsNextTrade) {
-            runningRef.current = false; setRunning(false); setStageSafe('complete'); setAiPrediction(null); pendingTargetRef.current = null;
-            setStatus('Session paused. Press START when you are ready to begin a fresh live-market scan.');
           } else if (settledRef.current >= sessionTradeLimitRef.current) {
             runningRef.current = false;
             setRunning(false);
@@ -690,6 +687,9 @@ export default function ClassicBotDashboard() {
             setAiPrediction(null);
             pendingTargetRef.current = null;
             setStatus(sessionTradeLimitRef.current + ' settled trades completed. Your session limit is reached. Press START to begin a new session.');
+          } else if (!riskAllowsNextTrade) {
+            runningRef.current = false; setRunning(false); setStageSafe('complete'); setAiPrediction(null); pendingTargetRef.current = null;
+            setStatus('Session paused by the existing monetary risk guard. Press START when you are ready to begin a fresh live-market scan.');
           } else if (runningRef.current && result === 'LOST') {
             setAiPrediction(null);
             pendingTargetRef.current = null;
