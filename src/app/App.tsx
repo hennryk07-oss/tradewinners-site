@@ -49,7 +49,7 @@ const DiamondEvenDashboard = lazyWithChunkRecovery(() => import('../pages/platfo
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/robot-bot-dashboard'));
-const LiteBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/classic-bot-dashboard'));
+
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
 const ExpertTradingTerminal = lazyWithChunkRecovery(() => import('../pages/platform/expert-trading-terminal'));
 const SarahAIDashboard = lazyWithChunkRecovery(() => import('../pages/platform/sarah-ai-dashboard'));
@@ -62,7 +62,7 @@ const BotDashboardFrame = ({ children }: { children: React.ReactNode }) => (
     <div className='s7-unified-bot-dashboard'>{children}</div>
 );
 
-// Lite Bot is the dedicated fixed Digit Over 2 workspace. Legacy XML/Classic URLs redirect here.
+// Lite Bot reuses the original Smart Trader workspace with its own fixed Over 2 strategy.
 const SmartTraderRoute = () => {
     const [searchParams] = useSearchParams();
     return searchParams.get('bot') === 'hybrid' ? <StrategyTerminal /> : <SmartTrader />;
@@ -113,7 +113,7 @@ const router = createBrowserRouter(
             <Route path='quantum-ai' element={<Navigate to='/deriv-pattern-trader' replace />} />
             <Route path='diffx-bot' element={<Navigate to='/' replace />} />
             <Route path='apex-bot' element={<Navigate to='/' replace />} />
-            <Route path='lite-bot' element={<BotDashboardFrame><LiteBotDashboard /></BotDashboardFrame>} />
+            <Route path='lite-bot' element={<BotDashboardFrame><SmartTrader /></BotDashboardFrame>} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
             <Route path='smart-trader' element={<BotDashboardFrame><SmartTraderRoute /></BotDashboardFrame>} />
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
