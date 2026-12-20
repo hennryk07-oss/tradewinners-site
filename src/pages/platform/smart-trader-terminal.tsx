@@ -852,7 +852,7 @@ const SmartTrader = () => {
                 buyRequestStartedAt.current = Date.now();
                 // Run the layered evaluator as asynchronous, read-only observability.
                 // It has authorization NONE and MUST NOT gate, delay, or alter execution.
-                if (!speedBotMode && selectedAccount && frozenCandidateSignal) {
+                if (!speedBotMode && selectedAccount && frozenCandidateSignal && current.contractType === 'DIGITOVER') {
                     const layeredSamples = samples.current.slice(-600).map(sample => ({
                         quote: sample.quote, digit: sample.digit, epoch: sample.epoch,
                     }));
