@@ -21,13 +21,13 @@ describe('Smart Trader Deriv contract adapter', () => {
   });
   it('builds an independent execution identity for Lite Bot Over 2', () => {
      expect(buildSmartTraderExecutionKeys({ ...liteBotIdentity, barrier: '2' }).idempotencyKey).toContain('_2_');
-     expect(() => buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 7, barrier: '2' })).toThrow(/trigger digit 3/);
+     expect(() => buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 7, barrier: '2' })).toThrow(/digit 3 for Over 2/);
    });
 
   it('builds a distinct execution identity for the one-tick Under 7 digit-8 entry and recovery', () => {
     const recovery = buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 8, contractType: 'DIGITUNDER', barrier: 7 });
     expect(recovery.idempotencyKey).toContain('DIGITUNDER_7');
-    expect(() => buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 4, contractType: 'DIGITUNDER', barrier: 7 })).toThrow(/trigger digit 3.*digit 8/);
+    expect(() => buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 4, contractType: 'DIGITUNDER', barrier: 7 })).toThrow(/digit 8 for Under 7/);
   });
 
    it('rejects invalid stake, duration and digit barrier parameters', () => {
@@ -75,7 +75,7 @@ describe('Smart Trader Deriv contract adapter', () => {
     expect(changedQuote.idempotencyKey).not.toBe(first.idempotencyKey);
     expect(first.signalId).toMatch(/^[A-Za-z0-9_-]{8,128}$/);
     expect(first.idempotencyKey).toMatch(/^[A-Za-z0-9_-]{12,128}$/);
-    expect(() => buildSmartTraderExecutionKeys({ ...identity, digit: 2 })).toThrow(/3–9 Over 2\/3 candidate range/);
+    expect(() => buildSmartTraderExecutionKeys({ ...identity, digit: 2 })).toThrow(/digit 3 for Over 2/);
     expect(() => buildSmartTraderExecutionKeys({ ...identity, barrier: 4 })).toThrow(/3–9 Over 2\/3 candidate range/);
   });
   it('detects a positive configured session target', () => {
