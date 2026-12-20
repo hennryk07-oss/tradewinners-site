@@ -10,7 +10,7 @@ describe('Classic Bot background analysis and protection engines',()=>{
  it('does not treat digit 9 as an entry trigger and rejects duplicate epochs',()=>{
   const engines=new ClassicBotDigitEngines(); engines.seed(history());
   expect(engines.processTick(123.49,2,1_800_000_101)).toMatchObject({digit:9,triggerReady:false,fresh:true});
-  expect(engines.processTick(123.45,2,1_800_000_041)).toMatchObject({digit:5,triggerReady:false,fresh:false});
+  expect(engines.processTick(123.45,2,1_800_000_101)).toMatchObject({digit:5,triggerReady:false,fresh:false});
  });
  it('keeps all ten digits in its descriptive frequency distribution',()=>{
   const frequency=new DigitFrequencyAnalyzer(); const probability=new Over2ProbabilityEngine();
