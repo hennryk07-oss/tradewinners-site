@@ -43,7 +43,7 @@ def validate_execution_strategy(
             and duration_unit == "t"
         )
         if not (primary_valid or recovery_valid):
-            raise ValueError("Lite Bot allows Over 2 normally and one marked Under 7 recovery, both for 1 tick.")
+            raise ValueError("Lite Bot allows only Over 2 normally and one marked Under 7 recovery, both for 1 tick.")
         return
 
     if strategy_id == "speed-bot":
