@@ -62,7 +62,7 @@ def test_lite_bot_rejects_wrong_recovery_state(contract_type, barrier, recovery_
 def test_lite_bot_rejects_contracts_outside_one_tick_over_two(
     contract_type, barrier, duration, duration_unit
 ):
-    with pytest.raises(ValueError, match="Lite Bot allows only"):
+    with pytest.raises(ValueError, match="Lite Bot requires"):
         validate_execution_strategy("lite-bot", contract_type, barrier, duration, duration_unit, entry_digit=3)
 
 
