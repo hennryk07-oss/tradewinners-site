@@ -104,6 +104,8 @@ const SmartTrader = () => {
     const proposalSubscriptionId = useRef<number | null>(null);
     const openTrade = useRef<OpenTrade | null>(null);
     const latestOptions = useRef<SmartTraderOptions | null>(null);
+    // Lite Bot arms exactly one Under 7 recovery after a confirmed Over 2 loss.
+    const liteRecoveryPending = useRef(false);
     const sessionProfit = useRef(0);
     const sniperReady = useRef(false);
     const speedTriggerEpoch = useRef<number | null>(null);
@@ -386,7 +388,8 @@ const SmartTrader = () => {
                 markAiActivity('live-tick');
             }
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
-            const opportunity = update.opportunity;
+            const recoveryContract = liteBotMode && liteRecoveryPending.current;
+            const opportunity = recoveryContract ? update.recoveryOpportunity : update.opportunity;
             if (!opportunity) return;
             const candidateMarket = update.markets.find(item => item.symbol === opportunity.symbol);
             const latestTick = scanner.getSamples(opportunity.symbol).slice(-1)[0];
@@ -394,14 +397,17 @@ const SmartTrader = () => {
                 !candidateMarket.contractSupported || !latestTick ||
                 latestTick.epoch !== opportunity.epoch || latestTick.digit !== opportunity.digit ||
                 latestTick.digit < 0 || latestTick.digit > 9) return;
+            const selectedContractType = recoveryContract ? 'DIGITUNDER' : opportunity.contractType;
+            const selectedBarrier = recoveryContract ? 7 : opportunity.barrier;
             const targetDecision = analyzeSniperTarget(
                 candidateMarket, latestTick, Date.now() / 1000,
-                opportunity.contractType, opportunity.barrier,
+                selectedContractType, selectedBarrier,
             );
             if (!targetDecision.approved) return;
             const current = latestOptions.current;
             if (!current || !sniperTiming.current.arm({
-                symbol: opportunity.symbol, digit: latestTick.digit,                contractType: opportunity.contractType, barrier: opportunity.barrier,
+                symbol: opportunity.symbol, digit: latestTick.digit,
+                contractType: selectedContractType, barrier: selectedBarrier,
                 quote: Number(latestTick.quote),
                 epoch: latestTick.epoch, createdAt: Date.now(),
             })) return;
@@ -417,17 +423,21 @@ const SmartTrader = () => {
             setChartValues(scanner.getSamples(opportunity.symbol).slice(-90)
                 .map(item => Number(item.quote)).filter(Number.isFinite));
             latestOptions.current = { ...current, symbol: opportunity.symbol,
-                contractType: opportunity.contractType, barrier: String(opportunity.barrier), duration: 1, durationUnit: 't' };
+                contractType: selectedContractType, barrier: String(selectedBarrier), duration: 1, durationUnit: 't' };
             sniperReady.current = true;
-            setSniperStatus('Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh Deriv quote');
-            setSignal('Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · validating the configured Digit Over contract.');
+            setSniperStatus(recoveryContract
+                ? 'Under 7 recovery trigger digit ' + latestTick.digit + ' confirmed · requesting a fresh Deriv quote'
+                : 'Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh Deriv quote');
+            setSignal(recoveryContract
+                ? 'One-step recovery · live digit ' + latestTick.digit + ' · validating Digit Under 7.'
+                : 'Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · validating Digit Over ' + selectedBarrier + '.');
             requestProposalRef.current();
         });
         return () => {
             scanner.setUpdateListener(null);
             scanner.stop(send);
         };
-    }, [speedBotMode, send, markAiActivity]);
+    }, [speedBotMode, liteBotMode, send, markAiActivity]);
 
     const connectSocket = useCallback((url: string, selected: DerivAccount) => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
@@ -692,7 +702,7 @@ const SmartTrader = () => {
                     if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
                     proposalSubscriptionId.current = null;
                     sniperReady.current = false;
-                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier ' + strategyBarrier + ' on a verified standard Volatility index.');
+                    setSignal('Strict contract guard rejected the quote. Required: ' + current.contractType + ' barrier ' + current.barrier + ' for one tick on a verified Volatility index.');
                     return;
                 }
                 const proposal = { ...data.proposal, contract_type: echo.contract_type || current.contractType, underlying_symbol: echo.underlying_symbol || current.symbol, barrier: echo.barrier ?? current.barrier, duration: echo.duration ?? Number(current.duration), duration_unit: echo.duration_unit || current.durationUnit };
@@ -711,13 +721,17 @@ const SmartTrader = () => {
                     // as a second hard gate, so it could veto every valid scanner signal. Keep the
                     // immutable candidate check here; proposal integrity, fresh-tick timing, account
                     // controls and mandatory Python risk authorization remain the execution gates.
-                    if (frozenCandidate === null || !Number.isInteger(frozenCandidate) ||
-                        frozenCandidate < 3 || frozenCandidate > 9) {
+                    const candidateInRange = current.contractType === 'DIGITUNDER'
+                        ? frozenCandidate !== null && frozenCandidate >= 0 && frozenCandidate <= 6
+                        : frozenCandidate !== null && frozenCandidate >= 3 && frozenCandidate <= 9;
+                    if (frozenCandidate === null || !Number.isInteger(frozenCandidate) || !candidateInRange) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                         proposalSubscriptionId.current = null;
                         sniperReady.current = false;
                         sniperTiming.current.clear();
-                        setSignal('No purchase: the frozen live entry candidate is missing or outside digits 3–9.');
+                        setSignal(current.contractType === 'DIGITUNDER'
+                            ? 'No purchase: Under 7 recovery trigger must be a fresh digit 0–6.'
+                            : 'No purchase: the frozen live entry candidate is missing or outside digits 3–9.');
                         setSniperStatus('Candidate integrity check rejected · standing aside');
                         return;
                     }
@@ -729,8 +743,8 @@ const SmartTrader = () => {
                         latestQuote: latestLiveSample?.quote ?? null,
                         latestEpoch: latestLiveSample?.epoch ?? null,
                         requestedAt: sniperProposalRequestedAt.current,
-                        contractType: current.contractType as 'DIGITOVER',
-                        barrier: Number(current.barrier) as 2 | 3,
+                        contractType: current.contractType as 'DIGITOVER' | 'DIGITUNDER',
+                        barrier: Number(current.barrier) as 2 | 3 | 7,
                     });
                     if (!timingDecision.accepted) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
@@ -775,7 +789,7 @@ const SmartTrader = () => {
                 }
                 // Live Digit Over entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
-                setSignal('Fresh 3–9 candidate and Deriv proposal validated · submitting to Python risk authorization');
+                setSignal((current.contractType === 'DIGITUNDER' ? 'Fresh Under 7 recovery trigger' : 'Fresh Over candidate') + ' and Deriv proposal validated · submitting to Python risk authorization');
                 if (openTrade.current) return;
                 const amount = Number(proposal.ask_price);
                 if (speedBotMode) {
@@ -889,6 +903,7 @@ const SmartTrader = () => {
                         body: JSON.stringify({
                             account_id: selectedAccount.account_id,
                             strategy_id: speedBotMode ? 'speed-bot' : strategyId,
+                            recovery_mode: liteBotMode && current.contractType === 'DIGITUNDER' && Number(current.barrier) === 7,
                             symbol: current.symbol,
                             contract_type: current.contractType,
                             stake: current.stake,
@@ -981,6 +996,7 @@ const SmartTrader = () => {
                     digit: finalDigit !== null && Number.isInteger(finalDigit) ? String(finalDigit) : current.digit,
                 } : current);
                 const pnl = Number(contract.profit || 0);
+                const settledStrategyContract = latestOptions.current?.contractType || String(contract.contract_type || '');
                 if (!speedBotMode) volatilityScanner.current.cooldown(String(contract.underlying || latestOptions.current?.symbol || marketRef.current));
                 if (speedBotMode) setSpeedExecutionStatus((pnl > 0 ? '🏆 Won' : pnl < 0 ? 'Lost' : 'Breakeven') + ' · ' + (pnl > 0 ? '+' : '') + pnl.toFixed(2) + ' ' + currencyRef.current + ' · ' + (MARKETS.find(item => item.value === marketRef.current)?.label || marketRef.current));
                 const settledAt = new Date().toISOString();
@@ -1025,6 +1041,20 @@ const SmartTrader = () => {
                         setNextStake(baseStake.current);
                     }
                 }
+                if (liteBotMode) {
+                    if (settledStrategyContract === 'DIGITUNDER') {
+                        liteRecoveryPending.current = false;
+                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, contractType: 'DIGITOVER', barrier: '2', duration: 1, durationUnit: 't' };
+                        log('Under 7 recovery contract settled. Lite Bot is returning to Digit Over 2.');
+                    } else if (settledStrategyContract === 'DIGITOVER' && pnl < 0) {
+                        liteRecoveryPending.current = true;
+                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, contractType: 'DIGITUNDER', barrier: '7', duration: 1, durationUnit: 't' };
+                        log('Over 2 loss confirmed by Deriv. Arming one Under 7 recovery trade.');
+                    } else {
+                        liteRecoveryPending.current = false;
+                        if (latestOptions.current) latestOptions.current = { ...latestOptions.current, contractType: 'DIGITOVER', barrier: '2', duration: 1, durationUnit: 't' };
+                    }
+                }
                 setProfit(sessionProfit.current);
                 setTradeCount(value => value + 1);
                 setHistory(rows => [{
@@ -1051,7 +1081,11 @@ const SmartTrader = () => {
                 }
                 else if (running.current && lossLimit > 0 && sessionProfit.current <= -lossLimit) stop('Stop Loss reached. New trades stopped.');
                 else if (running.current && cooldownUntil.current > Date.now()) setSignal('Recovery limit exceeded · 30-second safety cooldown');
-                else if (running.current) setSignal(speedBotMode ? 'Trade settled · waiting for the next digit 9 tick' : 'Trade settled · scanning for the next qualified signal');
+                else if (running.current) setSignal(speedBotMode
+                    ? 'Trade settled · waiting for the next digit 9 tick'
+                    : liteBotMode && liteRecoveryPending.current
+                        ? 'Over 2 loss confirmed · waiting for a fresh Under 7 recovery trigger'
+                        : 'Trade settled · scanning for the next qualified Over 2/3 signal');
             }
         };
         let disconnectHandled = false;
@@ -1176,7 +1210,7 @@ const SmartTrader = () => {
         if (reconnectTimer.current !== null) { window.clearTimeout(reconnectTimer.current); reconnectTimer.current = null; }
         setConnecting(true);
         sessionStorage.setItem('tw_smarttrader_oauth_pending', '1');
-        sessionStorage.setItem('tw_smarttrader_return_to', speedBotMode ? '/speed-bot' : '/smart-trader');
+        sessionStorage.setItem('tw_smarttrader_return_to', liteBotMode ? '/lite-bot' : speedBotMode ? '/speed-bot' : '/smart-trader');
         try {
             await initiateLogin({
                 clientId: SMART_TRADER_APP_ID,
@@ -1306,6 +1340,7 @@ const SmartTrader = () => {
         baseStake.current = amount;
         currentStake.current = amount;
         consecutiveLosses.current = 0;
+        liteRecoveryPending.current = false;
         martingaleEnabledRef.current = martingaleEnabled;
         recoveryEnabledRef.current = recoveryEnabled;
         recoveryLevelRef.current = Number(recoveryLevel);
