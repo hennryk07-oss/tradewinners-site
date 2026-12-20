@@ -253,7 +253,7 @@ const SmartTrader = () => {
             headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
             body: JSON.stringify({ account_id: linked.account_id, strategy_id: speedBotMode ? 'speed-bot' : liteBotMode ? 'lite-bot' : 'smart-trader-diamond', ...record }),
         }).catch(() => undefined);
-    }, [speedBotMode]);
+    }, [speedBotMode, liteBotMode]);
 
     const reconcileSelectedAccount = useCallback(async () => {
         const auth = getAuthInfo();
@@ -749,8 +749,7 @@ const SmartTrader = () => {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
                         : frozenCandidateDigit !== null && latestLiveSample.digit === frozenCandidateDigit));
-                    // The selected 3–9 entry candidate is distinct from the Over ' + strategyBarrier + '
-                    // expiry barrier. Fresh tick, exact proposal, trade-integrity,
+                    // The selected 3–9 entry candidate is distinct from the configured expiry barrier. Fresh tick, exact proposal, trade-integrity,
                     // account, idempotency and Python risk checks remain mandatory below.
                     const finalTickAge = latestLiveSample ? Date.now() / 1000 - latestLiveSample.epoch : Infinity;
                     const finalGreenStillFresh = Boolean(latestLiveSample && finalTickAge >= -2 && finalTickAge <= 2);
@@ -774,7 +773,7 @@ const SmartTrader = () => {
                     setSignal(validation.reason);
                     return;
                 }
-                // Live Over ' + strategyBarrier + ' entry is selected by the fixed strategy on a fresh tick.
+                // Live Digit Over entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
                 setSignal('Fresh 3–9 candidate and Deriv proposal validated · submitting to Python risk authorization');
                 if (openTrade.current) return;
@@ -855,6 +854,7 @@ const SmartTrader = () => {
                                 nowEpochSeconds: Math.floor(Date.now() / 1000),
                                 stake: layeredStake,
                                 payout: layeredPayout,
+                                barrier: Number(current.barrier) as 2 | 3,
                             });
                             recordTradingEvent(
                                 'engine_status',
@@ -1341,7 +1341,7 @@ const SmartTrader = () => {
         setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Live Deriv feed active · waiting for a qualified 3–9 candidate');
         setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Sniper timing active · fresh quote validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
-        // ' + (liteBotMode ? 'Lite Bot' : 'Smart Trader') + ' waits for a qualified 3–9 candidate and a fresh quote matching its locked Over ' + strategyBarrier + ' contract.
+        // Lite Bot and Smart Trader share this scanner; each route supplies its own fixed barrier.
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
