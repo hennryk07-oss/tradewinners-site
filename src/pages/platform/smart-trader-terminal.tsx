@@ -926,7 +926,15 @@ const SmartTrader = () => {
                     const result = await response.json().catch(() => ({})) as Record<string, any>;
                     if (!response.ok || result.order_submitted !== true || !result.contract_id) {
                         pendingBuyId.current = 0;
-                        const reason = typeof result.detail === 'string' ? result.detail : typeof result.error === 'string' ? result.error : typeof result.message === 'string' ? result.message : 'Python risk gate did not confirm a purchase.';
+                        const detail = result.detail;
+                        const validationDetail = Array.isArray(detail)
+                            ? detail.slice(0, 4).map((item: any) => {
+                                const location = Array.isArray(item?.loc) ? item.loc.filter((part: unknown) => typeof part === 'string' || typeof part === 'number').join('.') : '';
+                                const message = typeof item?.msg === 'string' ? item.msg : '';
+                                return [location, message].filter(Boolean).join(': ');
+                            }).filter(Boolean).join(' · ')
+                            : typeof detail === 'string' ? detail : '';
+                        const reason = validationDetail || (typeof result.error === 'string' ? result.error : typeof result.message === 'string' ? result.message : 'Python risk gate did not confirm a purchase.');
                         setError(reason + ' No direct BUY fallback was attempted. Reconcile the Deriv account before retrying if the execution outcome is uncertain.');
                         if (result.order?.status === 'UNKNOWN' || /outcome is unknown|reconcile/i.test(reason)) void reconcileSelectedAccount();
                         log('Python execution did not confirm a BUY: ' + reason);

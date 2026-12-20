@@ -197,7 +197,7 @@ const AppContent = observer(() => {
             {is_loading || showCompletion ? (
                 <ChunkLoader
                     message={localize(showCompletion ? 'Live Deriv market synchronized. Opening your workspace…' : 'Synchronizing live Deriv market data…')}
-                    progress={showCompletion ? 100 : connectionStatus === CONNECTION_STATUS.OPENED ? 85 : 55}
+                    stage={showCompletion ? 'workspace' : 'market'}
                     networkStatus={connectionStatus === CONNECTION_STATUS.OPENED ? 'online' : 'socket-disconnected'}
                 />
             ) : (

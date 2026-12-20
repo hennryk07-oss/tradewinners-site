@@ -14,7 +14,7 @@ export default function NetworkConnectionGuard({ children }: { children: ReactNo
                 method: 'HEAD', cache: 'no-store', credentials: 'same-origin', signal: controller.signal,
             });
             if (!response.ok) throw new Error('Network probe failed');
-            setState(current => current === 'offline' || current === 'checking' ? 'restoring' : 'online');
+            setState(current => current === 'offline' ? 'restoring' : 'online');
         } catch { setState('offline'); }
         finally { window.clearTimeout(timeout); }
     }, []);
@@ -45,7 +45,7 @@ export default function NetworkConnectionGuard({ children }: { children: ReactNo
             : state === 'restoring'
                 ? 'Your network is back online. Reconnecting live market services…'
                 : 'Checking your internet connection before opening SEVEN 7…';
-        return <ChunkLoader message={message} progress={1} networkStatus={state} />;
+        return <ChunkLoader message={message} stage='network' networkStatus={state} />;
     }
     return <>{children}</>;
 }

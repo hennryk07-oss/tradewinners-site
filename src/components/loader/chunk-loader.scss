@@ -198,20 +198,60 @@
         animation: none;
     }
 }
-.seven7-platform-loader__progress {
-    display:flex; width:min(280px,80vw); align-items:center; gap:12px; margin-top:2px;
+.seven7-platform-loader__milestones {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: min(360px, 92vw);
+    gap: 5px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
 }
-.seven7-platform-loader__progress-track {
-    height:6px; flex:1; overflow:hidden; border:1px solid rgba(255,255,255,.14);
-    border-radius:99px; background:rgba(255,255,255,.09);
+.seven7-platform-loader__milestones li {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: rgba(205, 213, 239, .52);
 }
-.seven7-platform-loader__progress-track span {
-    display:block; height:100%; border-radius:inherit;
-    background:linear-gradient(90deg,#42e7d4,#778cff 48%,#ef76c5);
-    box-shadow:0 0 14px rgba(104,150,255,.7); transition:width 260ms ease;
+.seven7-platform-loader__milestones li > span {
+    display: grid;
+    width: 23px;
+    height: 23px;
+    place-items: center;
+    border: 1px solid rgba(255,255,255,.2);
+    border-radius: 50%;
+    background: rgba(255,255,255,.05);
+    font-size: 10px;
+    font-weight: 800;
 }
-.seven7-platform-loader__progress b {
-    min-width:38px; color:#fff; font-size:13px; font-variant-numeric:tabular-nums; text-align:right;
+.seven7-platform-loader__milestones li small {
+    overflow: hidden;
+    max-width: 100%;
+    color: inherit;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
-.seven7-platform-loader--offline .seven7-platform-loader__orbit { filter:grayscale(.6); opacity:.65; }
-@media(prefers-reduced-motion:reduce) { .seven7-platform-loader__progress-track span { transition:none; } }
+.seven7-platform-loader__milestones li.is-complete { color: #63e8d8; }
+.seven7-platform-loader__milestones li.is-complete > span {
+    border-color: rgba(99,232,216,.7);
+    background: rgba(35,190,170,.16);
+}
+.seven7-platform-loader__milestones li.is-active { color: #fff; }
+.seven7-platform-loader__milestones li.is-active > span {
+    border-color: #8c9cff;
+    background: linear-gradient(145deg, #4259bd, #8655b5);
+    box-shadow: 0 0 16px rgba(125,145,255,.45);
+    animation: seven7-loader-core 1.6s ease-in-out infinite;
+}
+.seven7-platform-loader--offline .seven7-platform-loader__milestones li.is-active > span { filter: grayscale(.7); }
+@media (max-width: 380px) {
+    .seven7-platform-loader__milestones { gap: 2px; }
+    .seven7-platform-loader__milestones li small { font-size: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .seven7-platform-loader__milestones li.is-active > span { animation: none; }
+}
