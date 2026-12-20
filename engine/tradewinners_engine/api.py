@@ -509,6 +509,7 @@ async def execute_sniper_digit_match(account_type: str, request: SniperExecution
 class DerivExecutionRequest(DerivDemoRequest):
     strategy_id: Literal["smart-trader", "lite-bot", "speed-bot"]
     recovery_mode: bool = False
+    entry_digit: int | None = Field(default=None, ge=0, le=9)
     idempotency_key: str = Field(min_length=12, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     signal_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
@@ -523,7 +524,7 @@ async def execute_deriv_trade(account_type: str, request: DerivExecutionRequest)
         validate_execution_strategy(
             request.strategy_id, request.contract_type, request.barrier,
             request.duration, request.duration_unit,
-            recovery_mode=request.recovery_mode,
+            recovery_mode=request.recovery_mode, entry_digit=request.entry_digit,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
