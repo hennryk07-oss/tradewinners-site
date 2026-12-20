@@ -12,6 +12,7 @@ def validate_execution_strategy(
     duration: int,
     duration_unit: str,
     recovery_mode: bool = False,
+    entry_digit: int | None = None,
 ) -> None:
     """Enforce the bot-specific contract at the trusted execution boundary."""
     if strategy_id == "smart-trader":
@@ -32,6 +33,15 @@ def validate_execution_strategy(
             not recovery_mode
             and contract_type == "DIGITOVER"
             and barrier == 2
+            and entry_digit == 3
+            and duration == 1
+            and duration_unit == "t"
+        )
+        under_entry_valid = (
+            not recovery_mode
+            and contract_type == "DIGITUNDER"
+            and barrier == 7
+            and entry_digit == 8
             and duration == 1
             and duration_unit == "t"
         )
@@ -39,11 +49,12 @@ def validate_execution_strategy(
             recovery_mode
             and contract_type == "DIGITUNDER"
             and barrier == 7
+            and entry_digit == 8
             and duration == 1
             and duration_unit == "t"
         )
-        if not (primary_valid or recovery_valid):
-            raise ValueError("Lite Bot allows only Over 2 normally and one marked Under 7 recovery, both for 1 tick.")
+        if not (primary_valid or under_entry_valid or recovery_valid):
+            raise ValueError("Lite Bot requires trigger digit 3 for one-tick Over 2 or trigger digit 8 for one-tick Under 7; recovery must be explicitly marked.")
         return
 
     if strategy_id == "speed-bot":
