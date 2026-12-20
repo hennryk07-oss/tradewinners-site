@@ -433,7 +433,7 @@ export default function ClassicBotDashboard() {
           const latestMarketTick = marketScannerRef.current.snapshot(signalMarket);
           const requestedDuration = Number(meta.duration);
           const echoedDuration = Number(echo.duration ?? proposal?.duration);
-          const durationValid = [1, 2, 3].includes(requestedDuration) && echoedDuration === requestedDuration;
+          const durationValid = requestedDuration === 3 && echoedDuration === 3;
           const proposalValid = validateDiffers9Proposal({
             proposalId: proposal?.id,
             target,
@@ -481,7 +481,7 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; searching for the next rotating entry signal.');
+            setStatus('Entry rejected by the timing/quote guard: ' + (timingDecision.reason || 'Deriv proposal did not match the frozen target or market.') + ' No purchase was sent; waiting for the next fresh digit 1.');
             return;
           }
           const finalSignal = pendingSignalRef.current;
@@ -508,7 +508,7 @@ export default function ClassicBotDashboard() {
           // Deriv has already returned a fresh, matching proposal. The authenticated
           // Deriv WebSocket remains the execution authority; the server event is
           // recorded asynchronously after BUY is sent so it cannot turn a live
-          // one-tick signal into a late purchase.
+          // three-tick signal into a late purchase.
           const purchaseTick = marketScannerRef.current.snapshot(finalMarket);
           const purchaseTiming = sniperTimingRef.current.validateProposal({
             symbol: finalMarket,
