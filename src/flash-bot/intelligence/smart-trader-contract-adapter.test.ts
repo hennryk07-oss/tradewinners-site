@@ -14,7 +14,11 @@ describe('Smart Trader Deriv contract adapter', () => {
       underlying_symbol: 'R_100', duration: 3, duration_unit: 't', barrier: '3',
     });
   });
-  it('rejects invalid stake, duration and digit barrier parameters', () => {
+  it('builds an independent execution identity for Lite Bot Over 2', () => {
+     expect(buildSmartTraderExecutionKeys({ ...identity, barrier: '2' }).idempotencyKey).toContain('_2_');
+   });
+
+   it('rejects invalid stake, duration and digit barrier parameters', () => {
     expect(() => buildSmartTraderProposal({ ...options, stake: 0 })).toThrow(/Stake/);
     expect(() => buildSmartTraderProposal({ ...options, duration: 0 })).toThrow(/duration/i);
     expect(() => buildSmartTraderProposal({ ...options, barrier: '' })).toThrow(/prediction digit/);
@@ -131,7 +135,7 @@ describe('Smart Trader Sniper timing and candidate integrity', () => {
     }).accepted).toBe(true);
     expect(engine.validateProposal({
       symbol: 'R_100', latestDigit: 7, latestQuote: 100.19, latestEpoch: 100,
-      requestedAt: 1_000, nowMs: 1_100, contractType: 'DIGITOVER', barrier: 4 as unknown as 3,
+      requestedAt: 1_000, nowMs: 1_100, contractType: 'DIGITOVER', barrier: 4 as unknown as 2 | 3,
     }).accepted).toBe(false);
   });
 });
