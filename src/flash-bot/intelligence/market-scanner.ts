@@ -29,6 +29,7 @@ export type MarketSnapshot = {
   historyStatus: HistoryStatus;
   historyError: string | null;
   contractSupported: boolean;
+  underRecoverySupported?: boolean;
   contractCheckComplete: boolean;
   digitIntelligence: BackgroundDigitProcessorSnapshot | null;
   backgroundLayers: SmartTraderLayer[] | null;
@@ -62,6 +63,7 @@ type MarketState = {
   evidence: Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence> | null;
   underEvidence: DurationEvidence | null;
   contractSupported: boolean;
+  underRecoverySupported: boolean;
   contractCheckComplete: boolean;
   digitIntelligence: BackgroundDigitProcessorSnapshot | null;
   backgroundLayers: SmartTraderLayer[] | null;
@@ -142,7 +144,7 @@ export class VolatilityMarketScanner {
     this.registry.forEach(definition => this.markets.set(definition.symbol, {
       definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null, underEvidence: null,
-      contractSupported: false, contractCheckComplete: false, digitIntelligence: null, backgroundLayers: null,
+      contractSupported: false, underRecoverySupported: false, contractCheckComplete: false, digitIntelligence: null, backgroundLayers: null,
       emittedTickKey: '', emittedRecoveryTickKey: '', lastLiveTickKey: null, lastLiveTickAt: null,
       tickSubscribeRequested: false, pipSize: null,
     }));
@@ -412,7 +414,7 @@ export class VolatilityMarketScanner {
   private buildUpdate(): ScannerUpdate {
     // All 13 indices are considered independently. A descriptive volatility regime never vetoes a candidate;
     // candidate-conditioned holdout evidence, fresh ticks and Deriv contract support remain mandatory.
-    // Entry digits 3–9 are distinct from the configured fixed Over barrier.
+    // Primary Over candidates use digits 3–9; the separate recovery stream uses fresh 0–6 triggers.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
@@ -459,7 +461,7 @@ export class VolatilityMarketScanner {
         .filter(item => {
           const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
           return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
-            item.contractSupported && item.underEvidence?.validated === true &&
+            item.underRecoverySupported && item.underEvidence?.validated === true &&
             item.lastDigit !== null && item.lastDigit >= 0 && item.lastDigit <= 6 &&
             item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
             item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
@@ -641,8 +643,8 @@ export class VolatilityMarketScanner {
         return minTicks !== null && maxTicks !== null &&
           minTicks <= this.requiredDuration && this.requiredDuration <= maxTicks;
       });
-      const supported = supports('DIGITOVER') && supports('DIGITUNDER');
-      market.contractSupported = supported;
+      market.contractSupported = supports('DIGITOVER');
+      market.underRecoverySupported = supports('DIGITUNDER');
       market.contractCheckComplete = true;
       // Feed is already running independently of this contract-eligibility result.
       this.startMarketFeed(market, send);
@@ -699,6 +701,7 @@ export class VolatilityMarketScanner {
       historyStatus: market.historyStatus,
       historyError: market.historyError,
       contractSupported: market.contractSupported,
+      underRecoverySupported: market.underRecoverySupported,
       contractCheckComplete: market.contractCheckComplete,
       digitIntelligence: market.digitIntelligence,
       backgroundLayers: market.backgroundLayers,
