@@ -394,7 +394,7 @@ const SmartTrader = () => {
             const candidateMarket = update.markets.find(item => item.symbol === opportunity.symbol);
             const latestTick = scanner.getSamples(opportunity.symbol).slice(-1)[0];
             if (!candidateMarket || candidateMarket.connection !== 'SUBSCRIBED' ||
-                !candidateMarket.contractSupported || !latestTick ||
+                !(candidateMarket.contractSupported || (liteBotMode && opportunity.contractType === 'DIGITUNDER' && candidateMarket.underRecoverySupported)) || !latestTick ||
                 latestTick.epoch !== opportunity.epoch || latestTick.digit !== opportunity.digit ||
                 latestTick.digit < 0 || latestTick.digit > 9) return;
             const selectedContractType = opportunity.contractType;
