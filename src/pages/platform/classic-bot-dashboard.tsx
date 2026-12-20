@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ClassicBotEntryRotation, canExecuteDiffers9Purchase, createDiffers9ExecutionSignal, isValidDiffers9BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateDiffers9Proposal, type Differs9ExecutionSignal } from './classic-bot-signal-engine';
+import { ClassicBotEntryRotation, canExecuteDiffers9Purchase, createDiffers9ExecutionSignal, isValidDiffers9BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateDiffers9Proposal, analyzeThreeTickDirection, type Differs9ExecutionSignal } from './classic-bot-signal-engine';
 import { ClassicBotSniperTimingEngine } from './classic-bot-sniper-timing-engine';
 import { ClassicBotMultiMarketScanner, CLASSIC_BOT_MARKETS } from './classic-bot-multi-market-scanner';
 import { CLASSIC_BOT_BARRIER, CLASSIC_BOT_CONTRACT_TYPE } from '@/trading/classic-bot-contract-policy';
@@ -371,7 +371,8 @@ export default function ClassicBotDashboard() {
               setMarketDirectionStatus('Post-loss check · collecting live tick ' + quotes.length + '/3');
               return;
             }
-            const direction = quotes[2] > quotes[0] ? 'UP' : quotes[2] < quotes[0] ? 'DOWN' : 'FLAT';
+            const direction = analyzeThreeTickDirection(quotes);
+            if (direction === null) return;
             if (direction === 'FLAT') {
               postLossAnalysisRef.current = { symbol: market, quotes: quotes.slice(-2) };
               setMarketDirectionStatus('Post-loss check · market flat; checking the next fresh tick');
