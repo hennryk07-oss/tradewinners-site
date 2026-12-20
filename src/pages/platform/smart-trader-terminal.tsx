@@ -730,16 +730,16 @@ const SmartTrader = () => {
                     // immutable candidate check here; proposal integrity, fresh-tick timing, account
                     // controls and mandatory Python risk authorization remain the execution gates.
                     const candidateInRange = current.contractType === 'DIGITUNDER'
-                        ? frozenCandidate !== null && frozenCandidate >= 0 && frozenCandidate <= 6
-                        : frozenCandidate !== null && frozenCandidate >= 3 && frozenCandidate <= 9;
+                        ? liteBotMode ? frozenCandidate === 8 : frozenCandidate !== null && frozenCandidate >= 0 && frozenCandidate <= 6
+                        : liteBotMode ? frozenCandidate === 3 : frozenCandidate !== null && frozenCandidate >= 3 && frozenCandidate <= 9;
                     if (frozenCandidate === null || !Number.isInteger(frozenCandidate) || !candidateInRange) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                         proposalSubscriptionId.current = null;
                         sniperReady.current = false;
                         sniperTiming.current.clear();
                         setSignal(current.contractType === 'DIGITUNDER'
-                            ? 'No purchase: Under 7 recovery trigger must be a fresh digit 0–6.'
-                            : 'No purchase: the frozen live entry candidate is missing or outside digits 3–9.');
+                            ? liteBotMode ? 'No purchase: Lite Bot Under 7 requires fresh trigger digit 8.' : 'No purchase: Under 7 recovery trigger must be a fresh digit 0–6.'
+                            : liteBotMode ? 'No purchase: Lite Bot Over 2 requires fresh trigger digit 3.' : 'No purchase: the frozen live entry candidate is missing or outside digits 3–9.');
                         setSniperStatus('Candidate integrity check rejected · standing aside');
                         return;
                     }
