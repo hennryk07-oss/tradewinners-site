@@ -3,7 +3,7 @@ import { resolveTickPipSize } from './classic-bot-signal-engine';
 
 // Do not arm a live signal until the market has enough observations for a
 // meaningful descriptive sample. This matches the AI confidence warm-up.
-export const CLASSIC_BOT_MIN_SIGNAL_SAMPLE = 3;
+export const CLASSIC_BOT_MIN_SIGNAL_SAMPLE = 80;
 
 export const CLASSIC_BOT_MARKETS = [
   'R_10', 'R_25', 'R_50', 'R_75', 'R_100',
