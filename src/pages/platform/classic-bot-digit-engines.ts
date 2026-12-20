@@ -121,7 +121,7 @@ export class DigitAutoSelectionEngine {
 
 export class DigitProcessorEngine {
   process(digit: number, epoch: number, fresh: boolean, detected: boolean,
-    pattern: { recentDigitTwoCount: number; currentRunLength: number; repeatingPattern: boolean },
+    pattern: { recentDigitTwoCount: number; currentRunLength: number; repeatingPattern: boolean; repeatedPairs: Array<{ pattern: string; count: number }> },
     probability: { eligible: boolean; observedRate: number }): ProcessedDigitTick | null {
     if (!isValidLastDigit(digit) || !Number.isSafeInteger(epoch)) return null;
     const picked = new DigitPickerAlgorithmsEngine().pick(digit);
@@ -213,7 +213,7 @@ export class ClassicBotDigitEngines {
     const history = this.fetching.snapshot();
     const frequency = this.frequency.analyze(history, 100);
     const probability = this.probability.evaluate(frequency);
-    const pattern = fresh ? this.patterns.observe(digit) : { recentDigitTwoCount: 0, currentRunLength: 0, repeatingPattern: false };
+    const pattern = fresh ? this.patterns.observe(digit) : { recentDigitTwoCount: 0, currentRunLength: 0, repeatingPattern: false, repeatedPairs: [] };
     const detected = this.detection.detect(digit, epoch, fresh);
     const processed = this.processor.process(digit, epoch, fresh, detected, pattern, probability);
     if (!processed) return null;
