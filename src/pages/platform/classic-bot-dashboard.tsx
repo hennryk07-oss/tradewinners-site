@@ -43,6 +43,7 @@ export default function ClassicBotDashboard() {
   const [stake, setStake] = useState('0.35');
   const [takeProfit, setTakeProfit] = useState('5.00');
   const [maxTrades, setMaxTrades] = useState('15');
+  const [signalCountdown, setSignalCountdown] = useState<number | null>(null);
   const [accountMode, setAccountMode] = useState<'demo' | 'real'>('demo');
   const [account, setAccount] = useState<DerivAccount | null>(null);
   const [connected, setConnected] = useState(false);
@@ -102,6 +103,8 @@ export default function ClassicBotDashboard() {
   const activeContractRef = useRef<string | null>(null);
   const uncertainRef = useRef(false);
   const actionTimerRef = useRef<number | null>(null);
+  const signalCountdownTimerRef = useRef<number | null>(null);
+  const countdownArmedRef = useRef(false);
   const settledRef = useRef(0);
   const sessionNetRef = useRef(0);
   const takeProfitRef = useRef(5);
@@ -165,7 +168,32 @@ export default function ClassicBotDashboard() {
   }, []);
 
   const stopActionTimer = () => { if (actionTimerRef.current !== null) window.clearTimeout(actionTimerRef.current); actionTimerRef.current = null; };
+  const clearSignalCountdown = () => {
+    if (signalCountdownTimerRef.current !== null) window.clearInterval(signalCountdownTimerRef.current);
+    signalCountdownTimerRef.current = null;
+    setSignalCountdown(null);
+    countdownArmedRef.current = false;
+  };
+  const beginSignalCountdown = () => {
+    if (signalCountdownTimerRef.current !== null || countdownArmedRef.current) return;
+    setSignalCountdown(5);
+    setStatus('SIGNAL FOUND · 5-second entry countdown. Waiting for a fresh live entry tick before requesting a quote.');
+    signalCountdownTimerRef.current = window.setInterval(() => {
+      setSignalCountdown(current => {
+        const next = (current ?? 1) - 1;
+        if (next <= 0) {
+          if (signalCountdownTimerRef.current !== null) window.clearInterval(signalCountdownTimerRef.current);
+          signalCountdownTimerRef.current = null;
+          countdownArmedRef.current = true;
+          setStatus('Countdown complete · signal armed. Waiting for the next fresh qualifying live tick.');
+          return 0;
+        }
+        return next;
+      });
+    }, 1000);
+  };
   const pause = (message: string) => {
+    clearSignalCountdown();
     runningRef.current = false;
     setRunning(false);
     if (stageRef.current === 'scanning' || stageRef.current === 'proposal' || stageRef.current === 'recovering') { setStageSafe('idle'); setAiPrediction(null); pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); }
@@ -386,6 +414,8 @@ export default function ClassicBotDashboard() {
             return;
           }
           if (!entryRotationRef.current.accepts(digit) || !processedTick?.triggerReady) return;
+          if (!countdownArmedRef.current) { beginSignalCountdown(); return; }
+          clearSignalCountdown();
           const executionSignal = createDiffers9ExecutionSignal(digit, epoch);
           if (executionSignal === null) return;
           const contractType: ClassicBotContractType = CLASSIC_BOT_CONTRACT_TYPE;
@@ -777,6 +807,7 @@ export default function ClassicBotDashboard() {
       setStatus('Fresh ' + configuredTradeCount + '-trade session reset. Existing Lite Bot strategy and contract execution are unchanged.');
     }
     if (!Number.isFinite(Number(takeProfit)) || Number(takeProfit) <= 0) { setStatus('Enter a take-profit target greater than zero.'); return; }
+    clearSignalCountdown();
     lastEpochRef.current = null;
     pendingSignalRef.current = null;
     sniperTimingRef.current.clear();
@@ -809,6 +840,8 @@ export default function ClassicBotDashboard() {
       pendingSignalRef.current = null;
       sniperTimingRef.current.clear();
       stopActionTimer();
+      if (signalCountdownTimerRef.current !== null) window.clearInterval(signalCountdownTimerRef.current);
+      signalCountdownTimerRef.current = null;
       if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
       socketRef.current?.close();
@@ -830,11 +863,11 @@ export default function ClassicBotDashboard() {
 <label className="classic-bot__market-select">MARKET · SELECT VOLATILITY INDEX<select value={symbol} disabled={running||connecting||!!activeContractRef.current||pendingBuyRef.current!==null} onChange={e=>{setSymbol(e.target.value);setMarketDirectionStatus('');postLossAnalysisRef.current=null;}}>{MARKETS.map(market=><option key={market} value={market}>{market.replace('R_','Volatility ') + ' Index'}</option>)}</select><small>All 13 indices receive background ticks. Trading follows your selected market only.</small></label>
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
 <div className="classic-bot__readout"><div><span>Market:</span><strong>{(lastTrade?.symbol || symbol).replace('R_','Volatility ')+' Index'}</strong></div><div><span>Prediction:</span><strong>{aiPrediction === null ? (running ? 'Searching...' : '—') : 'Digit ' + aiPrediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
-<div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/{maxTrades}</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/Math.max(1,Number(maxTrades)||15)*100)+'%'}}/></div></div>
+<div className="classic-bot__signal"><div className="classic-bot__signal-heading"><span>SESSION RUNS</span><label>NUMBER OF RUNS<input aria-label="Number of runs" type="number" min="1" max="1000" step="1" value={maxTrades} disabled={controlsLocked} onChange={e=>setMaxTrades(e.target.value)}/></label><strong>{progress}/{maxTrades}</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/Math.max(1,Number(maxTrades)||15)*100)+'%'}}/></div><small>Set the total runs before starting. Lite Bot tracks each settled trade against this target.</small></div>
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
-<section className={'classic-bot__ai-analysis '+(running && stage !== 'buy' && stage !== 'contract' ? 'is-scanning' : '')} aria-live="polite">
+<section className={'classic-bot__ai-analysis '+(running && stage !== 'buy' && stage !== 'contract' ? 'is-scanning' : '')+(signalCountdown !== null && signalCountdown > 0 ? ' is-signal-found' : '')} aria-live="polite">
 <div className="classic-bot__scanner" aria-hidden="true"><i className="classic-bot__scanner-ring classic-bot__scanner-ring--clockwise"/><i className="classic-bot__scanner-ring classic-bot__scanner-ring--counter"/><i className="classic-bot__scanner-core">7</i><i className="classic-bot__scanner-spark">✦</i></div>
-<div className="classic-bot__scanner-copy"><strong>{stage === 'buy' || stage === 'contract' ? 'PURCHASING' : postLossAnalysisRef.current ? 'POST-LOSS ANALYSIS' : running ? 'AI ANALYZING' : connected ? 'AI READY' : 'CONNECT DERIV'}</strong><span>{stage === 'buy' || stage === 'contract' ? 'Digit Over 2 · 3 ticks' : postLossAnalysisRef.current ? marketDirectionStatus || 'Collecting 3 fresh ticks to assess market direction' : running ? marketDirectionStatus || 'Selected market scan · entry digit 1 · Over 2 only' : 'Awaiting start'}</span></div>
+<div className="classic-bot__scanner-copy"><strong>{stage === 'buy' || stage === 'contract' ? 'PURCHASING' : signalCountdown !== null && signalCountdown > 0 ? 'SIGNAL FOUND' : postLossAnalysisRef.current ? 'POST-LOSS ANALYSIS' : running ? (countdownArmedRef.current ? 'SIGNAL ARMED' : 'AI ANALYZING') : connected ? 'AI READY' : 'CONNECT DERIV'}</strong><span>{stage === 'buy' || stage === 'contract' ? 'Digit Over 2 · 3 ticks' : signalCountdown !== null && signalCountdown > 0 ? 'ENTRY IN ' + signalCountdown + 's · LIVE TICK RECHECK REQUIRED' : postLossAnalysisRef.current ? marketDirectionStatus || 'Collecting 3 fresh ticks to assess market direction' : running ? (countdownArmedRef.current ? 'Countdown complete · waiting for fresh entry digit 1' : marketDirectionStatus || 'Selected market scan · entry digit 1 · Over 2 only') : 'Awaiting start'}</span></div>
 </section>
 {error&&<p className="classic-bot__error">{error}</p>}<footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
 </>}
