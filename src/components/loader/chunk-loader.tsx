@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import './chunk-loader.scss';
 
-type Props = { message: string; progress?: number; networkStatus?: 'checking' | 'online' | 'offline' | 'restoring' };
+type Props = { message: string; progress?: number; networkStatus?: 'checking' | 'online' | 'offline' | 'restoring' | 'socket-disconnected' };
 
 export default function ChunkLoader({ message, progress = 1, networkStatus = 'online' }: Props) {
     const [ready, setReady] = useState(typeof document !== 'undefined' && document.readyState !== 'loading');
@@ -17,6 +17,7 @@ export default function ChunkLoader({ message, progress = 1, networkStatus = 'on
         ? 'SOCKET DISCONNECTED · Waiting for your internet connection'
         : networkStatus === 'checking' ? 'CHECKING NETWORK CONNECTION…'
         : networkStatus === 'restoring' ? 'BACK ONLINE · Reconnecting live services…'
+        : networkStatus === 'socket-disconnected' ? 'DERIV SOCKET DISCONNECTED · Waiting for live market data…'
         : message || (ready ? 'Preparing your trading workspace…' : 'Loading platform resources…');
     return (
         <div className={`seven7-platform-loader${blocked ? ' seven7-platform-loader--offline' : ''}`} role='status' aria-live='polite'
