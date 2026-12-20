@@ -42,7 +42,8 @@ export type ApprovedOpportunity = {
   contractType: 'DIGITOVER';
   barrier: 2 | 3;
 };
-export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
+export type ApprovedRecoveryOpportunity = { symbol: string; digit: number; quote: number; epoch: number; score: number; contractType: 'DIGITUNDER'; barrier: 7 };
+export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity; recoveryOpportunity?: ApprovedRecoveryOpportunity };
 
 type Send = (payload: Record<string, unknown>) => boolean;
 type MarketState = {
@@ -65,6 +66,7 @@ type MarketState = {
   digitIntelligence: BackgroundDigitProcessorSnapshot | null;
   backgroundLayers: SmartTraderLayer[] | null;
   emittedTickKey: string;
+  emittedRecoveryTickKey: string;
   lastLiveTickKey: string | null;
   lastLiveTickAt: number | null;
   subscriptionId?: string;
@@ -141,7 +143,7 @@ export class VolatilityMarketScanner {
       definition, connection: 'OFFLINE', samples: [], historicalCount: 0, historyStatus: 'NOT_REQUESTED', historyError: null, historyRequestedAt: null, latestQuote: null, lastDigit: null,
       latestEpoch: 0, score: 0, regime: 'INSUFFICIENT', evidence: null, underEvidence: null,
       contractSupported: false, contractCheckComplete: false, digitIntelligence: null, backgroundLayers: null,
-      emittedTickKey: '', lastLiveTickKey: null, lastLiveTickAt: null,
+      emittedTickKey: '', emittedRecoveryTickKey: '', lastLiveTickKey: null, lastLiveTickAt: null,
       tickSubscribeRequested: false, pipSize: null,
     }));
   }
@@ -375,7 +377,7 @@ export class VolatilityMarketScanner {
               evaluateDurationOutOfSample(current.samples, 1, this.barrier, 'DIGITOVER', candidateDigit),
             ]),
           ) as Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence>;
-          const underEvidence = evaluateDurationOutOfSample(current.samples, 1, 4, 'DIGITUNDER');
+          const underEvidence = evaluateDurationOutOfSample(current.samples, 1, 7, 'DIGITUNDER');
           current.regime = regime.regime;
           current.evidence = evidence;
           current.underEvidence = underEvidence;
@@ -433,6 +435,7 @@ export class VolatilityMarketScanner {
     const best = candidates[0];
     const selectedCandidate = best ? selectSmartTraderCandidate(best.evidence) : null;
     let opportunity: ApprovedOpportunity | undefined;
+    let recoveryOpportunity: ApprovedRecoveryOpportunity | undefined;
     if (best) this.selectedSymbol = best.definition.symbol;
     if (best && selectedCandidate && best.lastLiveTickKey && best.emittedTickKey !== best.lastLiveTickKey) {
       best.emittedTickKey = best.lastLiveTickKey;
@@ -448,7 +451,37 @@ export class VolatilityMarketScanner {
     } else if (!best) {
       this.selectedSymbol = null;
     }
-    return { markets: this.snapshot(), opportunity };
+    // Recovery is a single fresh-tick Under 7 attempt after a broker-confirmed
+    // Over 2 loss. It uses the same verified 13-index feed and requires the
+    // one-tick Under contract to be available on that market.
+    if (this.barrier === 2) {
+      const recoveryMarket = [...this.markets.values()]
+        .filter(item => {
+          const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
+          return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
+            item.contractSupported && item.underEvidence?.validated === true &&
+            item.lastDigit !== null && item.lastDigit >= 0 && item.lastDigit <= 6 &&
+            item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
+            item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
+            now - item.lastLiveTickAt <= 2000 &&
+            item.emittedRecoveryTickKey !== item.lastLiveTickKey &&
+            !this.isCoolingDown(item.definition.symbol);
+        })
+        .sort((a, b) => b.latestEpoch - a.latestEpoch || b.score - a.score)[0];
+      if (recoveryMarket?.lastLiveTickKey && recoveryMarket.latestQuote !== null && recoveryMarket.lastDigit !== null) {
+        recoveryMarket.emittedRecoveryTickKey = recoveryMarket.lastLiveTickKey;
+        recoveryOpportunity = {
+          symbol: recoveryMarket.definition.symbol,
+          digit: recoveryMarket.lastDigit,
+          quote: Number(recoveryMarket.latestQuote),
+          epoch: recoveryMarket.latestEpoch,
+          score: recoveryMarket.underEvidence?.lowerBound ? recoveryMarket.underEvidence.lowerBound * 100 : 0,
+          contractType: 'DIGITUNDER',
+          barrier: 7,
+        };
+      }
+    }
+    return { markets: this.snapshot(), opportunity, recoveryOpportunity };
   }
 
   handleMessage(data: any, send: Send): ScannerUpdate | null {
@@ -607,7 +640,7 @@ export class VolatilityMarketScanner {
         return minTicks !== null && maxTicks !== null &&
           minTicks <= this.requiredDuration && this.requiredDuration <= maxTicks;
       });
-      const supported = supports('DIGITOVER');
+      const supported = supports('DIGITOVER') && supports('DIGITUNDER');
       market.contractSupported = supported;
       market.contractCheckComplete = true;
       // Feed is already running independently of this contract-eligibility result.
