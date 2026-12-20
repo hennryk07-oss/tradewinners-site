@@ -33,6 +33,25 @@ def test_smart_trader_rejects_contracts_outside_one_tick_over_three(
         )
 
 
+def test_lite_bot_accepts_only_one_tick_over_two():
+    validate_execution_strategy("lite-bot", "DIGITOVER", 2, 1, "t")
+
+
+@pytest.mark.parametrize(
+    "contract_type,barrier,duration,duration_unit",
+    [
+        ("DIGITOVER", 3, 1, "t"),
+        ("DIGITUNDER", 2, 1, "t"),
+        ("DIGITOVER", 2, 2, "t"),
+    ],
+)
+def test_lite_bot_rejects_contracts_outside_one_tick_over_two(
+    contract_type, barrier, duration, duration_unit
+):
+    with pytest.raises(ValueError, match="Lite Bot allows only"):
+        validate_execution_strategy("lite-bot", contract_type, barrier, duration, duration_unit)
+
+
 def test_speed_bot_retains_its_existing_under_eight_contract():
     validate_execution_strategy("speed-bot", "DIGITUNDER", 8, 1, "t")
 
