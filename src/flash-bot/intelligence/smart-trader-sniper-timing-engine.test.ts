@@ -12,7 +12,8 @@ describe('Smart Trader Sniper Timing Engine', () => {
   test('arms a 3–9 candidate with independent Over 3 or Over 2 barrier and rejects 0–2', () => {
     const engine = new SmartTraderSniperTimingEngine();
     expect(engine.arm(signal)).toBe(true);
-     expect(new SmartTraderSniperTimingEngine().arm({ ...signal, digit: 3, barrier: 2 })).toBe(true);\n    expect(new SmartTraderSniperTimingEngine().arm({ ...signal, digit: 7, barrier: 2 })).toBe(false);
+     expect(new SmartTraderSniperTimingEngine().arm({ ...signal, digit: 3, barrier: 2 })).toBe(true);
+    expect(new SmartTraderSniperTimingEngine().arm({ ...signal, digit: 7, barrier: 2 })).toBe(false);
     expect(engine.arm({ ...signal, digit: 2 })).toBe(false);
     expect(engine.snapshot()).toBeNull();
   });
