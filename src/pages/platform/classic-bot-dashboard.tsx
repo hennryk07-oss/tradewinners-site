@@ -57,20 +57,20 @@ export default function ClassicBotDashboard() {
   const [aiPrediction, setAiPrediction] = useState<number | null>(null);
   const [stage, setStage] = useState<Stage>('idle');
   const [running, setRunning] = useState(false);
-  const [, setStatus] = useState('Connect Deriv to prepare your Classic Bot session.');
+  const [, setStatus] = useState('Connect Deriv to prepare your Lite Bot session.');
   const [error, setError] = useState('');
   const [trades, setTrades] = useState<Trade[]>([]);
   const [sessionNet, setSessionNet] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activityView, setActivityView] = useState(false);
-  const [recoveryEnabled, setRecoveryEnabled] = useState(true);
+  const recoveryEnabled = false;
   const [martingaleEnabled, setMartingaleEnabled] = useState(false);
   const [targetProfitDialogOpen, setTargetProfitDialogOpen] = useState(false);
   const martingaleEnabledRef = useRef(false);
   const martingaleStepRef = useRef(0);
   martingaleEnabledRef.current = martingaleEnabled;
-  const recoveryEnabledRef = useRef(true);
-  recoveryEnabledRef.current = recoveryEnabled;
+  const recoveryEnabledRef = useRef(false);
+  recoveryEnabledRef.current = false;
   const audioContextRef = useRef<AudioContext | null>(null);
   const winAudioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -87,7 +87,7 @@ export default function ClassicBotDashboard() {
   const recoveryMarketRotationRef = useRef(new ClassicBotRecoveryMarketRotation(MARKETS));
   const decisionExecutionEngineRef = useRef(new ClassicBotDecisionExecutionEngine());
   const marketSelectionEngineRef = useRef(new ClassicBotMarketSelectionEngine());
-  // Shared intelligence is observational only; Classic Bot's own strategy engine remains authoritative.
+  // Shared intelligence is observational only; Lite Bot's own strategy engine remains authoritative.
   const sharedIntelligenceRef = useRef(new TradeIntegrityGuard());
   const availableMarketsRef = useRef(new Set<string>());
   const pendingMarketRef = useRef<string | null>(null);
@@ -188,7 +188,7 @@ export default function ClassicBotDashboard() {
     try {
       let auth = getAuthInfo();
       if (!auth?.access_token) {
-        sessionStorage.setItem('seven7_strategy_return_to', '/classic-bot');
+        sessionStorage.setItem('seven7_strategy_return_to', '/lite-bot');
         await initiateLogin({ clientId: APP_ID, redirectUri: window.location.origin, scopes: 'trade' });
         return;
       }
@@ -197,7 +197,7 @@ export default function ClassicBotDashboard() {
         auth = await refreshAccessToken(auth.refresh_token, APP_ID);
       }
       // A previous bot/page may have left an in-flight account-list promise tied to an older OAuth token.
-      // Force this Classic Bot connection attempt to use the currently authorized Deriv session.
+      // Force this Lite Bot connection attempt to use the currently authorized Deriv session.
       DerivWSAccountsService.clearCache();
       const accounts = await DerivWSAccountsService.fetchAccountsList(auth.access_token);
       const preferredId = localStorage.getItem('active_loginid');
@@ -235,7 +235,7 @@ export default function ClassicBotDashboard() {
         if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
         setStatus(uncertainRef.current
-          ? 'An earlier Classic Bot purchase is unresolved. Check Deriv history before unlocking.'
+          ? 'An earlier Lite Bot purchase is unresolved. Check Deriv history before unlocking.'
           : activeContractRef.current
             ? 'Deriv reconnected. Restoring the open contract monitor; new trades remain paused until this contract settles.'
             : 'Deriv connected. Checking balance and contract availability.');
@@ -270,7 +270,7 @@ export default function ClassicBotDashboard() {
             sniperTimingRef.current.clear();
             setAiPrediction(null);
             setStageSafe('scanning');
-            setStatus('Deriv rejected the quote. Classic Bot remains armed and will check the next fresh live tick.');
+            setStatus('Deriv rejected the quote. Lite Bot remains armed and will check the next fresh live tick.');
           } else if (meta?.type === 'buy' || stageRef.current === 'buy') {
             uncertainRef.current = true;
             pause('Purchase acknowledgement was ambiguous. Trading locked; check Deriv contract history before restarting.');
@@ -295,7 +295,7 @@ export default function ClassicBotDashboard() {
             setStatus('Deriv reports ' + openContracts.length + ' open contract(s). Wait for them to settle, then reconcile again.');
             return;
           }
-          const confirmed = window.confirm('Deriv reports no open contracts. Check Deriv transaction history and confirm there is no unconfirmed Classic Bot purchase before unlocking.');
+          const confirmed = window.confirm('Deriv reports no open contracts. Check Deriv transaction history and confirm there is no unconfirmed Lite Bot purchase before unlocking.');
           if (!confirmed) { setStatus('Safety lock retained. Check Deriv transaction history before trying again.'); return; }
           const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
           localStorage.removeItem(lockKey + ':pending');
@@ -369,7 +369,7 @@ export default function ClassicBotDashboard() {
           const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch);
           if (processedTick) {
             // Feed the central background intelligence without adding a gate to
-            // Classic Bot's existing Differs 9 signal or proposal-to-BUY path.
+            // Lite Bot's existing Differs 9 signal or proposal-to-BUY path.
             sharedIntelligenceRef.current.observeTick({ symbol: market, quote: price, epoch, digit: processedTick.digit });
           }
           const digit = processedTick?.digit ?? null;
@@ -408,7 +408,7 @@ export default function ClassicBotDashboard() {
           if (!barrierEngineRef.current.validate(contractType, barrier)) {
             pendingSignalRef.current = null; pendingMarketRef.current = null; pendingTargetRef.current = null;
             sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning');
-            setStatus('Contract guard rejected the selected Classic Bot contract. No proposal or purchase was sent.');
+            setStatus('Contract guard rejected the selected Lite Bot contract. No proposal or purchase was sent.');
             return;
           }
           setStatus(recoveryModeRef.current
@@ -638,7 +638,7 @@ export default function ClassicBotDashboard() {
             setRunning(false);
             const lockKey = 'seven7-classic-bot:' + (accountRef.current?.account_id || 'unknown');
             localStorage.setItem(lockKey + ':pending', '1');
-            setError('Deriv contract details do not match the Classic Bot prediction. Trading is locked; verify this contract in Deriv history.');
+            setError('Deriv contract details do not match the Lite Bot prediction. Trading is locked; verify this contract in Deriv history.');
             setStatus('Contract mismatch detected. The open contract will still be monitored, but no further trades will be sent.');
           }
           const contractIsSold = contract.is_sold === true || Number(contract.is_sold) === 1;
@@ -852,7 +852,7 @@ export default function ClassicBotDashboard() {
   const resultLabel = lastTrade ? (lastTrade.status === 'OPEN' ? 'Purchasing...' : lastTrade.status) : (stage === 'buy' ? 'Purchasing...' : '—');
 
   return <main className="classic-bot"><section className="classic-bot__screen">
-<header className="classic-bot__screen-head"><h1>CLASSIC BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
+<header className="classic-bot__screen-head"><h1>LITE BOT</h1><button className="classic-bot__gear" onClick={()=>setSettingsOpen(true)}>⚙ SETTINGS</button></header>
 {!activityView ? <section className="classic-bot__welcome"><button className="classic-bot__start" onClick={()=>{if(!connected){setSettingsOpen(true);setError('Connect Deriv in Settings before starting.');return;}start();}} disabled={connecting||running}>START</button><small>{connected?'● DERIV CONNECTED':'○ DERIV NOT CONNECTED'}</small>{error&&<p className="classic-bot__error">{error}</p>}</section> : <>
 <div className="classic-bot__readout"><div><span>Market:</span><strong>{(lastTrade?.symbol || symbol).replace('R_','Volatility ')+' Index'}</strong></div><div><span>Prediction:</span><strong>{aiPrediction === null ? (running ? 'Searching...' : '—') : 'Digit ' + aiPrediction}</strong></div><div><span>Result:</span><strong className={lastTrade?.status==='WON'?'is-win':lastTrade?.status==='LOST'?'is-loss':''}>{lastTrade?.status==='WON'?'WIN 🏆':resultLabel}</strong></div><div><span>Profit:</span><strong className={lastTrade?.profit==null?'':lastTrade.profit>=0?'is-win':'is-loss'}>{lastTrade?.profit==null?'0.00':money(lastTrade.profit,currency)}</strong></div><div className="classic-bot__total"><span>Total Profit:</span><strong className={sessionNet>=0?'is-win':'is-loss'}>{money(sessionNet,currency)}</strong></div></div>
 <div className="classic-bot__signal"><div><span>Signal progress</span><strong>{progress}/10</strong></div><div className="classic-bot__signal-track"><i style={{width:(progress/10*100)+'%'}}/></div></div>
@@ -863,7 +863,7 @@ export default function ClassicBotDashboard() {
 </section>
 {error&&<p className="classic-bot__error">{error}</p>}<footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
 </>}
-{settingsOpen&&<div className="classic-bot__settings-backdrop"><section className="classic-bot__settings-dialog"><header><h2>SETTINGS</h2><button onClick={()=>setSettingsOpen(false)}>×</button></header><label>STAKE AMOUNT ({currency})<input type="number" min="0.01" step="0.01" value={stake} disabled={controlsLocked} onChange={e=>setStake(e.target.value)}/><small>Enter a positive stake; Deriv may enforce a higher minimum for the selected contract.</small></label><label>TAKE PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={takeProfit} disabled={controlsLocked} onChange={e=>setTakeProfit(e.target.value)}/><small>Stop the bot when session profit reaches {Number(takeProfit)>0?money(Number(takeProfit),currency):'a valid target'}.</small></label><label>MARTINGALE · 1.5×<select value={martingaleEnabled ? 'on' : 'off'} disabled={controlsLocked} onChange={e=>{const enabled=e.target.value==='on';martingaleEnabledRef.current=enabled;setMartingaleEnabled(enabled);if(!enabled)martingaleStepRef.current=0;}}><option value="off">OFF · fixed stake</option><option value="on">ON · next stake ×1.5 after a loss</option></select><small>{martingaleEnabled?'ON · each confirmed loss increases the next stake by 1.5×; a win resets to base stake.':'OFF · fixed base stake on every trade.'}</small></label><label>LOSS RECOVERY<select value={recoveryEnabled ? 'on' : 'off'} disabled={controlsLocked} onChange={e=>setRecoveryEnabled(e.target.value === 'on')}><option value="on">ON · choose Over 2 or Under 8 after a loss</option><option value="off">OFF · return to rotating entry after a loss</option></select></label><label>ACCOUNT<select value={accountMode} disabled={running||connecting||connected} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>{!connected?<button className="classic-bot__connect" onClick={()=>{reconnectAttemptsRef.current=0;if(reconnectTimerRef.current!==null)window.clearTimeout(reconnectTimerRef.current);reconnectTimerRef.current=null;void connect();}} disabled={connecting}>{connecting?'CONNECTING…':'CONNECT DERIV'}</button>:<p>● CONNECTED · {account?.account_id}</p>}<button className="classic-bot__save" onClick={()=>{setSettingsOpen(false);setError('');}}>SAVE SETTINGS</button></section></div>}
-<TargetProfitCelebration open={targetProfitDialogOpen} botName="CLASSIC BOT" onClose={()=>setTargetProfitDialogOpen(false)} mode="target" description={'Congratulations! Your session target profit of '+money(Number(takeProfit),currency)+' has been reached. Trading is stopped. Collect your profit and press OK to close.'} buttonLabel="OK" speak />
+{settingsOpen&&<div className="classic-bot__settings-backdrop"><section className="classic-bot__settings-dialog"><header><h2>SETTINGS</h2><button onClick={()=>setSettingsOpen(false)}>×</button></header><label>STAKE AMOUNT ({currency})<input type="number" min="0.01" step="0.01" value={stake} disabled={controlsLocked} onChange={e=>setStake(e.target.value)}/><small>Enter a positive stake; Deriv may enforce a higher minimum for the selected contract.</small></label><label>TAKE PROFIT ({currency})<input type="number" min="0.01" step="0.01" value={takeProfit} disabled={controlsLocked} onChange={e=>setTakeProfit(e.target.value)}/><small>Stop the bot when session profit reaches {Number(takeProfit)>0?money(Number(takeProfit),currency):'a valid target'}.</small></label><label>MARTINGALE · 1.5×<select value={martingaleEnabled ? 'on' : 'off'} disabled={controlsLocked} onChange={e=>{const enabled=e.target.value==='on';martingaleEnabledRef.current=enabled;setMartingaleEnabled(enabled);if(!enabled)martingaleStepRef.current=0;}}><option value="off">OFF · fixed stake</option><option value="on">ON · next stake ×1.5 after a loss</option></select><small>{martingaleEnabled?'ON · each confirmed loss increases the next stake by 1.5×; a win resets to base stake.':'OFF · fixed base stake on every trade.'}</small></label><p className="classic-bot__fixed-contract">FIXED CONTRACT · DIGIT OVER 2 · BARRIER 2</p><label>ACCOUNT<select value={accountMode} disabled={running||connecting||connected} onChange={e=>setAccountMode(e.target.value as 'demo'|'real')}><option value="demo">Demo account</option><option value="real">Real account</option></select></label>{!connected?<button className="classic-bot__connect" onClick={()=>{reconnectAttemptsRef.current=0;if(reconnectTimerRef.current!==null)window.clearTimeout(reconnectTimerRef.current);reconnectTimerRef.current=null;void connect();}} disabled={connecting}>{connecting?'CONNECTING…':'CONNECT DERIV'}</button>:<p>● CONNECTED · {account?.account_id}</p>}<button className="classic-bot__save" onClick={()=>{setSettingsOpen(false);setError('');}}>SAVE SETTINGS</button></section></div>}
+<TargetProfitCelebration open={targetProfitDialogOpen} botName="LITE BOT" onClose={()=>setTargetProfitDialogOpen(false)} mode="target" description={'Congratulations! Your session target profit of '+money(Number(takeProfit),currency)+' has been reached. Trading is stopped. Collect your profit and press OK to close.'} buttonLabel="OK" speak />
 </section></main>;
 }
