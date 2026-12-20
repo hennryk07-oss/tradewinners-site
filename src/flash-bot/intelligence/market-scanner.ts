@@ -443,7 +443,7 @@ export class VolatilityMarketScanner {
         epoch: best.latestEpoch,
         score: selectedCandidate.evidence.lowerBound * 100,
         contractType: 'DIGITOVER',
-        barrier: 3,
+        barrier: this.barrier,
       };
     } else if (!best) {
       this.selectedSymbol = null;
