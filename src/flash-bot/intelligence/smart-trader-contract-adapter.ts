@@ -30,14 +30,14 @@ export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentit
     const primaryOver = input.contractType === 'DIGITOVER' &&
         ['2', '3'].includes(String(input.barrier)) && input.digit >= 3 && input.digit <= 9;
     const recoveryUnder = input.contractType === 'DIGITUNDER' &&
-        String(input.barrier) === '7' && input.digit >= 0 && input.digit <= 6;
+        String(input.barrier) === '7' && input.digit === 8;
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(input.accountId) ||
         !/^[A-Z0-9_]{2,30}$/.test(input.symbol) ||
         !Number.isSafeInteger(input.epoch) || input.epoch <= 0 ||
         !Number.isInteger(input.digit) || !Number.isFinite(input.quote) || input.quote <= 0 ||
         !(primaryOver || recoveryUnder) || input.duration !== 1 || input.durationUnit !== 't' ||
         (input.accountType !== 'demo' && input.accountType !== 'real')) {
-        throw new Error('Execution identity is outside the 3–9 Over 2/3 candidate range or the 0–6 Under 7 recovery range for one-tick contracts.');
+        throw new Error('Execution identity must use live trigger digit 3 for Over 2/3 or digit 8 for Under 7, with a one-tick contract.');
     }
     const barrier = String(input.barrier);
     const quoteKey = input.quote.toString().replace(/[^A-Za-z0-9_-]/g, '_');
@@ -70,6 +70,7 @@ export type SmartTraderOptions = {
     selectedTick?: number;
     takeProfit?: number;
     stopLoss?: number;
+    entryDigit?: number;
 };
 
 export const DERIV_PROPOSAL_CONTRACT_TYPES = [
