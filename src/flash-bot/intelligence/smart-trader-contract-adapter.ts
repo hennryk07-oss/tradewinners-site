@@ -37,7 +37,7 @@ export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentit
         !Number.isInteger(input.digit) || !Number.isFinite(input.quote) || input.quote <= 0 ||
         !(primaryOver || recoveryUnder) || input.duration !== 1 || input.durationUnit !== 't' ||
         (input.accountType !== 'demo' && input.accountType !== 'real')) {
-        throw new Error('Lite Bot / Smart Trader execution identity is outside its permitted one-tick contract and live trigger range.');
+        throw new Error('Execution identity is outside the 3–9 Over 2/3 candidate range or the 0–6 Under 7 recovery range for one-tick contracts.');
     }
     const barrier = String(input.barrier);
     const quoteKey = input.quote.toString().replace(/[^A-Za-z0-9_-]/g, '_');
