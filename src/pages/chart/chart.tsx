@@ -82,7 +82,7 @@ const Chart = observer(({ show_digits_stats }: { show_digits_stats: boolean }) =
     };
 
     if (!symbol || chartData.activeSymbols.length === 0) {
-        return <ChunkLoader message='' />;
+        return <ChunkLoader message='Synchronizing live chart market data…' stage='market' networkStatus={is_connection_opened ? 'online' : 'socket-disconnected'} />;
     }
 
     return (
