@@ -1,5 +1,5 @@
 /**
- * Smart Trader's narrow Deriv contract adapter.
+ * Smart Trader and Lite Bot's narrow Deriv contract adapter.
  *
  * Strategy discovery, digit selection, repetition analysis, statistical
  * validation and timing live in the independently layered Smart Trader
@@ -27,16 +27,17 @@ export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentit
     signalId: string;
     idempotencyKey: string;
 } {
+    const primaryOver = input.contractType === 'DIGITOVER' &&
+        ['2', '3'].includes(String(input.barrier)) && input.digit >= 3 && input.digit <= 9;
+    const recoveryUnder = input.contractType === 'DIGITUNDER' &&
+        String(input.barrier) === '7' && input.digit >= 0 && input.digit <= 6;
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(input.accountId) ||
         !/^[A-Z0-9_]{2,30}$/.test(input.symbol) ||
         !Number.isSafeInteger(input.epoch) || input.epoch <= 0 ||
-        !Number.isInteger(input.digit) || input.digit < 3 || input.digit > 9 ||
-        !Number.isFinite(input.quote) || input.quote <= 0 ||
-        input.contractType !== 'DIGITOVER' ||
-        !['2', '3'].includes(String(input.barrier)) ||
-        input.duration !== 1 || input.durationUnit !== 't' ||
+        !Number.isInteger(input.digit) || !Number.isFinite(input.quote) || input.quote <= 0 ||
+        !(primaryOver || recoveryUnder) || input.duration !== 1 || input.durationUnit !== 't' ||
         (input.accountType !== 'demo' && input.accountType !== 'real')) {
-        throw new Error('Smart Trader execution identity is outside the configured 3–9 candidate / one-tick Digit Over strategy.');
+        throw new Error('Lite Bot / Smart Trader execution identity is outside its permitted one-tick contract and live trigger range.');
     }
     const barrier = String(input.barrier);
     const quoteKey = input.quote.toString().replace(/[^A-Za-z0-9_-]/g, '_');
