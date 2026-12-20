@@ -37,6 +37,19 @@ def test_lite_bot_accepts_only_one_tick_over_two():
     validate_execution_strategy("lite-bot", "DIGITOVER", 2, 1, "t")
 
 
+def test_lite_bot_accepts_under_seven_only_as_marked_recovery():
+    validate_execution_strategy("lite-bot", "DIGITUNDER", 7, 1, "t", recovery_mode=True)
+
+
+@pytest.mark.parametrize(
+    "contract_type,barrier,recovery_mode",
+    [("DIGITOVER", 2, True), ("DIGITUNDER", 7, False), ("DIGITUNDER", 8, True)],
+)
+def test_lite_bot_rejects_wrong_recovery_state(contract_type, barrier, recovery_mode):
+    with pytest.raises(ValueError, match="Lite Bot allows"):
+        validate_execution_strategy("lite-bot", contract_type, barrier, 1, "t", recovery_mode=recovery_mode)
+
+
 @pytest.mark.parametrize(
     "contract_type,barrier,duration,duration_unit",
     [
