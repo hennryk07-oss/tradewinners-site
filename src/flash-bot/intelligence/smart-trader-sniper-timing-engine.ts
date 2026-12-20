@@ -27,7 +27,7 @@ export class SmartTraderSniperTimingEngine {
         !Number.isInteger(signal.digit) || signal.digit < 0 || signal.digit > 9 ||
         !Number.isFinite(signal.quote) || signal.quote <= 0 ||
         (signal.contractType === 'DIGITOVER' && ((signal.barrier !== 2 && signal.barrier !== 3) || signal.digit < 3 || signal.digit > 9)) ||
-        (signal.contractType === 'DIGITUNDER' && (signal.barrier !== 7 || signal.digit < 0 || signal.digit > 6)) ||
+        (signal.contractType === 'DIGITUNDER' && (signal.barrier !== 7 || signal.digit !== 8)) ||
         (!signal.contractType && (signal.digit < 3 || signal.digit > 9)) ||
         !Number.isSafeInteger(signal.epoch) || signal.epoch <= 0 ||
         !Number.isFinite(signal.createdAt) || signal.createdAt <= 0) {
