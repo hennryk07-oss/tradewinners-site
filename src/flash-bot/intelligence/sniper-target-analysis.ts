@@ -14,11 +14,11 @@ export function analyzeSniperTarget(
   tick: SniperTargetTick | undefined,
   nowEpoch = Date.now() / 1000,
   contractType: 'DIGITOVER' = 'DIGITOVER',
-  barrier: 3 = 3,
+  barrier: 2 | 3 = 3,
 ): SniperTargetDecision {
   if (!market || !tick) return { approved: false, reason: 'Missing live market or tick.' };
-  if (contractType !== 'DIGITOVER' || barrier !== 3) {
-    return { approved: false, reason: 'Smart Trader is locked to DIGITOVER barrier 3.' };
+  if (contractType !== 'DIGITOVER' || (barrier !== 2 && barrier !== 3)) {
+    return { approved: false, reason: 'The strategy is locked to its configured DIGITOVER barrier.' };
   }
   if (market.connection !== 'SUBSCRIBED' || !market.contractCheckComplete || !market.contractSupported) {
     return { approved: false, reason: 'Deriv market subscription or one-tick contract verification is incomplete.' };
@@ -36,5 +36,5 @@ export function analyzeSniperTarget(
   if (ageSeconds < -2 || ageSeconds > 2) {
     return { approved: false, reason: 'Latest Deriv tick is stale.' };
   }
-  return { approved: true, reason: 'Fresh 3–9 entry candidate confirmed; the Over 3 contract barrier and account-risk checks remain independently mandatory.' };
+  return { approved: true, reason: 'Fresh 3–9 entry candidate confirmed; the configured Digit Over barrier and account-risk checks remain independently mandatory.' };
 }
