@@ -19,7 +19,10 @@ export function analyzeSniperTarget(
   if (!market || !tick) return { approved: false, reason: 'Missing live market or tick.' };
   const validContract = contractType === 'DIGITOVER' ? (barrier === 2 || barrier === 3) : contractType === 'DIGITUNDER' && barrier === 7;
   if (!validContract) return { approved: false, reason: 'The strategy is locked to Over 2/3 or its one-step Under 7 recovery.' };
-  if (market.connection !== 'SUBSCRIBED' || !market.contractCheckComplete || !market.contractSupported) {
+  const contractSupported = contractType === 'DIGITUNDER'
+    ? market.underRecoverySupported === true
+    : market.contractSupported;
+  if (market.connection !== 'SUBSCRIBED' || !market.contractCheckComplete || !contractSupported) {
     return { approved: false, reason: 'Deriv market subscription or one-tick contract verification is incomplete.' };
   }
   const digitInRange = contractType === 'DIGITUNDER' ? tick.digit >= 0 && tick.digit <= 6 : tick.digit >= 3 && tick.digit <= 9;
