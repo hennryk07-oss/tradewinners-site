@@ -61,6 +61,9 @@ const BotDashboardFrame = ({ children }: { children: React.ReactNode }) => (
     <div className='s7-unified-bot-dashboard'>{children}</div>
 );
 
+// Keep the XML Bot entry on the Deriv Blockly workspace, never the Smart Trader route.
+const XmlBotWorkspace = () => <AppRoot />;
+
 const SmartTraderRoute = () => {
     const [searchParams] = useSearchParams();
     return searchParams.get('bot') === 'hybrid' ? <StrategyTerminal /> : <SmartTrader />;
@@ -104,7 +107,7 @@ const router = createBrowserRouter(
             <Route path='tools/*' element={<Navigate to='/bots' replace />} />
             <Route path='bots' element={<BotHub />} />
             <Route path='deriv' element={<AppRoot />} />
-            <Route path='xml-bot' element={<AppRoot />} />
+            <Route path='xml-bot' element={<XmlBotWorkspace />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/sniper-direct' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
             <Route path='deriv-pattern-trader' element={<StrategyTerminal />} />
