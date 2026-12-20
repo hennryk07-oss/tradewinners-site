@@ -460,3 +460,55 @@ describe('Smart Trader one-tick Over 3 candidate policy', () => {
     scanner.stop(send);
   });
 });
+
+
+describe('Lite Bot exact live trigger digits', () => {
+  const evidence = {
+    duration: 1 as const, trainObservations: 60, validationObservations: 20,
+    testObservations: 20, testWins: 16, trainWinRate: 0.8,
+    validationWinRate: 0.8, testWinRate: 0.8, lowerBound: 0.6, validated: true,
+  };
+
+  function readyScanner(digit: number) {
+    const scanner = new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 2, 1);
+    const market = (scanner as any).markets.get('R_10');
+    const quote = 100 + digit / 100;
+    const epoch = Math.floor(Date.now() / 1000);
+    market.connection = 'SUBSCRIBED';
+    market.contractCheckComplete = true;
+    market.contractSupported = true;
+    market.underRecoverySupported = true;
+    market.evidence = { 3: evidence };
+    market.underEvidence = evidence;
+    market.latestQuote = quote;
+    market.lastDigit = digit;
+    market.latestEpoch = epoch;
+    market.lastLiveTickKey = epoch + ':' + quote;
+    market.lastLiveTickAt = Date.now();
+    return { scanner, market };
+  }
+
+  test('uses only live trigger digit 3 for one-tick Over 2', () => {
+    const { scanner } = readyScanner(3);
+    const update = (scanner as any).buildUpdate();
+    expect(update.opportunity).toMatchObject({ digit: 3, contractType: 'DIGITOVER', barrier: 2 });
+    expect(update.underOpportunity).toBeUndefined();
+  });
+
+  test('uses only live trigger digit 8 for direct Under 7 and recovery Under 7', () => {
+    const { scanner } = readyScanner(8);
+    const update = (scanner as any).buildUpdate();
+    expect(update.opportunity).toBeUndefined();
+    expect(update.underOpportunity).toMatchObject({ digit: 8, contractType: 'DIGITUNDER', barrier: 7 });
+    expect(update.recoveryOpportunity).toEqual(update.underOpportunity);
+  });
+
+  test('does not emit an Over 2 or Under 7 entry for other live digits', () => {
+    for (const digit of [2, 4, 6, 7, 9]) {
+      const { scanner } = readyScanner(digit);
+      const update = (scanner as any).buildUpdate();
+      expect(update.opportunity).toBeUndefined();
+      expect(update.underOpportunity).toBeUndefined();
+    }
+  });
+});

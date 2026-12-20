@@ -389,16 +389,16 @@ const SmartTrader = () => {
             }
             if (!running.current || pendingProposal.current || pendingBuyId.current > 0 || openTrade.current) return;
             const recoveryContract = liteBotMode && liteRecoveryPending.current;
-            const opportunity = recoveryContract ? update.recoveryOpportunity : update.opportunity;
+            const opportunity = recoveryContract ? update.recoveryOpportunity : liteBotMode ? (update.underOpportunity ?? update.opportunity) : update.opportunity;
             if (!opportunity) return;
             const candidateMarket = update.markets.find(item => item.symbol === opportunity.symbol);
             const latestTick = scanner.getSamples(opportunity.symbol).slice(-1)[0];
             if (!candidateMarket || candidateMarket.connection !== 'SUBSCRIBED' ||
-                !candidateMarket.contractSupported || !latestTick ||
+                !(candidateMarket.contractSupported || (liteBotMode && opportunity.contractType === 'DIGITUNDER' && candidateMarket.underRecoverySupported)) || !latestTick ||
                 latestTick.epoch !== opportunity.epoch || latestTick.digit !== opportunity.digit ||
                 latestTick.digit < 0 || latestTick.digit > 9) return;
-            const selectedContractType = recoveryContract ? 'DIGITUNDER' : opportunity.contractType;
-            const selectedBarrier = recoveryContract ? 7 : opportunity.barrier;
+            const selectedContractType = opportunity.contractType;
+            const selectedBarrier = opportunity.barrier;
             const targetDecision = analyzeSniperTarget(
                 candidateMarket, latestTick, Date.now() / 1000,
                 selectedContractType, selectedBarrier,
@@ -423,14 +423,22 @@ const SmartTrader = () => {
             setChartValues(scanner.getSamples(opportunity.symbol).slice(-90)
                 .map(item => Number(item.quote)).filter(Number.isFinite));
             latestOptions.current = { ...current, symbol: opportunity.symbol,
-                contractType: selectedContractType, barrier: String(selectedBarrier), duration: 1, durationUnit: 't' };
+                contractType: selectedContractType, barrier: String(selectedBarrier), duration: 1, durationUnit: 't', entryDigit: latestTick.digit };
             sniperReady.current = true;
             setSniperStatus(recoveryContract
-                ? 'Under 7 recovery trigger digit ' + latestTick.digit + ' confirmed · requesting a fresh Deriv quote'
-                : 'Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh Deriv quote');
+                ? 'Under 7 recovery trigger digit 8 confirmed · requesting a fresh Deriv quote'
+                : liteBotMode && selectedContractType === 'DIGITUNDER'
+                    ? 'Direct Under 7 entry trigger digit 8 confirmed · requesting a fresh Deriv quote'
+                    : liteBotMode
+                        ? 'Over 2 entry trigger digit 3 confirmed · requesting a fresh Deriv quote'
+                        : 'Candidate digit ' + latestTick.digit + ' (3–9) confirmed · requesting a fresh Deriv quote');
             setSignal(recoveryContract
-                ? 'One-step recovery · live digit ' + latestTick.digit + ' · validating Digit Under 7.'
-                : 'Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · validating Digit Over ' + selectedBarrier + '.');
+                ? 'One-step recovery · live trigger digit 8 · validating Digit Under 7.'
+                : liteBotMode && selectedContractType === 'DIGITUNDER'
+                    ? 'Live trigger digit 8 · validating direct Digit Under 7.'
+                    : liteBotMode
+                        ? 'Live trigger digit 3 · validating Digit Over 2.'
+                        : 'Candidate digit ' + latestTick.digit + ' found on ' + opportunity.symbol + ' · validating Digit Over ' + selectedBarrier + '.');
             requestProposalRef.current();
         });
         return () => {
@@ -722,16 +730,16 @@ const SmartTrader = () => {
                     // immutable candidate check here; proposal integrity, fresh-tick timing, account
                     // controls and mandatory Python risk authorization remain the execution gates.
                     const candidateInRange = current.contractType === 'DIGITUNDER'
-                        ? frozenCandidate !== null && frozenCandidate >= 0 && frozenCandidate <= 6
-                        : frozenCandidate !== null && frozenCandidate >= 3 && frozenCandidate <= 9;
+                        ? liteBotMode ? frozenCandidate === 8 : frozenCandidate !== null && frozenCandidate >= 0 && frozenCandidate <= 6
+                        : liteBotMode ? frozenCandidate === 3 : frozenCandidate !== null && frozenCandidate >= 3 && frozenCandidate <= 9;
                     if (frozenCandidate === null || !Number.isInteger(frozenCandidate) || !candidateInRange) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
                         proposalSubscriptionId.current = null;
                         sniperReady.current = false;
                         sniperTiming.current.clear();
                         setSignal(current.contractType === 'DIGITUNDER'
-                            ? 'No purchase: Under 7 recovery trigger must be a fresh digit 0–6.'
-                            : 'No purchase: the frozen live entry candidate is missing or outside digits 3–9.');
+                            ? liteBotMode ? 'No purchase: Lite Bot Under 7 requires fresh trigger digit 8.' : 'No purchase: Under 7 recovery trigger must be a fresh digit 0–6.'
+                            : liteBotMode ? 'No purchase: Lite Bot Over 2 requires fresh trigger digit 3.' : 'No purchase: the frozen live entry candidate is missing or outside digits 3–9.');
                         setSniperStatus('Candidate integrity check rejected · standing aside');
                         return;
                     }
@@ -903,7 +911,8 @@ const SmartTrader = () => {
                         body: JSON.stringify({
                             account_id: selectedAccount.account_id,
                             strategy_id: speedBotMode ? 'speed-bot' : strategyId,
-                            recovery_mode: liteBotMode && current.contractType === 'DIGITUNDER' && Number(current.barrier) === 7,
+                            recovery_mode: liteBotMode && liteRecoveryPending.current,
+                            entry_digit: liteBotMode ? current.entryDigit : undefined,
                             symbol: current.symbol,
                             contract_type: current.contractType,
                             stake: current.stake,
@@ -1373,7 +1382,7 @@ const SmartTrader = () => {
                 return;
             }
         }
-        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : liteBotMode ? 'Live Deriv feed active · waiting for a qualified Over 2 entry' : 'Live Deriv feed active · waiting for a qualified 3–9 candidate');
+        setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : liteBotMode ? 'Live Deriv feed active · waiting for trigger digit 3 (Over 2) or 8 (Under 7)' : 'Live Deriv feed active · waiting for a qualified 3–9 candidate');
         setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Sniper timing active · fresh quote validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (liteBotMode ? 'AUTO · one Under 7 after an Over 2 loss' : recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
         // Lite Bot and Smart Trader share this scanner; each route supplies its own fixed barrier.

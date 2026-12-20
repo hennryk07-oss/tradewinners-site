@@ -34,20 +34,21 @@ def test_smart_trader_rejects_contracts_outside_one_tick_over_three(
 
 
 def test_lite_bot_accepts_only_one_tick_over_two():
-    validate_execution_strategy("lite-bot", "DIGITOVER", 2, 1, "t")
+    validate_execution_strategy("lite-bot", "DIGITOVER", 2, 1, "t", entry_digit=3)
 
 
-def test_lite_bot_accepts_under_seven_only_as_marked_recovery():
-    validate_execution_strategy("lite-bot", "DIGITUNDER", 7, 1, "t", recovery_mode=True)
+def test_lite_bot_accepts_under_seven_as_digit_eight_entry_or_marked_recovery():
+    validate_execution_strategy("lite-bot", "DIGITUNDER", 7, 1, "t", recovery_mode=True, entry_digit=8)
+    validate_execution_strategy("lite-bot", "DIGITUNDER", 7, 1, "t", recovery_mode=False, entry_digit=8)
 
 
 @pytest.mark.parametrize(
-    "contract_type,barrier,recovery_mode",
-    [("DIGITOVER", 2, True), ("DIGITUNDER", 7, False), ("DIGITUNDER", 8, True)],
+    "contract_type,barrier,recovery_mode,entry_digit",
+    [("DIGITOVER", 2, True, 3), ("DIGITUNDER", 7, False, 7), ("DIGITUNDER", 8, True, 8)],
 )
-def test_lite_bot_rejects_wrong_recovery_state(contract_type, barrier, recovery_mode):
-    with pytest.raises(ValueError, match="Lite Bot allows"):
-        validate_execution_strategy("lite-bot", contract_type, barrier, 1, "t", recovery_mode=recovery_mode)
+def test_lite_bot_rejects_wrong_recovery_state(contract_type, barrier, recovery_mode, entry_digit):
+    with pytest.raises(ValueError, match="Lite Bot requires"):
+        validate_execution_strategy("lite-bot", contract_type, barrier, 1, "t", recovery_mode=recovery_mode, entry_digit=entry_digit)
 
 
 @pytest.mark.parametrize(
@@ -61,8 +62,8 @@ def test_lite_bot_rejects_wrong_recovery_state(contract_type, barrier, recovery_
 def test_lite_bot_rejects_contracts_outside_one_tick_over_two(
     contract_type, barrier, duration, duration_unit
 ):
-    with pytest.raises(ValueError, match="Lite Bot allows only"):
-        validate_execution_strategy("lite-bot", contract_type, barrier, duration, duration_unit)
+    with pytest.raises(ValueError, match="Lite Bot requires"):
+        validate_execution_strategy("lite-bot", contract_type, barrier, duration, duration_unit, entry_digit=3)
 
 
 def test_speed_bot_retains_its_existing_under_eight_contract():
