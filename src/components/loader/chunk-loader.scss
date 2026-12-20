@@ -198,3 +198,20 @@
         animation: none;
     }
 }
+.seven7-platform-loader__progress {
+    display:flex; width:min(280px,80vw); align-items:center; gap:12px; margin-top:2px;
+}
+.seven7-platform-loader__progress-track {
+    height:6px; flex:1; overflow:hidden; border:1px solid rgba(255,255,255,.14);
+    border-radius:99px; background:rgba(255,255,255,.09);
+}
+.seven7-platform-loader__progress-track span {
+    display:block; height:100%; border-radius:inherit;
+    background:linear-gradient(90deg,#42e7d4,#778cff 48%,#ef76c5);
+    box-shadow:0 0 14px rgba(104,150,255,.7); transition:width 260ms ease;
+}
+.seven7-platform-loader__progress b {
+    min-width:38px; color:#fff; font-size:13px; font-variant-numeric:tabular-nums; text-align:right;
+}
+.seven7-platform-loader--offline .seven7-platform-loader__orbit { filter:grayscale(.6); opacity:.65; }
+@media(prefers-reduced-motion:reduce) { .seven7-platform-loader__progress-track span { transition:none; } }

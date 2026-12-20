@@ -3,6 +3,7 @@ import React from 'react';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider, useSearchParams } from 'react-router';
 import { cleanupUrl, handleOAuthCallback, SMART_TRADER_APP_ID, getSmartTraderRedirectUri } from '@/external/deriv-core';
 import ChunkLoader from '@/components/loader/chunk-loader';
+import NetworkConnectionGuard from '@/components/network-connection-guard';
 import LocalStorageSyncWrapper from '@/components/localStorage-sync-wrapper';
 import RoutePromptDialog from '@/components/route-prompt-dialog';
 import { useAccountSwitching } from '@/hooks/useAccountSwitching';
@@ -365,7 +366,7 @@ function App() {
         handleCallback();
     }, []);
 
-    return <RouterProvider router={router} />;
+    return <NetworkConnectionGuard><RouterProvider router={router} /></NetworkConnectionGuard>;
 }
 
 export default App;

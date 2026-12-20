@@ -34,6 +34,7 @@ const PreviewBranding =
 const AppContent = observer(() => {
     const [is_api_initialized, setIsApiInitialized] = React.useState(false);
     const [is_loading, setIsLoading] = React.useState(true);
+    const [showCompletion, setShowCompletion] = React.useState(false);
 
     const store = useStore();
     const { app, transactions, common, client } = store;
@@ -46,6 +47,13 @@ const AppContent = observer(() => {
 
     // Initialize dev mode keyboard shortcuts
     useDevMode();
+
+    React.useEffect(() => {
+        if (is_loading) return;
+        setShowCompletion(true);
+        const completionTimer = window.setTimeout(() => setShowCompletion(false), 450);
+        return () => window.clearTimeout(completionTimer);
+    }, [is_loading]);
 
     // Warn (once) when the OAuth app id isn't configured, so a developer running
     // locally understands why Log in / Sign up are disabled. Skipped inside the
@@ -186,8 +194,12 @@ const AppContent = observer(() => {
                     <PreviewBranding uiReady={!is_loading} />
                 </Suspense>
             )}
-            {is_loading ? (
-                <ChunkLoader message={localize('Initializing Deriv Bot account...')} />
+            {is_loading || showCompletion ? (
+                <ChunkLoader
+                    message={localize(showCompletion ? 'Live Deriv market synchronized. Opening your workspace…' : 'Synchronizing live Deriv market data…')}
+                    progress={showCompletion ? 100 : connectionStatus === CONNECTION_STATUS.OPENED ? 85 : 55}
+                    networkStatus={connectionStatus === CONNECTION_STATUS.OPENED ? 'online' : 'socket-disconnected'}
+                />
             ) : (
                 <AuthLoadingWrapper>
                     <ThemeProvider theme={is_dark_mode_on ? 'dark' : 'light'}>
