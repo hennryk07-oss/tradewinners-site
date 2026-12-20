@@ -13,25 +13,17 @@ export function isValidLastDigit(digit: number | null | undefined): digit is num
   return typeof digit === 'number' && Number.isInteger(digit) && digit >= 0 && digit <= 9;
 }
 
-/** Classic Bot entry candidates rotate through digits 1, 4 and 7. */
+/** Lite Bot accepts exactly one entry trigger: the fresh final digit 1. */
 export function isOver2TriggerDigit(digit: number | null | undefined): digit is number {
-  return isValidLastDigit(digit) && (digit === 1 || digit === 4 || digit === 7);
+  return isValidLastDigit(digit) && digit === 1;
 }
 
-/** Advances the entry point after each pair of confirmed wins; losses do not advance it. */
+/** Fixed entry selector; outcomes never rotate away from digit 1. */
 export class ClassicBotEntryRotation {
-  private readonly entries = [1, 4, 7] as const;
-  private index = 0;
-  private winsAtEntry = 0;
-  get currentEntryDigit(): number { return this.entries[this.index]; }
-  accepts(digit: number | null | undefined): boolean { return isOver2TriggerDigit(digit) && digit === this.currentEntryDigit; }
-  recordOutcome(won: boolean): number {
-    if (!won) return this.currentEntryDigit;
-    this.winsAtEntry += 1;
-    if (this.winsAtEntry >= 2) { this.winsAtEntry = 0; this.index = (this.index + 1) % this.entries.length; }
-    return this.currentEntryDigit;
-  }
-  reset(): void { this.index = 0; this.winsAtEntry = 0; }
+  get currentEntryDigit(): number { return 1; }
+  accepts(digit: number | null | undefined): boolean { return isOver2TriggerDigit(digit); }
+  recordOutcome(_won: boolean): number { return 1; }
+  reset(): void { /* Digit 1 is fixed for every session. */ }
 }
 
 /** Prefer Deriv's authoritative pip_size; fall back only to cached market-history precision. */
