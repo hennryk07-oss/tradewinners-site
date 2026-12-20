@@ -120,7 +120,7 @@ export function runSmartTraderRepetitionLayer(
   const expiryTransitions = samples.slice(0, Math.max(0, samples.length - 2))
     .map((sample, index) => ({ entry: sample, expiry: samples[index + 1] }))
     .filter(pair => pair.entry.digit === digit && !!pair.expiry);
-  const expiryWins = expiryTransitions.filter(pair => pair.expiry.digit > (input.barrier ?? 3)).length;
+  const expiryWins = expiryTransitions.filter(pair => pair.expiry.digit > barrier).length;
   return {
     digit, occurrences, recentOccurrences, longestRecentRun: longestRun,
     repetitionRate: recent.length ? recentOccurrences / recent.length : 0,
