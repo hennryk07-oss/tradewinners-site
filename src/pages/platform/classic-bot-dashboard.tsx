@@ -352,8 +352,8 @@ export default function ClassicBotDashboard() {
           if (!timingEngineRef.current.isFresh(epoch)) return;
           const processedTick = marketScannerRef.current.processTick(market, price, msg.tick.pip_size, epoch);
           if (processedTick) {
-            // Feed the central background intelligence without adding a gate to
-            // Lite Bot's existing Differs 9 signal or proposal-to-BUY path.
+            // Feed central background intelligence while keeping the fixed
+            // Digit 1 → Over 2 proposal-to-BUY path event-driven.
             sharedIntelligenceRef.current.observeTick({ symbol: market, quote: price, epoch, digit: processedTick.digit });
           }
           const digit = processedTick?.digit ?? null;
@@ -412,7 +412,7 @@ export default function ClassicBotDashboard() {
           const proposalReq = send(proposalPayload, { type: 'proposal', symbol: market, target: barrier, contractType, requestedAt, signalEpoch: epoch, signalDigit: digit, duration: selectedDuration });
           if (proposalReq === null) { pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); pause('Could not request a 3-tick Over 2 quote. No purchase was sent.'); return; }
           stopActionTimer();
-          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; searching all available indices for another suitable signal.'); } }, 2500);
+          actionTimerRef.current = window.setTimeout(() => { if (stageRef.current === 'proposal') { pendingTargetRef.current = null; pendingSignalRef.current = null; pendingMarketRef.current = null; sniperTimingRef.current.clear(); setAiPrediction(null); setStageSafe('scanning'); setStatus('Quote response was too slow. No late purchase was sent; waiting for the next fresh digit 1 on the selected market.'); } }, 2500);
         }
         if (msg.msg_type === 'proposal' && meta?.type === 'proposal') {
           metaRef.current.delete(req);
