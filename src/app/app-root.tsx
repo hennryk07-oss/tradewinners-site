@@ -4,21 +4,20 @@ import ErrorBoundary from '@/components/error-component/error-boundary';
 import ErrorComponent from '@/components/error-component/error-component';
 import ChunkLoader from '@/components/loader/chunk-loader';
 import { api_base } from '@/external/bot-skeleton';
+import { CONNECTION_STATUS } from '@/external/bot-skeleton/services/api/observables/connection-status-stream';
+import { useApiBase } from '@/hooks/useApiBase';
 import { useStore } from '@/hooks/useStore';
 import { localize } from '@deriv-com/translations';
 import './app-root.scss';
 
 const AppContent = lazy(() => import('./app-content'));
-
-const AppRootLoader = () => {
-    return <ChunkLoader message={localize('Loading...')} />;
-};
+const AppRootLoader = ({ progress = 1 }: { progress?: number }) => (
+    <ChunkLoader message={localize('Preparing the live Deriv connection…')} progress={progress} />
+);
 
 const ErrorComponentWrapper = observer(() => {
     const { common } = useStore();
-
     if (!common.error) return null;
-
     return (
         <ErrorComponent
             header={common.error?.header}
@@ -35,40 +34,32 @@ const ErrorComponentWrapper = observer(() => {
 
 const AppRoot = () => {
     const store = useStore();
-    const api_base_initialized = useRef(false);
-    const [is_api_initialized, setIsApiInitialized] = useState(false);
+    const { connectionStatus } = useApiBase();
+    const initialized = useRef(false);
+    const [isApiInitialized, setIsApiInitialized] = useState(false);
 
-    // Initialize API
     useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            if (!is_api_initialized) {
-                setIsApiInitialized(true);
-            }
-        }, 5000);
-
+        let active = true;
         const initializeApi = async () => {
-            if (!api_base_initialized.current) {
-                try {
-                    await api_base.init();
-                    api_base_initialized.current = true;
-                } catch (error) {
-                    console.error('API initialization failed:', error);
-                    api_base_initialized.current = false;
-                } finally {
-                    setIsApiInitialized(true);
-                    clearTimeout(timeoutId); // Clear timeout if API init completes
-                }
+            if (initialized.current) return;
+            try {
+                await api_base.init();
+                initialized.current = true;
+            } catch (error) {
+                console.error('API initialization failed:', error);
+            } finally {
+                if (active) setIsApiInitialized(true);
             }
         };
-
-        initializeApi();
-        return () => clearTimeout(timeoutId);
+        void initializeApi();
+        return () => { active = false; };
     }, []);
 
-    if (!store || !is_api_initialized) return <AppRootLoader />;
+    const progress = !store ? 1 : !isApiInitialized ? 35 : connectionStatus === CONNECTION_STATUS.OPENED ? 85 : 55;
+    if (!store || !isApiInitialized) return <AppRootLoader progress={progress} />;
 
     return (
-        <Suspense fallback={<AppRootLoader />}>
+        <Suspense fallback={<AppRootLoader progress={60} />}>
             <ErrorBoundary root_store={store}>
                 <ErrorComponentWrapper />
                 <AppContent />
