@@ -826,7 +826,7 @@ const SmartTrader = () => {
                     : null;
                 if (!speedBotMode && !signalIdentity) {
                     pendingBuyId.current = 0;
-                    stop('The frozen Smart Trader signal identity is missing. No purchase was submitted.');
+                    stop('The frozen ' + (liteBotMode ? 'Lite Bot' : 'Smart Trader') + ' signal identity is missing. No purchase was submitted.');
                     return;
                 }
                 // Speed Bot retains its separate identity scheme; Smart Trader
@@ -987,8 +987,8 @@ const SmartTrader = () => {
                 const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
                 recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
                 recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
-                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing the Smart Trader win sound.'); }
-                else if (pnl < 0) { playLossSound(); log('LOSS confirmed by Deriv settlement · playing the Smart Trader loss sound.'); }
+                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing the ' + (liteBotMode ? 'Lite Bot' : 'Smart Trader') + ' win sound.'); }
+                else if (pnl < 0) { playLossSound(); log('LOSS confirmed by Deriv settlement · playing the ' + (liteBotMode ? 'Lite Bot' : 'Smart Trader') + ' loss sound.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
                 if (pnl >= 0) {
@@ -1216,7 +1216,7 @@ const SmartTrader = () => {
             return;
         }
         if (!speedBotMode && account?.account_type !== 'demo') {
-            setError('Smart Trader automated execution is currently Demo-only. Select an authorized Deriv Demo account; Real-account BUY requests are blocked by the Python execution service.');
+            setError((liteBotMode ? 'Lite Bot' : 'Smart Trader') + ' automated execution is currently Demo-only. Select an authorized Deriv Demo account; Real-account BUY requests are blocked by the Python execution service.');
             return;
         }
         if (speedBotMode && account?.account_type === 'real' && !window.confirm('REAL MONEY WARNING: automated trades can lose your deposited funds. Confirm that you want to start on your real account.')) return;
@@ -1390,7 +1390,7 @@ const SmartTrader = () => {
             {error && <p className='diamond-dashboard__error' role='alert'>{error}</p>}
             </section>
             <section className='diamond-dashboard__white-panel'>
-                <div className='diamond-dashboard__tabs' role='tablist' aria-label='SmartTrader Diamond views'>
+                <div className='diamond-dashboard__tabs' role='tablist' aria-label={liteBotMode ? 'Lite Bot views' : 'SmartTrader Diamond views'}>
                     <button type='button' role='tab' aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button>
                     <button type='button' role='tab' aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button>
                 </div>
