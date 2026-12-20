@@ -64,3 +64,24 @@
 @keyframes classic-rainbow-shift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
 @media(prefers-reduced-motion:reduce){.classic-bot{animation:none}}
 @media(max-width:520px){.classic-bot__market-select{margin:12px 15px 4px;padding:11px}.classic-bot__market-select select{height:42px}}
+
+
+/* Main-screen session run selector and signal-found hazard countdown. */
+.classic-bot__signal-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.classic-bot__signal-heading>label{display:flex;align-items:center;gap:8px;color:#34466b;font-size:10px;font-weight:900;letter-spacing:.08em}
+.classic-bot__signal-heading input{width:88px;height:38px;padding:0 9px;border:1px solid #cbd8ed;border-radius:8px;background:#fff;color:#14264c;font:800 15px Georgia,serif;text-align:center}
+.classic-bot__signal-heading input:disabled{opacity:.65;background:#f4f6fa}
+.classic-bot__signal>small{display:block;margin-top:9px;color:#73809a;font:italic 10px Georgia,serif}
+.classic-bot__signal-heading>span,.classic-bot__signal-heading>strong{font-family:Georgia,'Times New Roman',serif;font-style:italic;letter-spacing:.04em}
+.classic-bot__ai-analysis.is-signal-found{border:2px solid #efaa28;background:linear-gradient(110deg,#fff9e9,#fff2ed);box-shadow:0 0 0 3px #f2bd4330,0 7px 20px #d98b2620}
+.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-copy strong{color:#b34b16;font-family:Georgia,'Times New Roman',serif;font-style:italic;letter-spacing:.12em}
+.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-copy span{color:#8c431c;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:900}
+.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-spark{color:#f29b13}
+.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-ring--clockwise{border-top-color:#f2a51b;border-right-color:#f2a51b}
+.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-ring--counter{border-bottom-color:#e34b3d;border-left-color:#e34b3d}
+.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-core{background:linear-gradient(145deg,#8f301e,#e69a17);animation:classic-hazard-core .7s ease-in-out infinite alternate}
+.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-copy::before{content:'⚠';display:inline-block;color:#e34b3d;font-size:22px;line-height:1;animation:classic-hazard-flash .55s steps(2,end) infinite}
+@keyframes classic-hazard-flash{50%{opacity:.22;color:#f3a51b;transform:scale(.88)}}
+@keyframes classic-hazard-core{to{filter:brightness(1.35);box-shadow:0 0 24px #f0a51b99}}
+@media(max-width:520px){.classic-bot__signal-heading{align-items:flex-start}.classic-bot__signal-heading input{width:78px}.classic-bot__ai-analysis.is-signal-found{gap:10px}}
+@media(prefers-reduced-motion:reduce){.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-core,.classic-bot__ai-analysis.is-signal-found .classic-bot__scanner-copy::before{animation:none}}
