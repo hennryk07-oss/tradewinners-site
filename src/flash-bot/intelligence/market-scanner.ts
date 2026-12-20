@@ -630,8 +630,9 @@ export class VolatilityMarketScanner {
       this.contractsRequests.delete(Number(data.req_id));
       const market = this.markets.get(contractSymbol);
       if (!market) return null;
-      // Smart Trader requires the fixed one-tick DIGITOVER contract family.
-      // Exact barriers and quote terms are still checked on the live proposal echo.
+      // Lite Bot verifies both one-tick digit directions because a loss may arm
+      // one Under 7 recovery. Exact barriers and quote terms remain checked
+      // against the live proposal echo before any purchase.
       const available = availableContracts(data);
       const supports = (contractType: 'DIGITOVER' | 'DIGITUNDER') => available.some(item => {
         if (item?.contract_type !== contractType || (item.underlying_symbol && item.underlying_symbol !== contractSymbol)) return false;
