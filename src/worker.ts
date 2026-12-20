@@ -214,8 +214,10 @@ async function pythonRiskGatedExecutionApi(request: Request, env: Env, url: URL)
   ? body?.contract_type === 'DIGITOVER' && body?.barrier === 3 &&
     body?.duration === 1 && body?.duration_unit === 't'
   : strategyId === 'lite-bot'
-   ? body?.contract_type === 'DIGITOVER' && body?.barrier === 2 &&
-     body?.duration === 1 && body?.duration_unit === 't'
+   ? body?.duration === 1 && body?.duration_unit === 't' && (
+       (body?.contract_type === 'DIGITOVER' && body?.barrier === 2 && body?.recovery_mode !== true) ||
+       (body?.contract_type === 'DIGITUNDER' && body?.barrier === 7 && body?.recovery_mode === true)
+     )
   : strategyId === 'speed-bot'
    ? body?.contract_type === 'DIGITUNDER' && body?.barrier === 8 && body?.duration === 1 && body?.duration_unit === 't'
    : false;
