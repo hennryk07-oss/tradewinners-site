@@ -10,6 +10,14 @@ const market = (overrides: Partial<MarketSnapshot> = {}): MarketSnapshot => ({
 });
 
 describe('Sniper Target Analysis', () => {
+  test('approves a fresh live digit 0–6 as the Under 7 recovery trigger', () => {
+    expect(analyzeSniperTarget(market({ lastDigit: 5 }), { quote: 100.05, digit: 5, epoch: 1000 }, 1000, 'DIGITUNDER', 7).approved).toBe(true);
+  });
+
+  test('rejects an Under 7 recovery trigger outside digits 0–6', () => {
+    expect(analyzeSniperTarget(market({ lastDigit: 8 }), { quote: 100.08, digit: 8, epoch: 1000 }, 1000, 'DIGITUNDER', 7).approved).toBe(false);
+  });
+
   test('approves a fresh verified candidate digit 3–9 while keeping Over 3 barrier separate', () => {
     expect(analyzeSniperTarget(market(), { quote: 100.07, digit: 7, epoch: 1000 }, 1000).approved).toBe(true);
   });
