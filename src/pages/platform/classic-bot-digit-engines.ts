@@ -130,16 +130,14 @@ export class PayoutOptimizationEngine {
   }
 }
 
-/** Conservative session controls; the dashboard's ten-trade cap remains in force. */
+/** Session run count is user-configurable; retain the existing monetary drawdown guard. */
 export class RiskProtectionEngine {
-  readonly maxTradesPerSession = 10;
-  readonly maxConsecutiveLosses = 2;
   canStart(stake: number, balance: number | null): boolean {
     return Number.isFinite(stake) && stake >= 0.01 && (balance === null || stake <= balance);
   }
-  canContinue(input: { settledTrades: number; consecutiveLosses: number; sessionNet: number; stake: number }): boolean {
-    return input.settledTrades < this.maxTradesPerSession &&
-      input.consecutiveLosses < this.maxConsecutiveLosses &&
+  canContinue(input: { settledTrades: number; consecutiveLosses: number; sessionNet: number; stake: number; sessionLimit: number }): boolean {
+    return Number.isSafeInteger(input.sessionLimit) && input.sessionLimit > 0 &&
+      input.settledTrades < input.sessionLimit &&
       input.sessionNet > -(input.stake * 3);
   }
 }
