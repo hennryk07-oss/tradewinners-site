@@ -44,7 +44,7 @@ export class SmartTraderSniperTimingEngine {
     latestEpoch: number | null;
     requestedAt: number;
     contractType?: 'DIGITOVER';
-    barrier?: 3;
+    barrier?: 2 | 3;
     nowMs?: number;
     maxProposalLatencyMs?: number;
     maxSignalAgeMs?: number;
