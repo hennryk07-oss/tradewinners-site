@@ -37,7 +37,7 @@ export function buildSmartTraderExecutionKeys(input: SmartTraderExecutionIdentit
         !Number.isInteger(input.digit) || !Number.isFinite(input.quote) || input.quote <= 0 ||
         !(primaryOver || recoveryUnder) || input.duration !== 1 || input.durationUnit !== 't' ||
         (input.accountType !== 'demo' && input.accountType !== 'real')) {
-        throw new Error('Execution identity must use live trigger digit 3 for Over 2/3 or digit 8 for Under 7, with a one-tick contract.');
+        throw new Error('Execution identity requires digit 3 for Over 2, a 3–9 candidate for Over 3, or digit 8 for Under 7, with a one-tick contract.');
     }
     const barrier = String(input.barrier);
     const quoteKey = input.quote.toString().replace(/[^A-Za-z0-9_-]/g, '_');
