@@ -20,7 +20,8 @@ describe('Smart Trader Deriv contract adapter', () => {
     });
   });
   it('builds an independent execution identity for Lite Bot Over 2', () => {
-     expect(buildSmartTraderExecutionKeys({ ...liteBotIdentity, barrier: '2' }).idempotencyKey).toContain('_2_');\n     expect(() => buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 7, barrier: '2' })).toThrow(/trigger digit 3/);
+     expect(buildSmartTraderExecutionKeys({ ...liteBotIdentity, barrier: '2' }).idempotencyKey).toContain('_2_');
+     expect(() => buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 7, barrier: '2' })).toThrow(/trigger digit 3/);
    });
 
   it('builds a distinct execution identity for the one-tick Under 7 digit-8 entry and recovery', () => {
