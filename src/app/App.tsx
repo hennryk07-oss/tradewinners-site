@@ -3,6 +3,7 @@ import React from 'react';
 import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider, useSearchParams } from 'react-router';
 import { cleanupUrl, handleOAuthCallback, SMART_TRADER_APP_ID, getSmartTraderRedirectUri } from '@/external/deriv-core';
 import ChunkLoader from '@/components/loader/chunk-loader';
+import BotDashboardLoader from '@/components/loader/bot-dashboard-loader';
 import NetworkConnectionGuard from '@/components/network-connection-guard';
 import LocalStorageSyncWrapper from '@/components/localStorage-sync-wrapper';
 import RoutePromptDialog from '@/components/route-prompt-dialog';
@@ -60,7 +61,7 @@ const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7
 // Keep Smart Trader on its existing workspace, but route the Hybrid AI card
 // to the dedicated parity terminal instead of the legacy SmartTrader contract UI.
 const BotDashboardFrame = ({ children }: { children: React.ReactNode }) => (
-    <div className='s7-unified-bot-dashboard'>{children}</div>
+    <BotDashboardLoader>{children}</BotDashboardLoader>
 );
 
 // Lite Bot reuses the original Smart Trader workspace with its own fixed Over 2 strategy.
@@ -110,7 +111,7 @@ const router = createBrowserRouter(
             <Route path='xml-bot' element={<Navigate to='/lite-bot' replace />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/sniper-direct' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
-            <Route path='deriv-pattern-trader' element={<StrategyTerminal />} />
+            <Route path='deriv-pattern-trader' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
             <Route path='quantum-ai' element={<Navigate to='/deriv-pattern-trader' replace />} />
             <Route path='diffx-bot' element={<Navigate to='/' replace />} />
             <Route path='apex-bot' element={<Navigate to='/' replace />} />
