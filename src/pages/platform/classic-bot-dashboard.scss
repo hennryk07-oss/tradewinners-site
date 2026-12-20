@@ -52,3 +52,15 @@
 .classic-bot__market-chip span{font-size:10px;color:#46536d;font-weight:800}
 .classic-bot__market-chip small{font-size:8px;color:#07856a;font-weight:900;letter-spacing:.5px}
 @media(max-width:520px){.classic-bot__market-scan{margin:0 15px 15px;padding:10px}.classic-bot__market-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Animated rainbow canvas and refined display typography for Lite Bot. */
+.classic-bot{font-family:'Trebuchet MS','Segoe UI',sans-serif;background:linear-gradient(125deg,#ff3cac,#784ba0,#2b86c5,#00c9a7,#f9d423,#ff4e50,#ff3cac);background-size:420% 420%;animation:classic-rainbow-shift 24s ease infinite}
+.classic-bot__screen-head h1{font-family:Georgia,'Times New Roman',serif;font-style:italic;letter-spacing:.06em;text-shadow:0 2px 14px #ffffff33}
+.classic-bot__readout span,.classic-bot__signal span{font-family:Georgia,'Times New Roman',serif;font-style:italic;letter-spacing:.02em}
+.classic-bot__market-select{display:flex;flex-direction:column;gap:7px;margin:14px 28px 4px;padding:13px 15px;border:1px solid #dfe7ff;border-radius:12px;background:linear-gradient(120deg,#ffffffef,#f7faffef);color:#34466b;font-size:10px;font-weight:900;letter-spacing:.09em}
+.classic-bot__market-select select{width:100%;height:44px;padding:0 12px;border:1px solid #d5dff0;border-radius:9px;background:#fff;color:#17264a;font-size:14px;font-weight:800;letter-spacing:.02em}
+.classic-bot__market-select small{font-size:10px;font-weight:600;letter-spacing:0;color:#697a98}
+@keyframes classic-rainbow-shift{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@media(prefers-reduced-motion:reduce){.classic-bot{animation:none}}
+@media(max-width:520px){.classic-bot__market-select{margin:12px 15px 4px;padding:11px}.classic-bot__market-select select{height:42px}}
