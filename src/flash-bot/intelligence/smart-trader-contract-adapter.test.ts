@@ -23,10 +23,10 @@ describe('Smart Trader Deriv contract adapter', () => {
      expect(buildSmartTraderExecutionKeys({ ...liteBotIdentity, barrier: '2' }).idempotencyKey).toContain('_2_');
    });
 
-  it('builds a distinct execution identity for the one-tick Under 7 recovery', () => {
-    const recovery = buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 4, contractType: 'DIGITUNDER', barrier: 7 });
+  it('builds a distinct execution identity for the one-tick Under 7 digit-8 entry and recovery', () => {
+    const recovery = buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 8, contractType: 'DIGITUNDER', barrier: 7 });
     expect(recovery.idempotencyKey).toContain('DIGITUNDER_7');
-    expect(() => buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 8, contractType: 'DIGITUNDER', barrier: 7 })).toThrow(/0–6 Under 7 recovery/);
+    expect(() => buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 4, contractType: 'DIGITUNDER', barrier: 7 })).toThrow(/trigger digit 3.*digit 8/);
   });
 
    it('rejects invalid stake, duration and digit barrier parameters', () => {
