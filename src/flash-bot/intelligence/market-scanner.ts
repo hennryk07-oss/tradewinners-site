@@ -44,7 +44,7 @@ export type ApprovedOpportunity = {
   barrier: 2 | 3;
 };
 export type ApprovedRecoveryOpportunity = { symbol: string; digit: number; quote: number; epoch: number; score: number; contractType: 'DIGITUNDER'; barrier: 7 };
-export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity; recoveryOpportunity?: ApprovedRecoveryOpportunity };
+export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity; underOpportunity?: ApprovedRecoveryOpportunity; recoveryOpportunity?: ApprovedRecoveryOpportunity };
 
 type Send = (payload: Record<string, unknown>) => boolean;
 type MarketState = {
@@ -414,20 +414,21 @@ export class VolatilityMarketScanner {
   private buildUpdate(): ScannerUpdate {
     // All 13 indices are considered independently. A descriptive volatility regime never vetoes a candidate;
     // candidate-conditioned holdout evidence, fresh ticks and Deriv contract support remain mandatory.
-    // Primary Over candidates use digits 3–9; the separate recovery stream uses fresh 0–6 triggers.
+    // Lite Bot uses exact live entry triggers 3 for Over 2 and 8 for Under 7; Smart Trader retains its independent 3–9 candidate selector.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
         const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
-        const selectedCandidate = selectSmartTraderCandidate(item.evidence);
-        return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
-          item.contractSupported && selectedCandidate !== null &&
+        const selectedCandidate = this.barrier === 2 ? null : selectSmartTraderCandidate(item.evidence);
+        const liteTriggerReady = this.barrier === 2 && item.lastDigit === 3 && item.evidence?.[3]?.validated === true;
+        const smartTraderCandidateReady = this.barrier !== 2 && selectedCandidate !== null &&
           item.backgroundLayers?.some(entry => entry.id === 9 && entry.status === 'READY') === true &&
-          item.lastDigit === selectedCandidate.digit &&
+          item.lastDigit === selectedCandidate.digit;
+        return item.connection === 'SUBSCRIBED' && item.contractCheckComplete && item.contractSupported &&
+          (liteTriggerReady || smartTraderCandidateReady) &&
           item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
           item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
-          now - item.lastLiveTickAt <= 2000 &&
-          !this.isCoolingDown(item.definition.symbol);
+          now - item.lastLiveTickAt <= 2000 && !this.isCoolingDown(item.definition.symbol);
       })
       .sort((a, b) =>
         Number(b.lastLiveTickKey !== b.emittedTickKey) -
@@ -435,9 +436,14 @@ export class VolatilityMarketScanner {
         b.latestEpoch - a.latestEpoch || b.score - a.score
       );
     const best = candidates[0];
-    const selectedCandidate = best ? selectSmartTraderCandidate(best.evidence) : null;
+    const selectedCandidate = best
+      ? this.barrier === 2
+        ? (best.evidence?.[3]?.validated ? { digit: 3 as const, evidence: best.evidence[3] } : null)
+        : selectSmartTraderCandidate(best.evidence)
+      : null;
     let opportunity: ApprovedOpportunity | undefined;
     let recoveryOpportunity: ApprovedRecoveryOpportunity | undefined;
+    let underOpportunity: ApprovedRecoveryOpportunity | undefined;
     if (best) this.selectedSymbol = best.definition.symbol;
     if (best && selectedCandidate && best.lastLiveTickKey && best.emittedTickKey !== best.lastLiveTickKey) {
       best.emittedTickKey = best.lastLiveTickKey;
@@ -462,7 +468,7 @@ export class VolatilityMarketScanner {
           const latestKey = item.latestQuote === null ? '' : `${item.latestEpoch}:${item.latestQuote}`;
           return item.connection === 'SUBSCRIBED' && item.contractCheckComplete &&
             item.underRecoverySupported && item.underEvidence?.validated === true &&
-            item.lastDigit !== null && item.lastDigit >= 0 && item.lastDigit <= 6 &&
+            item.lastDigit === 8 &&
             item.lastLiveTickKey !== null && item.lastLiveTickKey === latestKey &&
             item.lastLiveTickAt !== null && now - item.lastLiveTickAt >= 0 &&
             now - item.lastLiveTickAt <= 2000 &&
@@ -482,8 +488,9 @@ export class VolatilityMarketScanner {
           barrier: 7,
         };
       }
+      underOpportunity = recoveryOpportunity;
     }
-    return { markets: this.snapshot(), opportunity, recoveryOpportunity };
+    return { markets: this.snapshot(), opportunity, underOpportunity, recoveryOpportunity };
   }
 
   handleMessage(data: any, send: Send): ScannerUpdate | null {
