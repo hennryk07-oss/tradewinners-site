@@ -104,6 +104,7 @@ export default function ClassicBotDashboard() {
   const uncertainRef = useRef(false);
   const actionTimerRef = useRef<number | null>(null);
   const signalCountdownTimerRef = useRef<number | null>(null);
+  const countdownRemainingRef = useRef(5);
   const countdownArmedRef = useRef(false);
   const settledRef = useRef(0);
   const sessionNetRef = useRef(0);
@@ -176,20 +177,19 @@ export default function ClassicBotDashboard() {
   };
   const beginSignalCountdown = () => {
     if (signalCountdownTimerRef.current !== null || countdownArmedRef.current) return;
+    countdownRemainingRef.current = 5;
     setSignalCountdown(5);
     setStatus('SIGNAL FOUND · 5-second entry countdown. Waiting for a fresh live entry tick before requesting a quote.');
     signalCountdownTimerRef.current = window.setInterval(() => {
-      setSignalCountdown(current => {
-        const next = (current ?? 1) - 1;
-        if (next <= 0) {
-          if (signalCountdownTimerRef.current !== null) window.clearInterval(signalCountdownTimerRef.current);
-          signalCountdownTimerRef.current = null;
-          countdownArmedRef.current = true;
-          setStatus('Countdown complete · signal armed. Waiting for the next fresh qualifying live tick.');
-          return 0;
-        }
-        return next;
-      });
+      countdownRemainingRef.current -= 1;
+      const next = countdownRemainingRef.current;
+      setSignalCountdown(next > 0 ? next : 0);
+      if (next <= 0) {
+        if (signalCountdownTimerRef.current !== null) window.clearInterval(signalCountdownTimerRef.current);
+        signalCountdownTimerRef.current = null;
+        countdownArmedRef.current = true;
+        setStatus('Countdown complete · signal armed. Waiting for the next fresh qualifying live tick.');
+      }
     }, 1000);
   };
   const pause = (message: string) => {
