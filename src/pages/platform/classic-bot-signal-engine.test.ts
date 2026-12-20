@@ -1,6 +1,5 @@
-import { ClassicBotEntryRotation, canExecuteOver2Purchase, createOver2ExecutionSignal, isOver2TriggerDigit, isValidOver2BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateOver2Proposal } from './classic-bot-signal-engine';
+import { ClassicBotEntryRotation, canExecuteOver2Purchase, createOver2ExecutionSignal, isOver2TriggerDigit, isValidOver2BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateOver2Proposal, analyzeThreeTickDirection } from './classic-bot-signal-engine';
 import { isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
-import { analyzeThreeTickDirection } from './classic-bot-signal-engine';
 
 describe('Lite Bot fixed Digit 1 Over 2 execution pipeline', () => {
   it('resolves quote precision and recognizes final digits', () => {
