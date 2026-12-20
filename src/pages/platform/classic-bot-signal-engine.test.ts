@@ -1,5 +1,6 @@
 import { ClassicBotEntryRotation, canExecuteOver2Purchase, createOver2ExecutionSignal, isOver2TriggerDigit, isValidOver2BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateOver2Proposal } from './classic-bot-signal-engine';
 import { isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
+import { analyzeThreeTickDirection } from './classic-bot-signal-engine';
 
 describe('Lite Bot fixed Digit 1 Over 2 execution pipeline', () => {
   it('resolves quote precision and recognizes final digits', () => {
@@ -48,5 +49,17 @@ describe('Lite Bot fixed Digit 1 Over 2 execution pipeline', () => {
     const buy = { contractId: 123, target: 2, signalDigit: 1, contractType: 'DIGITOVER', hasProposal: true, barrier: 2 };
     expect(isValidOver2BuyConfirmation(buy)).toBe(true);
     expect(isValidOver2BuyConfirmation({ ...buy, barrier: 8 })).toBe(false);
+  });
+});
+
+describe('Lite Bot post-loss market direction analysis', () => {
+  it('requires three valid fresh quote values', () => {
+    expect(analyzeThreeTickDirection([1.2, 1.3])).toBeNull();
+    expect(analyzeThreeTickDirection([1.2, Number.NaN, 1.4])).toBeNull();
+  });
+  it('classifies the three-tick quote direction without changing the Over 2 contract', () => {
+    expect(analyzeThreeTickDirection([1.2, 1.25, 1.3])).toBe('UP');
+    expect(analyzeThreeTickDirection([1.3, 1.25, 1.2])).toBe('DOWN');
+    expect(analyzeThreeTickDirection([1.2, 1.3, 1.2])).toBe('FLAT');
   });
 });
