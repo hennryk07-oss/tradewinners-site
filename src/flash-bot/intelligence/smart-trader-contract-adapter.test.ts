@@ -6,6 +6,11 @@ const options = {
   symbol: 'R_100', contractType: 'DIGITOVER', currency: 'USD',
   stake: 1, duration: 3, durationUnit: 't' as const, barrier: '3',
 };
+const liteBotIdentity = {
+  accountType: 'demo' as const, accountId: 'VRTC123', symbol: 'R_100',
+  epoch: 1_800_000_000, digit: 7, quote: 100.19, contractType: 'DIGITOVER',
+  barrier: 3, duration: 1, durationUnit: 't',
+};
 
 describe('Smart Trader Deriv contract adapter', () => {
   it('serializes the configured contract without choosing a strategy digit', () => {
@@ -15,7 +20,7 @@ describe('Smart Trader Deriv contract adapter', () => {
     });
   });
   it('builds an independent execution identity for Lite Bot Over 2', () => {
-     expect(buildSmartTraderExecutionKeys({ ...identity, barrier: '2' }).idempotencyKey).toContain('_2_');
+     expect(buildSmartTraderExecutionKeys({ ...liteBotIdentity, barrier: '2' }).idempotencyKey).toContain('_2_');
    });
 
    it('rejects invalid stake, duration and digit barrier parameters', () => {
