@@ -22,7 +22,12 @@ describe('Sniper Target Analysis', () => {
     expect(analyzeSniperTarget(market(), { quote: 100.07, digit: 7, epoch: 1000 }, 1000).approved).toBe(true);
   });
 
-  test('requires exact trigger digit 3 for Lite Bot Over 2', () => {\n    expect(analyzeSniperTarget(market({ lastDigit: 3 }), { quote: 100.03, digit: 3, epoch: 1000 }, 1000, 'DIGITOVER', 2).approved).toBe(true);\n    expect(analyzeSniperTarget(market({ lastDigit: 7 }), { quote: 100.07, digit: 7, epoch: 1000 }, 1000, 'DIGITOVER', 2).approved).toBe(false);\n  });\n\n  test('rejects candidate digits 0–2 and mismatched latest digits', () => {
+  test('requires exact trigger digit 3 for Lite Bot Over 2', () => {
+    expect(analyzeSniperTarget(market({ lastDigit: 3 }), { quote: 100.03, digit: 3, epoch: 1000 }, 1000, 'DIGITOVER', 2).approved).toBe(true);
+    expect(analyzeSniperTarget(market({ lastDigit: 7 }), { quote: 100.07, digit: 7, epoch: 1000 }, 1000, 'DIGITOVER', 2).approved).toBe(false);
+  });
+
+  test('rejects candidate digits 0–2 and mismatched latest digits', () => {
     for (const digit of [0, 1, 2]) {
       expect(analyzeSniperTarget(market({ lastDigit: digit }), { quote: 100.0 + digit / 100, digit, epoch: 1000 }, 1000).approved).toBe(false);
     }
