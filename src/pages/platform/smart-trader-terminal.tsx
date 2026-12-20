@@ -77,6 +77,9 @@ const isWinningDigitForContract = (contractType: string, digit: number, barrier:
 
 const SmartTrader = () => {
     const speedBotMode = typeof window !== 'undefined' && window.location.pathname === '/speed-bot';
+    const liteBotMode = typeof window !== 'undefined' && window.location.pathname === '/lite-bot';
+    const strategyBarrier = liteBotMode ? '2' : '3';
+    const strategyId = liteBotMode ? 'lite-bot' : 'smart-trader';
     const [ownerAccess, setOwnerAccess] = useState(false);
     const socket = useRef<WebSocket | null>(null);
     const portfolioPollTimer = useRef<number | null>(null);
@@ -88,7 +91,7 @@ const SmartTrader = () => {
     // Render Python observer is optional, read-only telemetry; never part of the order path.
     const pythonShadowInFlight = useRef(false);
     const pythonShadowLastAttemptAt = useRef(0);
-    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, 3, 1, { sharedFeed: sharedMarketFeed }));
+    const volatilityScanner = useRef(new VolatilityMarketScanner(DEFAULT_MARKET_REGISTRY, typeof window !== 'undefined' && window.location.pathname === '/lite-bot' ? 2 : 3, 1, { sharedFeed: sharedMarketFeed }));
     const sniperTiming = useRef(new SmartTraderSniperTimingEngine());
     const sniperProposalRequestedAt = useRef(0);
     const buyRequestStartedAt = useRef(0);
@@ -116,7 +119,7 @@ const SmartTrader = () => {
     const [marketPrices, setMarketPrices] = useState<Record<string, string>>({});
     const [contractType, setContractType] = useState('DIGITOVER');
     const [availableContractTypes, setAvailableContractTypes] = useState<string[]>([]);
-    const [barrier, setBarrier] = useState('3');
+    const [barrier, setBarrier] = useState(typeof window !== 'undefined' && window.location.pathname === '/lite-bot' ? '2' : '3');
     const [barrier2, setBarrier2] = useState('');
     const [multiplier, setMultiplier] = useState('10');
     const [growthRate, setGrowthRate] = useState('0.01');
@@ -248,9 +251,9 @@ const SmartTrader = () => {
         void fetch('/api/trading/trades', {
             method: 'POST',
             headers: { 'content-type': 'application/json', Authorization: `Bearer ${auth.access_token}` },
-            body: JSON.stringify({ account_id: linked.account_id, strategy_id: speedBotMode ? 'speed-bot' : 'smart-trader-diamond', ...record }),
+            body: JSON.stringify({ account_id: linked.account_id, strategy_id: speedBotMode ? 'speed-bot' : liteBotMode ? 'lite-bot' : 'smart-trader-diamond', ...record }),
         }).catch(() => undefined);
-    }, [speedBotMode]);
+    }, [speedBotMode, liteBotMode]);
 
     const reconcileSelectedAccount = useCallback(async () => {
         const auth = getAuthInfo();
@@ -689,7 +692,7 @@ const SmartTrader = () => {
                     if (data.subscription?.id) send({ forget: Number(data.subscription.id) });
                     proposalSubscriptionId.current = null;
                     sniperReady.current = false;
-                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier 3 on a verified standard Volatility index.');
+                    setSignal('Strict contract guard rejected the quote. Required: DIGITOVER barrier ' + strategyBarrier + ' on a verified standard Volatility index.');
                     return;
                 }
                 const proposal = { ...data.proposal, contract_type: echo.contract_type || current.contractType, underlying_symbol: echo.underlying_symbol || current.symbol, barrier: echo.barrier ?? current.barrier, duration: echo.duration ?? Number(current.duration), duration_unit: echo.duration_unit || current.durationUnit };
@@ -727,7 +730,7 @@ const SmartTrader = () => {
                         latestEpoch: latestLiveSample?.epoch ?? null,
                         requestedAt: sniperProposalRequestedAt.current,
                         contractType: current.contractType as 'DIGITOVER',
-                        barrier: Number(current.barrier) as 3,
+                        barrier: Number(current.barrier) as 2 | 3,
                     });
                     if (!timingDecision.accepted) {
                         if (proposalSubscriptionId.current) send({ forget: proposalSubscriptionId.current });
@@ -746,8 +749,7 @@ const SmartTrader = () => {
                     const cursorStillGreen = Boolean(latestLiveSample && (speedBotMode
                         ? latestLiveSample.digit === 9 && latestLiveSample.epoch === speedTriggerEpoch.current
                         : frozenCandidateDigit !== null && latestLiveSample.digit === frozenCandidateDigit));
-                    // The selected 3–9 entry candidate is distinct from the Over 3
-                    // expiry barrier. Fresh tick, exact proposal, trade-integrity,
+                    // The selected 3–9 entry candidate is distinct from the configured expiry barrier. Fresh tick, exact proposal, trade-integrity,
                     // account, idempotency and Python risk checks remain mandatory below.
                     const finalTickAge = latestLiveSample ? Date.now() / 1000 - latestLiveSample.epoch : Infinity;
                     const finalGreenStillFresh = Boolean(latestLiveSample && finalTickAge >= -2 && finalTickAge <= 2);
@@ -771,7 +773,7 @@ const SmartTrader = () => {
                     setSignal(validation.reason);
                     return;
                 }
-                // Live Over 3 entry is selected by the fixed strategy on a fresh tick.
+                // Live Digit Over entry is selected by the fixed strategy on a fresh tick.
                 // Deriv proposal freshness, exact-contract, account and Python risk gates remain mandatory.
                 setSignal('Fresh 3–9 candidate and Deriv proposal validated · submitting to Python risk authorization');
                 if (openTrade.current) return;
@@ -824,7 +826,7 @@ const SmartTrader = () => {
                     : null;
                 if (!speedBotMode && !signalIdentity) {
                     pendingBuyId.current = 0;
-                    stop('The frozen Smart Trader signal identity is missing. No purchase was submitted.');
+                    stop('The frozen ' + (liteBotMode ? 'Lite Bot' : 'Smart Trader') + ' signal identity is missing. No purchase was submitted.');
                     return;
                 }
                 // Speed Bot retains its separate identity scheme; Smart Trader
@@ -852,6 +854,7 @@ const SmartTrader = () => {
                                 nowEpochSeconds: Math.floor(Date.now() / 1000),
                                 stake: layeredStake,
                                 payout: layeredPayout,
+                                barrier: Number(current.barrier) as 2 | 3,
                             });
                             recordTradingEvent(
                                 'engine_status',
@@ -885,7 +888,7 @@ const SmartTrader = () => {
                         headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + auth.access_token },
                         body: JSON.stringify({
                             account_id: selectedAccount.account_id,
-                            strategy_id: speedBotMode ? 'speed-bot' : 'smart-trader',
+                            strategy_id: speedBotMode ? 'speed-bot' : strategyId,
                             symbol: current.symbol,
                             contract_type: current.contractType,
                             stake: current.stake,
@@ -984,8 +987,8 @@ const SmartTrader = () => {
                 const settledStatus = pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'sold';
                 recordTrade({ contract_id: String(contract.contract_id), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), symbol: String(contract.underlying || marketRef.current), stake: Number(contract.buy_price || openTrade.current?.buy_price || latestOptions.current?.stake || 0.35), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, status: settledStatus, opened_at: new Date(Number(contract.date_start || Date.now() / 1000) * 1000).toISOString(), settled_at: settledAt });
                 recordTradingEvent('contract_settled', `diamond-settled-${contract.contract_id}`, { market: String(contract.underlying || marketRef.current), contract_type: String(contract.contract_type || contract.shortcode || 'UNKNOWN'), buy_price: Number(contract.buy_price || openTrade.current?.buy_price || 0), payout: Number(contract.sell_price ?? contract.payout ?? 0), profit: pnl, currency: currencyRef.current, account_type: accountRef.current?.account_type || 'unknown', settlement_time: settledAt });
-                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing the Smart Trader win sound.'); }
-                else if (pnl < 0) { playLossSound(); log('LOSS confirmed by Deriv settlement · playing the Smart Trader loss sound.'); }
+                if (pnl > 0) { playWinChime(); log('WIN confirmed by Deriv settlement · playing the ' + (liteBotMode ? 'Lite Bot' : 'Smart Trader') + ' win sound.'); }
+                else if (pnl < 0) { playLossSound(); log('LOSS confirmed by Deriv settlement · playing the ' + (liteBotMode ? 'Lite Bot' : 'Smart Trader') + ' loss sound.'); }
                 setContractConfirmation(current => current ? { ...current, outcome: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'even', settledProfit: pnl } : current);
                 sessionProfit.current += pnl;
                 if (pnl >= 0) {
@@ -1213,7 +1216,7 @@ const SmartTrader = () => {
             return;
         }
         if (!speedBotMode && account?.account_type !== 'demo') {
-            setError('Smart Trader automated execution is currently Demo-only. Select an authorized Deriv Demo account; Real-account BUY requests are blocked by the Python execution service.');
+            setError((liteBotMode ? 'Lite Bot' : 'Smart Trader') + ' automated execution is currently Demo-only. Select an authorized Deriv Demo account; Real-account BUY requests are blocked by the Python execution service.');
             return;
         }
         if (speedBotMode && account?.account_type === 'real' && !window.confirm('REAL MONEY WARNING: automated trades can lose your deposited funds. Confirm that you want to start on your real account.')) return;
@@ -1265,7 +1268,8 @@ const SmartTrader = () => {
             stake: amount,
             duration: 1,
             durationUnit: 't',
-            barrier: '3',        };
+            barrier: strategyBarrier,
+        };
         try {
             buildSmartTraderProposal(options);
         } catch (e) {
@@ -1337,20 +1341,20 @@ const SmartTrader = () => {
         setSignal(speedBotMode ? 'Live digit 9 trigger armed · waiting for a fresh tick' : 'Live Deriv feed active · waiting for a qualified 3–9 candidate');
         setSniperStatus(speedBotMode ? 'Digit 9 trigger armed · event-driven execution' : 'Sniper timing active · fresh quote validation · live Deriv feed');
         log('Automation started on ' + (account?.account_type || 'unknown').toUpperCase() + '. Base stake ' + amount.toFixed(2) + ' ' + currency + '; Martingale ' + (martingaleEnabled ? 'ON (1.5×)' : 'OFF') + '; Recovery ' + (recoveryEnabled ? 'ON (level ' + recoveryLevel + ')' : 'OFF') + '.');
-        // Smart Trader waits for a qualified 3–9 candidate and a fresh quote matching its locked Over 3 contract.
+        // Lite Bot and Smart Trader share this scanner; each route supplies its own fixed barrier.
     };
 
     const stopButton = () => stop('Stop pressed. No new trades will be opened; an existing contract will settle normally.');
 
     return (
         <main className='smart-trader'>
-            <TargetProfitCelebration open={targetCompleteOpen} botName={speedBotMode ? 'SPEED BOT' : 'Smart Trader'} onClose={() => setTargetCompleteOpen(false)} />
+            <TargetProfitCelebration open={targetCompleteOpen} botName={speedBotMode ? 'SPEED BOT' : liteBotMode ? 'LITE BOT' : 'Smart Trader'} onClose={() => setTargetCompleteOpen(false)} />
             
             {connecting && <div className='diamond-bot__connection-backdrop' role='status' aria-live='polite'><section className='diamond-bot__connection-card'><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--clockwise'><i /></div><div className='diamond-bot__connection-orbit diamond-bot__connection-orbit--counterclockwise'><i /></div><div className='diamond-bot__connection-core'>💎</div><small>TRADEWINNERS PRO · SECURE DERIV LINK</small><h2>Connecting to Deriv</h2><p>Analysing the connection and preparing your live trading workspace.</p><div className='diamond-bot__analysis-bars'><i/><i/><i/><i/><i/><i/><i/></div><span>PLEASE WAIT WHILE WE SECURE YOUR SESSION</span></section></div>}
             <header className='smart-trader__hero'>
                 <div className='smart-trader__brand'>
                     <div className='smart-trader__brand-card'><img src='/seven7-logo.svg' alt='TradeWinners Pro'/></div>
-                    <div><small>TRADEWINNERS PRO · {speedBotMode ? 'SPEED BOT' : 'SMARTTRADER DIAMOND'}</small><h1>{speedBotMode ? 'SPEED BOT ⚡' : 'SmartTrader Diamond 💎'}</h1><p>{speedBotMode ? 'Digit 9 trigger · UNDER 8 · one tick' : 'Premium trading workspace · Powered by Deriv'}</p></div>
+                    <div><small>TRADEWINNERS PRO · {speedBotMode ? 'SPEED BOT' : liteBotMode ? 'LITE BOT' : 'SMARTTRADER DIAMOND'}</small><h1>{speedBotMode ? 'SPEED BOT ⚡' : liteBotMode ? 'LITE BOT' : 'SmartTrader Diamond 💎'}</h1><p>{speedBotMode ? 'Digit 9 trigger · UNDER 8 · one tick' : liteBotMode ? 'AI scanner · Digit Over 2 · one tick' : 'Premium trading workspace · Powered by Deriv'}</p></div>
                 </div>
                 <nav className='diamond-dashboard__nav'><Link to='/'>Platform Home</Link><span className='smart-trader__live-pill'><i />{connected ? status : 'OFFLINE'}</span></nav>
             </header>
@@ -1364,7 +1368,7 @@ const SmartTrader = () => {
             </section>
                 <div className='diamond-dashboard__configuration'>
                     <div className='smart-trader__ticket'>
-                    <div className='smart-trader__ticket-head'><span>{speedBotMode ? 'SB' : 'ST'}</span><div><small>TRADE SETTINGS</small><h2>{speedBotMode ? 'SPEED BOT ticket' : 'SmartTrader Diamond ticket'}</h2></div></div>
+                    <div className='smart-trader__ticket-head'><span>{speedBotMode ? 'SB' : liteBotMode ? 'LB' : 'ST'}</span><div><small>TRADE SETTINGS</small><h2>{speedBotMode ? 'SPEED BOT ticket' : liteBotMode ? 'LITE BOT ticket' : 'SmartTrader Diamond ticket'}</h2></div></div>
                     {speedBotMode && <p className='smart-trader__quote-status'>FIXED ENTRY · DIGIT 9 → UNDER 8 · 1 TICK</p>}
                     <label>BASE STAKE ({currency})<input type='number' min='0.01' step='0.01' disabled={isRunning} value={stake} onChange={e => setStake(e.target.value)} /></label>
                     {!speedBotMode && <label className='smart-trader__toggle-row'><span>MARTINGALE · 1.5×</span><input type='checkbox' checked={martingaleEnabled} onChange={e => { const enabled = e.target.checked; martingaleEnabledRef.current = enabled; setMartingaleEnabled(enabled); if (!enabled) { currentStake.current = baseStake.current; if (latestOptions.current) latestOptions.current = { ...latestOptions.current, stake: baseStake.current }; setNextStake(baseStake.current); } log('Martingale manually switched ' + (enabled ? 'ON · 1.5× after a loss.' : 'OFF · fixed base stake.')); }} /><small>{martingaleEnabled ? 'ON · next stake increases 1.5× after a loss' : 'OFF · fixed base stake'}</small></label>}
@@ -1386,7 +1390,7 @@ const SmartTrader = () => {
             {error && <p className='diamond-dashboard__error' role='alert'>{error}</p>}
             </section>
             <section className='diamond-dashboard__white-panel'>
-                <div className='diamond-dashboard__tabs' role='tablist' aria-label='SmartTrader Diamond views'>
+                <div className='diamond-dashboard__tabs' role='tablist' aria-label={liteBotMode ? 'Lite Bot views' : 'SmartTrader Diamond views'}>
                     <button type='button' role='tab' aria-selected={activeTab === 'bot'} className={activeTab === 'bot' ? 'selected' : ''} onClick={() => setActiveTab('bot')}>⚙ Trading Bot</button>
                     <button type='button' role='tab' aria-selected={activeTab === 'history'} className={activeTab === 'history' ? 'selected' : ''} onClick={() => setActiveTab('history')}>Trading History</button>
                 </div>

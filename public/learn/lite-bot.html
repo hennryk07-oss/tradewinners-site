@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101a2d">
   <title>Lite Bot Digit Over 2 Strategy | SEVEN 7</title>
-  <meta name="description" content="Learn about SEVEN 7 Lite Bot, a live-tick Digit Over 2 workspace using rotating entry digits 1, 4 and 7, with a fixed Over 2 barrier and session risk controls.">
+  <meta name="description" content="Learn about SEVEN 7 Lite Bot, the Smart Trader live-tick AI workspace configured for one-tick Digit Over 2 with session risk controls.">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://seven7platform.site/learn/lite-bot.html">
   <meta property="og:type" content="article">
@@ -36,10 +36,10 @@
   <main>
     <div class="eyebrow">SEVEN 7 Trading Workspace</div>
     <h1>Lite Bot</h1>
-    <p>Lite Bot scans live Deriv ticks across supported volatility indices. After a 30-observation warm-up, it waits for the current rotating entry digit (1, 4 or 7) and requests a two-tick Digit Over 2 contract. The entry digit is separate from the contract barrier.</p>
+    <p>Lite Bot uses the original Smart Trader AI scanner and live Deriv feed across supported volatility indices. Its background decision engine selects and validates an entry candidate from digits 3–9, separately from the fixed Digit Over 2 contract barrier. A purchase is requested only after a fresh live tick, matching Deriv proposal, and execution risk checks.</p>
     <section class="panel">
       <h2>Workspace features</h2>
-      <ul><li>Fixed contract: DIGITOVER with barrier 2 only</li><li>Fresh live entry trigger rotates 1 → 4 → 7 after every two confirmed wins on the current entry digit</li><li>Live scanning across the supported 13 volatility indices</li><li>Two-tick Deriv proposal and purchase flow with quote freshness checks</li><li>30-tick warm-up, one immediate post-loss recovery attempt, session limits and risk protections</li></ul>
+      <ul><li>Fixed contract: DIGITOVER with barrier 2 only</li><li>AI-selected entry candidate from digits 3–9, distinct from the fixed barrier</li><li>Live scanning across the supported 13 volatility indices</li><li>One-tick Deriv proposal and purchase flow with quote freshness checks</li><li>Session target, stop-loss settings, account authorization and Python risk-gated execution</li></ul>
     </section>
     <section>
       <h2>Connect and review before trading</h2>

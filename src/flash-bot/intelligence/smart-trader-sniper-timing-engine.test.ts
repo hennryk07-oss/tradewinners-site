@@ -3,9 +3,10 @@ import { SmartTraderSniperTimingEngine } from './smart-trader-sniper-timing-engi
 describe('Smart Trader Sniper Timing Engine', () => {
   const signal = { symbol: 'R_100', digit: 7, quote: 100.19, contractType: 'DIGITOVER' as const, barrier: 3 as const, epoch: 1000, createdAt: 10_000 };
 
-  test('arms a 3–9 candidate with independent Over 3 barrier and rejects 0–2', () => {
+  test('arms a 3–9 candidate with independent Over 3 or Over 2 barrier and rejects 0–2', () => {
     const engine = new SmartTraderSniperTimingEngine();
     expect(engine.arm(signal)).toBe(true);
+     expect(new SmartTraderSniperTimingEngine().arm({ ...signal, barrier: 2 })).toBe(true);
     expect(engine.arm({ ...signal, digit: 2 })).toBe(false);
     expect(engine.snapshot()).toBeNull();
   });

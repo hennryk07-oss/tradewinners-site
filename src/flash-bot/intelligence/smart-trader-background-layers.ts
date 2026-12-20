@@ -21,7 +21,7 @@ export type SmartTraderLayerInput = {
   regime: MarketRegime;
   selectedDigit: number | null;
   contractType: 'DIGITOVER';
-  barrier: 3;
+  barrier: 2 | 3;
   durationTicks: number;
   riskAuthorized?: boolean;
   proposalValidated?: boolean;
@@ -67,7 +67,7 @@ export function evaluateSmartTraderBackgroundLayers(input: SmartTraderLayerInput
   }
   for (let i = 1; i < valid.length; i++) if (valid[i].digit === valid[i - 1].digit) pairs++;
   for (let i = 2; i < valid.length; i++) if (valid[i].digit === valid[i - 1].digit && valid[i].digit === valid[i - 2].digit) triples++;
-  const strategyValid = input.contractType === 'DIGITOVER' && input.barrier === 3 && input.durationTicks === 1;
+  const strategyValid = input.contractType === 'DIGITOVER' && (input.barrier === 2 || input.barrier === 3) && input.durationTicks === 1;
   const consensusReady = input.connection === 'SUBSCRIBED' && input.contractCheckComplete &&
     input.contractSupported && fresh && candidate !== null && candidate >= 3 && candidate <= 9 &&
     input.latestLiveDigit === candidate && evidenceReady && strategyValid;
@@ -79,8 +79,8 @@ export function evaluateSmartTraderBackgroundLayers(input: SmartTraderLayerInput
     layer(4, 'Statistical validation', evidenceReady ? 'READY' : 'WAITING', evidenceReady ? `Candidate ${candidate} passed train/validation/holdout evidence.` : 'No candidate has passed the minimum out-of-sample evidence requirements.'),
     layer(5, 'Volatility/index analysis', input.connection === 'SUBSCRIBED' && input.contractCheckComplete && input.contractSupported ? 'READY' : 'WAITING', `${input.symbol}: feed subscription and strategy contract availability are checked independently.`),
     layer(6, 'ML/regime research', input.regime === 'INSUFFICIENT' ? 'WAITING' : 'OBSERVATIONAL', input.regime === 'INSUFFICIENT' ? 'Collecting enough samples for regime diagnostics.' : `Current descriptive regime: ${input.regime}; research output never authorizes a trade.`),
-    layer(7, 'Candidate selector', candidate !== null && candidate >= 3 && candidate <= 9 && evidenceReady ? 'READY' : 'WAITING', candidate !== null && evidenceReady ? `Selected candidate digit ${candidate}; distinct from the Over 3 contract barrier.` : 'Waiting for a statistically qualified candidate from digits 3–9.'),
-    layer(8, 'Strategy adapter', strategyValid ? 'READY' : 'BLOCKED', strategyValid ? 'Fixed Smart Trader semantics verified: DIGITOVER, barrier 3, duration 1 tick.' : 'Strategy parameters do not match the locked Smart Trader contract.'),
+    layer(7, 'Candidate selector', candidate !== null && candidate >= 3 && candidate <= 9 && evidenceReady ? 'READY' : 'WAITING', candidate !== null && evidenceReady ? `Selected candidate digit ${candidate}; distinct from the configured Over contract barrier.` : 'Waiting for a statistically qualified candidate from digits 3–9.'),
+    layer(8, 'Strategy adapter', strategyValid ? 'READY' : 'BLOCKED', strategyValid ? `Fixed digit-over semantics verified: DIGITOVER, barrier ${input.barrier}, duration 1 tick.` : 'Strategy parameters do not match the locked Smart Trader contract.'),
     layer(9, 'Evidence consensus', consensusReady ? 'READY' : 'WAITING', consensusReady ? 'Timestamp-aligned candidate, fresh tick, evidence and contract checks agree.' : 'Consensus is incomplete; no market-side opportunity is emitted from this layer.'),
     layer(10, 'Risk and loss prevention', input.riskAuthorized === true ? 'READY' : input.riskAuthorized === false ? 'BLOCKED' : 'WAITING', input.riskAuthorized === true ? 'Authoritative account risk gate approved this entry.' : input.riskAuthorized === false ? 'Authoritative account risk gate rejected this entry.' : 'Awaiting account-scoped backend risk authorization.'),
     layer(11, 'Execution scheduler', input.brokerAcknowledged === true ? 'READY' : 'WAITING', input.brokerAcknowledged === true ? 'Broker acknowledgement received and must be reconciled by contract ID.' : 'Awaiting validated proposal, idempotent execution intent and broker acknowledgement.'),

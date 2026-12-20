@@ -40,7 +40,7 @@ export type ApprovedOpportunity = {
   epoch: number;
   score: number;
   contractType: 'DIGITOVER';
-  barrier: 3;
+  barrier: 2 | 3;
 };
 export type ScannerUpdate = { markets: MarketSnapshot[]; opportunity?: ApprovedOpportunity };
 
@@ -120,7 +120,7 @@ export class VolatilityMarketScanner {
 
   constructor(
     registry: MarketDefinition[] = DEFAULT_MARKET_REGISTRY,
-    barrier = 3,
+    private readonly barrier: 2 | 3 = 3,
     private readonly requiredDuration: 1 = 1,
     options: { sharedFeed?: SharedMarketFeedClient | null } = {},
   ) {
@@ -372,7 +372,7 @@ export class VolatilityMarketScanner {
           const evidence = Object.fromEntries(
             ([3, 4, 5, 6, 7, 8, 9] as const).map(candidateDigit => [
               candidateDigit,
-              evaluateDurationOutOfSample(current.samples, 1, 3, 'DIGITOVER', candidateDigit),
+              evaluateDurationOutOfSample(current.samples, 1, this.barrier, 'DIGITOVER', candidateDigit),
             ]),
           ) as Record<3 | 4 | 5 | 6 | 7 | 8 | 9, DurationEvidence>;
           const underEvidence = evaluateDurationOutOfSample(current.samples, 1, 4, 'DIGITUNDER');
@@ -396,7 +396,7 @@ export class VolatilityMarketScanner {
           regime: current.regime,
           selectedDigit: selectedCandidate?.digit ?? null,
           contractType: 'DIGITOVER',
-          barrier: 3,
+          barrier: this.barrier,
           durationTicks: this.requiredDuration,
         });
         this.updateListener?.(this.buildUpdate());
@@ -410,7 +410,7 @@ export class VolatilityMarketScanner {
   private buildUpdate(): ScannerUpdate {
     // All 13 indices are considered independently. A descriptive volatility regime never vetoes a candidate;
     // candidate-conditioned holdout evidence, fresh ticks and Deriv contract support remain mandatory.
-    // Entry digits 3–9 are distinct from the fixed Over 3 contract barrier.
+    // Entry digits 3–9 are distinct from the configured fixed Over barrier.
     const now = Date.now();
     const candidates = [...this.markets.values()]
       .filter(item => {
@@ -443,7 +443,7 @@ export class VolatilityMarketScanner {
         epoch: best.latestEpoch,
         score: selectedCandidate.evidence.lowerBound * 100,
         contractType: 'DIGITOVER',
-        barrier: 3,
+        barrier: this.barrier,
       };
     } else if (!best) {
       this.selectedSymbol = null;
