@@ -11,8 +11,8 @@ import { localize } from '@deriv-com/translations';
 import './app-root.scss';
 
 const AppContent = lazy(() => import('./app-content'));
-const AppRootLoader = ({ progress = 1 }: { progress?: number }) => (
-    <ChunkLoader message={localize('Preparing the live Deriv connection…')} progress={progress} />
+const AppRootLoader = ({ stage }: { stage: 'platform' | 'deriv' | 'market' }) => (
+    <ChunkLoader message={localize('Preparing the live Deriv connection…')} stage={stage} />
 );
 
 const ErrorComponentWrapper = observer(() => {
@@ -55,11 +55,11 @@ const AppRoot = () => {
         return () => { active = false; };
     }, []);
 
-    const progress = !store ? 1 : !isApiInitialized ? 35 : connectionStatus === CONNECTION_STATUS.OPENED ? 85 : 55;
-    if (!store || !isApiInitialized) return <AppRootLoader progress={progress} />;
+    const startupStage = !store ? 'platform' : !isApiInitialized ? 'deriv' : connectionStatus === CONNECTION_STATUS.OPENED ? 'market' : 'deriv';
+    if (!store || !isApiInitialized) return <AppRootLoader stage={startupStage} />;
 
     return (
-        <Suspense fallback={<AppRootLoader progress={60} />}>
+        <Suspense fallback={<AppRootLoader stage='market' />}>
             <ErrorBoundary root_store={store}>
                 <ErrorComponentWrapper />
                 <AppContent />
