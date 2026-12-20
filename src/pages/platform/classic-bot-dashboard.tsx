@@ -259,7 +259,7 @@ export default function ClassicBotDashboard() {
         send({ balance: 1, subscribe: 1 }, { type: 'balance' });
         for (const market of MARKETS) {
           send({ contracts_for: market }, { type: 'contracts', symbol: market });
-          send({ ticks_history: market, count: 3, end: 'latest', style: 'ticks' }, { type: 'history', symbol: market });
+          send({ ticks_history: market, count: 500, end: 'latest', style: 'ticks' }, { type: 'history', symbol: market });
           send({ ticks: market, subscribe: 1 }, { type: 'ticks', symbol: market });
         }
         if (activeContractRef.current) {
@@ -372,7 +372,7 @@ export default function ClassicBotDashboard() {
           );
           if (seeded.length) {
             marketScannerRef.current.seed(market, seeded.map((item: { digit: number | null; epoch: number }) => ({ digit: Number(item.digit), epoch: item.epoch })), pip);
-            setStatus('Loaded ' + seeded.length + ' historical ticks for ' + market + '. Background scanning all ' + MARKETS.length + ' indices.');
+            setStatus('Loaded ' + seeded.length + ' real Deriv ticks for ' + market + '. Digit-pattern intelligence is warming up across all ' + MARKETS.length + ' indices; trades remain limited to your selected market.');
           }
         }
         if (msg.msg_type === 'tick' && msg.tick?.symbol) {
@@ -817,7 +817,7 @@ export default function ClassicBotDashboard() {
     predictedDigitRef.current = null;
     pendingTargetRef.current = null;
     setAiPrediction(null);
-    setStatus('Scanning selected volatility index for entry digit 1 · Digit Over 2 · 3 ticks.');
+    setStatus('Live digit intelligence active · 500-tick history · repeat-pattern analysis · fixed Digit 1 Over 2 entry · 3 ticks.');
   };
 
   const stop = () => pause('Session paused. No new trade will be started; any confirmed contract will still be monitored.');
@@ -867,7 +867,7 @@ export default function ClassicBotDashboard() {
 <div className="classic-bot__controls">{running?<button className="is-stop" onClick={stop}>STOP</button>:<button className="is-primary" onClick={start} disabled={!connected||controlsLocked}>START</button>}{(uncertainRef.current||activeContractRef.current||pendingBuyRef.current!==null)&&<button className="is-secondary" onClick={reconcile} disabled={!connected||reconciling}>{reconciling?'CHECKING…':'CHECK CONTRACT STATUS'}</button>}</div>
 <section className={'classic-bot__ai-analysis '+(running && stage !== 'buy' && stage !== 'contract' ? 'is-scanning' : '')+(signalCountdown !== null && signalCountdown > 0 ? ' is-signal-found' : '')} aria-live="polite">
 <div className="classic-bot__scanner" aria-hidden="true"><i className="classic-bot__scanner-ring classic-bot__scanner-ring--clockwise"/><i className="classic-bot__scanner-ring classic-bot__scanner-ring--counter"/><i className="classic-bot__scanner-core">7</i><i className="classic-bot__scanner-spark">✦</i></div>
-<div className="classic-bot__scanner-copy"><strong>{stage === 'buy' || stage === 'contract' ? 'PURCHASING' : signalCountdown !== null && signalCountdown > 0 ? 'SIGNAL FOUND' : postLossAnalysisRef.current ? 'POST-LOSS ANALYSIS' : running ? (countdownArmedRef.current ? 'SIGNAL ARMED' : 'AI ANALYZING') : connected ? 'AI READY' : 'CONNECT DERIV'}</strong><span>{stage === 'buy' || stage === 'contract' ? 'Digit Over 2 · 3 ticks' : signalCountdown !== null && signalCountdown > 0 ? 'SIGNAL CONFIRMED · PREPARING LIVE ENTRY' : postLossAnalysisRef.current ? marketDirectionStatus || 'Collecting 3 fresh ticks to assess market direction' : running ? (countdownArmedRef.current ? 'Countdown complete · waiting for fresh entry digit 1' : marketDirectionStatus || 'Selected market scan · entry digit 1 · Over 2 only') : 'Awaiting start'}</span></div>
+<div className="classic-bot__scanner-copy"><strong>{stage === 'buy' || stage === 'contract' ? 'PURCHASING' : signalCountdown !== null && signalCountdown > 0 ? 'SIGNAL FOUND' : postLossAnalysisRef.current ? 'POST-LOSS ANALYSIS' : running ? (countdownArmedRef.current ? 'SIGNAL ARMED' : 'AI ANALYZING') : connected ? 'AI READY' : 'CONNECT DERIV'}</strong><span>{stage === 'buy' || stage === 'contract' ? 'Digit Over 2 · 3 ticks' : signalCountdown !== null && signalCountdown > 0 ? 'SIGNAL CONFIRMED · PREPARING LIVE ENTRY' : postLossAnalysisRef.current ? marketDirectionStatus || 'Collecting 3 fresh ticks to assess market direction' : running ? (countdownArmedRef.current ? 'Signal window armed · waiting for a new live entry digit 1' : marketDirectionStatus || 'Live digit recognition · repetition patterns · digit picker · selected-market Over 2 scan') : 'Awaiting start'}</span></div>
 </section>
 {error&&<p className="classic-bot__error">{error}</p>}<footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
 </>}
