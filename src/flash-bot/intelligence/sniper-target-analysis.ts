@@ -13,18 +13,18 @@ export function analyzeSniperTarget(
   market: MarketSnapshot | undefined,
   tick: SniperTargetTick | undefined,
   nowEpoch = Date.now() / 1000,
-  contractType: 'DIGITOVER' = 'DIGITOVER',
-  barrier: 2 | 3 = 3,
+  contractType: 'DIGITOVER' | 'DIGITUNDER' = 'DIGITOVER',
+  barrier: 2 | 3 | 7 = 3,
 ): SniperTargetDecision {
   if (!market || !tick) return { approved: false, reason: 'Missing live market or tick.' };
-  if (contractType !== 'DIGITOVER' || (barrier !== 2 && barrier !== 3)) {
-    return { approved: false, reason: 'The strategy is locked to its configured DIGITOVER barrier.' };
-  }
+  const validContract = contractType === 'DIGITOVER' ? (barrier === 2 || barrier === 3) : contractType === 'DIGITUNDER' && barrier === 7;
+  if (!validContract) return { approved: false, reason: 'The strategy is locked to Over 2/3 or its one-step Under 7 recovery.' };
   if (market.connection !== 'SUBSCRIBED' || !market.contractCheckComplete || !market.contractSupported) {
     return { approved: false, reason: 'Deriv market subscription or one-tick contract verification is incomplete.' };
   }
-  if (!Number.isInteger(tick.digit) || tick.digit < 3 || tick.digit > 9 || market.lastDigit !== tick.digit) {
-    return { approved: false, reason: 'Entry candidate must be the matching fresh live digit 3–9.' };
+  const digitInRange = contractType === 'DIGITUNDER' ? tick.digit >= 0 && tick.digit <= 6 : tick.digit >= 3 && tick.digit <= 9;
+  if (!Number.isInteger(tick.digit) || !digitInRange || market.lastDigit !== tick.digit) {
+    return { approved: false, reason: contractType === 'DIGITUNDER' ? 'Under 7 recovery trigger must be the matching fresh live digit 0–6.' : 'Entry candidate must be the matching fresh live digit 3–9.' };
   }
   if (typeof tick.quote !== 'number' || !Number.isFinite(tick.quote) || tick.quote <= 0) {
     return { approved: false, reason: 'Latest Deriv quote is invalid.' };
