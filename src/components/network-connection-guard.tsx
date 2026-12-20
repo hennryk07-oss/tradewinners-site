@@ -14,7 +14,7 @@ export default function NetworkConnectionGuard({ children }: { children: ReactNo
                 method: 'HEAD', cache: 'no-store', credentials: 'same-origin', signal: controller.signal,
             });
             if (!response.ok) throw new Error('Network probe failed');
-            setState(current => current === 'offline' || current === 'checking' ? 'restoring' : 'online');
+            setState(current => current === 'offline' ? 'restoring' : 'online');
         } catch { setState('offline'); }
         finally { window.clearTimeout(timeout); }
     }, []);
