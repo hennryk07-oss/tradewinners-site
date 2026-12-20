@@ -106,6 +106,7 @@ export function runSmartTraderFetchLayer(samples: TickSample[], nowEpochSeconds:
 export function runSmartTraderRepetitionLayer(
   samples: TickSample[],
   digit: SmartTraderEntryDigit,
+  barrier = 3,
 ) {
   const recent = samples.slice(-200);
   let longestRun = 0;
@@ -132,8 +133,9 @@ export function runSmartTraderRepetitionLayer(
 export function runSmartTraderStatisticalLayer(
   samples: TickSample[],
   digit: SmartTraderEntryDigit,
+  barrier = 3,
 ): DurationEvidence {
-  return evaluateDurationOutOfSample(samples, 1, 3, 'DIGITOVER', digit);
+  return evaluateDurationOutOfSample(samples, 1, barrier, 'DIGITOVER', digit);
 }
 
 /** Volatility/index layer is descriptive and never authorizes execution. */
@@ -187,8 +189,8 @@ export function evaluateSmartTraderLayers(input: {
   // confirmation set for the one candidate selected before it is inspected.
   const selectionSamples = fetched.samples.slice(0, Math.floor(fetched.samples.length * 0.8));
   const candidates = SMART_TRADER_ENTRY_DIGITS.map(digit => {
-    const repetition = runSmartTraderRepetitionLayer(selectionSamples, digit);
-    const statistical = runSmartTraderStatisticalLayer(fetched.samples, digit);
+    const repetition = runSmartTraderRepetitionLayer(selectionSamples, digit, input.barrier ?? 3);
+    const statistical = runSmartTraderStatisticalLayer(fetched.samples, digit, input.barrier ?? 3);
     const expectedNet = statistical.testWinRate * (input.payout - input.stake) -
       (1 - statistical.testWinRate) * input.stake;
     return {
