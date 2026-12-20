@@ -1,7 +1,7 @@
 import { ClassicBotEntryRotation, canExecuteOver2Purchase, createOver2ExecutionSignal, isOver2TriggerDigit, isValidOver2BuyConfirmation, recognizeLastDigit, resolveTickPipSize, validateOver2Proposal } from './classic-bot-signal-engine';
 import { isClassicBotContractAllowed } from '@/trading/classic-bot-contract-policy';
 
-describe('Classic Bot rotating Over 2 execution pipeline', () => {
+describe('Lite Bot fixed Digit 1 Over 2 execution pipeline', () => {
   it('resolves quote precision and recognizes final digits', () => {
     expect(resolveTickPipSize(3, 2)).toBe(3);
     expect(resolveTickPipSize(undefined, 2)).toBe(2);
@@ -9,39 +9,31 @@ describe('Classic Bot rotating Over 2 execution pipeline', () => {
     expect(recognizeLastDigit(123.45, 2)).toBe(5);
     expect(recognizeLastDigit(Number.NaN, 2)).toBeNull();
   });
-  it('rotates entry digits 1, 4 and 7 after every two wins', () => {
+  it('keeps digit 1 as the only entry trigger after wins and losses', () => {
     const rotation = new ClassicBotEntryRotation();
     expect(rotation.currentEntryDigit).toBe(1);
-    expect(rotation.accepts(4)).toBe(false);
     expect(rotation.accepts(1)).toBe(true);
+    for (const digit of [0, 2, 3, 4, 5, 6, 7, 8, 9]) expect(rotation.accepts(digit)).toBe(false);
     rotation.recordOutcome(true);
-    expect(rotation.currentEntryDigit).toBe(1);
-    rotation.recordOutcome(true);
-    expect(rotation.currentEntryDigit).toBe(4);
     rotation.recordOutcome(false);
-    expect(rotation.currentEntryDigit).toBe(4);
-    rotation.recordOutcome(true);
-    rotation.recordOutcome(true);
-    expect(rotation.currentEntryDigit).toBe(7);
-    rotation.recordOutcome(true); rotation.recordOutcome(true);
     expect(rotation.currentEntryDigit).toBe(1);
   });
-  it('allows only Over 2 and Under 8 contract barriers', () => {
+  it('allows only Digit Over 2 and rejects all Under contracts', () => {
     expect(isClassicBotContractAllowed('DIGITOVER', 2)).toBe(true);
-    expect(isClassicBotContractAllowed('DIGITUNDER', 8)).toBe(true);
+    expect(isClassicBotContractAllowed('DIGITUNDER', 8)).toBe(false);
     expect(isClassicBotContractAllowed('DIGITUNDER', 2)).toBe(false);
     expect(isClassicBotContractAllowed('DIGITOVER', 5)).toBe(false);
     expect(isClassicBotContractAllowed('DIGITDIFF', 9)).toBe(false);
   });
   it('freezes only fresh rotating entry digits for Over 2', () => {
-    for (const digit of [1, 4, 7]) expect(isOver2TriggerDigit(digit)).toBe(true);
-    for (const digit of [0, 2, 3, 5, 6, 8, 9, 10, -1, null, undefined]) expect(isOver2TriggerDigit(digit)).toBe(false);
+    expect(isOver2TriggerDigit(1)).toBe(true);
+    for (const digit of [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1, null, undefined]) expect(isOver2TriggerDigit(digit)).toBe(false);
     expect(createOver2ExecutionSignal(1, 1_800_000_000)).toEqual({ digit: 1, epoch: 1_800_000_000, contractType: 'DIGITOVER', target: 2 });
     expect(createOver2ExecutionSignal(9, 1_800_000_000)).toBeNull();
   });
   it('rejects stale and duplicate entry ticks', () => {
-    const signal = createOver2ExecutionSignal(4, 1_800_000_000)!;
-    const valid = { signal, latestDigit: 4, latestEpoch: signal.epoch, lastExecutedEpoch: null };
+    const signal = createOver2ExecutionSignal(1, 1_800_000_000)!;
+    const valid = { signal, latestDigit: 1, latestEpoch: signal.epoch, lastExecutedEpoch: null };
     expect(canExecuteOver2Purchase(valid)).toBe(true);
     expect(canExecuteOver2Purchase({ ...valid, latestEpoch: signal.epoch + 1 })).toBe(false);
     expect(canExecuteOver2Purchase({ ...valid, lastExecutedEpoch: signal.epoch })).toBe(false);
