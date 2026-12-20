@@ -5,7 +5,7 @@ const market = (overrides: Partial<MarketSnapshot> = {}): MarketSnapshot => ({
   symbol: 'R_75', label: 'Volatility 75', connection: 'SUBSCRIBED', latestQuote: 100.02,
   lastDigit: 7, latestEpoch: 1000, score: 75, regime: 'FAVOURABLE',
   evidence: null, underEvidence: null, selected: true, sampleCount: 1, historicalCount: 0,
-  historyStatus: 'PENDING', historyError: null, contractSupported: true,
+  historyStatus: 'PENDING', historyError: null, contractSupported: true, underRecoverySupported: true,
   contractCheckComplete: true, digitIntelligence: null, backgroundLayers: null, ...overrides,
 });
 
