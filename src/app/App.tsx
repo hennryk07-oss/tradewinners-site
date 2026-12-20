@@ -104,6 +104,7 @@ const router = createBrowserRouter(
             <Route path='tools/*' element={<Navigate to='/bots' replace />} />
             <Route path='bots' element={<BotHub />} />
             <Route path='deriv' element={<AppRoot />} />
+            <Route path='xml-bot' element={<AppRoot />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/sniper-direct' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
             <Route path='deriv-pattern-trader' element={<StrategyTerminal />} />
@@ -153,7 +154,7 @@ function App() {
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
                 '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
                 '/sniper-digit-match', '/trading', '/raise-fall', '/funds',
-                '/quantum-ai', '/deriv-pattern-trader',
+                '/quantum-ai', '/deriv-pattern-trader', '/xml-bot',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
                 ? (smartTraderReturnTo && allowedBotRoutes.has(smartTraderReturnTo) ? smartTraderReturnTo : '/smart-trader')
