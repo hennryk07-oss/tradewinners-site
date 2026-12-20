@@ -43,12 +43,12 @@ def test_lite_bot_accepts_under_seven_as_digit_eight_entry_or_marked_recovery():
 
 
 @pytest.mark.parametrize(
-    "contract_type,barrier,recovery_mode",
-    [("DIGITOVER", 2, True), ("DIGITUNDER", 7, False), ("DIGITUNDER", 8, True)],
+    "contract_type,barrier,recovery_mode,entry_digit",
+    [("DIGITOVER", 2, True, 3), ("DIGITUNDER", 7, False, 7), ("DIGITUNDER", 8, True, 8)],
 )
-def test_lite_bot_rejects_wrong_recovery_state(contract_type, barrier, recovery_mode):
-    with pytest.raises(ValueError, match="Lite Bot allows"):
-        validate_execution_strategy("lite-bot", contract_type, barrier, 1, "t", recovery_mode=recovery_mode, entry_digit=8 if contract_type == "DIGITUNDER" else 3)
+def test_lite_bot_rejects_wrong_recovery_state(contract_type, barrier, recovery_mode, entry_digit):
+    with pytest.raises(ValueError, match="Lite Bot requires"):
+        validate_execution_strategy("lite-bot", contract_type, barrier, 1, "t", recovery_mode=recovery_mode, entry_digit=entry_digit)
 
 
 @pytest.mark.parametrize(
