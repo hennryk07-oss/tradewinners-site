@@ -47,7 +47,6 @@ export default function ClassicBotDashboard() {
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [availableContracts, setAvailableContracts] = useState<string[]>([]);
-  const [marketTicks, setMarketTicks] = useState<Record<string, { digit: number; epoch: number }>>({});
   const [marketDirectionStatus, setMarketDirectionStatus] = useState('');
   const [reconciling, setReconciling] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
@@ -250,7 +249,6 @@ export default function ClassicBotDashboard() {
           metaRef.current.delete(req);
           if (meta?.type === 'proposal') {
             stopActionTimer();
-            if (meta.isRecovery) { pause('Immediate recovery quote was rejected. Recovery stopped safely; no repeated recovery scan.'); return; }
             pendingTargetRef.current = null;
             pendingSignalRef.current = null;
             pendingMarketRef.current = null;
@@ -290,7 +288,6 @@ export default function ClassicBotDashboard() {
           localStorage.removeItem(lockKey + ':contract-type');
           localStorage.removeItem(lockKey + ':barrier');
           localStorage.removeItem(lockKey + ':recovery-mode');
-          recoveryModeRef.current = false;
           uncertainRef.current = false;
           activeContractRef.current = null;
           activeContractTypeRef.current = CLASSIC_BOT_CONTRACT_TYPE;
@@ -361,7 +358,6 @@ export default function ClassicBotDashboard() {
           }
           const digit = processedTick?.digit ?? null;
           if (digit === null) return;
-          setMarketTicks(previous => ({ ...previous, [market]: { digit, epoch } }));
           const snapshot = marketScannerRef.current.snapshot(market);
           latestTickEpochRef.current = snapshot.epoch;
           latestTickDigitRef.current = snapshot.digit;
@@ -392,7 +388,6 @@ export default function ClassicBotDashboard() {
           const barrier = executionSignal.target;
           const selectedDuration = 3;
           if (!barrierEngineRef.current.validate(contractType, barrier)) return;
-          setSymbol(market);
           const signalCreatedAt = Date.now();
           if (!sniperTimingRef.current.arm({ symbol: market, target: barrier, contractType, digit, epoch, createdAt: signalCreatedAt })) return;
           pendingSignalRef.current = executionSignal;
