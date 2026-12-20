@@ -15,7 +15,7 @@ describe('Sniper Target Analysis', () => {
   });
 
   test('rejects an Under 7 entry unless the trigger digit is exactly 8', () => {
-    expect(analyzeSniperTarget(market({ lastDigit: 8 }), { quote: 100.08, digit: 8, epoch: 1000 }, 1000, 'DIGITUNDER', 7).approved).toBe(false);
+    expect(analyzeSniperTarget(market({ lastDigit: 7 }), { quote: 100.07, digit: 7, epoch: 1000 }, 1000, 'DIGITUNDER', 7).approved).toBe(false);
   });
 
   test('approves a fresh Smart Trader candidate digit 3–9 while keeping Over 3 barrier separate', () => {
