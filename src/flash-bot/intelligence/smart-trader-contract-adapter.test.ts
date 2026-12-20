@@ -8,7 +8,7 @@ const options = {
 };
 const liteBotIdentity = {
   accountType: 'demo' as const, accountId: 'VRTC123', symbol: 'R_100',
-  epoch: 1_800_000_000, digit: 7, quote: 100.19, contractType: 'DIGITOVER',
+  epoch: 1_800_000_000, digit: 3, quote: 100.03, contractType: 'DIGITOVER',
   barrier: 3, duration: 1, durationUnit: 't',
 };
 
@@ -20,7 +20,7 @@ describe('Smart Trader Deriv contract adapter', () => {
     });
   });
   it('builds an independent execution identity for Lite Bot Over 2', () => {
-     expect(buildSmartTraderExecutionKeys({ ...liteBotIdentity, barrier: '2' }).idempotencyKey).toContain('_2_');
+     expect(buildSmartTraderExecutionKeys({ ...liteBotIdentity, barrier: '2' }).idempotencyKey).toContain('_2_');\n     expect(() => buildSmartTraderExecutionKeys({ ...liteBotIdentity, digit: 7, barrier: '2' })).toThrow(/trigger digit 3/);
    });
 
   it('builds a distinct execution identity for the one-tick Under 7 digit-8 entry and recovery', () => {
