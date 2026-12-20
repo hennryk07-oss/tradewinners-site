@@ -49,6 +49,7 @@ const DiamondEvenDashboard = lazyWithChunkRecovery(() => import('../pages/platfo
 const StrategyTerminal = lazyWithChunkRecovery(() => import('../pages/platform/strategy-terminal'));
 const OnlyUpOnlyDownRobot = lazyWithChunkRecovery(() => import('../pages/platform/only-up-only-down-robot'));
 const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/robot-bot-dashboard'));
+const LiteBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/classic-bot-dashboard'));
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
 const ExpertTradingTerminal = lazyWithChunkRecovery(() => import('../pages/platform/expert-trading-terminal'));
 const SarahAIDashboard = lazyWithChunkRecovery(() => import('../pages/platform/sarah-ai-dashboard'));
@@ -61,9 +62,7 @@ const BotDashboardFrame = ({ children }: { children: React.ReactNode }) => (
     <div className='s7-unified-bot-dashboard'>{children}</div>
 );
 
-// Keep the XML Bot entry on the Deriv Blockly workspace, never the Smart Trader route.
-const XmlBotWorkspace = () => <AppRoot />;
-
+// Lite Bot is the dedicated fixed Digit Over 2 workspace. Legacy XML/Classic URLs redirect here.
 const SmartTraderRoute = () => {
     const [searchParams] = useSearchParams();
     return searchParams.get('bot') === 'hybrid' ? <StrategyTerminal /> : <SmartTrader />;
@@ -107,14 +106,14 @@ const router = createBrowserRouter(
             <Route path='tools/*' element={<Navigate to='/bots' replace />} />
             <Route path='bots' element={<BotHub />} />
             <Route path='deriv' element={<AppRoot />} />
-            <Route path='xml-bot' element={<XmlBotWorkspace />} />
+            <Route path='xml-bot' element={<Navigate to='/lite-bot' replace />} />
             <Route path='bots/over2' element={<Navigate to='/bots' replace />} />
             <Route path='bots/sniper-direct' element={<BotDashboardFrame><StrategyTerminal /></BotDashboardFrame>} />
             <Route path='deriv-pattern-trader' element={<StrategyTerminal />} />
             <Route path='quantum-ai' element={<Navigate to='/deriv-pattern-trader' replace />} />
             <Route path='diffx-bot' element={<Navigate to='/' replace />} />
             <Route path='apex-bot' element={<Navigate to='/' replace />} />
-            <Route path='lite-bot' element={<Navigate to='/' replace />} />
+            <Route path='lite-bot' element={<BotDashboardFrame><LiteBotDashboard /></BotDashboardFrame>} />
             <Route path='bots/:strategyId' element={<Navigate to='/bots' replace />} />
             <Route path='smart-trader' element={<BotDashboardFrame><SmartTraderRoute /></BotDashboardFrame>} />
             <Route path='smart-trader-admin' element={<SmartTraderAdmin />} />
@@ -126,7 +125,7 @@ const router = createBrowserRouter(
             <Route path='robot-bot' element={<BotDashboardFrame><RobotBotDashboard /></BotDashboardFrame>} />
             <Route path='airplane-bot' element={<Navigate to='/' replace />} />
             <Route path='sniper-digit-match' element={<BotDashboardFrame><SniperDigitMatch /></BotDashboardFrame>} />
-            <Route path='classic-bot' element={<Navigate to='/' replace />} />
+            <Route path='classic-bot' element={<Navigate to='/lite-bot' replace />} />
             <Route path='trading' element={<BotDashboardFrame><ExpertTradingTerminal /></BotDashboardFrame>} />
             <Route path='sarah-ai' element={<BotDashboardFrame><SarahAIDashboard /></BotDashboardFrame>} />
             <Route path='raise-fall' element={<Navigate to='/trading' replace />} />
@@ -157,7 +156,7 @@ function App() {
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
                 '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
                 '/sniper-digit-match', '/trading', '/raise-fall', '/funds',
-                '/quantum-ai', '/deriv-pattern-trader', '/xml-bot',
+                '/quantum-ai', '/deriv-pattern-trader', '/xml-bot', '/lite-bot', '/classic-bot',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
                 ? (smartTraderReturnTo && allowedBotRoutes.has(smartTraderReturnTo) ? smartTraderReturnTo : '/smart-trader')
