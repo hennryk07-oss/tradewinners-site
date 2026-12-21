@@ -247,9 +247,12 @@ export function evaluateStrategyEngine(
             symbol: config.symbol, stake: config.stake, durationTicks, nowEpoch: config.nowEpoch,
         })
         : null;
-    const paritySelection = hybridDecision?.selectedContract &&
-        (!config.allowedContracts?.length || config.allowedContracts.includes(hybridDecision.selectedContract))
-        ? hybridDecision.selectedContract : null;
+    const forcedParity = config.allowedContracts?.find(type => type === 'DIGITEVEN' || type === 'DIGITODD');
+    const paritySelection = strategyId === 'parity' && forcedParity
+        ? forcedParity
+        : hybridDecision?.selectedContract &&
+            (!config.allowedContracts?.length || config.allowedContracts.includes(hybridDecision.selectedContract))
+            ? hybridDecision.selectedContract : null;
     const contractTypes = strategyId === 'parity'
         ? (paritySelection ? [paritySelection] : [])
         : (config.allowedContracts?.length ? config.allowedContracts : CONTRACTS[strategyId]);
