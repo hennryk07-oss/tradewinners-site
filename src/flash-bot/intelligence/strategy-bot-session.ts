@@ -826,7 +826,7 @@ export class StrategyBotSession {
             });
             const parity = intelligence.backgroundDigitAnalysis.evenOddEngine;
             const selectedRate = this.parityContract === 'DIGITEVEN' ? parity.evenRate : parity.oddRate;
-            if (parity.validSamples < 30 || selectedRate <= 0.5) {
+            if (intelligence.backgroundDigitAnalysis.digitRecognition.validSamples < 30 || selectedRate <= 0.5) {
                 this.phase = 'SCANNING';
                 this.lastReason = market.symbol + ': Sniper Target Analysis rejected a weak parity signal; scanning the remaining indices.';
                 return;
