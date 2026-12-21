@@ -19,7 +19,6 @@ const MARKETS: Market[] = [
  { symbol: '1HZ100V', label: 'Volatility 100 (1s)', color: '#ec4899' },
 ];
 const TIMEFRAMES = [{label:'1m',seconds:60},{label:'2m',seconds:120},{label:'5m',seconds:300},{label:'15m',seconds:900},{label:'30m',seconds:1800},{label:'1h',seconds:3600}];
-const APP_ID = process.env.NEXT_PUBLIC_DERIV_APP_ID || '351cxvdGd2hNjSeFppaO4';
 const SOCKET_URL = 'wss://api.derivws.com/trading/v1/options/ws/public';
 const formatPrice = (value:number) => Number(value).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:5});
 const formatTime = (epoch:number) => new Date(epoch*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
@@ -88,7 +87,6 @@ export default function CandlestickAI() {
     if(disposed){socket.close();return;}
     attemptsRef.current=0;setConnected(true);setFeedMode('live');setError('');
     send({active_symbols:'brief'});
-    const current=selectedRef.current;loadMarket(current.symbol,current.timeframe);
    };
    socket.onmessage=(event)=>{
     let data:any;try{data=JSON.parse(event.data);}catch{return;}
