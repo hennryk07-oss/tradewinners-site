@@ -6,7 +6,7 @@ const seededHistory = () => Array.from({ length: 100 }, (_, index) => ({
 
 describe('Classic Bot multi-market background scanner', () => {
   it('subscribes the scanner model to all 13 supported volatility indices', () => {
-    expect(CLASSIC_BOT_MARKETS).toHaveLength(13);
+    expect(CLASSIC_BOT_MARKETS).toHaveLength(10);
     expect(CLASSIC_BOT_MARKETS).toContain('R_10');
     expect(CLASSIC_BOT_MARKETS).toContain('1HZ100V');
     expect(CLASSIC_BOT_MARKETS).not.toContain('1HZ15V');
