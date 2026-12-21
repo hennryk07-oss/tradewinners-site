@@ -50,6 +50,7 @@ export default function ClassicBotDashboard() {
   const [connecting, setConnecting] = useState(false);
   const [availableContracts, setAvailableContracts] = useState<string[]>([]);
   const [marketDirectionStatus, setMarketDirectionStatus] = useState('');
+  const [liveIntelligence, setLiveIntelligence] = useState<{ digit: number | null; sampleSize: number; observedOver2Rate: number; analysisScore: number; currentRunLength: number; repeatedPairs: Array<{ pattern: string; count: number }>; repeatedTriples: Array<{ pattern: string; count: number }>; autoSelectedDigit: number | null; recentDigits: number[] } | null>(null);
   const [reconciling, setReconciling] = useState(false);
   const [balance, setBalance] = useState<number | null>(null);
   const [currency, setCurrency] = useState('USD');
@@ -392,6 +393,9 @@ export default function ClassicBotDashboard() {
           const snapshot = marketScannerRef.current.snapshot(market);
           latestTickEpochRef.current = snapshot.epoch;
           latestTickDigitRef.current = snapshot.digit;
+          if (market === symbolRef.current) {
+            setLiveIntelligence({ ...snapshot, recentDigits: marketScannerRef.current.recentDigits(market, 24) });
+          }
           if (!runningRef.current || stageRef.current !== 'scanning' || uncertainRef.current || activeContractRef.current || pendingBuyRef.current !== null) return;
           if (market !== symbolRef.current || !availableMarketsRef.current.has(market)) return;
           const postLoss = postLossAnalysisRef.current;
@@ -868,6 +872,20 @@ export default function ClassicBotDashboard() {
 <section className={'classic-bot__ai-analysis '+(running && stage !== 'buy' && stage !== 'contract' ? 'is-scanning' : '')+(signalCountdown !== null && signalCountdown > 0 ? ' is-signal-found' : '')} aria-live="polite">
 <div className="classic-bot__scanner" aria-hidden="true"><i className="classic-bot__scanner-ring classic-bot__scanner-ring--clockwise"/><i className="classic-bot__scanner-ring classic-bot__scanner-ring--counter"/><i className="classic-bot__scanner-core">7</i><i className="classic-bot__scanner-spark">✦</i></div>
 <div className="classic-bot__scanner-copy"><strong>{stage === 'buy' || stage === 'contract' ? 'PURCHASING' : signalCountdown !== null && signalCountdown > 0 ? 'SIGNAL FOUND' : postLossAnalysisRef.current ? 'POST-LOSS ANALYSIS' : running ? (countdownArmedRef.current ? 'SIGNAL ARMED' : 'AI ANALYZING') : connected ? 'AI READY' : 'CONNECT DERIV'}</strong><span>{stage === 'buy' || stage === 'contract' ? 'Digit Over 2 · 3 ticks' : signalCountdown !== null && signalCountdown > 0 ? 'SIGNAL CONFIRMED · PREPARING LIVE ENTRY' : postLossAnalysisRef.current ? marketDirectionStatus || 'Collecting 3 fresh ticks to assess market direction' : running ? (countdownArmedRef.current ? 'Signal window armed · waiting for a new live entry digit 1' : marketDirectionStatus || 'Live digit recognition · repetition patterns · digit picker · selected-market Over 2 scan') : 'Awaiting start'}</span></div>
+</section>
+<section className="classic-bot__intelligence" aria-label="Live background digit intelligence">
+  <header><div><strong>LIVE DIGIT INTELLIGENCE</strong><small>Background engines · real Deriv observations</small></div><span className="classic-bot__intelligence-live">● LIVE</span></header>
+  <div className="classic-bot__intelligence-grid">
+    <div><small>LAST DIGIT</small><strong>{liveIntelligence?.digit ?? '—'}</strong></div>
+    <div><small>FETCHED SAMPLE</small><strong>{liveIntelligence?.sampleSize ?? 0}</strong></div>
+    <div><small>OBSERVED OVER 2</small><strong>{liveIntelligence ? (liveIntelligence.observedOver2Rate * 100).toFixed(1) + '%' : '—'}</strong></div>
+    <div><small>ANALYSIS SCORE</small><strong>{liveIntelligence ? liveIntelligence.analysisScore + '/100' : '—'}</strong></div>
+    <div><small>DIGIT RUN</small><strong>{liveIntelligence?.currentRunLength ?? 0}</strong></div>
+    <div><small>AUTO PICK</small><strong>{liveIntelligence?.autoSelectedDigit == null ? '—' : 'Digit ' + liveIntelligence.autoSelectedDigit}</strong></div>
+  </div>
+  <div className="classic-bot__digit-strip"><small>RECENT LIVE DIGITS</small><div>{(liveIntelligence?.recentDigits ?? []).map((digit, index) => <i key={index}>{digit}</i>)}</div></div>
+  <div className="classic-bot__pattern-summary"><span><b>REPEATED PAIRS</b> {liveIntelligence?.repeatedPairs.slice(0, 3).map(item => item.pattern + ' ×' + item.count).join(' · ') || 'Collecting observations'}</span><span><b>REPEATED TRIPLES</b> {liveIntelligence?.repeatedTriples.slice(0, 3).map(item => item.pattern + ' ×' + item.count).join(' · ') || 'Collecting observations'}</span></div>
+  <p>Recognition, fetching, repetition and auto-selection analytics run in the background. This panel is observational and does not change Lite Bot's existing trade rules or execution.</p>
 </section>
 {error&&<p className="classic-bot__error">{error}</p>}<footer className="classic-bot__screen-foot"><span>{connected?'DERIV CONNECTED':'NOT CONNECTED'} · {account?.account_id||'ACCOUNT NOT LINKED'}</span><span><strong className="classic-bot__balance">{balance===null?'Balance —':balance.toFixed(2)+' '+currency}</strong></span></footer>
 </>}
