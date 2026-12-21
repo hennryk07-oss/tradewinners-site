@@ -39,7 +39,6 @@ describe('Classic Bot background analysis and protection engines',()=>{
   expect(risk.canContinue({settledTrades:7,maxTradesPerSession:30})).toBe(true);
   expect(risk.canContinue({settledTrades:7,maxTradesPerSession:0})).toBe(false);
  });
-
  it('detects repeated digit-pairs and alternating repetition without using them as a trade trigger',()=>{
   const patterns=new RepetitionPatternsEngine();
   [1,2,1,2,1,2].forEach(digit=>patterns.observe(digit));
@@ -52,10 +51,11 @@ describe('Classic Bot background analysis and protection engines',()=>{
  it('fetches, sorts and deduplicates real tick history before accepting newer epochs',()=>{
   const fetching=new DigitFetchingEngine();
   fetching.seed([{digit:3,epoch:102},{digit:2,epoch:100},{digit:11,epoch:101},{digit:4,epoch:102}]);
-  expect(fetching.snapshot()).toEqual([2,3]);
+  // The latest valid observation for a duplicate epoch wins.
+  expect(fetching.snapshot()).toEqual([2,4]);
   expect(fetching.accept(4,102)).toBe(false);
   expect(fetching.accept(4,103)).toBe(true);
-  expect(fetching.recentDigits(2)).toEqual([3,4]);
+  expect(fetching.recentDigits(2)).toEqual([4,4]);
  });
  it('automatically selects only the fixed live digit 1 for Over 2',()=>{
   const selector=new DigitAutoSelectionEngine();
@@ -63,5 +63,4 @@ describe('Classic Bot background analysis and protection engines',()=>{
   expect(selector.select({digit:8,epoch:201,fresh:true,detected:true})).toMatchObject({eligible:false,selectedDigit:null,barrier:2});
   expect(selector.select({digit:1,epoch:201,fresh:false,detected:false})).toMatchObject({eligible:false,selectedDigit:null});
  });
-
 });
