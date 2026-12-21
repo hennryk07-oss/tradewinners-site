@@ -55,6 +55,7 @@ const RobotBotDashboard = lazyWithChunkRecovery(() => import('../pages/platform/
 const SniperDigitMatch = lazyWithChunkRecovery(() => import('../pages/platform/speed-bot-paired'));
 const ExpertTradingTerminal = lazyWithChunkRecovery(() => import('../pages/platform/expert-trading-terminal'));
 const SarahAIDashboard = lazyWithChunkRecovery(() => import('../pages/platform/sarah-ai-dashboard'));
+const CandlestickAI = lazyWithChunkRecovery(() => import('../pages/platform/candlestick-ai'));
 const Seven7Member = lazyWithChunkRecovery(() => import('../pages/platform/seven7-member'));
 const Seven7Admin = lazyWithChunkRecovery(() => import('../pages/platform/seven7-admin'));
 
@@ -130,6 +131,7 @@ const router = createBrowserRouter(
             <Route path='classic-bot' element={<Navigate to='/lite-bot' replace />} />
             <Route path='trading' element={<BotDashboardFrame><ExpertTradingTerminal /></BotDashboardFrame>} />
             <Route path='sarah-ai' element={<BotDashboardFrame><SarahAIDashboard /></BotDashboardFrame>} />
+            <Route path='candlestick-ai' element={<CandlestickAI />} />
             <Route path='raise-fall' element={<Navigate to='/trading' replace />} />
             <Route path='en/logged_inws.html' element={<Platform />} />
             <Route path='prime-bot' element={<Navigate to='/bots' replace />} />
@@ -158,7 +160,7 @@ function App() {
                 '/smart-trader', '/even-odd', '/diamond-even', '/bots/sniper-direct',
                 '/speed-bot', '/spin-bot', '/only-up-only-down-robot', '/robot-bot',
                 '/sniper-digit-match', '/trading', '/raise-fall', '/funds',
-                '/quantum-ai', '/deriv-pattern-trader', '/xml-bot', '/lite-bot', '/classic-bot',
+                '/quantum-ai', '/deriv-pattern-trader', '/candlestick-ai', '/xml-bot', '/lite-bot', '/classic-bot',
             ]);
             const requestedBotReturnTo = smartTraderAuthorizationPending
                 ? (smartTraderReturnTo && allowedBotRoutes.has(smartTraderReturnTo) ? smartTraderReturnTo : '/smart-trader')
