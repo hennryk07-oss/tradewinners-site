@@ -23,7 +23,7 @@ import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from '
 import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
-import { evaluateMoneyLoaderParitySignal, type MoneyLoaderParitySignal } from './money-loader-market-selector';
+import { evaluateMoneyLoaderParitySignal, selectStrongestMoneyLoaderSignal, type MoneyLoaderParitySignal } from './money-loader-market-selector';
 
 export type StrategyBotConfig = {
     stake: number;
@@ -787,11 +787,13 @@ export class StrategyBotSession {
                     ? cached.signal
                     : evaluateMoneyLoaderParitySignal(samples, Math.floor(Date.now() / 1000));
                 if (!cached || cached.epoch !== latest.epoch) this.paritySignalCache.set(item.symbol, { epoch: latest.epoch, signal });
-                if (!signal || (this.parityRecoveryContract && signal.contractType !== this.parityRecoveryContract)) return [];
-                return [{ market: item, signal }];
-            }).sort((a, b) => b.signal.score - a.signal.score || b.signal.latestEpoch - a.signal.latestEpoch || a.market.symbol.localeCompare(b.market.symbol));
-            const strongest = candidates[0];
-            market = strongest?.market;
+                return signal ? [{ market: item, signal }] : [];
+            });
+            const strongest = selectStrongestMoneyLoaderSignal(
+                candidates.map(item => ({ symbol: item.market.symbol, signal: item.signal })),
+                this.parityRecoveryContract,
+            );
+            market = strongest ? candidates.find(item => item.market.symbol === strongest.symbol)?.market : undefined;
             paritySignal = strongest?.signal ?? null;
             if (paritySignal) {
                 this.parityContract = paritySignal.contractType;
