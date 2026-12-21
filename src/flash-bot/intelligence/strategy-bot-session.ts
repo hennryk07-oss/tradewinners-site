@@ -23,7 +23,7 @@ import { runBackgroundIntelligence, type BackgroundIntelligenceSnapshot } from '
 import type { DiamondParitySniperSnapshot } from './diamond-even-sniper-engine';
 import { TradeIntegrityGuard } from '@/trading/trade-integrity';
 import { analyzeCandlestickIntelligence } from './candlestick-intelligence';
-import { evaluateMoneyLoaderParitySignal, selectStrongestMoneyLoaderMarket, type MoneyLoaderParitySignal } from './money-loader-market-selector';
+import { evaluateMoneyLoaderParitySignal, type MoneyLoaderParitySignal } from './money-loader-market-selector';
 
 export type StrategyBotConfig = {
     stake: number;
